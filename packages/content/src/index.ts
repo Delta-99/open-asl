@@ -5,6 +5,7 @@ export * from './counters';
 export * from './tables';
 export * from './game';
 export * from './scenarios/demo';
+export * from './scenarios/tutorial1';
 export * from './scenarios/demoVehicles';
 export * from './scenarios/demoPacific';
 export * from './scenarios/demoJungle';
