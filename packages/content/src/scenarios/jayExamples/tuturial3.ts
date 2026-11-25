@@ -1,6 +1,4 @@
 import type { ScenarioDef } from '@asl/rules';
-import { boardHexes, buildMap } from '../../maps';
-import { buildingAt, buildingHexesWhere, buildingsWhere, edgeHexesWhere, hexesWhere, hexesWithin, multiHexBuildingsWhere } from '../areas';
 
 export const JAY_EXAMPLE_3: ScenarioDef = {
   id: 'jay-example-3',
