@@ -1,6 +1,5 @@
 import { scenarioRuleset, type ScenarioDef, type ScenarioRuleset } from '@asl/rules';
 import { DEMO_SCENARIO } from './scenarios/demo';
-import { TUTORIAL_1_SCENARIO } from './scenarios/tutorial1';
 import { DEMO_GUNS_SCENARIO } from './scenarios/demoGuns';
 import { DEMO_VEHICLES_SCENARIO } from './scenarios/demoVehicles';
 import { DEMO_PACIFIC_SCENARIO } from './scenarios/demoPacific';
