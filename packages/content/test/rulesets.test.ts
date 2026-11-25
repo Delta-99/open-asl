@@ -36,10 +36,11 @@ const SK_RULESETS: Record<string, [string, string]> = {
   'demo-jungle': ['asl-sk4', '850baf78972726ea0adead05548d9419679e869be9ee975dc35b6bd99f34879a'],
   'lma-5': ['asl-sk3', 'ccd10f12fdc8440d9eb2d481d47ecf52d775b76cfec8208c30fd2fc7535d809e'],
   'jay-example-1': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
-  'jay-example-2': ['asl-sk1', 'cc125c396df1cbf891300997019e7788227129ba17d78d6c9954f285380397a9'],
-  'jay-example-3': ['asl-sk1', 'bb51408abd36bd8b4334243319fb67f06c9d820f3ceda6c1149df68c65ad6117'],
-  'jay-example-4': ['asl-sk1', '850baf78972726ea0adead05548d9419679e869be9ee975dc35b6bd99f34879a'],
-  'jay-example-5': ['asl-sk1', '850baf78972726ea0adead05548d9419679e869be9ee975dc35b6bd99f34879a'],
+  'jay-example-2': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-3': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-4': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-5': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-6': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
 };
 
 describe('rulesets', () => {
