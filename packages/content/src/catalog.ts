@@ -1,6 +1,5 @@
 import { scenarioRuleset, type ScenarioDef, type ScenarioRuleset } from '@asl/rules';
 import { DEMO_SCENARIO } from './scenarios/demo';
-import { TUTORIAL_1_SCENARIO } from './scenarios/tutorial1';
 import { DEMO_GUNS_SCENARIO } from './scenarios/demoGuns';
 import { DEMO_VEHICLES_SCENARIO } from './scenarios/demoVehicles';
 import { DEMO_PACIFIC_SCENARIO } from './scenarios/demoPacific';
@@ -8,6 +7,7 @@ import { DEMO_JUNGLE_SCENARIO } from './scenarios/demoJungle';
 import { COMMERCIAL_SCENARIOS } from './scenarios/commercial';
 import { SK_DOWNLOAD_SCENARIOS } from './scenarios/skFree';
 import { LMA_SCENARIOS } from './scenarios/lma';
+import { JAY_EXAMPLE_SCENARIOS } from './scenarios/jayExamples';
 import { ASL_SCENARIOS } from './scenarios/aslTest';
 import { PRODUCTS, productById, type ProductDef } from './products';
 import { COUNTERS } from './counters';
@@ -50,7 +50,7 @@ function byCatalogue(a: ScenarioDef, b: ScenarioDef): number {
 }
 
 /** Every catalogued scenario, in catalogue order: by product (as listed in PRODUCTS), then by card number. */
-export const ALL_SCENARIOS: ScenarioDef[] = [...COMMERCIAL_SCENARIOS, ...SK_DOWNLOAD_SCENARIOS, ...LMA_SCENARIOS, DEMO_SCENARIO, TUTORIAL_1_SCENARIO, DEMO_GUNS_SCENARIO, DEMO_VEHICLES_SCENARIO, DEMO_PACIFIC_SCENARIO, DEMO_JUNGLE_SCENARIO, ...ASL_SCENARIOS].sort(byCatalogue);
+export const ALL_SCENARIOS: ScenarioDef[] = [...COMMERCIAL_SCENARIOS, ...SK_DOWNLOAD_SCENARIOS, ...LMA_SCENARIOS, ...JAY_EXAMPLE_SCENARIOS,DEMO_SCENARIO, DEMO_GUNS_SCENARIO, DEMO_VEHICLES_SCENARIO, DEMO_PACIFIC_SCENARIO, DEMO_JUNGLE_SCENARIO, ...ASL_SCENARIOS].sort(byCatalogue);
 
 export const PLAYABLE_SCENARIOS: ScenarioDef[] = ALL_SCENARIOS.filter(isPlayable);
 
