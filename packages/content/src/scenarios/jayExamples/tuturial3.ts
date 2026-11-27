@@ -7,7 +7,7 @@ export const JAY_EXAMPLE_3: ScenarioDef = {
   title: 'Jay Example 3',
   designer: 'Jay Richardson',
   credit: 'Design: Jay Richardson, imported for Open ASL by Delta99',
-  place: 'Carentan, France',
+  place: 'Putot, France',
   date: 'June 1944',
   history: 'These example missions were written by Jay Richardson to illustrate the ASLSK rules. They are not intended to be historically accurate, but they do provide a good introduction to the game. The PDF can be downloaded from this forum post https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly. See pg 23 of the PDF for the start of this example scenario. This example adds a DC and an 8-0 leader to the American side. One minor change from the previous example #2 is that the leader starts with the DC (Demolition Charge). Jay does not go through a move by move description for the leader handling the DC on pg 30 but its worth trying.',
   aftermath: 'n/a',

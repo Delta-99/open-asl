@@ -7,7 +7,7 @@ export const JAY_EXAMPLE_5: ScenarioDef = {
   title: 'Jay Example 5',
   designer: 'Jay Richardson',
   credit: 'Design: Jay Richardson, imported for Open ASL by Delta99',
-  place: 'Carentan, France',
+  place: 'Chef-du-Pont, France',
   date: 'June 1944',
   history:
     'These example missions were written by Jay Richardson to illustrate the ASLSK rules. They ' +
