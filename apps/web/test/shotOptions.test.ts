@@ -29,20 +29,27 @@ describe('vehicle Main Armament fire options', () => {
   });
 });
 
-describe('Smoke options after other fire (SK4 6.2)', () => {
-  it("once the vehicle's MGs fire, its MA's Smoke entry stays listed but disabled, saying why; HE stays available", () => {
+describe('Smoke options after other fire (SK4 6.2, ASLRB C8.5)', () => {
+  it("once one vehicle's MGs fire, every friendly MA's Smoke entry stays listed but disabled, saying why; HE stays available", () => {
     const { engine, state } = makeEngine({
-      pieces: [{ id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'yM8', tags: { vca: 0, ca: 0 } }, { id: 'r', def: 'ru.447', side: 'ru', hex: 'yM6' }],
+      pieces: [
+        { id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'yM8', tags: { vca: 0, ca: 0 } },
+        { id: 'pz2', def: 'ge.pzivf2', side: 'ge', hex: 'yM9', tags: { vca: 0, ca: 0 } },
+        { id: 'r', def: 'ru.447', side: 'ru', hex: 'yM6' },
+      ],
       scenario: { ...RU_VS_GE, firstSide: 'ge' },
       extra,
       startPhase: 'PFPh',
       dice: [3, 4],
     });
-    const smokeOf = (s: typeof state) => shotOptions(engine.env(s), 'pz', 'prep').find((o) => o.ammo === 'SMOKE')!;
-    expect(smokeOf(state).available).toBe(true);
+    const smokeOf = (s: typeof state, id: string) => shotOptions(engine.env(s), id, 'prep').find((o) => o.ammo === 'SMOKE')!;
+    expect(smokeOf(state, 'pz').available).toBe(true);
+    expect(smokeOf(state, 'pz2').available).toBe(true);
     const s = act(engine, state, { type: 'fire', decl: { units: [], sw: ['pz.bmg', 'pz.cmg'], target: 'yM6' } }).state;
-    expect(smokeOf(s)).toMatchObject({ available: false, hint: expect.stringMatching(/Smoke must be fired before the firer fires anything else/) });
-    expect(shotOptions(engine.env(s), 'pz', 'prep').find((o) => o.type === 'ITT' && o.ammo === undefined)?.available).toBe(true);
+    for (const id of ['pz', 'pz2']) {
+      expect(smokeOf(s, id)).toMatchObject({ available: false, hint: expect.stringMatching(/Smoke and WP are fired before any other fire this phase/) });
+      expect(shotOptions(engine.env(s), id, 'prep').find((o) => o.type === 'ITT' && o.ammo === undefined)?.available).toBe(true);
+    }
   });
 });
 

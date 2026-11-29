@@ -44,15 +44,20 @@ export const wrecksModule: RuleModule = {
         // hex's in SK). A shot up or down a level is not hindered (SK4 7.4.1 "same level LOS"; ASLRB A6.7).
         const lo = heightOf(env, ctx.from);
         if (heightOf(env, ctx.to) !== lo) return v;
+        // The hexes holding a vehicle or wreck, found once: most traces have none along them.
+        const vehicleHexes = new Set<string>();
+        for (const p of Object.values(env.state.pieces)) if (p.loc.kind === 'hex' && isVehicleDef(defOf(env, p))) vehicleHexes.add(p.loc.hex);
+        if (vehicleHexes.size === 0) return v;
         // Every hex the line passes through, whatever its terrain: the pixel trace's `crossed` lists only hexes whose
-        // art hinders, and a vehicle in open ground hinders all the same. A line exactly along a hexside is hindered by a
-        // vehicle on either side, once (as Smoke, ASLRB B.6).
+        // art hinders, and a vehicle in open ground hinders all the same: the Hindrance is the hex "containing" it (D9.4).
+        // A line exactly along a hexside of, or through a vertex of, a vehicle hex is hindered by it, once per range (as
+        // Smoke, ASLRB B.6, A6.7).
         const steps = map.lineSteps ? map.lineSteps(from, to) : map.los(from, to).crossed.filter((c) => c.hex !== from && c.hex !== to).map((c) => [c.hex]);
         // "The Hindrance does not apply if the wreck/AFV hex cannot be seen by both the firer and the target" (SK4 7.4.1).
         const seenByBoth = (hex: string) => map.los(from, hex).clear && map.los(to, hex).clear;
         const parts = [...v.parts];
         for (const step of steps) {
-          const hex = step.find((h) => (map.hex(h)?.elevation ?? 0) === lo && coverAt(env, h).length && seenByBoth(h));
+          const hex = step.find((h) => vehicleHexes.has(h) && (map.hex(h)?.elevation ?? 0) === lo && coverAt(env, h).length && seenByBoth(h));
           if (!hex) continue;
           parts.push({ label: `+1 ${coverAt(env, hex).some(isWreck) ? 'wreck' : 'vehicle'} hindrance`, hex, drm: 1 });
         }
@@ -84,6 +89,15 @@ export const wrecksModule: RuleModule = {
         const p = env.state.pieces[u];
         return !!p && p.loc.kind === 'hex' && !vehicle(env, p) && tem(env, p.loc.hex).some((v) => isWreck(v) || v.side === p.side);
       }),
+    });
+    // With FFMO negated the hex is not Open Ground for Interdiction either (ASLRB Index "Open Ground": a hex in which an
+    // Interdictor could apply the -1 FFMO DRM; A10.531): a broken unit routing through or sheltering by a wreck or a
+    // friendly AFV is not interdicted there, nor made to rout from it.
+    r.contribute({
+      id: 'sk3.rout.afv-cover',
+      query: 'rout.openGroundCovered',
+      ref: 'SK4 7.4',
+      apply: (v, { side, hex }, env) => v || tem(env, hex).some((x) => isWreck(x) || x.side === side),
     });
   },
 };

@@ -421,4 +421,39 @@ describe('Same-hex Fire Group and a FT (SK1 3.2)', () => {
     const after = act(engine, s, { type: 'fire', decl: { units: ['r2'], sw: [], target: 'yM6' } }).state;
     expect(fire(after, { units: ['r1'], sw: [], target: 'yM6' })).toMatch(/must form one Fire Group/);
   });
+
+  // SK4 3.2.2: Infantry of one hex attacking the same unit "may not make separate attacks unless using FT, Ordnance, or
+  // subsequent ROF attacks". A SW that sat out the hex's attack is no ROF shot: fired alone it is a separate attack.
+  it('a SW that did not fire with its hex may not attack the same target alone afterwards; one on kept ROF may', async () => {
+    const { RU_VS_GE } = await import('./fixtures');
+    const setup = (dice: number[]) =>
+      makeEngine({
+        scenario: RU_VS_GE,
+        startPhase: 'PFPh',
+        dice,
+        pieces: [
+          { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM6' },
+          { id: 'r1', def: 'ru.447', side: 'ru', hex: 'yM7' },
+          { id: 'lmg', def: 'ru.LMG', side: 'ru', heldBy: 'r1' },
+          { id: 'r2', def: 'ru.447', side: 'ru', hex: 'yM7' },
+        ],
+      });
+    {
+      const { engine, state } = setup([6, 6, 6, 6]);
+      const fire = (s: typeof state, decl: FireDeclaration) => engine.validate(s, { type: 'fire', decl, side: 'ru', decisionId: engine.currentDecision(s)!.id } as never);
+      const s = act(engine, state, { type: 'fire', decl: { units: ['r2'], sw: [], target: 'yM6' } }).state;
+      expect(fire(s, { units: ['r1'], sw: ['lmg'], target: 'yM6' })).toMatch(/must form one Fire Group/);
+      expect(fire(s, { units: [], sw: ['lmg'], target: 'yM6' })).toMatch(/must form one Fire Group/);
+      // Another target is free.
+      expect(engine.legalActions(s, 'ru').some((a) => a.type === 'fire' && (a['decl'] as FireDeclaration).sw.includes('lmg') && (a['decl'] as FireDeclaration).target === 'yM6')).toBe(false);
+    }
+    {
+      // The LMG fires with the hex and keeps its ROF (colored dr 1): it may fire again at the same target alone.
+      const { engine, state } = setup([6, 1, 6, 6, 6, 6]);
+      const fire = (s: typeof state, decl: FireDeclaration) => engine.validate(s, { type: 'fire', decl, side: 'ru', decisionId: engine.currentDecision(s)!.id } as never);
+      const s = act(engine, state, { type: 'fire', decl: { units: ['r1', 'r2'], sw: ['lmg'], target: 'yM6' } }).state;
+      expect(s.pieces['lmg']!.tags['rofFired']).toBeDefined();
+      expect(fire(s, { units: [], sw: ['lmg'], target: 'yM6' })).toBeNull();
+    }
+  });
 });

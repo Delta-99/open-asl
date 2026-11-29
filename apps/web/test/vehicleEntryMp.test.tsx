@@ -25,7 +25,7 @@ afterEach(async () => {
   cleanup = undefined;
 });
 
-async function mountGame({ woods = false, terrain = woods ? 'woods' : undefined as string | undefined, inMotion = false, dice = [4, 4], mySide = undefined as string | undefined } = {}) {
+async function mountGame({ woods = false, terrain = woods ? 'woods' : undefined as string | undefined, inMotion = false, dice = [4, 4], mySide = undefined as string | undefined, turn = undefined as number | undefined } = {}) {
   const { engine, state } = makeEngine({
     pieces: [{ id: 't34', def: 'ru.T34M43', side: 'ru', hex: 'yM5', tags: { vca: 0, ca: 0, ...(inMotion ? { [T3.motion]: true } : {}) } }],
     scenario: RU_VS_GE,
@@ -34,6 +34,7 @@ async function mountGame({ woods = false, terrain = woods ? 'woods' : undefined 
     ...(terrain ? { terrain: { yM4: { terrain, ...(terrain.startsWith('building') ? { buildingId: 'b' } : {}) } } as never, dice } : {}),
   });
   let latest = act(engine, state, { type: 'vmove.start', vehicle: 't34' }).state;
+  if (turn !== undefined) latest = act(engine, latest, { type: 'vmove.turn', vca: turn }).state;
   const events: LoggedEvent[] = [];
   function Game() {
     const [current, setCurrent] = useState(latest);
@@ -114,6 +115,18 @@ it.each([false, true])('enters woods with all its MP and stops for free; no othe
   expect(stop.getAttribute('aria-disabled')).toBeNull();
   reactAct(() => stop.click());
   expect(move()).toMatchObject({ spent: { t34: 16 }, vehicle: { stopped: true, freeStop: false } });
+});
+
+it('greys the all-MP woods entry with its reason once the vehicle has spent MP beyond its start (ASLRB D2.7)', async () => {
+  // Start (1 MP) and one hexspine (1 MP): 14 left, yM4 still in front.
+  const { events, move, openWheel, wheelAction } = await mountGame({ woods: true, turn: 5, dice: [3, 4] });
+  openWheel();
+  const all = wheelAction('Enter with all MP (14 MP)')!;
+  expect(all.getAttribute('aria-disabled')).toBe('true');
+  expect(all.outerHTML).toMatch(/first hex of the MPh/);
+  reactAct(() => wheelAction('Enter at half MP (8 MP)')!.click());
+  expect(events.find((event) => event.type === 'sk3.vehicle.bog')?.payload).toMatchObject({ drm: 4, bogged: false });
+  expect(move()).toMatchObject({ hex: 'yM4', spent: { t34: 10 }, vehicle: { freeStop: false } });
 });
 
 it('ends movement if the vehicle bogs on an all-MP woods entry', async () => {

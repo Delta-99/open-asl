@@ -190,9 +190,8 @@ function infantryExit(ctx: Ctx, ms: MoveState, to: LocId, cost: number, extra?: 
   }
   if (left.length) {
     // Those that stay are finished there; the rest go on (a leader stopped takes his MF bonus with him). Once the rest have
-    // moved on they are no longer targets of the DEFENDER's First Fire in that hex: the engine keeps broken or pinned movers
-    // as targets only until another unit moves (SK1 3.3.1); keeping them so for the rest of the phase is the full A8.14
-    // Follow-up, not yet built.
+    // moved on they are no longer targets of the DEFENDER's First Fire in that hex: a broken or pinned mover is a target
+    // only until another unit moves, its stackmates included (SK1 3.3.1; ASLRB A7.83, A8.1, A8.14).
     moveInternals.pruneMovers(ctx);
     now = moveState(ctx) ?? now;
   }

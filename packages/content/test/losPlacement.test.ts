@@ -26,9 +26,10 @@ describe('pixel LOS on a board placed half a board along', () => {
 
   it('reads the art of the half hexes along a lone board’s last row', () => {
     // A thread between two hexrow-10 half hexes of board x runs on the board's last pixel row: V10's woods there blocks
-    // it, whether the far hex is an odd or an even hexrow.
+    // it, whether the far hex is an odd or an even hexrow. The thread to U10 rises off that row and only grazes the top of
+    // V10's woods, the art on one side of it alone: no block (A6.1).
     const m = buildMap([{ board: 'x', x: 0, y: 0 }], {});
     const pairs: [string, string][] = [['xX10', 'xW10'], ['xX10', 'xV10'], ['xX10', 'xU10'], ['xX10', 'xT10'], ['xX10', 'xP10'], ['xX10', 'xJ10']];
-    expect(pairs.map(([a, b]) => m.los(a, b).clear)).toEqual([true, true, false, false, false, false]);
+    expect(pairs.map(([a, b]) => m.los(a, b).clear)).toEqual([true, true, true, false, false, false]);
   });
 });

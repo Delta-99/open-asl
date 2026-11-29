@@ -42,6 +42,8 @@ export function caChangeIllegal(env: QueryEnv, gunId: PieceId, side: SideId): st
   const manner = gunManner(env, g);
   if (!manner || !mmc(env, manner)) return 'The Gun is not manned';
   if (!isGoodOrder(env, manner) || isPinned(manner)) return 'A pinned or broken unit cannot change a Covered Arc';
+  // An Opportunity Firer's Gun "cannot change its CA until actually resolving its To Hit attempt during the AFPh" (ASLRB A7.25).
+  if (fireMarker(g) === 'opp' || fireMarker(manner) === 'opp') return 'Opportunity Fire: the CA turns only with the AFPh shot (ASLRB A7.25)';
   if (fireMarker(g) || g.tags[T2.intensive]) return 'The Gun has fired this phase';
   if (fireMarker(manner)) return 'The manning unit has fired its inherent FP';
   if (g.tags[T2.caLocked]) return 'The Covered Arc has already been changed this Player Turn';

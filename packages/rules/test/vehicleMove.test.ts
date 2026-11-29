@@ -281,31 +281,50 @@ describe('vehicle movement (SK4 3.3.2)', () => {
     expect(ms?.vehicle?.freeStop ?? false).toBe(false);
   });
 
-  it('a Fully Tracked vehicle with half its MP or less left enters woods with all of them: no +3, and the stop is free (ASLRB B13.41; SK4 1.1.1)', () => {
+  it('a Fully Tracked vehicle that has moved enters woods only at half its MP allotment, +3 to the Bog Check; with less left it may not (SK4 1.1.1; ASLRB B13.41, D2.7; Q&A to B13.41)', () => {
+    // "All its total MP" is the whole allotment: only the vehicle's one hex of its MPh, after its start MP alone.
     // 1 MP to start, 7 into yM6 (declaring more than the Open Ground cost), 1 into yM5: 7 of 16 left.
-    const { engine, state } = game([t34('yM7')], { terrain: { yM4: { terrain: 'woods' } }, dice: [4, 4] });
-    let s = play(engine, state, { type: 'vmove.start', vehicle: 't34' }, { type: 'move.step', to: 'yM6', declared: 7 }, { type: 'move.step', to: 'yM5' });
-    const ms = moveState(engine.env(s))!;
-    expect(ms.allowance['t34']! - ms.spent['t34']!).toBe(7);
-    // Half its allotment (8) is more than it has: the woods are offered at all 7, the plain step included.
-    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'move.step' && a['to'] === 'yM4')).toBe(true);
-    // All 7 into the woods: DR 4+4 = 8 +1 ground pressure = 9, no Bog (with the +3 of a half-MP entry it would be 12).
-    const r = act(engine, s, { type: 'move.step', to: 'yM4' });
-    expect(moveState(engine.env(r.state))!.spent['t34']).toBe(16);
-    expect(r.events.find((e) => e.type === 'sk3.vehicle.bog')!.payload).toMatchObject({ drm: 1, bogged: false });
+    const short = game([t34('yM7')], { terrain: { yM4: { terrain: 'woods' } } });
+    const s1 = play(short.engine, short.state, { type: 'vmove.start', vehicle: 't34' }, { type: 'move.step', to: 'yM6', declared: 7 }, { type: 'move.step', to: 'yM5' });
+    const ms1 = moveState(short.engine.env(s1))!;
+    expect(ms1.allowance['t34']! - ms1.spent['t34']!).toBe(7);
+    expect(short.engine.legalActions(s1, 'ru').some((a) => a.type === 'move.step' && a['to'] === 'yM4')).toBe(false);
+    const decisionId = short.engine.currentDecision(s1)!.id;
+    expect(short.engine.validate(s1, { type: 'move.step', to: 'yM4', side: 'ru', decisionId } as never)).toMatch(/half the MP allotment, 8 MP \(7 left\).*first hex/);
+    expect(short.engine.validate(s1, { type: 'move.step', to: 'yM4', declared: 7, side: 'ru', decisionId } as never)).toMatch(/first hex of the MPh/);
+
+    // 1 to start, 5 into yM6, 1 into yM5: 9 left. Half (8) is open, all 9 is not.
+    const g = game([t34('yM7')], { terrain: { yM4: { terrain: 'woods' } }, dice: [3, 4] });
+    let s = play(g.engine, g.state, { type: 'vmove.start', vehicle: 't34' }, { type: 'move.step', to: 'yM6', declared: 5 }, { type: 'move.step', to: 'yM5' });
+    const id = g.engine.currentDecision(s)!.id;
+    expect(g.engine.validate(s, { type: 'move.step', to: 'yM4', declared: 9, side: 'ru', decisionId: id } as never)).toMatch(/first hex of the MPh/);
+    // Half its MP: DR 3+4 = 7 +1 ground pressure +3 half MP = 11, no Bog; 1 MP left, and the stop costs it.
+    const r = act(g.engine, s, { type: 'move.step', to: 'yM4' });
+    const bog = r.events.find((e) => e.type === 'sk3.vehicle.bog')!.payload as { drm: number; bogged: boolean; explain: { id: string }[] };
+    expect(bog).toMatchObject({ drm: 4, bogged: false });
+    expect(bog.explain.map((e) => e.id)).toContain('sk3.bog.half-mp');
     s = r.state;
-    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'vmove.stop')).toBe(true);
-    s = play(engine, s, { type: 'vmove.stop' });
-    expect(moveState(engine.env(s))!.vehicle).toMatchObject({ stopped: true });
+    expect(moveState(g.engine.env(s))!.spent['t34']).toBe(15);
+    expect(moveState(g.engine.env(s))!.vehicle!.freeStop).toBe(false);
+    s = play(g.engine, s, { type: 'vmove.stop' });
+    expect(moveState(g.engine.env(s))!.spent['t34']).toBe(16);
   });
 
-  it('an Armored Car enters woods only with all its MP: never the +3 of a half-MP entry, however many it has left, and it may still stop (ASLRB B13.41, B13.42; SK4 1.1.1)', () => {
-    const ac: PieceSpec = { id: 'ac', def: 'ge.psw2341', side: 'ge', hex: 'yM7', tags: { vca: 0, ca: 0 } };
+  it('MP spent in place before the woods, a hull turn, rules out the all-MP entry too (ASLRB D2.7)', () => {
+    const g = game([t34('yM5')], { terrain: { yM4: { terrain: 'woods' } } });
+    // Start, then one hexspine (1 MP): yM4 still lies in front.
+    const s = play(g.engine, g.state, { type: 'vmove.start', vehicle: 't34' }, { type: 'vmove.turn', vca: 5 });
+    expect(moveState(g.engine.env(s))!.spent['t34']).toBe(2);
+    const id = g.engine.currentDecision(s)!.id;
+    expect(g.engine.validate(s, { type: 'move.step', to: 'yM4', declared: 14, side: 'ru', decisionId: id } as never)).toMatch(/first hex of the MPh/);
+    expect(g.engine.validate(s, { type: 'move.step', to: 'yM4', side: 'ru', decisionId: id } as never)).toBeNull();
+  });
+
+  it('an Armored Car enters woods only with all its MP, as its first hex: never the +3 of a half-MP entry, and it may still stop; once it has moved, not at all (ASLRB B13.41, D2.7; SK4 1.1.1)', () => {
+    const ac: PieceSpec = { id: 'ac', def: 'ge.psw2341', side: 'ge', hex: 'yM5', tags: { vca: 0, ca: 0 } };
     const g = makeEngine({ pieces: [ac], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'MPh', dice: [4, 4], terrain: { yM4: { terrain: 'woods' } } as never });
-    // 1 to start, 15 into yM6, 3 into yM5: 14 of its 33 MP left, under half.
-    let s = play(g.engine, g.state, { type: 'vmove.start', vehicle: 'ac' }, { type: 'move.step', to: 'yM6', declared: 15 }, { type: 'move.step', to: 'yM5' });
-    const ms = moveState(g.engine.env(s))!;
-    expect(ms.allowance['ac']! - ms.spent['ac']!).toBe(14);
+    // 1 to start, then the other 32 into the woods.
+    let s = play(g.engine, g.state, { type: 'vmove.start', vehicle: 'ac' });
     // DR 4+4 = 8 +1 Normal Ground Pressure +1 not Fully Tracked = 10: no Bog.
     const r = act(g.engine, s, { type: 'move.step', to: 'yM4' });
     const bog = r.events.find((e) => e.type === 'sk3.vehicle.bog')!.payload as { drm: number; bogged: boolean; explain: { id: string }[] };
@@ -322,7 +341,35 @@ describe('vehicle movement (SK4 3.3.2)', () => {
       s = act(g.engine, s, g.engine.legalActions(s, d.owner).find((a) => a.type === 'vmove.end' || a.type === 'defPass')!).state;
     }
     expect(s.pieces['ac']!.loc).toEqual({ kind: 'hex', hex: 'yM4' });
+
+    // Having moved (1 to start, 15 into yM6, 3 into yM5), it may not enter the woods at all this MPh.
+    const moved = makeEngine({ pieces: [{ ...ac, hex: 'yM7' }], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'MPh', terrain: { yM4: { terrain: 'woods' } } as never });
+    const m = play(moved.engine, moved.state, { type: 'vmove.start', vehicle: 'ac' }, { type: 'move.step', to: 'yM6', declared: 15 }, { type: 'move.step', to: 'yM5' });
+    expect(moved.engine.legalActions(m, 'ge').some((a) => a.type === 'move.step' && a['to'] === 'yM4')).toBe(false);
+    expect(moved.engine.validate(m, { type: 'move.step', to: 'yM4', side: 'ge', decisionId: moved.engine.currentDecision(m)!.id } as never)).toMatch(/Armored Car enters woods only at all its MP/);
   });
+
+  it('coming on from offboard in Motion, the first hex may be woods at all its MP; with the card\'s MP already spent it may not (ASLRB D2.7, D2.12)', () => {
+    const offPiece = (spent?: number): PieceSpec => ({ id: 't34', def: 'ru.T34M43', side: 'ru', tags: { vca: 0, ca: 0, motion: true, entryTurn: 1, entryEdge: 'N', ...(spent ? { entryMfSpent: spent } : {}) } });
+    const probe = game([offPiece()]);
+    const map = (probe.engine.env(probe.state) as { statics: { map: { offboard(e: string): { id: string }[]; offboardNeighbors(h: string): { onboard: string[] } } } }).statics.map;
+    const off = map.offboard('N')[5]!;
+    const vca = defaultVca(probe.engine.env(probe.state), off.id);
+    const enter = (spent?: number) => {
+      const first = game([offPiece(spent)]);
+      const s0: GameState = { ...first.state, pieces: { ...first.state.pieces, t34: { ...first.state.pieces['t34']!, loc: { kind: 'offboard', edge: 'N', hex: off.id }, tags: { ...first.state.pieces['t34']!.tags, vca, ca: vca } } } };
+      const s = play(first.engine, s0, { type: 'vmove.start', vehicle: 't34' });
+      const to = first.engine.legalActions(s, 'ru').find((a) => a.type === 'move.step' && map.offboardNeighbors(off.id).onboard.includes(a['to'] as string))!['to'] as string;
+      const g = game([offPiece(spent)], { terrain: { [to]: { terrain: 'woods' } } });
+      const s1 = play(g.engine, { ...g.state, pieces: { ...g.state.pieces, t34: s0.pieces['t34']! } }, { type: 'vmove.start', vehicle: 't34' });
+      const left = moveState(g.engine.env(s1))!.allowance['t34']! - moveState(g.engine.env(s1))!.spent['t34']!;
+      return g.engine.validate(s1, { type: 'move.step', to, declared: left, side: 'ru', decisionId: g.engine.currentDecision(s1)!.id } as never);
+    };
+    expect(enter()).toBeNull();
+    // Four MP already spent by the card: 12 left, half (8) open, all 12 not.
+    expect(enter(4)).toMatch(/first hex of the MPh/);
+  });
+
   it('a red-MP T-34 M41 rolls Mechanical Reliability on its start MP: 12 Immobilizes it, 11 stalls it (Russian Vehicle Note M)', () => {
     const immob = game([{ id: 't34', def: 'ru.T34M41', side: 'ru', hex: 'yM5', tags: { vca: 0, ca: 0 } }], { dice: [6, 6] });
     let s = play(immob.engine, immob.state, { type: 'vmove.start', vehicle: 't34' });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Ctx, Engine, GameState, RuleModule } from '@asl/engine';
-import { FP, fireMarker, moveState, rofChoices, rofDeclineResidual, shownFireMarker, type FireDeclaration, type FireMode, type ResolveFireFn } from '../src';
+import { FP, aslCoreModules, piecesModule, sk2CoreModules, sk3CoreModules, turnModule, fireMarker, moveState, rofChoices, rofDeclineResidual, shownFireMarker, type FireDeclaration, type FireMode, type ResolveFireFn } from '../src';
 import { GE_VS_BR, RU_VS_GE, act, makeEngine } from './fixtures';
+import { sk1CoreModules } from '../src/sk1';
 
 /** Test-only action: resolve a fire declaration in a given mode. */
 const testFire: RuleModule = {
@@ -69,31 +70,43 @@ describe('ROF across phases', () => {
 });
 
 describe('Rate of Fire (SK1 1.2.4, 3.2, 3.4)', () => {
-  it('a MG fired with its squad keeps ROF on a low colored dr, stays unmarked and fires again; the squad is marked', () => {
-    // DR 3 (white 1, colored 2): no doubles, colored 2 ≤ ROF 2. Then DR 4+5: colored 5 exceeds it.
-    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces, dice: [1, 2, 4, 5, 6, 6], startPhase: 'DFPh' });
-    const t = act(engine, state, { type: 'test.fire', mode: 'final', decl: { units: ['g1'], sw: ['gMMG'], target: 'yN5' } });
-    expect(t.state.pieces['g1']!.tags['fire']).toBe('final');
+  it('a MG fired alone keeps ROF on a low colored dr, stays unmarked and fires again; losing it marks the MG', () => {
+    // DR 3 (white 1, colored 2): no doubles, colored 2 ≤ ROF 2 (1+1 is the target's MC). Then DR 4+5: colored 5 exceeds it.
+    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces, dice: [1, 2, 1, 1, 4, 5, 1, 1], startPhase: 'DFPh' });
+    const t = act(engine, state, { type: 'test.fire', mode: 'final', decl: { units: [], sw: ['gMMG'], target: 'yN5' } });
+    expect(t.state.pieces['g1']!.tags['fire']).toBeUndefined();
     expect(t.state.pieces['gMMG']!.tags['fire']).toBeUndefined();
     expect(rofEvent(t)).toEqual({ colored: 2, kept: [{ sw: 'gMMG', rof: 2 }], lost: [] });
-    // The squad cannot fire again, but its MG can, through the real DFPh fire action.
-    expect(() => act(engine, t.state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'yN5' } })).toThrow(/Final Fire/);
+    // It fires again through the real DFPh fire action.
     const t2 = act(engine, t.state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } });
     expect(t2.state.pieces['gMMG']!.tags['fire']).toBe('final');
     expect(rofEvent(t2)).toEqual({ colored: 5, kept: [], lost: [{ sw: 'gMMG', rof: 2, why: 'exceeded' }] });
   });
 
+  it('a MG fired with its squad in the DFPh loses ROF however low the colored dr: the squad takes a Final Fire counter (SK4 1.2.4.1)', () => {
+    // SK1 fire summary, Final Fire: "Place (or flip to) Final Fire counter"; SK4 1.2.4.1: a multiple-ROF weapon fires again
+    // "until ... the Weapon or its manning Infantry is marked with a Final Fire counter". DR 1+2: colored 2 ≤ ROF 2.
+    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces, dice: [1, 2, 4, 5, 6, 6], startPhase: 'DFPh' });
+    const t = act(engine, state, { type: 'test.fire', mode: 'final', decl: { units: ['g1'], sw: ['gMMG'], target: 'yN5' } });
+    expect(t.state.pieces['g1']!.tags['fire']).toBe('final');
+    expect(t.state.pieces['gMMG']!.tags['fire']).toBe('final');
+    expect(t.state.pieces['gMMG']!.tags['rofFired']).toBeUndefined();
+    expect(rofEvent(t)).toEqual({ colored: 2, kept: [], lost: [{ sw: 'gMMG', rof: 2, why: 'final' }] });
+    expect(() => act(engine, t.state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'yN5' } })).toThrow(/Final Fire/);
+    expect(() => act(engine, t.state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } })).toThrow(/Final Fire/);
+  });
+
   it('a blocked attack is still rolled (ASLRB A6.11): the MG may keep ROF, or break down', () => {
     const woods = { ...terrain, yO5: { terrain: 'woods' }, yO6: { terrain: 'woods' } };
     const fire = { type: 'test.fire', mode: 'final', decl: { units: ['g1'], sw: ['gMMG'], target: 'yN5' } } as const;
-    // Colored 2 ≤ ROF 2: the MG keeps ROF and stays unmarked, the squad has fired.
+    // Colored 2 ≤ ROF 2: the MG fired alone keeps ROF and stays unmarked.
     const keep = makeEngine({ terrain: woods, extra: [testFire], pieces, dice: [1, 2], startPhase: 'DFPh' });
-    const t = act(keep.engine, keep.state, fire);
+    const t = act(keep.engine, keep.state, { ...fire, decl: { ...fire.decl, units: [] } });
     expect(t.events.find((e) => e.type === 'sk1.fire.noLos')!.payload).toMatchObject({ dr: [1, 2], cowered: false });
     expect(t.events.some((e) => e.type === 'sk1.fire.attack')).toBe(false);
     expect(rofEvent(t)).toEqual({ colored: 2, kept: [{ sw: 'gMMG', rof: 2 }], lost: [] });
     expect(t.state.pieces['gMMG']!.tags['fire']).toBeUndefined();
-    expect(t.state.pieces['g1']!.tags['fire']).toBe('final');
+    expect(t.state.pieces['g1']!.tags['fire']).toBeUndefined();
     expect(t.state.pieces['a1']!.tags['broken']).toBeUndefined();
     // Boxcars: the MG malfunctions though nothing was attacked.
     const malf = makeEngine({ terrain: woods, extra: [testFire], pieces, dice: [6, 6], startPhase: 'DFPh' });
@@ -121,10 +134,12 @@ describe('Rate of Fire (SK1 1.2.4, 3.2, 3.4)', () => {
 
   it('leader-directed fire never cowers, so double ones keep ROF', () => {
     const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces, dice: [1, 1, 6, 6, 6, 6], startPhase: 'DFPh' });
-    const t = act(engine, state, { type: 'test.fire', mode: 'final', decl: { units: ['g1'], sw: ['gMMG'], target: 'yN5', directors: ['gL'] } });
+    // The MG fires alone: its squad takes no Final Fire counter, so only the dice decide its ROF.
+    const t = act(engine, state, { type: 'test.fire', mode: 'final', decl: { units: [], sw: ['gMMG'], target: 'yN5', directors: ['gL'] } });
     const attack = t.events.find((e) => e.type === 'sk1.fire.attack')!.payload as { cowered: boolean };
     expect(attack.cowered).toBe(false);
     expect(t.state.pieces['gMMG']!.tags['fire']).toBeUndefined();
+    expect(t.state.pieces['gL']!.tags['fire']).toBe('final');
     expect(rofEvent(t)).toEqual({ colored: 1, kept: [{ sw: 'gMMG', rof: 2 }], lost: [] });
   });
 });
@@ -132,16 +147,30 @@ describe('Rate of Fire (SK1 1.2.4, 3.2, 3.4)', () => {
 // SK1 3.3.1: "a SW that malfunctions or chooses to retain ROF leaves no Residual FP" — so the ROF is a
 // choice. A weapon that kept it in Defensive First Fire may give it up for the Residual FP instead.
 describe('ROF kept again in the DFPh (SK1 1.2.4)', () => {
-  it('a MG that keeps ROF firing alone after its squad fired in the DFPh stays unmarked, the squad being marked Final already', () => {
-    // DR 1+2 then 1+2: colored 2 within the MMG's ROF 2 both times; then 4+5 loses it.
-    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces, dice: [1, 2, 1, 2, 4, 5, 6, 6], startPhase: 'DFPh' });
-    const t = act(engine, state, { type: 'test.fire', mode: 'final', decl: { units: ['g1'], sw: ['gMMG'], target: 'yN5' } });
-    expect(t.state.pieces['g1']!.tags['fire']).toBe('final');
-    const t2 = act(engine, t.state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } });
-    expect(rofEvent(t2)).toEqual({ colored: 2, kept: [{ sw: 'gMMG', rof: 2 }], lost: [] });
-    expect(t2.state.pieces['gMMG']!.tags['fire']).toBeUndefined();
-    const t3 = act(engine, t2.state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } });
-    expect(t3.state.pieces['gMMG']!.tags['fire']).toBe('final');
+  it('a MG whose squad is already marked Final Fire fires once more in the DFPh but cannot keep ROF (SK4 1.2.4.1)', () => {
+    // The squad fired its own FP in the DFPh (Final Fire); its MMG, not yet fired, may still fire as an unmarked MG
+    // (SK1 3.4), but its manning Infantry wears a Final Fire counter, so colored 2 ≤ ROF 2 keeps nothing.
+    const marked = pieces.map((p) => (p.id === 'g1' ? { ...p, tags: { fire: 'final' } } : p));
+    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces: marked, dice: [1, 2, 6, 6], startPhase: 'DFPh' });
+    const t = act(engine, state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } });
+    expect(rofEvent(t)).toEqual({ colored: 2, kept: [], lost: [{ sw: 'gMMG', rof: 2, why: 'final' }] });
+    expect(t.state.pieces['gMMG']!.tags['fire']).toBe('final');
+    expect(() => act(engine, t.state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } })).toThrow(/Final Fire/);
+  });
+
+  it('a MG that kept ROF alone loses it when its squad then fires and is marked Final Fire (SK4 1.2.4.1)', () => {
+    // DR 1+2: the MMG alone keeps ROF and stays unmarked (1+1 is the target's MC). Then the squad fires its own FP at the
+    // adjacent squad (DR 6+5): it takes a Final Fire counter, which ends its MMG's ROF ("until ... its manning Infantry is
+    // marked with a Final Fire counter").
+    const both = [...pieces, { id: 'a2', def: 'am.747', side: 'am', hex: 'yO5' }];
+    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces: both, dice: [1, 2, 1, 1, 6, 5, 1, 1], startPhase: 'DFPh' });
+    const t = act(engine, state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } });
+    expect(t.state.pieces['gMMG']!.tags).toMatchObject({ rofFired: 'final' });
+    const t2 = act(engine, t.state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'yO5' } });
+    expect(t2.state.pieces['g1']!.tags['fire']).toBe('final');
+    expect(t2.state.pieces['gMMG']!.tags['fire']).toBe('final');
+    expect(t2.state.pieces['gMMG']!.tags['rofFired']).toBeUndefined();
+    expect(() => act(engine, t2.state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } })).toThrow(/Final Fire/);
   });
 
   it('a MG that kept ROF in the MPh fires in the DFPh as unmarked, keeps ROF and fires again; its squad marked First Fire does not flip (SK1 3.4)', () => {
@@ -429,3 +458,104 @@ describe('no Rate of Fire in the AFPh (SK4 1.2.4.1 "except the AFPh")', () => {
   });
 });
 
+
+// SK4 1.2.4.1: a multiple-ROF weapon "may fire again in that phase (except the AFPh) until the ROF is exceeded by the
+// colored die roll or the Weapon or its manning Infantry is marked with a Final Fire counter (e.g., uses Subsequent First
+// Fire)". In the Starter Kit every DFPh shot places (or flips to) a Final Fire counter (SK1 fire summary, Final Fire).
+describe('a Final Fire counter ends ROF (SK4 1.2.4.1)', () => {
+  const adjacent = [...pieces, { id: 'a2', def: 'am.747', side: 'am', hex: 'yO5' }];
+  const withLmg = (tags: Record<string, Record<string, string>>) =>
+    [...adjacent, { id: 'gLMG', def: 'ge.LMG', side: 'ge', heldBy: 'g1' }].map((p) => (tags[p.id] ? { ...p, tags: tags[p.id] } : p));
+
+  it('a squad marked First Fire and its LMG (ROF kept in the MPh, unmarked) fire at an adjacent hex: the squad flips to Final, the LMG loses ROF', () => {
+    // SK1 3.4: a unit marked First Fire may fire again at an adjacent hex by flipping to Final Fire; its LMG fires with it.
+    // DR 2+1: colored 1 ≤ the LMG's ROF 1, but the flip marks the squad Final, and with it the LMG.
+    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces: withLmg({ g1: { fire: 'first' } }), dice: [2, 1, 1, 1, 1, 1], startPhase: 'DFPh' });
+    const t = act(engine, state, { type: 'fire', decl: { units: ['g1'], sw: ['gLMG'], target: 'yO5' } });
+    expect(rofEvent(t)).toEqual({ colored: 1, kept: [], lost: [{ sw: 'gLMG', rof: 1, why: 'final' }] });
+    expect(t.state.pieces['g1']!.tags['fire']).toBe('final');
+    expect(t.state.pieces['gLMG']!.tags['fire']).toBe('final');
+    expect(t.state.pieces['gLMG']!.tags['rofFired']).toBeUndefined();
+    expect(engine.validate(t.state, { type: 'fire', decl: { units: [], sw: ['gLMG'], target: 'yO5' }, side: 'ge', decisionId: engine.currentDecision(t.state)!.id } as never)).toMatch(/Final Fire/);
+    // Nothing left to offer: the DFPh holds no legal fire for either piece.
+    const shots = engine.legalActions(t.state, 'ge').filter((a) => a.type === 'fire') as unknown as { decl: FireDeclaration }[];
+    expect(shots.filter((a) => a.decl.sw.includes('gLMG') || a.decl.units.includes('g1'))).toEqual([]);
+  });
+
+  it('a MG itself marked First Fire that fires again at an adjacent hex in the DFPh flips to Final and loses ROF', () => {
+    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces: adjacent.map((p) => (p.id === 'gMMG' ? { ...p, tags: { fire: 'first' } } : p)), dice: [3, 1, 1, 1, 1, 1], startPhase: 'DFPh' });
+    const t = act(engine, state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yO5' } });
+    expect(rofEvent(t)).toEqual({ colored: 1, kept: [], lost: [{ sw: 'gMMG', rof: 2, why: 'final' }] });
+    expect(t.state.pieces['gMMG']!.tags['fire']).toBe('final');
+    expect(() => act(engine, t.state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yO5' } })).toThrow(/Final Fire/);
+  });
+
+  it('Subsequent First Fire marks the MG Final Fire and says so: its ROF is lost, not kept (SK4 1.2.4.1)', () => {
+    // A German HS with a LMG (ROF 1) in a stone building; a Russian squad enters J3 (stone building, 2 MF). The LMG's
+    // First Fire rolls 6+2 (colored 2 > ROF 1: marked First Fire). On the second MF there it fires again as Subsequent First
+    // Fire: 6+1, colored 1 ≤ ROF 1, but the HS and its LMG flip to Final Fire.
+    const { engine, state } = makeEngine({
+      board: 'z',
+      terrain: { zJ3: { terrain: 'building-stone' }, zK5: { terrain: 'building-stone' } },
+      scenario: RU_VS_GE,
+      startPhase: 'MPh',
+      dice: [6, 2, 6, 1, 6, 6, 6, 6],
+      pieces: [
+        { id: 'r1', def: 'ru.447', side: 'ru', hex: 'zI4' },
+        { id: 'hs', def: 'ge.237', side: 'ge', hex: 'zK5' },
+        { id: 'lmg', def: 'ge.LMG', side: 'ge', heldBy: 'hs' },
+      ],
+    });
+    let s = act(engine, state, { type: 'move.start', units: ['r1'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'zJ3' }).state;
+    s = act(engine, s, { type: 'defFire', decl: { units: [], sw: ['lmg'], target: 'zJ3' } }).state;
+    expect(s.pieces['lmg']!.tags['fire']).toBe('first');
+    const t = act(engine, s, { type: 'defFire', decl: { units: [], sw: ['lmg'], target: 'zJ3' } });
+    expect((t.events.find((e) => e.type === 'sk1.fire.attack')!.payload as { attack: { mode: string } }).attack.mode).toBe('subsequentFirst');
+    expect(rofEvent(t)).toEqual({ colored: 1, kept: [], lost: [{ sw: 'lmg', rof: 1, why: 'final' }] });
+    expect(t.state.pieces['lmg']!.tags).toMatchObject({ fire: 'final' });
+    expect(t.state.pieces['lmg']!.tags['rofFired']).toBeUndefined();
+    expect(t.state.pieces['hs']!.tags['fire']).toBe('final');
+    expect(rofChoices({ state: t.state } as never)).toEqual([]);
+  });
+
+  it('the squad fired with its MMG in the DFPh: through the end of the Player Turn every marker comes off, and next turn the MMG keeps ROF again', () => {
+    // Every roll 1+2. DR 1+2 in the DFPh: the squad and MMG are marked Final, the MMG's ROF lost. Then on into the
+    // German Player Turn: the PFPh shot with the squad (DR 1+2 again) keeps the MMG's ROF (Prep Fire, SK1 3.2.2).
+    const { engine, state } = makeEngine({ terrain, extra: [testFire], pieces, dice: [1, 2, 1, 2, 1, 2, 1, 2], startPhase: 'DFPh' });
+    let s = act(engine, state, { type: 'fire', decl: { units: ['g1'], sw: ['gMMG'], target: 'yN5' } }).state;
+    expect(s.pieces['gMMG']!.tags['fire']).toBe('final');
+    const start = s.attacker;
+    for (let i = 0; i < 60 && !(s.attacker !== start && s.phase === 'PFPh'); i++) {
+      const d = engine.currentDecision(s)!;
+      const l = engine.legalActions(s, d.owner);
+      s = engine.submit(s, l.find((a) => a.type === 'endPhase') ?? l.find((a) => a.type === 'defPass') ?? l[0]!).state;
+    }
+    expect([s.attacker, s.phase]).toEqual(['ge', 'PFPh']);
+    for (const id of ['g1', 'gMMG']) {
+      expect(s.pieces[id]!.tags['fire'], id).toBeUndefined();
+      expect(s.pieces[id]!.tags['rofFired'], id).toBeUndefined();
+      expect(s.pieces[id]!.tags['firedSw'], id).toBeUndefined();
+    }
+    const t = act(engine, s, { type: 'fire', decl: { units: ['g1'], sw: ['gMMG'], target: 'yN5' } });
+    expect(rofEvent(t)).toEqual({ colored: 2, kept: [{ sw: 'gMMG', rof: 2 }], lost: [] });
+    expect(t.state.pieces['gMMG']!.tags['rofFired']).toBe('prep');
+    expect(t.state.pieces['gMMG']!.tags['fire']).toBeUndefined();
+  });
+});
+
+// Full ASL keeps A8.41/A9.2: ordinary Final Fire places no counter, so an unmarked MG keeps Multiple ROF in the DFPh
+// beside a unit that fired; it is marked only on losing ROF. The Starter Kit's Final Fire counter rule does not apply.
+describe('Multiple ROF in Final Fire under full ASL (ASLRB A8.41, A9.2)', () => {
+  const ASL: RuleModule[] = [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules];
+
+  it('a MG fired with its squad in the DFPh keeps ROF on a low colored dr and fires again', () => {
+    const { engine, state } = makeEngine({ terrain, modules: ASL, extra: [testFire], pieces, dice: [1, 2, 1, 2, 1, 2, 1, 2], startPhase: 'DFPh' });
+    expect(engine.env(state).query('fire.finalEndsRof', { mode: 'final' }, true)).toBe(false);
+    const t = act(engine, state, { type: 'test.fire', mode: 'final', decl: { units: ['g1'], sw: ['gMMG'], target: 'yN5' } });
+    expect(rofEvent(t)).toEqual({ colored: 2, kept: [{ sw: 'gMMG', rof: 2 }], lost: [] });
+    expect(t.state.pieces['gMMG']!.tags['fire']).toBeUndefined();
+    const t2 = act(engine, t.state, { type: 'fire', decl: { units: [], sw: ['gMMG'], target: 'yN5' } });
+    expect(rofEvent(t2)).toEqual({ colored: 2, kept: [{ sw: 'gMMG', rof: 2 }], lost: [] });
+  });
+});

@@ -33,7 +33,8 @@ declare module '@asl/engine' {
     'rout.mf': { ctx: { unit: PieceId }; value: number };
     /**
      * Full ASL: the MF a leader routing with a broken unit has (ASLRB A10.711 "must remain with the broken unit", with
-     * A4.42's portage), which the rout of the two may not exceed; null for no limit of his own (the Starter Kit).
+     * A4.42's portage), which the rout of the two may not exceed; null for his own rout MF (`rout.mf`: three when
+     * wounded, SK1 3.6).
      */
     'rout.escortMf': { ctx: { leader: PieceId }; value: number | null };
     /** Full ASL: why this leader may not rout with a broken unit for a reason of his own (ASLRB A4.42 portage), or null. */
@@ -44,6 +45,11 @@ declare module '@asl/engine' {
     'rout.canInterdict': { ctx: { interdictor: PieceId; hex: HexId; from?: HexId }; value: boolean };
     /** The unit need not rout for being in Open Ground (SK4 3.6 "unemplaced": an emplaced Gun's crew is exempt). */
     'rout.exemptOpenGround': { ctx: { unit: PieceId }; value: boolean };
+    /**
+     * Whether an Open Ground hex is not Open Ground for Interdiction to a unit of `side`: a positive TEM there negates FFMO,
+     * so no Interdictor could apply it (SK4 7.4 wreck/friendly AFV cover; ASLRB Index "Open Ground", A10.531).
+     */
+    'rout.openGroundCovered': { ctx: { side: SideId; hex: HexId }; value: boolean };
     /** Full ASL: a rout step into `to` that goes straight beneath its entrenchment (ASLRB B27.41): the step's whole cost, a refusal, or null where there is none. */
     'rout.beneath': { ctx: { unit: PieceId; from: HexId; to: LocId }; value: { cost: number } | string | null };
     /**
@@ -157,6 +163,7 @@ function interdictors(env: QueryEnv, side: SideId, hex: HexId, from?: HexId): Pi
 export function interdicted(env: QueryEnv, side: SideId, hex: HexId, from?: HexId, onRoad = false): Piece[] {
   const open = env.query('hex.openGround', { hex }, false);
   if (!open && !onRoad) return [];
+  if (env.query('rout.openGroundCovered', { side, hex }, false)) return [];
   return interdictors(env, side, hex, from).filter((e) => {
     // From the interdictor's Location (its height in full ASL). FFMO must hypothetically apply: no Hindrance.
     const eh = locOf(env.state, e)!;
@@ -392,7 +399,10 @@ function stepIllegal(env: QueryEnv, side: SideId, from: HexId, toLoc: LocId, see
 
 interface RoutPlan {
   cost: Map<HexId, number>;
-  /** The hexes the rout must make for: the nearest legal shelters (or any reachable hex when none is). */
+  /**
+   * The hexes the rout must make for: the nearest shelters (or any reachable hex when none is). One beside an enemy unit
+   * is made for all the same, but is no place to stop (see `refigure`).
+   */
   destinations: Set<HexId>;
   /** Hexes on a shortest path toward a destination (for Low Crawl). */
   onTheWay: Set<HexId>;
@@ -403,7 +413,13 @@ interface RoutPlan {
 }
 
 /**
- * Plan where a rout must go (SK1 3.6): the nearest (in MF) building or woods hexes not beside an enemy.
+ * Plan where a rout must go (SK1 3.6): "the nearest (in MF) building or woods hex within 6 MF", reached by steps the
+ * rout restrictions allow. A shelter beside an enemy unit the router cannot see is still the one it must make for: the
+ * restrictions on the way there count only enemy units in its LOS ("Otherwise a routing unit may move towards an enemy
+ * unit"), and it is ignorable only when no farther from a Known Enemy Unit, one in its LOS (SK1 glossary). Arriving
+ * there, it may not stop ("the nearest legal woods or building hex not adjacent to an enemy unit") and goes on (see
+ * `refigure`). A shelter beside an enemy it can see is never reachable: the step would shorten the range to it, or
+ * move from beside it to beside it again.
  * A shelter no farther from a Known Enemy Unit than the start, or another hex of the building the unit
  * starts in, may be ignored in favour of the next nearest; any reachable hex when no shelter is within
  * 6 MF. Path-dependent LOS is approximated by the starting hex's view. Once there the unit may go on
@@ -432,12 +448,29 @@ function planRoutAvoiding(env: QueryEnv, unitId: PieceId, avoid: Set<HexId>): Ro
   const unit = pieceOf(env, unitId);
   const start = nodeOf(env, unit)!;
   const side = unit.side;
-  const mf = env.query('rout.mf', { unit: unitId }, 6);
-  const seen = new Set(knownEnemyHexes(env, side, start));
   // A unit on an upper level comes down the stairs before it leaves the hex (full ASL; TODO(ASLRB A10.51): rout by Location).
-  const cost = new Map<HexId, number>([[start, levelOfLoc(locOf(env.state, unit)!) ? LEVEL_CHANGE_MF : 0]]);
+  return planShelters(env, unitId, {
+    start,
+    from: start,
+    spent: levelOfLoc(locOf(env.state, unit)!) ? LEVEL_CHANGE_MF : 0,
+    mf: env.query('rout.mf', { unit: unitId }, 6),
+    seen: new Set(knownEnemyHexes(env, side, start)),
+    avoid,
+    besideOk: true,
+  });
+}
+
+/**
+ * The nearest shelters from `from`, with `spent` MF already gone. `besideOk`: a shelter beside an enemy unit counts
+ * (the hex the rout must make for at the start); otherwise only "legal woods or building hex[es] not adjacent to an
+ * enemy unit" do (the rout going on from such a hex). Ignoring is judged from the rout's `start` (SK1 3.6).
+ */
+function planShelters(env: QueryEnv, unitId: PieceId, o: { start: HexId; from: HexId; spent: number; mf: number; seen: Set<HexId>; avoid: Set<HexId>; besideOk: boolean }): RoutPlan {
+  const { start, from, mf, seen, avoid } = o;
+  const side = pieceOf(env, unitId).side;
+  const cost = new Map<HexId, number>([[from, o.spent]]);
   const prev = new Map<HexId, HexId[]>();
-  const queue: HexId[] = [start];
+  const queue: HexId[] = [from];
   while (queue.length) {
     queue.sort((a, b) => cost.get(a)! - cost.get(b)! || (a < b ? -1 : 1));
     const h = queue.shift()!;
@@ -445,7 +478,7 @@ function planRoutAvoiding(env: QueryEnv, unitId: PieceId, avoid: Set<HexId>): Ro
     for (const n of routNeighbours(env, h).sort()) {
       if (avoid.has(hexOfLoc(n))) continue;
       if (stepIllegal(env, side, h, n, seen, unitId)) continue;
-      const nc = c + routStepCost(env, unitId, h, n) + env.query('rout.planLeaveMf', { unit: unitId, hex: h, start: h === start }, 0);
+      const nc = c + routStepCost(env, unitId, h, n) + env.query('rout.planLeaveMf', { unit: unitId, hex: h, start: h === start && h === from }, 0);
       if (nc > mf) continue;
       const old = cost.get(n);
       if (old === undefined || nc < old) {
@@ -457,14 +490,14 @@ function planRoutAvoiding(env: QueryEnv, unitId: PieceId, avoid: Set<HexId>): Ro
       }
     }
   }
-  const shelters = [...cost.keys()].filter((h) => h !== start && isShelter(env, h) && !enemyAdjacent(env, side, h));
+  const shelters = [...cost.keys()].filter((h) => h !== from && h !== start && isShelter(env, h) && (o.besideOk || !enemyAdjacent(env, side, h)));
   // "No further away from a Known Enemy Unit than its starting hex" (SK1 3.6): from any one of them. A shelter must be
   // made for only when it takes the unit farther from them all (ASLRB A10.51 examples: "no farther away from a Known
   // enemy unit than its present position"; "farther away from all KEUs").
   const ignorable = (h: HexId) => inStartBuilding(env, start, h) || seen.size === 0 || [...seen].some((e) => nodeDistance(env, h, e) <= nodeDistance(env, start, e));
   const destinations = new Set<HexId>();
   if (shelters.length === 0) {
-    for (const h of cost.keys()) if (h !== start && !endsBesideEnemy(env, side, h)) destinations.add(h);
+    for (const h of cost.keys()) if (h !== from && h !== start && !endsBesideEnemy(env, side, h)) destinations.add(h);
   } else {
     // "Nearest" by the MF that count for it (full ASL A10.531: not a Fortification's entry cost).
     const near = (h: HexId) => env.query('rout.nearestCost', { unit: unitId, node: h, cost: cost.get(h)! }, cost.get(h)!);
@@ -477,7 +510,7 @@ function planRoutAvoiding(env: QueryEnv, unitId: PieceId, avoid: Set<HexId>): Ro
   }
   const onTheWay = new Set<HexId>();
   const walk = (h: HexId) => {
-    if (onTheWay.has(h) || h === start) return;
+    if (onTheWay.has(h) || h === from) return;
     onTheWay.add(h);
     for (const p of prev.get(h) ?? []) walk(p);
   };
@@ -501,10 +534,14 @@ interface RoutView {
   plan: Pick<RoutPlan, 'destinations' | 'onTheWay' | 'sheltered'> & Partial<Pick<RoutPlan, 'cost'>>;
 }
 
-/** The MF of a rout: the unit's, or less when an escorting leader has fewer of his own (`rout.escortMf`). */
+/**
+ * The MF of a rout: the unit's, or less when an escorting leader has fewer of his own. A wounded SMC has three MF in the
+ * RtPh (SK1 3.6 "All broken units, except wounded SMC, have 6 MF"; ASLRB A17.2 "even ... during the RtPh"), and a leader
+ * routing with a broken unit "must remain with the unit throughout the RtPh" (SK1 3.6), so the two rout on three MF.
+ */
 function stackMf(env: QueryEnv, unitId: PieceId, escort: PieceId[]): number {
   const own = env.query('rout.mf', { unit: unitId }, 6);
-  return Math.min(own, ...escort.map((l) => env.query('rout.escortMf', { leader: l }, null) ?? own));
+  return Math.min(own, ...escort.map((l) => env.query('rout.escortMf', { leader: l }, null) ?? env.query('rout.mf', { unit: l }, 6)));
 }
 
 function freshView(env: QueryEnv, unitId: PieceId, leaders: PieceId[] = []): RoutView {
@@ -532,7 +569,7 @@ function activeView(env: QueryEnv, act: ActiveRout): RoutView {
 /** The view after stepping into `to` (no legality check). */
 function afterStep(env: QueryEnv, v: RoutView, toLoc: LocId, cost: number): RoutView {
   const to = routNode(toLoc);
-  return {
+  const next: RoutView = {
     ...v,
     at: to,
     level: levelOfLoc(toLoc),
@@ -540,6 +577,21 @@ function afterStep(env: QueryEnv, v: RoutView, toLoc: LocId, cost: number): Rout
     seen: new Set([...v.seen, ...knownEnemyHexes(env, v.side, v.at)]),
     reached: v.reached || arrives(env, v, v.at, to),
   };
+  return mustGoOn(env, next) ? refigure(env, next) : next;
+}
+
+/** Has the rout come to the shelter it had to make for, only to find it beside an enemy unit (SK1 3.6)? */
+const mustGoOn = (env: QueryEnv, v: RoutView): boolean => !v.reached && v.at !== v.start && v.plan.destinations.has(v.at) && enemyAdjacent(env, v.side, v.at);
+
+/**
+ * The rout has entered the building or woods hex it had to make for, and it is beside an enemy unit (one out of the
+ * router's LOS when it set out): it may not stop there, and goes on with the MF left to "the nearest legal woods or
+ * building hex not adjacent to an enemy unit", or, with none in reach, any hex the restrictions allow (SK1 3.6).
+ */
+function refigure(env: QueryEnv, v: RoutView): RoutView {
+  const seen = new Set([...v.seen, ...knownEnemyHexes(env, v.side, v.at)]);
+  const plan = planShelters(env, v.unit, { start: v.start, from: v.at, spent: v.spent + (v.level ? LEVEL_CHANGE_MF : 0), mf: v.mf, seen, avoid: new Set(), besideOk: false });
+  return { ...v, seen, plan: { destinations: plan.destinations, onTheWay: plan.onTheWay, sheltered: plan.sheltered } };
 }
 
 /**
@@ -552,7 +604,7 @@ function afterStep(env: QueryEnv, v: RoutView, toLoc: LocId, cost: number): Rout
  */
 function arrives(env: QueryEnv, v: RoutView, from: HexId, to: HexId): boolean {
   if (!v.plan.sheltered || inStartBuilding(env, v.start, to)) return false;
-  if (v.plan.destinations.has(to)) return true;
+  if (v.plan.destinations.has(to)) return !enemyAdjacent(env, v.side, to);
   return from !== v.start && inStartBuilding(env, v.start, from) && !enemyAdjacent(env, v.side, from) && isShelter(env, to);
 }
 
@@ -563,7 +615,7 @@ function arrives(env: QueryEnv, v: RoutView, from: HexId, to: HexId): boolean {
  */
 function canStop(env: QueryEnv, v: RoutView): boolean {
   if (v.at === v.start) return false;
-  if (v.plan.destinations.has(v.at)) return true;
+  if (v.plan.destinations.has(v.at)) return !mustGoOn(env, v);
   return v.reached && isShelter(env, v.at) && !enemyAdjacent(env, v.side, v.at);
 }
 
@@ -596,6 +648,13 @@ function reachableEnds(env: QueryEnv, v: RoutView, first = false): Set<HexId> {
       const nc = c + routStepCost(env, v.unit, h, n);
       if (nc > v.mf) continue;
       const nr = reached || arrives(env, v, h, n);
+      // The shelter it had to make for is beside an enemy unit: from there the rout goes on, re-figured.
+      const there: RoutView = { ...v, at: n, level: levelOfLoc(n), spent: nc, seen, reached: nr };
+      if (mustGoOn(env, there)) {
+        for (const e of reachableEnds(env, refigure(env, there), first)) ends.add(e);
+        if (first && ends.size) return ends;
+        continue;
+      }
       if (canStop(env, { ...v, at: n, reached: nr })) {
         ends.add(n);
         if (first) return ends;
@@ -1231,6 +1290,12 @@ function enterHex(ctx: Ctx, act: ActiveRout, toLoc: LocId, cost: number, lowCraw
     seen: [...new Set([...act.seen, ...knownEnemyHexes(ctx, side, from)])].sort(),
     reached: act.reached || arrives(ctx, activeView(ctx, act), from, to),
   };
+  // Come to the shelter it had to make for, beside an enemy unit: it goes on, to a destination re-figured from here.
+  const view = activeView(ctx, next);
+  if (mustGoOn(ctx, view)) {
+    const r = refigure(ctx, view);
+    next = { ...next, seen: [...r.seen].sort(), destinations: [...r.plan.destinations].sort(), sheltered: r.plan.sheltered };
+  }
   let over = lowCrawl;
   let alive = true;
   // Why this step was, or was not, open to Interdiction, for the log (SK1 3.6: a Low Crawl is never interdicted;
@@ -1243,7 +1308,7 @@ function enterHex(ctx: Ctx, act: ActiveRout, toLoc: LocId, cost: number, lowCraw
     const byIds = by.map((e) => e.id).sort();
     step = {
       ...step,
-      interdiction: by.length ? 'checked' : ctx.query('hex.openGround', { hex: to }, false) || onRoad ? 'none' : 'notOpen',
+      interdiction: by.length ? 'checked' : (ctx.query('hex.openGround', { hex: to }, false) || onRoad) && !ctx.query('rout.openGroundCovered', { side, hex: to }, false) ? 'none' : 'notOpen',
       ...(by.length ? { by: byIds, byFrom: byIds.map((id) => locOf(ctx.state, pieceOf(ctx, id))!) } : {}),
     };
     if (by.length > 0) {

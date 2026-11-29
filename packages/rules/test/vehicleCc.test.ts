@@ -270,6 +270,43 @@ describe('Melee, Interdiction and Control with vehicles', () => {
     expect(interdicted(motion.engine.env(motion.state), 'ge', 'yM6', 'yM5')).toHaveLength(0);
   });
 
+  it('a wreck or a friendly AFV in an Open Ground hex shields a router there from Interdiction; an enemy AFV does not (SK4 7.4)', () => {
+    // German broken squad in yM5, Russian squad in yM2: yM5 and yM6 are Open Ground in its Normal Range and LOS, yM7 is
+    // woods out of it. The +1 TEM of a wreck or friendly AFV negates FFMO (SK4 7.4), so no Interdictor could apply it.
+    const build = (inM6: PieceSpec[]) =>
+      makeEngine({
+        pieces: [sq('ru', 'yM2'), sq('ge', 'yM5', 'ge', { broken: true }), ...inM6],
+        terrain: { yM7: { terrain: 'woods' } },
+        scenario: { ...RU_VS_GE, firstSide: 'ge' },
+        extra,
+        startPhase: 'RtPh',
+        dice: [6, 6],
+      });
+    const open = build([]);
+    expect(interdicted(open.engine.env(open.state), 'ge', 'yM6', 'yM5').map((p) => p.id)).toEqual(['ru']);
+    for (const [label, piece] of [
+      ['wreck', t34('yM6', { wreck: true })],
+      ['friendly AFV', pziv('yM6')],
+    ] as const) {
+      const { engine, state } = build([piece]);
+      expect(interdicted(engine.env(state), 'ge', 'yM6', 'yM5'), label).toHaveLength(0);
+      // The rout through it takes no NMC (the dice would fail it) and the log says why.
+      const step = engine.legalActions(state, 'ge').find((a) => a.type === 'rout.step' && a['unit'] === 'ge' && a['to'] === 'yM6' && !a['lowCrawl'])!;
+      const r = act(engine, state, step);
+      expect(ev(r, 'sk1.rout.state').find((p) => p['step'])?.['step'], label).toMatchObject({ to: 'yM6', interdiction: 'notOpen' });
+      expect(ev(r, 'dice.rolled'), label).toHaveLength(0);
+      expect(r.state.pieces['ge']!.tags['pinned'], label).toBeUndefined();
+      const done = act(engine, r.state, engine.legalActions(r.state, 'ge').find((a) => a.type === 'rout.step' && a['to'] === 'yM7' && !a['lowCrawl'])!).state;
+      expect(done.pieces['ge']!.loc).toEqual({ kind: 'hex', hex: 'yM7' });
+    }
+    // A broken unit already beside the wreck is not in Open Ground, so it need not rout for the Russian's LOS.
+    const sheltered = makeEngine({ pieces: [sq('ru', 'yM2'), sq('ge', 'yM5', 'ge', { broken: true }), t34('yM5', { wreck: true })], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'RtPh' });
+    expect(interdicted(sheltered.engine.env(sheltered.state), 'ge', 'yM5')).toHaveLength(0);
+    // An enemy AFV is no cover (SK4 7.4 "wreck/friendly AFV").
+    const enemy = build([t34('yM6')]);
+    expect(interdicted(enemy.engine.env(enemy.state), 'ge', 'yM6', 'yM5').map((p) => p.id)).toContain('ru');
+  });
+
   it('an AFV Controls the hex it sits in while no Good Order enemy unit is there, and Control reverts when it leaves', () => {
     const { engine, state } = makeEngine({ pieces: [t34('yM8')], scenario: RU_VS_GE, extra, startPhase: 'MPh', dice: [3, 3, 3, 3] });
     const s = play(engine, state, { type: 'vmove.start', vehicle: 't34' }, { type: 'move.step', to: 'yM7' });

@@ -22,7 +22,10 @@ export const T = {
   cx: 'cx',
   dm: 'dm',
   wounds: 'wounds',
-  /** 'prep' | 'adv' | 'first' | 'final' | 'bff' — Prep Fire / Advancing Fire / First Fire / Final Fire / Bounding First Fire (SK3) marker. */
+  /**
+   * 'prep' | 'adv' | 'first' | 'final' | 'bff' | 'opp' — Prep Fire / Advancing Fire / First Fire / Final Fire / Bounding First
+   * Fire (SK3) marker; full ASL: 'opp', the Bounding Fire counter on an Opportunity Firer (ASLRB A7.25), never set in the Starter Kit.
+   */
   fire: 'fire',
   /** SW malfunctioned (flipped). */
   malf: 'malf',
@@ -210,7 +213,17 @@ export const isCx = (p: Piece) => p.tags[T.cx] === true;
 export const hasDm = (p: Piece) => p.tags[T.dm] === true;
 export const wounds = (p: Piece) => (p.tags[T.wounds] as number | undefined) ?? 0;
 export const isMalf = (p: Piece) => p.tags[T.malf] === true;
-export const fireMarker = (p: Piece) => p.tags[T.fire] as 'prep' | 'adv' | 'first' | 'final' | 'bff' | undefined;
+/** A fire marker's value (see `T.fire`). */
+export type FireMarker = 'prep' | 'adv' | 'first' | 'final' | 'bff' | 'opp';
+export const fireMarker = (p: Piece) => p.tags[T.fire] as FireMarker | undefined;
+/**
+ * Whether a piece's marker counts as a fire use this phase: any marker but the Bounding Fire counter of an Opportunity
+ * Firer that has not fired yet (ASLRB A7.25: it is placed in the PFPh, and the unit fires in the AFPh).
+ */
+export const firedMarker = (p: Piece) => {
+  const m = fireMarker(p);
+  return m !== undefined && m !== 'opp';
+};
 /**
  * The First or Final Fire marker a weapon fires under in the DFPh (Final Fire): its own, else its holder's where the two
  * fire as one. "A unit marked with First Fire has its and its Weapon's FP halved" and a Gun marked First Fire "may
@@ -219,7 +232,7 @@ export const fireMarker = (p: Piece) => p.tags[T.fire] as 'prep' | 'adv' | 'firs
  * the counter "for the manning unit and all its Weapons"). A squad's SW is the exception: the squad fires one SW at no
  * cost to its own FP (SK1 4.0), and its MMG fires unmarked after the squad First Fired (SK4 "Movement Phase and Defensive First Fire Example"; ASLRB A8.41).
  */
-export function finalFireMarker(env: QueryEnv, w: Piece): 'prep' | 'adv' | 'first' | 'final' | 'bff' | undefined {
+export function finalFireMarker(env: QueryEnv, w: Piece): FireMarker | undefined {
   const own = fireMarker(w);
   if (own || w.loc.kind !== 'held') return own;
   // A MG that kept its Rate of Fire may fire again this phase (SK1 1.2.4), whatever its holder's marker; a Gun stays
@@ -235,11 +248,15 @@ export function finalFireMarker(env: QueryEnv, w: Piece): 'prep' | 'adv' | 'firs
 /**
  * The fire marker drawn on a piece: its own, else the Prep or Advancing Fire its SW fire earned it (SK1 3.2.2
  * marks "the firing unit (and SW)"). Defensive fire marks only "any unit or SW that has fired" (SK1 3.3.1), and
- * a squad fires one SW "at no cost to its own FP" (SK1 4.0), so a holder whose MG alone fired wears nothing.
+ * a squad fires one SW "at no cost to its own FP" (SK1 4.0), so a holder whose MG alone fired wears nothing. One that
+ * used a second SW (two PF checks, SK4 4.4.2) or a HS that used its one has forfeited its own FP (SK4 4.0): it wears the
+ * First or Final Fire of that use, as a unit that has fired all it may.
  */
-export const shownFireMarker = (p: Piece) => {
-  const held = p.tags[T.firedSwAs] as string | undefined;
-  return fireMarker(p) ?? (held === 'prep' || held === 'adv' ? held : undefined);
+export const shownFireMarker = (p: Piece): FireMarker | undefined => {
+  const held = p.tags[T.firedSwAs] as FireMarker | undefined;
+  if (fireMarker(p)) return fireMarker(p);
+  if (held === 'prep' || held === 'adv') return held;
+  return p.tags[T.ownFpForfeit] && (held === 'first' || held === 'final') ? held : undefined;
 };
 
 /** Whether a Location is in Melee (its Melee counter; ASLRB A2.8: per Location, the hex in the Starter Kit). */

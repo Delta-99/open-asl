@@ -113,7 +113,7 @@ describe('Ordnance Smoke (SK4 1.2.5, 6.2)', () => {
     expect(into(t.state)).toBe(0);
   });
 
-  it('is fired on the ATT only, in the PFPh/DFPh, and not after the Gun has fired anything else that phase', () => {
+  it('is fired on the ATT only, in the PFPh/DFPh, and not after any other fire that phase', () => {
     // 6+2 = 8, +1 woods → 9 misses on the ITT (TH 8); colored 2 keeps ROF.
     const { engine, state } = gunGame({ def: 'ge.AT75Lsa', target: 'yN5', squads: { b1: 'yN5' }, dice: [6, 2], terrain: { yN5: { terrain: 'woods' } } });
     expect(illegal(engine, state, { weapon: 'g', target: 'yN5', targetType: 'ITT', ammo: 'SMOKE' })).toMatch(/Area Target Type/);
@@ -122,7 +122,7 @@ describe('Ordnance Smoke (SK4 1.2.5, 6.2)', () => {
     const t = act(engine, state, { type: 'fire.ordnance', shot: { weapon: 'g', target: 'yN5', targetType: 'ITT' } });
     expect(ev(t.events, 'sk2.ordnance.shot')[0]).toMatchObject({ ammo: 'HE', outcome: 'miss' });
     expect(t.state.pieces['g']!.tags['fire']).toBeUndefined();
-    expect(illegal(engine, t.state, { weapon: 'g', target: 'yN5', targetType: 'ATT', ammo: 'SMOKE' })).toMatch(/before the firer fires anything else/);
+    expect(illegal(engine, t.state, { weapon: 'g', target: 'yN5', targetType: 'ATT', ammo: 'SMOKE' })).toMatch(/before any other fire this phase/);
   });
 });
 

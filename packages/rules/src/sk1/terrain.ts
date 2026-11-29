@@ -67,6 +67,35 @@ export interface LosTrace {
   hexsides?: HexsideCrossing[];
 }
 
+/** The target hex's own share of an attack's Hindrance DRM (`targetHexHindrance`). */
+export interface TargetHindrance {
+  drm: number;
+  /** What hinders there, for the DRM label ("Smoke", "WP", "Blaze (smoke)"). */
+  names: string[];
+}
+
+/**
+ * The part of a LOS trace's Hindrance DRM that lies in the target hex itself: its Smoke (or a Blaze's smoke), which
+ * applies to fire into that hex (SK1 3.3; ASLRB A24.2 "traced into, through, within, or out of", B25.2). It is a condition of the target hex, so it never lowers
+ * the Residual FP an attack leaves (SK1 3.3.1, ASLRB A8.26: only "conditions outside the target hex" do), while Smoke in
+ * an intervening hex, or in the firer's own hex ("firing out of Smoke"), does. Undefined when there is none.
+ */
+export function targetHexHindrance(los: LosTrace, target: HexId): TargetHindrance | undefined {
+  const here = los.clear ? los.parts.filter((p) => p.hex === target) : [];
+  if (!here.length) return undefined;
+  const names = [...new Set(here.map((p) => p.label.replace(/^\+\d+\s*/, '')))];
+  return { drm: here.reduce((a, p) => a + p.drm, 0), names };
+}
+
+/**
+ * How much of `hindrance` lies in the target hex and how much outside it. Never more than the Hindrance itself: a preview
+ * that zeroes the Hindrance (`losBlind`) zeroes both.
+ */
+export function splitHindrance(hindrance: number, inTarget: TargetHindrance | undefined): { outside: number; target: number } {
+  const target = Math.max(0, Math.min(hindrance, inTarget?.drm ?? 0));
+  return { outside: hindrance - target, target };
+}
+
 export const terrainOf = (env: QueryEnv, loc: HexId | LocId): TerrainDef => {
   // A Location is in its hex's terrain (an upper building level is in the building).
   const hex = hexOfLoc(loc);
@@ -274,8 +303,10 @@ export const terrainModule: RuleModule = {
         const reaches = (hex: HexId) => env.query('smoke.reaches', { hex, from: c.from, to: c.to }, true);
         // Fire traced out of a Smoke hex takes that hex's Smoke DRM +1 (SK1 3.3: "+3" for ½" Smoke).
         if (smokeIn(env, from) && reaches(from)) parts.push({ label: `+${smokeDrm(env, from) + 1} firing out of Smoke`, hex: from, drm: smokeDrm(env, from) + 1 });
-        // Every hex the line passes through, whatever its terrain. A line exactly along a hexside is
-        // affected by Smoke on either side, as one hex: the larger DRM (ASLRB A24.2, B.6).
+        // Every hex the line touches, whatever its terrain. A line exactly along a hexside, or through a vertex, of a
+        // Smoke hex is affected by it (SK1 2.0; ASLRB A24.2, B.6); hexes at one range count as one: the larger DRM (A6.7).
+        // No Smoke on the map: nothing to trace.
+        if (!Object.keys(env.state.hexMarkers).some((h) => smokeIn(env, h))) return v;
         const map = statics(env).map;
         const steps = map.lineSteps
           ? map.lineSteps(from, to)

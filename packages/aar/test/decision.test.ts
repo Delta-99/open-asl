@@ -31,6 +31,19 @@ describe('what decided a game, for the report and the game-over screen', () => {
     expect(d.how).toBe('The Free French never cleared the objective');
   });
 
+  it('held on against a condition with a CVP proviso: the part the loser failed is the account, never the CVP limit he kept', () => {
+    // "Provided the Germans do not amass >= 9 CVP, the Free French win if they Control all the hexes": no French
+    // losses (the limit kept), and no hex Controlled.
+    const hexes = (LMA6.victory[0] as { hexes: string[] }).hexes;
+    const scenario: ScenarioDef = {
+      ...LMA6,
+      victory: [{ kind: 'all', side: 'br', of: [{ kind: 'cvpBelow', side: 'br', cvp: 9 }, { kind: 'controlHexes', side: 'br', hexes, atLeast: hexes.length }] }],
+    };
+    const d = gameDecision(envOf(scenario, null), scenario, { winner: 'ge', reason: 'scenario end', turn: 5, phase: 'RPh' });
+    expect(d.decidedBy).toEqual([]);
+    expect(d.how).toBe(`The Free French never controlled ${hexes.length} of ${hexes.length} hexes (0 at the end)`);
+  });
+
   it('a draw: neither side met its conditions', () => {
     const d = gameDecision(envOf(LMA6, null), LMA6, { winner: null, reason: 'scenario end', turn: 5, phase: 'RPh' });
     expect(d).toEqual({ how: 'Neither side met its victory conditions', decidedBy: [] });

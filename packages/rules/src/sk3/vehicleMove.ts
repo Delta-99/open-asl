@@ -106,11 +106,12 @@ export const closeTerrain = (env: QueryEnv, hex: HexId | null) => !!hex && !!sta
 /**
  * MP to enter `to` (SK4 1.1.1, 3.3.2, 7.4): Open Ground, orchard and grain 1 (an Armored Car 3,
  * grain 4), brush 2 (AC 4), a road hexside at the road rate (½ CE, 1 BU), woods half the printed MP
- * (`all`: all the MP left; an AC always all, and so does one with less than half left), a building half (tracked, BU), +4 across a Crest Line
+ * (`all`: all the MP left; an AC always all, and so does one with less than half left) or, once it has spent more than its
+ * start MP (`fresh` false), only half (an AC not at all), a building half (tracked, BU), +4 across a Crest Line
  * into higher terrain (+2 via road), +1 per vehicle or wreck already there (+2 via road, doubled in
  * woods), +1 into Smoke. `Infinity` where the vehicle cannot go.
  */
-export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to: HexId, opts: { viaRoad: boolean; all?: boolean; remaining?: number } = { viaRoad: false }): number {
+export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to: HexId, opts: { viaRoad: boolean; all?: boolean; remaining?: number; fresh?: boolean } = { viaRoad: false }): number {
   const d = vehicle(env, p)!;
   const map = statics(env).map;
   if (map.offboardHex(to) && !map.hex(to)) return d.tracked ? 1 : 3;
@@ -126,8 +127,14 @@ export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to
   if (road) cost = isCe(p) ? 0.5 : 1;
   else if (alongRoad) cost = d.tracked ? 1 : 3;
   else if (building) cost = d.tracked && !isCe(p) ? d.mp / 2 : Infinity;
-  // All it has left is always open to it (ASLRB B13.41), also when that is less than half its allotment.
-  else if (WOODS_LIKE.has(t)) cost = !d.tracked || opts.all || (opts.remaining !== undefined && opts.remaining < d.mp / 2) ? Math.max(1, opts.remaining ?? d.mp) : d.mp / 2;
+  // "All its total MP" is the whole allotment, so only the vehicle's one hex of its MPh, after its start MP alone (SK4
+  // 1.1.1; ASLRB B13.41, D2.7; Q&A to B13.41: only as a Minimum Move). Without a word on it, a vehicle with its whole
+  // allotment still to spend is taken to have spent nothing.
+  else if (WOODS_LIKE.has(t)) {
+    const fresh = opts.fresh ?? (opts.remaining === undefined || opts.remaining >= d.mp);
+    if (!fresh) cost = d.tracked ? d.mp / 2 : Infinity;
+    else cost = !d.tracked || opts.all || (opts.remaining !== undefined && opts.remaining < d.mp / 2) ? Math.max(1, opts.remaining ?? d.mp) : d.mp / 2;
+  }
   else if (t === 'brush' || t === 'kunai') cost = d.tracked ? 2 : 4;
   else if (t === 'grain') cost = d.tracked ? 1 : 4;
   else if (t === 'open' || t === 'orchard' || t === 'palm' || t === 'plowed' || t === 'shellholes') cost = d.tracked ? 1 : 3;
@@ -139,7 +146,10 @@ export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to
   if (map.hex(to)) cost += env.query('vehicle.extraMp', { vehicle: p.id, hex: to }, 0);
   // From offboard too: an offboard hex is at level 0 (ASLRB A2.51).
   if (from && (map.hex(from) || map.offboardHex(from)) && levelOf(env, to) > levelOf(env, from)) cost += opts.viaRoad && roadRate ? 2 : 4;
-  const others = vehiclesInHex(env, to).filter((v) => v.id !== p.id).length;
+  // A hidden enemy vehicle is not on the map until it loses HIP, which the entry itself causes (SK4 6.4 "not placed
+  // onboard until" it loses HIP; ASLRB A12.3 "by written side record rather than placing them on board"), so it adds
+  // nothing to the cost of the entry that finds it.
+  const others = vehiclesInHex(env, to).filter((v) => v.id !== p.id && !(v.side !== p.side && v.tags[T2.hip] === true)).length;
   if (others) cost += others * (road ? 2 : 1) * (t === 'woods' ? 2 : 1);
   if (smokeIn(env, to)) cost += 1;
   return cost;
@@ -159,6 +169,14 @@ export function vehicleEntryTerrain(env: QueryEnv, ms: MoveState, to: HexId): 'w
   const alongRoad = !!(ms.hex ?? ms.off) && moveInternals.roadSideTo(env, ms, to) && (isRoadHex(env, to) || isWoodsRoad(env, to));
   return entryTerrain(env, to, alongRoad);
 }
+/**
+ * Whether the moving vehicle may still spend all its MP to enter a hex: it has entered no hex and spent nothing but its
+ * start MP this MPh (ASLRB D2.7: an ALL MP entry allows only the starting and stopping MP; SK4 1.1.1 "all its total MP").
+ */
+export function allMpOpen(ms: MoveState): boolean {
+  if (!ms.vehicle || ms.hexesEntered > 0) return false;
+  return (ms.spent[ms.units[0]!] ?? 0) <= (ms.vehicle.startMp ?? 0) + 1e-9;
+}
 const entryTerrain = (env: QueryEnv, to: HexId, alongRoad: boolean): 'woods' | 'building' | null => {
   if (alongRoad || !statics(env).map.hex(to)) return null;
   if (isBuildingHex(env, to)) return isHutHex(env, to) || isRubbleHex(env, to) ? null : 'building';
@@ -174,7 +192,7 @@ function vehicleStepCost(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveSt
   // Onto the map from offboard: the step comes from the vehicle's offboard hex (its Crest Line, SK4 1.1.1).
   const fromHex = from ?? ms.off ?? null;
   const all = declared !== undefined && declared >= left;
-  let cost = vehicleEntryCost(env, p, fromHex, to, { viaRoad, all, remaining: left });
+  let cost = vehicleEntryCost(env, p, fromHex, to, { viaRoad, all, remaining: left, fresh: allMpOpen(ms) });
   // The minimum move: one hex at all its MP, no VCA change made (SK4 3.3.2).
   if (Number.isFinite(cost) && cost > left && ms.hexesEntered === 0 && !ms.vehicle.turned && left > 0 && !bogTerrain(env, to)) cost = left;
   if (declared !== undefined && declared > cost) cost = declared;
@@ -204,12 +222,18 @@ function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMov
     }
   }
   const cost = vehicleStepCost(env, ms, to, declared);
+  const woods = vehicleEntryTerrain(env, ms, to) === 'woods';
+  if (woods && !d.tracked && !allMpOpen(ms)) return 'An Armored Car enters woods only at all its MP, as its one hex of the MPh: it has already moved (SK4 1.1.1; ASLRB B13.41, D2.7)';
   if (!Number.isFinite(cost)) return 'The vehicle cannot enter that terrain';
   const left = remaining(ms);
   // A declared expenditure above the terrain's rate (SK4 3.3.2) is not open in woods or a building: the Bog Check DRM
   // follows the choice the rule offers, not the MP spent (SK4 1.1.1, 7.6; ASLRB B13.41-.42, B23.41).
   const fixed = declared !== undefined && declared > vehicleStepCost(env, ms, to) ? vehicleEntryTerrain(env, ms, to) : null;
   if (fixed === 'building') return 'A building costs half the printed MP: no more may be declared (SK4 1.1.1; ASLRB B23.41)';
+  if (woods && !allMpOpen(ms)) {
+    if (fixed === 'woods') return 'All MP into woods is open only as the first hex of the MPh: having moved, the vehicle pays half its MP allotment (SK4 1.1.1; ASLRB D2.7)';
+    if (cost > left) return `Woods cost half the MP allotment, ${cost} MP (${left} left): all MP only as the first hex of the MPh (SK4 1.1.1; ASLRB D2.7)`;
+  }
   if (fixed === 'woods' && declared !== left) return `Woods cost half the MP allotment or all ${left} MP left, nothing between (SK4 1.1.1; ASLRB B13.41)`;
   if (cost > left) return `Entering costs ${cost} MP (${left} left)`;
   return null;
@@ -438,9 +462,9 @@ export const vehicleMoveModule: RuleModule = {
     r.procedure<MoveEnterFn>(MOVE_ENTER, (next) => (ctx, ms, to, cost, woods, extra) => {
       if (!ms.vehicle) return next?.(ctx, ms, to, cost, woods, extra);
       const hex = hexOfLoc(to);
-      // An entry into woods that spends every MP left is the all-MP one, also where that equals half the allotment: it
-      // has spent "all of its movement capability" (B13.41). A half-MP entry leaves MP over.
-      const allMp = vehicleEntryTerrain(ctx, ms, hex) === 'woods' && cost >= remaining(ms);
+      // An entry into woods that spends every MP left, its first hex of the MPh, is the all-MP one, also where that equals
+      // half the allotment: it has spent "all of its movement capability" (B13.41, D2.7). After moving, it is the half-MP one.
+      const allMp = vehicleEntryTerrain(ctx, ms, hex) === 'woods' && allMpOpen(ms) && cost >= remaining(ms);
       const v = extra?.vehicle ?? ms.vehicle;
       next?.(ctx, ms, to, cost, woods, { ...extra, vehicle: { ...v, freeStop: allMp } });
     });
@@ -538,7 +562,7 @@ export const vehicleMoveModule: RuleModule = {
             setTags(ctx, p.id, { [T3.bog]: null });
             mp = Math.min(mp, left);
             ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'freed', mp });
-            spendVehicle(ctx, ms, mp, { started: true, stopped: false });
+            spendVehicle(ctx, ms, mp, { started: true, stopped: false, startMp: mp });
           } else if (c === 5) {
             setTags(ctx, p.id, { [T3.bog]: 'mired' });
             ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'mired', mp: 0 });
@@ -553,7 +577,7 @@ export const vehicleMoveModule: RuleModule = {
         }
         // The start MP, in the hex it stands in (not yet a moving target), then Mechanical Reliability (SK4 3.3.2).
         const restart = ms.hexesEntered > 0 || ms.spent[p.id]! > entrySpent(ctx, p, d.mp);
-        spendVehicle(ctx, ms, 1, { started: true, stopped: false, freeStop: false });
+        spendVehicle(ctx, ms, 1, { started: true, stopped: false, freeStop: false, startMp: 1 });
         ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: restart ? 'restart' : 'start', mp: 1, hex: ms.hex });
         if (d.redMp) {
           const roll = ctx.roll(`Mechanical Reliability for ${p.id}`);

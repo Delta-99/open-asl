@@ -1,5 +1,5 @@
 import type { Piece, PieceId, QueryEnv } from '@asl/engine';
-import { isBroken, smc } from '@asl/rules';
+import { isBroken, mmc, smc } from '@asl/rules';
 
 export interface RallyRefusal {
   leader: PieceId;
@@ -45,6 +45,34 @@ export function groupRallyRefusals(refusals: RallyRefusal[]): { leader: PieceId;
     const g = out.find((x) => x.leader === r.leader && x.reason === r.reason);
     if (g) g.units.push(r.unit);
     else out.push({ leader: r.leader, units: [r.unit], reason: r.reason });
+  }
+  return out;
+}
+
+export interface SelfRallyRefusal {
+  unit: PieceId;
+  reason: string;
+}
+
+/**
+ * The broken units of `side` here that no rally is on offer for (`offered`: neither a self-rally nor a leader's), each
+ * with the reason `check` gives for its self-rally: a greyed "Self-rally" entry rather than none. Only the ATTACKER
+ * may self-rally a MMC without self-rally capability, and only one per RPh (SK1 3.1 e); the DEFENDER's broken squads
+ * need a Good Order leader (SK1 3.1 f). A unit that already tried this Player Turn says so (SK1 3.1).
+ */
+export function selfRallyRefusals(
+  env: QueryEnv,
+  side: string,
+  unitsHere: Piece[],
+  offered: (unit: PieceId) => boolean,
+  check: (unit: PieceId) => string | null,
+): SelfRallyRefusal[] {
+  const out: SelfRallyRefusal[] = [];
+  for (const u of unitsHere) {
+    // Only personnel rally: a broken Gun or weapon is repaired, not rallied.
+    if (u.side !== side || !isBroken(u) || offered(u.id) || (!smc(env, u) && !mmc(env, u))) continue;
+    const reason = check(u.id);
+    if (reason) out.push({ unit: u.id, reason });
   }
   return out;
 }

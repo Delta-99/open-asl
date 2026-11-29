@@ -121,6 +121,13 @@ declare module '@asl/engine' {
      */
     'move.strandedStay': { ctx: Record<string, never>; value: boolean };
     /**
+     * How the MF/MP a unit/weapon may attack the moving stack for are counted (`shotsLeft`): 'lapse' (the Starter Kit: no
+     * more times in the Location than the MF/MP spent there, SK1 3.3.1, and at each expenditure no more times than its MF/MP,
+     * since fire "must be resolved before the moving unit or stack ... expends another MF"), 'lapseFrd' (full ASL: both counts
+     * FRD with a minimum of one, ASLRB A8.3, A9.2).
+     */
+    'move.shotLimit': { ctx: Record<string, never>; value: 'lapse' | 'lapseFrd' };
+    /**
      * Full ASL Minimum Move (ASLRB A4.134): whether `unit` of the moving stack may enter `to` although the step's `cost`
      * exceeds the MF it has left. The Starter Kit has no Minimum Move (SK1 3.3: "up to the limit of their Movement Factor
      * (MF) allotment"): false.
@@ -221,6 +228,11 @@ export interface MoveState {
   mfHere: number;
   /** Defender piece → First Fire attacks made against this stack in this location. */
   firedHere: Record<PieceId, number>;
+  /**
+   * Defender piece → First Fire attacks at the stack's latest expenditure (`at`: the `trail` length then): unused shots lapse
+   * (`move.shotLimit`), so a later expenditure starts the count afresh.
+   */
+  firedNow?: { at: number; by: Record<PieceId, number> };
   /** Best (lowest) Residual FP DRM already suffered in this location; null if none. */
   residualDrmHere: number | null;
   /** Some unit of the stack has attempted Smoke this MPh (kept for the frozen computer opponents). */
@@ -253,12 +265,6 @@ export interface MoveState {
   /** Units broken or pinned while in Bypass (ASLRB A4.32, A4.33): the hexsides they had gone along when they stopped. */
   stoppedBypass?: Record<PieceId, number[]>;
   /**
-   * Full ASL: units of the stack left broken, pinned or stranded in Bypass of a hex the rest has moved on from. They stay
-   * in the open part of that hex until the end of their MPh, open to more First Fire there (ASLRB A4.32, A4.33); see
-   * `LeftInBypass`. Never set in the Starter Kit.
-   */
-  leftBypass?: LeftInBypass[];
-  /**
    * What `move.start` changed before any MF was spent, so the choice of stack can be taken back (`move.cancel`):
    * the MF each unit started with (an entering force may start with some spent) and the tags the start set
    * (Double Time's CX, the leaders restacked onto the moving MMC), as they were before. Gone with the move.
@@ -281,20 +287,6 @@ export interface MoveState {
    * the Starter Kit.
    */
   ovr?: { loc: LocId; smc: PieceId; units: PieceId[]; phase: 'evade' | 'fire' | 'cc' };
-}
-
-/**
- * Units left in Bypass of `hex` (ASLRB A4.32, A4.33): the hexsides each had gone along, the MF the stack spent in that
- * Location and the First Fire made there (each firer may fire as often as MF were spent there, A8.1), the hex the stack
- * entered it from, and how many entries the stack's `trail` had then (for A12.151's "last previously occupied Location").
- */
-export interface LeftInBypass {
-  hex: HexId;
-  units: Record<PieceId, number[]>;
-  mfHere: number;
-  firedHere: Record<PieceId, number>;
-  from: HexId | null;
-  trailAt: number;
 }
 
 /** Where a stack in Bypass is (see `MoveState.bypass`). */
@@ -321,6 +313,8 @@ export interface VehicleMoveState {
   turretTurned?: boolean;
   /** Entered a woods hex at all its MP: the stop MP is free (SK4 1.1.1). */
   freeStop?: boolean;
+  /** MP paid to start this MPh (the start MP, or the MP spent freeing itself from Bog): the only MP an all-MP entry may follow (ASLRB D2.7). */
+  startMp?: number;
   /** Bounding First Fire this MPh: the hex the first MA shot was fired from, and MP spent since the last shot (another is needed to fire again). */
   bffFrom?: HexId;
   sinceBff?: number;
@@ -364,29 +358,42 @@ export interface RofChoice {
   declined: PieceId[];
   /** Residual FP the attack leaves when these weapons (sorted ids, comma-joined) decline, the rest keeping ROF. */
   table: Record<string, number>;
+  /** Full ASL Spraying Fire: the same for its second Location (ASLRB A8.24: Residual FP in each Location attacked). */
+  also?: { hex: LocId; table: Record<string, number> };
 }
 const ROF_CHOICE = 'sk1.rofChoice';
 export const rofChoices = (env: QueryEnv) => (env.state.ext[ROF_CHOICE] as RofChoice[] | undefined) ?? [];
 const existingResidual = (env: QueryEnv, hex: HexId) => (env.state.hexMarkers[hex]?.['residualFp'] as number | undefined) ?? 0;
 /** The Residual FP `sw` would add to its hex by giving up its ROF now (0 when the hex already holds as much). */
-export function rofDeclineResidual(env: QueryEnv, sw: PieceId): { hex: HexId; residual: number } | null {
+export function rofDeclineResidual(env: QueryEnv, sw: PieceId): { hex: HexId; residual: number; also?: { hex: LocId; residual: number } } | null {
   const c = rofChoices(env).find((x) => x.pending.includes(sw));
   if (!c) return null;
-  const residual = c.table[[...c.declined, sw].sort().join(',')] ?? 0;
-  return { hex: c.hex, residual: residual > existingResidual(env, c.hex) ? residual : 0 };
+  const key = [...c.declined, sw].sort().join(',');
+  const residual = c.table[key] ?? 0;
+  const also = c.also ? { hex: c.also.hex, residual: (c.also.table[key] ?? 0) > existingResidual(env, c.also.hex) ? c.also.table[key]! : 0 } : undefined;
+  return { hex: c.hex, residual: residual > existingResidual(env, c.hex) ? residual : 0, ...(also ? { also } : {}) };
 }
+/** The Residual FP giving up ROF would add anywhere (a Spraying Fire attack's two Locations, ASLRB A8.24). */
+const declineAdds = (r: { residual: number; also?: { residual: number } } | null) => (r?.residual ?? 0) > 0 || (r?.also?.residual ?? 0) > 0;
 
 /**
  * After a Defensive First Fire attack: the weapons that fired have used any ROF they were still deciding on,
  * and those that kept ROF this time get the choice (`rofResidual` from the resolver; nothing when the attack
  * could leave no Residual FP anyway).
  */
-export function recordRofChoice(ctx: Ctx, hex: HexId, fired: PieceId[], rofResidual: { sws: PieceId[]; residual: number }[] | undefined) {
+export function recordRofChoice(ctx: Ctx, hex: HexId, fired: PieceId[], rofResidual: { sws: PieceId[]; residual: number; also?: { hex: LocId; residual: number } }[] | undefined) {
   const before = rofChoices(ctx);
   const choices = before.map((c) => ({ ...c, pending: c.pending.filter((id) => !fired.includes(id)) })).filter((c) => c.pending.length > 0);
   const pending = [...new Set(rofResidual?.flatMap((r) => r.sws) ?? [])].sort();
-  if (pending.length && rofResidual!.some((r) => r.residual > existingResidual(ctx, hex))) {
-    choices.push({ hex, pending, declined: [], table: Object.fromEntries(rofResidual!.map((r) => [[...r.sws].sort().join(','), r.residual])) });
+  const alsoHex = rofResidual?.find((r) => r.also)?.also?.hex;
+  if (pending.length && rofResidual!.some((r) => r.residual > existingResidual(ctx, hex) || (!!r.also && r.also.residual > existingResidual(ctx, r.also.hex)))) {
+    choices.push({
+      hex,
+      pending,
+      declined: [],
+      table: Object.fromEntries(rofResidual!.map((r) => [[...r.sws].sort().join(','), r.residual])),
+      ...(alsoHex ? { also: { hex: alsoHex, table: Object.fromEntries(rofResidual!.map((r) => [[...r.sws].sort().join(','), r.also?.residual ?? 0])) } } : {}),
+    });
   }
   if (choices.length || before.length) ctx.emit('sk1.rofChoice', { choices: choices.length ? choices : null });
 }
@@ -400,7 +407,7 @@ export type MoveAction =
    * `bypass` (full ASL): in Bypass of the obstacle hex `to` along the hexsides it shares with these hexes, in order
    * (ASLRB A2.2 "R3-R4": `to` first); `to` the hex already bypassed goes further round it.
    */
-  | (Action & { type: 'move.step'; to: LocId; declared?: number; woods?: boolean; bypass?: HexId[]; beneath?: true; noTb?: true; /** Full ASL: into a minefield along its TB, or to clear it (ASLRB B28.61, B24.74). */ mines?: MineEntry; hexsides?: [number, number]; /** Full ASL Infantry OVR: who takes the NTC (ASLRB A4.15). */ ovr?: OvrNtc })
+  | (Action & { type: 'move.step'; to: LocId; declared?: number; woods?: boolean; bypass?: HexId[]; beneath?: true; noTb?: true; /** Full ASL: into a minefield along its TB, or to clear it (ASLRB B28.61, B24.74). */ mines?: MineEntry; hexsides?: [number, number]; /** Full ASL Infantry OVR: who takes the NTC (ASLRB A4.15). */ ovr?: OvrNtc; /** The units of the moving stack that make the step; the rest stop where they are first (SK1 3.3). */ units?: PieceId[] })
   | (Action & { type: 'move.stopUnits'; units: PieceId[] })
   | (Action & { type: 'move.end' })
   /** Takes back the choice of the stack now moving, while it has spent no MF (see `cancelRefusal`). */
@@ -494,6 +501,7 @@ export const movementModule: RuleModule = {
     r.procedure<MoveEnterFn>(MOVE_ENTER, () => (ctx, ms, to, cost, woods, extra) => enterHex(ctx, ms, to, cost, woods, extra));
     r.procedure<MoveEnteredFn>(MOVE_ENTERED, () => () => {});
     r.procedure<MoveFinishFn>(MOVE_FINISH, () => (ctx) => finishStackBase(ctx));
+    r.procedure<MoveLeftInBypassFn>(MOVE_LEFT_IN_BYPASS, () => () => {});
     r.procedure<MoveSpentFn>(MOVE_SPENT, () => () => {});
     r.procedure<MoveHoldFn>(MOVE_BEFORE_FIRST_FIRE, () => () => false);
     r.procedure<MoveHoldFn>(MOVE_BEFORE_RESUME, () => () => false);
@@ -615,6 +623,8 @@ export const movementModule: RuleModule = {
           if (p.loc.kind === 'offboard' && (p.tags['entryTurn'] as number | undefined ?? 0) > env.state.turn) return `${id} enters on turn ${p.tags['entryTurn']}`;
           if (p.loc.kind === 'offboard' && (p.loc.edge === 'setup' || p.loc.edge === 'exited')) return `${id} cannot move`;
           if (p.loc.kind === 'offboard' && !p.loc.hex) return `${id} has not been set up offboard`;
+          // An Opportunity Firer may not move in the MPh (ASLRB A7.25, A4.1).
+          if (fireMarker(p) === 'opp') return `${id} is designated Opportunity Fire: it may not move (ASLRB A7.25)`;
           if (fireMarker(p) || p.tags[T.firedSw]) return `${id} fired in the PFPh`;
           // No Double Time while wounded or CX, nor in the MPh that took the CX counter off (SK1 3.3: the
           // counter "does not affect that unit during that MPh other than prohibiting its use of Double Time").
@@ -796,11 +806,22 @@ export const movementModule: RuleModule = {
         ];
       },
       validate(env, a) {
-        const ms = moveState(env);
+        let ms = moveState(env);
         if (!ms) return 'No stack is moving';
+        const stopping = a.units ? ms.units.filter((u) => !a.units!.includes(u)) : [];
+        if (a.units && (!a.units.length || !a.units.every((u) => ms!.units.includes(u)))) return 'Units are not part of the moving stack';
+        if (stopping.length) {
+          const why = stopRefusal(env, ms, stopping);
+          if (why) return why;
+          ms = stackAfterStop(env, ms, stopping);
+          if (!ms.units.length) return 'None of them has MF left to go on';
+        }
         return stepRefusal(env, ms, a.to, a.declared, !!a.woods, a.bypass, a.beneath, a.noTb, a.mines, a.hexsides);
       },
       resolve(ctx, a) {
+        // A stack breaking up as it steps (SK1 3.3): those not going on stop first, as with `move.stopUnits`.
+        const stopping = a.units ? moveState(ctx)!.units.filter((u) => !a.units!.includes(u)) : [];
+        if (stopping.length) stopUnits(ctx, moveState(ctx)!, stopping);
         const ms = moveState(ctx)!;
         const cost = ctx.query('move.stepCost', { ms, to: a.to, ...(a.declared !== undefined ? { declared: a.declared } : {}), ...(a.woods ? { woods: true } : {}), ...(a.bypass ? { bypass: a.bypass } : {}), ...(a.beneath ? { beneath: true } : {}), ...(a.noTb ? { noTb: true } : {}), ...(a.mines ? { mines: a.mines } : {}) }, 1);
         // Full ASL Bypass (`asl/bypass.ts`): into Bypass, further round, or into the obstacle of the hex bypassed.
@@ -841,26 +862,10 @@ export const movementModule: RuleModule = {
       },
       validate(env, a) {
         const ms = moveState(env);
-        if (!ms) return 'No stack is moving';
-        if (ms.dcPending) return 'Finish the DC placement first';
-        if (mustLeaveBypass(env, ms)) return BYPASS_NO_STOP;
-        if (a.units.length === 0) return 'Choose the units that stop here';
-        if (!a.units.every((u) => ms.units.includes(u))) return 'Units are not part of the moving stack';
-        return null;
+        return ms ? stopRefusal(env, ms, a.units) : 'No stack is moving';
       },
       resolve(ctx, a) {
-        const ms = moveState(ctx)!;
-        for (const u of a.units) {
-          setTags(ctx, u, { [T.moved]: true });
-          for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
-        }
-        const { units: remaining, allowance } = withoutLeaderBonus(ctx, ms, ms.units.filter((u) => !a.units.includes(u)));
-        if (remaining.length === 0) {
-          endStack(ctx);
-          return;
-        }
-        ctx.emit('sk1.move.state', { state: { ...ms, units: remaining, allowance } });
-        reAskMover(ctx);
+        if (stopUnits(ctx, moveState(ctx)!, a.units)) reAskMover(ctx);
       },
     });
 
@@ -908,7 +913,9 @@ export const movementModule: RuleModule = {
           if (t.target !== ms.hex && !statics(env).map.neighbors(ms.hex).includes(t.target)) return 'Smoke target must be own or adjacent hex';
           const why = env.query('move.smokeIllegal', { ms, target: t.target }, null);
           if (why) return why;
-          if (remaining(env, ms, t.unit) < cost) return 'Not enough MF';
+          // One MF to place Smoke in its own hex, two MF in an adjacent hex (SK1 3.3).
+          const left = remaining(env, ms, t.unit);
+          if (left < cost) return `Not enough MF: Smoke into ${t.target} costs ${cost} MF (1 MF in its own hex, 2 MF next to it) and ${t.unit} has ${left} left`;
         }
         return inPlaceIllegal(env, ms, cost);
       },
@@ -1095,25 +1102,14 @@ export const movementModule: RuleModule = {
         const seen = new Set<string>();
         // Full ASL: each also as a Snap Shot at the hexside the stack crossed (ASLRB A8.15).
         const snap = env.query('fire.snapSide', { target: moveLoc(ms)! }, null);
-        // Full ASL: units left in Bypass of another hex may be fired on there too (ASLRB A4.32, A4.33).
-        for (const rec of ms.leftBypass ?? []) {
-          const view = firstFireView(env, ms, rec.hex);
-          if (!view) continue;
-          for (const mode of ['first', 'subsequentFirst', 'fpf'] as FireMode[]) {
-            for (const decl of simpleDeclarations(env, side, [rec.hex], mode, firstFireTargets(env, view))) {
-              const key = JSON.stringify(decl);
-              if (decl.units.length + decl.sw.length === 0 || seen.has(key) || firstFireIllegal(env, view, decl, side)) continue;
-              seen.add(key);
-              out.push({ type: 'defFire', decl });
-            }
-          }
-        }
         for (const mode of ['first', 'subsequentFirst', 'fpf'] as FireMode[]) {
           for (const plain of simpleDeclarations(env, side, [moveLoc(ms)!], mode, firstFireTargets(env, ms))) {
             // A SW that cannot make a Snap Shot (an ATR, ...) stays out of the Snap Shot, its holder still firing.
             const snapSw = snap ? plain.sw.filter((id) => !firstFireIllegal(env, ms, { units: [], sw: [id], target: plain.target, snap }, side)) : [];
             const snaps = snap ? [{ ...plain, snap }, ...(snapSw.length < plain.sw.length ? [{ ...plain, sw: snapSw, snap }] : [])] : [];
-            for (const decl of [plain, ...snaps]) {
+            // Full ASL Spraying Fire at the moving stack's Location and another (ASLRB A9.52); none in the Starter Kit.
+            const sprays = env.query('fire.sprayOptions', { decl: plain, mode, side, moving: firstFireTargets(env, ms) }, [] as FireDeclaration[]);
+            for (const decl of [plain, ...snaps, ...sprays]) {
               if (decl.units.length + decl.sw.length === 0) continue;
               const key = JSON.stringify(decl);
               if (seen.has(key) || firstFireIllegal(env, ms, decl, side)) continue;
@@ -1146,7 +1142,7 @@ export const movementModule: RuleModule = {
           movingInfo: movingInfo(ctx, view),
         });
         recordRofChoice(ctx, a.decl.target, a.decl.sw, out.rofResidual);
-        finishDefensiveFire(ctx, [...a.decl.units, ...a.decl.sw, ...directorsOf(a.decl)], view === ms ? undefined : a.decl.target);
+        finishDefensiveFire(ctx, [...a.decl.units, ...a.decl.sw, ...directorsOf(a.decl)]);
       },
     });
     r.contribute({
@@ -1194,7 +1190,7 @@ export const movementModule: RuleModule = {
       legal(env) {
         return rofChoices(env)
           .flatMap((c) => c.pending)
-          .filter((sw) => (rofDeclineResidual(env, sw)?.residual ?? 0) > 0)
+          .filter((sw) => declineAdds(rofDeclineResidual(env, sw)))
           .sort()
           .map((sw) => ({ type: 'defRofDecline' as const, sw }));
       },
@@ -1203,17 +1199,24 @@ export const movementModule: RuleModule = {
         if (!p || p.side !== a.side) return `${a.sw} is not yours`;
         const r = rofDeclineResidual(env, a.sw);
         if (!r) return `${a.sw} has no ROF to give up`;
-        if (r.residual <= 0) return `${r.hex} already holds as much Residual FP as ${a.sw} would leave`;
+        if (!declineAdds(r)) return `${r.hex} already holds as much Residual FP as ${a.sw} would leave`;
         return null;
       },
       resolve(ctx, a) {
-        const { hex, residual } = rofDeclineResidual(ctx, a.sw)!;
+        const { hex, residual, also } = rofDeclineResidual(ctx, a.sw)!;
         const choices = rofChoices(ctx)
           .map((c) => (c.pending.includes(a.sw) ? { ...c, pending: c.pending.filter((id) => id !== a.sw), declined: [...c.declined, a.sw].sort() } : c))
           .filter((c) => c.pending.length > 0);
         ctx.emit('sk1.rofChoice', { choices: choices.length ? choices : null });
-        ctx.emit('hex.marker', { hex, key: 'residualFp', value: residual });
-        ctx.emit('sk1.fire.rofDeclined', { sw: a.sw, hex, residual });
+        if (residual > 0 || !also) {
+          ctx.emit('hex.marker', { hex, key: 'residualFp', value: residual });
+          ctx.emit('sk1.fire.rofDeclined', { sw: a.sw, hex, residual });
+        }
+        // Full ASL Spraying Fire: its second Location too (ASLRB A8.24).
+        if (also && also.residual > 0) {
+          ctx.emit('hex.marker', { hex: also.hex, key: 'residualFp', value: also.residual });
+          ctx.emit('sk1.fire.rofDeclined', { sw: a.sw, hex: also.hex, residual: also.residual });
+        }
         // Marked as the attack would have marked it (`markFirers`): the marker it earned, or Final Fire
         // for a weapon that was already marked and fired again.
         const p = pieceOf(ctx, a.sw);
@@ -1631,54 +1634,30 @@ export type MoveHoldFn = (ctx: Ctx) => boolean;
 export const MOVE_FINISH = 'sk1.move.finish';
 export type MoveFinishFn = (ctx: Ctx) => void;
 
-/** `ms.leftBypass` once the stack leaves its hex: the units of `stoppedBypass` still on the map there join it. */
-function leftInBypassAfter(env: QueryEnv, ms: MoveState): LeftInBypass[] | undefined {
-  if (!ms.hex || !ms.stoppedBypass) return ms.leftBypass;
-  const units = Object.fromEntries(Object.entries(ms.stoppedBypass).filter(([u]) => env.state.pieces[u]?.loc.kind === 'hex' && hexOfLoc(locOf(env.state, env.state.pieces[u]!)!) === ms.hex));
-  if (Object.keys(units).length === 0) return ms.leftBypass;
-  return [...(ms.leftBypass ?? []), { hex: ms.hex, units, mfHere: ms.mfHere, firedHere: ms.firedHere, from: ms.from ?? null, trailAt: ms.trail?.length ?? 0 }];
-}
+/**
+ * Procedure run as the moving stack leaves its hex with units of it left there broken, pinned or stranded in Bypass: their
+ * MPh ends as the others move on ("a broken unit's MPh ends as soon as another unit moves", ASLRB A7.83; A8.1), so they are
+ * no longer First Fire targets and are in the obstacle from then on (A4.32, A4.33): (ctx, the stack before the step, those
+ * units). Full ASL only: the Starter Kit has no Bypass.
+ */
+export const MOVE_LEFT_IN_BYPASS = 'sk1.move.leftInBypass';
+export type MoveLeftInBypassFn = (ctx: Ctx, ms: MoveState, units: PieceId[]) => void;
 
-/** The units of a `LeftInBypass` record still on the map in its hex. */
-export const leftUnits = (env: QueryEnv, rec: LeftInBypass): PieceId[] =>
-  Object.keys(rec.units).filter((u) => env.state.pieces[u]?.loc.kind === 'hex' && hexOfLoc(locOf(env.state, env.state.pieces[u]!)!) === rec.hex);
+/** The units of `stoppedBypass` still on the map in the stack's hex (ASLRB A4.32, A4.33). */
+const stoppedInBypass = (env: QueryEnv, ms: MoveState): PieceId[] =>
+  !ms.hex || !ms.stoppedBypass ? [] : Object.keys(ms.stoppedBypass).filter((u) => env.state.pieces[u]?.loc.kind === 'hex' && hexOfLoc(locOf(env.state, env.state.pieces[u]!)!) === ms.hex).sort();
 
 /**
- * The moving stack as First Fire at `target` sees it: the stack itself in its own Location, or, for units left in Bypass
- * of another hex (full ASL, ASLRB A4.32, A4.33), a view of those units there with that Location's MF and First Fire
- * counts. Null when nothing of the stack is a First Fire target there.
+ * The moving stack as First Fire at `target` sees it: the stack itself in its own Location, null elsewhere. Units it left
+ * behind broken or pinned are no longer targets once it moves on (ASLRB A8.1, A7.83).
  */
-export function firstFireView(env: QueryEnv, ms: MoveState, target: LocId): MoveState | null {
-  if (ms.hex && moveLoc(ms) === target) return ms;
-  const rec = ms.leftBypass?.find((r) => r.hex === target);
-  if (!rec || leftUnits(env, rec).length === 0) return null;
-  return {
-    ...ms,
-    hex: rec.hex,
-    level: undefined,
-    sub: undefined,
-    units: [],
-    stopped: leftUnits(env, rec),
-    stoppedBypass: rec.units,
-    bypass: undefined,
-    leftBypass: undefined,
-    mfHere: rec.mfHere,
-    firedHere: rec.firedHere,
-    from: rec.from,
-    assault: false,
-    viaRoad: false,
-    ent: undefined,
-    trenchMove: undefined,
-    manhandle: undefined,
-    vehicle: undefined,
-    ending: false,
-  };
+export function firstFireView(_env: QueryEnv, ms: MoveState, target: LocId): MoveState | null {
+  return ms.hex && moveLoc(ms) === target ? ms : null;
 }
 
-/** The Locations Defensive First Fire may target now: the moving stack's, then (full ASL) each hex holding units it left in Bypass. */
-export function firstFireLocations(env: QueryEnv, ms: MoveState): LocId[] {
-  const own = ms.hex ? [moveLoc(ms)!] : [];
-  return [...own, ...(ms.leftBypass ?? []).filter((r) => leftUnits(env, r).length > 0 && !own.includes(r.hex)).map((r) => r.hex)];
+/** The Locations Defensive First Fire may target now: the moving stack's. */
+export function firstFireLocations(_env: QueryEnv, ms: MoveState): LocId[] {
+  return ms.hex ? [moveLoc(ms)!] : [];
 }
 
 /** The First Fire targets in `target`: the moving stack's (`firstFireTargets`), or units left in Bypass there. */
@@ -1703,16 +1682,15 @@ function enterHex(ctx: Ctx, ms: MoveState, toLoc: LocId, cost: number, woods = f
     for (const s of swHeldBy(ctx.state, id).sort(byId)) if (!s.tags[PORTAGED]) setTags(ctx, s.id, { [PORTAGED]: true });
   }
   ctx.proc<MoveSpentFn>(MOVE_SPENT)(ctx, ms.units, []);
+  // Full ASL: units left broken, pinned or stranded in Bypass end their MPh as the others move on (ASLRB A7.83, A4.32, A4.33).
+  const leftInBypass = stoppedInBypass(ctx, ms);
+  if (leftInBypass.length) ctx.proc<MoveLeftInBypassFn>(MOVE_LEFT_IN_BYPASS)(ctx, ms, leftInBypass);
   // A new Location: its MF and First Fire counts start afresh (ASLRB A8.12). `level` only above ground, never 0.
   // Units stopped in the old one stay behind: their MPh ends as the others move on (SK1 3.3.1).
   // A Bypass (full ASL) ends with its hex: the stack is out of it, or (`extra`) in Bypass of the next.
   const { level: _was, sub: _in, stopped: _left, bypass: _round, stoppedBypass: _strand, ent: _ent, trenchMove: _trench, tb: _tb, noTb: _noTb, assaultVoided: _voided, mineEntry: _mineEntry, mineSides: _mineSides, mineTbIn: _mineTbIn, dcPlacedHere: _placed, ...rest } = ms;
-  // Full ASL: units broken, pinned or stranded in Bypass stay in the open part of that hex until the end of their MPh
-  // (ASLRB A4.32, A4.33), still targets there. The Starter Kit never sets `stoppedBypass`.
-  const leftBypass = leftInBypassAfter(ctx, ms);
   const next: MoveState = {
     ...rest,
-    ...(leftBypass ? { leftBypass } : {}),
     from: ms.hex,
     hex: to,
     off: null,
@@ -1783,15 +1761,17 @@ function pruneMovers(ctx: Ctx) {
   });
   for (const u of alive.filter((x) => !movers.includes(x))) setTags(ctx, u, { [T.moved]: true });
   // A SMC wounded on the way "is reduced to three MF ... and cannot Double Time" (SK1 3.3): his allowance
-  // drops to a wounded SMC's at once, and he is finished if he has already spent that much. One who had
-  // already spent more than that is also pinned (ASLRB A17.2; SK1 is silent).
+  // drops to a wounded SMC's at once, and he is finished if he has already spent more than that, and also pinned
+  // (ASLRB A17.2; SK1 is silent).
   const capped = { ...ms.allowance };
   const walking = movers.filter((u) => {
     const p = pieceOf(ctx, u);
     if (!smc(ctx, p) || wounds(p) === 0) return true;
     const cap = ctx.query('unit.mf', { unit: u, stack: movers, doubleTime: false }, 0);
     if (cap < (capped[u] ?? 0)) capped[u] = cap;
-    if ((ms.spent[u] ?? 0) < capped[u]!) return true;
+    // One who has just spent his last MF stays in the stack at 0 MF, a target in that Location like any unit that
+    // used up its MF there (SK1 3.3.1), until his move is ended.
+    if ((ms.spent[u] ?? 0) <= capped[u]!) return true;
     if ((ms.spent[u] ?? 0) > cap) ctx.proc<UnitFn>(MP.pin)(ctx, u);
     setTags(ctx, u, { [T.moved]: true });
     for (const sw of swHeldBy(ctx.state, u)) setTags(ctx, sw.id, { [T.moved]: true });
@@ -1831,19 +1811,66 @@ function pruneMovers(ctx: Ctx) {
 /**
  * The units going on from a moving stack. MMC that no longer have a leader with them lose the
  * leader bonus: it needs them to begin and end the MPh with him, moving in a combined stack (SK1
- * 3.3, ASLRB A4.12). Each falls back to its own allowance, and stops if it has already spent it.
+ * 3.3, ASLRB A4.12). Each falls back to its own allowance, and stops if it has already spent more than that. One that
+ * has spent exactly that stays in the stack at 0 MF: the expenditure that used its last MF was made in the defender's
+ * LOS, so the defender may still halt it there and fire (SK1 3.3.1: "Any time a unit or stack expends MF in the LOS of a
+ * Good Order DEFENDER unit"), and its move ends when the attacker ends it, as for any stack out of MF. Full ASL strands
+ * it there instead (`move.strandedStay`, A4.33), which keeps it a target in the same way.
  */
 function withoutLeaderBonus(ctx: Ctx, ms: MoveState, units: PieceId[], allowance: Record<PieceId, number> = { ...ms.allowance }): { units: PieceId[]; allowance: Record<PieceId, number> } {
-  const lacking = units.filter((x) => ms.leaderBonus.includes(x) && !units.some((l) => bonusLeader(ctx, l, x)));
-  if (units.some((u) => isLeader(ctx, u)) && !lacking.length) return { units, allowance };
-  for (const u of lacking) {
-    allowance[u] = ctx.query('unit.mf', { unit: u, stack: [u], doubleTime: ms.doubleTime }, 0);
-    if ((ms.spent[u] ?? 0) >= allowance[u]!) {
-      setTags(ctx, u, { [T.moved]: true });
-      for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
-    }
+  const split = leaderBonusSplit(ctx, ms, units, allowance);
+  for (const u of split.stopped) {
+    setTags(ctx, u, { [T.moved]: true });
+    for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
   }
-  return { units: units.filter((u) => !pieceOf(ctx, u).tags[T.moved]), allowance };
+  return { units: split.units, allowance: split.allowance };
+}
+
+/** Why `stopping` may not stop where the moving stack stands while the rest go on (SK1 3.3). */
+function stopRefusal(env: QueryEnv, ms: MoveState, stopping: PieceId[]): string | null {
+  if (ms.dcPending) return 'Finish the DC placement first';
+  if (mustLeaveBypass(env, ms)) return BYPASS_NO_STOP;
+  if (stopping.length === 0) return 'Choose the units that stop here';
+  if (!stopping.every((u) => ms.units.includes(u))) return 'Units are not part of the moving stack';
+  return null;
+}
+
+/** The stack going on once `stopping` have stopped (SK1 3.3), with nothing set. */
+function stackAfterStop(env: QueryEnv, ms: MoveState, stopping: PieceId[]): MoveState {
+  const { units, allowance } = leaderBonusSplit(env, ms, ms.units.filter((u) => !stopping.includes(u)));
+  return { ...ms, units, allowance };
+}
+
+/**
+ * `stopping` end their move where the stack stands, with what they hold (SK1 3.3: a moving stack may break up during
+ * the MPh); the rest go on. Whether any do: with none left the stack's move is over.
+ */
+function stopUnits(ctx: Ctx, ms: MoveState, stopping: PieceId[]): boolean {
+  for (const u of stopping) {
+    setTags(ctx, u, { [T.moved]: true });
+    for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
+  }
+  const { units: remaining, allowance } = withoutLeaderBonus(ctx, ms, ms.units.filter((u) => !stopping.includes(u)));
+  if (remaining.length === 0) {
+    endStack(ctx);
+    return false;
+  }
+  ctx.emit('sk1.move.state', { state: { ...ms, units: remaining, allowance } });
+  return true;
+}
+
+/** `withoutLeaderBonus` with nothing set: the units going on, their allowances, and those that stop for want of MF. */
+function leaderBonusSplit(env: QueryEnv, ms: MoveState, units: PieceId[], allowance: Record<PieceId, number> = { ...ms.allowance }): { units: PieceId[]; allowance: Record<PieceId, number>; stopped: PieceId[] } {
+  const lacking = units.filter((x) => ms.leaderBonus.includes(x) && !units.some((l) => bonusLeader(env, l, x)));
+  if (units.some((u) => isLeader(env, u)) && !lacking.length) return { units, allowance, stopped: [] };
+  const strands = lacking.length > 0 && env.query('move.strandedStay', {}, false);
+  const stopped: PieceId[] = [];
+  for (const u of lacking) {
+    allowance[u] = env.query('unit.mf', { unit: u, stack: [u], doubleTime: ms.doubleTime }, 0);
+    const spent = ms.spent[u] ?? 0;
+    if (spent > allowance[u]! || (strands && spent === allowance[u]!)) stopped.push(u);
+  }
+  return { units: units.filter((u) => !stopped.includes(u)), allowance, stopped };
 }
 
 function finishStack(ctx: Ctx) {
@@ -1974,7 +2001,9 @@ function residualAttack(ctx: Ctx) {
     parts: [],
     targets: ms.units.filter((u) => ctx.state.pieces[u]?.loc.kind === 'hex'),
     moving: movingInfo(ctx, ms),
+    // "The TEM/Smoke of the target location ... apply as a DRM" (SK1 3.3.1): the Smoke of the hex itself, named as such.
     hindrance: smokeDrm(ctx, ms.hex),
+    ...(smokeDrm(ctx, ms.hex) > 0 ? { targetHindrance: { drm: smokeDrm(ctx, ms.hex), names: ['Smoke'] } } : {}),
     residual: true,
   };
   // Nothing to attack: no DR is made when every unit entering is one no IFT result can affect (a Buttoned Up AFV, SK4
@@ -2003,6 +2032,31 @@ function residualAttack(ctx: Ctx) {
   ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
 }
 
+/**
+ * How many more times unit/weapon `id` may attack the moving stack now (SK1 3.3.1; ASLRB A8.1, A8.3, A8.14, A9.2): no more
+ * times in its Location than the MF/MP spent there, and at the latest expenditure no more times than that expenditure's MF/MP:
+ * fire "must be resolved before the moving unit or stack ... expends another MF" (SK1 3.3.1; Q&A to A8.1, A8.14 & C6.17:
+ * after 2, 3 and 1 MP unfired upon, a ROF weapon fires "1 time (based on single MP expended in the last action)"; the same
+ * for Infantry). Full ASL rounds both down, with a minimum of one ("FRD, but a minimum of once per hex", A8.3).
+ */
+export function shotsLeft(env: QueryEnv, ms: MoveState, id: PieceId): number {
+  const limit = env.query('move.shotLimit', {}, 'lapse');
+  const fired = ms.firedHere[id] ?? 0;
+  const count = (mf: number) => (limit === 'lapseFrd' ? Math.max(1, Math.floor(mf)) : Math.ceil(mf));
+  const at = ms.trail?.length ?? 0;
+  const last = ms.trail?.[at - 1];
+  const now = ms.firedNow && ms.firedNow.at === at ? (ms.firedNow.by[id] ?? 0) : 0;
+  const expenditure = last && last.hex === ms.hex ? last.mp : ms.mfHere;
+  return Math.min(count(expenditure) - now, count(ms.mfHere) - fired);
+}
+
+/** Why `id` may not attack the moving stack again now (`shotsLeft`), or null. */
+export function shotRefusal(env: QueryEnv, ms: MoveState, id: PieceId): string | null {
+  if (shotsLeft(env, ms, id) > 0) return null;
+  if (shotsLeft(env, { ...ms, firedNow: undefined }, id) > 0) return `${id} has fired on this expenditure's MF already (SK1 3.3.1; ASLRB A8.3, A8.14)`;
+  return `${id} cannot fire again at this location`;
+}
+
 /** Mode implied by the firers' markers (any Final → FPF, any First → SFF). */
 export function firstFireMode(env: QueryEnv, decl: FireDeclaration): FireMode {
   const marks = [...decl.units, ...decl.sw].map((id) => fireMarker(pieceOf(env, id)));
@@ -2023,13 +2077,14 @@ export function firstFireIllegal(env: QueryEnv, ms: MoveState, decl: FireDeclara
   const firers = [...decl.units, ...decl.sw];
   // A unit/SW may not fire on the moving stack in this location more times than MF expended here.
   for (const id of [...firers, ...directorsOf(decl)]) {
-    if ((ms.firedHere[id] ?? 0) >= ms.mfHere) return `${id} cannot fire again at this location`;
+    const why = shotRefusal(env, ms, id);
+    if (why) return why;
   }
   // "A unit using FPF must use all its FP and useable MG" (SK1 3.3.1): its own FP and its MG in one attack, never split
   // into separate FPF attacks on the same MF (SK1 4.1: a squad's own FP and its MG at the same target form a FG). A unit
   // is using FPF when it, or a SW of its own firing with it, is marked Final Fire, as for the FPF NMC.
   if (mode === 'fpf') {
-    const fresh = (id: PieceId) => (ms.firedHere[id] ?? 0) < ms.mfHere;
+    const fresh = (id: PieceId) => shotsLeft(env, ms, id) > 0;
     const holders = new Set<PieceId>(decl.units);
     for (const id of decl.sw) {
       const at = pieceOf(env, id).loc;
@@ -2060,9 +2115,7 @@ export function firstFireIllegal(env: QueryEnv, ms: MoveState, decl: FireDeclara
       const at = hexOf(env.state, p)!;
       // LOS from and to Locations (heights in full ASL); range between their hexes.
       const from = locOf(env.state, p)!;
-      const dist = map.distance(at, ms.hex);
       const range = mmc(env, p)?.range ?? weaponRange(env, id);
-      if (dist > range) return 'Subsequent First Fire is limited to normal range';
       // Not at a range greater than the closest Known Enemy Unit: an unconcealed enemy unit in the firer's LOS
       // (SK4 glossary). A hidden Gun and crew (SK4 6.4) or a concealed stack (SK4 8.3) nearer than the target
       // is not one, so it does not bar the shot.
@@ -2072,7 +2125,12 @@ export function firstFireIllegal(env: QueryEnv, ms: MoveState, decl: FireDeclara
           .filter((h) => env.query('los.trace', { from, to: h }, { clear: true, hindrance: 0, parts: [] }).clear)
           .map((h) => map.distance(at, hexOfLoc(h))),
       );
-      if (dist > closest) return 'Subsequent First Fire must target the closest Known Enemy Unit';
+      // Full ASL Spraying Fire: both of its Locations (ASLRB A8.3 "any target"; A9.5 names each a "target Location").
+      for (const hex of [ms.hex, ...(decl.spray !== undefined ? [hexOfLoc(decl.spray)] : [])]) {
+        const dist = map.distance(at, hex);
+        if (dist > range) return 'Subsequent First Fire is limited to normal range';
+        if (dist > closest) return 'Subsequent First Fire must target the closest Known Enemy Unit';
+      }
     }
   }
   return null;
@@ -2110,21 +2168,16 @@ function plausibleFrom(env: QueryEnv, from: LocId, target: LocId, snapOk: boolea
  * After a Defensive First Fire shot: count it against the location for every firer, drop
  * movers it stopped, and give the defender the next opportunity (or the mover its turn back).
  */
-export function finishDefensiveFire(ctx: Ctx, firers: PieceId[], leftHex?: HexId) {
+export function finishDefensiveFire(ctx: Ctx, firers: PieceId[]) {
   const after = moveState(ctx);
-  if (after && leftHex) {
-    // At units left in Bypass of another hex: that Location's counts (full ASL, ASLRB A4.32, A4.33).
-    const leftBypass = (after.leftBypass ?? []).map((r) => {
-      if (r.hex !== leftHex) return r;
-      const fired = { ...r.firedHere };
-      for (const id of firers) fired[id] = (fired[id] ?? 0) + 1;
-      return { ...r, firedHere: fired };
-    });
-    ctx.emit('sk1.move.state', { state: { ...after, leftBypass } });
-  } else if (after) {
+  if (after) {
     const fired = { ...after.firedHere };
     for (const id of firers) fired[id] = (fired[id] ?? 0) + 1;
-    ctx.emit('sk1.move.state', { state: { ...after, firedHere: fired } });
+    // And at this expenditure: unused shots lapse with the next (`shotsLeft`).
+    const at = after.trail?.length ?? 0;
+    const by = { ...(after.firedNow && after.firedNow.at === at ? after.firedNow.by : {}) };
+    for (const id of firers) by[id] = (by[id] ?? 0) + 1;
+    ctx.emit('sk1.move.state', { state: { ...after, firedHere: fired, firedNow: { at, by } } });
   }
   ctx.popDecision();
   pruneMovers(ctx);
@@ -2138,10 +2191,7 @@ export const plausibleShot = (env: QueryEnv, firerLocs: LocId[], target: LocId, 
 function offerFirstFire(ctx: Ctx) {
   const ms = moveState(ctx);
   const defender = otherSide(ctx.state, ctx.state.attacker);
-  const any =
-    (!!ms?.hex && ctx.query('move.firstFireAvailable', { hex: moveLoc(ms)!, units: firstFireTargets(ctx, ms), side: defender }, false)) ||
-    // Full ASL: or at units left in Bypass of a hex the stack has moved on from (ASLRB A4.32, A4.33).
-    (ms?.leftBypass ?? []).some((r) => leftUnits(ctx, r).length > 0 && ctx.query('move.firstFireAvailable', { hex: r.hex, units: leftUnits(ctx, r), side: defender }, false));
+  const any = !!ms?.hex && ctx.query('move.firstFireAvailable', { hex: moveLoc(ms)!, units: firstFireTargets(ctx, ms), side: defender }, false);
   if (!any) {
     // No shot to offer, but a weapon that kept ROF may still give it up for Residual FP (SK1 3.3.1).
     const choices = rofChoices(ctx);

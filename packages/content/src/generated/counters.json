@@ -23,6 +23,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": false,
   "reducesTo": "ru.328h.ae"
@@ -79,6 +80,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "elrExempt": false,
   "reducesTo": "ru.328h",
   "elrReplacement": "ru.527"
@@ -94,6 +96,7 @@
   "brokenMorale": 7,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "elrExempt": false,
   "reducesTo": "ru.227h",
   "elrReplacement": "ru.426"
@@ -273,6 +276,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 5,
   "elrExempt": true,
   "reducesTo": "am.337h.ae"
@@ -301,6 +305,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 3,
   "elrExempt": true,
   "reducesTo": "am.337h"
@@ -504,6 +509,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 5,
   "elrExempt": true,
   "reducesTo": "am.348h.ae"
@@ -532,6 +538,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 3,
   "elrExempt": true,
   "reducesTo": "am.348h"
@@ -575,6 +582,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": true,
   "reducesTo": "am.238h"
@@ -603,6 +611,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": true,
   "reducesTo": "am.238ph"
@@ -631,6 +640,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": true,
   "reducesTo": "am.238rh"
@@ -766,6 +776,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 4,
   "elrExempt": true,
   "reducesTo": "br.338h.ae"
@@ -794,6 +805,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": true,
   "reducesTo": "br.338h"
@@ -1238,6 +1250,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 5,
   "elrExempt": true,
   "reducesTo": "ge.338h.ae"
@@ -1266,6 +1279,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 3,
   "elrExempt": true,
   "reducesTo": "ge.338h"
@@ -1322,6 +1336,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 4,
   "elrExempt": false,
   "reducesTo": "ge.238h.ae",
@@ -1338,6 +1353,7 @@
   "brokenMorale": 7,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "elrExempt": false,
   "reducesTo": "ge.237h",
   "elrReplacement": "ge.436"
@@ -1353,6 +1369,7 @@
   "brokenMorale": 5,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "elrExempt": false,
   "reducesTo": "ge.236h"
  },
@@ -1381,6 +1398,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": false,
   "reducesTo": "ge.238h",
@@ -1425,6 +1443,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": false,
   "reducesTo": "ge.248h",
@@ -1441,6 +1460,7 @@
   "brokenMorale": 7,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "smoke": 1,
   "elrExempt": false,
   "reducesTo": "ge.247h",
@@ -1470,6 +1490,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": false,
   "reducesTo": "ge.238h.p"
@@ -1512,6 +1533,7 @@
   "brokenMorale": 9,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 5,
   "elrExempt": true,
   "reducesTo": "ge.338h.sae"
@@ -1553,6 +1575,7 @@
   "brokenMorale": 9,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 3,
   "elrExempt": true,
   "reducesTo": "ge.338h.s"
@@ -1581,6 +1604,7 @@
   "brokenMorale": 9,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 4,
   "elrExempt": true,
   "reducesTo": "ge.238h.sae"
@@ -1622,6 +1646,7 @@
   "brokenMorale": 9,
   "selfRally": false,
   "assaultFire": true,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": true,
   "reducesTo": "ge.238h.s"
@@ -1690,6 +1715,7 @@
   "brokenMorale": 9,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "smoke": 2,
   "elrExempt": true,
   "reducesTo": "ge.348h.s"
@@ -1705,6 +1731,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "elrExempt": true,
   "reducesTo": "ge.237h.s"
  },
@@ -2365,6 +2392,7 @@
   "brokenMorale": 8,
   "selfRally": false,
   "assaultFire": false,
+  "sprayingFire": true,
   "smoke": 5,
   "elrExempt": true,
   "reducesTo": "ge.248h.ae"

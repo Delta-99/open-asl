@@ -78,6 +78,8 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   hazardous: 'playerTurn',
   /** Full ASL: a weapon possessed while its holder spent MF this MPh (ASLRB A4.41): may not fire in the AFPh. */
   mfHeld: 'playerTurn',
+  /** Full ASL: designated an Opportunity Firer this Player Turn (ASLRB A7.25), with the SW and Guns it held; off at the AFPh end (A3.5). */
+  oppFirer: 'playerTurn',
   /** Full ASL: failed its Infantry OVR NTC (ASLRB A4.15, A10.1): no more movement or action that phase; cleared at the MPh end. */
   ovrFailed: 'playerTurn',
   firedNonSmoke: 'playerTurn',

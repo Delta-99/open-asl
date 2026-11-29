@@ -13,7 +13,13 @@ export interface RofChoiceItem {
   residual: number;
   /** The weapon can fire again at the stack from here (an infantry SW; Guns use their own menu). */
   canFire: boolean;
+  /** Full ASL Spraying Fire: the Residual FP the same choice leaves in the second Location (ASLRB A8.24). */
+  also?: { name: string; residual: number };
 }
+
+/** "2 Residual FP", or for a spray "2 Residual FP in K5 and 1 in K6" (ASLRB A8.24). */
+const residualWords = (c: RofChoiceItem) =>
+  c.also && c.also.residual > 0 ? (c.residual > 0 ? `${c.residual} Residual FP in ${c.targetName} and ${c.also.residual} in ${c.also.name}` : `${c.also.residual} Residual FP in ${c.also.name}`) : `${c.residual} Residual FP`;
 
 /**
  * A weapon that kept its Rate of Fire in Defensive First Fire may give it up and leave the attack's
@@ -37,9 +43,9 @@ export function RofChoice({ choices, onDecline, onFire, onKeep }: { choices: Rof
           <button
             className="rof-choice-decline"
             onClick={() => onDecline(c.sw)}
-            title={`Give up the Rate of Fire: the ${c.label} is marked as having fired and ${c.residual} Residual FP is left in ${c.targetName} (SK1 3.3.1)`}
+            title={`Give up the Rate of Fire: the ${c.label} is marked as having fired and ${c.also ? residualWords(c) : `${c.residual} Residual FP`} is left${c.also ? '' : ` in ${c.targetName}`} (SK1 3.3.1${c.also ? '; ASLRB A8.24' : ''})`}
           >
-            Leave {c.residual} Residual FP instead
+            Leave {residualWords(c)} instead
           </button>
         </div>
       ))}

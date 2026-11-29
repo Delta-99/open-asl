@@ -6,7 +6,7 @@ import { T, pieceOf } from '../sk1/status';
 import { inPlay } from '../sk1/terrain';
 import { arcNeighbours, spineChange } from '../sk2/arc';
 import { isBogged, isRecalled, isWreck, vcaOf, vehicle } from './status';
-import { vehicleEntryCost, vehicleTurnCost } from './vehicleMove';
+import { allMpOpen, vehicleEntryCost, vehicleTurnCost } from './vehicleMove';
 
 /*
  * Recall (SK4 7.10; ASLRB D5.341): a Recalled AFV "must attempt to exit the playing area along a friendly board edge ...
@@ -138,7 +138,7 @@ export function recallMustMoveOn(env: QueryEnv, ms: MoveState & { vehicle: Vehic
   }
   for (const to of map.neighbors(ms.hex)) {
     if (!map.hex(to) || recallStepIllegal(env, p, ms.hex, to)) continue;
-    const cost = vehicleEntryCost(env, p, ms.hex, to, { viaRoad: map.roadHexside?.(ms.hex, to) ?? false, remaining: left });
+    const cost = vehicleEntryCost(env, p, ms.hex, to, { viaRoad: map.roadHexside?.(ms.hex, to) ?? false, remaining: left, fresh: allMpOpen(ms) });
     // The cheapest turn that brings the hex into its Vehicle Covered Arc.
     let turn = Infinity;
     for (let vca = 0; vca < 6; vca++) {

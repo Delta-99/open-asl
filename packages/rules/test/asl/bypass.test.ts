@@ -550,45 +550,38 @@ describe('The second target point of A4.132: where the hexside crossed meets the
 });
 
 describe('Broken or pinned in Bypass; hidden Guns; Guns (Q7, Q10, Q15)', () => {
-  it('a unit broken in Bypass stays a target there after its stack moves on, until the end of its MPh, and the hidden squad in the obstacle is revealed only then (A4.32, A4.33)', () => {
+  it('a unit broken in Bypass is no target once its stack moves on: its MPh is over, it is in the obstacle, and the hidden squad there is revealed then (A7.83, A8.1, A4.32, A4.33)', () => {
     // r (R5) fires at the R3-R4-S4 corner: 4 FP, -1 FFNAM -1 FFMO, DR 7 - 2 = 5: a NMC; g fails (11) and breaks, g2 passes (2).
-    // g2 goes on to S4; r2 (R5, not yet fired) then fires at the broken g left in Bypass of R3.
+    // g2 goes on to S4: "a broken unit's MPh ends as soon as another unit moves" (A7.83), its stackmate too.
     const { engine, state } = game(
       [squad('g'), squad('g2'), { id: 'r', def: 'ru.447', side: 'ru', hex: 'uR5' }, { id: 'r2', def: 'ru.447', side: 'ru', hex: 'uR5' }, { id: 'h', def: 'ru.447', side: 'ru', hex: 'uR3', tags: { hip: true } }],
-      { dice: [3, 4, 6, 5, 1, 1, 6, 6, 6, 6] },
+      { dice: [3, 4, 6, 5, 1, 1] },
     );
     let s = act(engine, start(engine, state, ['g', 'g2']), { type: 'move.step', to: 'uR3', bypass: ['uR4', 'uS4'] }).state;
     s = act(engine, s, { type: 'defFire', decl: { units: ['r'], sw: [], target: 'uR3', at: { uR5: ['uR4', 'uS4'] } } }).state;
     expect(s.pieces['g']!.tags['broken']).toBe(true);
     expect(s.pieces['g2']!.tags['broken']).toBeUndefined();
+    expect(s.pieces['h']!.tags['hip']).toBe(true);
     s = pass(engine, s);
     const exit = engine.legalActions(s, 'ge').find((a) => a.type === 'move.step' && !a['bypass'] && a['to'] !== 'uR3');
     expect(exit).toBeDefined();
     s = act(engine, s, exit as never).state;
-    expect(ms(engine, s).leftBypass?.map((r) => r.hex)).toEqual(['uR3']);
-    // The DEFENDER is offered fire at g there, traced to a corner it went along, with FFNAM and FFMO.
-    expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ru' });
-    const atLeft = { type: 'defFire', decl: { units: ['r2'], sw: [], target: 'uR3', at: { uR5: ['uR4', 'uS4'] } } };
-    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'defFire' && (a['decl'] as { target: string }).target === 'uR3')).toBe(true);
-    expect(check2(engine, s, atLeft)).toBeNull();
-    // r has already fired at R3 as often as MF were spent there.
-    expect(check2(engine, s, { type: 'defFire', decl: { units: ['r'], sw: [], target: 'uR3', at: { uR5: ['uR4', 'uS4'] } } })).toMatch(/cannot fire again/);
-    const r = act(engine, s, atLeft);
-    const attack = r.events.find((e) => e.type === 'sk1.fire.attack')!.payload as { explain: { label?: string }[] };
-    expect(attack.explain.map((n) => n.label)).toEqual(expect.arrayContaining(['-1 FFNAM', '-1 FFMO: in Bypass, in the open']));
-    s = r.state;
-    expect(s.pieces['h']!.tags['hip']).toBe(true);
-    // The stack's MPh ends: the hidden squad in R3 is found, the record goes with the move.
+    // g's MPh is over as g2 moves on: the hidden squad in R3's obstacle is found then, and g is no longer a target there.
+    expect(s.pieces['h']!.tags['hip']).toBeUndefined();
+    expect(s.pieces['g']!.loc).toEqual({ kind: 'hex', hex: 'uR3' });
+    expect(firstFireTargets(engine.env(s), ms(engine, s))).toEqual(['g2']);
+    if (engine.currentDecision(s)?.owner === 'ru') {
+      expect(engine.legalActions(s, 'ru').some((a) => a.type === 'defFire' && (a['decl'] as { target: string }).target === 'uR3')).toBe(false);
+      expect(check2(engine, s, { type: 'defFire', decl: { units: ['r2'], sw: [], target: 'uR3', at: { uR5: ['uR4', 'uS4'] } } })).toMatch(/moving stack/);
+    }
     s = pass(engine, s);
     s = pass(engine, act(engine, s, { type: 'move.end' }).state);
     expect(moveState(engine.env(s))).toBeFalsy();
-    expect(s.pieces['h']!.tags['hip']).toBeUndefined();
     expect(s.pieces['g']!.loc).toEqual({ kind: 'hex', hex: 'uR3' });
   });
 
-  it('a unit left broken in Bypass may be shot at by a Gun or a Panzerfaust too; a stack coming back into the hex is attacked with it (A4.32, A4.33)', () => {
+  it('a unit left broken in Bypass is no target for a Gun or a Panzerfaust once its stack moves on, nor when the stack comes back into the hex (A7.83, A8.1)', () => {
     // Russians r1 and r2 bypass R3 round the R3-R4-S4 corner; the German squad g in R5 breaks r1 (NMC 7-2: r1 rolls 11, r2 2).
-    // r2 goes on; a German AT Gun in R5 and a Panzerfaust in R4 may then fire at r1 left in Bypass of R3.
     const ru = (id: string): PieceSpec => ({ id, def: 'ru.447', side: 'ru', hex: 'uQ4' });
     const pieces: PieceSpec[] = [
       ru('r1'),
@@ -600,7 +593,7 @@ describe('Broken or pinned in Bypass; hidden Guns; Guns (Q7, Q10, Q15)', () => {
       { id: 'pf', def: 'ge.PF', side: 'ge', heldBy: 'p' },
       { id: 'gfar', def: 'ge.467', side: 'ge', hex: 'uY10' },
     ];
-    const { engine, state } = makeEngine({ board: 'u', terrain: BUILDING, scenario: { ...RU_VS_GE, firstSide: 'ru' }, modules: ASL, startPhase: 'MPh', pieces, dice: [3, 4, 6, 5, 1, 1, 2, 2, 6, 6, 6, 6] });
+    const { engine, state } = makeEngine({ board: 'u', terrain: BUILDING, scenario: { ...RU_VS_GE, firstSide: 'ru' }, modules: ASL, startPhase: 'MPh', pieces, dice: [3, 4, 6, 5, 1, 1] });
     const passGe = (x: GameState) => {
       let y = x;
       while (engine.currentDecision(y)?.owner === 'ge') y = act(engine, y, { type: 'defPass' }).state;
@@ -611,22 +604,15 @@ describe('Broken or pinned in Bypass; hidden Guns; Guns (Q7, Q10, Q15)', () => {
     expect(s.pieces['r1']!.tags['broken']).toBe(true);
     s = passGe(s);
     s = act(engine, s, { type: 'move.step', to: 'uS4' }).state;
-    expect(ms(engine, s).leftBypass?.map((r) => r.hex)).toEqual(['uR3']);
-    const offered = engine.legalActions(s, 'ge');
-    const shotAt = (weapon: string) => offered.find((a) => a.type === 'defFire.ordnance' && (a['shot'] as { target: string; weapon: string }).target === 'uR3' && (a['shot'] as { weapon: string }).weapon === weapon);
-    const gunShot = shotAt('at');
-    const pfShot = shotAt('pf');
-    expect(gunShot).toBeDefined();
-        expect(pfShot).toBeDefined();
-    const fired = act(engine, s, gunShot as never);
-    expect((fired.events.find((e) => e.type === 'sk2.ordnance.shot')!.payload as { targets: string[] }).targets).toEqual(['r1']);
-    // Back into R3 (its building, 2 MF): r2 is attacked there together with r1, still in the open part of the hex.
+    const offered = engine.currentDecision(s)?.owner === 'ge' ? engine.legalActions(s, 'ge') : [];
+    expect(offered.some((a) => (a.type === 'defFire.ordnance' || a.type === 'defFire.pf' || a.type === 'defFire') && JSON.stringify(a).includes('"target":"uR3"'))).toBe(false);
+    // Back into R3 (its building, 2 MF): only r2 is attacked there.
     let back = passGe(s);
     back = act(engine, back, { type: 'move.step', to: 'uR3' }).state;
-    expect(firstFireTargets(engine.env(back), ms(engine, back)).sort()).toEqual(['r1', 'r2']);
+    expect(firstFireTargets(engine.env(back), ms(engine, back)).sort()).toEqual(['r2']);
   });
 
-  it('units pinned in Bypass stay there for the rest of the MPh: fired on again without TEM, no FFMO while pinned (A4.33)', () => {
+  it('units pinned in Bypass stay there while their stack is in the hex: fired on again without TEM, no FFMO while pinned (A4.33)', () => {
     // 4 FP from R5 at the two squads in Bypass, DRM -2: an 8 is a PTC; both fail their NTC (12s) and are pinned.
     const { engine, state } = game([squad('g'), { id: 'g2', def: 'ge.447', side: 'ge', hex: 'uQ4' }, { id: 'r', def: 'ru.447', side: 'ru', hex: 'uR5' }, { id: 'r2', def: 'ru.447', side: 'ru', hex: 'uR4' }], {
       dice: [4, 4, 6, 6, 6, 6, 5, 5],

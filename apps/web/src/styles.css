@@ -548,14 +548,14 @@ input[type='checkbox'] { accent-color: var(--brass); width: 16px; height: 16px; 
 .tag-fortified { background: #8a3b12; color: #f6ecc8; }
 /* A status with a counter on the board looks like that counter: its chit colour and lettering (art/markers). */
 .tag-dm, .tag-pinned, .tag-cx, .tag-wounds, .tag-motion, .tag-bog-mired, .tag-immob, .tag-shock, .tag-stun, .tag-recall, .tag-bff,
-.tag-lowAmmo, .tag-maDisabled, .tag-fire-prep, .tag-fire-adv, .tag-fire-first, .tag-fire-final, .tag-cc, .tag-rfp, .tag-smoke {
+.tag-lowAmmo, .tag-maDisabled, .tag-fire-prep, .tag-fire-adv, .tag-fire-opp, .tag-fire-first, .tag-fire-final, .tag-cc, .tag-rfp, .tag-smoke {
   background: #f6f6f4; color: #1c1c1c; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 .tag-dm, .tag-shock { color: #007bff; } .tag-shock-uk { color: #2194ff; }
 .tag-pinned, .tag-stun-fresh, .tag-cc { color: #f00a0a; }
 /* A title-case Stun inside lettering that is otherwise capitalised (StunCase): a Stun is not a STUN (SK4 7.10). */
 .keep-case { text-transform: none; }
-.tag-fire-prep, .tag-fire-adv, .tag-bff { color: #f07000; }
+.tag-fire-prep, .tag-fire-adv, .tag-fire-opp, .tag-bff { color: #f07000; }
 .tag-fire-first, .tag-fire-final { color: #c505c5; }
 .tag-rfp { color: #3f7d1c; }
 /* A SW whose B#/ROF is lowered for the unit holding it (Inexperienced, captured, a Japanese MMG/HMG/ATR in a squad's hands). */

@@ -250,4 +250,23 @@ describe('redactTransition', () => {
     expect(redactedB.pieces['b2']).toBeDefined();
     expect(redactFor('A')(state).pieces['b2']).toBeUndefined();
   });
+
+  it('a piece placed and then hidden by one action is never glimpsed: the other side gets the dice and one patch to the outcome', () => {
+    const s0 = start();
+    const t = act(s0, [{ type: 'toy.place', payload: { id: 'a3', side: 'A', hex: 'h9' } }, { type: 'toy.marker', payload: { hex: 'h1', smoke: 1 } }, { type: 'toy.tag', payload: { id: 'a3', key: 'hidden', value: true } }], true);
+    const redact = redactFor('B');
+    const seen = engine.redactTransition('B', redact, s0, t.events as never);
+    expect(seen.length).toBe(t.events.length);
+    seen.forEach((ev, i) => expect(ev.seq).toBe((t.events[i] as unknown as { seq: number }).seq));
+    expect(JSON.stringify(seen)).not.toMatch(/a3|h9/);
+    expect(seen[0]).toMatchObject({ type: 'dice.rolled' });
+    expect((seen[0]!.payload as { rng?: unknown }).rng).toBeUndefined();
+    expect(seen.slice(1, -1).every((e) => e.type === 'view.patch' && deepEqual(e.payload, {}))).toBe(true);
+    expect(deepEqual(engine.applyEvents(redact(s0), seen), redact(t.state))).toBe(true);
+    // Its own side sees it all, event by event.
+    expect(checkViewer('A', s0, t).map((e) => e.type)).toContain('toy.place');
+    // A piece seen where it stood, then hidden, shows nothing new: the stream stays event by event.
+    const u = act(s0, [{ type: 'toy.marker', payload: { hex: 'h1', smoke: 1 } }, { type: 'toy.tag', payload: { id: 'a1', key: 'hidden', value: true } }]);
+    expect(checkViewer('B', s0, u).map((e) => e.type)).toContain('toy.marker');
+  });
 });

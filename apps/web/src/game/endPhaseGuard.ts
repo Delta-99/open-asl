@@ -1,5 +1,6 @@
 import type { Action, PieceId, QueryEnv } from '@asl/engine';
 import { moveState } from '@asl/rules';
+import { unfiredOpportunityFirers } from './opportunityFire';
 
 /**
  * A "are you sure?" raised before the phase owner ends a phase with something still open.
@@ -84,6 +85,20 @@ export function endPhaseWarning(env: QueryEnv, legal: Omit<Action, 'side' | 'dec
       title: off.length > 0 ? 'Reinforcements have not entered' : 'Units have not moved',
       lines,
       units: [...off, ...on],
+    };
+  }
+
+  if (phase === 'AFPh') {
+    // Full ASL: Opportunity Firers that have not fired lose the chance; their counters come off with the phase (ASLRB A3.5, A7.25).
+    const units = unfiredOpportunityFirers(env);
+    if (units.length === 0) return null;
+    return {
+      title: 'Opportunity Firers have not fired',
+      lines: [
+        `${n(units.length, 'unit or weapon', 'units or weapons')} designated for Opportunity Fire ${units.length === 1 ? 'has' : 'have'} not fired. They lose the chance: every Bounding Fire counter comes off at the end of the AFPh (ASLRB A3.5, A7.25).`,
+        'End the Advancing Fire Phase anyway?',
+      ],
+      units,
     };
   }
 

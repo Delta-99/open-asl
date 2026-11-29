@@ -90,6 +90,69 @@ export function cubeLine(a: Cube, b: Cube): { hexes: Cube[]; alt: (Cube | null)[
   return { hexes, alt };
 }
 
+/**
+ * Whether the straight center-to-center segment a→b touches the closed hexagon of `h`: its interior, a hexside or
+ * only a vertex. A hex cell in cube coordinates is the intersection of three slabs |Δ(q−r)|, |Δ(r−s)|, |Δ(s−q)| ≤ 1;
+ * each slab bounds the segment's parameter t to an interval, and the hex is touched when the three intervals and
+ * [0, 1] overlap (within a small tolerance, so a line through a vertex counts: ASLRB B.6 "even if only to trace a LOS
+ * to or through a vertex of such a hex").
+ */
+export function segmentTouchesHex(a: Cube, b: Cube, h: Cube): boolean {
+  const tol = 1e-9;
+  let lo = 0;
+  let hi = 1;
+  const slab = (f0: number, df: number, fc: number) => {
+    // |f0 + df·t − fc| ≤ 1
+    const d0 = f0 - fc;
+    if (Math.abs(df) < 1e-12) {
+      if (Math.abs(d0) > 1 + tol) hi = -1;
+      return;
+    }
+    let t1 = (-1 - d0) / df;
+    let t2 = (1 - d0) / df;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    const e = tol / Math.abs(df);
+    lo = Math.max(lo, t1 - e);
+    hi = Math.min(hi, t2 + e);
+  };
+  slab(a.q - a.r, b.q - b.r - (a.q - a.r), h.q - h.r);
+  slab(a.r - a.s, b.r - b.s - (a.r - a.s), h.r - h.s);
+  slab(a.s - a.q, b.s - b.q - (a.s - a.q), h.s - h.q);
+  return lo <= hi;
+}
+
+/**
+ * Every hex the straight center-to-center segment a→b touches (interior, hexside or vertex), the end hexes included,
+ * in no particular order. The candidates are the `cubeLine` hexes (with the other hex of a hexside it runs along) and,
+ * between each two consecutive ones, their two common neighbours: a hex touched only at a vertex meets the hexes on
+ * either side of that vertex, which are adjacent to each other and to it.
+ */
+export function cubeLineTouching(a: Cube, b: Cube): Cube[] {
+  const { hexes, alt } = cubeLine(a, b);
+  const out: Cube[] = [];
+  const add = (c: Cube) => {
+    for (const o of out) if (o.q === c.q && o.r === c.r) return;
+    if (segmentTouchesHex(a, b, c)) out.push(c);
+  };
+  for (let i = 0; i < hexes.length; i++) {
+    add(hexes[i]!);
+    if (alt[i]) add(alt[i]!);
+  }
+  for (let i = 0; i + 1 < hexes.length; i++) {
+    for (const x of [hexes[i]!, alt[i]]) {
+      for (const y of [hexes[i + 1]!, alt[i + 1]]) {
+        if (!x || !y) continue;
+        const d = { q: y.q - x.q, r: y.r - x.r, s: y.s - x.s };
+        if (Math.abs(d.q) + Math.abs(d.r) + Math.abs(d.s) !== 2) continue;
+        // The directions 60° either side of x→y lead from x to the two hexes adjacent to both.
+        add({ q: x.q - d.r, r: x.r - d.s, s: x.s - d.q });
+        add({ q: x.q - d.s, r: x.r - d.q, s: x.s - d.r });
+      }
+    }
+  }
+  return out;
+}
+
 /** True when a and b lie on a common hex grain (straight line through hex centers). */
 export function onHexGrain(a: Cube, b: Cube): boolean {
   return a.q === b.q || a.r === b.r || a.s === b.s;

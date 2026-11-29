@@ -9,6 +9,8 @@ import {
   discloseDrm,
   fireTargetsAt,
   firedOwnFpThisPhase,
+  firingSideOf,
+  sideFiredThisPhase,
   fpfCheck,
   iftColumn,
   markFirers,
@@ -24,15 +26,19 @@ import {
   type FireMode,
   type ResolveFireFn,
   withoutSecrets,
+  leaderSwBar,
+  afphMarker,
+  opportunityFirer,
 } from '../sk1/fire';
 import { PHASE_FIRE_MODE, fireTargets, phaseOwner } from '../sk1/firePhases';
 import { P as MP, type CasualtyFn, type CheckGroupFn, type FlushFn, type RandomSelectFn } from '../sk1/morale';
-import { FIRST_FIRE, finishDefensiveFire, firstFireIllegal, firstFireLocations, firstFireTargets, firstFireMode, firstFireView, moveState, movingInfo, plausibleShot, recordRofChoice } from '../sk1/movement';
+import { FIRST_FIRE, finishDefensiveFire, firstFireIllegal, firstFireLocations, firstFireTargets, firstFireMode, firstFireView, moveState, movingInfo, plausibleShot, recordRofChoice, shotRefusal } from '../sk1/movement';
 import { hasLos, visibleEnemyAt, isKnownTo, knownEnemyAt } from '../sk1/known';
 import {
   T,
   drmNotes,
   fireMarker,
+  firedMarker,
   finalFireMarker,
   gun,
   gunHeldBy,
@@ -52,7 +58,7 @@ import {
   vehicleIfe,
   actionIllegal,
 } from '../sk1/status';
-import { isWoodsRoad, smoke58Counters, smoke58Markers, terrainOf } from '../sk1/terrain';
+import { isWoodsRoad, smoke58Counters, smoke58Markers, splitHindrance, targetHexHindrance, terrainOf, type TargetHindrance } from '../sk1/terrain';
 import { AMMO_NAME, AMMO_OUT, ammoColumn, ammoKinds, ammoOut, ammoStatus, defaultAmmo, isSmokeAmmo, leavesResidual, specialAmmoOf } from './ammo';
 import { caChangeDrm, inCoveredArc, mountLabel, nearestSpine, spineChange } from './arc';
 import { emplacementThDrm, revealGun } from './guns';
@@ -113,7 +119,10 @@ export interface ShotCtx {
   /** Defensive First Fire vs these moving units. */
   moving?: PieceId[];
   movingInfo?: FireAttackCtx['moving'];
+  /** The whole LOS Hindrance, the target hex's own Smoke included (it negates FFMO: ASLRB A24.2). */
   hindrance: number;
+  /** The part of `hindrance` in the target hex itself: not outside the target hex for Residual FP (ASLRB A8.26; `FireAttackCtx`). */
+  targetHindrance?: TargetHindrance;
   /** A preview before the shot is declared: nothing that needs the LOS is worked out (ASLRB A6.11; `FireAttackCtx`). */
   losBlind?: boolean;
   nonQualified: boolean;
@@ -268,6 +277,7 @@ export function shotContext(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
     ...(opts.moving ? { moving: opts.moving } : {}),
     ...(opts.movingInfo ? { movingInfo: opts.movingInfo } : {}),
     hindrance: los.hindrance,
+    ...(targetHexHindrance(los, hexOfLoc(shot.target)) ? { targetHindrance: targetHexHindrance(los, hexOfLoc(shot.target))! } : {}),
     // Any squad, HS or SMC fires a Light Mortar with no detriment (SK4 4.5); a vehicle's crew mans its own MA.
     nonQualified: !def.light && !def.vehicle && (!manner || mmc(env, manner)?.kind !== 'crew'),
     // A special rule may let some units fire a captured weapon without the penalties (S27 SSR 3).
@@ -422,7 +432,8 @@ function ownFpSpent(env: QueryEnv, manner: Piece, what: string, mode: FireMode):
   if (kind !== 'hs' && kind !== 'crew') return null;
   const unit = kind === 'hs' ? 'half-squad' : 'crew';
   if (firedOwnFpThisPhase(env, manner.id)) return `A ${unit} that fired its own FP this phase may not also fire its ${what}`;
-  if (mode === 'advancing' && fireMarker(manner) === 'prep') return `A ${unit} that fired its own FP in the PFPh may not fire its ${what} in the AFPh`;
+  // An Opportunity Firer's Prep Fire marker is from this AFPh (ASLRB A7.25): the check above judges it.
+  if (mode === 'advancing' && fireMarker(manner) === 'prep' && !opportunityFirer(env, manner.id)) return `A ${unit} that fired its own FP in the PFPh may not fire its ${what} in the AFPh`;
   return null;
 }
 
@@ -434,7 +445,7 @@ function ownFpSpent(env: QueryEnv, manner: Piece, what: string, mode: FireMode):
  * (a Mortar, a LATW, a MG fired as ordnance) count against it here.
  */
 function otherWeaponUsed(env: QueryEnv, manner: Piece, g: Piece, light: boolean, what: string): string | null {
-  const others = swHeldBy(env.state, manner.id).filter((w) => w.id !== g.id && (fireMarker(w) !== undefined || w.tags[T.rofFired] !== undefined)).length;
+  const others = swHeldBy(env.state, manner.id).filter((w) => w.id !== g.id && (firedMarker(w) || w.tags[T.rofFired] !== undefined)).length;
   const used = others + ((manner.tags[T.swDestroyed] as number | undefined) ?? 0);
   if (used === 0) return null;
   const kind = mmc(env, manner)?.kind;
@@ -456,10 +467,10 @@ export function ordnanceWeaponIllegal(env: QueryEnv, weapon: PieceId, mode: Fire
   const manner = pieceOf(env, g.loc.by);
   if (!mmc(env, manner) && !(def.light && smc(env, manner))) return 'Only a MMC may fire a Gun';
   if (!isGoodOrder(env, manner)) return `The ${def.light ? 'possessing' : 'manning'} unit is not in Good Order`;
-  const spent = ownFpSpent(env, manner, what, mode) ?? otherWeaponUsed(env, manner, g, !!def.light, what);
+  const spent = ownFpSpent(env, manner, what, mode) ?? otherWeaponUsed(env, manner, g, !!def.light, what) ?? leaderSwBar(env, manner, mode);
   if (spent) return spent;
   if (isMalf(g)) return `The ${what} is malfunctioned`;
-  const halved = isMgOrdnance(def) ? mgHalvedFp(env, manner, mode, side) : null;
+  const halved = isMgOrdnance(def) ? mgHalvedFp(env, manner, mode, side, g.id) : null;
   if (halved) return halved;
   const turned = caTurnedIllegal(env, g) ?? caTurnedIllegal(env, manner);
   if (turned) return turned;
@@ -477,9 +488,10 @@ const weaponName = (def: GunDef) => (def.latw || def.type === 'ATR' || isMgOrdna
  * and not as Subsequent First Fire or FPF (3.3.1). A MG marked First Fire fires no more in the DFPh at full FP
  * either; the fire marker check below covers that.
  */
-function mgHalvedFp(env: QueryEnv, manner: Piece, mode: FireMode, side: SideId): string | null {
+function mgHalvedFp(env: QueryEnv, manner: Piece, mode: FireMode, side: SideId, mg: PieceId): string | null {
   const why = 'A MG fires as ordnance only without halved FP (SK4 4.1)';
-  if (mode === 'advancing') return `${why}: all fire is halved in the AFPh`;
+  // An Opportunity Firer's MG is not halved in the AFPh (full ASL, ASLRB A7.24, A7.25).
+  if (mode === 'advancing' && !opportunityFirer(env, mg)) return `${why}: all fire is halved in the AFPh`;
   if (mode === 'subsequentFirst' || mode === 'fpf') return `${why}: Subsequent First Fire and FPF are halved`;
   if (isPinned(manner)) return `${why}: a pinned unit fires at half FP`;
   const hex = locOf(env.state, manner);
@@ -506,6 +518,9 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     if (!mmc(env, manner) && !(def.light && smc(env, manner))) return 'Only a MMC may fire a Gun';
     const spent = ownFpSpent(env, manner, what, mode) ?? otherWeaponUsed(env, manner, g, !!def.light, what);
     if (spent) return spent;
+    // A leader who directed fire this phase may not use a SW in it (SK1 4.0, ASLRB A9.12): Light Mortar, LATW, MG as ordnance.
+    const bar = leaderSwBar(env, manner, mode);
+    if (bar) return bar;
     // A BAZ is fired by any unbroken Infantry MMC, or by two SMC; never by a single SMC (SK4 4.4.1). A PIAT
     // may be used by a SMC at full effect (4.4.5), a PF by a SMC that passes its PF check (+2, 4.4.2).
     if (def.latw && def.type !== 'PIAT' && def.type !== 'PF' && smc(env, manner) && !personnelAt(env, locOf(env.state, manner)!, side).some((p) => p.id !== manner.id && smc(env, p) && isGoodOrder(env, p) && !isPinned(p))) {
@@ -531,7 +546,7 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     if (def.type === 'MTR') return 'A Mortar cannot use the Vehicle Target Type';
   } else if (isMgOrdnance(def)) return 'A MG fires as ordnance only at an AFV (SK4 4.1); at anything else it fires on the IFT';
   if (isMgOrdnance(def)) {
-    const halved = mgHalvedFp(env, manner, mode, side);
+    const halved = mgHalvedFp(env, manner, mode, side, g.id);
     if (halved) return halved;
   }
   if (def.light) {
@@ -585,8 +600,9 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
   if (shot.intensive) {
     if (def.light) return 'A SW cannot use Intensive Fire';
     if (sc.def.noIntensive) return 'This Gun may not use Intensive Fire ("No IF" on the counter)';
-    if (!marker) return 'Intensive Fire is only possible after the Gun has fired and lost ROF';
-    if (mode === 'advancing') return 'No Intensive Fire in the AFPh';
+    if (!marker || marker === 'opp') return 'Intensive Fire is only possible after the Gun has fired and lost ROF';
+    // "Intensive Fire cannot be used during the AFPh except by an Opportunity Firer" (ASLRB C5.6, A7.25).
+    if (mode === 'advancing' && !opportunityFirer(env, g.id)) return 'No Intensive Fire in the AFPh';
     // "A unit already marked with Final Fire cannot fire during Final Fire" (SK4 3.3.3).
     if (mode === 'final' && marker === 'final') return 'The Gun is marked Final Fire';
     if (mode === 'final' && sc.range > 1) return 'Intensive Fire in the DFPh is only possible against an adjacent hex';
@@ -594,9 +610,13 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
   } else {
     switch (mode) {
       case 'prep':
-      case 'advancing':
       case 'first':
+        if (marker === 'opp') return 'The Gun is designated for Opportunity Fire: it fires in the AFPh (ASLRB A7.25)';
         if (marker) return 'The Gun has already fired this phase';
+        break;
+      case 'advancing':
+        // An Opportunity Firer's weapon fires in the AFPh under its Bounding Fire counter (ASLRB A7.25).
+        if (marker && marker !== 'opp') return 'The Gun has already fired this phase';
         break;
       case 'subsequentFirst':
       case 'fpf':
@@ -648,7 +668,7 @@ const isBuildingHex = (env: QueryEnv, hex: HexId) => !!statics(env).map.hex(hex)
 /**
  * Whether a Gun may fire this ammunition on this Target Type now, whatever the target (SK4 3.2.4,
  * 6.2): available at this date and not depleted; Smoke and WP only on the Area Target Type,
- * AP/HEAT/APCR/APDS never on it; Smoke at the start of the PFPh/DFPh (before the Gun fires
+ * AP/HEAT/APCR/APDS never on it; Smoke at the start of the PFPh/DFPh (before the side fires
  * anything else that phase), WP then or as Defensive First Fire.
  */
 export function ammoUseIllegal(env: QueryEnv, g: Piece, def: GunDef, ammo: AmmoKind, targetType: TargetType, mode: FireMode): string | null {
@@ -660,25 +680,24 @@ export function ammoUseIllegal(env: QueryEnv, g: Piece, def: GunDef, ammo: AmmoK
   } else if (isSmokeAmmo(ammo)) return `${AMMO_NAME[ammo]} is fired on the Area Target Type`;
   if (ammo === 'SMOKE' && mode !== 'prep' && mode !== 'final') return 'Smoke is fired at the start of the PFPh or DFPh';
   if (ammo === 'WP' && mode === 'advancing') return 'WP is fired at the start of the PFPh or DFPh, or as Defensive First Fire';
-  if (isSmokeAmmo(ammo) && (mode === 'prep' || mode === 'final') && firerFiredNonSmoke(env, g)) return `${AMMO_NAME[ammo]} must be fired before the firer fires anything else this phase (SK4 6.2)`;
+  if (isSmokeAmmo(ammo) && (mode === 'prep' || mode === 'final') && sideFiredNonSmoke(env, g)) return 'Smoke and WP are fired before any other fire this phase (SK4 6.2, ASLRB C8.5)';
   if (targetType === 'VTT') return null;
   if (!isSmokeAmmo(ammo) && ammoColumn(env, def, ammo, targetType, false) === null) return `This Gun has no ${targetType} column`;
   return null;
 }
 
 /**
- * Whether the firer of a Smoke shot has fired anything other than Smoke this phase (SK4 6.2: "Once the firer has
- * fired anything other than Smoke during that PFPh/DFPh no more Smoke may be fired in that phase"). SK4 says "the
- * firer" where ASLRB C8.5 says "any unit", so the bar is per firer, not side-wide: the Gun or vehicle with
- * everything that fires with it. A vehicle with its MG, a Gun with its manning crew, a Mortar with the unit that
- * possesses it and that unit's other weapons. A MG burst, the crew's own FP or the MA's IFE ends the Smoke for all.
+ * Whether the side firing `g` has fired anything other than Smoke this PFPh/DFPh. SK4 6.2 places Ordnance Smoke "at
+ * the start of the PFPh or DFPh" and WP "at the start of the PFPh or the DFPh or as Defensive First Fire"; once fire
+ * other than Smoke has begun the phase has started, so no more Smoke or WP may be fired in it. ASLRB C8.5 says the
+ * same: "Once any unit fires anything other than SMOKE during that PFPh/DFPh, no SMOKE may be fired during that
+ * PFPh/DFPh" (C8.6: WP likewise, "prior to any friendly unit firing anything other than SMOKE"). Smoke after Smoke,
+ * by the same firer or another, stays open. Any IFT attack (a unit's own FP, a SW, a MG, IFE) counts, as does an
+ * ordnance shot of other ammunition, hit or miss.
  */
-function firerFiredNonSmoke(env: QueryEnv, g: Piece): boolean {
-  const holder = g.loc.kind === 'held' ? env.state.pieces[g.loc.by] : undefined;
-  const group = [g, ...swHeldBy(env.state, g.id), ...(holder ? [holder, ...swHeldBy(env.state, holder.id)] : [])];
-  // An ordnance shot other than Smoke marks its weapon; an IFT attack (a MG, a unit's own FP, IFE) is never Smoke, and
-  // the phase's fire log names every unit and weapon that made one.
-  return group.some((p) => !!p.tags[T2.firedNonSmoke] || firedOwnFpThisPhase(env, p.id));
+function sideFiredNonSmoke(env: QueryEnv, g: Piece): boolean {
+  const side = firingSideOf(env, g.id);
+  return sideFiredThisPhase(env, side!) || Object.values(env.state.pieces).some((p) => !!p.tags[T2.firedNonSmoke] && firingSideOf(env, p.id) === side);
 }
 
 /** The ammunition check of a shot: `ammoUseIllegal`, and HEAT only at Infantry in a building or at a Gun. */
@@ -739,9 +758,9 @@ function wpEffect(ctx: Ctx, sc: ShotCtx, targets: PieceId[], ch: boolean) {
   ctx.proc<CheckGroupFn>(MP.checkGroup)(ctx, units, { kind: 'MC', mod, reason: ch ? 'WP Critical Hit NMC' : 'WP NMC' });
 }
 
-/** The fire marker a shot leaves (as `markFirers` decides it). */
-const markerFor = (mode: FireMode): 'prep' | 'adv' | 'first' | 'final' | 'bff' =>
-  mode === 'prep' ? 'prep' : mode === 'advancing' ? 'adv' : mode === 'bounding' ? 'bff' : mode === 'first' ? 'first' : 'final';
+/** The fire marker a shot by `weapon` leaves (as `markFirers` decides it). */
+const markerFor = (env: QueryEnv, mode: FireMode, weapon: PieceId): 'prep' | 'adv' | 'first' | 'final' | 'bff' =>
+  mode === 'prep' ? 'prep' : mode === 'advancing' ? afphMarker(env, weapon) : mode === 'bounding' ? 'bff' : mode === 'first' ? 'first' : 'final';
 
 function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { moving?: PieceId[]; movingInfo?: FireAttackCtx['moving'] } = {}): OrdnanceOutcome {
   const g = pieceOf(ctx, shot.weapon);
@@ -874,7 +893,8 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
   // Fire on the Area Target Type by other than a Mortar consumes all of the Gun's ROF (SK4 3.2.4; ASLRB C3.33: Intensive
   // Fire excepted): said as such, not as a colored dr above a ROF of 0.
   const areaFire = shot.targetType === 'ATT' && sc.def.type !== 'MTR';
-  const why = shot.intensive ? 'intensive' : malfunctioned || removed ? 'malfunction' : mode === 'advancing' ? 'afph' : areaFire ? 'area' : colored > rof ? 'exceeded' : isPinned(manner) ? 'pinned' : null;
+  // An Opportunity Firer keeps it (ASLRB A7.25, C5.2; the C chart's LOST ROF list: "Non-Opportunity Fire in AFPh").
+  const why = shot.intensive ? 'intensive' : malfunctioned || removed ? 'malfunction' : mode === 'advancing' && !opportunityFirer(ctx, g.id) ? 'afph' : areaFire ? 'area' : colored > rof ? 'exceeded' : isPinned(manner) ? 'pinned' : null;
   const rofKept = why === null && rof > 0;
   if (sc.def.rof || shot.intensive) ctx.emit('sk2.ordnance.rof', { weapon: g.id, colored, rof, kept: rofKept, why });
 
@@ -922,7 +942,7 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
   const attackForMarks: FireAttackCtx = { mode, side, target: shot.target, parts: [part], targets, hindrance: 0, ...(shot.director !== undefined ? { directors: [shot.director] } : {}) };
   markFirers(ctx, attackForMarks, mode, false, rofKept ? [g.id] : []);
   if (!isSmokeAmmo(ammo)) setTags(ctx, g.id, { [T2.firedNonSmoke]: true });
-  if (shot.intensive) setTags(ctx, g.id, { [T2.intensive]: true, [T.fire]: markerFor(mode) });
+  if (shot.intensive) setTags(ctx, g.id, { [T2.intensive]: true, [T.fire]: markerFor(ctx, mode, g.id) });
   // A Gun with no ROF that changed its CA for the shot cannot fire again that Player Turn (SK4 3.2.4).
   else if (!sc.def.rof && sc.spines > 0) setTags(ctx, g.id, { [T2.intensive]: true });
   if (malfunctioned) {
@@ -1063,7 +1083,10 @@ function resolveHitBase(ctx: Ctx, sc: ShotCtx, h: HitInfo, targets: PieceId[], r
   return planned.map((p) => p.column);
 }
 
-/** To Hit DRM contribution ids caused by conditions outside the target hex (they cut Residual FP, SK4 3.3.5). */
+/**
+ * To Hit DRM contribution ids caused by conditions outside the target hex (they cut Residual FP, SK4 3.3.5). Not
+ * `sk2.th.target-smoke`: the target hex's own Smoke is a condition of the target hex (ASLRB A8.26).
+ */
 const OUTSIDE_TH = new Set(['sk2.th.latwAfph', 'sk2.th.backblast', 'sk2.th.cx', 'sk2.th.apcr-range', 'sk2.th.hindrance', 'sk2.th.leadership', 'sk2.th.caChange', 'sk2.th.intensive', 'sk2.th.nonQualified', 'sk2.th.captured', 'sk2.th.afph', 'sk2.th.pinned']);
 
 /** Shots the AI/tests can take: one per Gun, target hex and usable Target Type (turning the Gun if it must). */
@@ -1209,10 +1232,11 @@ export const ordnanceModule: RuleModule = {
     // ---------------------------------------------------------------- To Hit DRM (chart cases)
     const th = (id: string, ref: string, label: string | ((sc: ShotCtx, env: QueryEnv) => string), when: (sc: ShotCtx, env: QueryEnv) => boolean, drm: (sc: ShotCtx, env: QueryEnv) => number) =>
       r.contribute({ id: `sk2.th.${id}`, query: 'ordnance.thDrm', ref, label, when, apply: (v, sc, env) => v + drm(sc, env) });
-    th('afph', 'case 1', (sc, env) => `+${afphDrm(sc, env)} fire in the AFPh`, (sc, env) => sc.mode === 'advancing' && !isLatw(sc.def) && !(sc.firerVehicle && pieceOf(env, sc.firerVehicle).tags[T.moved]), afphDrm);
+    // Case B is for ordnance "not using Opportunity Fire" (ASLRB C5.2, A7.25), Case C3 for LATW fired "without" it (C5.34, C13.1).
+    th('afph', 'case 1', (sc, env) => `+${afphDrm(sc, env)} fire in the AFPh`, (sc, env) => sc.mode === 'advancing' && !isLatw(sc.def) && !(sc.firerVehicle && pieceOf(env, sc.firerVehicle).tags[T.moved]) && !opportunityFirer(env, sc.weapon), afphDrm);
     // S27 SSR 4: +1 To Hit against the units of listed forces on listed turns.
     th('targetDrm', 'SSR', (sc, env) => `+${targetThDrm(env, sc.side, sc.target)} SSR vs these troops (Turn ${env.state.turn})`, (sc, env) => (sc.shot.targetType === 'ITT' || sc.shot.targetType === 'ATT') && targetThDrm(env, sc.side, sc.target) > 0, (sc, env) => targetThDrm(env, sc.side, sc.target));
-    th('latwAfph', 'case 12', '+2 LATW fire in the AFPh', (sc) => sc.mode === 'advancing' && isLatw(sc.def), () => 2);
+    th('latwAfph', 'case 12', '+2 LATW fire in the AFPh', (sc, env) => sc.mode === 'advancing' && isLatw(sc.def) && !opportunityFirer(env, sc.weapon), () => 2);
     th('pinned', 'case 2', '+2 pinned firer', (sc, env) => isPinned(pieceOf(env, sc.firer)), () => 2);
     th('nonQualified', 'case 3', '+2 Non-Qualified Use', (sc) => sc.nonQualified, () => 2);
     th('captured', 'case 4', '+2 captured use', (sc) => sc.captured, () => 2);
@@ -1237,7 +1261,10 @@ export const ordnanceModule: RuleModule = {
     th('backblast', 'SK4 4.4.3', '+2 firing from a building (no Backblast)', (sc, env) => !sc.shot.backblast && shotBackblast(env, sc) === 'choice', () => 2);
     th('tem', 'case 17', (sc, env) => `+${env.query('hex.tem', { hex: sc.target }, 0)} TEM (${terrainOf(env, sc.target).name})`, (sc, env) => temOnToHit(sc) && env.query('hex.tem', { hex: sc.target }, 0) !== 0 && !onWoodsRoad(env, woodsRoadMover(env, sc), [sc.loc ?? sc.hex], sc.target, !!sc.losBlind), (sc, env) => env.query('hex.tem', { hex: sc.target }, 0));
     th('emplacement', 'SK4 6.3', (sc, env) => `+${emplacementThDrm(env, sc.target, sc.side)} Emplacement TEM`, (sc, env) => sc.shot.targetType === 'ITT' && emplacementThDrm(env, sc.target, sc.side) > 0, (sc, env) => emplacementThDrm(env, sc.target, sc.side));
-    th('hindrance', 'case 18', (sc) => `+${sc.hindrance} LOS Hindrance`, (sc) => sc.hindrance > 0, (sc) => sc.hindrance);
+    // Case 18 in two parts: the Hindrance outside the target hex lowers Residual FP (`OUTSIDE_TH`); the target hex's own
+    // Smoke does not (SK1 3.3.1, ASLRB A8.26).
+    th('hindrance', 'case 18', (sc) => `+${splitHindrance(sc.hindrance, sc.targetHindrance).outside} LOS Hindrance`, (sc) => splitHindrance(sc.hindrance, sc.targetHindrance).outside > 0, (sc) => splitHindrance(sc.hindrance, sc.targetHindrance).outside);
+    th('target-smoke', 'case 18', (sc) => `+${splitHindrance(sc.hindrance, sc.targetHindrance).target} ${sc.targetHindrance?.names.join(', ') ?? 'Smoke'} (target hex)`, (sc) => splitHindrance(sc.hindrance, sc.targetHindrance).target > 0, (sc) => splitHindrance(sc.hindrance, sc.targetHindrance).target);
     th('ffnam', 'case 19', '-1 FFNAM', (sc) => !!sc.movingInfo && !sc.movingInfo.assault && !sc.movingInfo.pinned && !hazardousMover(sc), () => -1);
     th('ffmo', 'case 19', '-1 FFMO', (sc, env) => !!sc.movingInfo && !sc.movingInfo.pinned && sc.hindrance === 0 && (env.query('hex.openGround', { hex: sc.target }, false) || onRoadInTheOpen(env, sc.movingInfo, [sc.loc ?? sc.hex], sc.target, !!sc.losBlind)) && !hazardousMover(sc), () => -1);
     th('acquired', 'case 20', (sc, env) => `-${acquisition(sc, env)} Acquired Target`, (sc, env) => acquisition(sc, env) > 0, (sc, env) => -acquisition(sc, env));
@@ -1377,7 +1404,7 @@ export const ordnanceModule: RuleModule = {
     // ---------------------------------------------------------------- ordnance hits on the IFT (SK4 3.2.4)
     // TEM was applied to the To Hit DR on the ITT; hindrance, CX, leadership and the moving-target
     // DRMs are To Hit matters; the IFT DR of a hit takes only the ATT's TEM (and a CH's reversed TEM).
-    for (const target of ['sk1.drm.hindrance', 'sk1.drm.leadership', 'sk1.drm.cx', 'sk1.drm.ffnam', 'sk1.drm.ffmo', 'sk1.drm.woods-road']) {
+    for (const target of ['sk1.drm.hindrance', 'sk1.drm.target-smoke', 'sk1.drm.leadership', 'sk1.drm.cx', 'sk1.drm.ffnam', 'sk1.drm.ffmo', 'sk1.drm.woods-road']) {
       r.suppress<'fire.drm'>({ id: `sk2.ordnance.suppress.${target}`, query: 'fire.drm', target, ref: 'SK4 3.2.4', when: ({ attack }) => !!attack.ordnance });
     }
     for (const target of ['sk1.drm.tem', 'ssr.fortified.drm']) {
@@ -1665,7 +1692,7 @@ export const ordnanceModule: RuleModule = {
       recordRofChoice(ctx, a.shot.target, [a.shot.weapon], out.rofResidual !== undefined ? [{ sws: [a.shot.weapon], residual: out.rofResidual }] : undefined);
       // A Gun that never had the Special Ammo has not fired (SK4 6.2), so the shot does not count
       // against this location: it may fire again here with other ammo.
-      finishDefensiveFire(ctx, out.noAmmo ? [] : [a.shot.weapon, firer, ...(a.shot.director !== undefined ? [a.shot.director] : [])], view === ms ? undefined : a.shot.target);
+      finishDefensiveFire(ctx, out.noAmmo ? [] : [a.shot.weapon, firer, ...(a.shot.director !== undefined ? [a.shot.director] : [])]);
     }
 
     function defShotIllegal(env: QueryEnv, shot: OrdnanceShot, side: SideId): string | null {
@@ -1689,7 +1716,8 @@ export const ordnanceModule: RuleModule = {
       const g = pieceOf(env, shot.weapon);
       const firer = g.loc.kind === 'held' ? g.loc.by : g.id;
       for (const id of [g.id, firer, ...(shot.director !== undefined ? [shot.director] : [])]) {
-        if ((ms.firedHere[id] ?? 0) >= ms.mfHere) return `${id} cannot fire again at this location`;
+        const again = shotRefusal(env, ms, id);
+        if (again) return again;
       }
       return null;
     }

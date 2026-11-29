@@ -2,6 +2,7 @@ import {
   cubeToOffset,
   cubeDistance,
   cubeLine,
+  cubeLineTouching,
   cubeNeighbors,
   offsetToCube,
   type Cube,
@@ -725,18 +726,35 @@ export class HexGridMap implements GameMap {
     return out;
   }
 
+  /**
+   * The hexes between `from` and `to` that the straight center-to-center line touches, grouped by range from `from`:
+   * hexes it passes through, both hexes of a hexside it runs exactly along, and a hex it touches only at a vertex (ASLRB
+   * B.6: a LOS "even if only to trace a LOS to or through a vertex of such a hex" enters it; SK1 2.0, A24.2). A hex at
+   * the same range as another shares its step (A6.7: hexes at one range count once). The end hexes are left out.
+   * Memoised: LOS is traced often and the map never changes. Callers must not mutate the result.
+   */
   lineSteps(from: HexId, to: HexId): HexId[][] {
+    const k = `${from}|${to}`;
+    const memo = this.stepsMemo.get(k);
+    if (memo) return memo;
     const a = this.hex(from);
     const b = this.hex(to);
     if (!a || !b) throw new Error(`lineSteps: unknown hex ${!a ? from : to}`);
-    const { hexes, alt } = cubeLine(a.cube, b.cube);
-    const steps: HexId[][] = [];
-    hexes.forEach((c, i) => {
-      const ids = [c, alt[i]].map((cc) => (cc ? this.byCube.get(key(cc))?.id : undefined)).filter((id): id is HexId => !!id && id !== from && id !== to);
-      if (ids.length) steps.push(ids);
-    });
+    const byRange = new Map<number, HexId[]>();
+    for (const c of cubeLineTouching(a.cube, b.cube)) {
+      const id = this.byCube.get(key(c))?.id;
+      if (!id || id === from || id === to) continue;
+      const range = cubeDistance(a.cube, c);
+      const step = byRange.get(range);
+      if (step) step.push(id);
+      else byRange.set(range, [id]);
+    }
+    const steps = [...byRange.entries()].sort((x, y) => x[0] - y[0]).map(([, ids]) => ids);
+    if (this.stepsMemo.size >= 100_000) this.stepsMemo.clear();
+    this.stepsMemo.set(k, steps);
     return steps;
   }
+  private stepsMemo = new Map<string, HexId[][]>();
 
   /**
    * Hex-level approximation: the thread blocks if it passes through an obstacle

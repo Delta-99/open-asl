@@ -16,6 +16,7 @@ import {
   defOf,
   gun,
   hexOf,
+  hexOfLoc,
   humanize,
   ordnanceDirectorIllegal,
   personnelAt,
@@ -58,9 +59,10 @@ export function gunHexOf(env: QueryEnv, gunId: PieceId): HexId | null {
 /** The hexspine a Gun in `gunHex` would point at to cover `target`, changing least from `current`; null when none does (the Gun's own hex). */
 export function spineToward(env: QueryEnv, gunHex: HexId, target: HexId, current = 0): number | null {
   const map = statics(env).map;
-  const a = map.hex(gunHex);
-  const b = map.hex(target);
-  if (!a || !b || gunHex === target) return null;
+  // A target named by its Location (a cave, an upper level) stands for its hex.
+  const a = map.hex(hexOfLoc(gunHex));
+  const b = map.hex(hexOfLoc(target));
+  if (!a || !b || a.id === b.id) return null;
   return nearestSpine(a.cube, current, b.cube);
 }
 
@@ -69,11 +71,14 @@ export function caChangeFor(env: QueryEnv, gunId: PieceId, target: HexId): numbe
   const map = statics(env).map;
   const at = gunHexOf(env, gunId);
   const g = env.state.pieces[gunId];
-  if (!at || !g || !map.hex(at) || !map.hex(target)) return null;
+  // A target named by its Location (a cave, ASLRB G11; an upper level) is turned to as its hex.
+  const from = at ? map.hex(hexOfLoc(at)) : undefined;
+  const to = map.hex(hexOfLoc(target));
+  if (!from || !g || !to) return null;
   // A Light Mortar or other SW has no Covered Arc to turn (SK4 4.5).
   if (shotWeaponOf(env, g)?.light) return null;
-  if (inCoveredArc(map.hex(at)!.cube, coveredArc(g), map.hex(target)!.cube)) return null;
-  return nearestSpine(map.hex(at)!.cube, coveredArc(g), map.hex(target)!.cube);
+  if (inCoveredArc(from.cube, coveredArc(g), to.cube)) return null;
+  return nearestSpine(from.cube, coveredArc(g), to.cube);
 }
 
 /** "N5 / O5": the two hexes a Gun's hexspine points between, for naming a Covered Arc. */

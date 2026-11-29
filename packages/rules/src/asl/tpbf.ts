@@ -2,7 +2,7 @@ import type { Action, Ctx, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { hexOfLoc, locOf, type LocId } from '../common/location';
 import { byId, defOf, isVehicleDef, otherSide, personnelAt, swHeldBy, unitsAt } from '../common/pieces';
 import { FP, directorsOf, type FireDeclaration, type ResolveFireFn } from '../sk1/fire';
-import { MOVE_BEFORE_FIRST_FIRE, MOVE_FINISH, finishDefensiveFire, firstFireIllegal, firstFireMode, leftUnits, movingInfo, recordRofChoice, type MoveFinishFn, type MoveHoldFn } from '../sk1/movement';
+import { MOVE_BEFORE_FIRST_FIRE, MOVE_FINISH, finishDefensiveFire, firstFireIllegal, firstFireMode, movingInfo, recordRofChoice, type MoveFinishFn, type MoveHoldFn } from '../sk1/movement';
 import { firstFireTargets, moveLoc, moveState } from '../sk1/moveState';
 import { T, fireMarker, inMelee, isBroken, mmc, pieceOf, smc, sw } from '../sk1/status';
 import { heightOf } from '../sk2/elevation';
@@ -227,7 +227,7 @@ export const aslTpbfModule: RuleModule = {
     // The CC counter when an Infantry stack's MPh ends in a Location shared with the enemy.
     r.procedure<MoveFinishFn>(MOVE_FINISH, (next) => (ctx) => {
       const ms = moveState(ctx);
-      const units = ms && !ms.vehicle ? [...ms.units, ...(ms.stopped ?? []), ...(ms.leftBypass ?? []).flatMap((r) => leftUnits(ctx, r))] : [];
+      const units = ms && !ms.vehicle ? [...ms.units, ...(ms.stopped ?? [])] : [];
       next?.(ctx);
       for (const loc of sharedLocations(ctx, units)) ctx.emit('hex.marker', { hex: loc, key: 'cc', value: true });
     });

@@ -93,7 +93,7 @@ export const SPECIAL_DR: Bullet[] = [
   { lead: '2', text: 'on a first MMC self-rally or any MMC CC DR: roll for a new leader.', ref: 'SK1 5.3' },
   { lead: 'Exact pass', text: 'of a Morale Check (DR = Morale): the unit is Pinned.', ref: 'SK1 3.2.1' },
   { lead: '> ELR', text: 'failing an MC by more than ELR: the unit is replaced by a lesser one.', ref: 'SK1 5.1' },
-  { lead: 'ROF', text: 'coloured die ≤ ROF: the weapon may fire again.', ref: 'SK1 1.2.4' },
+  { lead: 'ROF', text: 'coloured die ≤ ROF: the weapon may fire again, until it or its manning unit is marked Final Fire (every DFPh shot marks its firers).', ref: 'SK1 1.2.4, SK4 1.2.4.1' },
   { lead: 'B#', text: 'original DR ≥ B# (12 if none printed): the weapon malfunctions. −2 in SFF or Final Fire after First Fire.', ref: 'SK1 4.1' },
   { lead: 'X#', text: 'FT removed after an original DR ≥ 10; DC used up after it attacks.', ref: 'SK1 4.2–4.3' },
   { lead: 'Repair', text: 'dr ≤ repair #; dr 6 destroys it.', ref: 'SK1 3.1' },

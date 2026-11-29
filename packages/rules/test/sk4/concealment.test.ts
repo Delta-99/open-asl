@@ -572,6 +572,45 @@ describe('Concealment (SK4 8.3.3): Guns and HIP', () => {
   const hipGame = (pieces: PieceSpec[], startPhase: string, terrain: Record<string, { terrain: string; buildingId?: string }> = BUILDINGS) =>
     makeEngine({ scenario: { ...RU_VS_GE, firstSide: 'ru', ssr: [SSR, HIDDEN_RU] }, extra: [...extra, hiddenUnitsModule], terrain, startPhase, pieces });
 
+  // A unit set up both hidden and under an OB "?" (SK4 8.3 lets a "?" go on any stack in Concealment Terrain) is still
+  // hidden: its Location holds nothing the enemy can see, so no "?" stands there and a "?" beside it does not count it
+  // (SK2 HIP; ASLRB A12.3). Only once HIP is lost does its kept "?" go on the board (SK4 8.3.3; A12.32).
+  it('a hidden unit that is also concealed shows the enemy (and a spectator) no "?", nor adds to the height of a "?" beside it; once it moves out of LOS its "?" shows, into the next Player Turn', () => {
+    const { engine, state } = hipGame(
+      [sq('h', 'yM5', { hip: true, concealed: true }), { id: 'lmg', def: 'ru.LMG', side: 'ru', heldBy: 'h', tags: { hip: true } }, sq('h2', 'yK5', { hip: true, concealed: true }), sq('c', 'yK5', { concealed: true }), ge('g', 'yK9', { broken: true })],
+      'MPh',
+    );
+    for (const viewer of ['ge', null] as const) {
+      const view = redactState(engine, state, viewer);
+      const standIns = Object.values(view.pieces).filter((p) => p.defId === UNKNOWN_DEF_ID);
+      expect(standIns.map((p) => [(p.loc as { hex: string }).hex, p.tags['counters']])).toEqual([['yK5', 1]]);
+      expect(JSON.stringify(view)).not.toMatch(/yM5|"h"|"h2"|"lmg"/);
+    }
+    // The owner sees his own units whole.
+    expect(redactState(engine, state, 'ru').pieces['h']).toBeDefined();
+    // Moving reveals it beneath its "?" (no Good Order enemy sees it), which now stands where it went.
+    let s = settle(engine, play(engine, state, { type: 'move.start', units: ['h'] }, { type: 'move.step', to: 'yM6' }));
+    expect(s.pieces['h']!.tags['hip']).toBeUndefined();
+    const shown = (st: GameState) =>
+      Object.values(redactState(engine, st, 'ge').pieces)
+        .filter((p) => p.defId === UNKNOWN_DEF_ID)
+        .map((p) => [(p.loc as { hex: string }).hex, p.tags['counters']])
+        .sort();
+    expect(shown(s)).toEqual([['yK5', 1], ['yM6', 2]]);
+    s = settle(engine, play(engine, s, { type: 'move.end' }));
+    for (let i = 0; i < 40 && !(s.turn === 2 && s.attacker === 'ru' && s.phase === 'MPh'); i++) {
+      const d = engine.currentDecision(s)!;
+      s = act(engine, s, { type: d.kind === 'firstFire' ? 'defPass' : d.kind === CONCEAL_RTPH_DECISION ? 'conceal.keep' : 'endPhase', side: d.owner }).state;
+    }
+    expect(s.phase).toBe('MPh');
+    // Next Player Turn: the revealed stack keeps its "?", the still-hidden one still shows nothing, and the unit moves on.
+    expect(shown(s)).toEqual([['yK5', 1], ['yM6', 2]]);
+    expect(s.pieces['h2']!.tags['hip']).toBe(true);
+    s = settle(engine, play(engine, s, { type: 'move.start', units: ['h'] }, { type: 'move.step', to: 'yM7' }));
+    expect(hexOf(s, s.pieces['h']!)).toBe('yM7');
+    expect(shown(s)).toEqual([['yK5', 1], ['yM7', 2]]);
+  });
+
   it('a hidden unit that moves out of the LOS of every Good Order enemy comes on board concealed and keeps the "?", into the next Player Turn', () => {
     const { engine, state } = hipGame([sq('h', 'yM5', { hip: true }), ge('g', 'yK9', { broken: true })], 'MPh');
     let s = play(engine, state, { type: 'move.start', units: ['h'] });

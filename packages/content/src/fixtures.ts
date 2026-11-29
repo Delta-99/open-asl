@@ -1607,6 +1607,228 @@ export const DEV_FIXTURES: DevFixture[] = [
       f.until('DFPh', { turn: 1, attacker: 'ge' });
     },
   },
+  {
+    id: 'opp-fire',
+    scenarioId: 'asl-testbed',
+    title: 'Opportunity Fire: a 4-6-7 and MMG designated in the PFPh (A7.25)',
+    description:
+      'German Turn 1 Prep Fire Phase. The 4-6-7 with the MMG and the 9-2 stand in the T4 woods; the Russians in P5 and N7 are in sight. Choose "Opportunity Fire" on the 4-6-7: it and its MMG go under the Bounding Fire counter (ASLRB A7.25). It may not Prep Fire nor move in the MPh (the entries say why). In the AFPh it fires at full FP, the MMG keeping its ROF (A7.24, A9.2), and is then marked Prep Fire; every counter comes off at the end of the AFPh (A3.5).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, {}, [], { 'ge.L92': 'uT4' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'opp-fire-ft',
+    scenarioId: 'asl-testbed',
+    title: 'Opportunity Fire: the 8-3-8 with its FT beside the Russians (A7.25)',
+    description:
+      'German Turn 2 Prep Fire Phase. The 8-3-8 with the FT and DC came up to Q5, beside the Russian 4-2-6 in P5. Designate it for Opportunity Fire: in the AFPh its FT attacks at full FP (a FT is never halved). If the Russian Final Fire pins it, the FT entry is disabled ("A pinned unit cannot fire a FT", ASLRB A7.25 "unpinned, in the case of FT") and its own FP is halved for the pin only.',
+    build(f) {
+      testbedSetup(f, TESTBED_FORTIFIED);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.838')], ['uS4', 'uR4', 'uQ5']);
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'opp-fire-fg',
+    scenarioId: 'asl-testbed',
+    title: 'Opportunity Fire: a Fire Group with a unit that moved (A7.24, A7.25)',
+    description:
+      'German Turn 1 Advancing Fire Phase. The 4-6-7 with the MMG in T4 was designated for Opportunity Fire; the 4-4-7 moved from S5 to S4 beside it. Fire both at the Russian 4-2-6 in P5 as one Fire Group: the 4-6-7 at full FP, the 4-4-7 halved (ASLRB A7.24 judges each unit); afterwards the 4-6-7 is marked Prep Fire, the 4-4-7 Advancing Fire.',
+    build(f) {
+      testbedSetup(f, TESTBED_FORTIFIED);
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      f.act({ type: 'fire.opportunity', units: [f.unit('ge', 'ge.467', 2)] });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.447', 1)], ['uS4']);
+      f.until('AFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'opp-fire-hidden',
+    scenarioId: 'asl-testbed',
+    title: 'Opportunity Fire: a hidden squad designated in German view (A7.25, A12.14)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The hidden 4-4-7 (SSR 2) is in the P5 building, in sight of the Germans in S5 and T4. Designate it for Opportunity Fire: placement "removes any concealment status" in the LOS of a Good Order enemy ground unit within 16 hexes (ASLRB A7.25, A12.14; hidden status is concealment\'s equal, A12.3), so it is revealed with its counter. Its twin fixture has it out of German sight: it stays hidden.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#1': 'uP5' }, ['ru.447']);
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'opp-fire-hidden-unseen',
+    scenarioId: 'asl-testbed',
+    title: 'Opportunity Fire: a hidden squad designated out of German view (A7.25, A12.14)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The hidden 4-4-7 (SSR 2) is in the K4 building, out of German sight (the 4-6-7 that would see it from T4 set up in U4). Designate it for Opportunity Fire: it stays hidden, and only the Russian seat sees its counter and the log line; it keeps its HIP until it fires (Q&A to A7.25 & A12.14: "till it actually attacks").',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#1': 'uK4' }, ['ru.447'], { 'ge.467#2': 'uU4' });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'opp-fire-gun',
+    scenarioId: 'asl-testbed-vehicles',
+    title: 'Opportunity Fire: the 45L AT Gun (A7.25, C5.2, C5.6)',
+    description:
+      'Russian Turn 1 Prep Fire Phase on the vehicle test bed. The 45L AT Gun and its crew are in O6, the Gun pointing away from the PzKpfw IVF2 in U6. Designate the crew for Opportunity Fire: the Gun\'s CA may not be changed now ("the CA turns only with the AFPh shot", ASLRB A7.25). In the AFPh its shot turns the CA (Case A), takes no Case B (C5.2), keeps its ROF, and may then use Intensive Fire (C5.6).',
+    build(f) {
+      vehicleSetup(f, vehicleForts(f), { 'ru.228c': 'uO6' }, { 'ge.pzivf2': 'uU6' }, { gunCa: 3 });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'follow-up-left',
+    scenarioId: 'asl-testbed',
+    title: 'First Fire follow-up: a squad left broken behind its stack (A7.83, A8.14)',
+    description:
+      'German Turn 1 Movement Phase. Both 4-4-7 stand in S6, in sight of the Russians in P3, P5 and N7. Move them together through the Open Ground toward Q6: if Russian First Fire breaks one, it may be fired on again where it is while its stackmate is there, with FFNAM and FFMO (ASLRB A8.14); once the other moves on, the broken squad\'s MPh is over and it is no longer a target ("a broken unit\'s MPh ends as soon as another unit moves", A7.83).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, {}, [], { 'ge.447#1': 'uS6', 'ge.447#2': 'uS6' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'follow-up-assault',
+    scenarioId: 'asl-testbed',
+    title: 'First Fire follow-up: broken while Assault Moving (A4.61, A8.14)',
+    description:
+      'German Turn 1 Movement Phase. Both 4-4-7 stand in S6. Start them with Assault Movement into R6: a squad that breaks "is no longer using Assault Movement" (ASLRB A4.61, A8.14), so a further Russian attack there gives it -1 FFNAM on its own, while its unbroken stackmate takes none.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, {}, [], { 'ge.447#1': 'uS6', 'ge.447#2': 'uS6' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'follow-up-lapse',
+    scenarioId: 'asl-testbed',
+    title: 'First Fire follow-up: shots not taken lapse (A8.3, A8.14)',
+    description:
+      'German Turn 1 Movement Phase. The 4-6-7 in T4 has dropped its MMG in the woods; the Russian 4-5-8 with the MMG and the 9-1 stand in P5, in sight of T4. Move the 4-4-7 from S5 into T4 (2 MF) and let the Russian pass; then Recover the MMG (1 MF): the Russian MMG may now fire once at it, even if it keeps its ROF ("1 time (based on single MP expended in the last action)", Q&A to A8.1, A8.14 & C6.17; ASLRB A8.3). The chances at the 2-MF entry are gone.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.458#1': 'uP5', 'ru.L91': 'uP5' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.act({ type: 'move.drop', sw: f.sw('ge', 'ge.MMG') });
+    },
+  },
+  {
+    id: 'spray-prep',
+    scenarioId: 'asl-testbed',
+    title: 'Spraying Fire: one DR, two Locations (A9.5)',
+    description:
+      'German Turn 1 Prep Fire Phase. The 4-6-7 with the LMG in S5 sees the Russian 4-2-6 in the P5 wooden building and the 4-4-7 in P6, Open Ground: two Locations sharing a hexside, three hexes off. Pick P5 as the target, then "Spraying Fire (A9.5)" and P6: the group fires at each with half its FP (always Area Fire), P5 with its building TEM, P6 without, one Original DR for both; the LMG breaks down or keeps its ROF once (ASLRB A9.5, A7.34: the 4-6-7\'s Range is underlined). The 8-1 may direct it: his DRM counts in both.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uP6' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'spray-long',
+    scenarioId: 'asl-testbed',
+    title: 'Spraying Fire: a squad at Long Range (A7.34)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The 5-2-7 in P3 sprays the 8-3-8 in the R3 wooden building (two hexes, its Normal Range) and the 5-4-8 in the S3 woods (three hexes, beyond Normal Range): ½ for Spraying Fire at both, ½ again at S3 as Long Range Fire, each with its own TEM (ASLRB A7.34 and its EX). Squad Spraying Fire reaches three hexes at most.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, {}, [], { 'ge.548': 'uS3' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.838')], ['uS3', 'uR3']);
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'spray-afph',
+    scenarioId: 'asl-testbed',
+    title: 'Spraying Fire in the AFPh: Assault Fire (A7.36)',
+    description:
+      'German Turn 1 Advancing Fire Phase. The 5-4-8 moved into the R3 wooden building; the Russian 5-2-7 holds P3 and a 4-4-7 the P4 orchard, both two hexes off. Its spray at both is halved for the AFPh and again for Spraying Fire, then +1 Assault Fire at each (within Normal Range only): 5 × ½ × ½ + 1 = 2¼, FRU 3 FP per Location (ASLRB A7.36; Q&A to A7.34 & A7.36).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uP4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.548')], ['uS3', 'uR3']);
+      f.until('AFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'spray-dff',
+    scenarioId: 'asl-testbed',
+    title: 'Spraying Fire in the MPh: Residual FP in both Locations (A9.52, A8.24)',
+    description:
+      'Russian Turn 1 Movement Phase. The Russian 4-4-7 in O6 walks into P6, Open Ground beside the P5 wooden building, where the 4-2-6 sits still. The German 4-6-7 with the LMG, the 4-4-7 and the 8-1 in S5 may spray P6 and P5: only the mover is attacked (FFNAM, FFMO); P5 is attacked at half the FP again and its only effect is Residual FP (ASLRB A9.52). Each Location gets its own Residual FP counter, gone when the MPh ends (A8.24, A8.2). Spraying two Locations without the moving unit is refused.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uO6' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'spray-mixed',
+    scenarioId: 'asl-testbed',
+    title: 'Spraying Fire: the LMG alone, the squad left out (A7.55, A9.52)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The Russian 4-4-7 with the LMG stands in P5; the Germans hold S5 and S6, three hexes off. The 4-4-7 cannot spray (no underlined Range, ASLRB A7.34): its LMG sprays S5 and S6 alone. The squad\'s own FP may then not attack either Location this phase: units of one Location attacking the same target form one Fire Group (A7.55; Q&A to A7.55 & A9.52).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#2': 'uP5' }, [], { 'ge.447#2': 'uS6' });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'spray-final',
+    scenarioId: 'asl-testbed',
+    title: 'Spraying Fire in Final Fire: both hexes adjacent (A9.52)',
+    description:
+      'Russian Turn 1 Defensive Fire Phase. In the MPh the German 4-6-7 in S5, directed by the 8-1, fired at the 4-2-6 entering R5 and is marked First Fire; the 5-2-7 came to R4 and the 4-4-7 to Q5. In Final Fire a unit marked First Fire may spray only if both hexes are adjacent to it (ASLRB A9.52): R5 and R4, yes; R5 and Q5, no (the entry says why).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uP5' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      f.act({ type: 'move.start', units: [f.unit('ru', 'ru.426')] });
+      f.act({ type: 'move.step', to: 'uQ5' });
+      f.settle('ru');
+      f.act({ type: 'move.step', to: 'uR5' });
+      f.act({ type: 'defFire', decl: { units: [f.unit('ge', 'ge.467', 3)], sw: [], target: 'uR5', directors: [f.unit('ge', 'ge.L80')] } });
+      f.settle('ru');
+      if (f.engine.legalActions(f.state, 'ru').some((a) => a.type === 'move.end')) f.act({ type: 'move.end' });
+      f.settle('ru');
+      f.move([f.unit('ru', 'ru.527')], ['uQ4', 'uR4']);
+      f.move([f.unit('ru', 'ru.447', 3)], ['uQ5']);
+      f.until('DFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'spray-levels',
+    scenarioId: 'asl-testbed',
+    title: 'Spraying Fire at two levels of one house (A9.5)',
+    description:
+      'German Turn 1 Prep Fire Phase. The Russian 4-4-7 holds the ground level of the N7 stone house and the 4-2-6 its level 1. The German MMG in T4 may spray both: two Locations of one building hex within one level of each other (ASLRB A9.5), each with its own TEM. A level 1 Location and the ground of the hex next door share a hexside and may be sprayed together too.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.426#2': 'uN7:1' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'spray-pillbox',
+    scenarioId: 'asl-testbed-pillbox',
+    title: 'Spraying Fire at a pillbox and its hex (B30.34)',
+    description:
+      'German Turn 1 Prep Fire Phase on the pillbox test bed. The Russian 4-5-8 is in the P6 pillbox and a 4-4-7 outside it in P6. The German MMG in T5, in the pillbox\'s Covered Arc, may spray the pillbox and the rest of its hex: an attack on a pillbox "cannot affect another Location in that hex [EXC: Spraying Fire]" (ASLRB B30.34). Each Location takes its own TEM: the pillbox its CA DM, the Open Ground none. In the MPh such a spray would leave Residual FP outside the pillbox only (A8.22).',
+    build(f) {
+      pillboxSetup(f, pillboxForts(), { 'ru.458#2': 'uP6:pb', 'ru.447#3': 'uP6' }, { 'ge.467#2': 'uT5' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'spray-ife',
+    scenarioId: 'asl-testbed-vehicles',
+    title: 'Spraying Fire by IFE at a Crew Exposed tank (A9.51, C2.29)',
+    description:
+      'German Turn 2 Prep Fire Phase on the vehicle test bed. The Russian T-34 M41 stands Crew Exposed in O6, a 4-4-7 in O7. The PSW 234/1 in U7 may spray both with its 20mm IFE (ASLRB C2.29: IFE may use Spraying Fire, alone): no effect on the AFV itself, but its CE crew is attacked as by Small Arms with the +2 CE DRM (A9.51); the 4-4-7 takes the other attack.',
+    build(f) {
+      vehicleSetup(f, vehicleForts(f), { 'ru.T34M41': 'uO6', 'ru.447#3': 'uO7' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      f.act({ type: 'vmove.ce', vehicle: f.unit('ru', 'ru.T34M41'), ce: true });
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
 ];
 
 /** The dev fixtures of a scenario. */

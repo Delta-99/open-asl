@@ -134,7 +134,12 @@ function strayPick(ctx: Ctx, ids: PieceId[]): PieceId | null {
   return pool[0] ?? null;
 }
 
-/** Whether a Good Order enemy ground unit (of `side`'s enemy) has a LOS to Location `loc` (A12.14). */
+/**
+ * Whether a Good Order enemy ground unit (of `side`'s enemy) has a LOS to Location `loc`, at any range: a concealed unit
+ * that "becomes berserk/overstacked" while "in the LOS of a Good Order enemy ground unit (regardless of range)" loses its
+ * "?" (A12.14; the Concealment Table gives Case E for Infantry in LOS at ≥ 17 hexes, "becomes ... overstacked"). The
+ * 16-hex limit of A12.14's first list (Non-Assault Movement, Open Ground, firing, CC) does not apply here.
+ */
 function seenByGoodOrder(env: QueryEnv, loc: LocId, side: SideId): boolean {
   const enemy = otherSide(env.state, side);
   return Object.values(env.state.pieces).some((e) => {

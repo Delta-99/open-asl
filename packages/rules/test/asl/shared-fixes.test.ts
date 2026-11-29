@@ -154,11 +154,16 @@ describe('A17.2 wounded SMC movement', () => {
       s = act(engine, s, { type: 'move.step', to: last }).state;
       s = act(engine, s, { type: 'defFire', decl: { units: ['r1'], sw: [], target: last } }).state;
       expect(s.pieces['gL']!.tags['wounds']).toBe(1);
-      expect(moveState({ state: s } as never)).toBeUndefined();
-      return s.pieces['gL']!;
+      return s;
     };
-    expect(woundAfter(['zQ2', 'zQ3', 'zQ4'], 'zQ5').tags['pinned']).toBe(true);
-    expect(woundAfter(['zQ2', 'zQ3'], 'zQ4').tags['pinned']).toBeUndefined();
+    // More than 3 spent: pinned, and his move is over.
+    const over = woundAfter(['zQ2', 'zQ3', 'zQ4'], 'zQ5');
+    expect(over.pieces['gL']!.tags['pinned']).toBe(true);
+    expect(moveState({ state: over } as never)).toBeUndefined();
+    // Exactly 3: not pinned; out of MF he stays a target there until his move is ended (SK1 3.3.1).
+    const spent = woundAfter(['zQ2', 'zQ3'], 'zQ4');
+    expect(spent.pieces['gL']!.tags['pinned']).toBeUndefined();
+    expect(moveState({ state: spent } as never)).toMatchObject({ units: ['gL'], allowance: { gL: 3 }, spent: { gL: 3 } });
   });
 });
 

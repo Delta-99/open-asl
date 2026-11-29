@@ -10,7 +10,7 @@ import { revealFortification, shownCounter, wireAt, type FortRecord } from './fo
 import type { FireAttackCtx } from '../sk1/fire';
 import { FORTIFIED_DRM, fortifiedState, revealFortified } from '../sk1/fortified';
 import { visibleEnemyAt } from '../sk1/known';
-import { MOVE_BYPASS, MOVE_ENTER, MOVE_FINISH, MOVE_SPENT, exitTargets, leftUnits, moveInternals, moveState, stackCap, type BypassPos, type MoveBypassFn, type MoveEnterFn, type MoveFinishFn, type MoveSpentFn, type MoveState } from '../sk1/movement';
+import { MOVE_BYPASS, MOVE_ENTER, MOVE_FINISH, MOVE_LEFT_IN_BYPASS, MOVE_SPENT, exitTargets, moveInternals, moveState, stackCap, type BypassPos, type MoveBypassFn, type MoveEnterFn, type MoveFinishFn, type MoveLeftInBypassFn, type MoveSpentFn, type MoveState } from '../sk1/movement';
 import { updateControl } from '../sk1/scenario';
 import { isBroken, isPinned, pieceOf, smc, squadEquivalents } from '../sk1/status';
 import { inPlay, smokeIn, terrainOf } from '../sk1/terrain';
@@ -349,8 +349,6 @@ function bypassTargets(env: QueryEnv, target: LocId): Map<PieceId, number[]> {
   const out = new Map<PieceId, number[]>();
   const ms = moveState(env);
   if (!ms || !isGroundLoc(target)) return out;
-  // Units left in Bypass of a hex the stack has moved on from: still in its open part (A4.32, A4.33).
-  for (const r of ms.leftBypass ?? []) if (r.hex === target) for (const u of leftUnits(env, r)) out.set(u, r.units[u]!);
   if (ms.hex !== target) return out;
   if (ms.bypass) for (const u of ms.units) out.set(u, ms.bypass.sides);
   for (const [u, sides] of Object.entries(ms.stoppedBypass ?? {})) if (env.state.pieces[u]?.loc.kind === 'hex') out.set(u, sides);
@@ -467,10 +465,15 @@ export const aslBypassModule: RuleModule = {
     // A4.33, A12.151: "Concealed enemy units in the Location lose that status at the end of the moving unit's MPh": a stack
     // ending its MPh in Bypass (stranded, halted by unknown units in its exit hex, or broken or pinned there) finds what
     // hides in the obstacle's Location then, not before.
+    // Units left in Bypass as the stack moves on end their MPh then (A7.83, A4.32, A4.33): what hides in the obstacle's
+    // Location is found then.
+    r.procedure<MoveLeftInBypassFn>(MOVE_LEFT_IN_BYPASS, (next) => (ctx, ms, units) => {
+      if (ms.hex) revealGround(ctx, ms.hex, 'a unit ending its MPh in Bypass (ASLRB A4.33, A12.151)');
+      next?.(ctx, ms, units);
+    });
     r.procedure<MoveFinishFn>(MOVE_FINISH, (next) => (ctx) => {
       const ms = moveState(ctx);
       const why = 'a unit ending its MPh in Bypass (ASLRB A4.33, A12.151)';
-      for (const r of ms?.leftBypass ?? []) if (leftUnits(ctx, r).length) revealGround(ctx, r.hex, why);
       if (ms?.hex && ((ms.bypass && ms.units.length) || Object.keys(ms.stoppedBypass ?? {}).length)) revealGround(ctx, ms.hex, why);
       next?.(ctx);
     });

@@ -62,6 +62,8 @@ export interface MmcValues {
   morale: number;
   smoke?: number;
   assaultFire: boolean;
+  /** The underlined Range (ASLRB A1.22, A7.34): VASL draws it as the `SprayingFire` layer. */
+  sprayingFire: boolean;
   elrExempt: boolean;
   quality?: UnitQuality;
 }
@@ -78,6 +80,7 @@ export function parseMmcSvg(svg: string): MmcValues | null {
     morale: Number(morale),
     ...(smoke ? { smoke: Number(smoke) } : {}),
     assaultFire: hasVisible(svg, 'AssaultFire'),
+    sprayingFire: hasVisible(svg, 'SprayingFire'),
     elrExempt: hasVisible(svg, 'ELR'),
     ...(classLetter(svg) ? { quality: classLetter(svg)! } : {}),
   };
@@ -469,6 +472,8 @@ export function buildCounters({ nationalities, slots, readSvg, guns, readGunSvg,
           brokenMorale: b?.morale ?? v.morale,
           selfRally: b?.selfRally ?? false,
           assaultFire: v.assaultFire,
+          // "Spraying Fire is limited to those squads ..." (ASLRB A7.34): a HS or crew never sprays, whatever its art.
+          ...(kind === 'squad' && v.sprayingFire ? { sprayingFire: true as const } : {}),
           ...(v.smoke !== undefined ? { smoke: v.smoke } : {}),
           elrExempt: v.elrExempt,
           ...(red && defIdFor(red) ? { reducesTo: defIdFor(red)! } : {}),

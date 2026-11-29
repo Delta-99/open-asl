@@ -91,6 +91,8 @@ describe('Smoke grenades thrown together by a moving stack (ASLRB A4.2, A24.1)',
     // One MF left: own hex only, for both.
     expect(check(engine, s, { type: 'move.smoke', throws: [{ unit: 'g1', target: 'yN2' }, { unit: 'g2', target: adj }] })).toMatch(/Not enough MF/);
     expect(check(engine, s, { type: 'move.smoke', throws: [{ unit: 'g1', target: 'yN2' }, { unit: 'g2', target: 'yN2' }] })).toBeNull();
+    // The refusal names the cost (SK1 3.3: one MF in its own hex, two MF in an adjacent hex), so the player sees why.
+    expect(check(engine, s, { type: 'move.smoke', unit: 'g1', target: adj })).toBe(`Not enough MF: Smoke into ${adj} costs 2 MF (1 MF in its own hex, 2 MF next to it) and g1 has 1 left`);
   });
 
   it('a placement dr of 6 ends only that unit’s MPh; the rest of the stack moves on', () => {

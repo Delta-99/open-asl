@@ -5,7 +5,7 @@ import { isFireTargetFor } from './known';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { FP, discloseDrm, fireTargetsAt, iftColumn, simpleDeclarations, type ApplyResultFn, type AttackResolvedFn, type BeforeApplyFn, type FireAttackCtx, type FireDeclaration, type FireMode, type ResolveFireFn } from './fire';
 import { P as MP, type FlushFn } from './morale';
-import { T, actionIllegal, drmNotes, fireMarker, gun, inMelee, isGoodOrder, mmc, pieceOf, setTags, smc, sw } from './status';
+import { T, actionIllegal, drmNotes, fireMarker, firedMarker, gun, inMelee, isGoodOrder, mmc, pieceOf, setTags, smc, sw } from './status';
 
 export type FireAction = Action & { decl: FireDeclaration };
 
@@ -31,7 +31,7 @@ const reAsk = (ctx: Ctx) => {
 
 /** SW uses a unit has made this fire phase: held SW it has fired (marked) plus SW it destroyed. */
 export function swUsedThisPhase(env: QueryEnv, holder: Piece): number {
-  const fired = swHeldBy(env.state, holder.id).filter((s) => fireMarker(s) !== undefined).length;
+  const fired = swHeldBy(env.state, holder.id).filter((s) => firedMarker(s)).length;
   return fired + ((holder.tags[T.swDestroyed] as number | undefined) ?? 0);
 }
 
@@ -80,7 +80,10 @@ export const firePhasesModule: RuleModule = {
         const mode = PHASE_FIRE_MODE[env.state.phase];
         if (!mode) return [];
         const side = phaseOwner(env);
-        return simpleDeclarations(env, side, fireTargets(env, side), mode).map((decl) => ({ type: 'fire', decl }));
+        const decls = simpleDeclarations(env, side, fireTargets(env, side), mode);
+        // Full ASL: Spraying Fire made from them (ASLRB A9.5), each checked like any declaration; none in the Starter Kit.
+        const sprays = decls.flatMap((decl) => env.query('fire.sprayOptions', { decl, mode, side }, [] as FireDeclaration[])).filter((decl) => !env.query('fire.illegal', { decl, mode, side }, null));
+        return [...decls, ...sprays].map((decl) => ({ type: 'fire', decl }));
       },
       validate(env, a) {
         const mode = PHASE_FIRE_MODE[env.state.phase];
@@ -110,9 +113,13 @@ export const firePhasesModule: RuleModule = {
         if (!isGoodOrder(env, holder)) return 'Only a Good Order unit may destroy a SW';
         const halted = actionIllegal(env, [holder.id]);
         if (halted) return halted;
+        if (fireMarker(holder) === 'opp' && env.state.phase === 'PFPh') return 'Unit is designated for Opportunity Fire: its weapons wait for the AFPh (ASLRB A7.25)';
         if (fireMarker(holder) && env.state.phase === 'PFPh') return 'Unit has already fired this phase';
         const used = swUsedThisPhase(env, holder);
         if (smc(env, holder) && used >= 1) return 'A SMC may use only one SW';
+        // Destroying a SW is a use of it (SK1 4.0). A leader marked Final Fire in the DFPh (directing Final Fire marks him so,
+        // ASLRB A7.531) may use no SW: it would fire under his marker (SK4 3.3.3), and his leadership is spent (ASLRB A9.12).
+        if (smc(env, holder) && env.state.phase === 'DFPh' && fireMarker(holder) === 'final') return 'A leader marked Final Fire cannot use a SW (SK1 4.0)';
         if (mmc(env, holder)?.kind === 'hs' && used >= 1) return 'A half-squad may use only one SW';
         if (used >= 2) return 'A squad may use at most two SW';
         return null;
@@ -179,8 +186,10 @@ export const firePhasesModule: RuleModule = {
           case 'AFPh':
             clear((p) => p.tags[T.rofFired] !== undefined, { [T.rofFired]: null });
             // Bounding First Fire's marker (SK4 3.3.2.2) lasts through the AFPh like Prep and Advancing Fire's. Left on,
-            // a vehicle that fired Bounding First Fire could not move or fire again for the rest of the game.
-            clear((p) => fireMarker(p) === 'prep' || fireMarker(p) === 'adv' || fireMarker(p) === 'bff', { [T.fire]: null });
+            // a vehicle that fired Bounding First Fire could not move or fire again for the rest of the game. Full ASL: an
+            // Opportunity Firer's Bounding Fire counter comes off too, fired or not ("Remove all Prep Fire and Bounding Fire
+            // counters at the end of this phase", ASLRB A3.5).
+            clear((p) => fireMarker(p) === 'prep' || fireMarker(p) === 'adv' || fireMarker(p) === 'bff' || fireMarker(p) === 'opp', { [T.fire]: null });
             clear((p) => p.side === ctx.state.attacker && (p.tags[T.firedSw] === true || p.tags[T.swDestroyed] !== undefined), {
               [T.firedSw]: null,
               [T.firedSwAs]: null,

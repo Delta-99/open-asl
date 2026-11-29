@@ -73,6 +73,26 @@ describe('VASL counter import', () => {
     expect(COUNTERS['ge.FT']).toMatchObject({ fp: 24, range: 1, x: 10 });
     expect(COUNTERS['ge.DC']).toMatchObject({ fp: 30, x: 12 });
   });
+
+  it('reads the underlined Range as Spraying Fire, on squads only (ASLRB A1.22, A7.34)', () => {
+    // "If the Range number is underlined, the unit may use the Spraying Fire Option (7.34)" (A1.22); "Spraying Fire is
+    // limited to those squads ..." (A7.34): a HS or crew never has it.
+    const sprayers = Object.values(COUNTERS)
+      .filter((d) => (d as { sprayingFire?: true }).sprayingFire)
+      .map((d) => d.id)
+      .sort();
+    expect(sprayers).toEqual(
+      [
+        'am.558', 'am.558p', 'am.558r', 'am.747', 'am.747.ae', 'am.768', 'am.768.ae', 'br.648', 'br.648.ae',
+        'ge.436', 'ge.447', 'ge.447.s', 'ge.467', 'ge.468', 'ge.468.ae', 'ge.548', 'ge.548.ae', 'ge.548.p', 'ge.548.s', 'ge.548.sae',
+        'ge.658.s', 'ge.838', 'ge.838.ae', 'ge.838.s', 'ge.838.sae', 'ru.527', 'ru.628', 'ru.628.ae',
+      ].sort(),
+    );
+    for (const d of Object.values(COUNTERS)) {
+      if ((d as { sprayingFire?: true }).sprayingFire) expect((d as { kind: string }).kind, d.id).toBe('squad');
+    }
+    expect(COUNTERS['ru.447']).not.toHaveProperty('sprayingFire');
+  });
 });
 
 describe('SK3 vehicles (VASL import)', () => {

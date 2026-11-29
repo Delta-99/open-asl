@@ -3,7 +3,7 @@ import { locOf } from '../common/location';
 import { byId, defOf, hexOf, isVehicleDef, otherSide, personnelAt, statics, swHeldBy, unitsAt, vehiclesAt } from '../common/pieces';
 import { CCP, ccStateOf, ccUnits, promotionBase, type CcAttack, type ResolveCcAttackFn } from '../sk1/closeCombat';
 import { fpfCheck } from '../sk1/fire';
-import { FIRST_FIRE, finishDefensiveFire, moveState } from '../sk1/movement';
+import { FIRST_FIRE, finishDefensiveFire, moveState, shotsLeft } from '../sk1/movement';
 import { P as MP, type CasualtyFn, type RandomSelectFn } from '../sk1/morale';
 import { RP, type FieldPromotionFn } from '../sk1/rally';
 import { T, fireMarker, inMelee, isBroken, isCx, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc, sw } from '../sk1/status';
@@ -194,7 +194,7 @@ export function reactionFireIllegal(env: QueryEnv, unit: PieceId, side: SideId):
   if (isBroken(p) || isPinned(p)) return 'The unit must be Good Order and unpinned';
   const m = fireMarker(p);
   if (m === 'prep' || m === 'adv' || m === 'bff') return 'The unit has fired this Player Turn';
-  if ((ms.firedHere[unit] ?? 0) >= ms.mfHere) return 'No more attacks here than MP the vehicle spent here';
+  if (shotsLeft(env, ms, unit) <= 0) return 'No more attacks here than MP the vehicle spent here';
   return null;
 }
 

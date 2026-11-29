@@ -89,10 +89,13 @@ export function heightAdvantage(env: QueryEnv, attack: FireAttackCtx): boolean {
   return heightAdvantageHex(env, attack.target, firerLocs, attack.moving);
 }
 
+/** Ground-level Hindrances a LOS between elevations sees over (SK4 1.1.1, 3.2.1; kunai: SK4 8.2 "treated as brush"). */
+const SEEN_OVER = new Set(['grain', 'brush', 'kunai']);
+
 /**
  * SK2 hills (SK4 1.1.1, 3.2.1): Crest Lines double the cost of entering higher terrain, Height
  * Advantage is a +1 TEM against fire from below that also denies FFMO and Interdiction, and LOS
- * between elevations sees over grain and brush but is blocked by orchards in season (+1 out of
+ * between elevations sees over grain, brush and kunai but is blocked by orchards in season (+1 out of
  * season). Blocking by the hill mass itself (a hill in the way, a plateau the LOS cannot leave
  * through a Crest Line) is judged by the map's LOS: by pixel elevation on VASL boards, by hex
  * levels in the hex-level approximation (sk1.terrain).
@@ -129,8 +132,9 @@ export const elevationModule: RuleModule = {
             parts.push(p);
             continue;
           }
-          // A unit on a higher elevation sees over lower-level grain and brush without Hindrance.
-          if (p.terrain === 'grain' || p.terrain === 'brush') continue;
+          // A unit on a higher elevation sees over lower-level grain and brush without Hindrance; PTO kunai is treated
+          // as brush (SK4 8.2). A hut stays a one-level +1 Hindrance like an out-of-season orchard (SK4 8.2).
+          if (SEEN_OVER.has(p.terrain)) continue;
           if (p.terrain === 'orchard') {
             if (orchardsInSeason(env)) return { clear: false, hindrance: 0, parts: [], blockedBy: `Orchard in ${p.hex} between elevations (in season)` };
             parts.push({ ...p, label: '+1 Orchard out of season, between elevations' });

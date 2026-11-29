@@ -9,10 +9,11 @@ import { clearAreasTally, squadEquivalentsLost } from './clearAreas';
 import { OPEN_STACK_LIMIT, stackLimit } from './movement';
 import { MOVE_EXIT, exitMf, moveState, type MoveExitFn, type MoveState } from './movement';
 import { AP, type AdvanceExitFn } from './advance';
-import type { CounterDef, GameMap, ScenarioDef, ScenarioForce, VictoryCondition, SetupConstraint } from '../common/statics';
+import { UNKNOWN_DEF_ID, type CounterDef, type GameMap, type ScenarioDef, type ScenarioForce, type VictoryCondition, type SetupConstraint } from '../common/statics';
 import { isBroken, isGoodOrder, mmc, pieceOf, setTags, smc, squadEquivalents } from './status';
 import { isRoadHex, terrainOf } from './terrain';
 import { hexNamer } from '../labels';
+import { isVisibleTo } from './known';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
@@ -125,6 +126,63 @@ export interface ControlState {
  * games keep replaying.
  */
 export const storedControl = (env: QueryEnv): ControlState => (env.state.ext[CONTROL] as ControlState | undefined) ?? { hexes: {}, buildings: {} };
+
+/**
+ * Recorded Control as `viewer` may see it. "Control of a Location/hex/building by a concealed or HIP armed unit need
+ * not be declared until game end" (ASLRB A26.15): Control a side holds only through units hidden from the viewer (a
+ * HIP unit, SK2) is left out, so a hidden unit's hex is not named by the record its setup wrote; the viewer reads the
+ * setup-area Control in its place (`controlState`). An AFV's hold ends where its vehicles are hidden: the hex shows the
+ * Control it reverts to (SK4 Definitions). Units still concealed but on the board under a "?" are seen, so theirs shows.
+ * Pure in the state, and the same on a view already redacted (no hidden piece is left in it to judge by).
+ */
+function shownControl(env: QueryEnv, c: ControlState, viewer: SideId | null): ControlState {
+  const sideAt = new Map<string, { seen: Set<SideId>; unseen: Set<SideId> }>();
+  const note = (k: string, side: SideId, seen: boolean) => {
+    const e = sideAt.get(k) ?? { seen: new Set<SideId>(), unseen: new Set<SideId>() };
+    (seen ? e.seen : e.unseen).add(side);
+    sideAt.set(k, e);
+  };
+  for (const p of Object.values(env.state.pieces)) {
+    if (p.loc.kind !== 'hex') continue;
+    // Seen whole, or as a "?" (a stand-in, or one already in a redacted view).
+    const seen = p.defId === UNKNOWN_DEF_ID || isVisibleTo(env, p, viewer) || !!env.query('piece.standIn', { piece: p.id, viewer }, null);
+    note(p.loc.hex, p.side, seen);
+    if (!isGroundLoc(locKey(p.loc))) note(locKey(p.loc), p.side, seen);
+  }
+  if (![...sideAt.values()].some((e) => e.unseen.size > 0)) return c;
+  /** Every unit of `side` at these keys is hidden from the viewer (and there is one). */
+  const onlyHidden = (keys: string[], side: SideId) => keys.some((k) => sideAt.get(k)?.unseen.has(side)) && !keys.some((k) => sideAt.get(k)?.seen.has(side));
+  let out = c;
+  const edit = <K extends 'hexes' | 'buildings' | 'locations'>(key: K, k: string, v: SideId | undefined) => {
+    const rec = { ...((out[key] as Record<string, SideId> | undefined) ?? {}) };
+    if (v === undefined) delete rec[k];
+    else rec[k] = v;
+    out = { ...out, [key]: rec };
+  };
+  for (const [h, former] of Object.entries(c.afv ?? {})) {
+    const side = c.hexes[h];
+    if (!side || side === viewer || !onlyHidden([h], side)) continue;
+    const afv = { ...out.afv };
+    delete afv[h];
+    out = { ...out, afv };
+    edit('hexes', h, former ?? undefined);
+  }
+  for (const [h, side] of Object.entries(out.hexes)) if (side !== viewer && !(h in (c.afv ?? {})) && onlyHidden([h], side)) edit('hexes', h, undefined);
+  const buildings = buildingHexes(statics(env).map);
+  for (const [b, side] of Object.entries(c.buildings)) if (side !== viewer && onlyHidden(buildings.get(b) ?? [], side)) edit('buildings', b, undefined);
+  for (const [loc, side] of Object.entries(c.locations ?? {})) if (side !== viewer && onlyHidden([loc], side)) edit('locations', loc, undefined);
+  if (out.afv && Object.keys(out.afv).length === 0) {
+    const { afv: _afv, ...rest } = out;
+    void _afv;
+    out = rest;
+  }
+  if (out.locations && Object.keys(out.locations).length === 0) {
+    const { locations: _l, ...rest } = out;
+    void _l;
+    out = rest;
+  }
+  return out;
+}
 
 /**
  * Control now: what each side had at scenario start from its setup area (`setupAreaControl`, A26.11), overlaid by
@@ -1011,6 +1069,14 @@ export const scenarioModule: RuleModule = {
       apply(d, p) {
         d.ext[CONTROL] = p.state;
       },
+    });
+    // Control held by units the viewer cannot see is not shown to him (ASLRB A26.15), in the slice and in its events.
+    r.redact({
+      id: 'sk1.control.redact',
+      ext: CONTROL,
+      redactExt: (slice, viewer, env) => shownControl(env, slice as ControlState, viewer),
+      events: ['sk1.control'],
+      redactEvent: (ev, viewer, env) => ({ ...ev, payload: { state: shownControl(env, (ev.payload as { state: ControlState }).state, viewer) } }),
     });
     /** Units held back at an offboard setup under a reserve rule, to enter on `turn` from `edges`. */
     r.event<{ side: SideId; pieces: PieceId[]; turn: number; edges: string[]; label: string | null }>({ type: 'sk1.reserve', apply() {} });

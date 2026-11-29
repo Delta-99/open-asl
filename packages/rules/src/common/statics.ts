@@ -23,6 +23,11 @@ export interface MmcDef extends CounterBase {
   selfRally: boolean;
   /** Underlined FP. */
   assaultFire: boolean;
+  /**
+   * Underlined Range (full ASL, ASLRB A1.22: "If the Range number is underlined, the unit may use the Spraying Fire Option
+   * (7.34)"); squads only (A7.34). The Starter Kit ignores the underline (SK1/SK4 1.2.2).
+   */
+  sprayingFire?: true;
   /** Smoke exponent, if any. */
   smoke?: number;
   /** Underlined morale: not subject to ELR replacement. */

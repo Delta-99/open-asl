@@ -2,10 +2,10 @@ import type { Action, Ctx, HexId, PieceId, QueryEnv, RuleModule, SideId } from '
 import { defOf, hexOf, otherSide, personnelAt, statics } from '../common/pieces';
 import { hexOfLoc, locExists, locOf, type LocId } from '../common/location';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
-import { firedOwnFpThisPhase, type FireMode } from '../sk1/fire';
+import { afphMarker, firedOwnFpThisPhase, opportunityFirer, type FireMode } from '../sk1/fire';
 import { PHASE_FIRE_MODE, fireTargets, phaseOwner, swUsedThisPhase } from '../sk1/firePhases';
 import { P, type CasualtyFn, type FlushFn, type UnitFn } from '../sk1/morale';
-import { FIRST_FIRE, finishDefensiveFire, firstFireLocations, firstFireTargets, firstFireView, moveState, movingInfo } from '../sk1/movement';
+import { FIRST_FIRE, finishDefensiveFire, firstFireLocations, firstFireTargets, firstFireView, moveState, movingInfo, shotRefusal, shotsLeft } from '../sk1/movement';
 import { T, gun, isCx, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { OP, enemyVehicleAt, swDirectorIllegal, type OrdnanceFireFn, type OrdnancePauseFn, type OrdnanceResumeFn, type OrdnanceShot } from '../sk2/ordnance';
 import { vehicle } from './status';
@@ -175,13 +175,19 @@ export function pfUnitIllegal(env: QueryEnv, side: SideId, unit: PieceId, mode: 
   // a SW at full strength)", and every PF check is a SW use whether or not it yields a shot (SK4 4.4.2, 4.0).
   const used = swUsedThisPhase(env, p);
   if (mmc(env, p)?.kind !== 'squad') {
-    if (p.tags[T.fire] || used >= 1 || p.tags[T.firedSw] || firedOwnFpThisPhase(env, p.id)) return 'The unit has already fired';
+    // An Opportunity Firer's Bounding Fire counter is no fire yet: it fires in the AFPh (full ASL, ASLRB A7.25).
+    const waiting = mode === 'advancing' && p.tags[T.fire] === 'opp';
+    if ((p.tags[T.fire] && !waiting) || used >= 1 || p.tags[T.firedSw] || firedOwnFpThisPhase(env, p.id)) return 'The unit has already fired';
     return null;
   }
   // A squad that fired its own FP in this phase still fires one SW at full strength (SK4 4.0): its marker from this
   // phase's fire does not bar the PF. Any other marker (Prep Fire in the DFPh's eyes, First Fire in the DFPh) does.
   const marker = p.tags[T.fire];
-  const thisPhase = (mode === 'prep' && marker === 'prep') || (mode === 'advancing' && marker === 'adv') || (mode === 'first' && marker === 'first');
+  // Full ASL: an Opportunity Firer's Bounding Fire counter, or the Prep Fire it flips to once it fires in the AFPh (ASLRB A7.25).
+  const thisPhase =
+    (mode === 'prep' && marker === 'prep') ||
+    (mode === 'advancing' && (marker === 'adv' || marker === 'opp' || (marker === 'prep' && opportunityFirer(env, p.id)))) ||
+    (mode === 'first' && marker === 'first');
   if (marker && !thisPhase) return 'The unit has already fired';
   if (used >= 2) return 'A squad may use at most two SW per phase';
   // A second PF is the squad's second SW use, which costs its own FP: not once that FP has fired (SK4 4.4.2).
@@ -261,7 +267,7 @@ function recordPfUse(ctx: Ctx, unit: PieceId, mode: FireMode, fired: boolean) {
   }
   const used = swUsedThisPhase(ctx, p) + 1;
   const kind = mmc(ctx, p)?.kind;
-  const marker = mode === 'prep' ? 'prep' : mode === 'advancing' ? 'adv' : mode === 'first' ? 'first' : 'final';
+  const marker = mode === 'prep' ? 'prep' : mode === 'advancing' ? afphMarker(ctx, unit) : mode === 'first' ? 'first' : 'final';
   setTags(ctx, unit, {
     [T.firedSw]: true,
     ...(p.tags[T.firedSwAs] === undefined ? { [T.firedSwAs]: marker } : {}),
@@ -374,7 +380,7 @@ export const panzerfaustModule: RuleModule = {
         return firstFireLocations(env, ms).flatMap((target) => {
           const view = firstFireView(env, ms, target)!;
           return simplePfShots(env, side, 'first', [target], firstFireTargets(env, view))
-            .filter((pf) => (view.firedHere[pf.unit] ?? 0) < view.mfHere)
+            .filter((pf) => shotsLeft(env, view, pf.unit) > 0)
             .map((pf) => ({ type: 'defFire.pf' as const, pf }));
         });
       },
@@ -385,7 +391,8 @@ export const panzerfaustModule: RuleModule = {
         if (!view) return 'Defensive First Fire must target the moving stack';
         const why = pfIllegal(env, a.side, a.pf, 'first', firstFireTargets(env, view));
         if (why) return why;
-        if ((view.firedHere[a.pf.unit] ?? 0) >= view.mfHere) return `${a.pf.unit} cannot fire again at this location`;
+        const again = shotRefusal(env, view, a.pf.unit);
+        if (again) return again;
         return null;
       },
       resolve(ctx, a, d) {
@@ -399,7 +406,7 @@ export const panzerfaustModule: RuleModule = {
       const fired = resolvePf(ctx, a.pf, 'first', { moving: targets, movingInfo: movingInfo(ctx, view) });
       // The PF check is a SW use even when it yields no shot (SK4 4.4.2): the unit has fired at this location. A
       // leader directs only a shot.
-      finishDefensiveFire(ctx, [a.pf.unit, ...(fired && a.pf.director !== undefined ? [a.pf.director] : [])], view === ms ? undefined : a.pf.target);
+      finishDefensiveFire(ctx, [a.pf.unit, ...(fired && a.pf.director !== undefined ? [a.pf.director] : [])]);
     }
     r.procedure<OrdnanceResumeFn>(OP.resume, (next) => (ctx, a, d) => (a.type === 'fire.pf' ? resolveFirePf(ctx, a as PfAction) : a.type === 'defFire.pf' ? resolveDefPf(ctx, a as PfAction) : next?.(ctx, a, d)));
   },

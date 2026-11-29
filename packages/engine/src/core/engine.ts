@@ -87,6 +87,24 @@ function viewRoll(p: BuiltinPayloads['dice.rolled'], hidden: Set<string>): Built
   return re && re.test(rest.label) ? { ...rest, label: rest.label.replace(re, '?') } : rest;
 }
 
+/**
+ * Whether a view between the first and the last of a transition's `views` shows a piece the last one does not, somewhere
+ * the first one did not (absent from it, or elsewhere): what the viewer would glimpse only in passing, such as a unit
+ * placed and then hidden by one action. A piece seen where it stood before, then hidden, shows nothing new.
+ */
+function glimpsed(views: GameState[]): boolean {
+  const first = views[0]!;
+  const last = views[views.length - 1]!;
+  for (let k = 1; k < views.length - 1; k++) {
+    for (const [id, p] of Object.entries(views[k]!.pieces)) {
+      if (id in last.pieces) continue;
+      const was = first.pieces[id];
+      if (!was || !deepEqual(was.loc, p.loc)) return true;
+    }
+  }
+  return false;
+}
+
 export class Engine {
   readonly pipeline: QueryPipeline;
   private forced: number[];
@@ -253,16 +271,26 @@ export class Engine {
    * it names no piece the viewer cannot see and folding it over the previous redacted snapshot gives exactly the
    * next one; otherwise the viewer gets a `view.patch` with the difference. So for every prefix,
    * `applyEvents(redact(before), redacted) ≡ redact(after)`.
+   *
+   * Except where a step in between would show the viewer a piece the transition ends by hiding from him (`glimpsed`):
+   * a unit set up and then marked hidden or concealed by the same action, whose placement would otherwise name it and
+   * its hex. Then the viewer sees only the outcome: the transition's dice (as above) and one `view.patch` from the
+   * view before it to the view after it, on its last event; every other event is an empty `view.patch`. Only the
+   * whole transition then folds to `redact(after)`.
    */
   redactTransition(viewer: SideId | null, redact: (state: GameState) => GameState, before: GameState, events: LoggedEvent[]): LoggedEvent[] {
+    const fulls: GameState[] = [before];
+    for (const ev of events) fulls.push(this.applyOne(fulls[fulls.length - 1]!, ev));
+    const views = fulls.map(redact);
+    if (glimpsed(views)) return this.outcomeOnly(viewer, fulls, views, events);
     const byEvent = new Map<string, (typeof this.ruleset.redactors)[number]>();
     for (const r of this.ruleset.redactors) for (const t of r.events ?? []) byEvent.set(t, r);
     const out: LoggedEvent[] = [];
     let full = before;
-    let view = redact(before);
-    for (const ev of events) {
-      const nextFull = this.applyOne(full, ev);
-      const nextView = redact(nextFull);
+    let view = views[0]!;
+    for (const [k, ev] of events.entries()) {
+      const nextFull = fulls[k + 1]!;
+      const nextView = views[k + 1]!;
       const hidden = new Set<string>();
       for (const id of Object.keys(full.pieces)) if (!(id in view.pieces)) hidden.add(id);
       for (const id of Object.keys(nextFull.pieces)) if (!(id in nextView.pieces)) hidden.add(id);
@@ -285,6 +313,26 @@ export class Engine {
       view = nextView;
     }
     return out;
+  }
+
+  /** `redactTransition` for a transition the viewer may see only the outcome of: its dice, then one patch. */
+  private outcomeOnly(viewer: SideId | null, fulls: GameState[], views: GameState[], events: LoggedEvent[]): LoggedEvent[] {
+    const hidden = new Set<string>();
+    fulls.forEach((f, k) => {
+      for (const id of Object.keys(f.pieces)) if (!(id in views[k]!.pieces)) hidden.add(id);
+    });
+    const first = views[0]!;
+    const last = views[views.length - 1]!;
+    return events.map((ev, k) => {
+      const { seq: _seq, ...rest } = ev;
+      void _seq;
+      if (k < events.length - 1 && ev.type === 'dice.rolled') {
+        const roll = ev.payload as BuiltinPayloads['dice.rolled'];
+        const shown = roll.secret && roll.secret !== viewer ? null : viewRoll(roll, hidden);
+        if (shown && !mentionsAny(shown, hidden)) return { ...rest, payload: shown, seq: ev.seq };
+      }
+      return { type: 'view.patch', payload: k === events.length - 1 ? diffStates(first, last) : {}, seq: ev.seq };
+    });
   }
 
   private applyOne(state: GameState, ev: GameEvent): GameState {

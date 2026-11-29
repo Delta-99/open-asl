@@ -1,5 +1,5 @@
 import type { GameState, HexId, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { attackFp, buildAttack, firerLos, hexOf, iftColumn, mmc, otherSide, p2d6, smc, statics, withoutSecrets, type FireAttackCtx, type FireDeclaration, type FireMode } from '@asl/rules';
+import { attackFp, buildAttack, firerLos, hexOf, iftColumn, mmc, otherSide, p2d6, smc, statics, targetHexHindrance, withoutSecrets, type FireAttackCtx, type FireDeclaration, type FireMode } from '@asl/rules';
 import type { SsHeat } from '@asl/platform';
 import { shotFirers } from './checks';
 
@@ -112,7 +112,9 @@ export function* dangerSteps(base: QueryEnv, engine: { env(s: GameState): QueryE
       if (!at || at.fp <= 0) continue;
       const los = firerLos(env, from, { target: to });
       if (!los.clear) continue;
-      const attack = { ...at.attack, target: to, hindrance: los.hindrance };
+      const inTarget = targetHexHindrance(los, to);
+      const { targetHindrance: _built, ...rest } = at.attack;
+      const attack: FireAttackCtx = { ...rest, target: to, hindrance: los.hindrance, ...(inTarget ? { targetHindrance: inTarget } : {}) };
       const res = env.explain('fire.drm', { attack }, 0);
       const drm = (opts.secrets ? res : withoutSecrets(res)).value;
       const p = harmChance(env, at.fp, drm, at.cower, morale);

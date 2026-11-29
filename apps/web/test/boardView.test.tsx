@@ -17,7 +17,7 @@ import type { BoardFx } from '../src/fx/useGameFx';
  * (tracer, burst, result) that arrived with that state change.
  */
 
-const pixi = vi.hoisted(() => ({ inits: 0, destroys: 0, tickers: [] as (() => void)[], graphics: [] as { calls: string[] }[], apps: [] as { ticker: { started: boolean } }[] }));
+const pixi = vi.hoisted(() => ({ inits: 0, destroys: 0, tickers: [] as (() => void)[], graphics: [] as { calls: string[] }[], apps: [] as { ticker: { started: boolean } }[], live: [] as Record<string, unknown>[] }));
 
 vi.mock('pixi.js', () => {
   // A stand-in Pixi: every display object is a recorder whose methods are chainable no-ops.
@@ -38,8 +38,16 @@ vi.mock('pixi.js', () => {
       pivot: { set() {} },
       style: {},
       context: { instructions: [] as unknown[] },
+      destroyed: false,
     };
+    pixi.live.push(o);
     const p: any = new Proxy(o, {
+      // As in Pixi, a destroyed Sprite has lost its geometry: giving it a texture throws.
+      set: (t, k, v) => {
+        if (k === 'texture' && t['destroyed']) throw new TypeError("Cannot read properties of null (reading 'x')");
+        t[k as string] = v;
+        return true;
+      },
       get: (t, k) => {
         if (k in t) return t[k as string];
         if (typeof k === 'symbol') return undefined;
@@ -78,6 +86,9 @@ vi.mock('pixi.js', () => {
     }
     destroy() {
       pixi.destroys++;
+      // `destroy(true, { children: true })` takes every display object of this stage with it.
+      for (const o of pixi.live) o['destroyed'] = true;
+      pixi.live.length = 0;
     }
   }
   const plain = class {
@@ -92,7 +103,7 @@ vi.mock('pixi.js', () => {
       return g;
     }
   };
-  return { UPDATE_PRIORITY: { UTILITY: -50 }, Application, Assets: { load: vi.fn(async () => node()), unload: async () => {} }, Container: plain, Graphics, Sprite: plain, Text: plain, Texture: plain, Rectangle: plain };
+  return { UPDATE_PRIORITY: { UTILITY: -50 }, Application, Assets: { load: vi.fn(async () => node()), unload: async () => {} }, Container: plain, Graphics, Sprite: plain, NineSliceSprite: plain, Text: plain, Texture: plain, Rectangle: plain };
 });
 
 const { BoardView, showUnitLayers } = await import('../src/board/BoardView');
@@ -121,7 +132,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   pixi.inits = pixi.destroys = 0;
-  pixi.tickers.length = pixi.graphics.length = pixi.apps.length = 0;
+  pixi.tickers.length = pixi.graphics.length = pixi.apps.length = pixi.live.length = 0;
   vi.restoreAllMocks();
   resetArtLoads();
 });
@@ -219,6 +230,27 @@ it('shows the classic TCA when the rotating marker fails to load (SK4 3.2.4)', a
   await mount({ statics: game.engine.statics as Statics, state: { ...game.state, pieces: { tank } } });
   expect(load).toHaveBeenCalledWith(expect.stringContaining('tca-bu.svg'));
   expect(pixi.graphics.some(g => g.calls.join(',').includes('moveTo,lineTo,stroke,moveTo,lineTo,stroke,circle,fill,stroke'))).toBe(true);
+});
+
+it('draws a turreted vehicle again after the map is rotated (SK4 3.2.4)', async () => {
+  const game = newGame(DEMO_VEHICLES_SCENARIO, 'rotate-turret', { los: 'grid' });
+  const front = new Texture();
+  vi.spyOn(printedArt, 'printedTankLayers').mockReturnValue({ x: 30, y: 30, hull: front, roofWidth: 12, stock: 0xffffff });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(Assets, 'load').mockImplementation(async () => new Texture());
+  // Turret turned off the hull's front: the rotating marker shows and the counter takes its turned face.
+  const tank = { id: 'tank', defId: 'am.M4A3', side: 'am', loc: { kind: 'hex' as const, hex: 'yM2' }, tags: { vca: 1, ca: 2, tca: 3 } };
+  const props = { statics: game.engine.statics as Statics, state: { ...game.state, pieces: { tank } } };
+  const render = await mount({ ...props, rotation: 0 });
+  // The first setup recorded the turret (the board's controls re-aim it on every redraw).
+  expect(warn).not.toHaveBeenCalledWith('[board] setup failed', expect.anything());
+  for (const rotation of [90, 180]) {
+    await render({ ...props, rotation });
+    await settle();
+  }
+  expect(pixi.inits).toBe(3);
+  // Each rebuild ran to the end: no counter of the destroyed stage was touched.
+  expect(warn).not.toHaveBeenCalledWith('[board] setup failed', expect.anything());
 });
 
 describe('hiding the counters to see the terrain', () => {

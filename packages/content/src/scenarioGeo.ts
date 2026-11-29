@@ -157,7 +157,19 @@ function facets(s: ScenarioDef) {
     .map((d) => (d!.kind === 'gun' ? `${d.nationality} ${d.type} ${d.caliber}${d.barrel ?? ''}` : d!.id));
   const unitClasses = Array.from(new Set(defs.map((d) => d!.kind)));
   return {
-    nations: Array.from(new Set(s.sides.flatMap((side) => side.nationalities ?? [side.nationality]))),
+    // The nations whose troops fight: each side's own and those of its personnel counters. Counter sets a side uses only
+    // for equipment (Free French with American SW) do not make it that nation's scenario.
+    nations: Array.from(
+      new Set(
+        s.sides.flatMap((side) => [
+          side.nationality,
+          ...units.filter((u) => u.forceSide === side.side).flatMap((u) => {
+            const d = COUNTERS[u.def];
+            return d && (d.kind === 'squad' || d.kind === 'hs' || d.kind === 'crew' || d.kind === 'leader') ? [d.nationality] : [];
+          }),
+        ]),
+      ),
+    ),
     vehicles: Array.from(new Set(vehicles)),
     guns: Array.from(new Set(guns)),
     unitClasses,

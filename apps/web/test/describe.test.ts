@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Ctx, RuleModule } from '@asl/engine';
-import { FP, japaneseModule, type FireDeclaration, type FireMode, type ResolveFireFn } from '@asl/rules';
+import { FP, concealmentModule, hiddenUnitsModule, japaneseModule, sk2CoreModules, sk3CoreModules, type FireDeclaration, type FireMode, type ResolveFireFn } from '@asl/rules';
 import { RU_VS_GE, act, makeEngine } from '../../../packages/rules/test/fixtures';
 import { ASL_TESTBED_SCENARIO, DEMO_VEHICLES_SCENARIO, fixtureActions, newGame, PLAYABLE_SCENARIOS } from '@asl/content';
 import type { GameState } from '@asl/engine';
@@ -819,5 +819,44 @@ describe('fortification counters in the log (full ASL A12.33, B28.45, B28.47)', 
     // A shot at a new target clears the old counter and places a new one: only the new one is logged.
     const reacquired = { seq: 3, type: 'piece.tagged', payload: { id: 'mtr', tags: { acq: 'ATT', acqHex: 'yK8', acqUnits: '', acqLevel: 1 } } };
     expect(text([lost(2), reacquired]).some((t) => /loses its Acquired Target/.test(t))).toBe(false);
+  });
+});
+
+describe('concealment in the log (SK4 8.3)', () => {
+  it('the enemy reads of a "?" going down, but not of one over units still hidden (SK2 HIP; ASLRB A12.3): no line names their hex', () => {
+    const ssr = [
+      { module: 'concealment', params: {}, text: 'Concealment is in effect (SK4 8.3)' },
+      { module: 'hidden-units', params: { side: 'ru', notOpenGround: true, rule: 'SSR' }, text: 'SSR' },
+    ];
+    const { engine, state } = makeEngine({
+      scenario: { ...RU_VS_GE, ssr },
+      extra: [...sk2CoreModules, ...sk3CoreModules, concealmentModule, hiddenUnitsModule],
+      terrain: { yK5: { terrain: 'building-stone', buildingId: 'b-K5' }, yM5: { terrain: 'building-stone', buildingId: 'b-M5' } },
+      pieces: [
+        { id: 'h', def: 'ru.447', side: 'ru', hex: 'yM5', tags: { hip: true, concealed: true } },
+        { id: 'c', def: 'ru.447', side: 'ru', hex: 'yK5', tags: { concealed: true } },
+        { id: 'g', def: 'ge.467', side: 'ge', hex: 'yK9' },
+      ],
+    });
+    const events = [
+      { seq: 1, type: 'sk4.concealment.gained', payload: { units: ['h'], hex: 'yM5', side: 'ru', reason: 'setup' } },
+      { seq: 2, type: 'sk4.concealment.gained', payload: { units: ['c'], hex: 'yK5', side: 'ru', reason: 'setup' } },
+    ];
+    const lines = (viewer: string | null) => describeEvents(engine.env(state), events, viewer).map((l) => l.text);
+    for (const viewer of ['ge', null]) {
+      expect(lines(viewer).filter((t) => /M5/.test(t))).toEqual([]);
+      expect(lines(viewer).filter((t) => /concealment counter in .*K5/.test(t))).toHaveLength(1);
+    }
+    expect(lines('ru').filter((t) => /M5/.test(t))).toHaveLength(1);
+  });
+});
+
+describe('ROF lost to a Final Fire counter', () => {
+  it('names the Final Fire counter as the reason, and never says the weapon may fire again (SK4 1.2.4.1)', () => {
+    const { engine, state } = makeEngine({ scenario: RU_VS_GE, pieces: [{ id: 'g1', def: 'ge.467', side: 'ge', hex: 'yP5' }, { id: 'gMMG', def: 'ge.MMG', side: 'ge', heldBy: 'g1' }] });
+    const lines = describeEvents(engine.env(state), [{ seq: 1, type: 'sk1.fire.rof', payload: { colored: 1, kept: [], lost: [{ sw: 'gMMG', rof: 2, why: 'final' }] } }] as never).map((l) => l.text.trim());
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/loses ROF: it or its manning unit is marked Final Fire, so it may not fire again \(SK4 1\.2\.4\.1\)$/);
+    expect(lines[0]).not.toMatch(/may fire again this phase/);
   });
 });

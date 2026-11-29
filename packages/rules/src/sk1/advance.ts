@@ -29,7 +29,7 @@ import { byId, hexOf, otherSide, personnelAt, statics, unitsAt, vehiclesAt } fro
 import { LEVEL_CHANGE_MF, adjacentLocs, hexOfLoc, isGroundLoc, locExists, locKey, locOf, locationAt, type LocId } from '../common/location';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { T, actionIllegal, isCx, isGoodOrder, isPinned, mmc, pieceOf, restack, setTags, smc, squadEquivalents } from './status';
-import { entryHexesOf, notEntryHex, stackCap } from './movement';
+import { entryHexesOf, notEntryHex, ppCarried, stackCap } from './movement';
 import { inPlay } from './terrain';
 
 /** `to`: the ADJACENT Location advanced into (ASLRB A4.7, A.8; a hex id at ground level). */
@@ -110,6 +110,9 @@ function advanceIllegal(env: QueryEnv, a: { units: PieceId[]; to: LocId; side: s
   // MF check: must have the MF; advancing with all MF forces CX; CX units cannot do so.
   for (const id of a.units) {
     const p = pieceOf(env, id);
+    // A SMC may possess any SW but never carry more than two PP into another hex (SK1 4.0, ASLRB A4.42), and an advance
+    // carries what it possesses (SK1 3.7 EX: the squad carrying a five-PP MMG).
+    if (smc(env, p) && ppCarried(env, id) > 2) return `${id}: a SMC may never carry more than 2 PP (SK1 4.0); drop a SW first`;
     const mf = env.query('unit.mf', { unit: id, stack: a.units, doubleTime: false }, 0);
     const cost = advanceCost(env, id, a.to, a.units);
     // An advance enters a Location the unit could enter in the MPh (ASLRB A4.7): never one no MF can pay for (flooded

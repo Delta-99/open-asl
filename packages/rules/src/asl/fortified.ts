@@ -10,7 +10,7 @@ import { FPP, type ResolveDcFn } from '../sk1/firePhases';
 import { fortifiableBuildings, fortifiableLocations, fortifiedKnownTo, fortifiedParams, fortifiedState, isFortified, revealFortified } from '../sk1/fortified';
 import { knownEnemyAt } from '../sk1/known';
 import { P as MP, type FlushFn } from '../sk1/morale';
-import { MOVE_ENTER, MOVE_FINISH, leftUnits, moveInternals, moveLoc, moveState, type MoveEnterFn, type MoveFinishFn, type MoveState } from '../sk1/movement';
+import { MOVE_ENTER, MOVE_FINISH, MOVE_LEFT_IN_BYPASS, moveInternals, moveLoc, moveState, type MoveEnterFn, type MoveFinishFn, type MoveLeftInBypassFn, type MoveState } from '../sk1/movement';
 import { drmNotes, gun, isGoodOrder, isPinned, mmc, pieceOf, setTags, squadEquivalents, sw } from '../sk1/status';
 import { revealHex } from '../sk2/hip';
 import { T4 } from '../sk4/status';
@@ -262,15 +262,14 @@ export const aslFortifiedModule: RuleModule = {
       }
     });
 
-    // A12.151: the end of the MPh of units still in Bypass (stranded with the stack, or broken or pinned there).
+    // A12.151: the end of the MPh of units still in Bypass (stranded with the stack, or broken or pinned there). Units the
+    // stack leaves in Bypass end theirs as it moves on (A7.83, A4.32, A4.33).
+    r.procedure<MoveLeftInBypassFn>(MOVE_LEFT_IN_BYPASS, (next) => (ctx, ms, units) => {
+      if (!ms.vehicle) forceBackFromBypass(ctx, { ...ms, bypass: undefined }, units);
+      next?.(ctx, ms, units);
+    });
     r.procedure<MoveFinishFn>(MOVE_FINISH, (next) => (ctx) => {
       const ms = moveState(ctx);
-      // Units left in Bypass of a hex the stack moved on from stay in its open part until the end of their MPh (A4.32,
-      // A4.33): now, each in the hex it was left in, with the hexes the stack had come by up to there.
-      for (const r of ms?.leftBypass ?? []) {
-        const units = leftUnits(ctx, r);
-        if (units.length) forceBackFromBypass(ctx, { ...ms!, hex: r.hex, bypass: undefined, stoppedBypass: r.units, from: r.from, trail: (ms!.trail ?? []).slice(0, r.trailAt) }, units.sort());
-      }
       if (ms?.hex && !ms.vehicle) forceBackFromBypass(ctx, ms, [...(ms.bypass ? ms.units : []), ...Object.keys(ms.stoppedBypass ?? {})].sort());
       next?.(ctx);
     });

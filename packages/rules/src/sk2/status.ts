@@ -35,7 +35,7 @@ export const T2 = {
   manhandled: 'manhandled',
   /** Hazardous Movement (SK4 6.5), on units manhandling a Gun: -2 DRM to fire against them until pinned. */
   hazardous: 'hazardous',
-  /** Fired something other than Smoke/WP this phase: no more Smoke this phase (SK4 6.2). */
+  /** Fired something other than Smoke/WP this phase: its side fires no more Smoke or WP this phase (SK4 6.2, ASLRB C8.5). */
   firedNonSmoke: 'firedNonSmoke',
 } as const;
 

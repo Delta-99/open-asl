@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameState } from '@asl/engine';
-import { panzerfaustModule, simplePfShots } from '../src';
+import { panzerfaustModule, shownFireMarker, simplePfShots } from '../src';
 import { sk2CoreModules } from '../src/sk2';
 import { sk3CoreModules } from '../src/sk3';
 import { act, makeEngine, type PieceSpec } from './fixtures';
@@ -83,6 +83,27 @@ describe('a PF check is a SW use (SK4 4.4.2)', () => {
     expect(s.pieces['q']!.tags).toMatchObject({ swDestroyed: 2, ownFpForfeit: true });
     expect(validate(engine, s, { type: 'fire.pf', pf })).toMatch(/at most two SW/);
     expect(validate(engine, s, { type: 'fire', decl: { units: ['q'], sw: [], target: 'yK6' } })).toMatch(/forfeited its own FP/);
+  });
+
+  it('a squad whose two PF checks cost it its own FP in the DFPh wears Final Fire, and fires normally next Player Turn (SK4 4.4.2, SK1 3.3.1)', () => {
+    // The German defends in the Russian DFPh: the first check finds no PF (5), the second finds one (1) and fires it.
+    const { engine, state } = game([{ id: 'q', def: 'ge.467', side: 'ge', hex: 'yK5' }, { id: 'r', def: 'ru.447', side: 'ru', hex: 'yK3' }, t34], [5, 1, 6, 6, 4, 4], 'DFPh', 'ru');
+    const pf = { ...PF, unit: 'q' };
+    let s = act(engine, state, { type: 'fire.pf', pf }).state;
+    // One SW used: its own FP is still free, so nothing is shown yet (SK1 4.0).
+    expect(shownFireMarker(s.pieces['q']!)).toBeUndefined();
+    const r = act(engine, s, { type: 'fire.pf', pf });
+    expect(ev(r, 'sk3.pf.check').map((c) => c['result'])).toEqual(['pf']);
+    s = r.state;
+    expect(s.pieces['q']!.tags['ownFpForfeit']).toBe(true);
+    expect(shownFireMarker(s.pieces['q']!)).toBe('final');
+    // The next Player Turn (German) the marker and the forfeit are gone, and the squad fires its own FP.
+    for (let i = 0; i < 20 && !(s.attacker === 'ge' && s.phase === 'PFPh'); i++) s = act(engine, s, { type: 'endPhase', side: engine.currentDecision(s)!.owner }).state;
+    expect(s.attacker).toBe('ge');
+    expect(s.phase).toBe('PFPh');
+    expect(shownFireMarker(s.pieces['q']!)).toBeUndefined();
+    expect(s.pieces['q']!.tags['ownFpForfeit']).toBeUndefined();
+    expect(validate(engine, s, { type: 'fire', decl: { units: ['q'], sw: [], target: 'yK3' } })).toBeNull();
   });
 
   it('a squad that fired its own FP may try one PF, not a second', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameState, RuleModule } from '@asl/engine';
-import { aslCoreModules, dmChoiceIllegal, moveState, overstackBy, overstackEntryMf, piecesModule, placementIllegal, planRout, stackingEquivalents, turnModule, type HexTerrainSpec } from '../../src';
+import { aslCoreModules, dmChoiceIllegal, hasLos, moveState, overstackBy, overstackEntryMf, piecesModule, placementIllegal, planRout, stackingEquivalents, turnModule, type HexTerrainSpec } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -246,6 +246,32 @@ describe('A12.14 with A12.3: a hidden unit that becomes overstacked', () => {
     expect(r.state.pieces['h']!.tags['hip']).toBeUndefined();
     // The step cost the mover the overstacking MF, the hidden squad counted (A5.11).
     expect(moveState(engine.env(r.state))!.spent['m']).toBe(3);
+  });
+
+  it('in such LOS beyond 16 hexes it is revealed too: "(regardless of range)" (A12.14; the Concealment Table, Case E at ≥ 17 hexes)', () => {
+    // The stack in a uC4 building, the mover from uC5; the German 4-6-7 in uGG4 sees down an open band of rows 3-5.
+    const cols = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').concat(['AA', 'BB', 'CC', 'DD', 'EE', 'FF', 'GG']);
+    const open: Record<string, HexTerrainSpec> = Object.fromEntries(cols.flatMap((c) => [3, 4, 5].map((r) => [`u${c}${r}`, { terrain: 'open' }])));
+    const { engine, state } = makeEngine({
+      board: 'u',
+      terrain: { ...open, uC4: { terrain: 'building-stone' } },
+      scenario: RU_FIRST,
+      modules: ASL,
+      startPhase: 'MPh',
+      pieces: [
+        { id: 'h', def: 'ru.447', side: 'ru', hex: 'uC4', tags: { hip: true } },
+        { id: 'a', def: 'ru.447', side: 'ru', hex: 'uC4' },
+        { id: 'b', def: 'ru.447', side: 'ru', hex: 'uC4' },
+        { id: 'm', def: 'ru.447', side: 'ru', hex: 'uC5' },
+        { id: 'g', def: 'ge.467', side: 'ge', hex: 'uGG4' },
+      ],
+    });
+    const env = engine.env(state);
+    expect((env as unknown as { statics: { map: { distance(a: string, b: string): number } } }).statics.map.distance('uC4', 'uGG4')).toBeGreaterThan(16);
+    expect(hasLos(env, 'uGG4', 'uC4')).toBe(true);
+    const s = act(engine, state, { type: 'move.start', units: ['m'] }).state;
+    const r = act(engine, s, { type: 'move.step', to: 'uC4' });
+    expect(r.events.find((e) => e.type === 'sk2.hip.unitRevealed')?.payload).toMatchObject({ unit: 'h', reason: 'overstacked' });
   });
 
   it('out of such LOS it stays hidden', () => {

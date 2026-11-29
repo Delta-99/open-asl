@@ -244,8 +244,9 @@ function actualNations(scenario: ScenarioCatalogEntry): NationChoice[] {
   });
 }
 
+/** The nation itself, not its counter set: British does not take in the Canadians or Free French on British counters. */
 function hasActualNation(scenario: ScenarioCatalogEntry, value: string): boolean {
-  return actualNations(scenario).some((nation) => nation.value === value || nation.counterNation === value);
+  return actualNations(scenario).some((nation) => nation.value === value);
 }
 
 function NationFilter({ label, emptyLabel, value, choices, onChange }: { label: string; emptyLabel: string; value: string; choices: NationChoice[]; onChange(value: string): void }) {

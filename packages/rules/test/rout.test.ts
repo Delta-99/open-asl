@@ -455,8 +455,9 @@ describe('Rout Phase', () => {
 
   it('a rout is never offered into a hex beside an unbroken Known enemy unit, where it would be eliminated (SK1 3.6)', () => {
     // a1 need not rout (woods, the enemy two hexes off behind the N4 woods). Its other neighbours are full, so the only
-    // hex it could enter is N4, beside g1: ending there eliminates it, and with no building or woods in reach the rout
-    // may end only in a hex "consistent with the above restrictions". So it is offered no rout and simply stays.
+    // hex it could enter is N4, beside g1. N4 is the nearest woods, which the rout must make for (g1 is out of a1's LOS),
+    // but it may not stop beside g1 and has nowhere to go on to: ending there eliminates it. So it is offered no rout
+    // and simply stays.
     const full = ['yO5', 'yO6', 'yN6', 'yM6', 'yM5'].flatMap((h) => [0, 1, 2].map((i) => ({ id: `f${h}${i}`, def: 'am.747', side: 'am', hex: h })));
     const { engine, state } = makeEngine({
       startPhase: 'RtPh',
@@ -467,7 +468,7 @@ describe('Rout Phase', () => {
         ...full,
       ],
     });
-    expect(planRout(engine.env(state), 'a1').destinations.size).toBe(0);
+    expect([...planRout(engine.env(state), 'a1').destinations]).toEqual(['yN4']);
     expect(stepTargets(engine, state, 'am', 'a1')).toEqual([]);
     expect(stepTargets(engine, state, 'am', 'a1', true)).toEqual([]);
     let s = state;
@@ -481,7 +482,7 @@ describe('Rout Phase', () => {
     expect(s.pieces['a1']!.loc).toEqual({ kind: 'hex', hex: 'yN5' });
   });
 
-  it('with no building or woods within reach, no hex beside an unbroken Known enemy unit is a place to stop (SK1 3.6)', () => {
+  it('woods beside an enemy out of its LOS are made for but are no place to stop; it goes on to any hex the restrictions allow (SK1 3.6)', () => {
     const { engine, state } = makeEngine({
       startPhase: 'RtPh',
       terrain: { yN5: { terrain: 'woods' }, yN4: { terrain: 'woods' } },
@@ -490,12 +491,19 @@ describe('Rout Phase', () => {
         { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yN3' },
       ],
     });
+    // N4 is the nearest woods, and g1 behind it is out of a1's LOS: N4 is where the rout must make for.
     const plan = planRout(engine.env(state), 'a1');
-    expect(plan.sheltered).toBe(false);
-    for (const h of testMap().neighbors('yN3')) expect(plan.destinations.has(h)).toBe(false);
-    // N4 may be passed through on the way elsewhere, but the rout may not stop there.
+    expect(plan.sheltered).toBe(true);
+    expect([...plan.destinations]).toEqual(['yN4']);
+    // There g1 is beside it: it may not stop, and with no other building or woods in reach it may go on to any hex not
+    // beside an unbroken Known enemy unit.
     const s = act(engine, state, stepTo(engine, state, 'am', 'a1', 'yN4')!).state;
     expect(engine.legalActions(s, 'am').some((a) => a.type === 'rout.stop')).toBe(false);
+    const ends = activeRoutEnds(engine.env(s));
+    expect(ends).toBeNull();
+    const on = stepTargets(engine, s, 'am', 'a1');
+    expect(on.length).toBeGreaterThan(0);
+    for (const h of testMap().neighbors('yN3')) expect(on).not.toContain(h);
   });
 
   it('with no building or woods within reach the unit may rout up to its MF in any legal direction and stop where it likes', () => {
@@ -647,6 +655,104 @@ describe('Rout Phase', () => {
     expect(t.state.pieces['a1']!.loc).toEqual({ kind: 'hex', hex: 'yL5' });
     expect(activeRout(engine.env(t.state))).toBeUndefined();
     expect(() => act(engine, state, { type: 'rout', unit: 'a1', path: ['yM5'] })).toThrow(/nearest legal building or woods/);
+  });
+});
+
+/**
+ * SK1 3.6: "A routing unit must move to the nearest (in MF) building or woods hex within 6 MF." The restrictions on the
+ * way count only enemy units in its LOS ("Otherwise a routing unit may move towards an enemy unit"), so woods beside an
+ * enemy it cannot see are still where it must go. There it may not stop ("Upon reaching the nearest legal woods or
+ * building hex not adjacent to an enemy unit, a routing unit must stop"), and it goes on with the MF left.
+ */
+describe('The nearest woods beside an enemy out of the router\'s LOS (SK1 3.6)', () => {
+  // a1 broken in Open Ground at N5, beside g2 in O6. g1 in N3 is out of its LOS behind the N4 woods. N4 (2 MF) is nearer
+  // than the L5 woods (3 MF, through the open M5).
+  const setup = (dice: number[] = []) =>
+    makeEngine({
+      startPhase: 'RtPh',
+      dice,
+      terrain: { yN4: { terrain: 'woods' }, yL5: { terrain: 'woods' } },
+      pieces: [
+        { id: 'a1', def: 'am.747', side: 'am', hex: 'yN5', tags: { broken: true, dm: true } },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yN3' },
+        { id: 'g2', def: 'ge.467', side: 'ge', hex: 'yO6' },
+      ],
+    });
+
+  it('must make for N4, so it may not Low Crawl into the open M5 toward the farther L5', () => {
+    const { engine, state } = setup();
+    expect([...planRout(engine.env(state), 'a1').destinations]).toEqual(['yN4']);
+    expect(stepTargets(engine, state, 'am', 'a1')).toContain('yN4');
+    // A Low Crawl ends the rout: into M5 it heads away from N4; into N4 it would end beside g1.
+    expect(stepTargets(engine, state, 'am', 'a1', true)).toEqual([]);
+  });
+
+  it('in N4 it sees g1 and may not stop; it goes on through M5, open to Interdiction by g2, to the L5 woods', () => {
+    // Interdiction NMC in M5: DR 2+1 passes.
+    const { engine, state } = setup([2, 1, 6, 6]);
+    let s = act(engine, state, stepTo(engine, state, 'am', 'a1', 'yN4')!).state;
+    expect(engine.legalActions(s, 'am').some((a) => a.type === 'rout.stop')).toBe(false);
+    expect([...activeRoutEnds(engine.env(s))!]).toEqual(['yL5']);
+    // Not into M4 or O5 (beside g1 again), only on toward L5.
+    expect(stepTargets(engine, s, 'am', 'a1')).toEqual(['yM5']);
+    const t = act(engine, s, stepTo(engine, s, 'am', 'a1', 'yM5')!);
+    expect(t.events.some((e) => e.type === 'dice.rolled')).toBe(true);
+    s = t.state;
+    s = act(engine, s, stepTo(engine, s, 'am', 'a1', 'yL5')!).state;
+    if (activeRout(engine.env(s))) s = act(engine, s, engine.legalActions(s, 'am').find((a) => a.type === 'rout.stop')!).state;
+    expect(s.pieces['a1']!.loc).toEqual({ kind: 'hex', hex: 'yL5' });
+    expect(activeRout(engine.env(s))).toBeUndefined();
+  });
+});
+
+/**
+ * SK1 3.6: "All broken units, except wounded SMC, have 6 MF for use in the RtPh"; a leader routing with a broken unit
+ * "must remain with the unit throughout the RtPh". A wounded leader has three MF (ASLRB A17.2, "even ... during the
+ * RtPh"), so the two rout together only as far as three MF reach.
+ */
+describe('A wounded leader routing with a broken unit (SK1 3.6)', () => {
+  // a1 broken in Open Ground at N5 beside g2 in O6, with the wounded aL. The nearest building, K5, is 4 MF away
+  // (M5, L5 open; K5 two MF), or the L5 woods 3 MF away when `woods`.
+  const setup = (woods: boolean, wounded = 1) =>
+    makeEngine({
+      startPhase: 'RtPh',
+      dice: [2, 1, 2, 1, 2, 1, 2, 1],
+      terrain: woods ? { yL5: { terrain: 'woods' } } : { yK5: { terrain: 'building-stone' } },
+      pieces: [
+        { id: 'a1', def: 'am.747', side: 'am', hex: 'yN5', tags: { broken: true, dm: true } },
+        { id: 'aL', def: 'am.L80', side: 'am', hex: 'yN5', tags: wounded ? { wounds: wounded } : {} },
+        { id: 'g2', def: 'ge.467', side: 'ge', hex: 'yO6' },
+      ],
+    });
+
+  it('a building 4 MF away is beyond the pair: the squad may rout there alone, not with him', () => {
+    const { engine, state } = setup(false);
+    expect([...planRout(engine.env(state), 'a1').destinations]).toEqual(['yK5']);
+    const first = stepTo(engine, state, 'am', 'a1', 'yM5')!;
+    expect(first).toBeDefined();
+    expect(() => act(engine, state, { ...first, leaders: ['aL'] })).toThrow();
+    let s = act(engine, state, first).state;
+    s = act(engine, s, stepTo(engine, s, 'am', 'a1', 'yL5')!).state;
+    s = act(engine, s, stepTo(engine, s, 'am', 'a1', 'yK5')!).state;
+    expect(s.pieces['a1']!.loc).toEqual({ kind: 'hex', hex: 'yK5' });
+    expect(s.pieces['aL']!.loc).toEqual({ kind: 'hex', hex: 'yN5' });
+  });
+
+  it('woods 3 MF away are within his three MF: the two rout together', () => {
+    const { engine, state } = setup(true);
+    let s = act(engine, state, { ...stepTo(engine, state, 'am', 'a1', 'yM5')!, leaders: ['aL'] }).state;
+    expect(routMfLeft(engine.env(s), 'a1')).toBe(2);
+    s = act(engine, s, stepTo(engine, s, 'am', 'a1', 'yL5')!).state;
+    expect(s.pieces['a1']!.loc).toEqual({ kind: 'hex', hex: 'yL5' });
+    expect(s.pieces['aL']!.loc).toEqual({ kind: 'hex', hex: 'yL5' });
+  });
+
+  it('an unwounded leader goes the whole 4 MF with the squad', () => {
+    const { engine, state } = setup(false, 0);
+    let s = act(engine, state, { ...stepTo(engine, state, 'am', 'a1', 'yM5')!, leaders: ['aL'] }).state;
+    s = act(engine, s, stepTo(engine, s, 'am', 'a1', 'yL5')!).state;
+    s = act(engine, s, stepTo(engine, s, 'am', 'a1', 'yK5')!).state;
+    expect(s.pieces['aL']!.loc).toEqual({ kind: 'hex', hex: 'yK5' });
   });
 });
 

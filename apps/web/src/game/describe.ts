@@ -1,5 +1,7 @@
 import type { GameState, LoggedEvent, QueryEnv, SideId } from '@asl/engine';
-import { FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities } from '@asl/rules';
+import { OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities } from '@asl/rules';
+import { oppDesignatedText } from './opportunityFire';
+import { sprayText } from './sprayingFire';
 import { strayHitText } from './overstacking';
 
 // The naming helpers live in @asl/rules (labels.ts) so the server can name units too; re-exported for the many callers here.
@@ -27,6 +29,7 @@ const ROF_LOSS: Record<string, string> = {
   pinned: 'a pinned unit\'s SW cannot retain ROF',
   fpf: 'Final Protective Fire never retains ROF',
   afph: 'no Rate of Fire in the Advancing Fire Phase',
+  final: 'it or its manning unit is marked Final Fire, so it may not fire again (SK4 1.2.4.1)',
 };
 
 export interface LogLine {
@@ -299,7 +302,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const areaText = area ? `; vs the concealed unit${area.targets.length === 1 ? '' : 's'}, Area Fire: ${area.fp} FP → ${area.column ?? 'no'} column` : '';
         const areaFp = area ? noteLabels(area.fpExplain).join(', ') : '';
         const detail = [fp ? `FP: ${fp}` : '', areaFp ? `Area Fire FP: ${areaFp}` : '', drm ? `DRM: ${drm}` : ''].filter(Boolean).join(' · ');
-        const a = p['attack'] as { target: string; parts: string[]; mode?: string; at?: Record<string, [string, string]>; snap?: [string, string] };
+        const a = p['attack'] as { target: string; parts: string[]; mode?: string; at?: Record<string, [string, string]>; snap?: [string, string]; spray?: string[] };
+        // Full ASL Spraying Fire (ASLRB A9.5): each Location's attack names both; one DR for the two.
+        const sprayed = sprayText(a.spray, hexLabel);
         // The hexes fired from: on the event since 2026-10-26, else where the firers (or whoever holds
         // them, for a Gun or SW) stand now.
         const from = (p['from'] as string[] | undefined) ?? [...new Set(a.parts.map(hexOfNow).filter((h): h is string => !!h))];
@@ -309,7 +314,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({
           seq: e.seq,
           kind: 'fire',
-          title: `${a.parts.length ? a.parts.map(name).join(', ') : 'Residual FP'} → ${hexLabel(a.target)} · ${a.parts.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP'}${a.snap ? ' (Snap Shot)' : ''}`,
+          title: `${a.parts.length ? a.parts.map(name).join(', ') : 'Residual FP'} → ${hexLabel(a.target)} · ${a.parts.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP'}${a.snap ? ' (Snap Shot)' : ''}${a.spray ? ' (Spraying Fire)' : ''}`,
           rows: [
             ...(directors.length ? [{ k: 'Directed', v: directors.map(name).join(', ') }] : []),
             { k: 'Strength', v: `${p['fp']} FP → ${strength}`, mods: fpMods },
@@ -319,19 +324,19 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
             { k: 'DRM, all', v: `${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`, mods: drmNotesOf.length ? drmNotesOf : ['none'] },
           ],
           // A cowering attack (original doubles, no leader directing; SK1 3.2) is resolved columns lower: both shown.
-          text: `${a.parts.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP'}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''} on ${hexLabel(a.target)}: ${p['fp']} FP → ${strength}${areaText}, DR ${drText(dr)}, DRM ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`,
+          text: `${a.parts.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP'}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''}${sprayed} on ${hexLabel(a.target)}: ${p['fp']} FP → ${strength}${areaText}, DR ${drText(dr)}, DRM ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`,
           ...(detail ? { detail } : {}),
           ...(from.length && from.some((h) => h !== a.target) ? { los: { from: from.filter((h) => h !== a.target), to: a.target, ...(a.at ? { at: a.at } : {}), ...(a.snap ? { snap: a.snap } : {}) } } : {}),
         });
         break;
       }
       case 'sk1.fire.noLos': {
-        const a = p['attack'] as { target: string; parts: string[]; mode?: string; at?: Record<string, [string, string]>; snap?: [string, string] };
+        const a = p['attack'] as { target: string; parts: string[]; mode?: string; at?: Record<string, [string, string]>; snap?: [string, string]; spray?: string[] };
         const from = (p['from'] as string[]).map(hexLabel).join(', ');
         out.push({
           seq: e.seq,
           kind: 'fire',
-          text: `${FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire'}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''} on ${hexLabel(a.target)} from ${from}: no LOS (${(p['blockedBy'] as string[]).join('; ')}) — ${a.parts.map(name).join(', ')} fired for nothing${p['dr'] ? ` (DR ${drText(p['dr'] as number[])} for breakdown and ROF${p['cowered'] ? ', cowers' : ''})` : ''}`,
+          text: `${FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire'}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''}${sprayText(a.spray, hexLabel)} on ${hexLabel(a.target)} from ${from}: no LOS (${(p['blockedBy'] as string[]).join('; ')}) — ${a.parts.map(name).join(', ')} fired for nothing${p['dr'] ? ` (DR ${drText(p['dr'] as number[])} for breakdown and ROF${p['cowered'] ? ', cowers' : ''})` : ''}`,
           los: { from: p['from'] as string[], to: a.target, ...(a.at ? { at: a.at } : {}), ...(a.snap ? { snap: a.snap } : {}), blocked: true },
         });
         break;
@@ -1246,6 +1251,11 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         });
         break;
       }
+      case OPP_EVENT: {
+        // Full ASL: Opportunity Firers designated in the PFPh (ASLRB A7.25).
+        out.push({ seq: e.seq, kind: 'fire', text: oppDesignatedText(name, p['units'] as string[], p['weapons'] as string[]) });
+        break;
+      }
       case STRAY_HIT_EVENT: {
         // Full ASL A5.132: a Vehicle Target Type miss by less than the vehicles in the hex, and the dr for another of them.
         out.push({ seq: e.seq, kind: 'fire', text: strayHitText(p as unknown as StrayHitEvent, name) });
@@ -1625,6 +1635,8 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const why: Record<string, string> = { setup: 'an OB concealment counter', 'setup-unseen': 'no enemy unit can see it', reinforcement: 'entering reinforcements set up concealed', endOfTurn: 'out of every unbroken enemy\'s LOS in Concealment Terrain at the end of the Player Turn', hip: 'a hidden unit placed on the board concealed' };
         // The enemy reads only of the "?" counter going down: the units under it are its secret (SK4 8.3.2).
         const seen = (p['units'] as string[]).filter((u) => !hiddenFrom(u));
+        // Units still hidden (SK2 HIP) show no "?" either: the reader learns nothing of them, nor of their hex (ASLRB A12.3).
+        if (!seen.length && !(p['units'] as string[]).some((u) => env.state.pieces[u] && env.query('piece.standIn', { piece: u, viewer }, null))) break;
         const where = p['hex'] ? ` in ${hexLabel(p['hex'] as string)}` : '';
         out.push({ seq: e.seq, kind: 'info', text: seen.length ? `  ? ${seen.map(name).join(', ')} concealed${where}: ${why[p['reason'] as string] ?? p['reason']}` : `  ? A ${sideNameOf(env, p['side'] as string)} concealment counter${where}` });
         break;

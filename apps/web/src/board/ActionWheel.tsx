@@ -38,6 +38,54 @@ const PER_RING = 8;
 const EDGE = 8;
 /** Half the hub's footprint, its dark halo included. */
 const HUB = 44;
+/** An entry's footprint before it is measured (`.aw-item`: 92 px wide, 40 px tall on one line). */
+const TILE = { w: 92, h: 40 };
+/** Space kept between two entries. */
+const GAP = 4;
+
+export interface TileSize {
+  w: number;
+  h: number;
+}
+
+/**
+ * Where each entry of a ring sits: the centre of its tile, relative to the wheel's centre. Entries spread evenly from
+ * 12 o'clock; a crowded ring spills onto an outer one. A ring sits on an ellipse (entries are wider than tall), sized
+ * at first from a one-line tile, then widened until no two tiles (as measured: a long label wraps into a taller one)
+ * and no tile and the hub come within `GAP` of each other.
+ */
+export function ringLayout(sizes: TileSize[]): { x: number; y: number }[] {
+  const n = sizes.length;
+  const out: { x: number; y: number }[] = [];
+  const rect = (i: number, c: { x: number; y: number }) => ({ x0: c.x - sizes[i]!.w / 2, y0: c.y - sizes[i]!.h / 2, x1: c.x + sizes[i]!.w / 2, y1: c.y + sizes[i]!.h / 2 });
+  const clear = (a: ReturnType<typeof rect>, b: { x0: number; y0: number; x1: number; y1: number }) => a.x1 + GAP <= b.x0 || b.x1 + GAP <= a.x0 || a.y1 + GAP <= b.y0 || b.y1 + GAP <= a.y0;
+  const hub = { x0: -HUB, y0: -HUB, x1: HUB, y1: HUB };
+  for (let ring = 0; ring * PER_RING < n; ring++) {
+    const first = ring * PER_RING;
+    const inRing = Math.min(PER_RING, n - first);
+    // Wide enough that the neighbours of the top entry clear its width, tall enough that a side entry's clear its height.
+    const sin = Math.sin(Math.min((2 * Math.PI) / inRing, Math.PI / 2));
+    let rx = Math.max(RADIUS, Math.round(108 / sin)) + ring * 84;
+    let ry = Math.max(RADIUS, Math.round(64 / sin)) + ring * 64;
+    const at = (ex: number, ey: number) =>
+      Array.from({ length: inRing }, (_, j) => {
+        const ang = (j / inRing) * 2 * Math.PI - Math.PI / 2 + (ring % 2 ? Math.PI / inRing : 0);
+        return { x: Math.cos(ang) * ex, y: Math.sin(ang) * ey };
+      });
+    let spots = at(rx, ry);
+    for (let k = 0; k < 40; k++) {
+      const rects = spots.map((c, j) => rect(first + j, c));
+      const placed = out.map((c, i) => rect(i, c));
+      const ok = rects.every((r, j) => clear(r, hub) && placed.every((p) => clear(r, p)) && rects.every((q, m) => m === j || clear(r, q)));
+      if (ok) break;
+      rx *= 1.06;
+      ry *= 1.06;
+      spots = at(rx, ry);
+    }
+    out.push(...spots);
+  }
+  return out;
+}
 
 /**
  * Radial context menu. Click an action to run it (the wheel closes), click a category to open
@@ -132,6 +180,14 @@ function Wheel({ at, title, items, onClose }: Props) {
   const backdrop = useRef<HTMLDivElement>(null);
   const wheel = useRef<HTMLDivElement>(null);
   const [centre, setCentre] = useState(at);
+  // The entries' rendered sizes (a long label wraps into a taller tile), measured before the ring is shown.
+  const [sizes, setSizes] = useState<TileSize[]>([]);
+  useLayoutEffect(() => {
+    const w = wheel.current;
+    if (!w) return;
+    const got = [...w.querySelectorAll<HTMLElement>('.aw-item')].map((el) => (el.offsetWidth > 0 ? { w: el.offsetWidth, h: el.offsetHeight } : TILE));
+    setSizes((old) => (old.length === got.length && old.every((o, i) => o.w === got[i]!.w && o.h === got[i]!.h) ? old : got));
+  }, [level]);
   useLayoutEffect(() => {
     const bd = backdrop.current;
     const w = wheel.current;
@@ -150,29 +206,22 @@ function Wheel({ at, title, items, onClose }: Props) {
     const left = Math.max(r.left, 0) - r.left + EDGE;
     const right = Math.min(r.right, window.innerWidth) - r.left - EDGE;
     const top = Math.max(r.top, 0) - r.top + EDGE;
-    const bottom = Math.min(r.bottom, window.innerHeight) - r.top - EDGE;
+    // The match strip floats over the foot of the pane (`--strip-clear`, as the other overlays keep clear of it): an
+    // entry under it could not be clicked.
+    const strip = parseFloat(getComputedStyle(bd).getPropertyValue('--strip-clear')) || 0;
+    const bottom = Math.min(r.bottom, window.innerHeight) - r.top - EDGE - strip;
     const fit = (c: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(Math.max(c, lo), hi));
     setCentre({ x: fit(at.x, left - x0, right - x1), y: fit(at.y, top - y0, bottom - y1) });
-  }, [at.x, at.y, level]);
+  }, [at.x, at.y, level, sizes]);
   const moved = Math.hypot(centre.x - at.x, centre.y - at.y);
 
   const n = level.list.length;
-  /** Where the entry `i` of the current ring sits relative to the centre (see the layout below). */
-  const place = (i: number) => {
-    // Spread entries evenly, starting at 12 o'clock; a crowded ring spills onto an outer one.
-    const ring = Math.floor(i / PER_RING);
-    const inRing = Math.min(PER_RING, n - ring * PER_RING);
-    const j = i - ring * PER_RING;
-    const ang = (j / inRing) * 2 * Math.PI - Math.PI / 2 + (ring % 2 ? Math.PI / inRing : 0);
-    // Entries are wider than tall, so a full ring sits on an ellipse: wide enough that the
-    // neighbours of the top entry clear its width, tall enough that a side entry's clear its height.
-    const sin = Math.sin(Math.min((2 * Math.PI) / inRing, Math.PI / 2));
-    const rx = Math.max(RADIUS, Math.round(108 / sin)) + ring * 84;
-    const ry = Math.max(RADIUS, Math.round(64 / sin)) + ring * 64;
-    return { x: Math.cos(ang) * rx, y: Math.sin(ang) * ry };
-  };
+  const tiles = level.list.map((_, i) => sizes[i] ?? TILE);
+  const centres = ringLayout(tiles);
+  /** The translation of entry `i` from the wheel's centre: its tile centred on its place in the ring (see `ringLayout`). */
+  const place = (i: number) => ({ x: centres[i]!.x - tiles[i]!.w / 2 + TILE.w / 2, y: centres[i]!.y - tiles[i]!.h / 2 + TILE.h / 2 });
   // The note under the wheel clears its lowest entry (and the hub).
-  const whyTop = Math.max(48, ...level.list.map((_, i) => place(i).y)) + 30;
+  const whyTop = Math.max(78, ...centres.map((c, i) => c.y + tiles[i]!.h / 2 + 10));
   const hubLabel = level.crumbs.length ? level.crumbs[level.crumbs.length - 1]! : title;
   const hubSub = level.crumbs.length ? '◂ back' : n === 0 ? 'nothing to do' : `${n} option${n === 1 ? '' : 's'}`;
 

@@ -151,7 +151,9 @@ export const concealmentModule: RuleModule = {
       query: 'piece.standIn',
       apply(v, { piece, viewer }, env) {
         const p = env.state.pieces[piece];
-        if (!p || !isConcealed(p) || viewer === p.side || !isInfantry(env, p) || !concealmentActive(env)) return v;
+        // A unit still under HIP shows nothing, "?" included: its Location holds nothing the enemy can see (SK2 HIP;
+        // ASLRB A12.3), though it may sit under an OB "?" too. Its "?" goes on the board when HIP is lost (8.3.3; A12.32).
+        if (!p || !isConcealed(p) || isHidden(p) || viewer === p.side || !isInfantry(env, p) || !concealmentActive(env)) return v;
         // On the map, or waiting in an offboard hex to enter: reinforcements "may always set up concealed" (8.3), and
         // their "?" stands where they wait as it would on the map (not while still being set up, nor once exited).
         const offboard = p.loc.kind === 'offboard' && !!p.loc.hex && p.loc.edge !== 'setup' && p.loc.edge !== 'exited' ? p.loc.hex : null;
@@ -160,11 +162,15 @@ export const concealmentModule: RuleModule = {
         // counters lie under the "?" (the units and the weapons they hold): at the table the stack's height is plain to
         // see, only what the counters are is hidden (8.3, ASLRB A12.1).
         const at = offboard ?? locOf(env.state, p)!;
-        const stack = offboard
-          ? Object.values(env.state.pieces).filter((q) => q.side === p.side && q.loc.kind === 'offboard' && q.loc.hex === offboard && isConcealed(q) && isInfantry(env, q))
-          : concealedAt(env, at, p.side).filter((q) => isInfantry(env, q));
-        const big = stack.some((q) => swHeldBy(env.state, q.id).some((w) => gun(env, w)));
-        const counters = stack.reduce((n, q) => n + 1 + swHeldBy(env.state, q.id).length, 0);
+        // Hidden units (and hidden weapons) beside it add nothing to its height.
+        const stack = (
+          offboard
+            ? Object.values(env.state.pieces).filter((q) => q.side === p.side && q.loc.kind === 'offboard' && q.loc.hex === offboard && isConcealed(q) && isInfantry(env, q))
+            : concealedAt(env, at, p.side).filter((q) => isInfantry(env, q))
+        ).filter((q) => !isHidden(q));
+        const held = (q: Piece) => swHeldBy(env.state, q.id).filter((w) => !isHidden(w));
+        const big = stack.some((q) => held(q).some((w) => gun(env, w)));
+        const counters = stack.reduce((n, q) => n + 1 + held(q).length, 0);
         return { id: `?:${p.side}:${at}`, defId: UNKNOWN_DEF_ID, side: p.side, loc: p.loc, tags: { [T4.concealed]: true, counters, ...(big ? { big: true } : {}) } };
       },
     });

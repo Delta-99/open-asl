@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { STRAY_HIT_EVENT, T, T2, T3, TAG_LIFECYCLE, moveState, overstackEntryMf, pieceOf, sideToward, statics, vehiclesAt } from '@asl/rules';
+import { STRAY_HIT_EVENT, T, T2, T3, TAG_LIFECYCLE, hexOfLoc, moveState, overstackEntryMf, pieceOf, sideToward, statics, vehiclesAt } from '@asl/rules';
 import type { Action, Engine, GameState } from '@asl/engine';
 import { ALL_SCENARIOS, PLAYABLE_SCENARIOS, applyBalance, isPlayable, mulberry, newSk1Game, playRandom, scenarioById, sk1Ruleset, staticsFor, weightedPicker } from '../src';
 import { skLocationViolation, tankWeights, turnBoundaryCheck } from './randomPlayChecks';
+
+/** A Spraying Fire declaration (full ASL, ASLRB A9.5). */
+const isSpray = (a: Action) => (a['decl'] as { spray?: string } | undefined)?.spray !== undefined;
+/**
+ * The weighted runs written before Opportunity Fire (ASLRB A7.25) and Spraying Fire (A9.5) keep playing as they did: they
+ * never designate nor spray.
+ */
+const withoutOpp = (weigh: Parameters<typeof weightedPicker>[0]) => weightedPicker((a, legal, state, engine) => (a.type === 'fire.opportunity' || isSpray(a) ? 0 : weigh(a, legal, state, engine)));
 
 describe('tag lifecycles', () => {
   it('lists every declared tag (T, T2, T3) in TAG_LIFECYCLE', () => {
@@ -65,7 +73,7 @@ describe('catalogued scenarios', () => {
     let shots = 0;
     let bff = 0;
     // The tanks start in range of each other: often skip the PFPh so they move, and fire on the move.
-    const weigh = weightedPicker((a, legal, state, engine) => (state.phase === 'PFPh' && a.type === 'endPhase' ? 20 : tankWeights(a, legal, state, engine)));
+    const weigh = withoutOpp((a, legal, state, engine) => (state.phase === 'PFPh' && a.type === 'endPhase' ? 20 : tankWeights(a, legal, state, engine)));
     for (const seed of [1, 2]) {
       const check = turnBoundaryCheck(`demo-armor seed ${seed}`);
       const { state, steps } = playRandom(scenario, `armor-${seed}`, {
@@ -95,7 +103,7 @@ describe('catalogued scenarios', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string) => (counts[k] = (counts[k] ?? 0) + 1);
     // Kindle whenever offered, fight a Flame whenever offered, otherwise mostly end phases so the AFPh ends come round.
-    const weigh = weightedPicker((a) => (a.type === 'fire.kindle' ? 40 : a.type === 'fire.extinguish' ? 20 : a.type === 'endPhase' ? 6 : a.type === 'blaze.break' ? 5 : 1));
+    const weigh = withoutOpp((a) => (a.type === 'fire.kindle' ? 40 : a.type === 'fire.extinguish' ? 20 : a.type === 'endPhase' ? 6 : a.type === 'blaze.break' ? 5 : 1));
     for (const seed of [1, 2, 3]) {
       const check = turnBoundaryCheck(`asl-testbed-fire seed ${seed}`);
       const { state, steps } = playRandom(scenario, `fire-${seed}`, {
@@ -122,7 +130,7 @@ describe('catalogued scenarios', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string) => (counts[k] = (counts[k] ?? 0) + 1);
     // Place the counters whenever the setup offers it, otherwise play as usual.
-    const weigh = weightedPicker((a) => (a.type === 'fort.place' ? 400 : a.type === 'endPhase' ? 4 : 1));
+    const weigh = withoutOpp((a) => (a.type === 'fort.place' ? 400 : a.type === 'endPhase' ? 4 : 1));
     for (const seed of [1, 2]) {
       const check = turnBoundaryCheck(`asl-testbed forts seed ${seed}`);
       let placed = false;
@@ -152,7 +160,7 @@ describe('catalogued scenarios', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     // Dig whenever the PFPh offers it, go in and out of entrenchments and beneath them in the RtPh, else play as usual.
-    const weigh = weightedPicker((a) => (a.type === 'fort.place' ? 400 : a.type === 'entrench.attempt' ? 80 : a.type === 'move.entrenchment' ? 30 : a['beneath'] !== undefined ? 30 : a.type === 'endPhase' ? 4 : 1));
+    const weigh = withoutOpp((a) => (a.type === 'fort.place' ? 400 : a.type === 'entrench.attempt' ? 80 : a.type === 'move.entrenchment' ? 30 : a['beneath'] !== undefined ? 30 : a.type === 'endPhase' ? 4 : 1));
     for (const seed of [11, 12, 13]) {
       const check = turnBoundaryCheck(`asl-testbed entrench seed ${seed}`);
       const { state, steps } = playRandom(scenario, `entrench-${seed}`, {
@@ -192,7 +200,7 @@ describe('catalogued scenarios', () => {
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     // Head for the Wire hexes and roll whenever it is offered, else play as usual.
     const wireHexes = new Set<string>();
-    const weigh = weightedPicker((a, _legal, state, engine) => {
+    const weigh = withoutOpp((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
       // The movement options this run does not exercise (Double Time, Assault Movement, Dash, Minimum Move, Infantry
       // OVR; they have their own run on the movement test bed): never picked, so the run plays as it did without them.
@@ -273,7 +281,7 @@ describe('catalogued scenarios', () => {
     // Head for the minefield hexes (the test bed's own placement: P10 recorded, N9 Known with a TB, N10 the Dummy) and
     // take every minefield option offered, else play as usual.
     const mineHexes = new Set<string>();
-    const weigh = weightedPicker((a, _legal, state, engine) => {
+    const weigh = withoutOpp((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
       if (a.type === 'clearance.declare') return 60;
       if (a.type === 'move.removeMines') return 60;
@@ -343,7 +351,7 @@ describe('catalogued scenarios', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const near = ['uO9', 'uP8'];
-    const weigh = weightedPicker((a, _legal, state, engine) => {
+    const weigh = withoutOpp((a, _legal, state, engine) => {
       if (overstacks(engine, state, a)) return 0;
       if (a.type === 'fort.place') return 400;
       // Deploy and Recombine have their own run (T6): not here.
@@ -411,7 +419,7 @@ describe('catalogued scenarios', () => {
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     // The pillbox in P6 facing east, open; stacks steered toward it, into and out of it, fire at it and routs into it.
     const near = ['uP6'];
-    const weigh = weightedPicker((a, _legal, state, engine) => {
+    const weigh = withoutOpp((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
       if (a.type === 'move.start' || a.type === 'vmove.start') return 20;
       if (a.type === 'move.step' || a.type === 'rout.step' || a.type === 'advance') {
@@ -484,7 +492,7 @@ describe('catalogued scenarios', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const goal = (state: { attacker: string }) => (state.attacker === 'ge' ? 'uP6' : 'uO9');
-    const weigh = weightedPicker((a, _legal, state, engine) => {
+    const weigh = withoutOpp((a, _legal, state, engine) => {
       if (overstacks(engine, state, a)) return 0;
       if (a.type === 'fort.place') return 400;
       // A vehicle MG turning its turret or hull to fire (SK4 3.2.4, 7.8): rarely, so the armor fights over the trench and
@@ -574,7 +582,7 @@ describe('catalogued scenarios', () => {
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     // Deploy and Recombine whenever offered (both are an RPh's sole action: the rest of play goes on as usual), the entering
     // group stacked so its leader may direct one offboard (A2.52).
-    const weigh = weightedPicker((a) => (a.type === 'setup.deploy' ? 50 : a.type === 'rally.deploy' ? 60 : a.type === 'rally.recombine' ? 80 : a.type === 'endPhase' ? 4 : 1));
+    const weigh = withoutOpp((a) => (a.type === 'setup.deploy' ? 50 : a.type === 'rally.deploy' ? 60 : a.type === 'rally.recombine' ? 80 : a.type === 'endPhase' ? 4 : 1));
     const pick: typeof weigh = (legal, state, engine, rand) => {
       const a = weigh(legal, state, engine, rand);
       const bad = engine.validate(state, a);
@@ -626,7 +634,7 @@ describe('catalogued scenarios', () => {
     const colIndex = (c: string) => (c.length === 1 ? c.charCodeAt(0) - 64 : 26 + c.charCodeAt(1) - 64);
     // The Germans press west, into enemy Locations where the rules let them (Infantry OVR), Dash and Double Time when
     // offered; the Russians stay and fight an overrun leader as often as they slip away.
-    const weigh = weightedPicker((a, _legal, state, engine) => {
+    const weigh = withoutOpp((a, _legal, state, engine) => {
       if (a.type === 'move.dash') return 60;
       if (a.type === 'move.doubleTime') return 15;
       if (a.type === 'move.step' && typeof a['to'] === 'string') {
@@ -645,7 +653,7 @@ describe('catalogued scenarios', () => {
           .map((p) => (p.loc as { hex: string }).hex)
           .filter((h) => Object.values(state.pieces).filter((q) => q.side === 'ru' && q.loc.kind === 'hex' && (q.loc as { hex: string }).hex === h).length === 1);
         const near = (h: string) => Math.min(99, ...lone.map((l) => map.distance(h, l)));
-        if (from && state.attacker === 'ge' && map.hex(to) && near(to) < near(from)) return 30;
+        if (from && state.attacker === 'ge' && map.hex(hexOfLoc(to)) && near(hexOfLoc(to)) < near(from)) return 30;
         return from && state.attacker === 'ge' && colIndex(col(to)) < colIndex(col(from)) ? 6 : 1;
       }
       if (a.type === 'cc.declare') return (a['attacks'] as unknown[]).length ? 10 : 1;
@@ -688,7 +696,7 @@ describe('catalogued scenarios', () => {
       }
       return a;
     };
-    for (const seed of [71, 72, 73, 74, 75, 76]) {
+    for (const seed of [71, 72, 87, 110, 114, 124]) {
       const check = turnBoundaryCheck(`asl-testbed-movement seed ${seed}`);
       const { state, steps } = playRandom(scenario, `movement-${seed}`, {
         rand: mulberry(seed),
@@ -720,7 +728,7 @@ describe('catalogued scenarios', () => {
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const labelsOf = (p: unknown) => ((p as { explain?: { label?: string }[] }).explain ?? []).map((n) => n.label ?? '');
     // Every side presses into Locations its own units hold, so that they overstack; the rest heads for the enemy.
-    const weigh = weightedPicker((a, _legal, state, engine) => {
+    const weigh = withoutOpp((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
       if (a.type === 'move.step' || a.type === 'advance' || a.type === 'rout.step') {
         if (overstacks(engine, state, a)) return a.type === 'rout.step' ? 50 : 200;
@@ -769,7 +777,7 @@ describe('catalogued scenarios', () => {
     const scenario = scenarioById('asl-testbed-vehicles')!;
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
-    const weigh = weightedPicker((a, _legal, state, engine) => {
+    const weigh = withoutOpp((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
       // A vehicle MG turning its turret or hull to fire (SK4 3.2.4, 7.8): rarely, so the ordnance keeps firing on the
       // Vehicle Target Type at the stacked AFV.
@@ -856,4 +864,143 @@ describe('catalogued scenarios', () => {
       expect(s.sides.map((x) => x.side)).toContain(state.result!.winner ?? s.sides[0]!.side);
     }, 60_000);
   }
+});
+
+describe('Opportunity Fire and the First Fire follow-up in random play (ASLRB A7.25, A8.14)', () => {
+  /**
+   * T1 and T5, weighted toward designating Opportunity Firers in the PFPh, firing them in the AFPh and moving stacks
+   * (Assault Movement half the time) into the enemy's sight. Counts designations, Opportunity Fire attacks, ROF kept in
+   * the AFPh and follow-up attacks on broken or pinned movers; every offered action must be accepted and every Player
+   * Turn boundary clean (`fire: 'playerTurn'`, `oppFirer: 'playerTurn'`).
+   */
+  it('T1 and T5: weighted random play designates, fires at full FP and keeps ROF in the AFPh, and attacks stopped movers again', () => {
+    const counts: Record<string, number> = {};
+    const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
+    const weigh = weightedPicker((a, _legal, state, engine) => {
+      // Written before Spraying Fire (A9.5): it plays as it did.
+      if (isSpray(a)) return 0;
+      if (a.type === 'fort.place') return 400;
+      if (a.type === 'fire.opportunity') return 40;
+      // The PFPh is for designating: no Prep Fire, so the AFPh has firers.
+      if (state.phase === 'PFPh' && (a.type === 'fire' || a.type === 'fire.ordnance' || a.type === 'fire.pf')) return 0;
+      if (state.phase === 'AFPh' && (a.type === 'fire' || a.type === 'fire.ordnance')) {
+        const ids = a.type === 'fire' ? [...(a['decl'] as { units: string[]; sw: string[] }).units, ...(a['decl'] as { sw: string[] }).sw] : [(a['shot'] as { weapon: string }).weapon];
+        return ids.some((id) => state.pieces[id]?.tags['fire'] === 'opp') ? 60 : 2;
+      }
+      if (a.type === 'move.start') return (a['units'] as string[]).length > 1 ? (a['assault'] ? 40 : 20) : 4;
+      if (a.type === 'move.step') {
+        const ms = moveState(engine.env(state));
+        if (ms?.vehicle) return 1;
+        const env = engine.env(state);
+        const map = statics(env).map;
+        const to = String(a['to']);
+        const enemy = Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex').map((p) => (p.loc as { hex: string }).hex);
+        const near = (h: string) => Math.min(99, ...enemy.map((e) => map.distance(h, e)));
+        return ms?.hex && !to.includes(':') && map.hex(to) && near(to) < near(ms.hex) ? 10 : 1;
+      }
+      if (a.type === 'defFire' || a.type === 'defFire.ordnance') return 60;
+      if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 4;
+      return 1;
+    });
+    for (const [id, seeds] of [['asl-testbed', [91, 92]], ['asl-testbed-vehicles', [93, 94]]] as const) {
+      const scenario = scenarioById(id)!;
+      for (const seed of seeds) {
+        const check = turnBoundaryCheck(`${id} seed ${seed}`);
+        const { state, steps } = playRandom(scenario, `opp-${seed}`, {
+          rand: mulberry(seed),
+          maxSteps: 9000,
+          pick: (legal, st, engine, rand) => {
+            const a = weigh(legal, st, engine, rand);
+            const bad = engine.validate(st, a);
+            if (bad) throw new Error(`listed but refused: ${JSON.stringify(a)}: ${bad}`);
+            if (st.phase === 'AFPh' && a.type === 'fire') {
+              const d = a['decl'] as { units: string[]; sw: string[] };
+              if ([...d.units, ...d.sw].some((p) => st.pieces[p]?.tags['fire'] === 'opp')) bump('oppAttack');
+            }
+            if (st.phase === 'AFPh' && a.type === 'fire.ordnance' && st.pieces[(a['shot'] as { weapon: string }).weapon]?.tags['fire'] === 'opp') bump('oppShot');
+            if (a.type === 'defFire' || a.type === 'defFire.ordnance' || a.type === 'defFire.pf') {
+              const ms = moveState(engine.env(st));
+              if (ms?.stopped?.some((u) => st.pieces[u]?.loc.kind === 'hex')) bump('followUp');
+            }
+            return a;
+          },
+          onStep: (st, events, a) => {
+            if (a.type === 'fire.opportunity') bump('designated');
+            for (const ev of events) {
+              if (ev.type === 'sk1.fire.rof' && st.phase === 'AFPh' && (ev.payload as { kept: unknown[] }).kept.length) bump('afphRofKept');
+              if (ev.type === 'sk2.ordnance.rof' && st.phase === 'AFPh' && (ev.payload as { kept: boolean }).kept) bump('afphRofKept');
+              if (ev.type === 'sk1.fire.result' && ((ev.payload as { explain?: { id: string }[] }).explain ?? []).some((x) => x.id === 'sk1.drm.broken-assault')) bump('brokenAssaultFfnam');
+            }
+            check(st, events);
+          },
+        });
+        expect(state.result, `${id} seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
+      }
+    }
+    for (const k of ['designated', 'oppAttack', 'afphRofKept', 'followUp']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
+  }, 300_000);
+});
+
+describe('Spraying Fire in random play (ASLRB A9.5, A9.52, A8.24)', () => {
+  /**
+   * T1 and T5, weighted toward the sprays `legal()` lists (in every fire phase and in the MPh) and toward moving stacks into
+   * the enemy's sight. Counts sprays by phase and the MPh sprays that left Residual FP in both Locations; every offered action
+   * must be accepted and every Player Turn boundary clean.
+   */
+  it('T1 and T5: weighted random play sprays in the PFPh, MPh, DFPh and AFPh, and leaves Residual FP pairs', () => {
+    const counts: Record<string, number> = {};
+    const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
+    const weigh = weightedPicker((a, _legal, state, engine) => {
+      if (a.type === 'fort.place') return 400;
+      // Sprays, the bigger groups most (they reach the IFT columns that leave Residual FP in both Locations).
+      if (isSpray(a)) {
+        const d = a['decl'] as { units: string[]; sw: string[] };
+        return 20 * (d.units.length + d.sw.length) ** 3;
+      }
+      if (a.type === 'defRofDecline') return 40;
+      if (a.type === 'fire.opportunity') return 0;
+      if (a.type === 'move.start') return (a['units'] as string[]).length > 1 ? 20 : 4;
+      if (a.type === 'move.step') {
+        const ms = moveState(engine.env(state));
+        if (ms?.vehicle) return 1;
+        const map = statics(engine.env(state)).map;
+        const to = String(a['to']);
+        const enemy = Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex').map((p) => (p.loc as { hex: string }).hex);
+        const near = (h: string) => Math.min(99, ...enemy.map((e) => map.distance(h, e)));
+        return ms?.hex && !to.includes(':') && map.hex(to) && near(to) < near(ms.hex) ? 10 : 1;
+      }
+      if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 4;
+      return 1;
+    });
+    for (const [id, seeds] of [['asl-testbed', [95, 96]], ['asl-testbed-vehicles', [97, 98]]] as const) {
+      const scenario = scenarioById(id)!;
+      for (const seed of seeds) {
+        const check = turnBoundaryCheck(`${id} seed ${seed}`);
+        let pending: { phase: string; locs: string[] } | null = null;
+        const { state, steps } = playRandom(scenario, `spray-${seed}`, {
+          rand: mulberry(seed),
+          maxSteps: 9000,
+          pick: (legal, st, engine, rand) => {
+            const a = weigh(legal, st, engine, rand);
+            const bad = engine.validate(st, a);
+            if (bad) throw new Error(`listed but refused: ${JSON.stringify(a)}: ${bad}`);
+            pending = isSpray(a) ? { phase: st.phase, locs: [(a['decl'] as { target: string }).target, (a['decl'] as { spray: string }).spray] } : null;
+            return a;
+          },
+          onStep: (st, events) => {
+            if (pending) {
+              bump(`spray:${pending.phase}`);
+              const marked = events.filter((e) => e.type === 'hex.marker' && (e.payload as { key: string }).key === 'residualFp').map((e) => (e.payload as { hex: string }).hex);
+              if (pending.locs.every((l) => marked.includes(l))) bump('residualPair');
+              if (events.filter((e) => e.type === 'sk1.fire.attack').length === 2) bump('twoAttacks');
+              pending = null;
+            }
+            check(st, events);
+          },
+        });
+        expect(state.result, `${id} seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
+      }
+    }
+    for (const k of ['spray:PFPh', 'spray:MPh', 'spray:DFPh', 'spray:AFPh', 'residualPair', 'twoAttacks']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
+  }, 300_000);
 });

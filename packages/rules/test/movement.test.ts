@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RU_VS_GE, act, makeEngine } from './fixtures';
-import { assaultMoving, moveState, roadBonusEarned } from '../src';
+import { assaultMoving, moveState, roadBonusEarned, simpleDeclarations } from '../src';
 
 // SK1 MPh/DFPh example, figure 2 (board z).
 const terrain = {
@@ -560,9 +560,12 @@ describe('Movement Phase', () => {
       expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ru' });
       s = act(engine, s, { type: 'defFire', decl: { units: ['r1'], sw: [], target: 'zQ4' } }).state;
       expect(s.pieces['gL']!.tags['wounds']).toBe(1);
+      // His third MF was his last: he moves no further, a target there at 0 MF until his move is ended (SK1 3.3.1).
+      expect(moveState({ state: s } as never)).toMatchObject({ units: ['gL'], allowance: { gL: 3 }, spent: { gL: 3 } });
+      expect(engine.legalActions(s, 'ge').some((a) => a.type === 'move.step')).toBe(false);
+      s = act(engine, s, { type: 'move.end' }).state;
       expect(s.pieces['gL']!.tags['moved']).toBe(true);
       expect(moveState({ state: s } as never)).toBeUndefined();
-      expect(engine.legalActions(s, 'ge').some((a) => a.type === 'move.step')).toBe(false);
     }
     // Double Time (8 MF), wounded after 2: one MF of a wounded SMC's three is left, no more.
     {
@@ -576,8 +579,13 @@ describe('Movement Phase', () => {
       const ms = moveState({ state: s } as never)!;
       expect(ms.allowance['gL']).toBe(3);
       expect(ms.spent['gL']).toBe(2);
-      s = walk(engine, s, ['zQ4']);
+      // His last MF, into Q4: the defender may fire at him there (SK1 3.3.1), then his move is ended.
+      s = act(engine, s, { type: 'move.step', to: 'zQ4' }).state;
+      expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ru', data: { hex: 'zQ4', units: ['gL'] } });
+      s = act(engine, s, { type: 'defPass' }).state;
       expect(s.pieces['gL']!.loc).toEqual({ kind: 'hex', hex: 'zQ4' });
+      expect(engine.legalActions(s, 'ge').some((a) => a.type === 'move.step')).toBe(false);
+      s = act(engine, s, { type: 'move.end' }).state;
       expect(moveState({ state: s } as never)).toBeUndefined();
     }
   });
@@ -613,6 +621,72 @@ describe('Movement Phase', () => {
     expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ge', data: { hex: 'zK3', ending: true } });
     s = act(engine, s, { type: 'defPass' }).state;
     expect(moveState({ state: s } as never)).toBeFalsy();
+  });
+
+  it('a step may name the units going on: the rest of the stack stop where they are first (SK1 3.3)', () => {
+    const { engine, state } = makeEngine({
+      board: 'z',
+      terrain,
+      scenario: RU_VS_GE,
+      startPhase: 'MPh',
+      pieces: [
+        { id: 'r1', def: 'ru.447', side: 'ru', hex: 'zG4' },
+        { id: 'rMMG', def: 'ru.MMG', side: 'ru', heldBy: 'r1' },
+        { id: 'r2', def: 'ru.447', side: 'ru', hex: 'zG4' },
+        { id: 'rL', def: 'ru.L81', side: 'ru', hex: 'zG4' },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'zK5' },
+      ],
+    });
+    const pass = (s: typeof state) => (engine.currentDecision(s)?.kind === 'firstFire' ? act(engine, s, { type: 'defPass' }).state : s);
+    let s = act(engine, state, { type: 'move.start', units: ['r1', 'r2', 'rL'] }).state;
+    s = pass(act(engine, s, { type: 'move.step', to: 'zH4' }).state); // 1 MF of the stack's 6 (5 with the MMG)
+    // Units outside the stack, or none at all, are refused.
+    expect(() => act(engine, s, { type: 'move.step', to: 'zI4', units: ['g1'] })).toThrow(/not part of the moving stack/);
+    expect(() => act(engine, s, { type: 'move.step', to: 'zI4', units: [] })).toThrow(/not part of the moving stack/);
+    // The leader and r2 go on; r1 stays in H4 with its MMG, its move over.
+    s = pass(act(engine, s, { type: 'move.step', to: 'zI4', units: ['rL', 'r2'] }).state);
+    expect(s.pieces['r1']!.loc).toMatchObject({ kind: 'hex', hex: 'zH4' });
+    expect(s.pieces['r1']!.tags['moved']).toBe(true);
+    expect(s.pieces['rMMG']!.tags['moved']).toBe(true);
+    expect(s.pieces['r2']!.loc).toMatchObject({ kind: 'hex', hex: 'zI4' });
+    expect(s.pieces['rL']!.loc).toMatchObject({ kind: 'hex', hex: 'zI4' });
+    let ms = moveState({ state: s } as never)!;
+    expect(ms.units).toEqual(['r2', 'rL']);
+    expect(ms.allowance['r2']).toBe(6); // still with its leader
+    expect(ms.spent['r2']).toBe(2);
+    // The squad goes on without the leader: its own 4 MF, 2 spent, so one more open hex is within them.
+    s = pass(act(engine, s, { type: 'move.step', to: 'zJ4', units: ['r2'] }).state);
+    expect(s.pieces['rL']!.loc).toMatchObject({ kind: 'hex', hex: 'zI4' });
+    expect(s.pieces['rL']!.tags['moved']).toBe(true);
+    ms = moveState({ state: s } as never)!;
+    expect(ms.units).toEqual(['r2']);
+    expect(ms.allowance['r2']).toBe(4);
+    expect(ms.spent['r2']).toBe(3);
+    // Every unit of the stack named: an ordinary step.
+    s = pass(act(engine, s, { type: 'move.step', to: 'zJ5', units: ['r2'] }).state);
+    expect(s.pieces['r2']!.loc).toMatchObject({ kind: 'hex', hex: 'zJ5' });
+    expect(() => act(engine, s, { type: 'move.step', to: 'zJ6' })).toThrow(/lacks the MF/);
+  });
+
+  it('a step naming only units without the MF left to go on is refused, and stops no one (SK1 3.3)', () => {
+    const { engine, state } = makeEngine({
+      board: 'z',
+      terrain,
+      scenario: RU_VS_GE,
+      startPhase: 'MPh',
+      pieces: [
+        { id: 'r2', def: 'ru.447', side: 'ru', hex: 'zG4' },
+        { id: 'rL', def: 'ru.L81', side: 'ru', hex: 'zG4' },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'zK5' },
+      ],
+    });
+    const pass = (s: typeof state) => (engine.currentDecision(s)?.kind === 'firstFire' ? act(engine, s, { type: 'defPass' }).state : s);
+    let s = act(engine, state, { type: 'move.start', units: ['r2', 'rL'] }).state;
+    for (const to of ['zH4', 'zI4', 'zJ4', 'zJ5', 'zJ6']) s = pass(act(engine, s, { type: 'move.step', to }).state); // 5 of 6 MF
+    // Without the leader the squad has 4 MF, all spent: it may not go on alone, and the leader is not left behind.
+    expect(() => act(engine, s, { type: 'move.step', to: 'zJ7', units: ['r2'] })).toThrow(/None of them has MF left/);
+    expect(moveState({ state: s } as never)!.units).toEqual(['r2', 'rL']);
+    expect(s.pieces['rL']!.tags['moved']).toBeFalsy();
   });
 
   it('ending a move with MF left gives the defender a last First Fire chance where the stack stands (SK1 3.3.1)', () => {
@@ -726,7 +800,9 @@ describe('Movement Phase', () => {
     s = pass(s);
     expect(s.pieces['rDC']!.loc).toEqual({ kind: 'hex', hex: 'zK3' });
     expect(s.pieces['rDC']!.tags).toMatchObject({ dcPlaced: true, dcPlacer: 'r2' });
-    // The stack's move is over; the phase goes on and ends normally.
+    // Out of MF, the squad moves no further; once its move is ended the phase goes on and ends normally.
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'move.step')).toBe(false);
+    s = act(engine, s, { type: 'move.end' }).state;
     expect(moveState({ state: s } as never)).toBeFalsy();
     expect(engine.currentDecision(s)).toMatchObject({ kind: 'phase', owner: 'ru' });
     s = act(engine, s, { type: 'endPhase' }).state;
@@ -1016,5 +1092,142 @@ describe('Cancelling a move before any MF is spent', () => {
     s = act(engine, s, { type: 'move.step', to: 'zJ3' }).state;
     expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ge' });
     expect(check(engine, s, 'move.cancel')).not.toBeNull();
+  });
+});
+
+describe('A unit that spends its last MF in a Location is still a First Fire target there (SK1 3.3.1, ASLRB A8.1)', () => {
+  // SK1 3.3.1: "Any time a unit or stack expends MF in the LOS of a Good Order DEFENDER unit, the DEFENDER has the option
+  // to temporarily halt movement while he fires at it in that location"; the attacker "must give the DEFENDER ample
+  // opportunity to declare his fire before moving on". That holds for the expenditure that uses a unit's last MF, also
+  // when its allowance has just shrunk (a leader bonus lost, SK1 3.3, ASLRB A4.12; a wound, SK1 3.3, ASLRB A17.2).
+  type Game = ReturnType<typeof makeEngine>;
+  const setup = (dice: number[]) =>
+    makeEngine({
+      board: 'z',
+      terrain: { ...terrain, zK3: { terrain: 'building-stone' } },
+      scenario: RU_VS_GE,
+      startPhase: 'MPh',
+      dice,
+      pieces: [
+        { id: 'r2', def: 'ru.447', side: 'ru', hex: 'zI4' },
+        { id: 'rL', def: 'ru.L81', side: 'ru', hex: 'zI4' },
+        { id: 'r3', def: 'ru.447', side: 'ru', hex: 'zI4' },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'zK5' },
+        { id: 'g2', def: 'ge.467', side: 'ge', hex: 'zK5' },
+      ],
+    });
+  const pass = (engine: Game['engine'], st: Game['state']) => (engine.currentDecision(st)?.kind === 'firstFire' ? act(engine, st, { type: 'defPass' }).state : st);
+  // NMC on the 4 column (DR 1+2 +2): the 8-1 rolls 3+5 = 8 and is pinned; the 4-4-7 passes on 1+2.
+  const pinLeader = ({ engine, state }: Game) => {
+    let s = act(engine, state, { type: 'move.start', units: ['r2', 'rL'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'zJ3' }).state; // 2 MF
+    s = act(engine, s, { type: 'defFire', decl: { units: ['g1'], sw: [], target: 'zJ3' } }).state;
+    expect(s.pieces['rL']!.tags['pinned']).toBe(true);
+    s = pass(engine, s);
+    expect(moveState({ state: s } as never)).toMatchObject({ units: ['r2'], allowance: { r2: 4 }, spent: { r2: 2 } });
+    return s;
+  };
+  // Every decision passed or ended until the other side's Player Turn begins.
+  const toNextPlayerTurn = (engine: Game['engine'], st: Game['state']) => {
+    let s = st;
+    const attacker = s.attacker;
+    for (let i = 0; i < 60 && s.attacker === attacker; i++) {
+      const d = engine.currentDecision(s)!;
+      s = act(engine, s, d.kind === 'phase' ? { type: 'endPhase' } : { type: 'defPass' }).state;
+    }
+    expect(s.attacker).not.toBe(attacker);
+    return s;
+  };
+
+  it('the leader bonus lost on the way, the squad entering a building with its last MF is offered to the defender', () => {
+    const game = setup([1, 2, 3, 5, 1, 2]);
+    const { engine } = game;
+    let s = pinLeader(game);
+    s = act(engine, s, { type: 'move.step', to: 'zK3' }).state; // 2 more MF: all of its own 4
+    expect(moveState({ state: s } as never)).toMatchObject({ hex: 'zK3', units: ['r2'], spent: { r2: 4 } });
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ge', data: { hex: 'zK3', units: ['r2'] } });
+    const env = engine.env(s);
+    expect(env.query('move.firstFireAvailable', { hex: 'zK3', units: ['r2'], side: 'ge' }, false)).toBe(true);
+    // g2 has not fired: First Fire; g1 already has: Subsequent First Fire.
+    expect(simpleDeclarations(env, 'ge', ['zK3'], 'first', ['r2']).some((d) => d.units.includes('g2'))).toBe(true);
+    expect(simpleDeclarations(env, 'ge', ['zK3'], 'subsequentFirst', ['r2']).some((d) => d.units.includes('g1'))).toBe(true);
+    expect(engine.legalActions(s, 'ge').some((a) => a.type === 'defFire')).toBe(true);
+    // The defender passes; the squad, with no MF left, moves no further and its move ends without a second window.
+    s = act(engine, s, { type: 'defPass' }).state;
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'phase', owner: 'ru' });
+    expect(engine.validate(s, { type: 'move.step', to: 'zL3', side: 'ru', decisionId: engine.currentDecision(s)!.id } as never)).toMatch(/MF/);
+    s = act(engine, s, { type: 'move.end' }).state;
+    expect(moveState({ state: s } as never)).toBeFalsy();
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'phase', owner: 'ru' });
+    // The next unit moves.
+    s = act(engine, s, { type: 'move.start', units: ['r3'] }).state;
+    expect(moveState({ state: s } as never)).toMatchObject({ units: ['r3'] });
+  });
+
+  it('the defender may fire at it there, and in the next Player Turn no movement or pin marker is left', () => {
+    // g2 at the squad in K3: 4 FP, DR 3+3 +3 (TEM) +... no effect.
+    const game = setup([1, 2, 3, 5, 1, 2, 6, 6]);
+    const { engine } = game;
+    let s = pinLeader(game);
+    s = act(engine, s, { type: 'move.step', to: 'zK3' }).state;
+    const fired = act(engine, s, { type: 'defFire', decl: { units: ['g2'], sw: [], target: 'zK3' } });
+    expect(fired.events.some((e) => e.type === 'sk1.fire.attack')).toBe(true);
+    s = pass(engine, fired.state);
+    s = act(engine, s, { type: 'move.end' }).state;
+    expect(moveState({ state: s } as never)).toBeFalsy();
+    s = toNextPlayerTurn(engine, s);
+    for (const id of ['r2', 'rL', 'r3', 'g1', 'g2']) {
+      expect(s.pieces[id]!.tags['moved']).toBeFalsy();
+      expect(s.pieces[id]!.tags['pinned']).toBeFalsy();
+    }
+    // The German MPh: g2 moves freely, and the squad in K3 is a target for the Russians.
+    while (s.phase !== 'MPh') s = act(engine, s, { type: 'endPhase' }).state;
+    s = act(engine, s, { type: 'move.start', units: ['g2'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'zL4' }).state;
+    expect(moveState({ state: s } as never)).toMatchObject({ units: ['g2'] });
+  });
+
+  it('a wounded SMC entering a Location with his last MF is offered to the defender', () => {
+    // The 8-1 alone, wounded on the way after 2 MF: a wounded SMC has 3 MF (SK1 3.3), so his next MF is his last.
+    const game = makeEngine({
+      board: 'z',
+      terrain,
+      scenario: RU_VS_GE,
+      startPhase: 'MPh',
+      pieces: [
+        { id: 'rL', def: 'ru.L81', side: 'ru', hex: 'zI4' },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'zK5' },
+      ],
+    });
+    const { engine } = game;
+    let s = act(engine, game.state, { type: 'move.start', units: ['rL'] }).state;
+    s = pass(engine, act(engine, s, { type: 'move.step', to: 'zJ3' }).state);
+    s = { ...s, pieces: { ...s.pieces, rL: { ...s.pieces['rL']!, tags: { ...s.pieces['rL']!.tags, wounds: 1 } } } };
+    s = act(engine, s, { type: 'move.step', to: 'zJ4' }).state; // 1 MF: his third
+    expect(moveState({ state: s } as never)).toMatchObject({ hex: 'zJ4', units: ['rL'], allowance: { rL: 3 }, spent: { rL: 3 } });
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ge', data: { hex: 'zJ4', units: ['rL'] } });
+    s = act(engine, s, { type: 'defPass' }).state;
+    s = act(engine, s, { type: 'move.end' }).state;
+    expect(moveState({ state: s } as never)).toBeFalsy();
+    expect(s.pieces['rL']!.tags['pinned']).toBeFalsy();
+  });
+
+  it('a unit that had already spent more than its new allowance moves no further and draws no extra window', () => {
+    // 2 (J3) + 2 (K3) + 1 (K4) = 5 of the stack's 6 MF; First Fire then pins the leader in K4. The squad's own 4 MF are
+    // overspent: it stops there with the leader, and with no shot left at that expenditure the move is over.
+    // Adjacent, 8 FP: DR 4+6 -2 = 8, a NMC; the 8-1 rolls 3+5 and is pinned, the 4-4-7 passes on 1+2.
+    const game = setup([4, 6, 3, 5, 1, 2]);
+    const { engine } = game;
+    let s = act(engine, game.state, { type: 'move.start', units: ['r2', 'rL'] }).state;
+    s = pass(engine, act(engine, s, { type: 'move.step', to: 'zJ3' }).state);
+    s = pass(engine, act(engine, s, { type: 'move.step', to: 'zK3' }).state);
+    s = act(engine, s, { type: 'move.step', to: 'zK4' }).state;
+    expect(moveState({ state: s } as never)!.spent['r2']).toBe(5);
+    s = act(engine, s, { type: 'defFire', decl: { units: ['g1'], sw: [], target: 'zK4' } }).state;
+    expect(s.pieces['rL']!.tags['pinned']).toBe(true);
+    // g2 may not fire alone at this same expenditure that g1 has fired on (SK1 1.2.4, ASLRB A7.55), so no shot is left.
+    expect(moveState({ state: s } as never)).toBeFalsy();
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'phase', owner: 'ru' });
+    expect(s.pieces['r2']!.tags['moved']).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import type { HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { UNKNOWN_DEF_ID, defOf, enemyVehicleAt, fireGroupContiguous, fireMarker, hexOf, hexOfLoc, isGoodOrder, isRofShot, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle } from '@asl/rules';
+import type { FireMode } from '@asl/rules';
+import { UNKNOWN_DEF_ID, defOf, enemyVehicleAt, fireGroupContiguous, fireMarker, hexOf, hexOfLoc, isGoodOrder, isRofShot, leaderSwBar, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle } from '@asl/rules';
 
 /**
  * What a click on an own stack picks up in a fire phase, so the stack is ready to shoot as
@@ -27,6 +28,25 @@ export function fireSelectable(env: QueryEnv, here: Piece[], opts: { firstFire: 
   // each other (SK4 3.2), and it fires from its own entries (MA, MGs, IFE + MGs). A vehicle alone in the hex is picked up.
   const infantry = pick(here.filter((p) => !vehicle(env, p)));
   return infantry.length ? infantry : pick(here);
+}
+
+/**
+ * Why none of `ids` (a "Fire" entry's selection) may fire now because each is a SW held by a leader who has directed
+ * fire this phase (SK1 4.0, ASLRB A9.12; `leaderSwBar`), or null when any of them may. His SW stays selectable, since it
+ * has not fired, so the entry is greyed with the reason rather than leading to a refusal at the target.
+ */
+export function leaderSwBarred(env: QueryEnv, ids: PieceId[], mode: FireMode): string | null {
+  let why: string | null = null;
+  for (const id of ids) {
+    const p = env.state.pieces[id];
+    const holder = p?.loc.kind === 'held' ? env.state.pieces[p.loc.by] : undefined;
+    if (!holder || !smc(env, holder)) return null;
+    // In the DFPh his SW fires under his marker (SK4 3.3.3): directing Final Fire marks him Final Fire, which bars it.
+    const bar = leaderSwBar(env, holder, mode) ?? (mode === 'final' && fireMarker(holder) === 'final' ? 'A leader marked Final Fire cannot use a SW (SK1 4.0)' : null);
+    if (!bar) return null;
+    why ??= bar;
+  }
+  return why;
 }
 
 /**

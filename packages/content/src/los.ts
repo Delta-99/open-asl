@@ -45,6 +45,17 @@ function orchardRoadTracker() {
 /** A hex feature: the hex's terrain is not Inherent Terrain (SSR "non-inherent Orchards"), only its art hinders. */
 export const NON_INHERENT = 'non-inherent';
 
+/**
+ * How far (px) to each side of the thread obstacle art must also lie for the thread to cross it rather than graze it.
+ * SK4 3.2.1 and ASLRB A6.1: the thread is blocked only where it crosses an obstacle depiction "with the obstruction visible
+ * on both sides of the thread". Inherent Terrain is the exception (A6.1 EXC), judged by the hex, and does not use this.
+ */
+const SIDE_PX = 1;
+
+/** Obstacle art on both sides of the thread at (x, y), the thread's unit normal being (nx, ny) (SK4 3.2.1, ASLRB A6.1). */
+const onBothSides = (isObstacle: (x: number, y: number) => boolean, x: number, y: number, nx: number, ny: number): boolean =>
+  isObstacle(x + nx * SIDE_PX, y + ny * SIDE_PX) && isObstacle(x - nx * SIDE_PX, y - ny * SIDE_PX);
+
 export interface RasterSource {
   w: number;
   h: number;
@@ -244,6 +255,9 @@ export function pixelTracers(
     const trace = (ax: number, ay: number, bx: number, by: number): LosResult => {
     const dist = Math.hypot(bx - ax, by - ay);
     const steps = Math.max(1, Math.ceil(dist * 2));
+    const sx = -(by - ay) / (dist || 1);
+    const sy = (bx - ax) / (dist || 1);
+    const isObstacle = (px: number, py: number) => obstacle.has(terrainAt(px, py));
     const crossed: LosResult['crossed'] = [];
     const seen = new Set<HexId>();
     const woods = new Set<HexId>();
@@ -307,7 +321,7 @@ export function pixelTracers(
           continue;
         }
       }
-      if (obstacle.has(code)) return { clear: false, crossed, blockedAt: { x, y } };
+      if (obstacle.has(code) && onBothSides(isObstacle, x, y, sx, sy)) return { clear: false, crossed, blockedAt: { x, y } };
       // A hindrance depiction under the thread hinders in the hex it is drawn in (SK1 1.1.1: "every
       // grain hex ... in which the LOS crosses the grain depiction"), even when that hex's terrain,
       // taken at its centre, is something else: board y's grain field at M9 runs well into N8. A mere
@@ -380,6 +394,7 @@ function losAtTracer(t: {
   const NEAR_PX = [3, 6];
   const SPILL_RATIO = 0.9;
   const heightOf = (h: MapHex) => t.heightOf?.(h) ?? h.obstacleHeight ?? 1;
+  const isObstacle = (x: number, y: number) => t.obstacle.has(t.terrainAt(x, y));
   /**
    * A LOS end in map pixels: the centre dot, a corner, or (A4.132 b) the point where the road depiction meets the
    * hexside: the middle of the road pixels along it, else the middle of the hexside.
@@ -429,6 +444,8 @@ function losAtTracer(t: {
     const trace = (ax: number, ay: number, bx: number, by: number): LosResult => {
       const dist = Math.hypot(bx - ax, by - ay);
       const steps = Math.max(1, Math.ceil(dist * 2));
+      const sx = -(by - ay) / (dist || 1);
+      const sy = (bx - ax) / (dist || 1);
       const crossed: LosResult['crossed'] = [];
       const seen = new Set<HexId>();
       const woods = new Set<HexId>();
@@ -509,7 +526,7 @@ function losAtTracer(t: {
           continue;
         }
         const inherentObs = t.inherentObstacle ? owners.find(t.inherentObstacle) : undefined;
-        if (inherentObs || t.obstacle.has(code)) {
+        if (inherentObs || (t.obstacle.has(code) && onBothSides(isObstacle, x, y, sx, sy))) {
           const isWoods = !inherentObs && WOODS.has(code);
           const building = inherentObs || isWoods ? undefined : isBuilding(owner) ? owner : isBuilding(o2?.h) ? o2!.h : undefined;
           const hex = inherentObs ?? building ?? owner;

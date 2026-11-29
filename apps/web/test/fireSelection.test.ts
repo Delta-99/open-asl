@@ -3,7 +3,7 @@ import type { Action, Engine, GameState, Piece, PieceId } from '@asl/engine';
 import { ALL_SCENARIOS, DEMO_VEHICLES_SCENARIO, newGame, newSk1Game } from '@asl/content';
 import { defOf } from '@asl/rules';
 import { act, makeEngine } from '../../../packages/rules/test/fixtures';
-import { aimsAt, beyondRange, fireLeaders, fireSelectable, swCarriers, withinRange } from '../src/game/fireSelection';
+import { aimsAt, beyondRange, fireLeaders, fireSelectable, leaderSwBarred, swCarriers, withinRange } from '../src/game/fireSelection';
 
 /** The click selection the game screen makes on `side`'s stack in `hex` (GameScreen selectableAt, fire phases). */
 const selection = (engine: Engine, state: GameState, side: string, hex: string): PieceId[] => {
@@ -261,5 +261,52 @@ describe('what a click aims the declared fire at (aimsAt)', () => {
     expect(aimsAt(env, 'yN5', 'am', { targetType: 'ITT' })).toBe(false);
     expect(aimsAt(env, 'yM5', 'am', null)).toBe(false);
     expect(aimsAt(env, 'yO5', 'am', null)).toBe(false);
+  });
+});
+
+describe('the Fire entry for a leader\'s SW after he directed (SK1 4.0, ASLRB A9.12)', () => {
+  // A German 8-1 holding a MMG with a 4-6-7 (its LMG) in yK5; a British squad in yM5.
+  const pieces = [
+    { id: 'L', def: 'ge.L81', side: 'ge', hex: 'yK5' },
+    { id: 'mmg', def: 'ge.MMG', side: 'ge', heldBy: 'L' },
+    { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yK5' },
+    { id: 'lmg', def: 'ge.LMG', side: 'ge', heldBy: 'g1' },
+    { id: 'b1', def: 'br.457', side: 'br', hex: 'yM5' },
+  ];
+  const scenario = { firstSide: 'ge', sides: [{ side: 'ge', name: 'German', nationality: 'ge', elr: 3 }, { side: 'br', name: 'British', nationality: 'br', elr: 3 }] };
+
+  it('Prep Fire: the stack\'s Fire still picks up the unfired MMG, but greys it with the reason once the leader directed', () => {
+    const { engine, state } = makeEngine({ pieces, scenario, dice: [6, 6] }) as { engine: Engine; state: GameState };
+    expect(leaderSwBarred(engine.env(state), ['mmg'], 'prep')).toBeNull();
+    const s = act(engine, state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'yM5', directors: ['L'] } }).state;
+    const env = engine.env(s);
+    const own = selection(engine, s, 'ge', 'yK5');
+    expect([...own].sort()).toEqual(['lmg', 'mmg']);
+    // The squad's LMG may still fire in a separate attack (SK1 3.2): the entry stays live while it is in the selection.
+    expect(leaderSwBarred(env, own, 'prep')).toBeNull();
+    // The MMG alone (the leader's) is greyed with the rule.
+    expect(leaderSwBarred(env, ['mmg'], 'prep')).toMatch(/directed fire this phase cannot use a SW/);
+    expect(env.query('fire.illegal', { decl: { units: [], sw: ['mmg'], target: 'yM5' }, mode: 'prep', side: 'ge' }, null)).toMatch(/directed fire this phase/);
+  });
+
+  it('Defensive First Fire: greyed for the rest of the MPh; the DFPh after it opens it again', () => {
+    const { engine, state } = makeEngine({
+      pieces: pieces.map((p) => (p.id === 'b1' ? { ...p, hex: 'yN5' } : p)),
+      scenario: { ...scenario, firstSide: 'br' },
+      startPhase: 'MPh',
+      dice: [6, 6],
+    }) as { engine: Engine; state: GameState };
+    let s = act(engine, state, { type: 'move.start', units: ['b1'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'yM5' }).state;
+    s = act(engine, s, { type: 'defFire', decl: { units: ['g1'], sw: [], target: 'yM5', directors: ['L'] } }).state;
+    expect(leaderSwBarred(engine.env(s), ['mmg'], 'first')).toMatch(/directed fire this phase/);
+    while (engine.currentDecision(s)?.kind === 'firstFire') s = act(engine, s, { type: 'defPass' }).state;
+    s = act(engine, s, { type: 'move.step', to: 'yL5' }).state;
+    while (engine.currentDecision(s)?.kind === 'firstFire') s = act(engine, s, { type: 'defPass' }).state;
+    s = act(engine, s, { type: 'move.end' }).state;
+    while (engine.currentDecision(s)?.kind === 'firstFire') s = act(engine, s, { type: 'defPass' }).state;
+    s = act(engine, s, { type: 'endPhase' }).state;
+    expect(s.phase).toBe('DFPh');
+    expect(leaderSwBarred(engine.env(s), ['mmg'], 'final')).toBeNull();
   });
 });

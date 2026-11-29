@@ -108,6 +108,8 @@ export function waClaimIllegal(env: QueryEnv, p: Piece): string | null {
   if (isPinned(p) || isTi(p)) return 'A pinned or TI unit cannot voluntarily claim or forfeit WA (ASLRB B9.322)';
   // B9.322 ties a claim in the MPh to the unit's movement: one that Prep Fired may not claim it then (Q&A [K33] to B9.322).
   if (env.state.phase === 'MPh' && fireMarker(p) === 'prep') return 'A unit that Prep Fired cannot claim WA in its MPh (ASLRB B9.322)';
+  // Nor one marked for Opportunity Fire (Q&A to B9.322: "No").
+  if (env.state.phase === 'MPh' && fireMarker(p) === 'opp') return 'A unit designated Opportunity Fire cannot claim WA in its MPh (ASLRB B9.322, A7.25)';
   const d = waDeniers(env, p);
   if (d.length) return `Denied: the enemy across ${d[0]!.loc.kind === 'hex' ? d[0]!.loc.hex : ''} claims WA over the shared hexside (ASLRB B9.321)`;
   return null;

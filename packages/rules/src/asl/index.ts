@@ -35,6 +35,9 @@ import { aslDashModule } from './dash';
 import { aslInfantryOvrModule } from './infantryOvr';
 import { aslOverstackingModule } from './overstacking';
 import { aslAdvanceDifficultModule } from './advanceDifficult';
+import { aslOpportunityFireModule } from './opportunityFire';
+import { aslFollowUpModule } from './followUp';
+import { aslSprayingFireModule } from './sprayingFire';
 import { setupDeployModule } from '../sk1/setupDeploy';
 
 export { aslBypassModule, bypassable, bypassCorners, plan as bypassPlan } from './bypass';
@@ -74,6 +77,9 @@ export { aslDoubleTimeModule, lateDoubleTimeIllegal, type LateDoubleTimeAction }
 export { MF_HELD, aslAfphLimitsModule } from './afphLimits';
 export { DASH_EVENT, aslDashModule, dashAt, dashGeometryIllegal, dashHalves, dashIllegal, dashOptions, dashQualifiesFor, dashShot, roadSidesOf, type DashAction } from './dash';
 export { aslAdvanceDifficultModule } from './advanceDifficult';
+export { aslFollowUpModule } from './followUp';
+export { SQUAD_SPRAY_RANGE, aslSprayingFireModule, sprayIllegal, sprayOptions, sprayPairIllegal, sprayPartners, unitSprayIllegal, weaponSprayIllegal } from './sprayingFire';
+export { OPP_EVENT, OPP_TAG, aslOpportunityFireModule, inEnemyView as oppInEnemyView, isOpportunityFirer, oppCandidates, oppIllegal, type OppAction, type OppEvent } from './opportunityFire';
 export { STRAY_HIT_EVENT, aslOverstackingModule, attackPenalty, firerPenalty, overstackBy, overstackEntryMf, stackingEquivalents, targetPenalty, type StrayHitEvent } from './overstacking';
 export { aslWireModule, WIRE_DROP_DECISION, WIRE_EXT, WIRE_LAST_EXT, lastWireExit, onWire, ownHiddenWire, removeWire, setWirePos, stackWire, wireExitIllegal, wireKnownTo, type RoutWireAction, type WireDropAction, type WireExitAction, type WireExitResult, type WireRoll } from './wire';
 
@@ -93,4 +99,4 @@ export { aslWireModule, WIRE_DROP_DECISION, WIRE_EXT, WIRE_LAST_EXT, lastWireExi
  *
  * One module per topic; `packages/rules/docs/asl-chapter-a.md` tracks which rule is where.
  */
-export const aslCoreModules: RuleModule[] = [aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule];
+export const aslCoreModules: RuleModule[] = [aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFollowUpModule, aslSprayingFireModule];

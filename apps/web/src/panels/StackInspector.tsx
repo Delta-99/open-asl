@@ -72,7 +72,8 @@ const VALUE_LABEL: Record<string, string> = {
   'rphAction-deploy': 'Deploy attempted this RPh',
   'rphAction-recombine': 'Recombination this RPh',
   'bog-mired': 'Mired', 'shock-uk': 'Unconfirmed Kill' };
-const FIRE_LABEL = { prep: 'Prep Fire', adv: 'Advancing Fire', first: 'First Fire', final: 'Final Fire' } as const;
+// 'opp': full ASL's Bounding Fire counter on an Opportunity Firer (ASLRB A7.25).
+const FIRE_LABEL = { prep: 'Prep Fire', adv: 'Advancing Fire', first: 'First Fire', final: 'Final Fire', opp: 'Opportunity Fire' } as const;
 
 const NONE: ReadonlySet<PieceId> = new Set();
 

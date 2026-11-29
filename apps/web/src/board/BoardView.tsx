@@ -1125,6 +1125,8 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string): st
   const fire = shownFireMarker(p);
   if (fire === 'prep') m.push('FirePrep');
   if (fire === 'adv') m.push('FireAdv');
+  // Full ASL: an Opportunity Firer under its Bounding Fire counter (ASLRB A7.25).
+  if (fire === 'opp') m.push('FireBnd');
   if (fire === 'first') m.push('First');
   if (fire === 'final') m.push('Final');
   if (t['wounds']) m.push('Wound');
@@ -1349,6 +1351,7 @@ export function BoardView({
     const controls = latest.current.overlay.controls ?? [];
     const hotSector = controls.find((c) => c.id === hoverControl.current && !c.disabled && c.turretPiece);
     for (const [id, turret] of turretViews.current) {
+      if (turret.art.destroyed || turret.base?.destroyed) continue;
       const facing = hotSector?.turretPiece === id ? hotSector.spine ?? turret.facing : turret.facing;
       turret.art.rotation = spineAngle(turret.cube, facing) + xf.current.angle;
       turret.art.visible = facing !== turret.hull;
@@ -1838,6 +1841,11 @@ export function BoardView({
         appRef.current.destroy(true, { children: true });
         appRef.current = null;
       }
+      // The stage took every drawn counter with it. A rebuild (a rotation) re-aims the turrets as soon as it fits the
+      // view, before its first redraw: it must not find the destroyed sprites (a texture set on one throws, and the
+      // failed setup leaves the map without counters).
+      turretViews.current.clear();
+      faces.current = new Map();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statics, rotation, setupKey]);

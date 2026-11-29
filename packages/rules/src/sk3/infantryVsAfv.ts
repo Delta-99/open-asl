@@ -1,7 +1,7 @@
 import type { Ctx, Piece, PieceId, RuleModule } from '@asl/engine';
 import { hexOf, otherSide, statics } from '../common/pieces';
 import type { IftResult } from '../common/statics';
-import { FP, iftColumn, type FireDeclaration, type FireMode, type FireOutcome, type ResolveFireFn } from '../sk1/fire';
+import { FP, afphMarker, iftColumn, type FireDeclaration, type FireMode, type FireOutcome, type ResolveFireFn } from '../sk1/fire';
 import { FPP, type ResolveDcFn } from '../sk1/firePhases';
 import { T, mmc, pieceOf, setTags, sw } from '../sk1/status';
 import { facingOf, hitLocation } from './facing';
@@ -51,7 +51,7 @@ function ftVsVehicle(ctx: Ctx, decl: FireDeclaration, mode: FireMode): FireOutco
   if (result === 'kill') applyVehicleEffect(ctx, v.id, 'wreck', `Flamethrower (TK ${tk}, DR ${dr})`);
   else if (result === 'shock') applyVehicleEffect(ctx, v.id, 'shock', `Flamethrower (TK ${tk}, DR ${dr})`);
   // The FT has fired: marked by mode, used as a SW; removed on its X# (SK1 4.2).
-  const marker = mode === 'prep' ? 'prep' : mode === 'advancing' ? 'adv' : mode === 'first' ? 'first' : 'final';
+  const marker = mode === 'prep' ? 'prep' : mode === 'advancing' ? afphMarker(ctx, holder.id) : mode === 'first' ? 'first' : 'final';
   setTags(ctx, ft.id, { [T.fire]: marker });
   setTags(ctx, holder.id, { [T.fire]: marker, [T.firedSw]: true });
   const x = ctx.query('sw.breakdown', { sw: ft.id, user: holder.id }, sw(ctx, ft)?.x ?? 10) ?? 10;

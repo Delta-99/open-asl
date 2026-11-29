@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { PieceId } from '@asl/engine';
-import { buildAttack, entryHexside, heightAdvantageHex, interdicted, shotContext, sk2CoreModules, type FireDeclaration } from '../src';
-import { GE_VS_BR, makeEngine } from './fixtures';
+import type { GameState, PieceId } from '@asl/engine';
+import { buildAttack, entryHexside, heightAdvantageHex, interdicted, playerTurnLeftovers, shotContext, sk2CoreModules, type FireDeclaration } from '../src';
+import { GE_VS_BR, act, makeEngine } from './fixtures';
 
 const extra = [...sk2CoreModules];
 /** A level-1 hill around yM5 on the fixture grid: M4, M5, M6, N5, N6 are up; everything else is at ground level. */
@@ -66,6 +66,92 @@ describe('Hills (SK4 1.1.1, 3.2.1)', () => {
     const winter = mk(1);
     const wenv = winter.engine.env(winter.state);
     expect(wenv.query('los.trace', { from: 'yM6', to: 'yK6' }, { clear: true, hindrance: 0, parts: [] })).toMatchObject({ clear: true, hindrance: 1 });
+  });
+
+  it('between elevations the LOS sees over kunai, which is treated as brush (SK4 8.2, 1.1.1), but a hut still hinders +1 (SK4 8.2: a one-level +1 Hindrance like an out-of-season orchard)', () => {
+    const { engine, state } = makeEngine({
+      scenario: GE_VS_BR,
+      extra,
+      terrain: { ...HILL, yL5: { terrain: 'kunai' }, yL4: { terrain: 'kunai' }, yL6: { terrain: 'hut' } },
+      pieces: [{ id: 'e1', def: 'ge.467', side: 'ge', hex: 'yK5' }],
+    });
+    const env = engine.env(state);
+    const los = (from: string, to: string) => env.query('los.trace', { from, to }, { clear: true, hindrance: 0, parts: [] });
+    // Range 3: M5-J5 crosses L5 and K5, M4-J4 crosses L4 and K4, M6-J6 crosses L6 and K6 (K is open).
+    for (const [a, b] of [['yM5', 'yJ5'], ['yJ5', 'yM5'], ['yM4', 'yJ4'], ['yJ4', 'yM4']] as const) expect(los(a, b), `${a}-${b}`).toMatchObject({ clear: true, hindrance: 0 });
+    // A hut is never a LOS obstacle; between elevations it is still +1.
+    expect(los('yM6', 'yJ6')).toMatchObject({ clear: true, hindrance: 1 });
+    expect(los('yM6', 'yJ6').parts.map((p) => p.terrain)).toEqual(['hut']);
+    // Kunai still hinders a LOS between two ground-level hexes: K5-H5 crosses J5 and I5.
+    const ground = makeEngine({ scenario: GE_VS_BR, extra, terrain: { yJ5: { terrain: 'kunai' } }, pieces: [{ id: 'e1', def: 'ge.467', side: 'ge', hex: 'yK5' }] });
+    expect(ground.engine.env(ground.state).query('los.trace', { from: 'yK5', to: 'yH5' }, { clear: true, hindrance: 0, parts: [] })).toMatchObject({ clear: true, hindrance: 1 });
+  });
+
+  it('a Gun on a hill fires To Hit across ground-level kunai without the +1 LOS Hindrance, and one below fires up at it the same way (SK4 8.2, 1.1.1, case 18)', () => {
+    const { engine, state } = makeEngine({
+      scenario: GE_VS_BR,
+      extra,
+      terrain: { ...HILL, yL5: { terrain: 'kunai' }, yL4: { terrain: 'kunai' }, yI5: { terrain: 'kunai' } },
+      startPhase: 'PFPh',
+      pieces: [
+        { id: 'c1', def: 'ge.228c', side: 'ge', hex: 'yJ5' },
+        { id: 'g1', def: 'ge.AT75L', side: 'ge', heldBy: 'c1', tags: { ca: 1 } },
+        { id: 'c2', def: 'ge.228c', side: 'ge', hex: 'yM4' },
+        { id: 'g2', def: 'ge.AT75L', side: 'ge', heldBy: 'c2', tags: { ca: 4 } },
+        { id: 'b1', def: 'br.457', side: 'br', hex: 'yM5' },
+        { id: 'b2', def: 'br.457', side: 'br', hex: 'yJ4' },
+        { id: 'b3', def: 'br.457', side: 'br', hex: 'yG5' },
+      ],
+    });
+    const env = engine.env(state);
+    const th = (weapon: string, target: string) => env.explain('ordnance.thDrm', shotContext(env, { weapon, target, targetType: 'ITT' }, 'prep', 'ge'), 0).trace.filter((t) => !t.suppressedBy).map((t) => t.id);
+    // J5-M5 crosses K5 and the L5 kunai; M4-J4 crosses the L4 kunai and K4; J5-G5 crosses the I5 kunai and H5.
+    expect(shotContext(env, { weapon: 'g1', target: 'yM5', targetType: 'ITT' }, 'prep', 'ge').hindrance).toBe(0);
+    expect(th('g1', 'yM5')).not.toContain('sk2.th.hindrance');
+    expect(shotContext(env, { weapon: 'g2', target: 'yJ4', targetType: 'ITT' }, 'prep', 'ge').hindrance).toBe(0);
+    expect(th('g2', 'yJ4')).not.toContain('sk2.th.hindrance');
+    // Between two ground-level hexes the kunai is +1.
+    expect(shotContext(env, { weapon: 'g1', target: 'yG5', targetType: 'ITT' }, 'prep', 'ge').hindrance).toBe(1);
+    expect(th('g1', 'yG5')).toContain('sk2.th.hindrance');
+  });
+
+  it('a Gun on a hill Prep Fires across ground-level kunai with no Hindrance DRM, and does so again in its next Player Turn', () => {
+    const { engine, state } = makeEngine({
+      scenario: GE_VS_BR,
+      extra,
+      terrain: { ...HILL, yL4: { terrain: 'kunai' } },
+      startPhase: 'PFPh',
+      // Every die a 5: no malfunction, and the target lives to be fired on again.
+      dice: Array(200).fill(5),
+      pieces: [
+        { id: 'c2', def: 'ge.228c', side: 'ge', hex: 'yM4' },
+        { id: 'g2', def: 'ge.AT75L', side: 'ge', heldBy: 'c2', tags: { ca: 4 } },
+        { id: 'b2', def: 'br.457', side: 'br', hex: 'yJ4' },
+      ],
+    });
+    const shoot = (s: GameState) => {
+      const t = act(engine, s, { type: 'fire.ordnance', shot: { weapon: 'g2', target: 'yJ4', targetType: 'ITT' } });
+      const shot = t.events.find((e) => e.type === 'sk2.ordnance.shot')!.payload as { explain: { id: string }[] };
+      expect(shot.explain.map((x) => x.id)).not.toContain('sk2.th.hindrance');
+      return t.state;
+    };
+    const advanceTo = (s0: GameState, phase: string, attacker: string) => {
+      let s = s0;
+      for (let i = 0; i < 400 && !(s.phase === phase && s.attacker === attacker && engine.currentDecision(s)?.kind === 'phase'); i++) {
+        const d = engine.currentDecision(s)!;
+        const legal = engine.legalActions(s, d.owner);
+        s = act(engine, s, legal.find((x) => x.type === 'defPass') ?? legal.find((x) => x.type === 'move.end') ?? legal.find((x) => x.type === 'endPhase') ?? legal[0]!).state;
+      }
+      return s;
+    };
+    let s = shoot(state);
+    s = advanceTo(s, 'RPh', 'br');
+    expect(playerTurnLeftovers(s)).toEqual([]);
+    s = advanceTo(s, 'PFPh', 'ge');
+    expect(s.turn).toBe(2);
+    expect(playerTurnLeftovers(s)).toEqual([]);
+    expect(s.pieces['b2']!.loc).toEqual({ kind: 'hex', hex: 'yJ4' });
+    shoot(s);
   });
 
   it('gives +1 Height Advantage TEM to units fired on from below, without FFMO, unless they crossed the Crest Line toward the firer', () => {

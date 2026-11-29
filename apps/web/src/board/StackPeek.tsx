@@ -70,6 +70,7 @@ function statusOf(env: QueryEnv, p: Piece): Status[] {
   if (fire && !fireMarker(p) && defOf(env, p).kind !== 'sw') out.push({ label: 'SW fired; own FP may still fire', marker: fire === 'adv' ? 'FireAdv' : 'FirePrep' });
   else if (fire === 'prep') out.push({ label: 'Prep Fire', marker: 'FirePrep' });
   if (fire === 'adv') out.push({ label: 'Advancing Fire', marker: 'FireAdv' });
+  if (fire === 'opp') out.push({ label: 'Opportunity Fire: no Prep Fire or movement; fires in the AFPh at full FP (ASLRB A7.25)', marker: 'FireBnd' });
   if (fire === 'first') out.push({ label: 'First Fire', marker: 'First' });
   if (fire === 'final') out.push({ label: 'Final Fire', marker: 'Final' });
   if (t['wounds']) out.push({ label: 'wounded', marker: 'Wound' });

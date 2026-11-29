@@ -160,6 +160,18 @@ export function metLeaves(env: QueryEnv, vcs: VictoryCondition[]): VictoryCondit
   });
 }
 
+/**
+ * The conditions that kept a side from winning: of an `all`, only the parts it failed, never one it met (a "Provided the
+ * Germans do not amass ≥ 9 CVP" kept is no reason for the loss); of an `any` it failed, every branch.
+ */
+export function failedLeaves(env: QueryEnv, vcs: VictoryCondition[]): VictoryCondition[] {
+  return vcs.flatMap((vc): VictoryCondition[] => {
+    if (achieved(env, vc)) return [];
+    if (vc.kind === 'all' || vc.kind === 'any') return failedLeaves(env, vc.of);
+    return [vc];
+  });
+}
+
 /** Every condition of the scenario, as it stood at game end. */
 export function victoryStandings(env: QueryEnv, scenario: ScenarioDef): AarVictory[] {
   return leaves(scenario.victory).map((vc) => {
@@ -195,7 +207,9 @@ export function gameDecision(env: QueryEnv, scenario: ScenarioDef, end: GameEndi
   const phaseName = PHASE_NAME[end.phase] ?? end.phase;
   // The conditions that carried the win: of an `any`, the branch met, not a part met inside a branch that failed.
   const met = winner ? metLeaves(env, scenario.victory.filter((vc) => vc.side === winner)) : [];
-  const offensive = leaves(scenario.victory).filter((vc) => vc.side === loser);
+  // The loser's account: a condition he failed; any of his conditions only if none reads as failed.
+  const failed = loser ? failedLeaves(env, scenario.victory.filter((vc) => vc.side === loser)) : [];
+  const offensive = failed.length > 0 ? failed : leaves(scenario.victory).filter((vc) => vc.side === loser);
   const decidedBy = reason === 'concession' || reason === 'timeout' ? [] : met.map((vc) => conditionText(env, scenario, vc));
   let how: string;
   switch (reason) {

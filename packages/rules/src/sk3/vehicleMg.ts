@@ -267,7 +267,9 @@ export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: Fir
     }
   }
   // Same fire phase as the Main Armament (MPh and DFPh counting as one), either way round (7.8).
-  const maClass = phaseClass(fireMarker(v) ?? (v.tags[T3.bff] ? 'bff' : undefined));
+  // A vehicle is never an Opportunity Firer (ASLRB D3.3).
+  const vm = fireMarker(v);
+  const maClass = phaseClass((vm === 'opp' ? undefined : vm) ?? (v.tags[T3.bff] ? 'bff' : undefined));
   const myClass = phaseClass(mode);
   if (maClass && myClass && maClass !== myClass) return 'Vehicular MGs fire in the same fire phase as the Main Armament';
   if (mode === 'bounding') {

@@ -1,3 +1,5 @@
+import { group, type WheelItem } from '../board/ActionWheel';
+
 /**
  * Wording of the fire-phase wheel entries for turning a Covered Arc and for a vehicle's smoke dispenser, where the
  * label itself has to carry the rule's consequence.
@@ -10,7 +12,20 @@
  * 3.3.2): the turn takes the place of its fire, so the label says so and it is not taken for a way to turn and shoot.
  */
 export function turnWithoutFiringLabel(what: string): string {
-  return `${what} without firing (ends its fire)…`;
+  return endsItsFire(`${what} without firing`);
+}
+
+const endsItsFire = (what: string) => `${what} (ends its fire)…`;
+
+/**
+ * A vehicle's end-of-phase turns (SK4 3.3.2: hull, turret, or both in the one change) as one wheel entry, `label`, that
+ * opens onto them. Three entries side by side, each carrying the "(ends its fire)" wording, were too tall for the
+ * wheel; inside the group each names only its part and keeps the consequence. A lone turn (no turret) stays as it is.
+ */
+export function turnEntries(turns: { part: string; item: WheelItem }[], label: string, after: string): WheelItem[] {
+  if (turns.length < 2) return turns.map((t) => t.item);
+  const children = turns.map(({ part, item }) => ({ ...item, label: endsItsFire(part.charAt(0).toUpperCase() + part.slice(1)) }));
+  return [group(label, children, { icon: '◎', hint: `Turn without MP at the end of the phase, instead of firing (SK4 3.3.2); ${after}` })];
 }
 
 /**

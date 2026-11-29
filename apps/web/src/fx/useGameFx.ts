@@ -601,7 +601,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           const lost = p['lost'] as { sw: PieceId; why: string }[];
           const notes = [
             ...(kept.length ? [`${kept.map((id) => chip(id).label).join(', ')} keeps ROF`] : []),
-            ...lost.filter((l) => l.why !== 'exceeded').map((l) => `${chip(l.sw).label} loses ROF (${l.why})`),
+            ...lost.filter((l) => l.why !== 'exceeded').map((l) => `${chip(l.sw).label} loses ROF (${l.why === 'final' ? 'Final Fire' : l.why})`),
           ];
           if (notes.length) lastToast.detail = `${lastToast.detail ?? ''} · ${notes.join(' · ')}`;
           break;
