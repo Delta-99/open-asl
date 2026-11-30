@@ -7,6 +7,7 @@ import { playableBounds, playableRect, printedRect, type CropPlacement } from '.
 import { assetUrl, boardImage, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
 import { identColor } from './ident';
 import { useTurretArtwork } from '../settings/turretArtwork';
+import { useHexRoom } from '../settings/hexRoom';
 import { printedTankLayers, turretMarkerSprite, STOCK_COLOR } from './printedTankArt';
 import { WRECK_PREFIX, wreckTexture } from './wreckArt';
 import type { BoardFx } from '../fx/useGameFx';
@@ -1519,7 +1520,7 @@ export function BoardView({
       const pw = t.width + 14 * k;
       const ph = t.height + 6 * k;
       // On a corner (a stack in Bypass) the pill goes just under the pile, clear of the hexes' own badges above them.
-      const y = b.at ? o.y + (COUNTER / 2) * Math.max(1, 1 / scale) + ph / 2 + 6 * k : o.y - (GEO.px.hexHeight / 2) * Math.max(1, 1 / scale) - ph / 2 - 3 * k;
+      const y = b.at ? o.y + (COUNTER / 2 / hexRoomRef.current) * Math.max(1, 1 / scale) + ph / 2 + 6 * k : o.y - (GEO.px.hexHeight / 2) * Math.max(1, 1 / scale) - ph / 2 - 3 * k;
       t.position.set(o.x, y);
       const bg = new Graphics().roundRect(o.x - pw / 2, y - ph / 2, pw, ph, 3 * k).fill({ color: 0x0a0c0a, alpha: 0.92 }).stroke({ color: UI.lineHi, width: 1 * k });
       bg.rect(o.x - pw / 2, y - ph / 2, 3 * k, ph).fill({ color: UI.brass });
@@ -1860,6 +1861,28 @@ export function BoardView({
   turretArtworkRef.current = turretArtwork;
   const hideMarkersRef = useRef(hideMarkers);
   hideMarkersRef.current = hideMarkers;
+  // Roomier hexes (a setting): the counters are drawn that much smaller on the map and the map zoomed in by as much, so
+  // a counter keeps its size on screen while its hex grows around it. The map's own geometry never changes.
+  const hexRoom = useHexRoom();
+  const hexRoomRef = useRef(hexRoom);
+  useEffect(() => {
+    const was = hexRoomRef.current;
+    hexRoomRef.current = hexRoom;
+    const app = appRef.current;
+    const w = world.current;
+    if (!ready.current || !app || !w || was === hexRoom) return;
+    const old = w.scale.x;
+    const next = Math.min(4 * hexRoom, Math.max(0.25, (old * hexRoom) / was));
+    const mx = app.screen.width / 2;
+    const my = app.screen.height / 2;
+    cam.current = null;
+    camPending.current = null;
+    w.position.set(mx - ((mx - w.x) / old) * next, my - ((my - w.y) / old) * next);
+    w.scale.set(next);
+    clampView(w, xf.current.width, xf.current.height, app.screen.width, app.screen.height);
+    void redraw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hexRoom]);
   useEffect(() => {
     if (ready.current) void redraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1907,7 +1930,7 @@ export function BoardView({
     }
     if (piece) {
       const p = lastPos.current.get(piece);
-      if (p) return { x: p.x + COUNTER / 2, y: p.y + COUNTER / 2 };
+      if (p) return { x: p.x + COUNTER / 2 / hexRoomRef.current, y: p.y + COUNTER / 2 / hexRoomRef.current };
     }
     return null;
   }
@@ -1922,7 +1945,7 @@ export function BoardView({
     const L = layers.current;
     if (!L) return;
     const ghost = new Sprite(tex);
-    ghost.width = ghost.height = COUNTER;
+    ghost.width = ghost.height = COUNTER / hexRoomRef.current;
     ghost.anchor.set(0.5);
     ghost.position.set(cx, cy);
     ghost.tint = 0xff8060;
@@ -1932,7 +1955,7 @@ export function BoardView({
       dur: 900,
       step(t) {
         ghost.alpha = 1 - t;
-        ghost.scale.set((COUNTER / tex.width) * (1 + 0.5 * t));
+        ghost.scale.set((COUNTER / hexRoomRef.current / tex.width) * (1 + 0.5 * t));
         ghost.rotation = 0.3 * t;
       },
       end: () => ghost.destroy(),
@@ -2117,7 +2140,7 @@ export function BoardView({
         // them up out of its way (they glide there), so a long volley reads as a rising column
         // whose newest word is always at the counter, not one that climbs ever higher.
         const key = f.hex ?? f.piece ?? '';
-        const base = at.y - COUNTER / 2;
+        const base = at.y - COUNTER / 2 / hexRoomRef.current;
         const born = performance.now();
         const line: FloatText = { txt, base, born, push: 0, shown: 0 };
         const alive = (liveTexts.current.get(key) ?? []).filter((l) => !l.txt.destroyed);
@@ -2314,7 +2337,7 @@ export function BoardView({
     const zoomAt = (mx: number, my: number, next: number) => {
       holdFollow();
       const old = w.scale.x;
-      next = Math.min(4, Math.max(0.25, next));
+      next = Math.min(4 * hexRoomRef.current, Math.max(0.25, next));
       w.position.set(mx - ((mx - w.x) / old) * next, my - ((my - w.y) / old) * next);
       w.scale.set(next);
       clamp();
@@ -2526,7 +2549,7 @@ export function BoardView({
             }
           }
           if (drag.ghost) {
-            drag.ghost.width = drag.ghost.height = COUNTER * w.scale.x;
+            drag.ghost.width = drag.ghost.height = (COUNTER * w.scale.x) / hexRoomRef.current;
             drag.ghost.position.set(e.clientX - rect.left, e.clientY - rect.top);
           }
         } else if (drag.moved) {
@@ -2891,6 +2914,9 @@ export function BoardView({
     const pillboxes = fortifications.filter((f) => f.kind === 'pillbox');
     for (const f of pillboxes) leveledHexes.add(f.hex);
     for (const k of byHex.keys()) if (isPillboxLoc(k)) leveledHexes.add(hexOfLoc(k));
+    const K = 1 / hexRoomRef.current;
+    /** The counters placed at their shrunk spot already (they slide, so their spot is worked out up front). */
+    const pinned = new Set<unknown>();
     const order = [...new Set([...byHex.keys(), ...markedHexes, ...acquired.keys(), ...fireByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort();
     for (const key of order) {
       const onSide = key.endsWith(SNAP_PILE);
@@ -2912,6 +2938,8 @@ export function BoardView({
       const c0 = cornerAt ?? center(h);
       const shift = onCorner || !leveledHexes.has(h.id) ? 0 : caveHex ? (inCave ? -LEVEL_SHIFT : LEVEL_SHIFT) : inPillbox ? LEVEL_SHIFT : level ? LEVEL_SHIFT * level : -LEVEL_SHIFT;
       const c = { x: c0.x + shift, y: c0.y - shift };
+      // Roomier hexes: the pile is drawn as ever and then shrunk toward its hex centre (`pin`).
+      const pin = (x: number, y: number) => ({ x: c0.x + (x - c0.x) * K, y: c0.y + (y - c0.y) * K });
       const list = byHex.get(key) ?? [];
       const stack: Piece[] = [];
       // Possession is shown by stacking (ASLRB A4.43, SK4 1.2.4/1.2.6): a SW/Gun belongs to the
@@ -3036,12 +3064,13 @@ export function BoardView({
         const newUrl = faceOf(p, natOf(p));
         const url = doAnim && was && was.url !== newUrl && cb.current.holdFace?.(p.id) ? was.url : newUrl;
         const tex = texture(url);
-        const x = c.x - size / 2 + offsets[i]!.x;
-        const y = c.y - size / 2 + offsets[i]!.y;
+        const { x, y } = pin(c.x - size / 2 + offsets[i]!.x, c.y - size / 2 + offsets[i]!.y);
         const spent = !!o.spent?.has(p.id);
         // Each counter (with its badges) lives in its own container so it can slide between hexes.
         const box = new Container();
         box.position.set(x, y);
+        box.scale.set(K);
+        pinned.add(box);
         if (o.ghost?.has(p.id)) box.alpha = 0.55;
         // Hidden Initial Placement (SK4 6.4, 8.1.8.5): the enemy never sees the unit or its weapons; its owner sees them faint.
         if (hipFaint(s, p)) box.alpha = 0.45;
@@ -3189,7 +3218,7 @@ export function BoardView({
         // Slide from where the counter was last drawn (or is right now, if it was mid-slide).
         const from = inFlight.get(p.id) ?? was;
         // A move to another hex (not a shuffle inside its stack) by a side the map follows.
-        if (from && Math.hypot(from.x - x, from.y - y) > COUNTER && followRef.current?.(p.side)) moved.push({ x: from.x + size / 2, y: from.y + size / 2 }, { x: x + size / 2, y: y + size / 2 });
+        if (from && Math.hypot(from.x - x, from.y - y) > COUNTER && followRef.current?.(p.side)) moved.push({ x: from.x + (size / 2) * K, y: from.y + (size / 2) * K }, { x: x + (size / 2) * K, y: y + (size / 2) * K });
         if (doAnim && from && (Math.abs(from.x - x) > 1 || Math.abs(from.y - y) > 1)) {
           const far = Math.hypot(from.x - x, from.y - y) > COUNTER;
           box.position.set(from.x, from.y);
@@ -3199,11 +3228,11 @@ export function BoardView({
             step(t) {
               const e = easeOut(t);
               box.position.set(from.x + (x - from.x) * e, from.y + (y - from.y) * e);
-              if (far) box.scale.set(1 + 0.18 * Math.sin(Math.PI * t));
+              if (far) box.scale.set(K * (1 + 0.18 * Math.sin(Math.PI * t)));
             },
             end: () => {
               box.position.set(x, y);
-              box.scale.set(1);
+              box.scale.set(K);
               slides.current.delete(p.id);
             },
           };
@@ -3306,7 +3335,12 @@ export function BoardView({
         i++;
       }
       // The hex's height: a taller stack stands over its shorter neighbours, which it overlaps as it steps up-right.
-      for (const ch of L.pieces.children.slice(first)) ch.zIndex = i;
+      for (const ch of L.pieces.children.slice(first)) {
+        ch.zIndex = i;
+        if (K === 1 || pinned.has(ch)) continue;
+        ch.position.copyFrom(pin(ch.x, ch.y));
+        ch.scale.set(ch.scale.x * K, ch.scale.y * K);
+      }
     }
 
     // Counters that vanished since the last draw: eliminated ones burn away where they stood,
@@ -3320,6 +3354,7 @@ export function BoardView({
       if (cb.current.holdFace?.(id)) {
         const box = new Container();
         box.position.set(was.x, was.y);
+        box.scale.set(K);
         // Over every stack, as it was drawn last before stacks were sorted by height.
         box.zIndex = Number.MAX_SAFE_INTEGER;
         L.pieces.addChild(box);
@@ -3331,7 +3366,7 @@ export function BoardView({
         nextPos.set(id, was);
         continue;
       }
-      burn(tex, was.x + COUNTER / 2, was.y + COUNTER / 2);
+      burn(tex, was.x + (COUNTER / 2) * K, was.y + (COUNTER / 2) * K);
     }
     lastPos.current = nextPos;
     followAction(moved);

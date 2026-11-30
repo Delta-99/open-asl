@@ -4,6 +4,7 @@ import { playSfx } from '../audio/engine';
 import { useAudioSettings, useSampleStatus } from '../audio/useAudio';
 import type { FxLevel } from '../fx/settings';
 import { setTurretArtwork, useTurretArtwork } from './turretArtwork';
+import { HEX_ROOM_MAX, HEX_ROOM_STEP, setHexRoom, useHexRoom } from './hexRoom';
 
 interface Props {
   fx: FxLevel;
@@ -31,6 +32,7 @@ export function SettingsPanel({ fx, onFx, weatherFx, onWeatherFx, callStrip, onC
   const samples = useSampleStatus();
   const [tab, setTab] = useState<'General' | 'Visuals'>('General');
   const turretArtwork = useTurretArtwork();
+  const hexRoom = useHexRoom();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -156,6 +158,20 @@ export function SettingsPanel({ fx, onFx, weatherFx, onWeatherFx, callStrip, onC
           </section>
           <section>
             <h3>Board</h3>
+            <label className="set-row">
+              <span className="set-label">Hex size</span>
+              <input
+                type="range"
+                min={100}
+                max={Math.round(HEX_ROOM_MAX * 100)}
+                step={Math.round(HEX_ROOM_STEP * 100)}
+                value={Math.round(hexRoom * 100)}
+                onChange={(e) => setHexRoom(Number(e.target.value) / 100)}
+                aria-label="Hex size"
+              />
+              <span className="set-val">{Math.round(hexRoom * 100)}%</span>
+            </label>
+            <p className="muted small">Larger hexes leave more room around the counters in a crowded hex. The counters keep their size on screen; the map is zoomed in to match.</p>
             <div className="set-row toggle">
               <label className="set-label" htmlFor="rotating-turret-art">Rotating turret artwork</label>
               <label className="switch">
