@@ -1,6 +1,6 @@
 import type { HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
 import type { FireMode } from '@asl/rules';
-import { UNKNOWN_DEF_ID, defOf, enemyVehicleAt, fireGroupContiguous, fireMarker, hexOf, hexOfLoc, isGoodOrder, isRofShot, leaderSwBar, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle } from '@asl/rules';
+import { UNKNOWN_DEF_ID, defOf, enemyVehicleAt, fireGroupContiguous, fireMarker, firedMarker, hexOf, hexOfLoc, isGoodOrder, isRofShot, leaderSwBar, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle } from '@asl/rules';
 
 /**
  * What a click on an own stack picks up in a fire phase, so the stack is ready to shoot as
@@ -11,7 +11,11 @@ import { UNKNOWN_DEF_ID, defOf, enemyVehicleAt, fireGroupContiguous, fireMarker,
 export function fireSelectable(env: QueryEnv, here: Piece[], opts: { firstFire: boolean; phase: string }): PieceId[] {
   const done = (p: Piece) => {
     const m = fireMarker(p);
-    return opts.firstFire ? false : opts.phase === 'DFPh' ? m === 'final' : !!m;
+    if (opts.firstFire) return false;
+    if (opts.phase === 'DFPh') return m === 'final';
+    // An Opportunity Firer's Bounding Fire counter is no fire yet: it bars the PFPh, and in the AFPh the unit and its
+    // weapons fire under it (ASLRB A7.25).
+    return opts.phase === 'AFPh' ? firedMarker(p) : !!m;
   };
   // A Gun or Light Mortar fires on its own, through its "Fire …" entry; a unit's other SW fire with it.
   // A DC cannot fire at all: it only attacks by being placed (the "Place DC…" entry in the MPh),

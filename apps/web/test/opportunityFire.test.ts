@@ -4,6 +4,7 @@ import { ASL_TESTBED_SCENARIO, fixtureActions, newGame } from '@asl/content';
 import { endPhaseWarning } from '../src/game/endPhaseGuard';
 import { oppDesignatedText, oppEntries, unfiredOpportunityFirers } from '../src/game/opportunityFire';
 import { describeEvents } from '../src/game/describe';
+import { fireSelectable } from '../src/game/fireSelection';
 
 /** The T1 test bed with a fixture's actions applied. */
 function load(id: string) {
@@ -47,6 +48,28 @@ describe('Opportunity Fire in the app (ASLRB A7.25)', () => {
     const lines = describeEvents(engine.env(t.state), t.events as never, 'ge').map((l) => l.text);
     expect(lines.some((l) => /4.?-6-7 and German MMG designated Opportunity Fire/.test(l)), JSON.stringify(lines)).toBe(true);
     expect(oppDesignatedText((id) => id, ['a'], [])).toMatch(/^a designated Opportunity Fire/);
+  });
+
+  it('a click on an Opportunity Firer\'s stack picks it up with its weapons in the AFPh, not in the PFPh (A7.25)', () => {
+    // PFPh: once designated, the squad and its MMG are out of the Prep Fire selection.
+    const pf = load('opp-fire');
+    const sq = unitAt(pf.state, 'uT4').find((p) => p.defId === 'ge.467')!.id;
+    const marked = submit(pf.engine, pf.state, { type: 'fire.opportunity', units: [sq] }).state;
+    const prep = fireSelectable(pf.engine.env(marked), unitAt(marked, 'uT4'), { firstFire: false, phase: marked.phase });
+    expect(marked.phase).toBe('PFPh');
+    expect(prep).not.toContain(sq);
+    // AFPh: every unfired Opportunity Firer and the weapon under its counter is selectable from its own hex.
+    const { engine, state } = load('opp-fire-fg');
+    const env = engine.env(state);
+    expect(state.phase).toBe('AFPh');
+    const waiting = unfiredOpportunityFirers(env);
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const id of waiting) {
+      const p = state.pieces[id]!;
+      const unit = p.loc.kind === 'held' ? state.pieces[p.loc.by]! : p;
+      const hex = (unit.loc as { hex: string }).hex;
+      expect(fireSelectable(env, unitAt(state, hex), { firstFire: false, phase: 'AFPh' }), id).toContain(id);
+    }
   });
 
   it('ending the AFPh with an Opportunity Firer unfired asks first', () => {
