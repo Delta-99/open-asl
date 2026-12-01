@@ -11,6 +11,7 @@ import {
   fireMarker,
   isBroken,
   isCx,
+  isDismantled,
   isGoodOrder,
   isPinned,
   mmc,
@@ -505,6 +506,7 @@ export const movementModule: RuleModule = {
     r.procedure<MoveSpentFn>(MOVE_SPENT, () => () => {});
     r.procedure<MoveHoldFn>(MOVE_BEFORE_FIRST_FIRE, () => () => false);
     r.procedure<MoveHoldFn>(MOVE_BEFORE_RESUME, () => () => false);
+    r.procedure<MoveHoldFn>(MOVE_AFTER_DEFENSIVE_FIRE, () => () => false);
     r.contribute({ id: 'sk1.move.stepCost.base', query: 'move.stepCost', layer: 0, apply: (_v, { ms, to, woods, noTb }, env) => stepCost(env, ms, to, woods, !!noTb) });
 
     // ---------------------------------------------------------------- Smoke Exponent
@@ -971,7 +973,7 @@ export const movementModule: RuleModule = {
         if (s.tags[RECOVER_TRIED + a.unit]) return 'Already attempted';
         if (s.tags[PORTAGED]) return 'No SW can be portaged more than once per MPh';
         const u = pieceOf(env, a.unit);
-        if (gun(env, s) && !mmc(env, u)) return 'Only a MMC may possess a Gun';
+        if (gun(env, s) && !isDismantled(s) && !mmc(env, u)) return 'Only a MMC may possess a Gun';
         if (smc(env, u) && ppCarried(env, a.unit) + ppOf(env, s) > 2) return 'A SMC may never carry more than 2 PP';
         if (remaining(env, ms, a.unit) < 1) return 'Not enough MF';
         const why = env.query('recover.illegal', { unit: a.unit, sw: a.sw }, null);
@@ -1109,7 +1111,9 @@ export const movementModule: RuleModule = {
             const snaps = snap ? [{ ...plain, snap }, ...(snapSw.length < plain.sw.length ? [{ ...plain, sw: snapSw, snap }] : [])] : [];
             // Full ASL Spraying Fire at the moving stack's Location and another (ASLRB A9.52); none in the Starter Kit.
             const sprays = env.query('fire.sprayOptions', { decl: plain, mode, side, moving: firstFireTargets(env, ms) }, [] as FireDeclaration[]);
-            for (const decl of [plain, ...snaps, ...sprays]) {
+            // Full ASL Fire Lanes declared with the attack (ASLRB A9.22); none in the Starter Kit.
+            const lanes = [plain, ...snaps].flatMap((decl) => env.query('fire.laneOptions', { decl, mode, side }, [] as FireDeclaration[]));
+            for (const decl of [plain, ...snaps, ...sprays, ...lanes]) {
               if (decl.units.length + decl.sw.length === 0) continue;
               const key = JSON.stringify(decl);
               if (seen.has(key) || firstFireIllegal(env, ms, decl, side)) continue;
@@ -1423,7 +1427,8 @@ function stepIllegal(env: QueryEnv, ms: MoveState, to: LocId, pushing = false, d
   if (!map.hex(toHex) && !offTo) return 'No such hex';
   // A Gun moves only by manhandling (SK4 4.0, 6.5), declared as the move starts: a unit that picks one up on the way
   // may keep it where it stands or drop it, but goes no further with it.
-  const gunHolder = !pushing && !ms.manhandle && !ms.vehicle ? ms.units.find((u) => swHeldBy(env.state, u).some((w) => gun(env, w))) : undefined;
+  // A dismantled mortar is portaged as a SW (full ASL, ASLRB A9.8, C9.2).
+  const gunHolder = !pushing && !ms.manhandle && !ms.vehicle ? ms.units.find((u) => swHeldBy(env.state, u).some((w) => gun(env, w) && !isDismantled(w))) : undefined;
   if (gunHolder) return `${gunHolder} possesses a Gun, which moves only by manhandling (SK4 6.5): drop it to go on`;
   if (ms.hex) {
     // Stepping off the map is exiting it: the scenario's exit rules decide, for the whole stack (they check the MF too).
@@ -1628,6 +1633,8 @@ export type MoveSpentFn = (ctx: Ctx, units: PieceId[], exempt: PieceId[]) => voi
  */
 export const MOVE_BEFORE_FIRST_FIRE = 'sk1.move.beforeFirstFire';
 export const MOVE_BEFORE_RESUME = 'sk1.move.beforeResume';
+/** After a Defensive First Fire attack, before the next opportunity is offered: true when a module holds the flow (`resumeFirstFire`). */
+export const MOVE_AFTER_DEFENSIVE_FIRE = 'sk1.move.afterDefensiveFire';
 export type MoveHoldFn = (ctx: Ctx) => boolean;
 
 /** Procedure that finishes the moving stack (its units have moved): (ctx). SK3 wraps it for a vehicle's Motion. */
@@ -2102,7 +2109,8 @@ export function firstFireIllegal(env: QueryEnv, ms: MoveState, decl: FireDeclara
         ...(mmc(env, unit) && !isBroken(unit) && fresh(h) && !ife && !decl.units.includes(h) ? [h] : []),
         ...own.filter((s) => isMgPiece(env, s) && !s.tags[T.malf] && !s.tags['mgDisabled'] && fresh(s.id) && !decl.sw.includes(s.id)).map((s) => s.id),
       ];
-      if (missing.length) return `${h} is using FPF: it must fire all its FP and usable MG in one attack (${missing.join(', ')} missing)`;
+      const why = env.query('fire.fpfIllegal', { decl, holder: h, side }, missing.length ? `${h} is using FPF: it must fire all its FP and usable MG in one attack (${missing.join(', ')} missing)` : null);
+      if (why) return why;
     }
   }
   // Units using Subsequent First Fire (marked First Fire, in a FPF group too) fire only within normal
@@ -2181,7 +2189,26 @@ export function finishDefensiveFire(ctx: Ctx, firers: PieceId[]) {
   }
   ctx.popDecision();
   pruneMovers(ctx);
+  // A module may put a decision of the DEFENDER's first (full ASL: placing a Fire Lane, ASLRB A9.22); it resumes with
+  // `resumeFirstFire` once that is settled.
+  if (ctx.proc<MoveHoldFn>(MOVE_AFTER_DEFENSIVE_FIRE)(ctx)) return;
   offerFirstFire(ctx);
+}
+
+/** Offer the DEFENDER the next Defensive First Fire opportunity, or give the mover back its decision (after a held step). */
+export function resumeFirstFire(ctx: Ctx) {
+  pruneMovers(ctx);
+  if (!moveState(ctx)) {
+    reAskMover(ctx);
+    return;
+  }
+  offerFirstFire(ctx);
+}
+
+/** Drop the movers that may move no further (broken, pinned...) after an attack a module made itself; false when none remain. */
+export function pruneAfterAttack(ctx: Ctx): boolean {
+  pruneMovers(ctx);
+  return !!moveState(ctx);
 }
 
 /** Whether every firer in a declaration has at least a plausible LOS to the target (see `plausibleLos`). */

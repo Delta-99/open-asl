@@ -9,6 +9,7 @@ import { fireMarker, inMelee, pieceOf, setTags } from '../sk1/status';
 import { terrainOf } from '../sk1/terrain';
 import { woodsBuildingOrRubble, type OrdnanceShot, type ShotCtx } from '../sk2/ordnance';
 import { BOW_TURN, T3, crewCanAct, firedThisPhase, inMotion, isCe, isMovingTarget, isWreck, stunWord, vehicle } from './status';
+import { recallPrepRefusal } from './recall';
 import { T } from '../sk1/status';
 import { applyVehicleEffect, crewTakesResult } from './vehicleStatus';
 import { closeTerrain, hullTurnRefusal, turnRiskingBog } from './vehicleMove';
@@ -85,6 +86,8 @@ export function maIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode): st
   if (!crewCanAct(p)) return p.tags[T3.shock] ? 'A Shocked crew cannot fire' : `A ${stunWord(p, 'Stunned')} crew cannot fire this Player Turn`;
   if (isCe(p) && (d.turret === 'RST' || d.turret === '1MT')) return 'A Restricted Slow Traverse or One Man Turret cannot fire its MA while Crew Exposed: Button Up first';
   if (mode === 'prep' && inMotion(p)) return 'A vehicle in Motion may not Prep Fire: it must move first';
+  const recalled = mode === 'prep' ? recallPrepRefusal(env, p) : null;
+  if (recalled) return recalled;
   // Turned without MP at the end of this phase (SK4 3.3.2): it fires no more in it.
   const turned = caTurnedIllegal(env, p);
   if (turned) return turned;

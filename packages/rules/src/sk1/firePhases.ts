@@ -11,6 +11,11 @@ export type FireAction = Action & { decl: FireDeclaration };
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /**
+     * Why `side` may not voluntarily destroy weapon `sw` now. The Starter Kit's answer is `swDestroyIllegal` (SK1 4.0); full ASL
+     * judges it by ASLRB A9.73 (vehicular weapons, the DFPh limit of A8.4).
+     */
+    'sw.destroyIllegal': { ctx: { sw: string; side: string }; value: string | null };
     /** A DRM to a placed DC's attack on `target` beyond its TEM and the placer's CX (S70: -2 against a Cave). */
     'dc.drm': { ctx: { target: LocId; /** The DC attacking (full ASL: where its placer was, ASLRB B30.31). */ dc?: string }; value: number };
   }
@@ -33,6 +38,63 @@ const reAsk = (ctx: Ctx) => {
 export function swUsedThisPhase(env: QueryEnv, holder: Piece): number {
   const fired = swHeldBy(env.state, holder.id).filter((s) => firedMarker(s)).length;
   return fired + ((holder.tags[T.swDestroyed] as number | undefined) ?? 0);
+}
+
+/**
+ * Why the phase owner's unit may not voluntarily destroy weapon `swId` now (SK1 4.0: "SW may be voluntarily destroyed by their
+ * possessing unit during PFPh or DFPh, but such an action counts as use of a SW"), or null. Guns are "destroyed as if a SW"
+ * (SK4 1.2.6), so a Gun its possessor holds (a captured one too) goes the same way.
+ */
+export function swDestroyIllegal(env: QueryEnv, swId: string): string | null {
+  if (env.state.phase !== 'PFPh' && env.state.phase !== 'DFPh') return 'A SW or Gun can only be destroyed in the PFPh or DFPh';
+  const s = env.state.pieces[swId];
+  if (!s || !(sw(env, s) || gun(env, s)) || s.loc.kind !== 'held') return 'Not a possessed SW or Gun';
+  if (isFixedWeapon(env, s)) return 'A vehicular MG is part of its vehicle';
+  const holder = pieceOf(env, s.loc.by);
+  if (holder.side !== phaseOwner(env) || s.side !== holder.side) return 'Not your unit';
+  if (!isGoodOrder(env, holder)) return 'Only a Good Order unit may destroy a SW';
+  const halted = actionIllegal(env, [holder.id]);
+  if (halted) return halted;
+  if (fireMarker(holder) === 'opp' && env.state.phase === 'PFPh') return 'Unit is designated for Opportunity Fire: its weapons wait for the AFPh (ASLRB A7.25)';
+  if (fireMarker(holder) && env.state.phase === 'PFPh') return 'Unit has already fired this phase';
+  const used = swUsedThisPhase(env, holder);
+  if (smc(env, holder) && used >= 1) return 'A SMC may use only one SW';
+  // Destroying a SW is a use of it (SK1 4.0). A leader marked Final Fire in the DFPh (directing Final Fire marks him so,
+  // ASLRB A7.531) may use no SW: it would fire under his marker (SK4 3.3.3), and his leadership is spent (ASLRB A9.12).
+  if (smc(env, holder) && env.state.phase === 'DFPh' && fireMarker(holder) === 'final') return 'A leader marked Final Fire cannot use a SW (SK1 4.0)';
+  if (mmc(env, holder)?.kind === 'hs' && used >= 1) return 'A half-squad may use only one SW';
+  if (used >= 2) return 'A squad may use at most two SW';
+  return null;
+}
+
+/**
+ * Destroy a weapon voluntarily: a possessed SW or Gun is eliminated and its possessor has used a SW (SK1 4.0: a HS, or a squad
+ * on its second SW use, forfeits its own FP; a leader forfeits his leadership DRM for the phase). Full ASL also lets a vehicle's
+ * inherent crew destroy its MG or MA (ASLRB A9.73): the MG is disabled for good, the MA disabled (and the vehicle Recalled, as a
+ * disabled MA is, SK4 7.10).
+ */
+export function destroyWeapon(ctx: Ctx, swId: string) {
+  const s = pieceOf(ctx, swId);
+  if (isVehicleDef(defOf(ctx, s))) {
+    setTags(ctx, s.id, { [T.malf]: null, maDisabled: true, recall: true });
+    ctx.emit('sk1.sw.destroyed', { sw: swId, by: swId, ma: true });
+    return;
+  }
+  if (isFixedWeapon(ctx, s)) {
+    setTags(ctx, s.id, { [T.malf]: null, mgDisabled: true });
+    ctx.emit('sk1.sw.destroyed', { sw: swId, by: (s.loc as { by: string }).by });
+    return;
+  }
+  const holder = pieceOf(ctx, (s.loc as { by: string }).by);
+  const used = swUsedThisPhase(ctx, holder) + 1;
+  ctx.emit('piece.eliminated', { id: swId, reason: 'voluntarily destroyed' });
+  const m = mmc(ctx, holder);
+  setTags(ctx, holder.id, {
+    [T.firedSw]: true,
+    [T.firedSwAs]: ctx.state.phase === 'PFPh' ? 'prep' : 'first',
+    [T.swDestroyed]: ((holder.tags[T.swDestroyed] as number | undefined) ?? 0) + 1,
+    ...((m?.kind === 'hs' && used >= 1) || (m?.kind === 'squad' && used >= 2) ? { [T.ownFpForfeit]: true } : {}),
+  });
 }
 
 /** Hexes holding enemy units (or Melee hexes) the side might fire at. */
@@ -64,6 +126,8 @@ export const firePhasesModule: RuleModule = {
   requires: ['sk1.fire', 'common.turn'],
   install(r) {
     r.procedure<ResolveDcFn>(FPP.resolveDc, () => (ctx, dc) => resolveDcBase(ctx, dc));
+    /** A vehicle's MA or MG destroyed by its own crew (full ASL, ASLRB A9.73); a possessed SW's destruction is `piece.eliminated`. */
+    r.event<{ sw: string; by: string; ma?: true }>({ type: 'sk1.sw.destroyed', apply() {} });
     r.on<{ phase: string }>({
       id: 'sk1.firePhases.start',
       event: 'turn.phaseStarted',
@@ -103,38 +167,10 @@ export const firePhasesModule: RuleModule = {
     r.action<Action & { type: 'sw.destroy'; sw: string }>({
       type: 'sw.destroy',
       decisionKinds: [PHASE_DECISION],
-      validate(env, a) {
-        if (env.state.phase !== 'PFPh' && env.state.phase !== 'DFPh') return 'A SW or Gun can only be destroyed in the PFPh or DFPh';
-        const s = env.state.pieces[a.sw];
-        if (!s || !(sw(env, s) || gun(env, s)) || s.loc.kind !== 'held') return 'Not a possessed SW or Gun';
-        if (isFixedWeapon(env, s)) return 'A vehicular MG is part of its vehicle';
-        const holder = pieceOf(env, s.loc.by);
-        if (holder.side !== phaseOwner(env) || s.side !== holder.side) return 'Not your unit';
-        if (!isGoodOrder(env, holder)) return 'Only a Good Order unit may destroy a SW';
-        const halted = actionIllegal(env, [holder.id]);
-        if (halted) return halted;
-        if (fireMarker(holder) === 'opp' && env.state.phase === 'PFPh') return 'Unit is designated for Opportunity Fire: its weapons wait for the AFPh (ASLRB A7.25)';
-        if (fireMarker(holder) && env.state.phase === 'PFPh') return 'Unit has already fired this phase';
-        const used = swUsedThisPhase(env, holder);
-        if (smc(env, holder) && used >= 1) return 'A SMC may use only one SW';
-        // Destroying a SW is a use of it (SK1 4.0). A leader marked Final Fire in the DFPh (directing Final Fire marks him so,
-        // ASLRB A7.531) may use no SW: it would fire under his marker (SK4 3.3.3), and his leadership is spent (ASLRB A9.12).
-        if (smc(env, holder) && env.state.phase === 'DFPh' && fireMarker(holder) === 'final') return 'A leader marked Final Fire cannot use a SW (SK1 4.0)';
-        if (mmc(env, holder)?.kind === 'hs' && used >= 1) return 'A half-squad may use only one SW';
-        if (used >= 2) return 'A squad may use at most two SW';
-        return null;
-      },
+      // Full ASL judges it on its own terms (ASLRB A9.73: vehicular weapons, the DFPh limit of A8.4).
+      validate: (env, a) => env.query('sw.destroyIllegal', { sw: a.sw, side: a.side }, swDestroyIllegal(env, a.sw)),
       resolve(ctx, a) {
-        const holder = pieceOf(ctx, (pieceOf(ctx, a.sw).loc as { by: string }).by);
-        const used = swUsedThisPhase(ctx, holder) + 1;
-        ctx.emit('piece.eliminated', { id: a.sw, reason: 'voluntarily destroyed' });
-        const m = mmc(ctx, holder);
-        setTags(ctx, holder.id, {
-          [T.firedSw]: true,
-          [T.firedSwAs]: ctx.state.phase === 'PFPh' ? 'prep' : 'first',
-          [T.swDestroyed]: ((holder.tags[T.swDestroyed] as number | undefined) ?? 0) + 1,
-          ...((m?.kind === 'hs' && used >= 1) || (m?.kind === 'squad' && used >= 2) ? { [T.ownFpForfeit]: true } : {}),
-        });
+        destroyWeapon(ctx, a.sw);
         reAsk(ctx);
       },
     });
@@ -182,6 +218,7 @@ export const firePhasesModule: RuleModule = {
               [T.firedSwAs]: null,
               [T.swDestroyed]: null,
             });
+            clear((p) => p.side !== ctx.state.attacker && p.tags[T.mgHelped] !== undefined, { [T.mgHelped]: null });
             break;
           case 'AFPh':
             clear((p) => p.tags[T.rofFired] !== undefined, { [T.rofFired]: null });
@@ -195,6 +232,7 @@ export const firePhasesModule: RuleModule = {
               [T.firedSwAs]: null,
               [T.swDestroyed]: null,
             });
+            clear((p) => p.side === ctx.state.attacker && p.tags[T.mgHelped] !== undefined, { [T.mgHelped]: null });
             break;
           case 'CCPh':
             clear(

@@ -126,6 +126,10 @@ import {
   PTO_TERRAIN_MODULE,
   ptoModule,
   hexOfLoc,
+  AMMO_SHORTAGE_MODULE,
+  FANATIC_MODULE,
+  aslAmmoShortageModule,
+  aslFanaticModule,
 } from '@asl/rules';
 
 /**
@@ -742,6 +746,10 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   'assault-no-ffmo': assaultNoFfmoModule,
   /** SK2: listed units of a side do not cower; params `NoCowerParams`. */
   'no-cower': noCowerModule,
+  /** Full ASL: units of a side (by counter type) are Fanatic (ASLRB A10.8); params `FanaticParams`. */
+  [FANATIC_MODULE]: aslFanaticModule,
+  /** Full ASL: a side suffers Ammunition Shortage (ASLRB A19.131); params `AmmoShortageParams`. */
+  [AMMO_SHORTAGE_MODULE]: aslAmmoShortageModule,
   /** SK2: a mixed side's leaders pay a DRM to rally or direct another nationality; params `CrossNationalityLeadershipParams`. */
   'cross-nationality-leadership': crossNationalityLeadershipModule,
   /** SK2: Guns may not use HIP; params `NoHipParams`. */

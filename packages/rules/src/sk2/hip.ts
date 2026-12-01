@@ -1,6 +1,6 @@
 import type { Ctx, HexId, Location, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { byId, defOf, hexOf, isVehicleDef, otherSide, personnelAt, statics, swHeldBy, unitsAt } from '../common/pieces';
-import { hexOfLoc, levelOfLoc, locOf, type LocId } from '../common/location';
+import { hexOfLoc, locOf, type LocId } from '../common/location';
 import { FP, iftColumn, type ApplyResultFn, type FireAttackCtx } from '../sk1/fire';
 import { hasLos, isVisibleTo } from '../sk1/known';
 import { MOVE_ENTER, moveInternals, moveState, type MoveEnterFn } from '../sk1/movement';
@@ -244,12 +244,9 @@ export const hipModule: RuleModule = {
     // ---------------------------------------------------------------- RtPh and APh
     r.procedure<RoutEnterFn>(ROUT_ENTER, (next) => (ctx, unit, loc) => {
       const p = pieceOf(ctx, unit);
-      // Per Location (A12.15), as in the MPh: the rout's node (an upper building level goes with its hex there), not another
-      // Location of the hex such as a pillbox (B30.43). A Starter Kit hex is one Location.
-      const here = (x: Piece) => {
-        const l = locOf(ctx.state, x);
-        return l === loc || (!!l && levelOfLoc(l) > 0 && hexOfLoc(l) === loc);
-      };
+      // Per Location (A12.15), as in the MPh: the Location the rout enters (ASLRB A10.51), not another Location of the hex
+      // such as a pillbox (B30.43) or a building level. A Starter Kit hex is one Location.
+      const here = (x: Piece) => locOf(ctx.state, x) === loc;
       const hex = hexOfLoc(loc);
       const guns = hiddenGunsAt(ctx, hex, p.side).filter(here);
       if (guns.length === 0 && hiddenUnitsAt(ctx, hex, p.side).filter(here).length === 0) return next?.(ctx, unit, loc) ?? true;

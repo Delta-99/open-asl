@@ -527,6 +527,19 @@ describe("A vehicle's IFE and MGs in one Fire Group (SK4 7.8)", () => {
     const { engine, state } = geGame([psw('yM9'), { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yM9' }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'yM5' }], [5, 3, 4, 4]);
     const r = act(engine, state, { type: 'fire', decl: { units: [], sw: ['psw', 'psw.cmg'], target: 'yM5' } });
     expect(refusal(engine, r.state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'yM5' } })).toBeNull();
+    // The other order: the squad fires first, then the vehicle's CMG and IFE at the same target (SK4 7.8: they form Fire
+    // Groups only with each other, so the hex's Mandatory Fire Group never asked them to join the squad).
+    const g = act(engine, state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'yM5' } });
+    expect(refusal(engine, g.state, { type: 'fire', decl: { units: [], sw: ['psw.cmg'], target: 'yM5' } })).toBeNull();
+    expect(refusal(engine, g.state, { type: 'fire', decl: { units: [], sw: ['psw', 'psw.cmg'], target: 'yM5' } })).toBeNull();
+  });
+
+  it("the vehicle's MG attack does not free the infantry in its hex from their own Fire Group (SK1 1.2.4)", () => {
+    const pieces = [psw('yM9'), { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yM9' }, { id: 'g2', def: 'ge.467', side: 'ge', hex: 'yM9' }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'yM5' }];
+    const { engine, state } = geGame(pieces, [5, 3, 5, 3, 4, 4]);
+    const g = act(engine, state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'yM5' } });
+    const v = act(engine, g.state, { type: 'fire', decl: { units: [], sw: ['psw.cmg'], target: 'yM5' } });
+    expect(refusal(engine, v.state, { type: 'fire', decl: { units: ['g2'], sw: [], target: 'yM5' } })).toMatch(/must form one Fire Group/);
   });
 });
 

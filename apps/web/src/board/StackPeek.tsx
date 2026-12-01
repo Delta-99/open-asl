@@ -9,6 +9,7 @@ import { pieceLabel } from '../game/describe';
 import { StunCase } from '../game/StunCase';
 import { smoke58Chits } from '../game/smoke';
 import { HexArt, type ArtPlacement } from './HexArt';
+import { lanePeekLines } from '../game/mgRules';
 
 interface Props {
   env: QueryEnv;
@@ -63,6 +64,9 @@ function statusOf(env: QueryEnv, p: Piece): Status[] {
   // Removed at its owner's choice at the end of the Rally Phase (SK1 3.1 g).
   if (t['dm']) out.push({ label: t['dmRemove'] ? 'DM (comes off at the end of the Rally Phase)' : 'DM', marker: 'dm' });
   if (t['pinned']) out.push({ label: 'pinned', marker: 'pin' });
+  // Full ASL Disruption and Fanaticism (ASLRB A19.12, A10.8).
+  if (t['disrupted']) out.push({ label: 'Disrupted: no Self-Rally; surrenders to an ADJACENT Good Order enemy (ASLRB A19.12)', marker: 'Disrupted' });
+  if (t['fanatic']) out.push({ label: `Fanatic: Morale +1 (${env.query('unit.morale', { unit: p.id }, 0)}), no Cowering or PAATC (ASLRB A10.8)`, marker: 'Fanatic' });
   if (t['cx']) out.push({ label: 'CX', marker: cxMarker(defOf(env, p).nationality) });
   if (t['malf']) out.push({ label: 'malfunctioned' });
   const fire = shownFireMarker(p);
@@ -283,6 +287,10 @@ function fortLines(env: QueryEnv, hex: HexId): { marker: string; label: string; 
     .concat(across);
 }
 
+/** Full ASL Fire Lanes in this hex, in the order they attack, after its normal Residual FP (ASLRB A9.22, A9.222). */
+const laneLines = (env: QueryEnv, hex: HexId) =>
+  lanePeekLines(env, hex, (id) => (env.state.pieces[id] ? pieceLabel(env, env.state.pieces[id]!).replace(/^\S+ /, '') : id), (h) => hexName(env, h));
+
 /**
  * What else the card says of a pillbox (full ASL): a bunker (B30.8); occupied, its contents not inspectable (B30.7) or Known
  * once an attack came from within; who Controls it (B30.91), and that the hex's Control needs it (A26.132).
@@ -333,7 +341,7 @@ export function stackIn(env: QueryEnv, hex: HexId): { piece: Piece; held: Piece[
 
 /** Whether the card has anything to list in a hex (a counter, or a fortification this viewer may see): without, it is not drawn. */
 export function hasPeek(env: QueryEnv, hex: HexId): boolean {
-  return stackIn(env, hex).length > 0 || fortLines(env, hex).length > 0;
+  return stackIn(env, hex).length > 0 || fortLines(env, hex).length > 0 || laneLines(env, hex).length > 0;
 }
 
 /** The building level a counter stands on (full ASL; 0 at ground level and off the map). */
@@ -350,8 +358,9 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
   });
   const stack = stackIn(env, hex);
   const forts = fortLines(env, hex);
+  const lanes = laneLines(env, hex);
   // As `hasPeek`: nothing to list, no card.
-  if (stack.length === 0 && forts.length === 0) return null;
+  if (stack.length === 0 && forts.length === 0 && lanes.length === 0) return null;
   const levels = [...new Set(stack.map((e) => levelOfPiece(e.piece)))].sort((a, b) => b - a);
   // A pillbox is a Location of its own (B30.1): its units are listed under their own heading, above the ground's.
   const inPillbox = (p: Piece) => p.loc.kind === 'hex' && p.loc.sub === 'pb';
@@ -500,6 +509,12 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
           ))}
         </div>
       </div>
+      {lanes.map((l, i) => (
+        // The card's full width: a lane's line names its FP, source and order of attack.
+        <div key={`l${i}`} className="peek-fort peek-lane">
+          <span className="peek-fl" aria-hidden="true">FL {l.id}</span> {l.text}
+        </div>
+      ))}
       {/* Top down, as on the board: a unit's weapons lie on top of it (SW over Gun), so they read first. */}
       {/* Full ASL: a building hex holding more than one Location is listed by Location, the highest first (ASLRB A2.8). */}
       <ul>

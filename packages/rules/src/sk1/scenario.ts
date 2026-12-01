@@ -10,7 +10,7 @@ import { OPEN_STACK_LIMIT, stackLimit } from './movement';
 import { MOVE_EXIT, exitMf, moveState, type MoveExitFn, type MoveState } from './movement';
 import { AP, type AdvanceExitFn } from './advance';
 import { UNKNOWN_DEF_ID, type CounterDef, type GameMap, type ScenarioDef, type ScenarioForce, type VictoryCondition, type SetupConstraint } from '../common/statics';
-import { isBroken, isGoodOrder, mmc, pieceOf, setTags, smc, squadEquivalents } from './status';
+import { isBroken, isGoodOrder, mmc, pieceOf, ppOf, setTags, smc, squadEquivalents } from './status';
 import { isRoadHex, terrainOf } from './terrain';
 import { hexNamer } from '../labels';
 import { isVisibleTo } from './known';
@@ -397,6 +397,8 @@ export type SetupAction = Action & {
   concealed?: PieceId[];
   /** Personnel set up beneath a foxhole, trench or Wire counter in their hex (full ASL B27.1, B27.51, B26.4; the `fortifications` special rule). */
   beneath?: PieceId[];
+  /** Weapons that start the scenario dismantled at their owner's option (full ASL A9.8, `asl/dismantled.ts`). */
+  dm?: PieceId[];
 };
 
 /** Procedure run after a setup's placements are applied: (ctx, action, decision). Other rule packs wrap it (Guns). */
@@ -565,6 +567,15 @@ export function placementIllegal(env: QueryEnv, side: SideId, todo: Piece[], pla
     const limit = offboard ? OPEN_STACK_LIMIT : stackLimit(env, hex, side);
     if (se > limit.se) return `Stacking limit exceeded in ${hex} (${limit.se} squad-equivalents)`;
     if (all.filter((p) => smc(env, p)).length > limit.smc) return `Too many leaders in ${hex} (${limit.smc} SMC)`;
+    // A SMC may possess any number of SW but never portage more than two PP (SK1 4.0, ASLRB A4.42, A4.43). On the map
+    // it can drop the excess in its MPh; offboard it has no Location to drop it in, so it could never enter.
+    if (offboard) {
+      for (const p of placed.filter((u) => smc(env, u))) {
+        const carried = carriedWith(env, p.id, sw);
+        const pp = carried.reduce((n, w) => n + ppOf(env, w), 0);
+        if (pp > 2) return `The ${defName(env, p.defId)} could not enter carrying ${carried.map((w) => defName(env, w.defId)).join(' and ')} (${pp} PP): a SMC may never carry more than 2 PP (SK1 4.0). Give a squad the weapons he cannot carry`;
+      }
+    }
     // Each side may have one vehicle in a hex (SK4 2.0 Stacking Limits, 3.3.2), but only "at the end of the MPh": a
     // vehicle never ends one offboard (it must enter or is eliminated), so offboard vehicles may share a hex (ASLRB A5.2 only penalises vehicle overstacking).
     if (!offboard && all.filter((p) => isVehicleDef(defOf(env, p)) && !p.tags['wreck']).length > 1) return `Only one vehicle per side may be in ${hex}`;
@@ -594,7 +605,7 @@ const defName = (env: QueryEnv, def: string) => {
   const d = statics(env).counters[def];
   if (!d) return def;
   if (d.kind === 'gun') return `${d.caliber}${d.barrel ?? ''} ${d.type} Gun`;
-  if (d.kind === 'leader') return `${d.morale}-${d.leadership} leader`;
+  if (d.kind === 'leader') return `${d.morale}${d.leadership > 0 ? '+' : '-'}${Math.abs(d.leadership)} leader`;
   if (d.kind === 'sw') return d.type;
   if (d.kind === 'vehicle') return d.name;
   if (d.kind === 'unknown') return '?';
@@ -862,7 +873,14 @@ export function defaultSwAssignment(env: QueryEnv, todo: Piece[], sw: Record<Pie
       const spare = given.has(p.id)
         ? todo.find((u) => u.id !== p.id && u.tags['force'] === p.tags['force'] && (mmc(env, u) || smc(env, u)) && load(u.id) === 0 && swHeldBy(env.state, u.id).every((x) => sw[x.id]))
         : undefined;
-      assign[w.id] = spare?.id ?? p.id;
+      // A SMC never portages more than two PP (SK1 4.0): a card weapon listed with a leader whose squads come later
+      // (S20's 9-2 and MMG, its squads from a chart roll) goes to a squad of his group instead.
+      const holder = spare?.id ?? p.id;
+      const pp = (id: PieceId) => Object.entries(assign).filter(([, h]) => h === id).reduce((n, [s]) => n + ppOf(env, pieceOf(env, s)), 0);
+      const squad = smc(env, p) && holder === p.id && pp(p.id) + ppOf(env, w) > 2
+        ? todo.filter((u) => u.tags['force'] === p.tags['force'] && mmc(env, u)).sort((a, b) => load(a.id) - load(b.id) || byId(a, b))[0]
+        : undefined;
+      assign[w.id] = squad?.id ?? holder;
     }
   }
   return assign;
@@ -1312,8 +1330,10 @@ export const scenarioModule: RuleModule = {
       decisionKinds: [OFFBOARD_SETUP_DECISION],
       legal(env, d) {
         const todo = dueOffboard(env, d.owner);
-        const placements = defaultPlacement(env, d.owner, todo);
-        return placements ? [{ type: 'setup.offboard', placements, ...env.query('setup.defaults', { side: d.owner, todo: todo.map((p) => p.id), placements }, {}) }] : [];
+        // Only the weapons moved off their card carrier (one a leader could not carry in) are named.
+        const sw = Object.fromEntries(Object.entries(defaultSwAssignment(env, todo, {})).filter(([w, h]) => { const l = pieceOf(env, w).loc; return l.kind !== 'held' || l.by !== h; }));
+        const placements = defaultPlacement(env, d.owner, todo, {}, sw);
+        return placements ? [{ type: 'setup.offboard', placements, ...(Object.keys(sw).length ? { sw } : {}), ...env.query('setup.defaults', { side: d.owner, todo: todo.map((p) => p.id), placements }, {}) }] : [];
       },
       validate(env, a, d) {
         const todo = dueOffboard(env, d.owner);
@@ -1488,7 +1508,7 @@ export const scenarioModule: RuleModule = {
         const sides = sc.sides.map((s) => s.side);
         // Only a side the card gives a force to can be wiped out.
         const gone = sides.filter((side) => sc.forces.some((f) => f.side === side) && !hasUnitsLeft(ctx, side));
-        if (gone.length !== 1 || !sc.victory.every((vc) => settledWithout(vc, gone[0]!))) return;
+        if (gone.length !== 1 || !sc.victory.every((vc) => settledWithout(vc, gone[0]!, ctx))) return;
         ctx.endGame({ winner: evaluateVictory(ctx), reason: 'annihilation' });
       },
     });
@@ -1505,7 +1525,7 @@ export const scenarioModule: RuleModule = {
         const sc = statics(ctx).scenario;
         const sides = sc.sides.map((s) => s.side);
         const out = sides.filter((side) => sc.forces.some((f) => f.side === side) && hasUnitsLeft(ctx, side) && !hasUnitsInPlay(ctx, side));
-        if (out.length !== 1 || !sc.victory.every((vc) => settledWithout(vc, out[0]!))) return;
+        if (out.length !== 1 || !sc.victory.every((vc) => settledWithout(vc, out[0]!, ctx))) return;
         ctx.endGame({ winner: evaluateVictory(ctx), reason: 'nothing left to play' });
       },
     });
@@ -2059,9 +2079,10 @@ export function hasUnitsInPlay(env: QueryEnv, side: SideId): boolean {
  * Whether a victory condition can no longer change once side `out` has nothing left in play: the tallies of
  * units lost and exited (nobody is left to lose, kill or exit them), `out`'s own exits, and a "no enemy in" or
  * "clear of the enemy" condition of the other side, now true for good. Control, the other side's exits and the
- * like may still change, so they are not settled.
+ * like may still change, so they are not settled. Given the position (`env`), the other side's exits already enough are
+ * settled too: exited units never come back, and `out` exits no more (SK1 3.3). So is an "any" with a part met for good.
  */
-export function settledWithout(vc: VictoryCondition, out: SideId): boolean {
+export function settledWithout(vc: VictoryCondition, out: SideId, env?: QueryEnv): boolean {
   switch (vc.kind) {
     case 'afvLead':
     case 'fewerLosses':
@@ -2071,13 +2092,15 @@ export function settledWithout(vc: VictoryCondition, out: SideId): boolean {
       return true;
     case 'exitVp':
     case 'exitForce':
-      return vc.side === out;
+      return vc.side === out || (!!env && achieved(env, vc));
     case 'noGoodOrderEnemyIn':
     case 'clearAreas':
       return vc.side !== out;
-    case 'all':
     case 'any':
-      return vc.of.every((c) => settledWithout(c, out));
+      if (env && atEndOfPhase(vc) === undefined && vc.of.some((c) => settledWithout(c, out, env) && achieved(env, c))) return true;
+      return vc.of.every((c) => settledWithout(c, out, env));
+    case 'all':
+      return vc.of.every((c) => settledWithout(c, out, env));
     default:
       return false;
   }

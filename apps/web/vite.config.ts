@@ -122,4 +122,6 @@ export default defineConfig({
     },
   },
   build: { target: 'es2022' },
+  // Module workers (created with `type: 'module'`) may split: the bot's worker fetches one scenario's LOS table, not all.
+  worker: { format: 'es' },
 });

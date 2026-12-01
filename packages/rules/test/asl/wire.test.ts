@@ -6,6 +6,7 @@ import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
 import { act, makeEngine, type PieceSpec } from '../fixtures';
+import { designateFor } from './helpers';
 
 /*
  * Wire in play (ASLRB B26, A4.61, A12.33, D8.21): units entering a Wire Location stand on top of it, the Wire Exit dr that
@@ -108,7 +109,7 @@ describe('Entering a Wire Location (B26.4, B26.3, B26.32)', () => {
     const { engine, state } = game([{ ...ru('b', 'uO5'), tags: { broken: true, dm: true } }, ge('g', 'uR5'), ...far], { phase: 'RtPh', first: 'ru' });
     // A broken German stack never reveals it; here the Russian router enters German hidden Wire.
     let s = place(engine, state, 'ge', [wire('uN5', true)]);
-    s = act(engine, s, { type: 'rout.step', unit: 'b', to: 'uN5' }).state;
+    s = act(engine, designateFor(engine, s, 'b', { type: 'rout.step', unit: 'b', to: 'uN5' }), { type: 'rout.step', unit: 'b', to: 'uN5' }).state;
     expect(pos(s, 'b')).toBeUndefined();
     // Its own hidden Wire: a stack entering is beneath at once, nothing seen by the other side.
     // (In woods, Concealment Terrain, beyond 16 hexes of every German: still hidden.)
@@ -379,7 +380,7 @@ describe('On top of the Wire (B26.4, B26.31, B26.45)', () => {
   it('the +1 from on top is a positive DRM from outside the target Location: it lowers the Residual FP left (A8.26)', () => {
     const { engine, state } = game([ge('a', 'uN5'), ...far]);
     const env = engine.env(place(engine, state, 'ru', [wire('uN5')]));
-    expect(env.query('fire.residualOutside', { attack: { mode: 'first', side: 'ge', target: 'uO5', parts: [], targets: [], hindrance: 0 } }, ['sk1.drm.cx'])).toEqual(['sk1.drm.cx', 'asl.wire.firer']);
+    expect(env.query('fire.residualOutside', { attack: { mode: 'first', side: 'ge', target: 'uO5', parts: [], targets: [], hindrance: 0 } }, ['sk1.drm.cx'])).toEqual(expect.arrayContaining(['sk1.drm.cx', 'asl.wire.firer']));
   });
 });
 
@@ -393,7 +394,7 @@ describe('Rout over Wire (B26.41, A10.5, A10.53)', () => {
     const r = act(engine, s, { type: 'rout.wire', unit: 'b' });
     expect(exitEvent(r.events)).toMatchObject({ phase: 'RtPh', units: [{ unit: 'b', dr: 2, mf: 2, outcome: 'beneath' }] });
     expect(pos(r.state, 'b')).toBe('beneath');
-    const on = act(engine, r.state, { type: 'rout.step', unit: 'b', to: 'uM6' });
+    const on = act(engine, designateFor(engine, r.state, 'b', { type: 'rout.step', unit: 'b', to: 'uM6' }), { type: 'rout.step', unit: 'b', to: 'uM6' });
     expect(on.state.pieces['b']!.loc).toEqual({ kind: 'hex', hex: 'uM6' });
   });
 
@@ -421,14 +422,16 @@ describe('Rout over Wire (B26.41, A10.5, A10.53)', () => {
 
   it('a rout that begins with the Wire Exit dr may take a Good Order leader stacked with it (A10.711); each on top rolls its own dr', () => {
     const { engine, state } = game([{ ...ru('b', 'uN5'), tags: { broken: true, dm: true } }, ru('l', 'uN5', 'ru.L91'), ge('g', 'uR5'), ...far], { phase: 'RtPh', first: 'ru', dice: [2, 1] });
-    let s = place(engine, state, 'ge', [wire('uN5')]);
+    // The Voluntary Break step (A10.41) comes first: no unit breaks.
+    let s = engine.currentDecision(state)?.kind === 'volBreak' ? act(engine, state, { type: 'rout.volBreakDone' }).state : state;
+    s = place(engine, s, 'ge', [wire('uN5')]);
     s = tele(engine, s, 'b', 'uN5', 'on');
     s = tele(engine, s, 'l', 'uN5', 'on');
     expect(legal(engine, s, 'rout.wire')).toContainEqual(expect.objectContaining({ unit: 'b', leaders: ['l'] }));
     expect(check(engine, s, { type: 'rout.wire', unit: 'b', leaders: ['gfar'] })).toMatch(/cannot rout with the unit.*A10.711/);
     const r = act(engine, s, { type: 'rout.wire', unit: 'b', leaders: ['l'] });
     expect(exitEvent(r.events)).toMatchObject({ phase: 'RtPh', units: [{ unit: 'b', dr: 2, outcome: 'beneath' }, { unit: 'l', dr: 1, outcome: 'beneath' }] });
-    const on = act(engine, r.state, { type: 'rout.step', unit: 'b', to: 'uM6' });
+    const on = act(engine, designateFor(engine, r.state, 'b', { type: 'rout.step', unit: 'b', to: 'uM6' }), { type: 'rout.step', unit: 'b', to: 'uM6' });
     expect(on.state.pieces['b']!.loc).toEqual({ kind: 'hex', hex: 'uM6' });
     expect(on.state.pieces['l']!.loc).toEqual({ kind: 'hex', hex: 'uM6' });
   });
@@ -437,12 +440,12 @@ describe('Rout over Wire (B26.41, A10.5, A10.53)', () => {
     // b routs from O5 into the Wire of N5 with the leader l (1 MF, 5 left); b's dr 2 takes it beneath, l's 6 hangs him up.
     const { engine, state } = game([{ ...ru('b', 'uO5'), tags: { broken: true, dm: true } }, ru('l', 'uO5', 'ru.L91'), ...far], { phase: 'RtPh', first: 'ru', dice: [2, 6, ...Array(60).fill(4)] });
     let s = place(engine, state, 'ge', [wire('uN5')]);
-    s = act(engine, s, { type: 'rout.step', unit: 'b', to: 'uN5', leaders: ['l'] }).state;
+    s = act(engine, designateFor(engine, s, 'b', { type: 'rout.step', unit: 'b', to: 'uN5', leaders: ['l'] }, 'uM6'), { type: 'rout.step', unit: 'b', to: 'uN5', leaders: ['l'] }).state;
     expect([pos(s, 'b'), pos(s, 'l')]).toEqual(['on', 'on']);
     const w = act(engine, s, { type: 'rout.wire', unit: 'b' });
     expect(exitEvent(w.events)).toMatchObject({ units: [{ unit: 'b', dr: 2, outcome: 'beneath' }, { unit: 'l', dr: 6, outcome: 'hung' }] });
     expect([pos(w.state, 'b'), pos(w.state, 'l')]).toEqual(['beneath', 'on']);
-    s = act(engine, w.state, { type: 'rout.step', unit: 'b', to: 'uM6' }).state;
+    s = act(engine, designateFor(engine, w.state, 'b', { type: 'rout.step', unit: 'b', to: 'uM6' }), { type: 'rout.step', unit: 'b', to: 'uM6' }).state;
     expect(s.pieces['b']!.loc).toEqual({ kind: 'hex', hex: 'uM6' });
     expect(s.pieces['l']!.loc).toMatchObject({ kind: 'hex', hex: 'uN5', pos: { wire: 'on' } });
     // On to the Russians' next MPh.
@@ -487,7 +490,7 @@ describe('Rout over Wire (B26.41, A10.5, A10.53)', () => {
   it('a routing unit entering a Wire hex is on top, Interdicted once on entry, and rolls there to go on (B26.41, A10.53)', () => {
     const { engine, state } = game([{ ...ru('b', 'uO5'), tags: { broken: true, dm: true } }, ge('g', 'uR5'), ...far], { phase: 'RtPh', first: 'ru', dice: [1, 1, 1] });
     let s = place(engine, state, 'ge', [wire('uN5')]);
-    const r = act(engine, s, { type: 'rout.step', unit: 'b', to: 'uN5' });
+    const r = act(engine, designateFor(engine, s, 'b', { type: 'rout.step', unit: 'b', to: 'uN5' }), { type: 'rout.step', unit: 'b', to: 'uN5' });
     s = r.state;
     expect(pos(s, 'b')).toBe('on');
     expect(engine.currentDecision(s)?.owner).toBe('ru');

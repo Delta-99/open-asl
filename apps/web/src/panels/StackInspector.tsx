@@ -26,6 +26,9 @@ interface Props {
 const STATUS: [string, string][] = [
   ['broken', 'Broken'],
   ['dm', 'DM'],
+  // Full ASL (ASLRB A19.12, A10.8).
+  ['disrupted', 'Disrupted (A19.12)'],
+  ['fanatic', 'Fanatic (A10.8)'],
   ['pinned', 'Pinned'],
   ['cx', 'CX'],
   ['wounds', 'Wounded'],

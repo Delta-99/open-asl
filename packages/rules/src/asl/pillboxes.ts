@@ -96,10 +96,10 @@ export const pillboxHidden = (pb: FortRecord): boolean => pb.hidden && !pb.revea
 
 /**
  * Enemy ground units of `side` in the hex of `pb` outside it that bar movement into or out of it (B30.42, B30.6): Infantry
- * and vehicles [EXC: Disrupted, subterranean, Unarmed, an unarmored vehicle with no PRC: no such units exist yet], the
- * ones `side` knows of.
+ * and vehicles [EXC: Disrupted (A19.12); subterranean, Unarmed, an unarmored vehicle with no PRC: no such units exist yet],
+ * the ones `side` knows of.
  */
-export const enemyOutside = (env: QueryEnv, hex: HexId, side: SideId): Piece[] => knownEnemyAt(env, hex, side);
+export const enemyOutside = (env: QueryEnv, hex: HexId, side: SideId): Piece[] => knownEnemyAt(env, hex, side).filter((e) => e.tags['disrupted'] !== true);
 
 /** Enemy Infantry of `side` inside the pillbox of `hex` (B30.44). */
 export const enemyInside = (env: QueryEnv, hex: HexId, side: SideId): Piece[] => personnelAt(env, pillboxLoc(hex), otherSide(env.state, side));

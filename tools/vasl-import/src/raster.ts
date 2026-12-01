@@ -71,6 +71,15 @@ export async function layeredMarker(layers: Uint8Array[], scale = 4): Promise<Bu
 }
 
 /**
+ * A counter VASL builds from SVG layers (each a full 48×48 drawing: the white square, then the layers its PieceSlot stacks,
+ * as for the Fire Lane counter's FP and arrow), each rasterized as a counter and composited in order.
+ */
+export async function layeredSvgMarker(svgs: { svg: string; dir: string }[], src: SvgSource, scale = 3): Promise<Buffer> {
+  const pngs = await Promise.all(svgs.map((l) => rasterizeCounter(l.svg, l.dir, src, scale, { format: 'png' })));
+  return sharp(pngs[0]!).composite(pngs.slice(1).map((input) => ({ input }))).webp({ lossless: true }).toBuffer();
+}
+
+/**
  * The Starter Kit Cave counter (S70 SSR 2: "CAVE", the cave drawing, "+2 TEM"; its back "Open Ground"), 144 px square.
  * VASL has only the full ASL Cave counters, which print G11's +4 TEM and a Covered Arc arrow, so the drawing is taken
  * from VASL's ML/Cave.gif (its top half) and the card's text set around it.

@@ -27,6 +27,22 @@ export function turnBoundaryCheck(id: string) {
     if (state.phase !== 'RPh' || turn === last) return;
     last = turn;
     expect(unlistedTags(state), `${id}: tags with no lifecycle (add each to TAG_LIFECYCLE in packages/rules/src/common/tagLifecycle.ts)`).toEqual([]);
+    // A Fire Lane lasts at most its MPh (ASLRB A9.223): its record is gone by the next Player Turn.
+    expect(state.ext['asl.fireLanes'], `${id}: a Fire Lane record outlived its MPh`).toBeUndefined();
+    // A side's Voluntary Break step belongs to its rout step (ASLRB A10.41): no record of it outlives the RtPh.
+    expect(state.ext['asl.volBreak'], `${id}: a Voluntary Break step outlived its RtPh`).toBeUndefined();
+    // A rout and its designated destination belong to their RtPh (SK1 3.6; ASLRB A10.51): no rout record outlives it.
+    expect(state.ext['sk1.rout'], `${id}: a rout record outlived its RtPh`).toBeUndefined();
+    // A Disrupted unit is a broken one (ASLRB A19.12): rallied, it is no longer Disrupted.
+    for (const p of Object.values(state.pieces)) if (p.tags['disrupted'] === true) expect(p.tags['broken'], `${id}: ${p.id} Disrupted but not broken`).toBe(true);
+    // The chain of attacks toward an Encirclement belongs to one fire phase (ASLRB A7.7 "consecutively").
+    expect(state.ext['asl.encircleChain'], `${id}: an Encirclement chain outlived its fire phase`).toBeUndefined();
+    // An Encircled counter stays only while a unit it affects is in its Location (A7.7).
+    const enc = state.ext['asl.encirclement'] as { fire: Record<string, { side: string }>; upper: Record<string, string> } | undefined;
+    const holds = (loc: string, side: string) =>
+      Object.values(state.pieces).some((p) => p.side === side && p.loc.kind === 'hex' && (p.loc.level ? `${p.loc.hex}:${p.loc.level}` : p.loc.hex) === loc);
+    for (const [loc, rec] of Object.entries(enc?.fire ?? {})) expect(holds(loc, rec.side), `${id}: Encircled counter on ${loc} with no ${rec.side} unit there`).toBe(true);
+    for (const [loc, side] of Object.entries(enc?.upper ?? {})) expect(holds(loc, side), `${id}: upper-level Encirclement of ${loc} with no ${side} unit there`).toBe(true);
     // A tag this very step put on in the new Rally Phase is the new Player Turn's (a pin from a Morale Check an SSR
     // calls for as the RPh opens), not a leftover of the last one.
     const fresh = new Set<string>();

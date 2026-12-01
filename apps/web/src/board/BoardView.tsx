@@ -17,6 +17,8 @@ import { releaseCaptureSource, setCaptureSource } from './capture';
 import { personnelStack } from './stacking';
 import { drawInk, drawStroke, type InkStroke } from './ink';
 import { ART_ATTEMPT_MS, loadArt } from './boardArt';
+import { drawLaneRibbon, laneChips, laneCounterMarker, laneGeometry, type LaneDrawing } from './fireLaneArt';
+import { mgFieldsOfFire } from '../game/mgRules';
 import { recordError } from '../diagnostics/errorLog';
 
 const NO_INK: InkStroke[] = [];
@@ -150,6 +152,11 @@ export interface BoardOverlay {
   badges?: HexBadge[] | null;
   /** Arrows from one hex centre to another (an artillery salvo's drift from its target hex to where it landed). */
   arrows?: { from: HexId; to: HexId }[] | null;
+  /**
+   * Full ASL Fire Lanes (ASLRB A9.22): each lane in place, for both sides, and the placement previewed in the `fireLane` step:
+   * a ribbon from the MG to its counter, the FP chips, the gaps hatched. A lane that goes away fades out.
+   */
+  fireLanes?: LaneDrawing[] | null;
 }
 
 export interface HexBadge {
@@ -263,6 +270,8 @@ interface Props {
   checkLos?: { key: number; from: HexId; to: HexId; clear: boolean; blockedAt?: { x: number; y: number } } | null;
   /** A danger map (a commentator's): each hex washed in its colour, over the counters, under any ink. */
   heat?: { hex: HexId; color: number }[] | null;
+  /** While set (the phase banner covers the board), a Fire Lane that goes away waits, drawn, and fades once it clears. */
+  holdFades?: boolean;
 }
 
 /* ----------------------------------------------------------------------------- weather */
@@ -359,6 +368,9 @@ const PRELOAD_WAIT_MS = 1500;
 const WAKE_MS = 300;
 /** Frames per second while only the highlight pulse moves on the board. */
 const PULSE_FPS = 15;
+/** A cancelled Fire Lane fades out over this long, after a short wait (ASLRB A9.223). */
+const LANE_FADE_MS = 1800;
+const LANE_FADE_WAIT = 400;
 /** Input on the board pane that can change the picture (a pan, a zoom, a hover drawing arcs or a handle). */
 const WAKE_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerleave', 'wheel', 'dragover', 'drop'] as const;
 const sizeOf = (d: { kind: string }) => (d.kind === 'gun' || d.kind === 'vehicle' ? GUN : COUNTER);
@@ -479,8 +491,8 @@ export function pillboxArtTurn(ca: number): number {
  * Fortified buildings stay: they belong to the terrain. So do the Control chits, which say who holds each building
  * and Victory Condition hex, as a player looking past the counters wants to see.
  */
-export function showUnitLayers(L: { highlights: { visible: boolean }; ca: { visible: boolean }; pieces: { visible: boolean }; fx: { visible: boolean }; top: { visible: boolean }; controls: { visible: boolean } }, on: boolean) {
-  for (const c of [L.highlights, L.ca, L.pieces, L.fx, L.top, L.controls]) c.visible = on;
+export function showUnitLayers(L: { highlights: { visible: boolean }; ca: { visible: boolean }; pieces: { visible: boolean }; fx: { visible: boolean }; top: { visible: boolean }; controls: { visible: boolean }; lanes?: { visible: boolean }; laneTop?: { visible: boolean } }, on: boolean) {
+  for (const c of [L.highlights, L.ca, L.pieces, L.fx, L.top, L.controls, L.lanes, L.laneTop]) if (c) c.visible = on;
 }
 
 function counterSprite(tex: Texture, size = COUNTER): Sprite {
@@ -669,7 +681,7 @@ function dashedLine(g: Graphics, ax: number, ay: number, bx: number, by: number,
  * along it to anyone; selecting either one outlines the other instead (`drawHighlights`).
  */
 /** Tint the hexes of one Covered Arc out to `reach` and outline its edge (dashed for a turret's arc, or a preview). */
-function drawWedge(g: Graphics, statics: Statics, t: ViewTransform, h: MapHex, spine: number, nat: string, dashed: boolean, reach = 4) {
+function drawWedge(g: Graphics, statics: Statics, t: ViewTransform, h: MapHex, spine: number, nat: string, dashed: boolean, reach = 4, dashedFill = 0) {
   const color = NATION_COLOR[nat] ?? 0xffffff;
   const key = (q: number, r: number) => `${q},${r}`;
   const inArc = [...statics.map.hexes()].filter((m) => cubeDistance(h.cube, m.cube) <= reach && inCoveredArc(h.cube, spine, m.cube));
@@ -681,6 +693,7 @@ function drawWedge(g: Graphics, statics: Statics, t: ViewTransform, h: MapHex, s
     const mc = hexPixel(m.cube);
     const pts = hexCorners(mc.x, mc.y);
     if (!dashed) g.poly(toViewPoly(pts, t)).fill({ color, alpha: 0.25 });
+    else if (dashedFill > 0) g.poly(toViewPoly(pts, t)).fill({ color, alpha: dashedFill });
     cubeNeighbors(m.cube).forEach((n, k) => {
       if (drawn.has(key(n.q, n.r))) return;
       const a = ((k + 1) % 6) * 2;
@@ -1121,6 +1134,9 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string): st
   if (t['concealed'] && nationality && p.defId !== UNKNOWN_DEF_ID) m.push(`qmark-${nationality}`);
   if (t['pinned']) m.push('pin');
   if (t['dm']) m.push('dm');
+  // Full ASL: VASL's Disrupt and Fanatic counters (ASLRB A19.12, A10.8).
+  if (t['disrupted']) m.push('Disrupted');
+  if (t['fanatic']) m.push('Fanatic');
   if (t['cx']) m.push(cxMarker(nationality));
   // A unit that fired only its SW wears the SW's marker (SK1 3.2.2), so it still shows once the SW is gone.
   const fire = shownFireMarker(p);
@@ -1195,16 +1211,23 @@ export function BoardView({
   onInk,
   checkLos = null,
   heat = null,
+  holdFades = false,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   /** Arrow shown at the pane's edge, pointing at the map, whenever the map is (nearly) out of view. */
   const finder = useRef<HTMLButtonElement>(null);
   const appRef = useRef<Application | null>(null);
   const world = useRef<Container | null>(null);
-  const layers = useRef<{ highlights: Graphics; fort: Graphics; fortLabels: Container; control: Graphics; ca: Graphics; pieces: Container; fx: Container; top: Graphics; controls: Container } | null>(null);
+  const layers = useRef<{ highlights: Graphics; fort: Graphics; fortLabels: Container; control: Graphics; ca: Graphics; lanes: Graphics; pieces: Container; laneTop: Container; fx: Container; top: Graphics; controls: Container } | null>(null);
+  /** The Fire Lanes drawn last, by id (placed ones only): one gone since fades out (ASLRB A9.223). */
+  const drawnLanes = useRef(new Map<string, LaneDrawing>());
+  const holdFadesRef = useRef(holdFades);
+  holdFadesRef.current = holdFades;
   /** The drawn handles' view-space hit circles, and the one under the pointer. */
   const controlHits = useRef<{ c: HexControl; hit(vx: number, vy: number): boolean; dist?(vx: number, vy: number): number }[]>([]);
   const hoverControl = useRef<string | null>(null);
+  /** The view-space tops of the hex badges drawn above their hexes, and which of them sat under the top bar then. */
+  const badgeTops = useRef<{ tops: number[]; mask: string }>({ tops: [], mask: '' });
   const anims = useRef<Anim[]>([]);
   /** Restarts the render loop (it stops when nothing on the board moves) and keeps it up for at least `ms`. */
   const wakeRef = useRef<(ms?: number) => void>(() => {});
@@ -1295,10 +1318,98 @@ export function BoardView({
     drawCoveredArcs(L.ca, s, statics, anyHex, xf.current, (p, at) =>
       at === hoverHex.current || at === o.selectedHex || !!o.selectedPieces?.has(p.id) || (p.loc.kind === 'held' && !!o.selectedPieces?.has(p.loc.by)),
       (id) => !!o.selectedPieces?.has(id));
+    // Full ASL Field of Fire (ASLRB A9.21): a SW MMG/HMG whose arc a shot has fixed this phase, always shown while it lasts.
+    for (const f of mgFieldsOfFire(s, statics)) {
+      const h = anyHex(f.hex);
+      if (h) drawWedge(L.ca, statics, xf.current, h, f.spine, f.nat, true, 3, 0.14);
+    }
     // A spine handle under the pointer: the Covered Arc it would set, dashed over the current one.
     const hot = o.controls?.find((c) => c.id === hoverControl.current && c.arc && c.spine !== undefined && !c.disabled);
     const h = hot ? anyHex(hot.hex) : undefined;
     if (hot && h) drawWedge(L.ca, statics, xf.current, h, hot.spine!, hot.arc!, true);
+  }
+
+  /** View position of a hex centre by id, for the Fire Lanes' geometry. */
+  const viewAt = (id: HexId) => {
+    const h = anyHex(id);
+    return h ? center(h) : null;
+  };
+
+  /**
+   * Full ASL Fire Lanes (ASLRB A9.22): each lane's ribbon and gaps under the counters, its FP chips over them (its counter is
+   * drawn with the pile of its hex). A lane drawn last time and gone now (cancelled, A9.223) fades out where it lay.
+   */
+  function drawLanes() {
+    const L = layers.current;
+    if (!L) return;
+    const list = latest.current.overlay.fireLanes ?? [];
+    L.lanes.clear();
+    L.laneTop.removeChildren().forEach((c) => c.destroy({ children: true }));
+    // Hexes with counters in them: a lane's FP chip there keeps to the hex's edge.
+    const { state: st } = latest.current;
+    const crowded = new Set<HexId>([
+      ...Object.values(st.pieces).flatMap((p) => (p.loc.kind === 'hex' ? [hexOfLoc(p.loc.hex)] : [])),
+      ...Object.entries(st.hexMarkers).filter(([, m]) => Object.keys(m).length > 0).map(([h]) => hexOfLoc(h)),
+    ]);
+    for (const lane of list) {
+      const geo = laneGeometry(lane, viewAt, (h) => crowded.has(h));
+      if (!geo) continue;
+      drawLaneRibbon(L.lanes, lane, geo);
+      // Drawn sharp enough for any zoom: the chips are not redrawn as the map zooms.
+      L.laneTop.addChild(laneChips(lane, geo, Math.max(4, textRes())));
+    }
+    const placed = new Map(list.filter((l) => !l.preview && !l.faint).map((l) => [l.id, l] as const));
+    for (const [id, lane] of drawnLanes.current) {
+      if (placed.has(id) || !animateRef.current) continue;
+      const geo = laneGeometry(lane, viewAt);
+      if (!geo) continue;
+      const ghost = new Container();
+      const g = new Graphics();
+      drawLaneRibbon(g, lane, geo);
+      const counter = laneCounter(lane, geo.counter.turn);
+      counter.position.set(geo.counter.x, geo.counter.y);
+      ghost.addChild(g, laneChips(lane, geo), counter);
+      L.fx.addChild(ghost);
+      // It stays as it was while the phase banner covers the board (the MPh's end removes every lane), then fades: a short
+      // wait first, so a banner arriving with the change holds it too.
+      const anim: Anim = {
+        start: performance.now() + LANE_FADE_WAIT,
+        dur: LANE_FADE_MS,
+        step(t) {
+          if (holdFadesRef.current) anim.start = performance.now() + LANE_FADE_WAIT;
+          ghost.alpha = t <= 0 ? 1 : 1 - t;
+        },
+        end: () => ghost.destroy({ children: true }),
+      };
+      pushAnim(anim);
+    }
+    drawnLanes.current = placed;
+  }
+
+  /**
+   * A Fire Lane counter (ASLRB A9.22): VASL's art for its FP and grain, turned so its arrow points back to the MG, with the ID
+   * letter of its lane (its MG's) upright on its corner; the Residual FP counter of its FP when the module has no layer for it.
+   */
+  function laneCounter(lane: LaneDrawing, turn: number): Container {
+    const box = new Container();
+    box.label = `fire-lane-counter:${lane.id}`;
+    const key = laneCounterMarker(lane) ?? `RFP${String(Math.min(12, lane.fp)).padStart(2, '0')}`;
+    const tex = texture(markerImage(key));
+    const size = 36;
+    box.addChild(new Graphics().roundRect(-size / 2 + 1, -size / 2 + 2, size, size, 4).fill({ color: 0x000000, alpha: 0.4 }));
+    if (tex) {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.width = size;
+      sp.height = size;
+      sp.rotation = laneCounterMarker(lane) ? turn : 0;
+      box.addChild(sp);
+      // The drop shadow turns with it.
+      box.children[0]!.rotation = sp.rotation;
+    }
+    box.addChild(identBadge(lane.id, -size / 2 + 3, -size / 2 + 3, 6.5));
+    if (lane.preview) box.alpha = 0.85;
+    return box;
   }
 
   /** Interface palette for on-map controls (the action wheel's: dark gradient, olive line, brass when live). */
@@ -1342,6 +1453,23 @@ export function BoardView({
    * one bounding neighbour to the other), with a chevron on the hexspine itself: the ring turns and
    * scales with the map, its thickness clamped so it stays usable at any zoom.
    */
+  /** The view-space y the top bar covers down to (it sets `--hud-h` on the pane), at the current pan and zoom. */
+  function badgeSafeTop(): number {
+    const w = world.current;
+    const el = host.current;
+    if (!w || !el || typeof getComputedStyle === 'undefined') return -Infinity;
+    const hud = parseFloat(getComputedStyle(el).getPropertyValue('--hud-h')) || 0;
+    return hud > 0 ? (hud - w.y) / w.scale.y : -Infinity;
+  }
+
+  /** After a pan, redraws the handles if a badge has slid under the top bar or out from under it. */
+  function reflowBadges() {
+    const { tops, mask } = badgeTops.current;
+    if (!tops.length) return;
+    const safe = badgeSafeTop();
+    if (tops.map((t) => (t < safe ? '1' : '0')).join('') !== mask) drawControls();
+  }
+
   function drawControls() {
     const L = layers.current;
     if (!L) return;
@@ -1509,6 +1637,14 @@ export function BoardView({
     }
     // Badges: a pill just above the hex, styled like the handle labels (dark face, brass edge, condensed caps).
     // Zoomed out it keeps its screen size and steps up to clear the counter; zoomed in it sits on a fixed spot.
+    const laneCounters = (latest.current.overlay.fireLanes ?? []).filter((l) => !l.faint).flatMap((l) => {
+      const p = viewAt(l.end);
+      return p ? [p] : [];
+    });
+    // The top bar lies over the top of the pane: a pill that would sit under it goes under its hex instead.
+    const safeTop = badgeSafeTop();
+    const tops: number[] = [];
+    let mask = '';
     for (const b of latest.current.overlay.badges ?? []) {
       const h = anyHex(b.hex);
       if (!h) continue;
@@ -1519,13 +1655,22 @@ export function BoardView({
       t.anchor.set(0.5, 0.5);
       const pw = t.width + 14 * k;
       const ph = t.height + 6 * k;
-      // On a corner (a stack in Bypass) the pill goes just under the pile, clear of the hexes' own badges above them.
-      const y = b.at ? o.y + (COUNTER / 2 / hexRoomRef.current) * Math.max(1, 1 / scale) + ph / 2 + 6 * k : o.y - (GEO.px.hexHeight / 2) * Math.max(1, 1 / scale) - ph / 2 - 3 * k;
+      // On a corner (a stack in Bypass) the pill goes just under the pile, clear of the hexes' own badges above them. A Fire
+      // Lane counter in the hex above would be covered: the pill goes under the hex instead.
+      const above = o.y - (GEO.px.hexHeight / 2) * Math.max(1, 1 / scale) - ph / 2 - 3 * k;
+      const hidden = !b.at && above - ph / 2 < safeTop;
+      if (!b.at) {
+        tops.push(above - ph / 2);
+        mask += hidden ? '1' : '0';
+      }
+      const blocked = !b.at && (hidden || laneCounters.some((c) => Math.abs(c.x - o.x) < pw / 2 + 18 && Math.abs(c.y - above) < ph / 2 + 18));
+      const y = b.at ? o.y + (COUNTER / 2 / hexRoomRef.current) * Math.max(1, 1 / scale) + ph / 2 + 6 * k : blocked ? o.y + (GEO.px.hexHeight / 2) * Math.max(1, 1 / scale) + ph / 2 + 3 * k : above;
       t.position.set(o.x, y);
       const bg = new Graphics().roundRect(o.x - pw / 2, y - ph / 2, pw, ph, 3 * k).fill({ color: 0x0a0c0a, alpha: 0.92 }).stroke({ color: UI.lineHi, width: 1 * k });
       bg.rect(o.x - pw / 2, y - ph / 2, 3 * k, ph).fill({ color: UI.brass });
       L.controls.addChild(bg, t);
     }
+    badgeTops.current = { tops, mask };
     // Hints last, over every handle.
     for (const t of tips) L.controls.addChild(t);
   }
@@ -1643,6 +1788,10 @@ export function BoardView({
       fortLabels.eventMode = 'none';
       const control = new Graphics();
       const ca = new Graphics();
+      const lanes = new Graphics();
+      lanes.eventMode = 'none';
+      const laneTop = new Container();
+      laneTop.eventMode = 'none';
       const pieces = new Container();
       // Stacks are drawn shortest first (see draw), so a tall pile covers the short ones beside it, as on a real board.
       pieces.sortableChildren = true;
@@ -1658,8 +1807,8 @@ export function BoardView({
       const losLayer = new Graphics();
       const heatLayer = new Graphics();
       inkLayer.eventMode = penLayer.eventMode = losLayer.eventMode = heatLayer.eventMode = 'none';
-      w.addChild(fort, fortLabels, highlights, control, ca, pieces, fxLayer, top, controls, barLayer, heatLayer, inkLayer, losLayer, penLayer);
-      layers.current = { highlights, fort, fortLabels, control, ca, pieces, fx: fxLayer, top, controls };
+      w.addChild(fort, fortLabels, highlights, control, ca, lanes, pieces, laneTop, fxLayer, top, controls, barLayer, heatLayer, inkLayer, losLayer, penLayer);
+      layers.current = { highlights, fort, fortLabels, control, ca, lanes, pieces, laneTop, fx: fxLayer, top, controls };
       inkLayers.current = { ink: inkLayer, pen: penLayer, los: losLayer, heat: heatLayer };
       // The danger map stays on the boards' printed area: a half hex at a cropped edge is not washed past the art.
       const heatMask = new Graphics();
@@ -1694,6 +1843,7 @@ export function BoardView({
           const t = Math.min(1, (now - c.start) / c.dur);
           const e = easeInOut(t);
           w.position.set(c.from.x + (c.to.x - c.from.x) * e, c.from.y + (c.to.y - c.from.y) * e);
+          reflowBadges();
           if (t >= 1) cam.current = null;
         }
         if (camPending.current && now - camLast.current >= FOLLOW_DWELL) followAction(camPending.current);
@@ -1781,6 +1931,7 @@ export function BoardView({
           setView: (x: number, y: number, scale = w.scale.x) => {
             w.scale.set(scale);
             w.position.set(x, y);
+            drawControls();
           },
           hexToClient: (id: HexId) => {
             const h = anyHex(id);
@@ -2556,6 +2707,7 @@ export function BoardView({
           holdFollow();
           w.position.set(drag.wx + dx, drag.wy + dy);
           clamp();
+          reflowBadges();
         }
       }
       const hov = hexUnder(e);
@@ -2779,6 +2931,7 @@ export function BoardView({
     drawFires(L.fort, fires, rubble, anyHex, xf.current);
     drawFortifications(L.fort, fortifications, anyHex, xf.current);
     drawArcs();
+    drawLanes();
     const urls: (string | null)[] = [];
     await loadTurrets();
     if (token !== redrawToken.current) return;
@@ -2791,7 +2944,8 @@ export function BoardView({
       if (split) urls.push(split.hull, split.turret);
       for (const m of markersOf(p)) urls.push(markerImage(m));
     }
-    for (const m of ['Smk12', 'Smk2', 'Smk2gr', 'Smk3', 'WP1', 'WP2', 'CC', 'Melee', 'RFP01', 'RFP02', 'RFP04', 'RFP06', 'RFP08', 'RFP12', 'acq1wh', 'acq2wh', 'Lev1', 'Lev2', 'Cave', 'CaveOG', 'Blaze', 'Flame', 'Rubble', 'TI', 'Labor1', 'Labor2']) urls.push(markerImage(m));
+    for (const m of ['Smk12', 'Smk2', 'Smk2gr', 'Smk3', 'WP1', 'WP2', 'CC', 'Melee', 'RFP01', 'RFP02', 'RFP04', 'RFP06', 'RFP08', 'RFP12', 'acq1wh', 'acq2wh', 'Lev1', 'Lev2', 'Cave', 'CaveOG', 'Blaze', 'Flame', 'Rubble', 'TI', 'Labor1', 'Labor2', 'Encircled', 'UpperEncircled', 'Disrupted', 'Fanatic']) urls.push(markerImage(m));
+    for (const lane of o.fireLanes ?? []) urls.push(markerImage(laneCounterMarker(lane) ?? `RFP${String(Math.min(12, lane.fp)).padStart(2, '0')}`));
     for (const f of fortifications) urls.push(markerImage(f.marker));
     if (o.declaredFire) for (const m of new Set(o.declaredFire.units.values())) urls.push(markerImage(m));
     await preload(urls);
@@ -2917,7 +3071,19 @@ export function BoardView({
     const K = 1 / hexRoomRef.current;
     /** The counters placed at their shrunk spot already (they slide, so their spot is worked out up front). */
     const pinned = new Set<unknown>();
-    const order = [...new Set([...byHex.keys(), ...markedHexes, ...acquired.keys(), ...fireByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort();
+    // Fire Lane counters (full ASL A9.22) go with their hex's pile, the arrow pointing back to the MG.
+    const laneEnds = new Map<HexId, { lane: LaneDrawing; turn: number }[]>();
+    for (const lane of o.fireLanes ?? []) {
+      const geo = lane.faint ? null : laneGeometry(lane, viewAt);
+      if (geo) laneEnds.set(lane.end, [...(laneEnds.get(lane.end) ?? []), { lane, turn: geo.counter.turn }]);
+    }
+    // Encircled Locations (full ASL A7.7, A7.72): VASL's counter on the Location, by fire or on an upper level.
+    const encircled = (s.ext['asl.encirclement'] as { fire?: Record<string, unknown>; upper?: Record<string, unknown> } | undefined) ?? {};
+    const encByLoc = new Map<string, string[]>();
+    for (const loc of Object.keys(encircled.fire ?? {})) encByLoc.set(loc, [...(encByLoc.get(loc) ?? []), 'Encircled']);
+    for (const loc of Object.keys(encircled.upper ?? {})) encByLoc.set(loc, [...(encByLoc.get(loc) ?? []), 'UpperEncircled']);
+    for (const loc of encByLoc.keys()) if (loc.includes(':')) leveledHexes.add(hexOfLoc(loc));
+    const order = [...new Set([...byHex.keys(), ...markedHexes, ...laneEnds.keys(), ...acquired.keys(), ...fireByLoc.keys(), ...encByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort();
     for (const key of order) {
       const onSide = key.endsWith(SNAP_PILE);
       const onCorner = key.endsWith(BYPASS_PILE) || onSide;
@@ -3290,6 +3456,7 @@ export function BoardView({
       const rb = !onCorner && level === 0 ? rubbleByHex.get(hex) : undefined;
       if (rb) locMarkers.unshift('Rubble');
       const fire = onCorner ? undefined : fireByLoc.get(hex);
+      if (!onCorner) for (const m of encByLoc.get(hex) ?? []) locMarkers.push(m);
       if (fire) {
         if (fire.blaze) locMarkers.push('Blaze');
         else for (let n = 0; n < fire.flames; n++) locMarkers.push('Flame');
@@ -3332,6 +3499,13 @@ export function BoardView({
         const off = offsets[Math.min(i, offsets.length - 1)]!;
         box.position.set(c.x - sz / 2 + off.x, c.y - sz / 2 + off.y);
         L.pieces.addChild(box);
+        i++;
+      }
+      for (const { lane, turn } of bare || onCorner ? [] : laneEnds.get(hex) ?? []) {
+        const chit = laneCounter(lane, turn);
+        const off = offsets[Math.min(i, offsets.length - 1)]!;
+        chit.position.set(c.x + off.x, c.y + off.y);
+        L.pieces.addChild(chit);
         i++;
       }
       // The hex's height: a taller stack stands over its shorter neighbours, which it overlaps as it steps up-right.

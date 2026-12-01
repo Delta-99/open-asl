@@ -576,11 +576,11 @@ describe('fire at the pillbox: the CA and NCA Defense Modifications (B30.112, B3
 
 describe('fire at a pillbox the firer has not been shown (Q&A to A7 and B30; B30.7, A12.33)', () => {
   // The Russian side has one 1+3+5 pillbox it may set up in L5 (woods, Concealment Terrain); the German MMG in CC5 is 17 hexes
-  // away (beyond 16: its LOS reveals nothing, A12.33) and fires at "a possible pillbox" in L5.
+  // away (beyond 16: its LOS reveals nothing, A12.33) and fires at "a possible pillbox" in L5, directed by an 8-0 (A9.4).
   const SSR = [{ module: 'fortifications', params: { side: 'ru', pillboxes: [{ capacity: 1, ca: 3, nca: 5 }], within: ['uL5', 'uL6'] } }];
   function bothGames(dice: number[]) {
     const out = [true, false].map((withPillbox) => {
-      const { engine, state } = game([ru('r', 'uY9'), ge('g', 'uCC5'), { id: 'mmg', def: 'ge.MMG', side: 'ge', heldBy: 'g' }, ru('rfar', 'uA1')], { phase: 'PFPh', ssr: SSR, dice });
+      const { engine, state } = game([ru('r', 'uY9'), ge('g', 'uCC5'), { id: 'mmg', def: 'ge.MMG', side: 'ge', heldBy: 'g' }, { id: 'gl', def: 'ge.L80', side: 'ge', hex: 'uCC5' }, ru('rfar', 'uA1')], { phase: 'PFPh', ssr: SSR, dice });
       let s = withPillbox ? place(engine, state, 'ru', [pillbox('uL5', { hidden: true, ca: 4 })]) : state;
       if (withPillbox) {
         s = tele(engine, s, 'r', 'uL5', 'pb');
@@ -593,10 +593,10 @@ describe('fire at a pillbox the firer has not been shown (Q&A to A7 and B30; B30
 
   it('may be declared whether a pillbox is there or not; an attack with no effect reads alike to the German, and nothing is revealed', () => {
     const games = bothGames([5, 6]);
-    for (const g of games) expect(check(g.engine, g.s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'uL5:pb' } }), `${g.withPillbox}`).toBeNull();
+    for (const g of games) expect(check(g.engine, g.s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'uL5:pb', directors: ['gl'] } }), `${g.withPillbox}`).toBeNull();
     const streams = games.map((g) => {
       const d = g.engine.currentDecision(g.s)!;
-      const t = g.engine.submit(g.s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'uL5:pb' }, side: d.owner, decisionId: d.id } as never);
+      const t = g.engine.submit(g.s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'uL5:pb', directors: ['gl'] }, side: d.owner, decisionId: d.id } as never);
       expect(fortCounters(g.engine.env(t.state)).every((c) => !c.revealed)).toBe(true);
       // The decision ids count the events before the attack, which the two games' set-ups differ in: masked.
       return JSON.stringify(g.engine.redactTransition('ge', (x) => redactState(g.engine, x, 'ge'), g.s, t.events as never).map((e) => ({ ...e, seq: undefined }))).replace(/"d\d+"/g, '"d"');
@@ -615,7 +615,7 @@ describe('fire at a pillbox the firer has not been shown (Q&A to A7 and B30; B30
     const caHexspine = [0, 1, 2, 3, 4, 5].find((k) => inPillboxCa(env, { ...pb, ca: k }, 'uCC5'))!;
     let s = act(withPb!.engine, withPb!.s, { type: 'test.fortPlace', fortSide: 'ge', counters: [] } as never).state;
     s = act(withPb!.engine, s, { type: 'test.setCa', id: pb.id, ca: caHexspine } as never).state;
-    const t = act(withPb!.engine, s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'uL5:pb' } });
+    const t = act(withPb!.engine, s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'uL5:pb', directors: ['gl'] } });
     expect(caHexspine).toBeDefined();
     expect(t.events.some((e) => e.type === 'asl.fort.revealed')).toBe(true);
     expect(t.events.some((e) => e.type === 'sk1.fire.result' && (e.payload as { unit: string }).unit === 'r')).toBe(true);
@@ -629,7 +629,7 @@ describe('fire at a pillbox the firer has not been shown (Q&A to A7 and B30; B30
       const pb = fortCounters(env).find((c) => c.kind === 'pillbox')!;
       const k = [0, 1, 2, 3, 4, 5].find((x) => inPillboxCa(env, { ...pb, ca: x }, 'uCC5') === (through === 'ca'))!;
       const s = act(withPb!.engine, withPb!.s, { type: 'test.setCa', id: pb.id, ca: k } as never).state;
-      const t = act(withPb!.engine, s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'uL5:pb' } });
+      const t = act(withPb!.engine, s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'uL5:pb', directors: ['gl'] } });
       const rev = t.events.find((e) => e.type === 'asl.fort.revealed')?.payload as { reason: string } | undefined;
       if (through === 'ca') expect(rev?.reason).toBe('tem');
       else expect(rev).toBeUndefined();
@@ -890,7 +890,9 @@ describe('rout and rally (B30.5, B30.41, B30.42, B30.6, A10.5, A10.531, A10.61, 
 
   it('no rout into the pillbox past an enemy outside it in the hex (B30.42); its entry MF do not count toward the nearest building (A10.531)', () => {
     const { engine, state } = game([ru('r', 'uN5'), ge('v', 'uO5', 'ge.pzivf2'), ...far], { first: 'ge', phase: 'RtPh' });
-    const s = place(engine, state, 'ru', [pillbox()]);
+    // The Voluntary Break step (A10.41) comes first: no unit breaks.
+    const s0 = engine.currentDecision(state)?.kind === 'volBreak' ? act(engine, state, { type: 'rout.volBreakDone' }).state : state;
+    const s = place(engine, s0, 'ru', [pillbox()]);
     const env = engine.env(s);
     expect(env.query('rout.stepIllegal', { unit: 'r', from: 'uN5', to: 'uO5:pb' }, null)).toMatch(/B30.42/);
     expect(env.query('rout.nearestCost', { unit: 'r', node: 'uO5:pb', cost: 3 }, 3)).toBe(2);
@@ -1139,7 +1141,7 @@ describe('a Gun in a pillbox (B30.1, B30.45, B30.32, C6.7)', () => {
 
 describe('fire at a unit that walked into a pillbox the firer has not been shown (A12.33, B30.7)', () => {
   it('the German sees the squad on the ground of L5; his attack there claims the pillbox TEM, reveals it and falls on the pillbox; a First Fire decision names only the hex', () => {
-    const { engine, state } = game([ru('r', 'uL5', 'am.747'), ge('g', 'uCC5'), { id: 'mmg', def: 'ge.MMG', side: 'ge', heldBy: 'g' }, ru('rfar', 'uA1')], { first: 'ru', dice: [] });
+    const { engine, state } = game([ru('r', 'uL5', 'am.747'), ge('g', 'uCC5'), { id: 'mmg', def: 'ge.MMG', side: 'ge', heldBy: 'g' }, { id: 'gl', def: 'ge.L80', side: 'ge', hex: 'uCC5' }, ru('rfar', 'uA1')], { first: 'ru', dice: [] });
     let s = place(engine, state, 'ru', [pillbox('uL5', { hidden: true })]);
     s = act(engine, s, { type: 'move.start', units: ['r'] }).state;
     s = act(engine, s, { type: 'move.step', to: 'uL5:pb' }).state;
@@ -1152,9 +1154,9 @@ describe('fire at a unit that walked into a pillbox the firer has not been shown
       const theirs = redactState(engine, s, 'ge').decisions.find((x) => x.kind === 'firstFire')!;
       expect(theirs.data?.['hex']).toBe('uL5');
       // Declared at the ground of L5, where he sees the squad: accepted, and made at the pillbox, which it reveals.
-      expect(check(engine, s, { type: 'defFire', decl: { units: [], sw: ['mmg'], target: 'uL5' } })).toBeNull();
+      expect(check(engine, s, { type: 'defFire', decl: { units: [], sw: ['mmg'], target: 'uL5', directors: ['gl'] } })).toBeNull();
       engine.forceDice(6, 5);
-      const t = act(engine, s, { type: 'defFire', decl: { units: [], sw: ['mmg'], target: 'uL5' } });
+      const t = act(engine, s, { type: 'defFire', decl: { units: [], sw: ['mmg'], target: 'uL5', directors: ['gl'] } });
       expect(t.events.find((e) => e.type === 'asl.fort.revealed')?.payload).toMatchObject({ reason: 'tem' });
       expect((t.events.find((e) => e.type === 'sk1.fire.attack')?.payload as { attack: { target: string } }).attack.target).toBe('uL5:pb');
     } else {

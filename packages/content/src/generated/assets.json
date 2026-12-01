@@ -1507,7 +1507,19 @@
     "Pillbox335": "markers/Pillbox335.webp",
     "Pillbox346": "markers/Pillbox346.webp",
     "Pillbox357": "markers/Pillbox357.webp",
-    "Smk12": "markers/Smk12.webp"
+    "Smk12": "markers/Smk12.webp",
+    "FireLane1": "markers/FireLane1.webp",
+    "FireLane1A": "markers/FireLane1A.webp",
+    "FireLane2": "markers/FireLane2.webp",
+    "FireLane2A": "markers/FireLane2A.webp",
+    "FireLane4": "markers/FireLane4.webp",
+    "FireLane4A": "markers/FireLane4A.webp",
+    "FireLane6": "markers/FireLane6.webp",
+    "FireLane6A": "markers/FireLane6A.webp",
+    "Encircled": "markers/Encircled.webp",
+    "UpperEncircled": "markers/UpperEncircled.webp",
+    "Disrupted": "markers/Disrupted.webp",
+    "Fanatic": "markers/Fanatic.webp"
   },
   "boards": {
     "t": {

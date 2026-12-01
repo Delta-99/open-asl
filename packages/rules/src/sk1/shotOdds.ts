@@ -107,7 +107,8 @@ export function shotOdds(env: QueryEnv, attack: FireAttackCtx): ShotOdds {
   if (!targets.length) return { ...empty, effect, results };
 
   const unitDrm = Object.fromEntries(targets.map((p) => [p.id, env.query('fire.unitDrm', { attack, unit: p.id }, 0)]));
-  const morale = (p: Piece) => env.query('unit.morale', { unit: p.id }, isBroken(p) ? (mmc(env, p) ?? smc(env, p))!.brokenMorale : (mmc(env, p) ?? smc(env, p))!.morale);
+  // The Morale an attack's checks are taken on (`check`: full ASL's Encircled -1, ASLRB A7.7).
+  const morale = (p: Piece) => env.query('unit.morale', { unit: p.id, check: 'fire' }, isBroken(p) ? (mmc(env, p) ?? smc(env, p))!.brokenMorale : (mmc(env, p) ?? smc(env, p))!.morale);
   /** The Morale a unit checks on once the attack has left it broken or not: its broken side's for a unit it broke (a 4-4-7 checks on 6). */
   const moraleAs = (p: Piece, broken: boolean) => {
     const d = (mmc(env, p) ?? smc(env, p))!;

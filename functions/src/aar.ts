@@ -1,5 +1,5 @@
 import { logger } from 'firebase-functions/v2';
-import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import { COL, type AarDoc, type AarPlayer, type MatchDoc } from '@asl/platform';
 import { db } from './lib/app';
@@ -9,8 +9,9 @@ import { SITE, cardPng, esc, shareText } from './aarCard';
 export { aarPlayers } from './lib/aarDoc';
 
 /*
- * After action reports. `writeAarOnComplete` fires when a match document turns complete: it replays the recording and
- * stores the report whole in aars/{matchId}, in a function of its own with a long timeout and a full CPU. The scoring
+ * After action reports. `writeAarOnMatchCompleted` fires when a match completes (its `private/completed` marker is
+ * created): it replays the recording and stores the report whole in aars/{matchId}, in a function of its own with a
+ * long timeout and a full CPU. The scoring
  * callables used to write it inline after their transaction, and a 675-action game took the whole 60 s request limit
  * (Cloud Run 504): the result was saved but the report never appeared. A failure here never
  * fails the match; it is logged and the report is simply absent (an admin script can backfill it).
@@ -18,14 +19,13 @@ export { aarPlayers } from './lib/aarDoc';
  * the tags point at.
  */
 
-/** A match has just completed in public: build and store its report (idempotent: a report already stored stays). */
-export const writeAarOnComplete = onDocumentUpdated({ document: `${COL.matches}/{matchId}`, timeoutSeconds: 540, memory: '1GiB' }, async (event) => {
-  const before = event.data?.before.data() as MatchDoc | undefined;
-  const after = event.data?.after.data() as MatchDoc | undefined;
-  if (!aarDue(before, after)) return;
+/** A match has just completed: if it is public, build and store its report (idempotent: a report already stored stays). */
+export const writeAarOnMatchCompleted = onDocumentCreated({ document: `${COL.matches}/{matchId}/${COL.private}/completed`, timeoutSeconds: 540, memory: '1GiB' }, async (event) => {
   const matchId = event.params.matchId;
+  const match = (await db.collection(COL.matches).doc(matchId).get()).data() as MatchDoc | undefined;
+  if (!aarDue(match)) return;
   if ((await db.collection(COL.aars).doc(matchId).get()).exists) return;
-  await writeAar(matchId, aarPlayers(after!, after!.result ?? null, await aarElo(db, after!)));
+  await writeAar(matchId, aarPlayers(match!, match!.result ?? null, await aarElo(db, match!)));
 });
 
 /** Build and store the report of a completed match. Never throws. */

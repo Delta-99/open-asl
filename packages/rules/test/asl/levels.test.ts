@@ -207,14 +207,16 @@ describe('Indirect Fire against every level (ASLRB B23.32, C.1)', () => {
   });
 });
 
-describe('Rout on the stairs: INTERIM rule until rout by Location (ASLRB B23.4, A10.51 EX; destination per SK1 3.6 by hex)', () => {
+describe('Rout on the stairs: rout by Location (ASLRB A10.51, B23.4, B23.25)', () => {
   const routTo = (engine: ReturnType<typeof game>['engine'], state: ReturnType<typeof game>['state']) =>
     engine
       .legalActions(state, 'ru')
       .filter((a) => a.type === 'rout.step' && !a['lowCrawl'])
       .map((a) => a['to'] as string);
+  const designated = (engine: ReturnType<typeof game>['engine'], state: ReturnType<typeof game>['state'], to: string) =>
+    engine.legalActions(state, 'ru').some((a) => a.type === 'rout.designate' && a['to'] === to) ? act(engine, state, { type: 'rout.designate', unit: 'r', to }).state : state;
 
-  it('a unit routing from level 1 comes down the stairs (1 MF) or keeps to its floor; it never steps out of the window', () => {
+  it('a unit routing from level 1 keeps to its floor: never down the stairs ADJACENT to a Known enemy, never out of the window', () => {
     const { engine, state } = game(
       [
         { id: 'r', def: 'ru.447', side: 'ru', hex: 'uK4', level: 1, tags: { broken: true, dm: true } },
@@ -222,14 +224,15 @@ describe('Rout on the stairs: INTERIM rule until rout by Location (ASLRB B23.4, 
       ],
       { startPhase: 'RtPh' },
     );
-    const tos = routTo(engine, state);
-    expect(tos).toContain('uK4');
-    expect(tos.filter((t) => !t.startsWith('uK'))).toEqual([]);
-    const s = act(engine, state, { type: 'rout.step', unit: 'r', to: 'uK4' }).state;
-    expect(s.pieces['r']!.loc).toEqual({ kind: 'hex', hex: 'uK4' });
+    // Level 1 of K4 is not ADJACENT to J4's ground (A.8); the ground of K4 and of K5 are, and "A routing unit may never
+    // move ADJACENT to a Known enemy unit" (A10.51): the level 1 of K5 is its only destination.
+    expect(routTo(engine, state)).toEqual(['uK5:1']);
+    expect(engine.validate(state, { type: 'rout.step', unit: 'r', to: 'uK4', side: 'ru', decisionId: engine.currentDecision(state)!.id } as never)).toMatch(/ADJACENT to the Known .*A10.51/);
+    const s = act(engine, state, { type: 'rout.step', unit: 'r', to: 'uK5:1' }).state;
+    expect(s.pieces['r']!.loc).toEqual({ kind: 'hex', hex: 'uK5', level: 1 });
   });
 
-  it('having reached its destination hex, a routing unit may go upstairs there as its last step', () => {
+  it('having reached its destination, a routing unit may go on upstairs there: the stairs are "its next entered" Location', () => {
     const { engine, state } = game(
       [
         { id: 'r', def: 'ru.447', side: 'ru', hex: 'uL4', tags: { broken: true, dm: true } },
@@ -237,11 +240,10 @@ describe('Rout on the stairs: INTERIM rule until rout by Location (ASLRB B23.4, 
       ],
       { startPhase: 'RtPh' },
     );
-    expect(routTo(engine, state)).not.toContain('uK4:1');
-    let s = act(engine, state, { type: 'rout.step', unit: 'r', to: 'uK4' }).state;
+    let s = designated(engine, state, 'uK4');
+    s = act(engine, s, { type: 'rout.step', unit: 'r', to: 'uK4' }).state;
     expect(routTo(engine, s)).toContain('uK4:1');
     s = act(engine, s, { type: 'rout.step', unit: 'r', to: 'uK4:1' }).state;
     expect(s.pieces['r']!.loc).toEqual({ kind: 'hex', hex: 'uK4', level: 1 });
-    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'rout.step')).toBe(false);
   });
 });

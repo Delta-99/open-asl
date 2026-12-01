@@ -42,7 +42,7 @@ import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
 import { act, makeEngine, type PieceSpec } from '../fixtures';
-import { testFire } from './helpers';
+import { designateFor, testFire } from './helpers';
 
 /*
  * Fire in full ASL (ASLRB B25): Kindling (B25.11), a Flame becoming a Blaze (B25.15, B25.151), spreading with and
@@ -119,7 +119,7 @@ function until(engine: Engine, state: GameState, phase: string, opts: { turn?: n
     if (s.phase === phase && (opts.turn === undefined || s.turn === opts.turn) && (opts.attacker === undefined || s.attacker === opts.attacker)) return s;
     const d = engine.currentDecision(s)!;
     const legal = engine.legalActions(s, d.owner);
-    const pick = ['defPass', 'defRofDecline', 'blaze.stay', 'rout.stay', 'cc.arranged', 'endPhase'].map((t) => legal.find((a) => a.type === t)).find(Boolean) ?? legal.find((a) => a.type === 'cc.declare' && (a['attacks'] as unknown[]).length === 0);
+    const pick = ['defPass', 'defRofDecline', 'blaze.stay', 'rout.volBreakDone', 'rout.stay', 'cc.arranged', 'endPhase'].map((t) => legal.find((a) => a.type === t)).find(Boolean) ?? legal.find((a) => a.type === 'cc.declare' && (a['attacks'] as unknown[]).length === 0);
     if (!pick) throw new Error(`cannot pass ${d.kind} (${d.owner}) in ${s.phase}: ${[...new Set(legal.map((a) => a.type))].join(', ')}`);
     s = engine.submit(s, pick).state;
   }
@@ -463,10 +463,14 @@ describe('The Blaze and the units (B25.2, B25.4, A4.3, A4.44)', () => {
     const t = act(engine, s, { type: 'blaze.break', unit: 's1' });
     expect(t.state.pieces['s1']!.tags).toMatchObject({ broken: true, dm: true });
     // It may rout out of the house; the burning K5 is no rout hex.
-    const steps = engine.legalActions(t.state, 'ru').filter((a) => a.type === 'rout.step');
+    // It designates its destination first (A10.51): the woods of K3, out of the house.
+    expect(engine.legalActions(t.state, 'ru').filter((a) => a.type === 'rout.designate').map((a) => a['to'])).toContain('uK3');
+    const out = act(engine, t.state, { type: 'rout.designate', unit: 's1', to: 'uK3' }).state;
+    const steps = engine.legalActions(out, 'ru').filter((a) => a.type === 'rout.step');
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.map((a) => a['to'])).not.toContain('uK5');
-    s = engine.submit(t.state, steps.find((a) => a['to'] !== 'uK4:1')!).state;
+    s = engine.submit(out, steps.find((a) => a['to'] === 'uK3')!).state;
+    if (engine.legalActions(s, 'ru').some((a) => a.type === 'rout.stop')) s = act(engine, s, { type: 'rout.stop', unit: 's1' }).state;
     s = until(engine, s, 'APh', { turn: 1, attacker: 'ge' });
     expect(s.pieces['s1']!.loc.kind).toBe('hex');
     expect(s.pieces['p1']!.loc.kind).toBe('eliminated');
@@ -513,6 +517,8 @@ describe('A SW left in a Blaze later (A4.44)', () => {
     let s = act(engine, state, { type: 'test.blaze', loc: 'uK4' }).state;
     expect(s.pieces['mg']!.loc).toEqual({ kind: 'held', by: 's1' });
     s = act(engine, s, { type: 'endPhase' }).state;
+    // The German 4-6-7 may break voluntarily (A10.41) first: it does not.
+    if (engine.currentDecision(s)?.kind === 'volBreak') s = act(engine, s, { type: 'rout.volBreakDone' }).state;
     s = act(engine, s, { type: 'blaze.stay', unit: 's1' }).state;
     s = until(engine, s, 'APh', { turn: 1, attacker: 'ge' });
     expect(s.pieces['s1']!.loc.kind).toBe('eliminated');

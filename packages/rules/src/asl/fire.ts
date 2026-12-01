@@ -559,7 +559,7 @@ function escapers(env: QueryEnv, side: SideId): Piece[] {
  * elimination"): one with no broken side, as Japanese MMC, which are Reduced instead (G1.13), and Japanese SMC (G1.4).
  * Heroes and berserk units will join here when they exist.
  */
-const cannotBreak = (env: QueryEnv, p: Piece): boolean => {
+export const cannotBreak = (env: QueryEnv, p: Piece): boolean => {
   const d = defOf(env, p) as { brokenMorale?: number; noBrokenSide?: true };
   return d.brokenMorale === undefined || !!d.noBrokenSide;
 };

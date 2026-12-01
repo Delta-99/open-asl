@@ -188,7 +188,16 @@ export function ordnanceOf(env: QueryEnv, p: Piece): GunDef | null {
  */
 export function mgAsOrdnance(env: QueryEnv, p: Piece): GunDef | null {
   const d = defOf(env, p);
-  if (d.kind !== 'sw' || d.fixed || (d.type !== 'LMG' && d.type !== 'MMG' && d.type !== 'HMG')) return null;
+  if (d.kind !== 'sw') return null;
+  // "A non-vehicular MG (or vehicular MA MG) can attack an AFV as Ordnance" (SK4 4.1); "A vehicular-mounted MG may not attempt a
+  // To Kill attack unless it is the vehicle's MA" (ASLRB D3.54).
+  if (d.fixed) {
+    const h = p.loc.kind === 'held' ? env.state.pieces[p.loc.by] : undefined;
+    const hd = h ? defOf(env, h) : undefined;
+    if (!hd || hd.kind !== 'vehicle' || !hd.maMg || d.id !== `${hd.id}.${hd.maMg.mg}`) return null;
+    return { id: d.id, nationality: d.nationality, kind: 'gun', type: 'MG', caliber: 0, ...(d.rof ? { rof: d.rof } : {}), m: 0, targetSize: 'small', mount: '360', qsu: true, gunshield: false, ammo: { he: false, ap: true }, maxRange: d.range, noIntensive: true, light: true, maMg: true, b: d.b ?? 12, ...(d.repair !== undefined ? { repair: d.repair } : {}) };
+  }
+  if (d.type !== 'LMG' && d.type !== 'MMG' && d.type !== 'HMG') return null;
   return {
     id: d.id,
     nationality: d.nationality,

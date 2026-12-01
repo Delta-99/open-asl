@@ -1,0 +1,225 @@
+import type { Action, Ctx, Decision, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { byId, defOf, isVehicleDef, otherSide, swHeldBy } from '../common/pieces';
+import { locOf, type LocId } from '../common/location';
+import { PHASE_DECISION, PHASE_DONE, type PhaseDoneFn } from '../common/turn';
+import { hasLos, isKnownTo } from '../sk1/known';
+import { P as MP, type FlushFn, type UnitFn } from '../sk1/morale';
+import { ROUT_START_SIDE, routFinishable, routRequirement, type RoutStartSideFn } from '../sk1/rout';
+import { T, gun, inMelee, isBroken, isMalf, mmc, pieceOf, smc, sw } from '../sk1/status';
+import { revealUnit } from '../sk2/hip';
+import { isHidden } from '../sk2/status';
+import { adjacent } from './disruption';
+import { blazeAt, cannotBreak } from './fire';
+
+/**
+ * Voluntary Break (ASLRB A10.41, A10.62, A10.532; the Comprehensive Rout Example).
+ *
+ * "Units within both the LOS and Normal Range per A10.532 of an armed, unbroken Known enemy ground—and/or ADJACENT to any
+ * unbroken enemy ground unit—may voluntarily break (even if pinned) at the start of the RtPh so as to be able to rout during
+ * that RtPh (but only if breaking will not cause their immediate Reduction or elimination)."
+ * - A step of its own at the start of each side's rout step, before any unit routs ("which it must declare before any units
+ *   rout"); the DEFENDER's after the ATTACKER has finished its routs (Q&A to A10.41). The Disrupted units surrender after
+ *   it, then the routs begin.
+ * - Normal Range is capped at 16 hexes, ordnance and vehicles at 16; "A leader without a SW has no range" (A10.532). A pinned
+ *   enemy still counts (Q&A to A10.5, A10.532 & A10.62).
+ * - The ADJACENT clause asks for no Known unit: a hidden unit counts, and is revealed by the break it permits.
+ * - Not if it would be Reduced or eliminated: a unit with no broken side, or one that, broken, would have to rout and could
+ *   reach no legal end to a rout on the current Known enemy units (Failure to Rout; Q&A to A10.41); Interdiction on the way
+ *   is no bar. Not in Melee (it could not rout, A11.16); a unit in a Blaze breaks by the B25.4 step instead.
+ * - The break is a break: broken, DM (A10.62), Pin and CX off; a leader so broken causes the LLTC (A10.2). No MC is taken:
+ *   no ELR, Disruption, CVP or Field Promotion.
+ * Not here: the surrender check of A20.21 (Prisoners are not in play).
+ */
+
+export const VOL_BREAK_DECISION = 'volBreak';
+export const VOL_BREAK_EXT = 'asl.volBreak';
+export const VOL_BREAK_EVENT = 'asl.volBreak';
+export interface VolBreakState {
+  side: SideId;
+  /** The side has ended its Voluntary Break step: its routs may begin. */
+  done: boolean;
+}
+export interface VolBreakEvent {
+  unit: PieceId;
+  /** The enemy unit that permitted it, and how. */
+  by: PieceId;
+  clause: 'range' | 'adjacent';
+  /** The enemy unit was hidden: the break revealed it. */
+  revealed?: true;
+}
+export type VolBreakAction = Action & { type: 'rout.volBreak'; unit: PieceId };
+
+const volState = (env: QueryEnv) => env.state.ext[VOL_BREAK_EXT] as VolBreakState | undefined;
+
+const isPersonnel = (env: QueryEnv, p: Piece) => !!mmc(env, p) || !!smc(env, p);
+const isGroundUnit = (env: QueryEnv, p: Piece) => isPersonnel(env, p) || (isVehicleDef(defOf(env, p)) && p.tags['wreck'] !== true);
+
+/** A unit's Normal Range for A10.532: its own, or its longest SW's; ordnance, Guns and vehicles 16; a leader without a SW none. */
+export function normalRange(env: QueryEnv, p: Piece): number {
+  const held = swHeldBy(env.state, p.id).filter((w) => !isMalf(w));
+  const swRange = Math.max(0, ...held.map((w) => (gun(env, w) ? 16 : (sw(env, w)?.range ?? 0))));
+  const own = mmc(env, p)?.range ?? 0;
+  const vehicle = isVehicleDef(defOf(env, p)) ? 16 : 0;
+  return Math.min(16, Math.max(own, swRange, vehicle));
+}
+
+/** What permits `p` to break voluntarily: an enemy in LOS and Normal Range, or one ADJACENT; null when none does. */
+export function volBreakEnabler(env: QueryEnv, p: Piece): { by: Piece; clause: VolBreakEvent['clause']; hidden: boolean } | null {
+  const loc = locOf(env.state, p);
+  if (!loc) return null;
+  const enemy = otherSide(env.state, p.side);
+  const all = Object.values(env.state.pieces)
+    .filter((e) => e.side === enemy && e.loc.kind === 'hex' && isGroundUnit(env, e) && !isBroken(e))
+    .sort(byId);
+  const map = (env.statics as { map: { distance(a: string, b: string): number } }).map;
+  const known = all.filter((e) => isKnownTo(env, e, p.side));
+  for (const e of known) {
+    const el = locOf(env.state, e)!;
+    const range = normalRange(env, e);
+    if (range > 0 && map.distance(el.split(':')[0]!, loc.split(':')[0]!) <= range && hasLos(env, el, loc)) return { by: e, clause: 'range', hidden: false };
+  }
+  const near = (e: Piece) => adjacent(env, loc, locOf(env.state, e)!);
+  const k = known.find(near);
+  if (k) return { by: k, clause: 'adjacent', hidden: false };
+  const h = all.find((e) => !isKnownTo(env, e, p.side) && near(e));
+  return h ? { by: h, clause: 'adjacent', hidden: true } : null;
+}
+
+export const VB_NO_ENEMY = 'No armed, unbroken Known enemy has it in LOS and Normal Range, nor is an unbroken enemy ground unit ADJACENT (ASLRB A10.41)';
+export const VB_FAILURE_TO_ROUT = 'Broken, it could not rout without being eliminated for Failure to Rout (ASLRB A10.41)';
+export const VB_MELEE = 'In Melee: it could not rout (ASLRB A11.16)';
+export const VB_NO_BROKEN_SIDE = 'It has no broken side: breaking would Reduce it (ASLRB A10.41)';
+export const VB_BLAZE = 'In a Blaze: it breaks by the Blaze step (ASLRB B25.4)';
+
+/**
+ * The answers already worked out for a state: the Failure to Rout test plans a rout, and the step, `legal()`, `validate` and the
+ * wheel all ask for the same units of the same (immutable) state.
+ */
+const answers = new WeakMap<object, Map<PieceId, string | null>>();
+
+/** Why `unit` may not break voluntarily now, or null (ASLRB A10.41). Whose step it is, is the caller's question. */
+export function volBreakIllegal(env: QueryEnv, unit: PieceId): string | null {
+  let known = answers.get(env.state);
+  if (!known) answers.set(env.state, (known = new Map()));
+  if (known.has(unit)) return known.get(unit)!;
+  const why = volBreakIllegalNow(env, unit);
+  known.set(unit, why);
+  return why;
+}
+
+function volBreakIllegalNow(env: QueryEnv, unit: PieceId): string | null {
+  const p = env.state.pieces[unit];
+  if (!p || p.loc.kind !== 'hex' || !isPersonnel(env, p)) return 'Only Infantry on the map may break voluntarily';
+  if (isBroken(p)) return 'Already broken';
+  if (cannotBreak(env, p)) return VB_NO_BROKEN_SIDE;
+  const loc = locOf(env.state, p)!;
+  if (inMelee(env, loc)) return VB_MELEE;
+  if (blazeAt(env, loc)) return VB_BLAZE;
+  if (!volBreakEnabler(env, p)) return VB_NO_ENEMY;
+  // Broken where it stands, would it have to rout, and could it? (Failure to Rout on the current Known enemy units.)
+  const asBroken: Piece = { ...p, tags: { ...p.tags, [T.broken]: true, [T.dm]: true, [T.pinned]: null as never } };
+  if (routRequirement(env, asBroken) && !routFinishable(env, unit)) return VB_FAILURE_TO_ROUT;
+  return null;
+}
+
+/** The units of `side` that may break voluntarily now. */
+export function volBreakers(env: QueryEnv, side: SideId): PieceId[] {
+  return Object.values(env.state.pieces)
+    .filter((p) => p.side === side && p.loc.kind === 'hex' && isPersonnel(env, p) && !isBroken(p) && !isHidden(p))
+    .sort(byId)
+    .filter((p) => volBreakIllegal(env, p.id) === null)
+    .map((p) => p.id);
+}
+
+/** The side's Voluntary Break step under way, if any. */
+export const volBreakStep = (env: QueryEnv): VolBreakState | undefined => {
+  const st = volState(env);
+  return st && !st.done && env.state.phase === 'RtPh' ? st : undefined;
+};
+
+function ask(ctx: Ctx, side: SideId, units: PieceId[]) {
+  ctx.pushDecision({ kind: VOL_BREAK_DECISION, owner: side, deadlineClass: 'interrupt', data: { units } });
+}
+
+/** The side's step is over: its routs begin (the rest of its rout step), and its end if nothing is left to rout. */
+function finish(ctx: Ctx, side: SideId) {
+  ctx.emit('asl.volBreak.state', { state: { side, done: true } satisfies VolBreakState });
+  ctx.proc<RoutStartSideFn>(ROUT_START_SIDE)(ctx, side);
+  if (ctx.state.decisions.length === 0) {
+    const decision: Decision = { id: 'auto', kind: PHASE_DECISION, owner: side, deadlineClass: 'turn' };
+    ctx.proc<PhaseDoneFn>(PHASE_DONE)(ctx, decision);
+  }
+}
+
+export const aslVolBreakModule: RuleModule = {
+  id: 'asl.volBreak',
+  ref: 'ASLRB A10.41, A10.532, A10.62',
+  summary: 'Voluntary Break: a step at the start of each side\'s rout step; LOS and Normal Range, or ADJACENT; no break into Failure to Rout.',
+  requires: ['sk1.rout', 'asl.fire', 'asl.disruption'],
+  install(r) {
+    r.event<{ state: VolBreakState | null }>({
+      type: 'asl.volBreak.state',
+      apply(d, p) {
+        if (p.state) d.ext[VOL_BREAK_EXT] = p.state;
+        else delete d.ext[VOL_BREAK_EXT];
+      },
+    });
+    r.event<VolBreakEvent>({ type: VOL_BREAK_EVENT, apply() {} });
+
+    r.procedure<RoutStartSideFn>(ROUT_START_SIDE, (next) => (ctx, side) => {
+      const st = volState(ctx);
+      if (!(st && st.side === side && st.done)) {
+        const units = volBreakers(ctx, side);
+        if (units.length) {
+          ctx.emit('asl.volBreak.state', { state: { side, done: false } satisfies VolBreakState });
+          ask(ctx, side, units);
+          return;
+        }
+      }
+      next!(ctx, side);
+    });
+
+    // Ending the step is listed first: a player (or a test) passing over the step breaks nothing.
+    r.action<Action & { type: 'rout.volBreakDone' }>({
+      type: 'rout.volBreakDone',
+      decisionKinds: [VOL_BREAK_DECISION],
+      legal: () => [{ type: 'rout.volBreakDone' }],
+      resolve(ctx, _a, d) {
+        ctx.popDecision(d.id);
+        finish(ctx, d.owner);
+      },
+    });
+    r.action<VolBreakAction>({
+      type: 'rout.volBreak',
+      decisionKinds: [VOL_BREAK_DECISION],
+      legal: (env, d) => volBreakers(env, d.owner).map((unit) => ({ type: 'rout.volBreak', unit })),
+      validate(env, a, d) {
+        const p = env.state.pieces[a.unit];
+        if (!p || p.side !== d.owner || p.side !== a.side) return 'Not your unit';
+        return volBreakIllegal(env, a.unit);
+      },
+      resolve(ctx, a, d) {
+        const p = pieceOf(ctx, a.unit);
+        const en = volBreakEnabler(ctx, p)!;
+        ctx.emit(VOL_BREAK_EVENT, { unit: a.unit, by: en.by.id, clause: en.clause, ...(en.hidden ? { revealed: true as const } : {}) } satisfies VolBreakEvent);
+        if (en.hidden) revealUnit(ctx, en.by.id, 'Voluntary Break ADJACENT (ASLRB A10.41)');
+        ctx.proc<UnitFn>(MP.breakUnit)(ctx, a.unit, 'broke voluntarily (ASLRB A10.41)');
+        ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
+        ctx.popDecision(d.id);
+        const units = volBreakers(ctx, d.owner);
+        if (units.length) ask(ctx, d.owner, units);
+        else finish(ctx, d.owner);
+      },
+    });
+    // On a timeout no unit breaks.
+    r.autoResolver({ id: 'asl.volBreak.timeout', decisionKind: VOL_BREAK_DECISION, resolve: (_env, _d, reason) => (reason === 'timeout' ? { type: 'rout.volBreakDone' } : null) });
+
+    r.on<{ phase: string }>({
+      id: 'asl.volBreak.rtphEnd',
+      event: 'turn.phaseEnded',
+      handler(ctx, ev) {
+        if (ev.payload.phase === 'RtPh' && volState(ctx)) ctx.emit('asl.volBreak.state', { state: null });
+      },
+    });
+  },
+};

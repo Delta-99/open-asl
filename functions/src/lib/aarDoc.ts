@@ -1,4 +1,4 @@
-import { Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { Timestamp, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
 import type { Action } from '@asl/engine';
 import { buildAar, type AarMeta } from '@asl/aar';
 import { COL, COMPUTER_UID, type AarDoc, type AarPlayer, type MatchActionDoc, type MatchDoc, type MatchResult, type Seat } from '@asl/platform';
@@ -27,13 +27,19 @@ export function aarPlayers(match: Pick<MatchDoc, 'seats'>, result: MatchResult |
 }
 
 /**
- * Whether a match document update is the moment its report becomes due: it has just turned complete with a result
- * and is public (hotseat games are made public as they complete; a private online or computer game gets none).
+ * `private/completed`: written once, in the transaction that completes a match. Its creation fires `writeAarOnMatchCompleted`;
+ * a trigger on the match document itself would run on every recorded move of a hotseat or computer game. It stays as a
+ * record of the completion and is never cleared (a match completes once).
  */
-export function aarDue(before: Pick<MatchDoc, 'status'> | undefined, after: Pick<MatchDoc, 'status' | 'result' | 'visibility'> | undefined): boolean {
-  if (!after || after.status !== 'complete' || !after.result) return false;
-  if (before?.status === 'complete') return false;
-  return (after.visibility ?? 'public') === 'public';
+export const completedMarker = (ref: DocumentReference<MatchDoc>) => ref.collection(COL.private).doc('completed');
+
+/**
+ * Whether a completed match gets a report: it is complete with a result and public (hotseat games are made public as
+ * they complete; a private online or computer game gets none).
+ */
+export function aarDue(match: Pick<MatchDoc, 'status' | 'result' | 'visibility'> | undefined): boolean {
+  if (!match || match.status !== 'complete' || !match.result) return false;
+  return (match.visibility ?? 'public') === 'public';
 }
 
 /** The players' Elo after the game, for a ranked report (`AarPlayer.elo`); nothing for the computer's seat. */

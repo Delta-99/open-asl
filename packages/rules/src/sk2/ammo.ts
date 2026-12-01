@@ -6,6 +6,8 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** Why a Gun may not fire an ammo kind under the scenario's rules ("no Smoke can be placed"), or null. */
     'ammo.denied': { ctx: { gun: PieceId; kind: AmmoKind }; value: string | null };
+    /** A Gun's Depletion Number for a limited ammo kind: the counter's at this date (SK4 6.2); full ASL lowers it by one under an Ammunition Shortage (ASLRB A19.131). */
+    'ammo.depletion': { ctx: { gun: PieceId; kind: AmmoKind }; value: number };
   }
 }
 
@@ -83,8 +85,9 @@ export function ammoStatus(env: QueryEnv, g: Piece, def: GunDef, kind: AmmoKind)
   if (denied) return { kind, available: false, why: denied };
   const listed = specialAmmoOf(def, kind);
   if (listed) {
-    const n = depletionAt(env, listed);
-    if (n === null) return { kind, available: false, why: `No ${AMMO_NAME[kind]} at this date` };
+    const at = depletionAt(env, listed);
+    if (at === null) return { kind, available: false, why: `No ${AMMO_NAME[kind]} at this date` };
+    const n = env.query('ammo.depletion', { gun: g.id, kind }, at);
     if (ammoOut(g).includes(kind)) return { kind, available: false, depletion: n, why: `Out of ${AMMO_NAME[kind]}` };
     return { kind, available: true, depletion: n };
   }

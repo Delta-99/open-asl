@@ -111,7 +111,7 @@ async function playAction(matchId: string, before: MatchDoc, pos: { seed: string
     return null;
   });
   remember(matchId, { count: seq, seed: pos.seed, engine: pos.engine, state: next.state });
-  // The report follows from the match document turning complete (`writeAarOnComplete`); the player already sees the result on their own board.
+  // The report follows from the completion marker (`writeAarOnMatchCompleted`); the player already sees the result on their own board.
   return { seq, result: scored ? (scored.result satisfies MatchResult) : null, steps: views?.steps ?? null, snapshots: views?.snapshots ?? null };
 }
 
@@ -119,7 +119,9 @@ async function playAction(matchId: string, before: MatchDoc, pos: { seed: string
  * submitAction: the server plays the action for the seated player whose decision it is. The
  * action must answer the current decision and be legal from the recorded position.
  */
-export const submitAction = onCall({ minInstances: 1 }, async (req) => {
+// No minimum instance: play comes in bursts, and Cloud Run keeps an instance warm for a while after each call, so an
+// always-on instance only spares the first move after a quiet spell its cold start, at the price of running all month.
+export const submitAction = onCall(async (req) => {
   try {
     return await submit(req);
   } catch (e) {

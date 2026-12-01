@@ -27,6 +27,7 @@ import {
   type ResolveFireFn,
   withoutSecrets,
   leaderSwBar,
+  mgHelperIllegal,
   afphMarker,
   opportunityFirer,
 } from '../sk1/fire';
@@ -98,6 +99,11 @@ export interface OrdnanceShot {
    * hex instead of the +2 To Hit DRM (a pinned firer must take it).
    */
   backblast?: boolean;
+  /**
+   * A SMC's MG fired as ordnance by him and a second SMC of his Location (SK1/SK4 4.1 "two SMC stacked together may fire any one
+   * MG at full FP"; ASLRB A9.12, A9.61): without one a lone SMC's MG never fires as ordnance (its FP would be halved).
+   */
+  helper?: PieceId;
 }
 
 /** Everything the To Hit queries need to know about a shot. */
@@ -284,7 +290,7 @@ export function shotContext(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
     captured: isCaptured(env, g) && !capturedUseExempt(env, g.id, firer),
     // Against a vehicle the natural round is AP (SK4 6.2); HE where the weapon has no AP.
     ammo: shot.ammo ?? (shot.targetType === 'VTT' && def.ammo.ap && !def.latw ? 'AP' : defaultAmmo(env, g, def)),
-    ...(def.vehicle ? { firerVehicle: g.id } : {}),
+    ...(def.vehicle ? { firerVehicle: g.id } : def.maMg ? { firerVehicle: firer } : {}),
     ...(targetVehicle ? { targetVehicle } : {}),
   };
 }
@@ -446,7 +452,7 @@ function ownFpSpent(env: QueryEnv, manner: Piece, what: string, mode: FireMode):
  */
 function otherWeaponUsed(env: QueryEnv, manner: Piece, g: Piece, light: boolean, what: string): string | null {
   const others = swHeldBy(env.state, manner.id).filter((w) => w.id !== g.id && (firedMarker(w) || w.tags[T.rofFired] !== undefined)).length;
-  const used = others + ((manner.tags[T.swDestroyed] as number | undefined) ?? 0);
+  const used = others + ((manner.tags[T.swDestroyed] as number | undefined) ?? 0) + (manner.tags[T.mgHelped] ? 1 : 0);
   if (used === 0) return null;
   const kind = mmc(env, manner)?.kind;
   if (kind === 'hs' || kind === 'crew' || smc(env, manner)) return `A ${kind === 'hs' ? 'half-squad' : kind === 'crew' ? 'crew' : 'SMC'} that used another weapon this phase may not also fire its ${what}`;
@@ -460,7 +466,8 @@ function otherWeaponUsed(env: QueryEnv, manner: Piece, g: Piece, light: boolean,
 export function ordnanceWeaponIllegal(env: QueryEnv, weapon: PieceId, mode: FireMode, side: SideId): string | null {
   const g = env.state.pieces[weapon];
   const def = g ? shotWeaponOf(env, g) : null;
-  if (!g || !def || def.vehicle) return null;
+  // A vehicle's weapons are judged by the vehicle rules (an MA MG's To Kill shot in `ordnanceIllegal`).
+  if (!g || !def || def.vehicle || def.maMg) return null;
   const what = weaponName(def);
   if (g.side !== side) return `Not your ${what}`;
   if (g.loc.kind !== 'held') return def.light ? `Nobody possesses the ${what}` : 'The Gun is not manned';
@@ -488,14 +495,27 @@ const weaponName = (def: GunDef) => (def.latw || def.type === 'ATR' || isMgOrdna
  * and not as Subsequent First Fire or FPF (3.3.1). A MG marked First Fire fires no more in the DFPh at full FP
  * either; the fire marker check below covers that.
  */
-function mgHalvedFp(env: QueryEnv, manner: Piece, mode: FireMode, side: SideId, mg: PieceId): string | null {
+function mgHalvedFp(env: QueryEnv, manner: Piece, mode: FireMode, side: SideId, mg: PieceId, helper?: PieceId | null): string | null {
   const why = 'A MG fires as ordnance only without halved FP (SK4 4.1)';
+  // A vehicle's MA MG: the AFPh halving of vehicular MG fire "does not apply to ... MA attempting a To Kill DR as ordnance"
+  // (ASLRB D3.53); a vehicle neither pins nor uses SFF/FPF.
+  if (isVehicleDef(defOf(env, manner))) return null;
   // An Opportunity Firer's MG is not halved in the AFPh (full ASL, ASLRB A7.24, A7.25).
   if (mode === 'advancing' && !opportunityFirer(env, mg)) return `${why}: all fire is halved in the AFPh`;
   if (mode === 'subsequentFirst' || mode === 'fpf') return `${why}: Subsequent First Fire and FPF are halved`;
   if (isPinned(manner)) return `${why}: a pinned unit fires at half FP`;
   const hex = locOf(env.state, manner);
-  if (smc(env, manner) && hex && !personnelAt(env, hex, side).some((p) => p.id !== manner.id && smc(env, p) && isGoodOrder(env, p))) return `${why}: a lone SMC fires a MG at half FP`;
+  if (smc(env, manner) && hex) {
+    // `helper` undefined: whether any second SMC could help (the wheel's question); null: none named; else the one named.
+    if (helper === undefined) {
+      if (!personnelAt(env, hex, side).some((p) => p.id !== manner.id && smc(env, p) && !mgHelperIllegal(env, mg, p.id, mode, side))) return `${why}: a lone SMC fires a MG at half FP`;
+    } else if (helper === null) return `${why}: a lone SMC fires a MG at half FP (name a second SMC to fire it with him)`;
+    else {
+      const bad = mgHelperIllegal(env, mg, helper, mode, side);
+      if (bad) return bad;
+      if (isPinned(pieceOf(env, helper))) return `${why}: a pinned unit fires at half FP`;
+    }
+  }
   return null;
 }
 
@@ -511,6 +531,12 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     const why = env.query('ordnance.maIllegal', { shot, mode, side, ...(moving ? { moving } : {}) }, null);
     if (why) return why;
     manner = g;
+  } else if (def.maMg) {
+    // A vehicle's MA MG (SK4 4.1; ASLRB D3.54): the vehicle fires it as it fires the MG on the IFT (its crew, arc, markers,
+    // Motion), judged by the vehicle MG rules.
+    manner = pieceOf(env, (g.loc as { by: PieceId }).by);
+    const why = env.query('fire.illegal', { decl: { units: [], sw: [g.id], target: shot.target }, mode, side, ...(moving ? { moving } : {}) }, null);
+    if (why) return why;
   } else {
     if (g.loc.kind !== 'held') return def.light ? `Nobody possesses the ${what}` : 'The Gun is not manned';
     manner = pieceOf(env, g.loc.by);
@@ -546,9 +572,10 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     if (def.type === 'MTR') return 'A Mortar cannot use the Vehicle Target Type';
   } else if (isMgOrdnance(def)) return 'A MG fires as ordnance only at an AFV (SK4 4.1); at anything else it fires on the IFT';
   if (isMgOrdnance(def)) {
-    const halved = mgHalvedFp(env, manner, mode, side, g.id);
+    const halved = mgHalvedFp(env, manner, mode, side, g.id, shot.helper ?? null);
     if (halved) return halved;
-  }
+  } else if (shot.helper !== undefined) return 'Only a SMC\'s MG is fired by two SMC (SK1 4.1)';
+  if (shot.helper !== undefined && shot.director === shot.helper) return `${shot.helper} fires the MG and so cannot direct it (SK1 4.0)`;
   if (def.light) {
     // A SW has no Covered Arc (SK4 4.5).
     if (shot.ca !== undefined) return `A ${def.type === 'MTR' ? 'Light Mortar' : def.type} has no Covered Arc`;
@@ -939,7 +966,7 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
 
   // Markers and the Gun's state.
   // A leader who directed the shot is marked as having fired too (ASL A7.531).
-  const attackForMarks: FireAttackCtx = { mode, side, target: shot.target, parts: [part], targets, hindrance: 0, ...(shot.director !== undefined ? { directors: [shot.director] } : {}) };
+  const attackForMarks: FireAttackCtx = { mode, side, target: shot.target, parts: [part], targets, hindrance: 0, ...(shot.director !== undefined ? { directors: [shot.director] } : {}), ...(shot.helper !== undefined ? { mgHelpers: { [g.id]: shot.helper } } : {}) };
   markFirers(ctx, attackForMarks, mode, false, rofKept ? [g.id] : []);
   if (!isSmokeAmmo(ammo)) setTags(ctx, g.id, { [T2.firedNonSmoke]: true });
   if (shot.intensive) setTags(ctx, g.id, { [T2.intensive]: true, [T.fire]: markerFor(ctx, mode, g.id) });

@@ -116,6 +116,14 @@ export interface FireAttackCtx {
    */
   vsConcealed?: boolean;
   /**
+   * Resolved against unbroken Infantry that a SW MG attacks beyond 16 hexes: "halved as Area Fire vs unbroken Infantry"
+   * (SK1/SK4 4.1; ASLRB A9.4 "treat those Infantry as concealed"), so the whole attack is Area Fire against them, as against
+   * concealed units (`mgLongTargets`).
+   */
+  vsMgLong?: boolean;
+  /** The second SMC firing each SMC-held MG with its holder (`FireDeclaration.mgHelpers`; SK1/SK4 4.1). */
+  mgHelpers?: Record<PieceId, PieceId>;
+  /**
    * Full ASL: a minefield attack (ASLRB B28.3: "no TEM (including FFMO/FFNAM) or FP modifier to a minefield attack"), so no
    * unit's own DRM applies to it either; never set in the Starter Kit, which has no minefields.
    */
@@ -161,6 +169,23 @@ export interface FireDeclaration {
    * markers once. In the MPh `target` holds the moving unit (A9.52). Refused in the Starter Kit (`fire.sprayIllegal`).
    */
   spray?: LocId;
+  /**
+   * A second SMC firing a SMC's MG with him, by MG: "two SMC stacked together may fire any one MG at full FP" (SK1/SK4 4.1;
+   * ASLRB A9.12); without one a lone SMC fires it as Area Fire. The helper uses a SW (SK1 4.0): he loses his leadership for
+   * the phase.
+   */
+  mgHelpers?: Record<PieceId, PieceId>;
+  /**
+   * Full ASL: the Covered Arc a MMG/HMG in woods, rubble or a building takes for the rest of the phase, by weapon (ASLRB A9.21):
+   * a hexspine, or 'up'/'down' along a stairwell of its own hex; the arc centred nearest the target when absent. Never set in
+   * the Starter Kit.
+   */
+  mgCa?: Record<PieceId, number | 'up' | 'down'>;
+  /**
+   * Full ASL: the MGs whose Defensive First Fire attack lays a Fire Lane (ASLRB A9.22), declared with the attack. Refused in the
+   * Starter Kit (`fire.laneIllegal`).
+   */
+  fireLane?: PieceId[];
 }
 
 const NO_LOS_DATA: LosTrace = { clear: true, hindrance: 0, parts: [] };
@@ -209,6 +234,16 @@ declare module '@asl/engine' {
     'fire.partFp': { ctx: { attack: FireAttackCtx; part: FirePart }; value: number };
     /** The targets of this attack it may affect only as Area Fire (concealed units, SK4 8.3.2), resolved apart with `vsConcealed`. */
     'fire.areaTargets': { ctx: { attack: FireAttackCtx }; value: PieceId[] };
+    /**
+     * Whether an unbroken, unconcealed Infantry `unit` is attacked at full FP by a SW MG beyond 16 hexes all the same. False in
+     * the Starter Kit (SK1/SK4 4.1 "vs unbroken Infantry"); full ASL adds berserk and overstacked units (A9.4) and the contents
+     * of a pillbox (B30.7).
+     */
+    'fire.mgLongFull': { ctx: { attack: FireAttackCtx; unit: PieceId }; value: boolean };
+    /** Full ASL: why the declaration's Fire Lanes may not be laid (ASLRB A9.22), or null; refused in the Starter Kit. */
+    'fire.laneIllegal': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId }; value: string | null };
+    /** Full ASL: the declaration again with a Fire Lane from each MG that may lay one (ASLRB A9.22), for `legal()`; none in the Starter Kit. */
+    'fire.laneOptions': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId }; value: FireDeclaration[] };
     /** The targets of an attack its firers can see; all of them in the Starter Kit (full ASL: units beneath an entrenchment behind a wall, ASLRB B9.21). */
     'fire.targetsSeen': { ctx: { attack: FireAttackCtx }; value: PieceId[] };
     /**
@@ -231,6 +266,17 @@ declare module '@asl/engine' {
     'fire.residualOutside': { ctx: { attack: FireAttackCtx }; value: string[] };
     /** Column shift when the attack cowers (0 = cannot cower). */
     'fire.cowerShift': { ctx: { attack: FireAttackCtx }; value: number };
+    /**
+     * Whether a unit's full SW capability negates its own FP in the attacks where the SW-use forfeit is otherwise lifted (SFF,
+     * FPF, Final Fire vs an adjacent hex). False in the Starter Kit (SK1 4.0: the unit fires its own FP with the SW there);
+     * full ASL: true (ASLRB A7.353 "use of full SW/Gun capability during such attacks can negate inherent FP").
+     */
+    'fire.swNegatesOwnFp': { ctx: { mode: FireMode }; value: boolean };
+    /**
+     * Why a FPF declaration may not stand for `holder`, a unit using FPF in it; the default is the Starter Kit's verdict ("must
+     * use all its FP and useable MG", SK1 3.3.1). Full ASL: its usable MG/IFE up to its capability (ASLRB A8.31, A7.353).
+     */
+    'fire.fpfIllegal': { ctx: { decl: FireDeclaration; holder: PieceId; side: SideId }; value: string | null };
     /** Whether a squad has Assault Fire capability (its counter's underlined FP; SSRs may grant it). */
     'unit.assaultFire': { ctx: { unit: PieceId }; value: boolean };
     /** Effective breakdown number for a SW used in this attack (null = cannot break down). */
@@ -314,7 +360,38 @@ export const FP = {
    * Original DR, ASLRB B24.11), so the IFT result is not applied. False by default.
    */
   beforeApply: 'sk1.fire.beforeApply',
+  /**
+   * (ctx, attack) => PieceId[] | null, once an attack has cowered: the units it marks (each with all its SW), or null for
+   * the Starter Kit's reading, where every MMC firer is marked and every SW of the attack loses its ROF (SK1 3.2, 3.3.1).
+   * Full ASL picks them by Random Selection among the firers Cowering can affect (ASLRB A7.9).
+   */
+  cowerMarked: 'sk1.fire.cowerMarked',
+  /**
+   * (ctx, users) => PieceId[], on an Original 12 of a FPF attack: the users who suffer the Casualty MC, every one by default
+   * (SK1 3.2.1). Full ASL picks one by Random Selection when two or more are involved (ASLRB A8.31).
+   */
+  fpfCasualty: 'sk1.fire.fpfCasualty',
+  /**
+   * (ctx, info: FireResolvedInfo) => void, once a fire declaration is resolved (results applied, SW broken down, firers
+   * marked), before the Leader Loss checks it caused. Nothing in the Starter Kit; full ASL: Ammunition Shortage (ASLRB
+   * A19.131).
+   */
+  fireResolved: 'sk1.fire.resolved',
 } as const;
+
+/** A fire declaration just resolved (`FP.fireResolved`): every part declared, the mode and the Original DR. */
+export interface FireResolvedInfo {
+  attack: FireAttackCtx;
+  mode: FireMode;
+  dr: [number, number];
+}
+export type FireResolvedFn = (ctx: Ctx, info: FireResolvedInfo) => void;
+
+/** The FPF users an Original 12 Casualty-Reduces (`FP.fpfCasualty`). */
+export type FpfCasualtyFn = (ctx: Ctx, users: PieceId[]) => PieceId[];
+
+/** The units a cowering attack marks (`FP.cowerMarked`); null: every MMC firer, every SW of the attack (the Starter Kit). */
+export type CowerMarkedFn = (ctx: Ctx, attack: FireAttackCtx) => PieceId[] | null;
 
 /**
  * An attack on a Location, once resolved (its results applied), for rules that look at the attack as a whole: S70's caves
@@ -671,6 +748,7 @@ export function buildAttack(
     ...(decl.tca !== undefined ? { tca: decl.tca } : {}),
     ...(decl.vca !== undefined ? { vca: decl.vca } : {}),
     ...(decl.snap ? { snap: decl.snap } : {}),
+    ...(decl.mgHelpers && Object.keys(decl.mgHelpers).length ? { mgHelpers: decl.mgHelpers } : {}),
   };
   const seen = env.query('fire.targetsSeen', { attack }, attack.targets);
   return seen.length === attack.targets.length ? attack : { ...attack, targets: seen };
@@ -704,11 +782,11 @@ export const attackFp = (env: QueryEnv, a: FireAttackCtx, exclude: PieceId[] = [
  * The IFT column an attack resolved at `column` comes to against the targets it may attack only as Area Fire (`vsConcealed`):
  * its FP worked out again with the Area Fire halving, any column shift it took (cowering) kept. Null below the first column.
  */
-export function areaFireColumn(env: QueryEnv, attack: FireAttackCtx, column: number): number | null {
+export function areaFireColumn(env: QueryEnv, attack: FireAttackCtx, column: number, flag: 'vsConcealed' | 'vsMgLong' = 'vsConcealed'): number | null {
   const cols = statics(env).tables.iftColumns;
   const base = iftColumn(env, attackFp(env, attack));
   const shift = base === null ? 0 : Math.max(0, cols.indexOf(base) - cols.indexOf(column));
-  return iftColumn(env, attackFp(env, { ...attack, vsConcealed: true }), shift);
+  return iftColumn(env, attackFp(env, { ...attack, [flag]: true }), shift);
 }
 
 /** What changed the firers' FP (½ Advancing Fire, +1 Assault Fire, x2 Point Blank Fire ...), one note per kind, for the log. */
@@ -807,6 +885,35 @@ const isMg = (env: QueryEnv, id: PieceId) => {
   return d.type === 'LMG' || d.type === 'MMG' || d.type === 'HMG' || d.type === 'BMG' || d.type === 'CMG' || d.type === 'AAMG' || d.type === 'RMG';
 };
 
+/**
+ * A SW MG (SK4 4.1 "SW MG"): a LMG, MMG or HMG counter possessed by Infantry; never a vehicle's MG (its `fixed` mount), a
+ * Gun's IFE or a squad's inherent LMG.
+ */
+export const isSwMg = (env: QueryEnv, id: PieceId): boolean => {
+  const p = env.state.pieces[id];
+  const d = p ? weapon(env, p) : undefined;
+  return !!p && p.loc.kind === 'held' && d?.kind === 'sw' && !d.fixed && (d.type === 'LMG' || d.type === 'MMG' || d.type === 'HMG');
+};
+
+/** Beyond this range a SW MG fires only when a leader directs it (SK1/SK4 4.1; ASLRB A9.4). */
+export const MG_DIRECTION_RANGE = 16;
+
+/**
+ * The targets a SW MG part of `attack` beyond 16 hexes attacks as Area Fire: "halved as Area Fire vs unbroken Infantry (in
+ * addition to the effects of firing at long range)" (SK1/SK4 4.1; ASLRB A9.4 "treat those Infantry as concealed unless they
+ * are broken/berserk/overstacked"). A unit already attacked as Area Fire for its concealment is not halved twice (A9.4: it is
+ * concealed either way). None for Residual FP, ordnance, or an attack without such a MG.
+ */
+export function mgLongTargets(env: QueryEnv, attack: FireAttackCtx): PieceId[] {
+  if (attack.residual || attack.ordnance || attack.vsConcealed || attack.vsMgLong || attack.mine) return [];
+  if (!attack.parts.some((p) => p.kind === 'sw' && p.dist > MG_DIRECTION_RANGE && isSwMg(env, p.piece))) return [];
+  const concealed = new Set(env.query('fire.areaTargets', { attack }, [] as PieceId[]));
+  return attack.targets.filter((u) => {
+    const p = env.state.pieces[u];
+    return !!p && !concealed.has(u) && (!!mmc(env, p) || !!smc(env, p)) && !isBroken(p) && !env.query('fire.mgLongFull', { attack, unit: u }, false);
+  });
+}
+
 export const fireModule: RuleModule = {
   id: 'sk1.fire',
   ref: 'SK1 3.2, 3.2.1, 3.3.1, 3.4, 3.5, 4.0-4.2',
@@ -885,7 +992,8 @@ export const fireModule: RuleModule = {
       layer: 200,
       ref: 'SK1 3.2.1',
       label: '½ pinned',
-      when: ({ part }, env) => isPinned(pieceOf(env, part.firer)),
+      // A MG fired by two SMC is fired by both: either pinned halves it (SK1 3.2.1 with 4.1).
+      when: ({ part, attack }, env) => isPinned(pieceOf(env, part.firer)) || (part.kind === 'sw' && !!attack.mgHelpers?.[part.piece] && isPinned(pieceOf(env, attack.mgHelpers[part.piece]!))),
       apply: (v) => v / 2,
     });
     r.contribute({
@@ -914,24 +1022,17 @@ export const fireModule: RuleModule = {
       layer: 200,
       ref: 'SK1 4.1',
       label: '½ lone SMC firing MG',
-      when: ({ part, attack }, env) => {
-        if (part.kind !== 'sw' || !isMg(env, part.piece)) return false;
-        if (!smc(env, pieceOf(env, part.firer))) return false;
-        // Two SMC stacked together may fire one MG at full FP.
-        const here = firerLoc(env, part.firer);
-        const smcFirers = attack.parts.filter((p) => firerLoc(env, p.firer) === here && smc(env, pieceOf(env, p.firer)));
-        const leadersHere = personnelAt(env, here, attack.side).filter((p) => smc(env, p) && isGoodOrder(env, p));
-        return smcFirers.length < 2 && leadersHere.length < 2;
-      },
+      // Two SMC stacked together fire one MG at full FP: the second one named as its helper, who fires it too.
+      when: ({ part, attack }, env) => part.kind === 'sw' && isMg(env, part.piece) && !!smc(env, pieceOf(env, part.firer)) && !attack.mgHelpers?.[part.piece],
       apply: (v) => v / 2,
     });
     r.contribute({
-      id: 'sk1.fp.mg-over-16',
+      id: 'sk1.fp.mg-long-area',
       query: 'fire.partFp',
-      layer: 200,
-      ref: 'SK1 4.1',
-      label: '½ MG beyond 16 hexes undirected',
-      when: ({ part, attack }, env) => part.kind === 'sw' && isMg(env, part.piece) && part.dist > 16 && !attack.directors?.length,
+      layer: 250,
+      ref: 'SK1 4.1; ASLRB A9.4',
+      label: '½ Area Fire (MG beyond 16 hexes vs Infantry)',
+      when: ({ attack }) => !!attack.vsMgLong,
       apply: (v) => v / 2,
     });
     r.contribute({
@@ -1177,6 +1278,26 @@ export function leaderSwBar(env: QueryEnv, holder: Piece, mode: FireMode): strin
   return 'A leader who directed fire this phase cannot use a SW in it (SK1 4.0)';
 }
 
+/**
+ * Why SMC `helper` may not fire `mg` together with the SMC holding it, or null: "two SMC stacked together may fire any one MG
+ * at full FP" (SK1/SK4 4.1; ASLRB A9.12). The MG is held by a SMC; the helper is another friendly SMC of its Location, not
+ * broken, who has used no SW this phase (SK1 4.0 "A SMC may use one SW") and has not directed in it (`leaderSwBar`).
+ */
+export function mgHelperIllegal(env: QueryEnv, mg: PieceId, helper: PieceId, mode: FireMode, side: SideId): string | null {
+  const g = env.state.pieces[mg];
+  const h = env.state.pieces[helper];
+  if (!g || g.loc.kind !== 'held' || !isMg(env, mg)) return `${mg} is not a MG anyone holds`;
+  const holder = pieceOf(env, g.loc.by);
+  if (!smc(env, holder)) return `${mg} is not held by a SMC: only a SMC's MG is fired by two SMC (SK1 4.1)`;
+  if (!h || h.side !== side || !smc(env, h) || h.id === holder.id) return `${helper} is not another friendly SMC`;
+  if (locOf(env.state, h) !== locOf(env.state, holder)) return `${helper} is not stacked with ${holder.id} (SK1 4.1)`;
+  if (isBroken(h) || !isGoodOrder(env, h)) return `${helper} is not in Good Order`;
+  if (h.tags[T.mgHelped] || h.tags[T.swDestroyed] !== undefined || swHeldBy(env.state, h.id).some((w) => firedMarker(w) || w.tags[T.rofFired] !== undefined)) return `${helper} has already used a SW this phase (SK1 4.0)`;
+  const bar = leaderSwBar(env, h, mode);
+  if (bar) return bar;
+  return null;
+}
+
 /** Why a SW with a ROF did not keep it this attack. */
 export type RofLoss = 'exceeded' | 'cowered' | 'pinned' | 'fpf' | 'afph' | 'final';
 
@@ -1224,6 +1345,10 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
   // A Location the firer cannot rule out may be fired at though it may not be there (full ASL: a possible hidden pillbox,
   // ASLRB B30.7 and its Q&A); never in the Starter Kit.
   if (!locExists(env, decl.target) && !env.query('fire.unseenTarget', { target: decl.target, side }, false)) return 'Unknown target hex';
+  if (decl.fireLane?.length) {
+    const why = env.query('fire.laneIllegal', { decl, mode, side }, 'No Fire Lanes in the Starter Kit (ASLRB A9.22)');
+    if (why) return why;
+  }
   if (decl.spray !== undefined) {
     const why = env.query('fire.sprayIllegal', { decl, mode, side, ...(movingUnits ? { moving: movingUnits } : {}) }, 'No Spraying Fire in the Starter Kit: a unit attacks one target (SK1 3.2; the Range underline is ignored, SK1 1.2.2)');
     if (why) return why;
@@ -1273,7 +1398,7 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     // SW the unit already voluntarily destroyed this phase count as SW uses (SK1 4.0), and so do other SW it fired
     // in earlier attacks this phase: the limit is per phase, not per attack (a HS may not fire
     // its HMG and its LMG in separate attacks of one fire phase).
-    const destroyed = ((h.tags[T.swDestroyed] as number | undefined) ?? 0) + swFiredEarlier(env, holder, list);
+    const destroyed = ((h.tags[T.swDestroyed] as number | undefined) ?? 0) + swFiredEarlier(env, holder, list) + (h.tags[T.mgHelped] ? 1 : 0);
     if (smc(env, h) && list.length + destroyed > 1) return 'A SMC may use only one SW per phase';
     if ((m?.kind === 'hs' || m?.kind === 'crew') && list.length + destroyed > 1) return `A ${m.kind === 'hs' ? 'half-squad' : 'crew'} may fire only one weapon per phase`;
     if (m?.kind === 'squad' && list.length + destroyed > 2) return 'A squad may use at most two SW per phase';
@@ -1282,7 +1407,8 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     // The forfeit is lifted for SFF, FPF and Final Fire vs an adjacent hex (SK1 4.0), where the unit fires its own FP
     // with the SW: in FPF it must (SK1 3.3.1 "must use all its FP and useable MG").
     const hAt = hexOf(env.state, h);
-    const lifted = mode === 'subsequentFirst' || mode === 'fpf' || (mode === 'final' && !!hAt && statics(env).map.distance(hAt, targetHex) === 1);
+    // Full ASL: within that attack the SW's full capability still negates the own FP (ASLRB A7.353).
+    const lifted = (mode === 'subsequentFirst' || mode === 'fpf' || (mode === 'final' && !!hAt && statics(env).map.distance(hAt, targetHex) === 1)) && !env.query('fire.swNegatesOwnFp', { mode }, false);
     if (!lifted && m?.kind === 'squad' && list.length + destroyed === 2 && decl.units.includes(holder)) {
       return 'A squad firing two SW forfeits its own FP';
     }
@@ -1302,6 +1428,14 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     const bar = leaderSwBar(env, h, mode);
     if (bar) return bar;
   }
+  for (const [mg, helper] of Object.entries(decl.mgHelpers ?? {})) {
+    if (!decl.sw.includes(mg)) return `${mg} is not fired in this attack, so ${helper} cannot help fire it`;
+    const why = mgHelperIllegal(env, mg, helper, mode, side);
+    if (why) return why;
+    if (directorsOf(decl).includes(helper)) return `${helper} fires the MG with its holder and so cannot direct (SK1 4.0; ASLRB A9.12)`;
+    if (swByHolder.has(helper)) return `${helper} may use only one SW this phase (SK1 4.0)`;
+  }
+  if (new Set(Object.values(decl.mgHelpers ?? {})).size < Object.keys(decl.mgHelpers ?? {}).length) return 'A SMC may help fire only one MG (SK1 4.0)';
   const hasFt = decl.sw.some((id) => isFt(env, id));
   if (hasFt && decl.sw.length + decl.units.length > 1) {
     return 'A FT may not combine with any other attack';
@@ -1439,6 +1573,17 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     const uncovered = locs.filter((h) => !covered.has(h));
     if (uncovered.length) return `A directed multi-hex Fire Group needs a directing leader in every hex (none in ${uncovered.join(', ')})`;
   }
+  // "SW MG fire is limited to a 16 hex maximum range unless directed by a leader" (SK1/SK4 4.1; ASLRB A9.4): a leader in
+  // the MG's Location directing the attack. A CMG and IFE need none (A9.4 EXC; SK4 4.1 "SW MG").
+  const sprayHex = decl.spray !== undefined ? hexOfLoc(decl.spray) : undefined;
+  for (const id of decl.sw) {
+    if (!isSwMg(env, id)) continue;
+    const at = hexOf(env.state, pieceOf(env, id))!;
+    const far = Math.max(map.distance(at, targetHex), sprayHex ? map.distance(at, sprayHex) : 0);
+    if (far > MG_DIRECTION_RANGE && !directors.some((d) => firerLoc(env, d) === firerLoc(env, id))) {
+      return `${id}: MG fire beyond 16 hexes needs a leader directing it (SK1 4.1; ASLRB A9.4)`;
+    }
+  }
   // Same-hex units attacking the same target must do so as one FG (SK1 1.2.4, ASLRB A7.55). A moving stack
   // is a target only on one MF expenditure: another stack entering the hex later, or the same stack spending
   // more MF there, may be attacked separately (`pairKey`). A FT attacks alone and is exempt (SK1 3.2: "unless
@@ -1446,8 +1591,10 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
   const log = fireLog(env);
   const exp = moving ? expenditureKey(env) : undefined;
   for (const hex of locs) {
-    // A vehicle's IFE and MGs never join the other units in their hex, so their attacks bind only each other (sk3.vehicleMg).
-    const used = log.pairs[pairKey(hex, fgTarget(decl), exp)]?.filter((id) => !(env.state.pieces[id] && isFt(env, id)) && !vehicleArmament(env, id));
+    // A vehicle's IFE and MGs never join the other units in their hex, so their attacks bind only each other (sk3.vehicleMg),
+    // whichever fired first (SK4 7.8: they form Fire Groups only with each other).
+    if ([...decl.units, ...decl.sw].filter((id) => firerLoc(env, id) === hex).every((id) => vehicleArmament(env, id))) continue;
+    const used =log.pairs[pairKey(hex, fgTarget(decl), exp)]?.filter((id) => !(env.state.pieces[id] && isFt(env, id)) && !vehicleArmament(env, id));
     if (used?.length === 0) continue;
     if (used && exp && !hasFt) {
       // Defensive First Fire, Subsequent First Fire and FPF alike: MF spent at once (two to enter a building) are one
@@ -1565,11 +1712,13 @@ function resolveFire(
     const [white, colored] = roll.dice as [number, number];
     const cowered = white === colored && cowerShift > 0;
     blindEvents.forEach((e, i) => noLosEvent(e, i === 0 ? { dr: [white, colored], cowered } : {}));
-    const { malfunctioned, removed, rofKept } = breakdownAndRof(ctx, whole, mode, roll.total, colored, cowered);
+    const cowerers = cowered ? ctx.proc<CowerMarkedFn>(FP.cowerMarked)(ctx, whole) : null;
+    const { malfunctioned, removed, rofKept } = breakdownAndRof(ctx, whole, mode, roll.total, colored, cowered, cowerers);
     applyBreakdown(ctx, malfunctioned, removed);
     const fpfUsers = fpfUsersOf(ctx, whole, mode);
-    markFirers(ctx, whole, mode, cowered, rofKept);
+    markFirers(ctx, whole, mode, cowered, rofKept, cowerers);
     fpfChecks(ctx, whole, fpfUsers, roll.total);
+    ctx.proc<FireResolvedFn>(FP.fireResolved)(ctx, { attack: whole, mode, dr: [white, colored] });
     ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
     return { column: null, dr: [white, colored], cowered, results: {}, rofKept, malfunctioned, residualFp: 0 };
   }
@@ -1612,6 +1761,8 @@ function resolveFire(
     // Targets it may attack only as Area Fire (concealed units) are resolved apart at a lower FP: said with the attack.
     const areaTargets = column === null ? [] : ctx.query('fire.areaTargets', { attack }, [] as PieceId[]);
     const vsArea = { ...attack, vsConcealed: true };
+    const longTargets = column === null ? [] : mgLongTargets(ctx, attack);
+    const vsLong = { ...attack, vsMgLong: true };
     ctx.emit('sk1.fire.attack', {
       attack: attackOf(attack, attack.parts, attack.directors),
       from: [...new Set(attack.parts.map((p) => partLoc(ctx, p)))].sort(),
@@ -1619,6 +1770,7 @@ function resolveFire(
       fpExplain: fpNotes(ctx, attack),
       ...fgBreakdown(ctx, attack),
       ...(areaTargets.length ? { area: { targets: areaTargets, fp: attackFp(ctx, vsArea), column: areaFireColumn(ctx, attack, column!), fpExplain: fpNotes(ctx, vsArea) } } : {}),
+      ...(longTargets.length ? { mgLong: { targets: longTargets, fp: attackFp(ctx, vsLong), column: areaFireColumn(ctx, attack, column!, 'vsMgLong'), fpExplain: fpNotes(ctx, vsLong) } } : {}),
       column,
       dr: [white, colored],
       drm,
@@ -1631,9 +1783,10 @@ function resolveFire(
     return { attack, column, drmRes, drm };
   });
 
-  // Breakdown and ROF (checked against the original DR), for every firer that declared the attack,
-  // the ones without LOS included.
-  const { malfunctioned, removed, rofKept } = breakdownAndRof(ctx, whole, mode, roll.total, colored, cowered);
+  // The units a cowering attack marks (full ASL: Random Selection, ASLRB A7.9), then breakdown and ROF (checked against the
+  // original DR), for every firer that declared the attack, the ones without LOS included.
+  const cowerers = cowered ? ctx.proc<CowerMarkedFn>(FP.cowerMarked)(ctx, cowerOn) : null;
+  const { malfunctioned, removed, rofKept } = breakdownAndRof(ctx, whole, mode, roll.total, colored, cowered, cowerers);
 
   // Residual FP (Defensive First Fire / SFF / FPF only), in each Location attacked (ASLRB A8.24: "in each of the affected
   // Locations when using Spraying Fire—even where no enemy unit is present"). A weapon that kept ROF leaves none unless its
@@ -1695,8 +1848,9 @@ function resolveFire(
   const fpfUsers = fpfUsersOf(ctx, whole, mode);
 
   // Fire markers (the firers without LOS too).
-  markFirers(ctx, whole, mode, cowered, rofKept);
+  markFirers(ctx, whole, mode, cowered, rofKept, cowerers);
   fpfChecks(ctx, whole, fpfUsers, roll.total);
+  ctx.proc<FireResolvedFn>(FP.fireResolved)(ctx, { attack: whole, mode, dr: [white, colored] });
 
   ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
 
@@ -1731,7 +1885,7 @@ function subsets(ids: PieceId[]): PieceId[][] {
 }
 
 /** An attack's breakdown and ROF, judged on its original DR (SK1 1.2.4, 3.2); emits the ROF event. */
-function breakdownAndRof(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, total: number, colored: number, cowered: boolean) {
+function breakdownAndRof(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, total: number, colored: number, cowered: boolean, cowerers: PieceId[] | null = null) {
   const malfunctioned: PieceId[] = [];
   const removed: PieceId[] = [];
   const swParts = attack.parts.filter((p) => p.kind !== 'inherent');
@@ -1786,7 +1940,9 @@ function breakdownAndRof(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, total:
     if (rof <= 0) continue;
     const firer = pieceOf(ctx, p.firer);
     const usingFpf = mode === 'fpf' && (fireMarker(firer) === 'final' || fireMarker(pieceOf(ctx, p.piece)) === 'final');
-    const why: RofLoss | null = mode === 'advancing' && !opportunityFirer(ctx, p.piece) ? 'afph' : colored > rof ? 'exceeded' : cowered ? 'cowered' : isPinned(firer) ? 'pinned' : usingFpf ? 'fpf' : rofEndedByFinal(ctx, attack, mode, p, flipped) ? 'final' : null;
+    // Full ASL: only the SW of the units the cowering marks (ASLRB A7.9; a leader's SW is exempt, A9.12).
+    const cowers = cowered && (!cowerers || cowerers.includes(p.firer));
+    const why: RofLoss | null = mode === 'advancing' && !opportunityFirer(ctx, p.piece) ? 'afph' : colored > rof ? 'exceeded' : cowers ? 'cowered' : isPinned(firer) ? 'pinned' : usingFpf ? 'fpf' : rofEndedByFinal(ctx, attack, mode, p, flipped) ? 'final' : null;
     if (why) rofLost.push({ sw: p.piece, rof, why });
     else {
       rofKept.push(p.piece);
@@ -1810,12 +1966,15 @@ function fpfUsersOf(ctx: Ctx, attack: FireAttackCtx, mode: FireMode): PieceId[] 
 function fpfChecks(ctx: Ctx, attack: FireAttackCtx, users: PieceId[], total: number) {
   if (!users.length) return;
   const lead = directionDrm(ctx, attack) ?? 0;
+  const alive = users.filter((u) => ctx.state.pieces[u] && ctx.state.pieces[u]!.loc.kind !== 'eliminated').sort();
+  // An Original 12 is a Casualty MC: for every user in the Starter Kit, for one picked by Random Selection in full ASL.
+  const casualty = total === 12 ? new Set(ctx.proc<FpfCasualtyFn>(FP.fpfCasualty)(ctx, alive.filter((u) => !isBroken(pieceOf(ctx, u))))) : null;
   for (const u of users.sort()) {
     if (ctx.state.pieces[u]?.loc.kind === 'eliminated') continue;
     // A leader never modifies his own DR (ASLRB A8.31 EX: the 8-1 is pinned on an Original DR of 8),
     // so a directing leader checks on the Original DR unless another leader also directed.
     const own = attack.directors?.includes(u) ? (directionDrm(ctx, { ...attack, directors: attack.directors.filter((d) => d !== u) }) ?? 0) : lead;
-    fpfCheck(ctx, u, total, own);
+    fpfCheck(ctx, u, total, own, casualty ? casualty.has(u) : true);
   }
 }
 
@@ -1849,7 +2008,7 @@ export const outsideDrm = (res: QueryResult<number>, ids: { has(id: string): boo
  * FPF self-check: uses the attack's original DR rather than rolling, modified only by `leadership` (SK1 3.3.1). It
  * is a NMC, so an original 12 is a Casualty MC like any other (SK1 3.2.1; ASLRB A10.31, ELR replacement first).
  */
-export function fpfCheck(ctx: Ctx, unit: PieceId, original: number, leadership = 0) {
+export function fpfCheck(ctx: Ctx, unit: PieceId, original: number, leadership = 0, casualty = true) {
   const p = pieceOf(ctx, unit);
   const morale = ctx.query('unit.morale', { unit }, 0);
   const final = original + leadership;
@@ -1858,7 +2017,7 @@ export function fpfCheck(ctx: Ctx, unit: PieceId, original: number, leadership =
     ctx.emit('sk1.check', { unit, kind: 'MC', dr: original, final, target: morale, outcome, reason: 'FPF', drm: leadership, explain });
     return outcome;
   };
-  if (original === 12 && !isBroken(p)) {
+  if (original === 12 && !isBroken(p) && casualty) {
     casualtyMc(ctx, unit, final - morale, 'FPF', check);
     return;
   }
@@ -1885,7 +2044,7 @@ export type ApplyResultFn = (
   out: Record<PieceId, IftResult>,
 ) => void;
 
-export function markFirers(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, cowered: boolean, rofKept: PieceId[]) {
+export function markFirers(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, cowered: boolean, rofKept: PieceId[], cowerers: PieceId[] | null = null) {
   // SK1 3.2.2 marks PFPh firers with Prep Fire; AFPh firers wear the Advancing Fire marker (as in full ASL /
   // VASL) so a unit cannot fire twice in the AFPh. Both come off at the end of the AFPh (SK1 3.5).
   // Defensive fire marks each piece by its own history: one firing again (marked First Fire, or
@@ -1896,11 +2055,14 @@ export function markFirers(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, cowe
     return was === 'first' || was === 'final';
   };
   const flipped = new Set<PieceId>();
+  // Full ASL marks only the units the cowering selected, with all their SW (ASLRB A7.9); the Starter Kit every firer.
+  const cowerSet = cowerers ? new Set([...cowerers, ...cowerers.flatMap((u) => swHeldBy(ctx.state, u).map((w) => w.id))]) : null;
+  const cowers = (id: PieceId) => cowered && (!cowerSet || cowerSet.has(id));
   const markerFor = (id: PieceId) =>
-    mode === 'prep' ? 'prep' : mode === 'advancing' ? afphMarker(ctx, id) : mode === 'bounding' ? 'bff' : mode === 'final' ? 'final' : again(id) || flipped.has(id) || cowered ? 'final' : 'first';
+    mode === 'prep' ? 'prep' : mode === 'advancing' ? afphMarker(ctx, id) : mode === 'bounding' ? 'bff' : mode === 'final' ? 'final' : again(id) || flipped.has(id) || cowers(id) ? 'final' : 'first';
   const pieces = new Set<PieceId>();
   for (const p of attack.parts) {
-    if (p.kind !== 'inherent' && rofKept.includes(p.piece)) {
+    if (p.kind !== 'inherent' && rofKept.includes(p.piece) && !cowerSet?.has(p.piece)) {
       // Unmarked while it may fire again; the phase's end marks it (sk1.firePhases.cleanup).
       if (!firedMarker(pieceOf(ctx, p.piece))) setTags(ctx, p.piece, { [T.rofFired]: markerFor(p.piece) });
       continue;
@@ -1911,9 +2073,15 @@ export function markFirers(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, cowe
   for (const p of attack.parts) {
     if (p.kind !== 'inherent' && ctx.state.pieces[p.firer]?.tags[T.firedSw] !== true) setTags(ctx, p.firer, { [T.firedSw]: true, [T.firedSwAs]: markerFor(p.firer) });
   }
+  // A SMC who helped fire another's MG used a SW too (SK1 4.0; ASLRB A9.12 "either singly or in combination with another SMC").
+  for (const helper of Object.values(attack.mgHelpers ?? {})) {
+    if (ctx.state.pieces[helper]) setTags(ctx, helper, { [T.mgHelped]: true, ...(ctx.state.pieces[helper]!.tags[T.firedSw] !== true ? { [T.firedSw]: true, [T.firedSwAs]: markerFor(helper) } : {}) });
+  }
   for (const d of attack.directors ?? []) pieces.add(d);
   // A cowering attack marks "the cowering unit" (SK1 3.2.1): the MMC whose attack it was, also when only its SW fired.
-  if (cowered) for (const p of attack.parts) if (p.kind !== 'inherent' && ctx.state.pieces[p.firer] && mmc(ctx, pieceOf(ctx, p.firer))) pieces.add(p.firer);
+  if (cowered && !cowerSet) for (const p of attack.parts) if (p.kind !== 'inherent' && ctx.state.pieces[p.firer] && mmc(ctx, pieceOf(ctx, p.firer))) pieces.add(p.firer);
+  // Full ASL: each selected unit "as well as all of its SW regardless of whether it was using its inherent FP" (ASLRB A7.9).
+  if (cowered && cowerSet) for (const id of cowerSet) if (ctx.state.pieces[id]) pieces.add(id);
   // SFF / FPF / Final after First Fire: a unit firing again flips to Final Fire with all its SW,
   // "whether or not they all fired" (SK1 3.3.1); its fellows firing for the first time do not (`refiring`). In the Starter
   // Kit such a flip ends a SW's ROF (SK4 1.2.4.1, `rofEndedByFinal`), so none of them is in `rofKept`; full ASL, where
@@ -1939,7 +2107,7 @@ export function markFirers(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, cowe
   for (const id of [...pieces].sort()) {
     const p = ctx.state.pieces[id];
     if (!p || p.loc.kind === 'eliminated') continue;
-    const marker = directors.has(id) && mode === 'first' ? (cowered ? 'final' : 'first') : markerFor(id);
+    const marker = directors.has(id) && mode === 'first' ? (cowers(id) ? 'final' : 'first') : markerFor(id);
     // Never downgrade a Final Fire marker.
     if (fireMarker(p) === 'final' && marker !== 'final') continue;
     setTags(ctx, id, { [T.fire]: marker });
@@ -2042,8 +2210,21 @@ export const fireResultModule: RuleModule = {
   requires: ['sk1.fire'],
   install(r) {
     r.procedure<ApplyResultFn>(FP.applyResult, () => applyIftResult);
+    // A SW MG beyond 16 hexes attacks unbroken Infantry as Area Fire (SK1/SK4 4.1; ASLRB A9.4): those targets are resolved
+    // apart at the halved FP with the same DR, as concealed ones are (SK4 8.3.2).
+    r.procedure<ApplyResultFn>(FP.applyResult, (next) => (ctx, attack, column, baseFinal, out) => {
+      const long = mgLongTargets(ctx, attack);
+      if (long.length === 0) return next?.(ctx, attack, column, baseFinal, out);
+      const rest = attack.targets.filter((u) => !long.includes(u));
+      if (rest.length) next?.(ctx, { ...attack, targets: rest }, column, baseFinal, out);
+      const half = areaFireColumn(ctx, { ...attack, targets: long }, column, 'vsMgLong');
+      if (half !== null) next?.(ctx, { ...attack, targets: long, vsMgLong: true }, half, baseFinal, out);
+    });
     r.procedure<AttackResolvedFn>(FP.attackResolved, () => () => {});
     r.procedure<BeforeApplyFn>(FP.beforeApply, () => () => false);
+    r.procedure<CowerMarkedFn>(FP.cowerMarked, () => () => null);
+    r.procedure<FpfCasualtyFn>(FP.fpfCasualty, () => (_ctx, users) => users);
+    r.procedure<FireResolvedFn>(FP.fireResolved, () => () => {});
   },
 };
 
@@ -2075,15 +2256,18 @@ export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[]
       if (t === hex && vehiclesAt(env, hex, otherSide(env.state, side), true).length === 0 && !env.query('fire.ownLocation', { target: t, side }, false)) continue;
       // Only the SWs that may fire on the IFT at this target: a BAZ, PSK or mortar fires on its own To Hit
       // Table and a short-ranged SW may be out of range, and either would make the whole stack's attack illegal.
-      const iftSw = sws.filter(
-        (id) => sw(env, pieceOf(env, id))?.type !== 'FT' && !env.query('fire.illegal', { decl: { units: [], sw: [id], target: t }, mode, side, ...(moving ? { moving } : {}) }, null),
-      );
+      const swIllegal = (id: PieceId, directors?: PieceId[]) =>
+        env.query('fire.illegal', { decl: { units: [], sw: [id], target: t, ...(directors ? { directors } : {}) }, mode, side, ...(moving ? { moving } : {}) }, null);
+      const iftSw = sws.filter((id) => sw(env, pieceOf(env, id))?.type !== 'FT' && !swIllegal(id));
+      // A SW MG beyond 16 hexes fires only directed by a leader (SK1/SK4 4.1; ASLRB A9.4): offered with his direction alone.
+      const directedSw = leader ? sws.filter((id) => !iftSw.includes(id) && isSwMg(env, id) && !swIllegal(id, [leader.id])) : [];
       // A HS or crew firing a SW, or a squad firing two, forfeits its own FP (SK1 4.0): leave it out
       // rather than make the whole attack illegal (or a HS holding an LMG is
       // never offered Defensive First Fire).
       const forfeits = (id: PieceId) => {
-        // Not in SFF or FPF, where the forfeit is lifted (SK1 4.0) and a unit using FPF fires all its FP and MG (3.3.1).
-        if (mode === 'subsequentFirst' || mode === 'fpf') return false;
+        // Not in SFF or FPF, where the forfeit is lifted (SK1 4.0) and a unit using FPF fires all its FP and MG (3.3.1); in full
+        // ASL the SW's full capability still negates it there (ASLRB A7.353).
+        if ((mode === 'subsequentFirst' || mode === 'fpf') && !env.query('fire.swNegatesOwnFp', { mode }, false)) return false;
         const held = iftSw.filter((s) => { const l = pieceOf(env, s).loc; return l.kind === 'held' && l.by === id; }).length;
         const kind = mmc(env, pieceOf(env, id))?.kind;
         return held > 0 && (kind === 'hs' || kind === 'crew' || (kind === 'squad' && held > 1));
@@ -2099,9 +2283,43 @@ export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[]
       const variants: FireDeclaration[] = fts.flatMap((ft) => [{ units: [], sw: [ft], target: t }, ...enemyVehicles.map((v) => ({ units: [], sw: [ft], target: t, vsVehicle: v.id }))]);
       variants.push(base);
       if (leader) variants.push({ ...base, directors: [leader.id] });
+      // A SMC's MG fired with a second SMC of the Location, at full FP (SK1/SK4 4.1; ASLRB A9.12).
+      for (const mg of iftSw) {
+        const at = pieceOf(env, mg).loc;
+        if (at.kind !== 'held' || !smc(env, pieceOf(env, at.by)) || !isMg(env, mg)) continue;
+        const helper = ps.find((p) => p.id !== at.by && smc(env, p) && !mgHelperIllegal(env, mg, p.id, mode, side));
+        if (!helper) continue;
+        variants.push({ ...base, mgHelpers: { [mg]: helper.id } });
+        if (base.units.length || base.sw.length > 1) variants.push({ units: [], sw: [mg], target: t, mgHelpers: { [mg]: helper.id } });
+      }
+      if (leader && directedSw.length) variants.push({ ...base, sw: [...base.sw, ...directedSw], directors: [leader.id] }, { units: [], sw: directedSw, target: t, directors: [leader.id] });
       // A weapon whose arc misses the target that may turn to fire at it: offered with its turn (a vehicle's MGs).
       const missing = sws.filter((id) => !iftSw.includes(id));
       if (missing.length) variants.push(...env.query('fire.turnVariants', { sw: missing, target: t, mode, side }, []));
+      // Full ASL: a squad with more usable MG than it may fire uses any two of them as SFF or FPF (ASLRB A8.3, A8.31, A7.353);
+      // and the units whose SW would negate their own FP also fire it with as many SW as leave it (a squad one, others none).
+      if ((mode === 'fpf' || mode === 'subsequentFirst') && env.query('fire.swNegatesOwnFp', { mode }, false)) {
+        const own = units.filter((id) => iftSw.length === 0 || reaches(id));
+        if (own.some((id) => !base.units.includes(id))) {
+          const keep = new Set<PieceId>();
+          for (const id of iftSw) {
+            const at = pieceOf(env, id).loc;
+            const holder = at.kind === 'held' ? at.by : undefined;
+            const kind = holder && own.includes(holder) ? mmc(env, pieceOf(env, holder))?.kind : undefined;
+            if (!kind || (kind === 'squad' && ![...keep].some((k) => { const l = pieceOf(env, k).loc; return l.kind === 'held' && l.by === holder; }))) keep.add(id);
+          }
+          variants.push({ ...base, units: own, sw: iftSw.filter((id) => keep.has(id)) });
+        }
+        const byHolder = new Map<PieceId, PieceId[]>();
+        for (const id of base.sw) {
+          const at = pieceOf(env, id).loc;
+          if (at.kind === 'held') byHolder.set(at.by, [...(byHolder.get(at.by) ?? []), id]);
+        }
+        for (const [, ws] of byHolder) {
+          if (ws.length <= 2) continue;
+          for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) variants.push({ ...base, sw: base.sw.filter((x) => !ws.includes(x) || x === ws[i] || x === ws[j]) });
+        }
+      }
       // A SW that kept ROF fires again on its own (SK1 1.2.4): its holder, having fired, may not join it anew.
       const rof = base.sw.filter((id) => pieceOf(env, id).tags[T.rofFired] !== undefined);
       if (rof.length && base.units.length) {

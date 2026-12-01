@@ -72,7 +72,7 @@ export const FIRE_LISTS: DrmList[] = [
       { v: '×½', label: 'Subsequent First Fire', ref: 'SK1 3.3.1' },
       { v: '×½', label: 'Final Fire by a First Fire unit (adjacent only)', ref: 'SK1 3.4' },
       { v: '×½', label: 'Lone SMC firing a MG', ref: 'SK1 4.1' },
-      { v: '×½', label: 'MG beyond 16 hexes with no leader directing', ref: 'SK1 4.1' },
+      { v: '×½', label: 'SW MG beyond 16 hexes (a leader must direct it) vs unbroken Infantry', ref: 'SK1 4.1' },
       { v: '×½', label: 'Target concealed, or a hidden Gun', ref: 'SK4 8.3.2' },
       { v: '+1', label: 'Assault Fire: underlined-FP unit in the AFPh', ref: 'SK1 3.5', note: 'Added last, to its own FP; not beyond normal range' },
       { v: '−1 col', label: 'Cowering: original doubles, no leader directing', ref: 'SK1 3.2' },

@@ -18,7 +18,7 @@ import { buildCounters, gunSlots, pieceInfos, pieceSlots } from './counters';
 import { parseVehicleSvg, vehicleSlots } from './vehicles';
 import type { MmcDef, VehicleDef } from '@asl/rules';
 import { decodeLosData, deriveBoard } from './boards';
-import { layeredMarker, rasterizeCounter, skCaveMarker, toWebp } from './raster';
+import { layeredMarker, layeredSvgMarker, rasterizeCounter, skCaveMarker, toWebp } from './raster';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const cacheDir = join(root, 'tools/vasl-import/cache');
@@ -66,6 +66,10 @@ const MARKERS = [
   'MS/ti=TI', 'MS/Labor1', 'MS/Labor2', 'ML/Smk2gr',
   // The ½" Smoke grenade counter (SK4 3.3.1; ASLRB A24.1): +2, gone at the end of the Player Turn.
   'MS/Smk12',
+  // Full ASL Encirclement (ASLRB A7.7, A7.72): the Encircled counter and the Upper Level Encirclement counter.
+  'MS/Encirc=Encircled', 'MS/UpperEncircled',
+  // Full ASL Morale (ASLRB A19.12, A10.8): the Disrupt counter and the Fanatic counter (its back, FanaticB, unused).
+  'MS/Disrupt=Disrupted', 'MS/Fanatic',
   // Full ASL minefields (ASLRB B28): the blank Known/revealed-presence counter, the A-P strengths, the A-T factors, the
   // Dummy face and the arrowed Known Minefield counters (B28.46).
   'MS/Mine', 'MS/MineD', 'MS/MineAP06', 'MS/MineAP08', 'MS/MineAP12', 'MS/KnownMineleft', 'MS/KnownMineright',
@@ -100,6 +104,18 @@ const LAYERED_MARKERS: Record<string, string[]> = {
     ]),
   ),
 };
+
+/**
+ * The Fire Lane Residual FP counter (ASLRB A9.22), as VASL's "Firelane" PieceSlot stacks it: the white square, the FP layer
+ * (1, 2, 4 or 6 FP: the FP column left of a SW MG's, and no SW MG has more than 8 FP) and the arrow, along a Hex Grain
+ * (`FL1`) or an Alternate Hex Grain (`FL1A`). The module turns it in 12 facings; the client turns it toward the MG.
+ */
+const SVG_LAYERED_MARKERS: Record<string, string[]> = Object.fromEntries(
+  [1, 2, 4, 6].flatMap((fp) => [
+    [`FireLane${fp}`, ['MS/_white12', `MS/FL-${fp}`, 'MS/FL1']],
+    [`FireLane${fp}A`, ['MS/_white12', `MS/FL-${fp}`, 'MS/FL1A']],
+  ]),
+);
 
 function args() {
   const out: { vmod?: string; boards: Record<string, string>; skipArt: boolean; onlyMarkers: boolean } = { boards: {}, skipArt: false, onlyMarkers: false };
@@ -248,6 +264,20 @@ async function main() {
       continue;
     }
     if (!opts.skipArt) write(join(artDir, out), await layeredMarker(data as Uint8Array[]));
+    manifest.markers[key] = out;
+  }
+  for (const [key, layers] of Object.entries(SVG_LAYERED_MARKERS)) {
+    const out = `markers/${key}.webp`;
+    if (prevMarkers[key]) {
+      manifest.markers[key] = prevMarkers[key]!;
+      continue;
+    }
+    const svgs = layers.map((l) => ({ svg: text(`images/${l}.svg`), dir: l.split('/')[0]! }));
+    if (svgs.some((l) => !l.svg)) {
+      console.log(`  warn: missing layer for ${key}`);
+      continue;
+    }
+    if (!opts.skipArt) write(join(artDir, out), await layeredSvgMarker(svgs as { svg: string; dir: string }[], src));
     manifest.markers[key] = out;
   }
   // The Starter Kit Cave counter and its Open Ground back (S70), composed from VASL's full ASL Cave drawing.

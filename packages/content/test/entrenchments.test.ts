@@ -200,7 +200,7 @@ describe('What the other seat sees', () => {
       told.push(...(t.events as LoggedEvent[]));
       f.state = t.state;
     };
-    const PASS = ['defPass', 'defRofDecline', 'move.end', 'cc.arranged', 'blaze.stay', 'rout.stay', 'endPhase'];
+    const PASS = ['defPass', 'defRofDecline', 'move.end', 'cc.arranged', 'blaze.stay', 'rout.volBreakDone', 'rout.stay', 'endPhase'];
     const passUntil = (phase: string, turn: number, attacker: string) => {
       for (let guard = 0; guard < 400 && !(f.state.phase === phase && f.state.turn === turn && f.state.attacker === attacker); guard++) {
         const legal = f.engine.legalActions(f.state, f.decision.owner);

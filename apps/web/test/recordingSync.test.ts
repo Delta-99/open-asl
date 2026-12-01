@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RecordingTracker } from '../src/match/recordingSync';
+import { RecordingTracker, summaryKey } from '../src/match/recordingSync';
 
 describe('RecordingTracker', () => {
   it('accepts the count the board was opened at', () => {
@@ -49,5 +49,16 @@ describe('RecordingTracker', () => {
   it('rejects another device undoing below the count it opened at', () => {
     const t = new RecordingTracker(3);
     expect(t.observe(2)).toBe(false);
+  });
+});
+
+describe('summaryKey', () => {
+  const at = { turn: 2, phase: 'mph', attacker: 'ge' };
+  it('is unchanged by actions within a phase, so they leave the match document alone', () => {
+    expect(summaryKey({ ...at }, false)).toBe(summaryKey(at, false));
+  });
+  it('changes with the turn, the phase, the attacker and the end of the game', () => {
+    for (const next of [{ ...at, turn: 3 }, { ...at, phase: 'dfph' }, { ...at, attacker: 'ru' }]) expect(summaryKey(next, false)).not.toBe(summaryKey(at, false));
+    expect(summaryKey(at, true)).not.toBe(summaryKey(at, false));
   });
 });

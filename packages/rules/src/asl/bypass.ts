@@ -95,7 +95,8 @@ function sideFree(env: QueryEnv, hex: HexId, k: number): boolean {
  * A4.14). One only on a level above does not bar the Bypass (Q&A [K33] to A4.3: a building Location holding such a unit
  * ONLY at level 1 may still be bypassed).
  */
-const enemyIn = (env: QueryEnv, hex: HexId) => locationsOf(env, hex).some((l) => isGroundLoc(l) && visibleEnemyAt(env, l, env.state.attacker).length > 0);
+/** A Known enemy unit in the obstacle that bars its Bypass: "armed non-Disrupted" (A4.3; A19.12). */
+const enemyIn = (env: QueryEnv, hex: HexId) => locationsOf(env, hex).some((l) => isGroundLoc(l) && visibleEnemyAt(env, l, env.state.attacker).some((e) => e.tags['disrupted'] !== true));
 
 /** The Bypass cost of a hex for one or two hexsides: Open Ground, doubled uphill from the hex the stack is in; SMOKE +1. */
 function baseCost(env: QueryEnv, fromHex: HexId, hex: HexId): number {
