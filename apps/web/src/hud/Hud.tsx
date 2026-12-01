@@ -58,6 +58,8 @@ interface Props {
   /** Markers are left off the counters so the counters can be read. */
   markersHidden: boolean;
   onToggleMarkers(): void;
+  /** Full ASL: the sides under an Ammunition Shortage (ASLRB A19.131), shown as a badge on their side chip. */
+  ammoShort?: Record<string, boolean>;
   /** The step can be finished by the acting player (end the phase, confirm the setup): a button, besides the wheel. */
   endPhase?: { label: string; icon?: string; blocked: string | null; hint?: string; onClick(): void; attention?: boolean } | null;
   /** Buttons a deployment adds to the tool row, before Settings. */
@@ -197,7 +199,7 @@ export function northWords(north: number): string {
   return n === 0 ? 'North is up' : n === 90 ? 'North is to the right' : n === 180 ? 'North is down' : n === 270 ? 'North is to the left' : `North is ${n}° clockwise from up`;
 }
 
-export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, endPhase, tools }: Props) {
+export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, endPhase, tools, ammoShort }: Props) {
   const [code, ...rest] = scenario.title.split(' ');
   const defender = scenario.sides.find((s) => s.side !== attacker)?.side ?? attacker;
   const attackerNat = scenario.sides.find((s) => s.side === attacker)?.nationality ?? attacker;
@@ -265,6 +267,11 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
                 >
                   {oba[s.side]!.pending ? '✸ ' : ''}OBA <b>{oba[s.side]!.left}</b>
                   <span className="goal">/{oba[s.side]!.total}</span>
+                </span>
+              )}
+              {ammoShort?.[s.side] && (
+                <span className="cvp pf spent" title={`The ${sideName(s.side)} side suffers Ammunition Shortage (ASLRB A19.131): an Original 12 on the IFT with Inherent FP Replaces a firing MMC; SW B#/X# and Depletion Numbers are one lower; no Fire Lanes`}>
+                  AMMO <b>SHORT</b>
                 </span>
               )}
               {pf?.[s.side] && (

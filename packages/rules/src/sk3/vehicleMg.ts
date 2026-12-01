@@ -11,6 +11,7 @@ import { OP, woodsBuildingOrRubble, type OrdnanceFireFn, type ShotCtx } from '..
 import { ACQ_CLEAR, T2, caTurnedIllegal, coveredArc, ordnanceOf } from '../sk2/status';
 import type { VehicleDef } from '../common/statics';
 import { BOW_TURN, FIRED_PHASE, T3, crewCanAct, firePhaseKeyOf, firedThisPhase, inMotion, isCe, isWreck, stunWord, tcaOf, vcaOf, vehicle, type VehicleMgKind } from './status';
+import { recallPrepRefusal } from './recall';
 import { hullTurnRefusal, movingVehicle, turnRiskingBog, closeTerrain } from './vehicleMove';
 import { firerNonStoppedVehicle, maRmgRefusal } from './vehicleFire';
 
@@ -221,6 +222,8 @@ export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: Fir
   if (v.side !== side) return 'Not your vehicle';
   if (isWreck(v)) return 'A wreck does not fire';
   if (!crewCanAct(v)) return v.tags[T3.shock] ? 'A Shocked crew cannot fire' : `A ${stunWord(v, 'Stunned')} crew cannot fire this Player Turn`;
+  const recalled = mode === 'prep' ? recallPrepRefusal(env, v) : null;
+  if (recalled) return recalled;
   // Turned without MP at the end of this phase (SK4 3.3.2): it fires no more in it.
   const turned = caTurnedIllegal(env, v);
   if (turned) return turned;

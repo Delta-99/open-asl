@@ -389,7 +389,7 @@ describe('B23.9221: Breach by a DC', () => {
     expect(s.pieces['r']!.tags['broken']).toBeUndefined();
     // The APh: g advances in through the Breach despite the Good Order squad.
     s = act(engine, s, { type: 'endPhase' }).state;
-    for (let i = 0; i < 6 && s.phase !== 'APh'; i++) s = act(engine, s, engine.legalActions(s, engine.currentDecision(s)!.owner).find((x) => x.type === 'endPhase' || x.type === 'defPass')!).state;
+    for (let i = 0; i < 6 && s.phase !== 'APh'; i++) s = act(engine, s, engine.legalActions(s, engine.currentDecision(s)!.owner).find((x) => x.type === 'endPhase' || x.type === 'defPass' || x.type === 'rout.volBreakDone')!).state;
     expect(s.phase).toBe('APh');
     s = act(engine, s, { type: 'advance', units: ['g'], to: 'uK4' }).state;
     expect(s.pieces['g']!.loc).toEqual({ kind: 'hex', hex: 'uK4' });

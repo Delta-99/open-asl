@@ -40,7 +40,8 @@ import { laborTag, parseLabor } from './labor';
  * - A hidden squad or HS (and its leader) is placed on the board to Deploy or Recombine (Q&A to A1.31 & A12.3).
  *
  * Deferred: the units that need no leader (Finns, Guards, Carrier HS, unarmed units; A1.31 EXC, A1.32 EXC, A20.5), the
- * capturing squad exchanged for a HS (A21.22), Fanatic HS (A1.32), loss of "?" (A12.141), Chapter G Deployment.
+ * capturing squad exchanged for a HS (A21.22), loss of "?" (A12.141), Chapter G Deployment. A Fanatic squad's HS are Fanatic
+ * (its tags go with them) and a mixed pair recombines into a squad that is not (A1.32, `asl/fanatic.ts`).
  */
 
 export const ASL_DEPLOY_MODULE = 'asl.deploy';

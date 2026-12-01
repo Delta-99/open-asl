@@ -343,7 +343,7 @@ function until(engine: Engine, state: GameState, phase: string, opts: { turn?: n
     if (s.phase === phase && (opts.turn === undefined || s.turn === opts.turn) && (opts.attacker === undefined || s.attacker === opts.attacker)) return s;
     const d = engine.currentDecision(s)!;
     const legal = engine.legalActions(s, d.owner);
-    const pick = ['defPass', 'defRofDecline', 'blaze.stay', 'rout.stay', 'endPhase'].map((t) => legal.find((a) => a.type === t)).find(Boolean);
+    const pick = ['defPass', 'defRofDecline', 'blaze.stay', 'rout.volBreakDone', 'rout.stay', 'endPhase'].map((t) => legal.find((a) => a.type === t)).find(Boolean);
     if (!pick) throw new Error(`cannot pass ${d.kind} (${d.owner}) in ${s.phase}: ${[...new Set(legal.map((a) => a.type))].join(', ')}`);
     s = engine.submit(s, pick).state;
   }

@@ -109,4 +109,35 @@ describe('Recall (SK4 7.10)', () => {
     expect(why(engine, s, { type: 'endPhase' })).toMatch(/Recalled/);
     expect(why(engine, s, { type: 'vmove.start', vehicle: 't34' })).toBeNull();
   });
+
+  it('may not Prep Fire while it could set off for its edge, since Prep Fire would keep it from moving (SK4 7.10)', () => {
+    // A Stunned-free Recall: the MA disabled (permanent breakdown), the MGs working; a German squad two hexes north.
+    const ge1 = { id: 'ge1', def: 'ge.467', side: 'ge', hex: 'yM3' };
+    const pf = makeEngine({ pieces: [t34('yM5'), ge1], scenario: ENTERED_SOUTH as never, extra, startPhase: 'PFPh', dice: [6, 6, 6, 6] });
+    const mgs = { type: 'fire', decl: { units: [], sw: ['t34.bmg', 't34.cmg'], target: 'yM3' } };
+    expect(why(pf.engine, pf.state, mgs)).toMatch(/Recalled AFV .* may not Prep Fire/);
+    expect(why(pf.engine, pf.state, { type: 'fire', decl: { units: [], sw: ['t34.cmg'], target: 'yM3' } })).toMatch(/Recalled AFV/);
+    expect(pf.engine.legalActions(pf.state, 'ru').some((a) => a.type === 'fire' || a.type === 'fire.ordnance')).toBe(false);
+    // A Recall with its MA still working (a CE crew hit): no Prep Fire on the To Hit Table either.
+    const ma = makeEngine({ pieces: [t34('yM5', { maDisabled: false }), ge1], scenario: ENTERED_SOUTH as never, extra, startPhase: 'PFPh' });
+    expect(why(ma.engine, ma.state, { type: 'fire.ordnance', shot: { weapon: 't34', target: 'yM3', targetType: 'ITT' } })).toMatch(/Recalled AFV/);
+    // On into the MPh, where it must set off first; it moves normally.
+    let s = play(pf.engine, pf.state, { type: 'endPhase' });
+    expect(s.phase).toBe('MPh');
+    expect(why(pf.engine, s, { type: 'endPhase' })).toMatch(/Recalled/);
+    expect(why(pf.engine, s, { type: 'vmove.start', vehicle: 't34' })).toBeNull();
+  });
+
+  it('fires when it will not move anyway (Immobilized), and as the DEFENDER in the DFPh', () => {
+    const ge1 = { id: 'ge1', def: 'ge.467', side: 'ge', hex: 'yM3' };
+    const mgs = { type: 'fire', decl: { units: [], sw: ['t34.bmg', 't34.cmg'], target: 'yM3' } };
+    const immobile = makeEngine({ pieces: [t34('yM5', { immob: true }), ge1], scenario: ENTERED_SOUTH as never, extra, startPhase: 'PFPh' });
+    expect(why(immobile.engine, immobile.state, mgs)).toBeNull();
+    // A bogged one must still try to free itself in the MPh (see above): no Prep Fire.
+    const bogged = makeEngine({ pieces: [t34('yM5', { bog: 1 }), ge1], scenario: ENTERED_SOUTH as never, extra, startPhase: 'PFPh' });
+    expect(why(bogged.engine, bogged.state, mgs)).toMatch(/Recalled AFV/);
+    const df = makeEngine({ pieces: [t34('yM5'), ge1], scenario: { ...ENTERED_SOUTH, firstSide: 'ge' } as never, extra, startPhase: 'DFPh' });
+    expect(df.state.attacker).toBe('ge');
+    expect(df.engine.validate(df.state, { ...mgs, side: 'ru', decisionId: df.engine.currentDecision(df.state)!.id } as never)).toBeNull();
+  });
 });

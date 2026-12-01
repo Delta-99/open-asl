@@ -36,6 +36,20 @@ declare module '@asl/engine' {
     'events.optional': { ctx: Record<string, never>; value: boolean };
     /** The Leader Loss check a unit takes for a leader's loss: the queued kind, unless a rule turns a LLMC into a LLTC (SK4 8.1.8.3). */
     'leaderLoss.kind': { ctx: { unit: PieceId; kind: 'LLMC' | 'LLTC' }; value: 'LLMC' | 'LLTC' };
+    /**
+     * Whether a unit is "in CC" for Leader Loss: it neither takes nor causes a LLMC/LLTC (SK1 3.2.1, ASLRB A10.2). Every
+     * unit in the CCPh by default (in the Starter Kit only CC eliminates units then); full ASL adds units locked in Melee.
+     */
+    'leaderLoss.inCc': { ctx: { unit: PieceId }; value: boolean };
+    /**
+     * The only units that take the LLMC/LLTC a leader's loss causes, or null for every lower-Morale unit of his Location:
+     * by default the stack moving with him under Defensive First Fire (ASLRB A10.2); full ASL also a routing stack.
+     */
+    'leaderLoss.only': { ctx: { unit: PieceId }; value: PieceId[] | null };
+    /** Whether the leaders of a group check in order of current Morale (full ASL, ASLRB A10.2) rather than leadership first (SK1 3.2.1). */
+    'mc.leadersByMorale': { ctx: Record<string, never>; value: boolean };
+    /** Whether a MC passed by exactly its Morale pins the unit (SK1 3.2.1 "a required MC"); full ASL only an IFT MC (ASLRB A7.8). */
+    'mc.pinsOnExact': { ctx: { unit: PieceId; reason: string }; value: boolean };
   }
 }
 
@@ -216,7 +230,7 @@ export const moraleModule: RuleModule = {
             side: p.side,
             leaderMorale: ctx.query('unit.morale', { unit }, l.morale),
             leaderDrm: ctx.query('unit.leadership', { unit }, l.leadership),
-            ...movingWith(ctx, unit),
+            ...lossOnly(ctx, unit),
           },
         });
       }
@@ -254,7 +268,7 @@ export const moraleModule: RuleModule = {
       const wasBroken = isBroken(p);
       // A PTC only affects unbroken, unpinned units.
       if (opts.kind === 'PTC' && (wasBroken || isPinned(p))) return 'passed';
-      const morale = ctx.query('unit.morale', { unit }, wasBroken ? d.brokenMorale : d.morale);
+      const morale = ctx.query('unit.morale', { unit, check: opts.reason }, wasBroken ? d.brokenMorale : d.morale);
       const extraRes = ctx.explain('mc.drm', { unit, kind: opts.kind, reason: opts.reason }, 0);
       const extra = extraRes.value;
       const roll = ctx.roll(`${opts.reason}: ${opts.kind} for ${unit}`);
@@ -297,7 +311,7 @@ export const moraleModule: RuleModule = {
         ctx.proc<FailMcFn>(P.failMc)(ctx, unit, final - morale, opts.reason);
         return outcome;
       }
-      if (!wasBroken && final === morale) {
+      if (!wasBroken && final === morale && ctx.query('mc.pinsOnExact', { unit, reason: opts.reason }, true)) {
         ctx.proc<UnitFn>(P.pin)(ctx, unit);
         return record('pinned');
       }
@@ -308,11 +322,14 @@ export const moraleModule: RuleModule = {
       const out: Record<PieceId, CheckOutcome> = {};
       const alive = units.filter((id) => ctx.state.pieces[id]?.loc.kind !== 'eliminated');
       // Best leader checks first; a leader who passes unharmed lends his DRM to the others.
+      const byMorale = ctx.query('mc.leadersByMorale', {}, false);
       const leaders = alive
         .filter((id) => smc(ctx, pieceOf(ctx, id)))
         .sort((a, b) => {
           const la = smc(ctx, pieceOf(ctx, a))!;
           const lb = smc(ctx, pieceOf(ctx, b))!;
+          // Full ASL: "higher Morale Level leaders checking before lower" (A10.2), by current Morale; then the better leader.
+          if (byMorale) return ctx.query('unit.morale', { unit: b }, lb.morale) - ctx.query('unit.morale', { unit: a }, la.morale) || la.leadership - lb.leadership || (a < b ? -1 : 1);
           return la.leadership - lb.leadership || lb.morale - la.morale || (a < b ? -1 : 1);
         });
       const others = alive.filter((id) => !leaders.includes(id)).sort();
@@ -385,8 +402,14 @@ function movingWith(ctx: Ctx, unit: PieceId): { only?: PieceId[] } {
   return stack.includes(unit) ? { only: stack } : {};
 }
 
-/** Leader Loss checks never apply to units in CC (SK1 3.2.1); in SK1 only CC eliminates units in the CCPh. */
-const inCloseCombat = (ctx: Ctx, _id: PieceId) => ctx.state.phase === 'CCPh';
+/** The units that alone take the Leader Loss check `unit` causes, as the entry's `only` (`leaderLoss.only`). */
+function lossOnly(ctx: Ctx, unit: PieceId): { only?: PieceId[] } {
+  const only = ctx.query('leaderLoss.only', { unit }, movingWith(ctx, unit).only ?? null);
+  return only ? { only } : {};
+}
+
+/** Leader Loss checks never apply to units in CC (SK1 3.2.1); in SK1 only CC eliminates units in the CCPh (`leaderLoss.inCc`). */
+const inCloseCombat = (ctx: Ctx, unit: PieceId) => ctx.query('leaderLoss.inCc', { unit }, ctx.state.phase === 'CCPh');
 
 export function eliminate(ctx: Ctx, unit: PieceId, reason: string) {
   const p = pieceOf(ctx, unit);
@@ -402,7 +425,7 @@ export function eliminate(ctx: Ctx, unit: PieceId, reason: string) {
         side: p.side,
         leaderMorale: ctx.query('unit.morale', { unit }, l.morale),
         leaderDrm: ctx.query('unit.leadership', { unit }, l.leadership),
-        ...movingWith(ctx, unit),
+        ...lossOnly(ctx, unit),
       },
     });
   }

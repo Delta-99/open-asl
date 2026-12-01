@@ -59,6 +59,8 @@ declare module '@asl/engine' {
     'rally.byLeaderIllegal': { ctx: { leader: PieceId; unit: PieceId }; value: string | null };
     /** Why the ATTACKER's self-rally of a MMC without self-rally capability is not allowed now, or null. */
     'rally.mmcSelfRallyIllegal': { ctx: { unit: PieceId }; value: string | null };
+    /** Why `unit` may not self-rally at all (full ASL: a Disrupted unit, ASLRB A19.12), or null; null in the Starter Kit. */
+    'rally.selfIllegal': { ctx: { unit: PieceId }; value: string | null };
     /**
      * Why `unit` may not undertake this RPh action after what it has done already this RPh, or null. The Starter Kit
      * answers null here (SK1 3.1 exempts leaders rallying; its own `rphAction` checks stay where they are); full ASL
@@ -157,6 +159,8 @@ function selfRallyIllegal(env: QueryEnv, side: string, unit: PieceId): string | 
   if (!p || p.side !== side || p.loc.kind !== 'hex') return 'Not your unit on the map';
   if (!isBroken(p)) return 'Unit is not broken';
   if (p.tags[T.rallyTried]) return 'Unit already attempted to rally this Player Turn';
+  const never = env.query('rally.selfIllegal', { unit }, null);
+  if (never) return never;
   // Full ASL A10.63 (SK1 3.1e is silent): no self-rally in a Location with a Good Order friendly leader;
   // he rallies the unit instead.
   const loc = locOf(env.state, p);
@@ -486,11 +490,12 @@ export const rallyModule: RuleModule = {
         // A captured weapon is never repaired (SK4 3.1c; ASLRB A9.72), unless an SSR lets this unit use it without Captured
         // Use penalties: the weapon is then treated as its own (Perry Sez A25.75: such a weapon may also be repaired).
         if (isCaptured(env, s) && !capturedUseExempt(env, s.id, u.id)) return 'Only weapons of the unit\'s own nationality can be repaired';
-        if (weapon(env, s)?.repair === undefined) return 'Weapon cannot be repaired';
+        // A dismantled weapon is repaired "using its normal, assembled R#" (full ASL, ASLRB A9.8): its own counter's.
+        if ((sw(env, s) ?? gun(env, s))?.repair === undefined) return 'Weapon cannot be repaired';
         return env.query('sw.repairIllegal', { unit: a.unit, sw: a.sw }, null);
       },
       resolve(ctx, a) {
-        const d = weapon(ctx, pieceOf(ctx, a.sw))!;
+        const d = (sw(ctx, pieceOf(ctx, a.sw)) ?? gun(ctx, pieceOf(ctx, a.sw)))!;
         const dr = ctx.roll(`Repair ${a.sw}`, 1).total;
         const done = pieceOf(ctx, a.unit).tags[T.rphAction];
         setTags(ctx, a.unit, { [T.rphAction]: (typeof done === 'number' ? done : 0) + 1 });

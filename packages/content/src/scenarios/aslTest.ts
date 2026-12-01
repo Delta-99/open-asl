@@ -198,8 +198,8 @@ export const ASL_TESTBED_PILLBOX_SCENARIO: ScenarioDef = {
  * The test bed for vehicles and the fortification counters (full ASL B27.43, B27.51, B27.52, B9.32, B9.36, C10.3): the
  * Russians add a T-34 M41, which may set up beneath a trench (Hull Down, never moving), and a 45L AT Gun with its crew (to
  * push, and to fire at armor behind the roadblock); the Germans a PzKpfw IVF2, a PSW 234/1 (an Armored Car, slowed by a
- * foxhole) and a 4-6-8 with a 50mm Mortar (Area Target Type fire at a hex holding a stopped AFV: SK4 7.11, ASLRB C3.33).
- * The fortification counters are the test bed's.
+ * foxhole), a 4-6-8 with a 50mm Mortar (Area Target Type fire at a hex holding a stopped AFV: SK4 7.11, ASLRB C3.33) and a
+ * 2-2-8 crew with an 81mm Mortar (dismantled it is a five PP SW, ASLRB A9.8, C9.2). The fortification counters are the test bed's.
  */
 export const ASL_TESTBED_VEHICLES_SCENARIO: ScenarioDef = {
   ...ASL_TESTBED_SCENARIO,
@@ -208,10 +208,10 @@ export const ASL_TESTBED_VEHICLES_SCENARIO: ScenarioDef = {
   title: 'T5 Full ASL Test Bed: Vehicles and fortifications',
   forces: ASL_TESTBED_SCENARIO.forces.map((f) =>
     f.side === 'ge'
-      ? { ...f, units: [...f.units, { def: 'ge.pzivf2', count: 1 }, { def: 'ge.psw2341', count: 1 }, { def: 'ge.468', count: 1, withSw: ['ge.MTR'] }] }
+      ? { ...f, units: [...f.units, { def: 'ge.pzivf2', count: 1 }, { def: 'ge.psw2341', count: 1 }, { def: 'ge.468', count: 1, withSw: ['ge.MTR'] }, { def: 'ge.228c', count: 1, withSw: ['ge.MTR81s'] }] }
       : { ...f, units: [...f.units, { def: 'ru.T34M41', count: 1 }, { def: 'ru.228c', count: 1, withSw: ['ru.AT45L'] }] },
   ),
-  notes: [...ASL_TESTBED_SCENARIO.notes!, 'Vehicles and fortifications: the Russians add a T-34 M41 (it may set up beneath a trench) and a 45L AT Gun with its crew; the Germans a PzKpfw IVF2, a PSW 234/1 and a 4-6-8 with a 50mm Mortar.'],
+  notes: [...ASL_TESTBED_SCENARIO.notes!, 'Vehicles and fortifications: the Russians add a T-34 M41 (it may set up beneath a trench) and a 45L AT Gun with its crew; the Germans a PzKpfw IVF2, a PSW 234/1, a 4-6-8 with a 50mm Mortar and a 2-2-8 crew with an 81mm Mortar (it may be dismantled, A9.8).'],
 };
 
 /**
@@ -288,5 +288,94 @@ export const ASL_TESTBED_STACKING_SCENARIO: ScenarioDef = {
   ],
 };
 
+/**
+ * The test bed with British against Germans (full ASL A7.9, A25.45, A1.123, A19.33, A8.31, A7.353, C2.29): Cowering spares
+ * British Elite and 1st Line units and every Infantry crew (the 4-5-8, the 4-5-7, the 2-2-8 crew) but not the 2nd Line 4-4-7
+ * or the Green 4-3-6, whose presence in a Fire Group doubles the shift. The crew mans a 40mm AA Gun whose IFE it must fire as
+ * FPF; the Germans bring a 2-4-7 half-squad with a LMG (FPF with the LMG alone). Board u as the test bed, no fortifications.
+ */
+export const ASL_TESTBED_BRITISH_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-british',
+  number: 'T9',
+  title: 'T9 Full ASL Test Bed: British',
+  place: 'Training ground, Normandy',
+  sides: [
+    { side: 'br', name: 'British', nationality: 'br', elr: 3, san: 7, setupFirst: true },
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 7 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'British Elite and 1st Line units and crews never cower (A25.45, A1.123); the 4-4-7 and the Green 4-3-6 do.',
+  ],
+  forces: [
+    {
+      id: 'br',
+      side: 'br',
+      units: [
+        { def: 'br.L91', count: 1 },
+        { def: 'br.L80', count: 1 },
+        { def: 'br.458', count: 1, withSw: ['br.MMG'] },
+        { def: 'br.457', count: 1, withSw: ['br.LMG'] },
+        { def: 'br.457', count: 1 },
+        { def: 'br.447', count: 2 },
+        { def: 'br.436', count: 1 },
+        { def: 'br.228c', count: 1, withSw: ['br.AA40L'] },
+      ],
+      setup: { kind: 'area', description: 'set up on/between hexrows C and P', hexes: hexesWhere('u', { rows: ['C', 'P'] }) },
+    },
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L92', count: 1 },
+        { def: 'ge.L80', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 1 },
+        { def: 'ge.247h', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.447', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up on/between hexrows S and GG', hexes: hexesWhere('u', { rows: ['S', 'GG'] }) },
+    },
+  ],
+  ssr: [],
+};
+
+/**
+ * The test bed for the Morale rules (full ASL A10.41, A10.8, A19.12, A19.13, A19.131, A1.23): T1's board and forces with a
+ * Russian 6+1 leader, no fortifications. Both sides have ELR 1, so Disruption (the 4-2-6 and the 6+1 end their Replacement
+ * chains) and the underscored German 8-3-8 (ELR 5) come up often; the Russian 4-5-8s are Fanatic and the Germans suffer
+ * Ammunition Shortage by SSR.
+ */
+export const ASL_TESTBED_MORALE_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-morale',
+  number: 'T10',
+  title: 'T10 Full ASL Test Bed: Morale',
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Voluntary Break (A10.41), Disruption (A19.12), the underscored-Morale Replacement (A19.13), Fanaticism (A10.8) and Ammunition Shortage (A19.131) in play.',
+  ],
+  forces: ASL_TESTBED_SCENARIO.forces.map((f) => (f.side === 'ru' ? { ...f, units: [...f.units, { def: 'ru.L61', count: 1 }] } : f)),
+  ssr: [
+    {
+      module: 'hidden-units',
+      params: { side: 'ru', quota: 1, notOpenGround: true, rule: 'SSR 1' },
+      text: 'One Russian squad (or its equivalent) may set up using HIP (A12.3) in a hex that is not Open Ground.',
+    },
+    {
+      module: 'fanatic',
+      params: { side: 'ru', defs: ['ru.458'], rule: 'SSR 2' },
+      text: 'The Russian 4-5-8s are Fanatic (A10.8).',
+    },
+    {
+      module: 'ammo-shortage',
+      params: { side: 'ge', rule: 'SSR 3' },
+      text: 'The Germans suffer from Ammunition Shortage (A19.131). The circled B# of Guns and vehicles (D3.71) is not in play.',
+    },
+  ],
+};
+
 /** The scenarios that play under the Full ASL ruleset. */
-export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO];
+export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO];

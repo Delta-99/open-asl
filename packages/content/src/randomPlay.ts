@@ -1,6 +1,7 @@
 import type { Action, Engine, GameEvent, GameState } from '@asl/engine';
 import type { ScenarioDef } from '@asl/rules';
 import { newGame } from './game';
+import { fixtureActions } from './fixtures';
 
 /** Small deterministic PRNG (mulberry32): numbers in [0, 1). */
 export function mulberry(seed: number): () => number {
@@ -44,6 +45,8 @@ export interface RandomPlayOptions {
   pick?: RandomPicker;
   /** Called after every action with the new state and the events it produced. */
   onStep?: (state: GameState, events: GameEvent[], action: Action) => void;
+  /** A dev fixture of the scenario to start from: its actions are applied first (not counted as steps). */
+  fixture?: string;
 }
 
 export interface RandomPlayResult {
@@ -63,6 +66,12 @@ export function playRandom(scenario: ScenarioDef, seed: string, opts: RandomPlay
   const max = opts.maxSteps ?? 6000;
   const actions: Action[] = [];
   let state = s0;
+  if (opts.fixture) {
+    for (const a of fixtureActions(engine, s0, opts.fixture)) {
+      state = engine.submit(state, a).state;
+      actions.push(a);
+    }
+  }
   let steps = 0;
   while (!state.result && steps++ < max) {
     const d = engine.currentDecision(state);

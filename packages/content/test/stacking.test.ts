@@ -54,6 +54,9 @@ describe('T8 stacking fixtures', () => {
     expect(plan.cost.get('uN6')).toBe(3);
     expect(plan.destinations).toContain('uN6');
     f.settle('ru');
+    // The destination is designated first (A10.51): N6 is one of those it may choose.
+    expect(check(f, { type: 'rout.designate', unit: b, to: 'uN6' })).toBeNull();
+    f.act({ type: 'rout.designate', unit: b, to: 'uN6' });
     expect(check(f, { type: 'rout.step', unit: b, to: 'uN6' })).toBeNull();
   });
 

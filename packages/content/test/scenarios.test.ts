@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { STRAY_HIT_EVENT, T, T2, T3, TAG_LIFECYCLE, hexOfLoc, moveState, overstackEntryMf, pieceOf, sideToward, statics, vehiclesAt } from '@asl/rules';
+import { STRAY_HIT_EVENT, T, T2, T3, TAG_LIFECYCLE, entryDir, hexOfLoc, moveState, overstackEntryMf, pieceOf, sideToward, statics, vehiclesAt } from '@asl/rules';
 import type { Action, Engine, GameState } from '@asl/engine';
 import { ALL_SCENARIOS, PLAYABLE_SCENARIOS, applyBalance, isPlayable, mulberry, newSk1Game, playRandom, scenarioById, sk1Ruleset, staticsFor, weightedPicker } from '../src';
 import { skLocationViolation, tankWeights, turnBoundaryCheck } from './randomPlayChecks';
 
 /** A Spraying Fire declaration (full ASL, ASLRB A9.5). */
 const isSpray = (a: Action) => (a['decl'] as { spray?: string } | undefined)?.spray !== undefined;
+/** A Fire Lane declaration, a deliberate malfunction or a dm conversion (full ASL, ASLRB A9.22, A9.73, A9.8). */
+const isMgOption = (a: Action) => !!(a['decl'] as { fireLane?: string[] } | undefined)?.fireLane || a.type === 'sw.malfunction' || a.type.startsWith('dm.');
 /**
- * The weighted runs written before Opportunity Fire (ASLRB A7.25) and Spraying Fire (A9.5) keep playing as they did: they
- * never designate nor spray.
+ * The weighted runs written before Opportunity Fire (ASLRB A7.25), Spraying Fire (A9.5), the MG rules (A9.22, A9.73, A9.8) and
+ * Voluntary Break (A10.41) keep playing as they did: they never designate, spray, lay a lane, malfunction, dismantle or break a
+ * unit voluntarily.
  */
-const withoutOpp = (weigh: Parameters<typeof weightedPicker>[0]) => weightedPicker((a, legal, state, engine) => (a.type === 'fire.opportunity' || isSpray(a) ? 0 : weigh(a, legal, state, engine)));
+const withoutOpp = (weigh: Parameters<typeof weightedPicker>[0]) => weightedPicker((a, legal, state, engine) => (a.type === 'fire.opportunity' || a.type === 'rout.volBreak' || isSpray(a) || isMgOption(a) ? 0 : weigh(a, legal, state, engine)));
 
 describe('tag lifecycles', () => {
   it('lists every declared tag (T, T2, T3) in TAG_LIFECYCLE', () => {
@@ -382,7 +385,7 @@ describe('catalogued scenarios', () => {
       const moved = { ...a, counters };
       return engine.validate(state, moved as never) ? a : (moved as typeof a);
     };
-    for (const seed of [31, 32, 33]) {
+    for (const seed of [31, 32, 33, 34, 35, 36, 37, 38, 39, 40]) {
       const check = turnBoundaryCheck(`asl-testbed roadblock seed ${seed}`);
       const { state, steps } = playRandom(scenario, `roadblock-${seed}`, {
         rand: mulberry(seed),
@@ -411,7 +414,7 @@ describe('catalogued scenarios', () => {
     }
     expect(counts['wa:on'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);
     expect(counts['task:rolled'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);
-  }, 120_000);
+  }, 240_000);
 
   it('asl-testbed-pillbox: weighted random play goes into and out of the pillbox, fires at it and routs into it, and every Player Turn boundary is clean', () => {
     const scenario = scenarioById('asl-testbed-pillbox')!;
@@ -422,7 +425,7 @@ describe('catalogued scenarios', () => {
     const weigh = withoutOpp((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
       if (a.type === 'move.start' || a.type === 'vmove.start') return 20;
-      if (a.type === 'move.step' || a.type === 'rout.step' || a.type === 'advance') {
+      if (a.type === 'move.step' || a.type === 'rout.step' || a.type === 'advance' || a.type === 'rout.designate') {
         const to = String(a['to']);
         if (to.endsWith(':pb')) return 80;
         if (near.includes(to)) return 40;
@@ -455,7 +458,8 @@ describe('catalogued scenarios', () => {
       const moved = { ...a, counters };
       return engine.validate(state, moved as never) ? a : (moved as typeof a);
     };
-    for (const seed of [41, 42, 43]) {
+    // Seeds whose courses still take a stack into the pillbox and fire at it once Voluntary Break is weighed at zero (A10.41).
+    for (const seed of [41, 42, 43, 44, 51]) {
       const check = turnBoundaryCheck(`asl-testbed-pillbox seed ${seed}`);
       const { state, steps } = playRandom(scenario, `pillbox-${seed}`, {
         rand: mulberry(seed),
@@ -544,7 +548,7 @@ describe('catalogued scenarios', () => {
       const moved = { ...a, counters };
       return engine.validate(state, moved as never) ? a : (moved as typeof a);
     };
-    for (const seed of [51, 52, 53]) {
+    for (const seed of [51, 52, 53, 54, 55]) {
       const check = turnBoundaryCheck(`asl-testbed-vehicles seed ${seed}`);
       const { state, steps } = playRandom(scenario, `vehicles-${seed}`, {
         rand: mulberry(seed),
@@ -574,7 +578,7 @@ describe('catalogued scenarios', () => {
     expect(counts['push:ti'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);
     expect(counts['hd:shot'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);
     expect(counts['push:labor'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);
-  }, 180_000);
+  }, 240_000);
 
   it('asl-testbed-deploy: weighted random play deploys at setup and in the RPh, offboard too, and recombines HS of both sides; every Player Turn boundary is clean', () => {
     const scenario = scenarioById('asl-testbed-deploy')!;
@@ -662,6 +666,11 @@ describe('catalogued scenarios', () => {
       // Advancing into the leaders' hexes would take them in CC first: rarely.
       if (a.type === 'advance') return 0.2;
       if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 3;
+      // The overrun leaders keep their SW unfired (and unbroken) until they are overrun: they owe it to mandatory TPBF.
+      if (a.type === 'defFire' || a.type === 'fire') {
+        const sws = (a['decl'] as { sw?: string[] } | undefined)?.sw ?? [];
+        if (sws.some((w) => { const at = state.pieces[w]?.loc; return at?.kind === 'held' && state.pieces[at.by]?.defId.includes('.L'); })) return 0;
+      }
       // No German Prep Fire: a unit that fires there may not move (A3.2).
       if (a.type === 'fire') return state.phase === 'PFPh' && state.attacker === 'ge' ? 0 : 2;
       return a.type === 'defFire' ? 0.3 : 1;
@@ -696,7 +705,7 @@ describe('catalogued scenarios', () => {
       }
       return a;
     };
-    for (const seed of [71, 72, 87, 110, 114, 124]) {
+    for (const seed of [71, 72, 87, 110, 114, 124, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145]) {
       const check = turnBoundaryCheck(`asl-testbed-movement seed ${seed}`);
       const { state, steps } = playRandom(scenario, `movement-${seed}`, {
         rand: mulberry(seed),
@@ -720,7 +729,7 @@ describe('catalogued scenarios', () => {
     }
     for (const k of ['minimum', 'doubleTime', 'dash', 'ovr:ntc', 'ovr:stay', 'ovr:slip', 'tpbf']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
     expect((counts['ovr:cc:melee'] ?? 0) + (counts['ovr:cc:eliminated'] ?? 0), JSON.stringify(counts)).toBeGreaterThan(0);
-  }, 240_000);
+  }, 400_000);
 
   it('asl-testbed-stacking: weighted random play overstacks by moving, advancing and routing, fires from and at overstacked Locations; every Player Turn boundary is clean', () => {
     const scenario = scenarioById('asl-testbed-stacking')!;
@@ -877,8 +886,8 @@ describe('Opportunity Fire and the First Fire follow-up in random play (ASLRB A7
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
-      // Written before Spraying Fire (A9.5): it plays as it did.
-      if (isSpray(a)) return 0;
+      // Written before Spraying Fire (A9.5) and the MG rules: it plays as it did.
+      if (isSpray(a) || isMgOption(a)) return 0;
       if (a.type === 'fort.place') return 400;
       if (a.type === 'fire.opportunity') return 40;
       // The PFPh is for designating: no Prep Fire, so the AFPh has firers.
@@ -902,7 +911,7 @@ describe('Opportunity Fire and the First Fire follow-up in random play (ASLRB A7
       if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 4;
       return 1;
     });
-    for (const [id, seeds] of [['asl-testbed', [91, 92]], ['asl-testbed-vehicles', [93, 94]]] as const) {
+    for (const [id, seeds] of [['asl-testbed', [91, 92, 107]], ['asl-testbed-vehicles', [93, 94]]] as const) {
       const scenario = scenarioById(id)!;
       for (const seed of seeds) {
         const check = turnBoundaryCheck(`${id} seed ${seed}`);
@@ -952,6 +961,8 @@ describe('Spraying Fire in random play (ASLRB A9.5, A9.52, A8.24)', () => {
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
+      // Written before the MG rules: it plays as it did.
+      if (isMgOption(a)) return 0;
       // Sprays, the bigger groups most (they reach the IFT columns that leave Residual FP in both Locations).
       if (isSpray(a)) {
         const d = a['decl'] as { units: string[]; sw: string[] };
@@ -1003,4 +1014,309 @@ describe('Spraying Fire in random play (ASLRB A9.5, A9.52, A8.24)', () => {
     }
     for (const k of ['spray:PFPh', 'spray:MPh', 'spray:DFPh', 'spray:AFPh', 'residualPair', 'twoAttacks']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
   }, 300_000);
+});
+
+describe('MG rules in random play (ASLRB A9.21, A9.22-A9.223, A9.73, A9.8)', () => {
+  /**
+   * T1 and T5, weighted toward Fire Lanes (declared with Defensive First Fire, every placement `legal()` lists), deliberate
+   * malfunctions and dm conversions, and toward moving stacks into the enemy's sight. Counts lanes laid, lane attacks, lane
+   * cancellations, fixed arcs, malfunctions and conversions; every offered action must be accepted, every Player Turn boundary
+   * clean (no Fire Lane record survives its MPh, every new tag listed in TAG_LIFECYCLE).
+   */
+  it('T1 and T5: weighted random play lays Fire Lanes, attacks with them, fixes arcs, malfunctions and dismantles', () => {
+    const counts: Record<string, number> = {};
+    const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
+    const weigh = weightedPicker((a, _legal, state, engine) => {
+      if (a.type === 'fort.place') return 400;
+      if (a.type === 'rout.volBreak') return 0;
+      if ((a['decl'] as { fireLane?: string[] } | undefined)?.fireLane) return 400;
+      if (a.type === 'fireLane.place' || a.type === 'fireLane.snap' || a.type === 'fireLane.inHex') return 10;
+      if (a.type === 'sw.malfunction') return 2;
+      if (a.type.startsWith('dm.')) return 6;
+      if (isSpray(a) || a.type === 'fire.opportunity') return 0;
+      if (a.type === 'move.start') return (a['units'] as string[]).length > 1 ? 20 : 4;
+      if (a.type === 'move.step') {
+        const ms = moveState(engine.env(state));
+        if (ms?.vehicle) return 1;
+        const map = statics(engine.env(state)).map;
+        const to = String(a['to']);
+        const enemy = Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex').map((p) => (p.loc as { hex: string }).hex);
+        const near = (h: string) => Math.min(99, ...enemy.map((e) => map.distance(h, e)));
+        return ms?.hex && !to.includes(':') && map.hex(to) && near(to) < near(ms.hex) ? 10 : 1;
+      }
+      if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 4;
+      return 1;
+    });
+    for (const [id, seeds] of [['asl-testbed', [101, 102]], ['asl-testbed-vehicles', [103, 104]]] as const) {
+      const scenario = scenarioById(id)!;
+      for (const seed of seeds) {
+        const check = turnBoundaryCheck(`${id} seed ${seed}`);
+        const { state, steps } = playRandom(scenario, `mg-${seed}`, {
+          rand: mulberry(seed),
+          maxSteps: 9000,
+          pick: (legal, st, engine, rand) => {
+            const a = weigh(legal, st, engine, rand);
+            const bad = engine.validate(st, a);
+            if (bad) throw new Error(`listed but refused: ${JSON.stringify(a)}: ${bad}`);
+            if (a.type === 'sw.malfunction') bump('malfunction');
+            if (a.type.startsWith('dm.')) bump(a.type);
+            return a;
+          },
+          onStep: (st, events) => {
+            for (const e of events) {
+              if (e.type === 'asl.fireLane.placed') bump('lanePlaced');
+              if (e.type === 'asl.fireLane.cancelled') bump('laneCancelled');
+              if (e.type === 'sk1.fire.attack' && JSON.stringify(e.payload).includes('Fire Lane ')) bump('laneAttack');
+              if (e.type === 'piece.tagged' && (e.payload as { tags: Record<string, unknown> }).tags['mgCa'] !== undefined && (e.payload as { tags: Record<string, unknown> }).tags['mgCa'] !== null) bump('mgCa');
+            }
+            if (st.phase === 'RPh') expect(st.ext['asl.fireLanes'], `${id} seed ${seed}: a Fire Lane record outlived its MPh`).toBeUndefined();
+            check(st, events);
+          },
+        });
+        expect(state.result, `${id} seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
+      }
+    }
+    for (const k of ['lanePlaced', 'laneAttack', 'laneCancelled', 'mgCa', 'malfunction', 'dm.dismantle']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
+  }, 300_000);
+});
+
+describe('Encirclement, Cowering and FPF in random play (ASLRB A7.7, A7.72, A7.9, A8.31)', () => {
+  /**
+   * T1 and T9, weighted toward Prep, Final and Advancing Fire at a Location already attacked this phase (so that attacks from
+   * other directions follow one another), toward Defensive Fire (so that units marked Final Fire use FPF), and toward moving
+   * at the enemy. Counts Encirclements by fire and their ends, Cowering's Random Selections and FPF checks; every offered
+   * action must be accepted and every Player Turn boundary clean (no chain outlives its phase, no Encircled counter without a
+   * unit under it, every tag listed).
+   */
+  it('T1 and T9: weighted random play Encircles by fire, cowers with Random Selection and uses FPF', () => {
+    const counts: Record<string, number> = {};
+    const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
+    const weigh = weightedPicker((a, _legal, state, engine) => {
+      if (a.type === 'fort.place') return 400;
+      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
+      if (a.type === 'fire' || a.type === 'fire.ordnance') {
+        const chain = state.ext['asl.encircleChain'] as { targets: Record<string, { dirs: unknown[] }[]> } | undefined;
+        const decl = a['decl'] as { target?: string; units?: string[]; sw?: string[] } | undefined;
+        const target = decl?.target ?? (a['shot'] as { target?: string } | undefined)?.target;
+        if (!target || !chain?.targets[target]) return 30;
+        // At the chain's target from a direction it has not had yet: the next step toward an Encirclement.
+        const env = engine.env(state);
+        const seen = new Set(chain.targets[target]!.flatMap((e) => e.dirs));
+        const firer = [...(decl?.units ?? []), ...(decl?.sw ?? [])].map((id) => state.pieces[id]).find(Boolean);
+        const from = firer ? (firer.loc.kind === 'held' ? state.pieces[firer.loc.by] : firer) : undefined;
+        const at = from && from.loc.kind === 'hex' ? (from.loc.level ? `${from.loc.hex}:${from.loc.level}` : from.loc.hex) : null;
+        const dir = at ? entryDir(env, at, target) : null;
+        return dir !== null && !seen.has(dir) ? 3000 : 300;
+      }
+      // Building hexes whose upper level holds the enemy: stacks within reach head for them, unfired on (A7.72).
+      const uppers = Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex' && (p.loc.level ?? 0) > 0).map((p) => (p.loc as { hex: string }).hex);
+      const map = statics(engine.env(state)).map;
+      const toUpper = (h: string) => Math.min(99, ...uppers.map((u) => map.distance(h, u)));
+      if (a.type === 'defFire' || a.type === 'defFire.ordnance') {
+        const ms = moveState(engine.env(state));
+        return ms?.hex && toUpper(ms.hex) <= 3 ? 0.2 : 60;
+      }
+      if (a.type === 'move.start') return (a['units'] as string[]).some((u) => state.pieces[u]?.loc.kind === 'hex' && toUpper((state.pieces[u]!.loc as { hex: string }).hex) <= 3) ? 200 : 10;
+      if (a.type === 'advance' && uppers.includes(String(a['to']))) return 3000;
+      // Units holding the ground of such a building stay there.
+      const building = (h: string) => map.hex(h)?.buildingId;
+      const holding = (u: string) => {
+        const p = state.pieces[u];
+        return !!p && p.loc.kind === 'hex' && !!building(p.loc.hex) && uppers.some((x) => building(x) === building((p.loc as { hex: string }).hex));
+      };
+      if ((a.type === 'advance' || a.type === 'move.start') && (a['units'] as string[]).some(holding)) return 0;
+      if (a.type === 'move.step') {
+        const ms = moveState(engine.env(state));
+        if (ms?.vehicle) return 1;
+        const to = String(a['to']);
+        if (!ms?.hex || to.includes(':') || !map.hex(to)) return 1;
+        const enemy = Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex').map((p) => (p.loc as { hex: string }).hex);
+        const friends = new Set(Object.values(state.pieces).filter((p) => p.side === state.attacker && p.loc.kind === 'hex' && !ms.units.includes(p.id)).map((p) => (p.loc as { hex: string }).hex));
+        // A step beside an enemy hex opposite a friendly stack already beside it flanks it (A7.7 b).
+        const flanks = enemy.some((e) => {
+          if (map.distance(e, to) !== 1) return false;
+          const k = sideToward(map, e, to);
+          return k !== null && map.neighbors(e).some((n) => friends.has(n) && sideToward(map, e, n) === (k + 3) % 6);
+        });
+        // Into the ground of a building hex whose level above holds the enemy, or toward one by open ground (A7.72).
+        if (uppers.includes(to)) return 3000;
+        if (toUpper(ms.hex) <= 3) return toUpper(to) < toUpper(ms.hex) && !map.hex(to)?.buildingId ? 2000 : 1;
+        if (flanks) return 400;
+        const near = (h: string) => Math.min(99, ...enemy.map((e) => map.distance(h, e)));
+        return near(to) === 1 ? 30 : near(to) < near(ms.hex) ? 10 : 1;
+      }
+      if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 2;
+      return 1;
+    });
+    // From the start, and from the positions the Encirclement and FPF fixtures set up, played on to the end.
+    const runs: [string, number, string?][] = [['asl-testbed', 111], ['asl-testbed-british', 113], ['asl-testbed', 115, 'encircle-fire'], ['asl-testbed', 116, 'encircle-upper'], ['asl-testbed', 119, 'encircle-upper'], ['asl-testbed', 120, 'encircle-upper'], ['asl-testbed', 117, 'fpf-two-mg'], ['asl-testbed-british', 118, 'fpf-hs']];
+    for (const [id, seed, fixture] of runs) {
+      const scenario = scenarioById(id)!;
+      {
+        const check = turnBoundaryCheck(`${id} seed ${seed}`);
+        // A fixture is built with its tests' game seed, where its script is known to hold.
+        const { state, steps } = playRandom(scenario, fixture ? 'fixture-test' : `encircle-${seed}`, {
+          rand: mulberry(seed),
+          maxSteps: 9000,
+          ...(fixture ? { fixture } : {}),
+          pick: (legal, st, engine, rand) => {
+            const a = weigh(legal, st, engine, rand);
+            const bad = engine.validate(st, a);
+            if (bad) throw new Error(`listed but refused: ${JSON.stringify(a)}: ${bad}`);
+            return a;
+          },
+          onStep: (st, events) => {
+            for (const e of events) {
+              if (e.type === 'asl.encircled') bump(`encircled:${(e.payload as { kind: string }).kind}`);
+              if (e.type === 'asl.encircle.ended') bump('ended');
+              if (e.type === 'asl.cower.marked') bump((e.payload as { among: string[] }).among.length > 1 ? 'coweredFg' : 'cowered');
+              if (e.type === 'sk1.check' && (e.payload as { reason: string }).reason === 'FPF') bump('fpf');
+              if (e.type === 'sk1.fire.attack' && JSON.stringify(e.payload).includes('Encircled firer')) bump('encircledFirer');
+            }
+            check(st, events);
+          },
+        });
+        expect(state.result, `${id} seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
+      }
+    }
+    for (const k of ['encircled:fire', 'encircled:upper', 'ended', 'cowered', 'fpf']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
+  }, 300_000);
+});
+
+describe('Voluntary Break, Disruption, Fanaticism and Ammunition Shortage in random play (ASLRB A10.41, A19.12, A10.8, A19.131)', () => {
+  /**
+   * T10, weighted toward breaking voluntarily when offered, toward fire at a Location holding a unit at the end of its
+   * Replacement chain (the 4-2-6s and the 6+1: Disruption at ELR 1) and toward German fire (an Original 12 under the
+   * Ammunition Shortage), and toward closing with the enemy. Counts Voluntary Breaks, Disruptions and surrenders, checks
+   * of Fanatic units, Original 12s under the shortage and the underscored 8-3-8's split; every offered action must be
+   * accepted and every Player Turn boundary clean (no Voluntary Break step outlives its RtPh, no Disrupted unit unbroken).
+   */
+  it('T10: weighted random play breaks voluntarily, Disrupts, surrenders, checks Fanatic units and Replaces under the shortage', () => {
+    const counts: Record<string, number> = {};
+    const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
+    const chainEnd = new Set(['ru.426', 'ru.226h', 'ru.L61']);
+    const weigh = weightedPicker((a, _legal, state, engine) => {
+      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
+      if (a.type === 'rout.volBreak') return 3;
+      if (a.type === 'rout.volBreakDone') return 20;
+      if (a.type === 'fire' || a.type === 'defFire') {
+        const target = (a['decl'] as { target?: string } | undefined)?.target;
+        const there = Object.values(state.pieces).filter((p) => p.loc.kind === 'hex' && (p.loc.level ? `${p.loc.hex}:${p.loc.level}` : p.loc.hex) === target);
+        const units = (a['decl'] as { units?: string[] }).units ?? [];
+        return (there.some((p) => chainEnd.has(p.defId)) ? 300 : 20) + (state.pieces[units[0] ?? '']?.side === 'ge' ? 100 : 0);
+      }
+      if (a.type === 'move.step') {
+        const ms = moveState(engine.env(state));
+        const to = String(a['to']);
+        const map = statics(engine.env(state)).map;
+        if (!ms?.hex || to.includes(':') || !map.hex(to)) return 1;
+        const enemy = Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex').map((p) => (p.loc as { hex: string }).hex);
+        const near = (h: string) => Math.min(99, ...enemy.map((e) => map.distance(h, e)));
+        return near(to) < near(ms.hex) ? (near(to) <= 2 ? 6 : 20) : 1;
+      }
+      if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 3;
+      return 2;
+    });
+    const runs: [string, number, string?][] = [['asl-testbed-morale', 121], ['asl-testbed-morale', 122], ['asl-testbed-morale', 123], ['asl-testbed-morale', 127], ['asl-testbed-morale', 128], ['asl-testbed-morale', 143], ['asl-testbed-morale', 124, 'disrupted'], ['asl-testbed-morale', 125, 'vol-break'], ['asl-testbed-morale', 126, 'ammo-shortage']];
+    for (const [id, seed, fixture] of runs) {
+      const scenario = scenarioById(id)!;
+      const check = turnBoundaryCheck(`${id} seed ${seed}`);
+      const { state, steps } = playRandom(scenario, fixture ? 'fixture-test' : `morale-${seed}`, {
+        rand: mulberry(seed),
+        maxSteps: 9000,
+        ...(fixture ? { fixture } : {}),
+        pick: (legal, st, engine, rand) => {
+          const a = weigh(legal, st, engine, rand);
+          const bad = engine.validate(st, a);
+          if (bad) throw new Error(`listed but refused: ${JSON.stringify(a)}: ${bad}`);
+          return a;
+        },
+        onStep: (st, events) => {
+          for (const e of events) {
+            if (e.type === 'asl.volBreak') bump('volBreak');
+            if (e.type === 'asl.disrupted') bump('disrupted');
+            if (e.type === 'asl.disrupted.surrender') bump('surrender');
+            if (e.type === 'asl.ammoShortage') bump('ammoShortage');
+            if (e.type === 'asl.elr.split') bump('split');
+            if (e.type === 'sk1.check' && (e.payload as { outcome: string }).outcome === 'broken') bump('brokenMc');
+            if (e.type === 'sk1.check' && st.pieces[(e.payload as { unit: string }).unit]?.tags['fanatic'] === true) bump('fanaticCheck');
+          }
+          check(st, events);
+        },
+      });
+      expect(state.result, `${id} seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
+    }
+    for (const k of ['volBreak', 'disrupted', 'surrender', 'ammoShortage', 'fanaticCheck']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
+  }, 600_000);
+});
+
+describe('Rout by Location and the designated destination in random play (ASLRB A10.5, A10.51, A10.52)', () => {
+  /**
+   * T1 from the rout fixtures and from the start, weighted toward breaking voluntarily, toward the rout steps that change
+   * level (the stairs, a building's upper floor) and toward Low Crawl. Counts designations, re-figured destinations,
+   * routs up or down the stairs and Low Crawls; every offered action must be accepted and every Player Turn boundary
+   * clean (no rout record outlives its RtPh).
+   */
+  it('T1: weighted random play designates, re-figures, routs up the stairs and Low Crawls; every Player Turn boundary is clean', () => {
+    const counts: Record<string, number> = {};
+    const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
+    const weigh = weightedPicker((a, _legal, state, engine) => {
+      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
+      if (a.type === 'rout.volBreak') return 6;
+      if (a.type === 'rout.volBreakDone') return 10;
+      // A destination ADJACENT to an enemy the router may not have seen: arriving, it is re-figured (A10.51).
+      if (a.type === 'rout.designate') {
+        const to = String(a['to']);
+        const map = statics(engine.env(state)).map;
+        const beside = !to.includes(':') && Object.values(state.pieces).some((p) => p.side !== state.pieces[String(a['unit'])]?.side && p.loc.kind === 'hex' && map.distance(p.loc.hex, to) === 1);
+        return beside ? 200 : 10;
+      }
+      if (a.type === 'rout.step') return String(a['to']).includes(':') ? 30 : a['lowCrawl'] ? 4 : 10;
+      if (a.type === 'rout.stop') return 4;
+      if (a.type === 'move.step') {
+        const ms = moveState(engine.env(state));
+        const to = String(a['to']);
+        const map = statics(engine.env(state)).map;
+        if (!ms?.hex || to.includes(':') || !map.hex(to)) return 1;
+        const enemy = Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex').map((p) => (p.loc as { hex: string }).hex);
+        const near = (h: string) => Math.min(99, ...enemy.map((e) => map.distance(h, e)));
+        return near(to) < near(ms.hex) ? (near(to) <= 1 ? 4 : 20) : 1;
+      }
+      if (a.type === 'fire' || a.type === 'defFire') return 30;
+      if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 3;
+      return 2;
+    });
+    const runs: [number, string?][] = [[141], [142], [143], [144, 'rout-levels'], [145, 'rout-designate'], [146, 'rout-refigure'], [147, 'rout-trigger'], [148, 'rout-levels']];
+    for (const [seed, fixture] of runs) {
+      const id = 'asl-testbed';
+      const scenario = scenarioById(id)!;
+      const check = turnBoundaryCheck(`${id} seed ${seed}${fixture ? ` ${fixture}` : ''}`);
+      // The pixel LOS the app plays with: the fixtures' Voluntary Breaks and re-figures turn on it.
+      const { state, steps } = playRandom(scenario, fixture ? 'fixture-test' : `rout-${seed}`, {
+        los: 'pixel',
+        rand: mulberry(seed),
+        maxSteps: 9000,
+        ...(fixture ? { fixture } : {}),
+        pick: (legal, st, engine, rand) => {
+          const a = weigh(legal, st, engine, rand);
+          const bad = engine.validate(st, a);
+          if (bad) throw new Error(`listed but refused: ${JSON.stringify(a)}: ${bad}`);
+          return a;
+        },
+        onStep: (st, events) => {
+          for (const e of events) {
+            if (e.type !== 'sk1.rout.state') continue;
+            const p = e.payload as { designated?: unknown; step?: { loc?: string; lowCrawl?: boolean; refigured?: unknown } };
+            if (p.designated) bump('designate');
+            if (p.step?.refigured) bump('refigure');
+            if (p.step?.loc?.includes(':')) bump('upstairs');
+            if (p.step?.lowCrawl) bump('lowCrawl');
+          }
+          check(st, events);
+        },
+      });
+      expect(state.result, `${id} seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
+    }
+    for (const k of ['designate', 'refigure', 'upstairs', 'lowCrawl']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
+  }, 900_000);
 });

@@ -63,3 +63,41 @@ describe('Leader Loss checks during Defensive First Fire', () => {
     expect(checks(t.events).filter((c) => c.reason === 'LLTC').map((c) => c.unit).sort()).toEqual(['r1', 'rHS']);
   });
 });
+
+/**
+ * A leader lends his DRM to another leader only when that leader's current Morale is lower (SK1 3.2.1: "will apply his
+ * leadership DRM to other units (including lower morale leaders)"; ASLRB A10.22 and its EX: a 9-2 is "no effect" to a 9-1
+ * "because his Morale Level is the same").
+ */
+describe('a leader lends his DRM only to leaders of lower Morale (SK1 3.2.1; ASLRB A10.22)', () => {
+  // A 9-2 and a second leader in the stone building J3; a German 4-6-7 in K5 Final Fires: DR 1+1 (+3 TEM) → 5 on the 4
+  // column, a NMC. The 9-2 checks first (the best leader, SK1 3.2.1) and passes on 3+3.
+  const setup = (second: string, dice: number[]) =>
+    makeEngine({
+      board: 'z',
+      terrain: { zJ3: { terrain: 'building-stone' }, zK5: { terrain: 'building-stone' } },
+      scenario: RU_VS_GE,
+      startPhase: 'DFPh',
+      dice,
+      pieces: [
+        { id: 'l92', def: 'ru.L92', side: 'ru', hex: 'zJ3' },
+        { id: 'l2', def: second, side: 'ru', hex: 'zJ3' },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'zK5' },
+      ],
+    });
+  const checkOf = (events: { type: string; payload: unknown }[], unit: string) =>
+    events.filter((e) => e.type === 'sk1.check').map((e) => e.payload as { unit: string; final: number; outcome: string }).find((c) => c.unit === unit)!;
+
+  it('a 9-2 does not lend his -2 to a 9-1: the 9-1 fails on 5+5', () => {
+    const { engine, state } = setup('ru.L91', [1, 1, 3, 3, 5, 5, 1, 1]);
+    const t = act(engine, state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'zJ3' } });
+    expect(checkOf(t.events, 'l92').outcome).toBe('passed');
+    expect(checkOf(t.events, 'l2')).toMatchObject({ final: 10, outcome: 'broken' });
+  });
+
+  it('a 9-2 lends his -2 to an 8-1: the 8-1 passes on 5+4', () => {
+    const { engine, state } = setup('ru.L81', [1, 1, 3, 3, 5, 4, 1, 1]);
+    const t = act(engine, state, { type: 'fire', decl: { units: ['g1'], sw: [], target: 'zJ3' } });
+    expect(checkOf(t.events, 'l2')).toMatchObject({ final: 7, outcome: 'passed' });
+  });
+});

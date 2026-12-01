@@ -1707,6 +1707,8 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .hex-readout .rout-why { display: block; margin-top: 3px; text-transform: none; letter-spacing: 0.02em; font-family: var(--font-body); }
 .hex-readout .rout-why.barred { color: #e88a84; }
 .hex-readout .rout-why.end { color: #6fdccb; }
+/* A Fire Lane the step would meet (full ASL A9.222): a pill in the Residual FP counters' green. */
+.hex-readout .rout-why.lane-pill { display: block; width: fit-content; margin-top: 4px; padding: 1px 7px; border-radius: 9px; border: 1px solid #4f8f1c; background: rgba(79, 143, 28, 0.22); color: #c8f0a0; }
 
 /* End-phase confirmation: the units the player would be leaving behind. */
 .end-ask-units { margin: 10px 0 0; padding: 0 0 0 18px; max-height: 180px; overflow-y: auto; line-height: 1.5; font-size: 13px; }
@@ -1971,6 +1973,9 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .peek-fort { display: flex; align-items: center; gap: 5px; font-size: 11.5px; margin-top: 2px; }
 .peek-fort.hidden { opacity: 0.8; font-style: italic; }
 .peek-fort img { border-radius: 2px; }
+/* A Fire Lane (full ASL A9.22): a small counter in the Residual FP counters' green, as the board draws it. */
+.peek-lane { align-items: flex-start; }
+.peek-fl { flex: none; display: inline-block; min-width: 26px; padding: 2px 3px; border-radius: 3px; background: #fff; color: #4f8f1c; border: 1px solid #9a9a9a; font: 900 9.5px/1.1 Arial, Helvetica, sans-serif; text-align: center; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 
 /* ------------------------------------------------------------------ commentators (super spectators)
    Everything here is read off a video stream: large type, solid backgrounds, strong colour. */

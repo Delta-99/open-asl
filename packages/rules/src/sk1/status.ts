@@ -34,6 +34,17 @@ export const T = {
   /** The fire marker that SW shot earned the holder ('prep' | 'adv' | 'first' | 'final'): SK1 3.2.2 marks "the firing unit (and SW)",
    *  so the counter is drawn on him even when the SW is gone, while his own FP stays free to fire separately. */
   firedSwAs: 'firedSwAs',
+  /**
+   * A SMC helped another SMC of his Location fire that SMC's MG this phase (SK1/SK4 4.1 "two SMC stacked together may fire
+   * any one MG at full FP"; ASLRB A9.12): his one SW use of the phase (SK1 4.0), so he directs nothing then. Cleared with
+   * `firedSw`.
+   */
+  mgHelped: 'mgHelped',
+  /**
+   * Full ASL: the weapon is dismantled (ASLRB A9.8, `asl/dismantled.ts`; lasting, off when reassembled). Never set in the
+   * Starter Kit, which has no dm weapons.
+   */
+  dismantled: 'dismantled',
   /** Squad forfeited its own FP for the rest of the Player Turn by firing 2 SW. */
   ownFpForfeit: 'ownFpForfeit',
   /**
@@ -69,7 +80,11 @@ export type Sk1Phase = (typeof SK1_PHASES)[number];
 declare module '@asl/engine' {
   interface QueryCatalog {
     /** Current morale level (broken side when broken, wounds applied). */
-    'unit.morale': { ctx: { unit: PieceId }; value: number };
+    /**
+     * A unit's Morale Level. `check`: the reason of the Morale Check (or other check) it is asked for, when one is (full ASL:
+     * an Encircled unit's morale is one lower against attacks, ASLRB A7.7); absent for every other use.
+     */
+    'unit.morale': { ctx: { unit: PieceId; check?: string }; value: number };
     /**
      * Why a unit may take no action now (fire, move, advance, recover, repair, transfer or destroy a SW, charge), or
      * null. Routing and Close Combat are never barred by it. An SSR that halts some units (S64 SSR 3) contributes.
@@ -77,6 +92,11 @@ declare module '@asl/engine' {
     'unit.actionIllegal': { ctx: { unit: PieceId }; value: string | null };
     /** A SW's Portage Points (its counter's by default). */
     'sw.pp': { ctx: { sw: PieceId }; value: number };
+    /**
+     * Full ASL: the weapon a dismantled weapon fires as (ASLRB A9.8: "a German dm HMG/MMG may be fired as a German LMG"); its
+     * own def otherwise, which `asl/dismantled.ts` then refuses to fire. Asked only for a piece carrying `dismantled`.
+     */
+    'sw.dmFiresAs': { ctx: { sw: PieceId }; value: SwDef | GunDef };
     /**
      * Leadership DRM a leader currently exerts (wound applied); `for` names the unit receiving it
      * where there is one, so a rule can deny it to some units (SSR: no leadership across nationalities).
@@ -127,8 +147,11 @@ export const gun = (env: QueryEnv, p: Piece): GunDef | null => {
 /** A SW or a Gun (SK4 4.0: "Weapons"). */
 export const weapon = (env: QueryEnv, p: Piece): SwDef | GunDef | null => {
   const d = defOf(env, p);
-  return isWeaponDef(d) ? d : null;
+  if (!isWeaponDef(d)) return null;
+  return p.tags[T.dismantled] === true ? env.query('sw.dmFiresAs', { sw: p.id }, d) : d;
 };
+/** A dismantled weapon (full ASL, ASLRB A9.8): a dm 76-82mm mortar is portaged as a SW, not moved as a Gun (C9.2). */
+export const isDismantled = (p: Piece): boolean => p.tags[T.dismantled] === true;
 /**
  * A vehicle's Main Armament with an Infantry Firepower Equivalent (SK4 6.8, e.g. the PSW 234/1's
  * 20L(6)): the vehicle piece fires it on the IFT as if it were a MG. Null for anything else.
@@ -141,7 +164,7 @@ export const vehicleIfe = (env: QueryEnv, p: Piece): { ife: number; rof: number 
 /** A SW's Portage Points: its counter's, unless a rule changes them (`sw.pp`: a disassembled mortar, S66 SSR 2). */
 export const ppOf = (env: QueryEnv, p: Piece): number => env.query('sw.pp', { sw: p.id }, sw(env, p)?.pp ?? 0);
 /** The Gun a unit possesses, if any. */
-export const gunHeldBy = (env: QueryEnv, unit: PieceId): Piece | undefined => swHeldBy(env.state, unit).find((w) => gun(env, w));
+export const gunHeldBy = (env: QueryEnv, unit: PieceId): Piece | undefined => swHeldBy(env.state, unit).find((w) => gun(env, w) && !isDismantled(w));
 
 /**
  * Stacking size of a group (SK1 3.3, SK4 3.3.1): a squad counts 1, a half-squad or crew ½, and a
@@ -281,12 +304,18 @@ export function goodOrderLeadersAt(env: QueryEnv, loc: LocId, side: SideId): Pie
 
 /**
  * Whether a leader who passed his MC unharmed lends his leadership DRM to `to`'s check in the same attack (SK1 3.2.1:
- * "An unpinned, Good Order leader will apply his leadership DRM to other units ... in the target location"): only to
- * units of his own side, and only while unpinned and in Good Order, which a leader in Melee is not (SK1 glossary: "Good
- * Order: An Infantry unit that is neither broken nor marked with a Melee counter"; ASLRB A.7 "held in Melee").
+ * "An unpinned, Good Order leader will apply his leadership DRM to other units (including lower morale leaders) in the
+ * target location"): only to units of his own side, and only while unpinned and in Good Order, which a leader in Melee is
+ * not (SK1 glossary: "Good Order: An Infantry unit that is neither broken nor marked with a Melee counter"; ASLRB A.7 "held
+ * in Melee"). To another leader only when that leader's current Morale is lower (SK1 3.2.1 "lower morale leaders"; ASLRB
+ * A10.22: a leader "may apply the leadership DRM of an unbroken leader of higher morale"; its EX: a 9-2 does not help a
+ * 9-1, "his Morale Level is the same").
  */
 export const lendsLeadershipTo = (env: QueryEnv, leader: Piece, to: Piece) =>
-  leader.side === to.side && !isPinned(leader) && isGoodOrder(env, leader);
+  leader.side === to.side &&
+  !isPinned(leader) &&
+  isGoodOrder(env, leader) &&
+  (!smc(env, to) || env.query('unit.morale', { unit: leader.id }, smc(env, leader)?.morale ?? 0) > env.query('unit.morale', { unit: to.id }, smc(env, to)!.morale));
 
 /** The best (most negative) leadership DRM among usable leaders, or 0. */
 export function bestLeadership(env: QueryEnv, leaders: Piece[]): { leader: Piece | null; drm: number } {

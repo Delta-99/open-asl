@@ -589,7 +589,9 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
             const drmx = labels(p['explain']);
             // Concealed targets: Area Fire at a lower FP (SK4 8.3.2), shown beside the attack's own figure.
             const area = p['area'] as { fp: number; column: number | null } | undefined;
-            lastToast.detail = `${p['fp']} FP${fpx ? ` (${fpx})` : ''} · ${p['column'] ?? '—'} column${area ? ` · vs concealed, Area Fire: ${area.fp} FP → ${area.column ?? 'no'} column` : ''} · DRM ${drm >= 0 ? '+' : ''}${drm}${drmx ? ` (${drmx})` : ''}${p['cowered'] ? ' · cowers' : ''}`;
+            // A SW MG beyond 16 hexes vs unbroken Infantry: Area Fire too (SK1/SK4 4.1; ASLRB A9.4).
+            const mgLong = p['mgLong'] as { fp: number; column: number | null } | undefined;
+            lastToast.detail = `${p['fp']} FP${fpx ? ` (${fpx})` : ''} · ${p['column'] ?? '—'} column${area ? ` · vs concealed, Area Fire: ${area.fp} FP → ${area.column ?? 'no'} column` : ''}${mgLong ? ` · vs Infantry beyond 16 hexes, Area Fire: ${mgLong.fp} FP → ${mgLong.column ?? 'no'} column` : ''} · DRM ${drm >= 0 ? '+' : ''}${drm}${drmx ? ` (${drmx})` : ''}${p['cowered'] ? ' · cowers' : ''}`;
             lastToast.firers = [...new Set(attack.parts)].map(chip);
             lastToast.target = hexLabel(attack.target);
           }

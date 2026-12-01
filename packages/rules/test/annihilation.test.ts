@@ -40,4 +40,29 @@ describe('a side with no units left ends the game where the VC are then settled'
     expect(t.state.pieces['g1']!.loc.kind).toBe('eliminated');
     expect(t.state.result).toBeNull();
   });
+
+  // The Americans win by exiting ≥ 1 squad and ≥ 1 SMC, one more HS for each German HS exited. Exits are never undone,
+  // and with the Germans gone their own exits cannot grow, so an exit VC already met is met for good.
+  const exitForceVc = { forces, victory: [{ kind: 'exitForce' as const, side: 'am', hsEquivalents: 2, smc: 1, perEnemyHsExit: 1 }] };
+  const withExited = (state: ReturnType<typeof makeEngine>['state'], ids: string[]) => ({
+    ...state,
+    pieces: Object.fromEntries(Object.entries(state.pieces).map(([id, p]) => [id, ids.includes(id) ? { ...p, loc: { kind: 'offboard' as const, edge: 'exited' } } : p])),
+  });
+  const exiters = [{ id: 'x1', def: 'am.747', side: 'am', hex: 'yA1' }, { id: 'xL', def: 'am.L80', side: 'am', hex: 'yA1' }];
+  const lmg = { id: 'g1.lmg', def: 'ge.LMG', side: 'ge', heldBy: 'g1' };
+
+  it('ends the game when the survivors have already met an exit VC: only the enemy’s dropped LMG is left', () => {
+    const { engine, state } = makeEngine({ scenario: exitForceVc, pieces: [...pieces, ...exiters, lmg], dice: [1, 1] });
+    const t = act(engine, withExited(state, ['x1', 'xL']), fire);
+    expect(t.state.pieces['g1']!.loc.kind).toBe('eliminated');
+    expect(t.state.pieces['g1.lmg']!.loc.kind).toBe('hex');
+    expect(t.state.result).toEqual({ winner: 'am', reason: 'annihilation' });
+  });
+
+  it('plays on when the exit VC is not yet met (the leader has not exited)', () => {
+    const { engine, state } = makeEngine({ scenario: exitForceVc, pieces: [...pieces, ...exiters, lmg], dice: [1, 1] });
+    const t = act(engine, withExited(state, ['x1']), fire);
+    expect(t.state.pieces['g1']!.loc.kind).toBe('eliminated');
+    expect(t.state.result).toBeNull();
+  });
 });

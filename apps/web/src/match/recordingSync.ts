@@ -30,3 +30,9 @@ export class RecordingTracker {
     return true;
   }
 }
+
+/**
+ * What of a hotseat or computer game's position the match document's summary must keep current: the turn, phase and
+ * attacker the lobby shows, and whether the game is over. The document is rewritten only when this changes.
+ */
+export const summaryKey = (s: { turn: number; phase: string; attacker: string }, over: boolean): string => `${s.turn}|${s.phase}|${s.attacker}|${over}`;

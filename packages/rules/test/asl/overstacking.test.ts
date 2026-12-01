@@ -1,3 +1,4 @@
+import { designateFor } from './helpers';
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameState, RuleModule } from '@asl/engine';
 import { aslCoreModules, dmChoiceIllegal, hasLos, moveState, overstackBy, overstackEntryMf, piecesModule, placementIllegal, planRout, stackingEquivalents, turnModule, type HexTerrainSpec } from '../../src';
@@ -199,7 +200,9 @@ describe('A10.51 rout and A10.62 DM with overstacking', () => {
     const plan = planRout(engine.env(state), 'b');
     expect(plan.cost.get('uP4')).toBe(3);
     expect([...plan.destinations].sort()).toEqual(['uO5', 'uP4']);
-    const s = act(engine, state, { type: 'rout.step', unit: 'b', to: 'uP4' }).state;
+    // The Voluntary Break step (A10.41) comes first: no unit breaks.
+    const s0 = engine.currentDecision(state)?.kind === 'volBreak' ? act(engine, state, { type: 'rout.volBreakDone' }).state : state;
+    const s = act(engine, designateFor(engine, s0, 'b', { type: 'rout.step', unit: 'b', to: 'uP4' }), { type: 'rout.step', unit: 'b', to: 'uP4' }).state;
     expect(s.pieces['b']!.loc).toMatchObject({ hex: 'uP4' });
     expect(engine.legalActions(s, 'ru')).toContainEqual(expect.objectContaining({ type: 'rout.stop', unit: 'b' }));
     const sk = routGame(3, { asl: false });

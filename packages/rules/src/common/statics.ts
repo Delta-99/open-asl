@@ -159,6 +159,11 @@ export interface GunDef extends CounterBase {
   latw?: { th: number[]; fp: number; x?: number; tk?: number };
   /** The Main Armament of a vehicle seen as a Gun (`ordnanceOf`): the vehicle piece is the weapon (SK4 7.2). */
   vehicle?: boolean;
+  /**
+   * A vehicular MG that is its vehicle's MA, seen as ordnance for a To Kill shot at an AFV (SK4 4.1 "or vehicular MA MG";
+   * ASLRB D3.54): the MG piece is the weapon, its vehicle the firer.
+   */
+  maMg?: boolean;
   /** Mortars: minimum and maximum range in brackets on the counter (SK4 6.9). */
   minRange?: number;
   maxRange?: number;

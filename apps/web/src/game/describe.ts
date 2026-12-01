@@ -25,7 +25,7 @@ const resultText = (r: IftResult) =>
 
 /** Why a SW did not keep its Rate of Fire (SK1 1.2.4, 3.2). */
 const ROF_LOSS: Record<string, string> = {
-  cowered: 'the attack cowered (original doubles, no leader directing), so every firer is marked',
+  cowered: 'the attack cowered (original doubles, no leader directing) and its unit is marked',
   pinned: 'a pinned unit\'s SW cannot retain ROF',
   fpf: 'Final Protective Fire never retains ROF',
   afph: 'no Rate of Fire in the Advancing Fire Phase',
@@ -299,7 +299,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const drm = [...noteLabels(p['explain']), ...secretFort].join(', ');
         // Concealed targets are attacked as Area Fire at a lower FP (SK4 8.3.2): their own figure, without naming them.
         const area = p['area'] as { targets: string[]; fp: number; column: number | null; fpExplain?: unknown } | undefined;
-        const areaText = area ? `; vs the concealed unit${area.targets.length === 1 ? '' : 's'}, Area Fire: ${area.fp} FP → ${area.column ?? 'no'} column` : '';
+        // A SW MG beyond 16 hexes attacks unbroken Infantry as Area Fire (SK1/SK4 4.1; ASLRB A9.4).
+        const mgLong = p['mgLong'] as { targets: string[]; fp: number; column: number | null; fpExplain?: unknown } | undefined;
+        const areaText = `${area ? `; vs the concealed unit${area.targets.length === 1 ? '' : 's'}, Area Fire: ${area.fp} FP → ${area.column ?? 'no'} column` : ''}${mgLong ? `; vs Infantry beyond 16 hexes, Area Fire: ${mgLong.fp} FP → ${mgLong.column ?? 'no'} column` : ''}`;
         const areaFp = area ? noteLabels(area.fpExplain).join(', ') : '';
         const detail = [fp ? `FP: ${fp}` : '', areaFp ? `Area Fire FP: ${areaFp}` : '', drm ? `DRM: ${drm}` : ''].filter(Boolean).join(' · ');
         const a = p['attack'] as { target: string; parts: string[]; mode?: string; at?: Record<string, [string, string]>; snap?: [string, string]; spray?: string[] };
@@ -319,6 +321,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
             ...(directors.length ? [{ k: 'Directed', v: directors.map(name).join(', ') }] : []),
             { k: 'Strength', v: `${p['fp']} FP → ${strength}`, mods: fpMods },
             ...(area ? [{ k: 'Area Fire', v: `vs the concealed unit${area.targets.length === 1 ? '' : 's'}: ${area.fp} FP → ${area.column ?? 'no'} column`, mods: noteLabels(area.fpExplain) }] : []),
+            ...(mgLong ? [{ k: 'Area Fire', v: `vs Infantry beyond 16 hexes (SK1 4.1; ASLRB A9.4): ${mgLong.fp} FP → ${mgLong.column ?? 'no'} column`, mods: noteLabels(mgLong.fpExplain) }] : []),
             { k: 'Roll', v: `DR ${drText(dr)}` },
             // The DRM every target shares; a target's own (its TEM, a FT it holds) is on its result.
             { k: 'DRM, all', v: `${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`, mods: drmNotesOf.length ? drmNotesOf : ['none'] },
@@ -428,7 +431,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         // it was or was not open to Interdiction (SK1 3.6).
         const step = pc && !isWeaponDef(defOf(env, pc)) ? routStepAfter(i, pc.id) : null;
         if (step && !hiddenFrom(step.unit)) {
-          const where = hexLabel(step.to);
+          const where = hexLabel(step.loc ?? step.to);
           const why =
             step.interdiction === 'checked'
               ? `Interdiction${step.by!.some(hiddenFrom) ? '' : ` by ${step.by!.map(name).join(', ')}`}`
@@ -442,6 +445,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           // Interdiction is decided along an unhindered LOS, already traced: clicking the line draws it as a shot's does.
           const interdictors = step.interdiction === 'checked' && step.byFrom?.length && !step.by!.some(hiddenFrom) ? [...new Set(step.byFrom)].filter((h) => h !== step.to) : [];
           out.push({ seq: e.seq, kind: 'info', text: `${step.lowCrawl ? 'Low Crawl' : 'Rout'}: ${name(step.unit)} to ${where} · ${why}`, ...(interdictors.length ? { los: { from: interdictors, to: step.to } } : {}) });
+          // Full ASL: the destination re-figured on entering (ASLRB A10.51), naming the Known enemy unit that caused it.
+          const rf = step.refigured;
+          if (rf) {
+            const by = rf.enemy && !hiddenFrom(rf.enemy) ? rf.enemy : null;
+            const cause = by ? (rf.old === rf.from ? `: ${hexLabel(rf.from)} is ADJACENT to the ${name(by)}` : `: the ${name(by)} came into view`) : '';
+            out.push({ seq: e.seq, kind: 'info', text: `  ↻ Destination re-figured from ${hexLabel(rf.from)}${cause} (ASLRB A10.51)` });
+          }
           break;
         }
         if (pc && isWeaponDef(defOf(env, pc))) {
@@ -947,6 +957,99 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({ seq: e.seq, kind: 'check', text: `${v.rule}: 1PTC ${name(v.unit)}: DR ${drText(v.dr)} ${v.drm >= 0 ? '+' : ''}${v.drm} → ${v.final} vs ${v.morale} — ${v.pinned ? 'pinned for this Player Turn' : 'passed'}` });
         break;
       }
+      // Full ASL Cowering and Encirclement (ASLRB A7.9, A7.7, A7.72).
+      // Full ASL Morale (ASLRB A10.41, A19.12, A19.13, A19.131).
+      case 'sk1.rout.state': {
+        // Full ASL: a destination designated (ASLRB A10.51).
+        const des = p['designated'] as { unit: string; to: string } | undefined;
+        if (des && !hiddenFrom(des.unit)) out.push({ seq: e.seq, kind: 'info', text: `Rout: ${name(des.unit)} designates ${hexLabel(des.to)} as its destination (ASLRB A10.51)` });
+        break;
+      }
+      case 'asl.volBreak': {
+        const by = name(p['by'] as string);
+        out.push({ seq: e.seq, kind: 'info', text: `${name(p['unit'] as string)} breaks voluntarily (A10.41): ${p['clause'] === 'range' ? `in the LOS and Normal Range of ${by}` : `ADJACENT to ${by}`}${p['revealed'] ? ', which is revealed' : ''}; DM, it may rout` });
+        break;
+      }
+      case 'asl.disrupted':
+        out.push({ seq: e.seq, kind: 'info', text: `  ↓ ${name(p['unit'] as string)} Disrupted (failed by ${p['failedBy']}, ELR ${p['elr']}; no lower unit to Replace it, A19.12): no Self-Rally, surrenders to an ADJACENT Good Order enemy` });
+        break;
+      case 'asl.disrupted.surrender':
+        out.push({ seq: e.seq, kind: 'info', text: `${name(p['unit'] as string)} (Disrupted) surrenders to ${name(p['to'] as string)} in ${hexLabel(p['at'] as string)} (A19.12); Prisoners are not in play: removed` });
+        break;
+      case 'asl.elr.split': {
+        const to = counters[p['to'] as string];
+        out.push({ seq: e.seq, kind: 'info', text: `  ↓ ELR: ${asDef(p['unit'] as string, p['from'] as string)} failed by ${p['failedBy']} > ELR ${p['elr']} (underscored Morale, A1.23): two broken ${to ? defLabel(to) : p['to']} (A19.13)` });
+        break;
+      }
+      case 'asl.ammoShortage': {
+        const among = p['among'] as string[];
+        const res = (p['results'] as { unit: string; from: string; to?: string; second?: string; broken?: boolean }[]).map((r) => {
+          const to = r.to ? counters[r.to] : undefined;
+          return `${asDef(r.unit, r.from)} ${r.broken ? 'broken (no lower quality)' : r.second ? `Replaced by two ${to ? defLabel(to) : r.to}` : `Replaced by a ${to ? defLabel(to) : r.to}`}`;
+        });
+        out.push({ seq: e.seq, kind: 'fire', text: `  Original 12 under Ammunition Shortage (A19.131): ${among.length > 1 ? `Random Selection among ${among.map(name).join(', ')} → ` : ''}${res.join('; ')}` });
+        break;
+      }
+      case 'asl.cower.marked': {
+        const among = p['among'] as string[];
+        const units = p['units'] as string[];
+        const sw = p['sw'] as string[];
+        out.push({ seq: e.seq, kind: 'fire', text: `  Cowers (A7.9): ${among.length > 1 ? `Random Selection among ${among.map(name).join(', ')} → ` : ''}${units.map(name).join(' and ')} marked${sw.length ? ` with ${sw.map(name).join(', ')}` : ''}` });
+        break;
+      }
+      case 'asl.encircled': {
+        if (p['kind'] === 'upper') {
+          out.push({ seq: e.seq, kind: 'info', text: `${hexLabel(p['loc'] as string)} Encircled (upper level, A7.72): no path down free of armed enemy units and Blazes` });
+          break;
+        }
+        const entries = (p['entries'] as { via: string; by: string[] }[]) ?? [];
+        const loc = p['loc'] as string;
+        const via = (v: string) => (v === 'above' || v === 'below' ? `from ${v}` : v.includes('-') ? `along the ${v.split('-').map(hexLabel).join('-')} hexspine` : `through the ${hexLabel(v)}-${hexLabel(loc)} hexside`);
+        const parts = entries.map((x) => `${via(x.via)} (${x.by.map(name).join(', ')})`);
+        out.push({ seq: e.seq, kind: 'info', text: `${hexLabel(p['loc'] as string)} Encircled (A7.7): fire ${parts.join(', ')} — Morale one lower against attacks, +1 to its fire, double MF to leave` });
+        break;
+      }
+      case 'asl.encircle.ended':
+        out.push({ seq: e.seq, kind: 'info', text: `${hexLabel(p['loc'] as string)} no longer Encircled${p['kind'] === 'upper' ? ' (upper level)' : ''}: ${p['reason']}` });
+        break;
+      case 'asl.encircle.shown':
+        out.push({ seq: e.seq, kind: 'info', text: `${hexLabel(p['loc'] as string)} is Encircled (A7.7): the Morale drop decided a check there` });
+        break;
+      // Full ASL MG rules (ASLRB A9.22-A9.223, A9.61, A9.73, A9.8).
+      case 'asl.fireLane.placed': {
+        const lane = p['lane'] as { id: string; mg: string; grain: string; end: string; locs: { loc: string; fp: number }[]; path: string[] };
+        const grain = lane.grain === 'hex' ? 'the Hex Grain' : `the ${lane.grain === 'alt-left' ? 'left' : 'right'} Alternate Hex Grain`;
+        const lit = new Set(lane.locs.map((l) => l.loc.split(':')[0]));
+        const gaps = lane.path.filter((h) => !lit.has(h));
+        out.push({ seq: e.seq, kind: 'info', text: `Fire Lane ${lane.id} (${name(lane.mg)}) placed along ${grain} to ${hexLabel(lane.end)}: ${lane.locs.map((l) => `${l.fp} FP in ${hexLabel(l.loc)}`).join(', ')}${gaps.length ? `; ${gaps.map(hexLabel).join(', ')} out of its LOS or range` : ''} (A9.22)` });
+        break;
+      }
+      case 'asl.fireLane.cancelled': {
+        // The cause names the unit and the MG as players know them: "the 4-4-7 was pinned", "the HMG malfunctioned".
+        const unit = p['unit'] as string | undefined;
+        let why = String(p['reason']).replace(/^the MG\b/, `the ${name(p['mg'] as string)}`);
+        if (unit) why = why.split(unit).join(`the ${name(unit)}`);
+        out.push({ seq: e.seq, kind: 'info', text: `Fire Lane ${p['lane']} cancelled: ${why} (A9.223)` });
+        break;
+      }
+      case 'asl.fireLane.none':
+        out.push({ seq: e.seq, kind: 'info', text: `No Fire Lane from the ${name(p['mg'] as string)}: ${p['reason']}` });
+        break;
+      case 'asl.fireLane.malfunction':
+        out.push({ seq: e.seq, kind: 'info', text: `Fire Lane ${p['lane']} malfunctions the ${name(p['mg'] as string)} (Original DR ${p['dr']}, A9.223)` });
+        break;
+      case 'asl.sw.malfunctioned':
+        out.push({ seq: e.seq, kind: 'info', text: `${name(p['by'] as string)} deliberately malfunctions the ${name(p['sw'] as string)} (A9.73)` });
+        break;
+      case 'sk1.sw.destroyed':
+        out.push({ seq: e.seq, kind: 'info', text: `${name(p['by'] as string)} destroys ${p['ma'] ? 'its Main Armament' : `the ${name(p['sw'] as string)}`} (A9.73)` });
+        break;
+      case 'asl.dm.converted':
+        out.push({ seq: e.seq, kind: 'info', text: `${name(p['by'] as string)} ${p['dismantled'] ? 'dismantles' : 'reassembles'} the ${name(p['sw'] as string)} (A9.8)` });
+        break;
+      case 'asl.wreck.burning':
+        out.push({ seq: e.seq, kind: 'info', text: `${name(p['vehicle'] as string)} burns: To Kill DR ${p['dr']} is at most half the Final Kill Number ${p['finalTk']} (A9.61)` });
+        break;
       case 'ssr.sw.assembled':
         out.push({ seq: e.seq, kind: 'info', text: `${p['rule']}: ${name(p['by'] as string)} assembles the ${name(p['sw'] as string)}` });
         break;

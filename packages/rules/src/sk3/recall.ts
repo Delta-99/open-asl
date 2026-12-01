@@ -5,7 +5,7 @@ import { moveInternals, moveState, type MoveState, type VehicleMoveState } from 
 import { T, pieceOf } from '../sk1/status';
 import { inPlay } from '../sk1/terrain';
 import { arcNeighbours, spineChange } from '../sk2/arc';
-import { isBogged, isRecalled, isWreck, vcaOf, vehicle } from './status';
+import { T3, isBogged, isRecalled, isWreck, vcaOf, vehicle } from './status';
 import { allMpOpen, vehicleEntryCost, vehicleTurnCost } from './vehicleMove';
 
 /*
@@ -165,6 +165,17 @@ export function recalledToMove(env: QueryEnv): Piece[] {
       !env.query('vehicle.cannotStart', { vehicle: p.id }, null) &&
       recallDistances(env, p).has(p.loc.hex),
   );
+}
+
+/**
+ * Why the attacker's Recalled AFV `p` may not Prep Fire: that would keep it from moving in the MPh, while it "must attempt
+ * to exit ... as fast as possible" (SK4 7.10). A bogged one must still try to free itself there; one that will not move
+ * (Immobilized, dug in, no route to its edge) may fire.
+ */
+export function recallPrepRefusal(env: QueryEnv, p: Piece): string | null {
+  if (env.state.phase !== 'PFPh' || p.side !== env.state.attacker || p.loc.kind !== 'hex' || !isRecalled(p) || isWreck(p)) return null;
+  if (p.tags[T3.immob] || p.tags[T3.dugIn] || !recallDistances(env, p).has(p.loc.hex)) return null;
+  return 'A Recalled AFV must head for its friendly board edge in the MPh, so it may not Prep Fire (SK4 7.10)';
 }
 
 const onward = (env: QueryEnv, ms: MoveState) => (ms.vehicle ? recallMustMoveOn(env, ms as MoveState & { vehicle: VehicleMoveState }, pieceOf(env, ms.units[0]!)) : null);

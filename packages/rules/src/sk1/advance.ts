@@ -21,6 +21,8 @@ declare module '@asl/engine' {
      * the Starter Kit when it takes all its MF (SK1 3.7); full ASL also at four MF (ASLRB A4.72).
      */
     'advance.cx': { ctx: { unit: PieceId; units: PieceId[]; to: LocId; cost: number; mf: number }; value: boolean };
+    /** Whether an advance costing `cost` pins `unit` (with `mf` MF): never in the Starter Kit; full ASL an Encircled unit's beyond its MF (ASLRB A7.7, A4.134). */
+    'advance.pins': { ctx: { unit: PieceId; units: PieceId[]; to: LocId; cost: number; mf: number }; value: boolean };
   }
 }
 
@@ -31,6 +33,7 @@ import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { T, actionIllegal, isCx, isGoodOrder, isPinned, mmc, pieceOf, restack, setTags, smc, squadEquivalents } from './status';
 import { entryHexesOf, notEntryHex, ppCarried, stackCap } from './movement';
 import { inPlay } from './terrain';
+import { P as MP, type UnitFn } from './morale';
 
 /** `to`: the ADJACENT Location advanced into (ASLRB A4.7, A.8; a hex id at ground level). */
 export type AdvanceAction = Action & { units: PieceId[]; to: LocId; /** Full ASL: beneath the entrenchment of `to` (ASLRB B27.44), or, with `to` the stack's own Location, into (true) or out of (false) its entrenchment (A4.7). */ beneath?: boolean };
@@ -278,12 +281,14 @@ function advanceEnter(ctx: Ctx, a: AdvanceAction) {
     const mf = ctx.query('unit.mf', { unit: id, stack: units, doubleTime: false }, 0);
     const cost = advanceCost(ctx, id, a.to, units);
     const cx = advanceCx(ctx, id, units, a.to, cost, mf);
+    const pins = ctx.query('advance.pins', { unit: id, units, to: a.to, cost, mf }, false);
     ctx.emit('piece.moved', { id, loc: locationAt(a.to) });
     setTags(ctx, id, {
       advanced: true,
       ...(cx ? { [T.cx]: true } : {}),
       ...(enemyThere ? { [T.advancedInto]: a.to } : {}),
     });
+    if (pins) ctx.proc<UnitFn>(MP.pin)(ctx, id);
   }
   ctx.popDecision();
   askPhaseOwner(ctx, ctx.state.attacker);

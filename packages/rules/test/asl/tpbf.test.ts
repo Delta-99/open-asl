@@ -238,11 +238,12 @@ describe('TPBF at a vehicle\'s crew from the level above (ASLRB A7.211)', () => 
 describe('A8.31: a unit broken by its own FPF', () => {
   it('routs in the RtPh like any broken unit beside a Known enemy, and its markers are gone by the next Player Turn', () => {
     // The British squad in R4, already marked Final Fire, fires FPF at the German squad entering R3 next to it: the FPF
-    // attack (DR 11, no effect), then its NMC (DR 12) breaks it.
+    // attack (DR 11, no effect), then its NMC (DR 12) breaks it. The British ELR is 5 here: failing by 5 is no ELR failure,
+    // so the 4-5-7, which no lower quality unit can Replace, is not Disrupted (A19.12) and does not surrender in the RtPh.
     const { engine, state } = makeEngine({
       board: 'u',
       terrain: { uR3: { terrain: 'building-wood' } },
-      scenario: GE_BR,
+      scenario: { ...GE_BR, sides: [GE_BR.sides[0]!, { ...GE_BR.sides[1]!, elr: 5 }] },
       modules: ASL,
       startPhase: 'MPh',
       dice: [6, 5, 6, 6, ...new Array(60).fill(6)],

@@ -12,6 +12,7 @@ import { readUser, requireFree } from './lib/users';
 import { usesViews } from './lib/views';
 import { seedNewOnlineMatch, seedOf } from './lib/viewStore';
 import { aarPlayers } from './aar';
+import { completedMarker } from './lib/aarDoc';
 import { publicResultOf } from './lib/publicResult';
 import { abandonedPatch } from './lib/abandon';
 import { serviceAfter } from './lib/service';
@@ -159,7 +160,9 @@ async function recordingOutdated(ref: DocumentReference<MatchDoc>, match: MatchD
   if (versionHash !== match.rulesetVersionHash) return true;
   const recorded = await ref.collection(COL.actions).orderBy('seq').get();
   const actions = recorded.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action);
-  if (actions.length !== match.actionCount) return false; // still being written: not a rules problem
+  // An online recording still being written is not a rules problem. A hotseat or computer game's count may trail its
+  // recording (its owner rewrites the match document only when the turn or phase changes).
+  if (match.mode === 'online' && actions.length !== match.actionCount) return false;
   try {
     replay(scenario, await seedOf(ref, match), actions);
     return false;
@@ -236,7 +239,7 @@ export const leaveMatch = onCall(async (req) => {
     scored.value = applyMatchResult(tx, ref, match, { [uid]: me, [opponentUid]: opponent }, { winner, reason: 'concession' }, { summary: { ...match.summary, toMove: null }, deadline: null, ...seedBack });
     return 'complete' as const;
   });
-  // The report follows from the match document turning complete (`writeAarOnComplete`).
+  // The report follows from the completion marker (`writeAarOnMatchCompleted`).
   return { status };
 });
 
@@ -282,6 +285,7 @@ export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB'
       const service = mySide
         ? serviceAfter(me.data, { pool: 'bot', scenarioId: match.scenarioId, side: mySide, outcome: winnerUid === uid ? 'win' : result.winner ? 'loss' : 'draw', reason: result.reason, opponentBalance: !!match.computer && match.balance.includes(match.computer.side) }, stamp())
         : null;
+      tx.set(completedMarker(ref), { at: now() });
       tx.update(ref, { status: 'complete', result: scoredResult, summary: summaryOf(engine, state), updatedAt: now(), completedAt: now(), ...(service ? { awards: { [uid]: service.awards } } : {}) });
       if (service) {
         tx.update(me.ref, { service: service.service, medals: service.medals, updatedAt: now() });
@@ -305,6 +309,7 @@ export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB'
       scenariosCompleted: Array.from(new Set([...me.data.scenariosCompleted, match.scenarioId])),
     };
     // The recording opens with the report: anyone may read the report, and a signed-in viewer may replay it.
+    tx.set(completedMarker(ref), { at: now() });
     tx.update(ref, { status: 'complete', visibility: 'public', result, summary: summaryOf(engine, state), updatedAt: now(), completedAt: now() });
     tx.update(me.ref, {
       hotseatGames: after.hotseatGames,
@@ -340,6 +345,7 @@ export function applyMatchResult(
   const scoreA: 1 | 0.5 | 0 = winnerUid === null ? 0.5 : winnerUid === p1 ? 1 : 0;
   const rating = eloUpdate(a.elo, b.elo, scoreA);
   const result: MatchResult = { winner: outcome.winner, reason: outcome.reason, winnerUid, loserUid, ...(ranked ? { eloDelta: rating.delta } : {}) };
+  tx.set(completedMarker(ref), { at: now() });
   tx.update(ref, { ...matchPatch, status: 'complete', official: true, result, updatedAt: now(), completedAt: now() });
   // The beta ribbons: the scenario as played, since a balance option can change the game length.
   const { scenario } = prepareScenario(match.scenarioId, match.balance);

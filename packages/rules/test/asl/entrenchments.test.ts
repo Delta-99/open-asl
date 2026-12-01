@@ -398,19 +398,20 @@ describe('Into and out of a foxhole during the MPh (B27.1 EX, B27.4, B27.42, A8.
     // ... and the unit beneath takes no foxhole TEM against the FT (B27.3 EXC).
     expect(r.events.some((e) => e.type === 'sk1.fire.result' && (e.payload as { unit: string }).unit === 'in')).toBe(true);
     expect(unitLabels(r.events, 'in').some((l) => /foxhole/.test(l))).toBe(false);
-    // A long-range MMG Snap Shot from 17 hexes at a Russian squad stepping into the woods of L4: beyond the 16 hexes of
-    // the LOS reveal in Concealment Terrain, and no TEM claimed, so the foxhole stays hidden.
-    const g2 = game([ru('in', 'uL4'), ru('m', 'uM4'), ge('g', 'uCC4'), { id: 'mg', def: 'ge.MMG', side: 'ge', heldBy: 'g' }, ge('gfar', 'uGG10'), ru('rfar', 'uA1')], { first: 'ru', phase: 'MPh', dice: [6, 6, 6, 6] });
+    // A long-range MMG Snap Shot from 17 hexes at a Russian squad stepping into the woods of L4, directed by a leader (a SW
+    // MG beyond 16 hexes needs one, A9.4): beyond the 16 hexes of the LOS reveal in Concealment Terrain, and no TEM claimed,
+    // so the foxhole stays hidden.
+    const g2 = game([ru('in', 'uL4'), ru('m', 'uM4'), ge('g', 'uCC4'), { id: 'mg', def: 'ge.MMG', side: 'ge', heldBy: 'g' }, { id: 'gl', def: 'ge.L81', side: 'ge', hex: 'uCC4' }, ge('gfar', 'uGG10'), ru('rfar', 'uA1')], { first: 'ru', phase: 'MPh', dice: [6, 6, 6, 6] });
     let t = tele(g2.engine, g2.state, 'in', 'uL4', 'foxhole');
     t = place(g2.engine, t, 'ru', [fox('uL4', 2, true)]);
     t = act(g2.engine, t, { type: 'move.start', units: ['m'] }).state;
     t = act(g2.engine, t, { type: 'move.step', to: 'uL4' }).state;
     expect(fortCounters(g2.engine.env(t))[0]!.revealed).toBeUndefined();
-    const snap = act(g2.engine, t, { type: 'defFire', decl: { units: [], sw: ['mg'], target: 'uL4', snap: ['uL4', 'uM4'] } });
+    const snap = act(g2.engine, t, { type: 'defFire', decl: { units: [], sw: ['mg'], target: 'uL4', snap: ['uL4', 'uM4'], directors: ['gl'] } });
     expect(snap.events.some((e) => e.type === 'sk1.fire.attack')).toBe(true);
     expect(snap.events.some((e) => e.type === 'asl.fort.revealed')).toBe(false);
     // The same MMG firing at the hex centre: the foxhole's TEM is claimed, and the counter revealed.
-    const centre = act(g2.engine, t, { type: 'defFire', decl: { units: [], sw: ['mg'], target: 'uL4' } });
+    const centre = act(g2.engine, t, { type: 'defFire', decl: { units: [], sw: ['mg'], target: 'uL4', directors: ['gl'] } });
     expect(centre.events.find((e) => e.type === 'asl.fort.revealed')?.payload).toMatchObject({ reason: 'tem' });
   });
 
@@ -513,7 +514,10 @@ describe('Into and out of a foxhole during the MPh (B27.1 EX, B27.4, B27.42, A8.
 describe('Rout, rally and advance with entrenchments (B27.41, A10.5, A10.531, A10.61, A10.62, A4.7, B27.44)', () => {
   it('a broken unit beneath a foxhole in Open Ground need not rout for the Open Ground reason; one on top must (A10.5)', () => {
     const { engine, state } = game([ru('in', 'uN5'), ru('top', 'uN5'), ge('g', 'uN8'), ...far], { phase: 'RtPh', first: 'ru' });
-    let s = place(engine, state, 'ru', [fox('uN5', 2)]);
+    // Each side's Voluntary Break step (A10.41) comes first: no unit breaks.
+    let s = state;
+    while (engine.currentDecision(s)?.kind === 'volBreak') s = act(engine, s, { type: 'rout.volBreakDone' }).state;
+    s = place(engine, s, 'ru', [fox('uN5', 2)]);
     s = tele(engine, s, 'in', 'uN5', 'foxhole');
     s = act(engine, s, { type: 'test.tag', id: 'in', tags: { broken: true } }).state;
     s = act(engine, s, { type: 'test.tag', id: 'top', tags: { broken: true } }).state;
@@ -540,6 +544,20 @@ describe('Rout, rally and advance with entrenchments (B27.41, A10.5, A10.531, A1
     const spent = rr.events.filter((e) => e.type === 'sk1.rout.state').map((e) => (e.payload as { state: { active?: { spent: number } } | null }).state?.active?.spent).filter((x): x is number => x !== undefined);
     expect(Math.max(...spent)).toBe(3);
     expect(loc(rr.state, 'b')).toEqual({ kind: 'hex', hex: 'uM6' });
+  });
+
+  it('on its shortest path otherwise, it may enter a foxhole to avoid Interdiction and end there, short of its destination (A10.51)', () => {
+    const { engine, state } = game([{ ...ru('b', 'uO5'), tags: { broken: true, dm: true } }, ge('g', 'uR5'), ...far], { phase: 'RtPh', first: 'ru' });
+    const s = place(engine, state, 'ru', [fox('uN5', 1)]);
+    const r = act(engine, s, { type: 'rout.step', unit: 'b', to: 'uN5', beneath: true });
+    // N5 is Open Ground in the LOS and Normal Range of the 4-6-7 in R5 and on a shortest path to the woods of M6: beneath
+    // the foxhole the rout may end (A10.51 "even if it can no longer reach that woods/building hex").
+    expect(legal(engine, r.state, 'rout.stop')).toEqual([expect.objectContaining({ unit: 'b' })]);
+    const stop = act(engine, r.state, { type: 'rout.stop', unit: 'b' });
+    expect(loc(stop.state, 'b')).toEqual({ kind: 'hex', hex: 'uN5', pos: { ent: 'foxhole' } });
+    // Into N5 on top of the foxhole there is no such end: the rout goes on to M6.
+    const top = act(engine, s, { type: 'rout.step', unit: 'b', to: 'uN5' }, );
+    if (top.state.pieces['b']!.loc.kind === 'hex' && !top.state.pieces['b']!.tags['pinned']) expect(legal(engine, top.state, 'rout.stop')).toEqual([]);
   });
 
   it('ordnance on the Infantry Target Type: the foxhole +2 is a To Hit DRM, not an IFT DRM (B27.3, C3.33)', () => {

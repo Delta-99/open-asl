@@ -31,6 +31,35 @@ function useTip() {
 
 const niceCeil = (v: number, step: number) => Math.max(step, Math.ceil(v / step) * step);
 
+/**
+ * Baselines for the labels at a chart's right edge, each as near its line's end as it can be with at least `gap`
+ * between neighbours, so two sides that finish level (or a side ending on its goal line) are still both readable.
+ * Order follows the wanted heights; ties keep the input order. The block stays within [lo, hi] where it fits.
+ */
+export function spreadLabels(want: number[], gap = 14, lo = -Infinity, hi = Infinity): number[] {
+  const order = want.map((v, i) => i).sort((a, b) => want[a]! - want[b]! || a - b);
+  const ys = order.map((i) => want[i]!);
+  // Merge clusters closer than `gap` into evenly spaced blocks centred on their mean, until none overlap.
+  const blocks = ys.map((v) => ({ start: v, n: 1, sum: v }));
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let k = 0; k + 1 < blocks.length; k++) {
+      const a = blocks[k]!, b = blocks[k + 1]!;
+      if (a.start + (a.n - 1) * gap + gap > b.start) {
+        const n = a.n + b.n, sum = a.sum + b.sum;
+        blocks.splice(k, 2, { n, sum, start: sum / n - ((n - 1) * gap) / 2 });
+        merged = true;
+        break;
+      }
+    }
+  }
+  const out = blocks.flatMap((b) => Array.from({ length: b.n }, (_, j) => b.start + j * gap));
+  const shift = out.length ? Math.max(lo - out[0]!, Math.min(0, hi - out[out.length - 1]!)) : 0;
+  const res: number[] = new Array(want.length);
+  order.forEach((i, k) => { res[i] = out[k]! + shift; });
+  return res;
+}
+
 /** Squad-equivalents on the board per player turn, both sides, losses marked. */
 export function StrengthChart({ data, sideName }: { data: AarStrength; sideName(side: string): string }) {
   const { bind, node } = useTip();
@@ -44,6 +73,7 @@ export function StrengthChart({ data, sideName }: { data: AarStrength; sideName(
   const y = (v: number) => T + (1 - v / ymax) * (H - T - B);
   const grid: number[] = [];
   for (let g = 0; g <= ymax; g += step) grid.push(g);
+  const labelY = spreadLabels(sides.map((s) => y(data.sides[s]?.[n - 1] ?? 0) + 4), 14, 12, H - B);
   return (
     <div className="aar-chart-wrap">
       <svg className="aar-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Squad equivalents on board per player turn, both sides">
@@ -57,7 +87,7 @@ export function StrengthChart({ data, sideName }: { data: AarStrength; sideName(
           <text key={i} x={x(i)} y={H - B + 16} textAnchor="middle">{lab}</text>
         ))}
         <text x={L} y={H - 4}>player turn</text>
-        {sides.map((s) => {
+        {sides.map((s, si) => {
           const ys = data.sides[s] ?? [];
           const pts = ys.map((v, i) => `${x(i)},${y(v)}`);
           const last = ys[n - 1] ?? 0;
@@ -68,7 +98,7 @@ export function StrengthChart({ data, sideName }: { data: AarStrength; sideName(
               {(data.losses[s] ?? []).map((i) => (
                 <circle key={i} cx={x(i)} cy={y(ys[i] ?? 0)} r={4} fill="var(--side)" stroke="var(--panel)" strokeWidth={2} />
               ))}
-              <text x={x(n - 1) + 10} y={y(last) + 4} className="lbl">{sideName(s)} {last}</text>
+              <text x={x(n - 1) + 10} y={labelY[si]} className="lbl">{sideName(s)} {last}</text>
               {ys.map((v, i) => (
                 <rect key={i} x={x(i) - 12} y={y(v) - 12} width={24} height={24} className="hit" {...bind(<><b>{data.labels[i]}</b><br />{sideName(s)}: {v} squad-equivalents</>)} />
               ))}
@@ -201,6 +231,7 @@ export function LuckChart({ data, sideName }: { data: AarLuck; sideName(side: st
   const y = (v: number) => T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B);
   const grid: number[] = [];
   for (let g = ymin; g <= ymax; g += step) grid.push(g);
+  const labelY = spreadLabels(sides.map((s) => y(data.sides[s]?.[n - 1] ?? 0) + 4), 14, 12, H - B);
   return (
     <div className="aar-chart-wrap">
       <svg className="aar-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Cumulative luck by player turn, both sides">
@@ -215,7 +246,7 @@ export function LuckChart({ data, sideName }: { data: AarLuck; sideName(side: st
         ))}
         <text x={L + 4} y={T + 10}>lucky ↑</text>
         <text x={L + 4} y={H - B - 4}>unlucky ↓</text>
-        {sides.map((s) => {
+        {sides.map((s, si) => {
           const ys = data.sides[s] ?? [];
           const last = ys[n - 1] ?? 0;
           return (
@@ -224,7 +255,7 @@ export function LuckChart({ data, sideName }: { data: AarLuck; sideName(side: st
               {(data.marks[s] ?? []).map((m, k) => (
                 <circle key={k} cx={x(m.at)} cy={y(ys[m.at] ?? 0)} r={4.5} fill={m.v === 2 ? 'var(--green)' : 'var(--red-hi)'} stroke="var(--panel)" strokeWidth={2} {...bind(<><b>{sideName(s)} · {data.labels[m.at]}</b><br />original {m.v}</>)} />
               ))}
-              <text x={x(n - 1) + 10} y={y(last) + 4} className="lbl">{sideName(s)} {last > 0 ? '+' : ''}{last}</text>
+              <text x={x(n - 1) + 10} y={labelY[si]} className="lbl">{sideName(s)} {last > 0 ? '+' : ''}{last}</text>
               {ys.map((v, i) => (
                 <rect key={i} x={x(i) - 10} y={y(v) - 10} width={20} height={20} className="hit" {...bind(<><b>{data.labels[i]}</b><br />{sideName(s)}: {v > 0 ? '+' : ''}{v} pips vs average</>)} />
               ))}
@@ -250,6 +281,14 @@ export function RaceChart({ data, sideName }: { data: AarRace; sideName(side: st
   const y = (v: number) => T + (1 - v / ymax) * (H - T - B);
   const grid: number[] = [];
   for (let g = 0; g <= ymax; g += step) grid.push(g);
+  // Side labels first, then the goal labels of the sides that have one; all share the right-hand column.
+  const goalSides = sides.filter((s) => data.goal?.[s] !== undefined);
+  const spread = spreadLabels([
+    ...sides.map((s) => y(data.sides[s]?.[n - 1] ?? 0) + 4),
+    ...goalSides.map((s) => y(data.goal![s]!) + 4),
+  ], 14, 12, H - B);
+  const labelY = (s: string) => spread[sides.indexOf(s)]!;
+  const goalY = (s: string) => spread[sides.length + goalSides.indexOf(s)]!;
   return (
     <div className="aar-chart-wrap">
       <svg className="aar-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${data.label} per player turn, both sides`}>
@@ -271,12 +310,12 @@ export function RaceChart({ data, sideName }: { data: AarRace; sideName(side: st
               {goal !== undefined && (
                 <>
                   <line x1={L} x2={W - R} y1={y(goal)} y2={y(goal)} stroke="var(--side)" strokeWidth={1} opacity={0.5} />
-                  <text x={W - R + 10} y={y(goal) + 4} className="goal">{sideName(s)} needs {goal}</text>
+                  <text x={W - R + 10} y={goalY(s)} className="goal">{sideName(s)} needs {goal}</text>
                 </>
               )}
               <polyline points={ys.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke="var(--side)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               <circle cx={x(n - 1)} cy={y(last)} r={4} fill="var(--side)" stroke="var(--panel)" strokeWidth={2} />
-              <text x={x(n - 1) + 10} y={y(last) + (goal !== undefined && Math.abs(y(goal) - y(last)) < 12 ? 16 : 4)} className="lbl">{sideName(s)} {last}</text>
+              <text x={x(n - 1) + 10} y={labelY(s)} className="lbl">{sideName(s)} {last}</text>
               {ys.map((v, i) => (
                 <rect key={i} x={x(i) - 10} y={y(v) - 10} width={20} height={20} className="hit" {...bind(<><b>{data.labels[i]}</b><br />{sideName(s)}: {v} {data.label.toLowerCase()}</>)} />
               ))}

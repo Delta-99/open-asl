@@ -22,6 +22,17 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   malf: 'lasting',
   firedSw: 'playerTurn',
   firedSwAs: 'playerTurn',
+  mgHelped: 'playerTurn',
+  /** Full ASL (asl/swSelfDestruction): weapons a unit deliberately malfunctioned this fire phase (ASLRB A9.73); off as the phase ends. */
+  swMalfed: 'playerTurn',
+  /** Full ASL (asl/dismantled): a dismantled weapon (ASLRB A9.8); off when reassembled. */
+  dismantled: 'lasting',
+  /** Full ASL (asl/disruption): Disrupted (ASLRB A19.12), with `broken`; off when rallied, or when the unit surrenders or dies. */
+  disrupted: 'lasting',
+  /** Full ASL (asl/fanatic): Fanatic by SSR (ASLRB A10.8), for the rest of the game. */
+  fanatic: 'lasting',
+  /** Full ASL (asl/fieldOfFire): a MMG/HMG's fixed Covered Arc for the phase, to the DFPh's end with a pinned operator (ASLRB A9.21). */
+  mgCa: 'playerTurn',
   ownFpForfeit: 'playerTurn',
   rofFired: 'playerTurn',
   swDestroyed: 'playerTurn',
@@ -96,6 +107,18 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   stunRecall: 'lasting',
   recall: 'lasting',
   wreck: 'lasting',
+  /** Full ASL (asl/mgVehicles): a wreck a MG's To Kill DR at most half the Final Kill Number left burning (ASLRB A9.61). */
+  burning: 'lasting',
+  // A Placed DC's record (SK4 4.3; sk1/movement): set on placement, kept on the counter until its AFPh attack uses it up.
+  dcPlaced: 'lasting',
+  dcPlacer: 'lasting',
+  dcCx: 'lasting',
+  /** Full ASL (asl/encirclement): the DC's placer was Encircled when he placed it (ASLRB A7.7); gone with the DC. */
+  dcEnc: 'lasting',
+  dcX: 'lasting',
+  dcVehicle: 'lasting',
+  dcFrom: 'lasting',
+  dcVca: 'lasting',
   ceChanged: 'lasting',
   smokeUsed: 'playerTurn',
   maDisabled: 'lasting',

@@ -1,3 +1,4 @@
+import { designateFor } from './helpers';
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule } from '@asl/engine';
 import { acrossSide, aslCoreModules, beltHexes, beltsIllegal, clearanceTasks, fortCounters, fortificationView, moveState, piecesModule, redactState, sideToward, statics, trailBreaksAt, turnModule, type FortPlacement, type HexTerrainSpec } from '../../src';
@@ -359,7 +360,7 @@ describe('Rout and known minefields (B28.413, A10.51)', () => {
     const { engine, state } = game([{ ...ru('b', 'uN4'), tags: { broken: true, dm: true } }, ge('g', 'uP3'), ...far], { phase: 'RtPh', first: 'ru', dice: [6, 6] });
     const s = place(engine, state, 'ru', [mines('uM4', { ap: 8 })]);
     expect(engine.env(s).query('rout.avoid', { unit: 'b' }, [])).toEqual([]);
-    const r = act(engine, s, { type: 'rout.step', unit: 'b', to: 'uM4' });
+    const r = act(engine, designateFor(engine, s, 'b', { type: 'rout.step', unit: 'b', to: 'uM4' }), { type: 'rout.step', unit: 'b', to: 'uM4' });
     expect(attacks(r.events)).toMatchObject([{ hex: 'uM4', way: 'enter', by: 'rout' }]);
   });
 
@@ -367,7 +368,7 @@ describe('Rout and known minefields (B28.413, A10.51)', () => {
     // DR 5 on the 8 column: K/1; the squad is Reduced; its 1MC with a broken HS: DR 2+3 passes.
     const { engine, state } = game([{ ...ru('b', 'uN4'), tags: { broken: true, dm: true } }, ...far], { phase: 'RtPh', first: 'ru', dice: [3, 2, 2, 3] });
     const s = place(engine, state, 'ru', [mines('uM4', { ap: 8 })]);
-    const r = act(engine, s, { type: 'rout.step', unit: 'b', to: 'uM4' });
+    const r = act(engine, designateFor(engine, s, 'b', { type: 'rout.step', unit: 'b', to: 'uM4' }), { type: 'rout.step', unit: 'b', to: 'uM4' });
     expect(r.state.pieces['b']!.defId).toBe('ru.247');
     expect(legal(engine, r.state, 'rout.endHere')).toMatchObject([{ type: 'rout.endHere', unit: 'b' }]);
     const e = act(engine, r.state, { type: 'rout.endHere', unit: 'b' });

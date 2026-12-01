@@ -39,8 +39,11 @@ export interface DevFixture {
   build(f: FixtureBuilder): void;
 }
 
+/** Whether `type` is among the legal actions of the decision now pending. */
+const legalNow = (f: FixtureBuilder, type: string) => f.engine.legalActions(f.state, f.decision.owner).some((a) => a.type === type);
+
 /** Answers that decline or end a decision, in the order the fixture runner tries them. */
-const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'blaze.stay', 'hd.choose', 'endPhase'];
+const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'endPhase'];
 
 /** Builds a fixture by submitting actions to an engine, collecting them in order. */
 export class FixtureBuilder {
@@ -95,6 +98,11 @@ export class FixtureBuilder {
       this.pass();
     }
     throw new Error(`Fixture: never reached ${phase}`);
+  }
+
+  /** Pass the Voluntary Break steps (full ASL, ASLRB A10.41) pending now: no unit breaks. */
+  passVolBreaks(): void {
+    while (!this.state.result && this.engine.currentDecision(this.state)?.kind === 'volBreak') this.pass();
   }
 
   /** The id of the `n`th (1-based) piece of `def` on `side`, in order of battle order. */
@@ -168,7 +176,15 @@ function testbedSetup(f: FixtureBuilder, fortified: string[]) {
  * The test bed setup with some Russian units elsewhere: `moved` maps "def" or "def#n" to a Location; `hidden` names
  * the defs set up hidden under the HIP special rule.
  */
-function testbedSetupWith(f: FixtureBuilder, fortified: string[], moved: Record<string, string>, hidden: string[] = [], germans: Record<string, string> = {}) {
+function testbedSetupWith(
+  f: FixtureBuilder,
+  fortified: string[],
+  moved: Record<string, string>,
+  hidden: string[] = [],
+  germans: Record<string, string> = {},
+  /** The German setup's SW holders (SW piece → holder) and further fields of its setup action (`dm`: weapons set up dismantled). */
+  geOpts: { sw?: (f: FixtureBuilder) => Record<PieceId, PieceId>; extra?: (f: FixtureBuilder) => Record<string, unknown> } = {},
+) {
   const ru = (def: string, n = 1) => f.unit('ru', def, n);
   const at = (def: string, n: number, hex: string) => moved[`${def}#${n}`] ?? (n === 1 ? moved[def] : undefined) ?? hex;
   const ge = (def: string, n = 1) => f.unit('ge', def, n);
@@ -200,7 +216,7 @@ function testbedSetupWith(f: FixtureBuilder, fortified: string[], moved: Record<
     [ge('ge.447', 1)]: gat('ge.447', 1, 'uS5'),
     [ge('ge.447', 2)]: gat('ge.447', 2, 'uV4'),
     ...extra,
-  });
+  }, geOpts.sw?.(f) ?? {}, geOpts.extra?.(f) ?? {});
 }
 
 /**
@@ -1097,6 +1113,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     build(f) {
       minesSetup(f, {}, { ru447: 'uP10', ru447b: 'uO10' });
       f.until('RtPh', { turn: 1, attacker: 'ge' });
+      f.passVolBreaks();
     },
   },
   {
@@ -1175,6 +1192,7 @@ export const DEV_FIXTURES: DevFixture[] = [
       f.until('MPh', { turn: 1, attacker: 'ge' });
       f.move([f.unit('ge', 'ge.467', 3)], ['uR5', 'uQ6', 'uP6']);
       f.until('RtPh', { turn: 1, attacker: 'ge' });
+      f.passVolBreaks();
     },
   },
   {
@@ -1552,6 +1570,7 @@ export const DEV_FIXTURES: DevFixture[] = [
       f.until('MPh', { turn: 1, attacker: 'ge' });
       f.move([f.unit('ge', 'ge.447', 1)], ['uR5', 'uQ6', 'uP6']);
       f.until('RtPh', { turn: 1, attacker: 'ge' });
+      f.passVolBreaks();
     },
   },
   {
@@ -1565,8 +1584,11 @@ export const DEV_FIXTURES: DevFixture[] = [
       f.until('MPh', { turn: 1, attacker: 'ge' });
       f.move([f.unit('ge', 'ge.447', 1)], ['uR9', 'uQ10', 'uP10']);
       f.until('RtPh', { turn: 1, attacker: 'ge' });
+      f.passVolBreaks();
       f.settle('ru');
       const b = f.unit('ru', 'ru.447', 3);
+      // Its destination first, where it has a choice (ASLRB A10.51).
+      if (f.engine.legalActions(f.state, 'ru').some((a) => a.type === 'rout.designate' && a['to'] === 'uN10')) f.act({ type: 'rout.designate', unit: b, to: 'uN10' });
       f.act({ type: 'rout.step', unit: b, to: 'uN10' });
       if (f.engine.legalActions(f.state, 'ru').some((a) => a.type === 'rout.stop')) f.act({ type: 'rout.stop', unit: b });
       f.until('RPh', { turn: 1, attacker: 'ru' });
@@ -1829,7 +1851,491 @@ export const DEV_FIXTURES: DevFixture[] = [
       f.until('PFPh', { turn: 2, attacker: 'ge' });
     },
   },
+  // ---------------------------------------------------------------- MG rules (ASLRB A9.12, A9.21, A9.22-A9.223, A9.4, A9.61, A9.73, A9.8)
+  {
+    id: 'fire-lane',
+    scenarioId: 'asl-testbed',
+    title: 'Fire Lane: declare and place (A9.22)',
+    description:
+      'German Turn 1 Movement Phase. The Russian 4-4-7 with the HMG holds the P7 building; the German 4-4-7s stand in S6 and T6. Move the S6 squad to R6: Q7, R6, S6 and T5 are one Hex Grain from P7 across Open Ground. The Russian marks the P7 stack to fire, picks "Fire + Fire Lane (HMG)" on the wheel of the moving stack, and after the dice places the lane on the map on that grain in or beyond R6 (the T5 counter puts 4 FP in R6, S6 and T5 and 8 FP in the ADJACENT Q7: one IFT column left of the HMG\'s 6 FP, ASLRB A9.22, A7.371 EX). The HMG is marked First Fire whatever its ROF dr. Then move the T6 squad into the lane: it is attacked there as by Residual FP, before any First Fire.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#1': 'uP7' }, [], { 'ge.447#1': 'uS6', 'ge.447#2': 'uT6' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'fire-lane-alt',
+    scenarioId: 'asl-testbed',
+    title: 'Fire Lane: an Alternate Hex Grain and its Snap Shot (A9.221)',
+    description:
+      'German Turn 1 Movement Phase. The Russian HMG in P7 looks up the Alternate Hex Grain P6, Q6, Q5, R4, R3, S3 (a hexspine line). Move one German 4-4-7 from S4 to R4 and lay the lane from it, naming the left side and placing the counter in S3 (a hex whose hexspine points back to the MG). Then move the other S4 squad into R3: it crosses the S4-R3 hexside along the lane\'s line of fire, so the Russian First Fire prompt offers "Snap Shot" (the lane\'s FP, not halved, no TEM, FFNAM or FFMO) or "In-hex attack" (with R3\'s building TEM); passing takes the in-hex attack (ASLRB A9.221).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#1': 'uP7' }, [], { 'ge.447#1': 'uS4', 'ge.447#2': 'uS4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'fire-lane-two-mg',
+    scenarioId: 'asl-testbed',
+    title: 'Fire Lane: one MG may lay one, the other may not (A9.22)',
+    description:
+      'German Turn 1 Movement Phase. Two Russian 4-4-7s hold the P7 building, one with the HMG, one with the LMG; a German 4-4-7 stands in X7. Move it to W7, seven hexes off along an Alternate Hex Grain from P7 across open ground. Mark the P7 stack to fire and open the wheel on W7: beside "Fire at this hex", "Fire + Fire Lane (HMG)" is offered (W7 is within its Normal Range of 12) and "Fire + Fire Lane (LMG)" is greyed: W7 is beyond the LMG\'s Normal Range of 6, and a Fire Lane is declared only with fire within it (ASLRB A9.22).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#1': 'uP7', 'ru.447#2': 'uP7' }, [], { 'ge.447#1': 'uX7' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'fire-lane-cancel',
+    scenarioId: 'asl-testbed',
+    title: 'Fire Lane: in place, then cancelled (A9.223)',
+    description:
+      'German Turn 1 Movement Phase with Fire Lane A already laid from the Russian HMG in P7 along Q7, R6, S6 to T5 (4 FP, 8 FP in Q7), after its First Fire at the 4-4-7 that moved to R6. The HMG fires no more this MPh and its squad may not use Subsequent First Fire, though it may still First Fire its own FP (ASLRB A9.22; Q&A to A9.223). Move the T6 4-4-7 through S6: the lane attacks it there; an Original DR of 12 malfunctions the HMG and the lane fades with a log line. Ending the MPh removes it as well.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#1': 'uP7' }, [], { 'ge.447#1': 'uS6', 'ge.447#2': 'uT6' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const g = f.unit('ge', 'ge.447', 1);
+      f.act({ type: 'move.start', units: [g] });
+      f.act({ type: 'move.step', to: 'uR6' });
+      f.act({ type: 'defFire', decl: { units: [], sw: [f.sw('ru', 'ru.HMG')], target: 'uR6', fireLane: [f.sw('ru', 'ru.HMG')] } });
+      f.act({ type: 'fireLane.place', mg: f.sw('ru', 'ru.HMG'), grain: 'hex', to: 'uT5' });
+      f.settle('ge');
+      if (legalNow(f, 'move.end')) f.act({ type: 'move.end' });
+      f.settle('ge');
+    },
+  },
+  {
+    id: 'field-of-fire',
+    scenarioId: 'asl-testbed',
+    title: 'Field of Fire: a MMG in a building keeps to its arc (A9.21)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The Russian 4-5-8 with the MMG is in the P7 building; German 4-4-7s stand in S6 and S8. Fire the MMG at S6: if it keeps its ROF it may fire again this phase, but only inside the Covered Arc of that shot (its own Location always counts); the S8 entry on the wheel is greyed "outside the MMG\'s Covered Arc (A9.21)". The arc goes when the phase ends, unless its squad is pinned, when it lasts to the end of the DFPh.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.458#1': 'uP7' }, [], { 'ge.447#1': 'uS6', 'ge.447#2': 'uS8' });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'mg-long-range',
+    scenarioId: 'asl-testbed',
+    title: 'MG fire beyond 16 hexes needs a leader (A9.4)',
+    description:
+      'German Turn 1 Prep Fire Phase. The 4-6-7 with the HMG and the 9-2 stand in Y9; a Russian 4-4-7 is in H9, 17 hexes off. Undirected, the HMG may not fire at it ("beyond 16 hexes: a leader must direct it", ASLRB A9.4; SK1 4.1). Directed by the 9-2 it fires 7 × ½ Long Range, and against the unbroken Infantry ×½ again as Area Fire ("treated as concealed").',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uH9' }, [], { 'ge.467#1': 'uY9', 'ge.L92': 'uY9' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'two-smc-mg',
+    scenarioId: 'asl-testbed',
+    title: 'Two SMC fire one MG at full FP (A9.12)',
+    description:
+      'German Turn 1 Prep Fire Phase. The 9-2 holds the MMG with the 8-0 beside him in S6; a Russian 4-4-7 is in the P7 building. Alone the 9-2 fires it as Area Fire (½ FP). With the 8-0 named to fire it with him (the wheel entry "Fire the MMG with 9-2 and 8-0 (full FP)" on the target) it fires at full FP, and the 8-0 has used his SW for the phase: he directs nothing else in it (ASLRB A9.12; SK1 4.0, 4.1). Next Player Turn both lead again.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uP7' }, [], { 'ge.L92': 'uS6', 'ge.L80': 'uS6', 'ge.467#2': 'uS6' }, { sw: (b) => ({ [b.sw('ge', 'ge.MMG')]: b.unit('ge', 'ge.L92') }) });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'mg-to-kill',
+    scenarioId: 'asl-testbed-vehicles',
+    title: 'A MG To Kill shot at a T-34 (A9.61)',
+    description:
+      'German Turn 2 Prep Fire Phase on the vehicle test bed. The T-34 M41 stands Crew Exposed in O6; the 4-6-7 with the MMG is in S6, four hexes off. "Fire MMG at a vehicle": a To Hit DR on the Vehicle Target Type with the black numbers, then the AP To Kill Table; a kill below half the Final Kill Number leaves a burning wreck, an equal DR Stuns it, and a hit that does neither attacks the CE crew Collaterally (ASLRB A9.61, A9.611).',
+    build(f) {
+      vehicleSetup(f, vehicleForts(f), { 'ru.T34M41': 'uO6' }, { 'ge.467#2': 'uS6' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      f.act({ type: 'vmove.ce', vehicle: f.unit('ru', 'ru.T34M41'), ce: true });
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'dm-mmg',
+    scenarioId: 'asl-testbed',
+    title: 'A dismantled German MMG fires as a LMG (A9.8)',
+    description:
+      'German Turn 1 Prep Fire Phase. The 4-6-7 in S6 set up with its MMG dismantled (the setup option, ASLRB A9.8): 2 PP instead of 3, it cannot fire as a MMG but a German dm MMG fires as a German LMG (3-8), also in the AFPh after moving (A4.41 EXC). "Assemble MMG (A9.8)" puts it back together as a use of the SW with all its ROF (no fire with it this phase; the squad has used a SW).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, {}, [], { 'ge.467#2': 'uS6' }, { extra: (b) => ({ dm: [b.sw('ge', 'ge.MMG')] }) });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'dm-mortar',
+    scenarioId: 'asl-testbed-vehicles',
+    title: 'The 81mm mortar dismantled and carried (A9.8, C9.2, B27.1)',
+    description:
+      'German Turn 1 Prep Fire Phase on the vehicle test bed. The 2-2-8 crew mans the 81mm mortar in T5. "Dismantle 81mm MTR (A9.8)" makes it a five PP SW the crew carries (no Gun movement, no manhandling, C9.2); dismantled it may not fire, and only dismantled may it be carried into or out of a foxhole (ASLRB B27.1). The conversion is a SW use: the crew may not move this Player Turn.',
+    build(f) {
+      vehicleSetup(f, vehicleForts(f), {}, { 'ge.228c': 'uT5' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'sw-malfunction',
+    scenarioId: 'asl-testbed',
+    title: 'Deliberate malfunction and destruction (A9.73)',
+    description:
+      'German Turn 1 Defensive Fire Phase. The Russian 4-4-7 with the LMG in P7 fired First Fire at the German 4-4-7 now in Q7 beside it. In the DFPh a unit marked First Fire could still fire at an adjacent unit, so it may "Malfunction LMG (A9.73)" or destroy it; were no enemy unit adjacent it could do neither (ASLRB A8.4; official Q&A to A9.73). A deliberate malfunction is no SW use: the squad keeps its own FP.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#2': 'uP7' }, [], { 'ge.447#1': 'uS7' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const g = f.unit('ge', 'ge.447', 1);
+      f.act({ type: 'move.start', units: [g] });
+      f.act({ type: 'move.step', to: 'uR7' });
+      f.settle('ge');
+      f.act({ type: 'move.step', to: 'uQ7' });
+      f.act({ type: 'defFire', decl: { units: [f.unit('ru', 'ru.447', 2)], sw: [f.sw('ru', 'ru.LMG')], target: 'uQ7' } });
+      f.settle('ge');
+      if (legalNow(f, 'move.end')) f.act({ type: 'move.end' });
+      f.settle('ge');
+      f.until('DFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'encircle-fire',
+    scenarioId: 'asl-testbed',
+    title: 'Encirclement: two attacks through opposite hexsides (A7.7)',
+    description:
+      'German Turn 2 Prep Fire Phase. A Russian 4-5-8 and the 9-1 hold the P5 wooden building; German 4-4-7s stand in P4 (its top hexside) and P6 (its bottom hexside), the 5-4-8 in Q5 (its upper right hexside). Fire P4 at P5, then P6 at P5: the second attack enters through the opposite hexside and, able to inflict at least a NMC, seals the Encirclement before its results apply: the Encircled counter goes on P5 with a log line naming the hexsides, and the 4-5-8 and 9-1 check one Morale lower (ASLRB A7.7). Fire at another hex between the two and the chain ends ("consecutively").',
+    build(f) {
+      encircleSetup(f);
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'encircle-vertex',
+    scenarioId: 'asl-testbed',
+    title: 'Encirclement: a hexspine and the hexsides beside the opposite vertex (the A7.7 EX)',
+    description:
+      'German Turn 2 Prep Fire Phase. A Russian 4-4-7 in P6; German 4-4-7s in O5 (its LOS enters along the O6-P5 hexspine), Q7 (the 5-4-8: the lower right hexside) and P7 (the bottom hexside). Fire O5 at P6, then Q7: not yet (one hexside beside the opposite vertex is not enough); then P7: Encircled (ASLRB A7.7 EX: "through both the S4-T3 and T4-T3 hexsides").',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uP6', 'ru.426#1': 'uL6' }, [], { 'ge.447#1': 'uS4', 'ge.447#2': 'uS7', 'ge.548': 'uS6' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.447', 1)], ['uR4', 'uQ4', 'uP4', 'uO5']);
+      f.move([f.unit('ge', 'ge.447', 2)], ['uR7', 'uQ7', 'uP7']);
+      f.move([f.unit('ge', 'ge.548')], ['uR6', 'uQ7']);
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'encircle-move',
+    scenarioId: 'asl-testbed',
+    title: 'Encirclement: the Encircled unit\'s next Player Turn (A7.7)',
+    description:
+      'Russian Turn 2 Prep Fire Phase, after the German Prep Fire Encircled the 4-5-8 and 9-1 in P5 from P4 and P6 (unless the dice broke them first). Their Prep Fire at P4 or P6 takes "+1 Encircled firer"; in the MPh the first hex it enters costs double (an open hex: 2 MF); once it has left, the counter comes off with a log line, and it fires and moves normally again. Staying, it keeps the counter into the German Player Turn.',
+    build(f) {
+      encircleSetup(f);
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+      const target = f.unit('ru', 'ru.458', 2);
+      for (const g of [1, 2]) if (f.state.pieces[target]?.loc.kind === 'hex') f.act({ type: 'fire', decl: { units: [f.unit('ge', 'ge.447', g)], sw: [], target: 'uP5' } });
+      f.until('PFPh', { turn: 2, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'encircle-upper',
+    scenarioId: 'asl-testbed',
+    title: 'Encirclement: an upper level with no way down (A7.72)',
+    description:
+      'German Turn 1 Movement Phase. The Russian 5-2-7 holds level 1 of P3 in the P2-P3 Two Story House; a German 4-4-7 has taken the ground of P2. Move the 4-4-7 in S4 to P3 (R4, Q4, P3): as it enters, no path down the stairs is free of an armed, unbroken, unconcealed German, so the 5-2-7 is Encircled at once, in the MPh (ASLRB A7.72; Q&A [K33]): the Upper Level Encirc counter and a log line. Break or move one of the Germans away and the counter comes off the instant a path opens.',
+    build(f) {
+      testbedSetupWith(f, ['uK4', 'uK4:1', 'uK5', 'uK5:1'], { 'ru.527': 'uP3:1' }, [], { 'ge.447#1': 'uS2', 'ge.447#2': 'uS4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.447', 1)], ['uR2', 'uQ2', 'uP2']);
+    },
+  },
+  {
+    id: 'cower-select',
+    scenarioId: 'asl-testbed',
+    title: 'Cowering: Random Selection of the unit marked (A7.9)',
+    description:
+      'German Turn 1 Prep Fire Phase. Two German 4-6-7s in S5, one with the MMG and one with the LMG, three hexes from the Russian 4-2-6 in P5. Fire both squads and the MMG at P5. On Original doubles the attack cowers one column (the Conscript is the target; no German is immune): Random Selection picks the squad marked, with all its SW (ties both); the other squad\'s MMG keeps its ROF by the colored dr and may fire again (ASLRB A7.9). The Starter Kit would mark every firer.',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, {}, [], { 'ge.467#1': 'uT5', 'ge.467#2': 'uS5', 'ge.467#3': 'uS5', 'ge.447#1': 'uT6' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'fpf-two-mg',
+    scenarioId: 'asl-testbed',
+    title: 'FPF: a squad with two MG fires both and not its own FP (A8.31, A7.353)',
+    description:
+      'Russian Turn 1 Movement Phase. The German 4-6-7 that walked to Q7 holds the MMG and the LMG. It fired First Fire and Subsequent First Fire at Russians that entered P8 and P6 (as the dice allowed) until the squad and both MG wear Final Fire. Move the 4-4-7 in P9 through Q9 into Q8, beside Q7 (P8 may hold Residual FP): FPF must fire both MG and leaves the squad\'s own FP out (full SW capability negates it, ASLRB A7.353); a declaration that leaves a usable MG out is greyed on the wheel with the reason (A8.31).',
+    build(f) {
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#2': 'uO8', 'ru.458#2': 'uP7', 'ru.527': 'uP7', 'ru.447#3': 'uP9' }, [], { 'ge.467#2': 'uS7' }, { sw: (b) => ({ [b.sw('ge', 'ge.LMG')]: b.unit('ge', 'ge.467', 2) }) });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 2)], ['uR7', 'uQ7']);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      const g = f.unit('ge', 'ge.467', 2);
+      const [mmg, lmg] = [f.sw('ge', 'ge.MMG'), f.sw('ge', 'ge.LMG')];
+      const final = () => [g, mmg, lmg].every((id) => f.state.pieces[id]?.tags['fire'] === 'final');
+      // Fired on until the squad and both MG wear Final Fire, by whatever the dice leave possible.
+      const tries: [PieceId, HexId][] = [[f.unit('ru', 'ru.447', 2), 'uP8'], [f.unit('ru', 'ru.458', 2), 'uP6'], [f.unit('ru', 'ru.527'), 'uP6']];
+      for (const [r, to] of tries) {
+        if (final()) break;
+        defendOnce(f, r, to, [{ units: [], sw: [mmg, lmg] }, { units: [g], sw: [mmg] }, { units: [g], sw: [lmg] }, { units: [g], sw: [] }, { units: [], sw: [mmg] }, { units: [], sw: [lmg] }]);
+      }
+    },
+  },
+  {
+    id: 'cower-british',
+    scenarioId: 'asl-testbed-british',
+    title: 'Cowering: British Elite and 1st Line units are immune (A25.45)',
+    description:
+      'British Turn 1 Prep Fire Phase. The British 4-5-8 (Elite) and 4-4-7 (2nd Line) in the P5 building and the 2-2-8 crew with its Gun and the Green 4-3-6 in the P4 orchard stand three hexes from the German 4-4-7 in S5. Fire the three together: on Original doubles the Fire Group cowers because of the 4-4-7 alone, and only the 4-4-7 is marked (ASLRB A7.9, A25.45, A1.123); fire the 4-5-8 and the crew without it and doubles do nothing. Add the Green 4-3-6 and a cower shifts two columns (A19.33).',
+    build(f) {
+      britishSetup(f, { 'br.458': 'uP5', 'br.447#1': 'uP5', 'br.228c': 'uP4', 'br.436': 'uP4' }, { 'ge.447#1': 'uS5', 'ge.467#3': 'uT6', 'ge.L80': 'uT6' });
+      f.until('PFPh', { turn: 1, attacker: 'br' });
+    },
+  },
+  {
+    id: 'fpf-hs',
+    scenarioId: 'asl-testbed-british',
+    title: 'FPF: a half-squad fires its LMG alone (A8.31, A7.353)',
+    description:
+      'British Turn 1 Movement Phase. The German 2-4-7 in S6 fired its LMG at the British units that walked up to R6 and R5 (First Fire, then Subsequent First Fire, as the dice allowed) until the HS and the LMG wear Final Fire. Move the British 4-5-7 in P7 through Q7 and R7 into S7, beside S6: FPF must fire the LMG, and the HS adds no FP of its own (official Q&A to A7.353 and A8.31: "it must use its LMG and cannot use its inherent FP"); the NMC is taken on the Original DR.',
+    build(f) {
+      britishSetup(f, { 'br.457#1': 'uP6', 'br.447#2': 'uP5', 'br.447#1': 'uP6', 'br.436': 'uP4', 'br.457#2': 'uP7' }, { 'ge.247h': 'uS6' });
+      f.until('MPh', { turn: 1, attacker: 'br' });
+      const hs = f.unit('ge', 'ge.247h');
+      const lmg = Object.values(f.state.pieces).find((p) => p.loc.kind === 'held' && p.loc.by === hs)!.id;
+      const final = () => f.state.pieces[hs]?.tags['fire'] === 'final' && f.state.pieces[lmg]?.tags['fire'] === 'final';
+      // Fired on until the HS and its LMG wear Final Fire (a LMG that keeps ROF stays unmarked: another mover is needed).
+      const tries: [PieceId, HexId[]][] = [[f.unit('br', 'br.457', 1), ['uQ6', 'uR6']], [f.unit('br', 'br.447', 2), ['uQ5', 'uR5']], [f.unit('br', 'br.447', 1), ['uQ6', 'uR6']], [f.unit('br', 'br.436'), ['uQ5', 'uR5']]];
+      for (const [b, path] of tries) {
+        if (final()) break;
+        if (f.state.pieces[b]?.loc.kind !== 'hex') continue;
+        defendOnce(f, b, path, [{ units: [], sw: [lmg] }, { units: [hs], sw: [] }]);
+      }
+    },
+  },
+  {
+    id: 'vol-break',
+    scenarioId: 'asl-testbed-morale',
+    title: 'Voluntary Break: the step at the start of the RtPh (A10.41)',
+    description:
+      "Russian Turn 1 Rout Phase, the Voluntary Break step. The Russian 4-4-7 in the P5 wooden building has the German 4-6-7 in S5 three hexes off in its LOS: its wheel offers 'Break voluntarily' (it breaks, DM, and may rout to the nearest woods or building). The 4-2-6 in C2 is out of every German's Normal Range: its entry is greyed with the reason. End the step from the HUD to go on to the routs.",
+    build(f) {
+      moraleSetup(f, { 'ru.447#3': 'uP5', 'ru.426#1': 'uC2' }, { 'ge.467#3': 'uS5' });
+      f.until('RtPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'disrupted',
+    scenarioId: 'asl-testbed-morale',
+    title: 'Disruption: no Self-Rally, a leader rallies it (A19.12)',
+    description:
+      'Russian Turn 1 Rally Phase. In the German Prep Fire Phase the Germans in S4, S5 and S6 fired at the two Russian 4-2-6 and the 6+1 in the P5 wooden building, stack by stack, until a Russian unit was Disrupted (ELR 1; the 4-2-6 and the 6+1 end their Replacement chains) or the Germans had all fired: the dice decide. A Disrupted unit wears VASL\'s Disrupt counter; its Self-Rally entry is greyed with the reason, and a Good Order leader in its Location may rally it, which ends the Disruption.',
+    build(f) {
+      moraleSetup(f, { 'ru.426#1': 'uP5', 'ru.426#2': 'uP5', 'ru.L61': 'uP5' }, { 'ge.838': 'uS4', 'ge.L92': 'uS5', 'ge.467#1': 'uS5', 'ge.467#2': 'uS5', 'ge.548': 'uS6', 'ge.467#3': 'uS6' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      const disrupted = () => Object.values(f.state.pieces).some((p) => p.side === 'ru' && p.loc.kind === 'hex' && p.tags['disrupted'] === true);
+      const shots: { units: PieceId[]; sw: PieceId[]; directors?: PieceId[] }[] = [
+        { units: [f.unit('ge', 'ge.467', 1), f.unit('ge', 'ge.467', 2)], sw: [], directors: [f.unit('ge', 'ge.L92')] },
+        { units: [f.unit('ge', 'ge.838')], sw: [] },
+        { units: [f.unit('ge', 'ge.548'), f.unit('ge', 'ge.467', 3)], sw: [] },
+      ];
+      for (const decl of shots) {
+        if (disrupted() || !Object.values(f.state.pieces).some((p) => p.side === 'ru' && p.loc.kind === 'hex' && (p.loc as { hex: string }).hex === 'uP5')) break;
+        const full = { ...decl, target: 'uP5' };
+        if (f.engine.validate(f.state, { type: 'fire', decl: full, side: 'ge', decisionId: f.decision.id } as Action)) continue;
+        f.act({ type: 'fire', decl: full });
+        f.settle('ge');
+      }
+      f.until('RPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'underscored',
+    scenarioId: 'asl-testbed-morale',
+    title: 'Underscored Morale: ELR 5 and two broken HS (A1.23, A19.13)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The German 8-3-8 (underscored Morale: ELR 5, though the side has ELR 1) stands in the Open Ground of S6, three hexes from the Russian 9-1 with the 4-5-8 and its MMG and the 4-4-7 and its HMG in the P5 wooden building. Fire at it: a MC failed by more than 5 Replaces it by its two broken 3-3-8 HS; failed by less, it is only broken. The dice decide.',
+    build(f) {
+      moraleSetup(f, { 'ru.L91': 'uP5', 'ru.458#1': 'uP5', 'ru.447#1': 'uP5' }, { 'ge.838': 'uS6' });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'fanatic',
+    scenarioId: 'asl-testbed-morale',
+    title: 'Fanatic: Morale +1, no Cowering (A10.8)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The two Fanatic Russian 4-5-8 (VASL\'s Fanatic counter; Morale 9 in the stack card) and a 4-4-7 that is not stand in the P5 wooden building, three hexes from the German 4-4-7 in S5. Fire them together: on Original doubles the Fire Group cowers because of the 4-4-7 alone, and only it is marked (A7.9); fire the 4-5-8s alone and doubles do nothing.',
+    build(f) {
+      moraleSetup(f, { 'ru.458#1': 'uP5', 'ru.458#2': 'uP5', 'ru.447#3': 'uP5' }, { 'ge.447#1': 'uS5' });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'ammo-shortage',
+    scenarioId: 'asl-testbed-morale',
+    title: 'Ammunition Shortage: B# one lower, an Original 12 Replaces a firer (A19.131)',
+    description:
+      "German Turn 1 Prep Fire Phase. The Germans suffer Ammunition Shortage (the HUD says so). The 4-6-7 with the LMG and the 4-6-7 with the MMG in S5 face the Russian 4-4-7 in the P5 wooden building: the fire panel gives both MG a B# of 11 (12, one lower). An Original 12 removes a MG that malfunctions at its printed B# (A.11), then Replaces one of the firing squads (Random Selection) by a 4-4-7.",
+    build(f) {
+      moraleSetup(f, { 'ru.447#3': 'uP5' }, { 'ge.467#2': 'uS5', 'ge.467#3': 'uS5' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'ammo-lane',
+    scenarioId: 'asl-testbed-morale',
+    title: 'Ammunition Shortage: no Fire Lane (A19.131)',
+    description:
+      "Russian Turn 1 Movement Phase. The German 4-6-7 with the MMG in S5 is under Ammunition Shortage. Move the Russian 4-4-7 from P6 into Q6: the German First Fire's wheel greys 'Fire + Fire Lane' with the reason.",
+    build(f) {
+      moraleSetup(f, { 'ru.447#3': 'uP6' }, { 'ge.467#2': 'uS5' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'rout-levels',
+    scenarioId: 'asl-testbed',
+    title: 'Rout by Location: up the stairs out of ADJACENCY (A10.51 EX)',
+    description:
+      "German Turn 1 Rout Phase, the Russian rout step. A German 4-6-7 moved into the Q3 orchard, ADJACENT to the ground of the P2-P3 Two Story House; the Russian 4-4-7 there and the one on level 1 of P2 broke voluntarily. The ground 4-4-7 must rout: its legal destinations are lit faintly with their MF, level 1 by the handle on its hex. Point at one for the way there, click (or the handle) to designate it, then walk it: up the stairs it is no longer ADJACENT to Q3 (A.8) and may end there. The 4-4-7 on level 1 of P2 need not rout; it may go along its floor.",
+    build(f) {
+      routSetup(f, { 'ru.447#3': 'uP3', 'ru.447#2': 'uP2:1' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 3)], ['uR2', 'uQ3']);
+      routVolBreak(f, [f.unit('ru', 'ru.447', 3), f.unit('ru', 'ru.447', 2)]);
+    },
+  },
+  {
+    id: 'rout-designate',
+    scenarioId: 'asl-testbed',
+    title: 'Rout destination: two at 2 MF, the rest farther (A10.51)',
+    description:
+      "German Turn 1 Rout Phase, the Russian rout step. The Russian 4-4-7 in the open at O3 broke voluntarily in the LOS of the German 4-6-7 in R6; the orchards hinder that LOS, so O3 is no Open Ground to it (A10.531 EX) and the unit need not rout, but under DM it may. The N3 building and the P2 house are both 2 MF away and lit with their MF; the 3 MF ones beyond are legal too, the nearer ones being no farther from R6 than O3 (A10.51: ignorable); every other shelter is greyed on its wheel with the reason. Point at each to see the way and where Interdiction could fall; click one (a level by its handle) to designate it.",
+    build(f) {
+      routSetup(f, { 'ru.447#3': 'uO3' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 3)], ['uR2', 'uQ3']);
+      f.move([f.unit('ge', 'ge.467', 2)], ['uS6', 'uR6']);
+      routVolBreak(f, [f.unit('ru', 'ru.447', 3)]);
+    },
+  },
+  {
+    id: 'rout-refigure',
+    scenarioId: 'asl-testbed',
+    title: 'Rout destination re-figured: ADJACENT to an enemy it could not see (A10.5 EX, A10.51)',
+    description:
+      "German Turn 1 Rout Phase, the Russian rout step. The broken Russian 4-4-7 from O3 designated the P2 house and routed into it, where it found the German 4-6-7 in Q3 ADJACENT (the house had hidden it): it may not stop there, and its destination is re-figured from P2 (the log names the German). The new destinations are lit again: up the stairs to level 1 is one.",
+    build(f) {
+      routSetup(f, { 'ru.447#3': 'uO3' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 3)], ['uR2', 'uQ3']);
+      f.move([f.unit('ge', 'ge.467', 2)], ['uS6', 'uR6']);
+      routVolBreak(f, [f.unit('ru', 'ru.447', 3)]);
+      const r = f.unit('ru', 'ru.447', 3);
+      if (f.engine.legalActions(f.state, 'ru').some((a) => a.type === 'rout.designate' && a['to'] === 'uP2')) f.act({ type: 'rout.designate', unit: r, to: 'uP2' });
+      f.act({ type: 'rout.step', unit: r, to: 'uP2' });
+    },
+  },
+  {
+    id: 'rout-trigger',
+    scenarioId: 'asl-testbed',
+    title: 'Rout from Open Ground: a lone 8-0 with a LMG forces it, but cannot Interdict (A10.5, A10.532)',
+    description:
+      "German Turn 1 Rout Phase, the Russian rout step. The German 8-0 carrying the LMG stands alone in R5, three hexes from the Russian 4-4-7 in the open at O6, which broke voluntarily: it must rout, being in Open Ground in the LOS and Normal Range of a Known enemy that could apply FFMO there (A10.5, A10.531); the panel says why. A lone SMC firing a MG has its FP halved, so the 8-0 cannot Interdict it (A10.532): the hover over each hex of the way says no Interdiction.",
+    build(f) {
+      routSetup(f, { 'ru.447#3': 'uO6' }, { 'ge.L80': 'uS5' }, { sw: (b) => ({ [b.sw('ge', 'ge.LMG')]: b.unit('ge', 'ge.L80') }) });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.L80')], ['uR5']);
+      routVolBreak(f, [f.unit('ru', 'ru.447', 3)]);
+    },
+  },
 ];
+
+/**
+ * Rout test bed setups (T1): the test bed's, with the Germans not named in `ge` far to the east (out of LOS and Normal
+ * Range of the village) and the K4-K5 house fortified instead of P2-P3, so that the Russian units routing round the P2-P3
+ * house meet no fortification.
+ */
+function routSetup(f: FixtureBuilder, ru: Record<string, string>, ge: Record<string, string> = {}, geOpts: Parameters<typeof testbedSetupWith>[5] = {}) {
+  const far = { 'ge.L92': 'uGG2', 'ge.838': 'uGG3', 'ge.548': 'uGG4', 'ge.467#1': 'uGG5', 'ge.467#2': 'uS7', 'ge.467#3': 'uS2', 'ge.L80': 'uGG6', 'ge.447#1': 'uGG7', 'ge.447#2': 'uGG8' };
+  testbedSetupWith(f, ['uK4', 'uK4:1', 'uK5', 'uK5:1'], ru, [], { ...far, ...ge }, geOpts);
+}
+
+/** To the German Turn 1 RtPh, past the German Voluntary Break step and routs, and break `units` voluntarily in the Russian step (A10.41). */
+function routVolBreak(f: FixtureBuilder, units: PieceId[]) {
+  f.until('RtPh', { turn: 1, attacker: 'ge' });
+  for (let guard = 0; guard < 20 && f.decision.owner === 'ge'; guard++) f.pass();
+  for (const u of units) f.act({ type: 'rout.volBreak', unit: u });
+  f.act({ type: 'rout.volBreakDone' });
+}
+
+/**
+ * One stack moves along `path` (a hex or several) as the ATTACKER; the DEFENDER fires at it in the last hex (when asked) the
+ * first of `decls` the engine accepts, and declines everything else; the stack's move ends.
+ */
+function defendOnce(f: FixtureBuilder, unit: PieceId, path: HexId | HexId[], decls: { units: PieceId[]; sw: PieceId[] }[]) {
+  const steps = Array.isArray(path) ? path : [path];
+  const side = f.state.pieces[unit]!.side;
+  f.act({ type: 'move.start', units: [unit] });
+  steps.forEach((to, i) => {
+    if (!legalNow(f, 'move.step')) return;
+    f.act({ type: 'move.step', to });
+    if (i === steps.length - 1 && f.decision.kind === 'firstFire') {
+      // The first of the declarations the engine accepts now (what is left depends on the earlier shots' dice: ROF kept,
+      // a cowering shot already marking Final Fire).
+      const d = f.decision;
+      const ok = decls.map((x) => ({ ...x, target: to })).find((decl) => !f.engine.validate(f.state, { type: 'defFire', decl, side: d.owner, decisionId: d.id } as Action));
+      if (ok) f.act({ type: 'defFire', decl: ok });
+    }
+    f.settle(side);
+  });
+  if (legalNow(f, 'move.end')) f.act({ type: 'move.end' });
+  f.settle(side);
+}
+
+/** The T1 positions for the Encirclement fixtures: the Russian 4-5-8 and 9-1 in the P5 building, German squads walked to P4, P6 and Q5. */
+function encircleSetup(f: FixtureBuilder) {
+  testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.458#2': 'uP5', 'ru.L91': 'uP5', 'ru.426#1': 'uL6' }, [], { 'ge.447#1': 'uS4', 'ge.447#2': 'uS6', 'ge.548': 'uS5' });
+  f.until('MPh', { turn: 1, attacker: 'ge' });
+  f.move([f.unit('ge', 'ge.447', 1)], ['uR4', 'uQ4', 'uP4']);
+  f.move([f.unit('ge', 'ge.447', 2)], ['uR6', 'uQ6', 'uP6']);
+  f.move([f.unit('ge', 'ge.548')], ['uR5', 'uQ5']);
+}
+
+/**
+ * The British test bed (T9) setup: the British in the village, the Germans east of hexrow S; `br` and `ge` move units
+ * ("def" or "def#n" to a hex).
+ */
+function britishSetup(f: FixtureBuilder, br: Record<string, string> = {}, ge: Record<string, string> = {}) {
+  const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => {
+    const out: Record<PieceId, HexId> = {};
+    for (const [k, hex] of Object.entries({ ...dflt, ...moved })) {
+      const [def, n] = k.split('#');
+      out[f.unit(side, def!, Number(n ?? 1))] = hex;
+    }
+    return out;
+  };
+  // The Gun sets up in the open, not hidden (A12.34 would want Concealment Terrain).
+  const dflt = f.engine.legalActions(f.state, 'br').find((a) => a.type === 'setup.place') as { guns?: Record<PieceId, { ca: number; hip?: boolean }> } | undefined;
+  const guns = Object.fromEntries(Object.entries(dflt?.guns ?? {}).map(([k, v]) => [k, { ...v, hip: false }]));
+  f.setup('br', place('br', br, { 'br.L91': 'uK4', 'br.458': 'uK4', 'br.457#1': 'uK5', 'br.457#2': 'uM5', 'br.447#1': 'uN7', 'br.447#2': 'uP3', 'br.436': 'uI4', 'br.L80': 'uH5', 'br.228c': 'uN5' }), {}, { guns });
+  f.setup('ge', place('ge', ge, { 'ge.L92': 'uT3', 'ge.467#1': 'uU4', 'ge.467#2': 'uT4', 'ge.467#3': 'uS5', 'ge.247h': 'uV4', 'ge.447#1': 'uV5', 'ge.447#2': 'uW5', 'ge.L80': 'uS5' }));
+}
+
+/**
+ * The Morale test bed (T10) setup: the Russians in hexrows C and D, the Germans in hexrows EE-GG (each out of the other's
+ * Normal Range); `ru` and `ge` move units ("def" or "def#n" to a hex).
+ */
+function moraleSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}) {
+  const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => {
+    const out: Record<PieceId, HexId> = {};
+    for (const [k, hex] of Object.entries({ ...dflt, ...moved })) {
+      const [def, n] = k.split('#');
+      out[f.unit(side, def!, Number(n ?? 1))] = hex;
+    }
+    return out;
+  };
+  f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.458#1': 'uC3', 'ru.458#2': 'uC4', 'ru.447#1': 'uC4', 'ru.447#2': 'uC5', 'ru.447#3': 'uC5', 'ru.527': 'uD3', 'ru.426#1': 'uD4', 'ru.426#2': 'uD4', 'ru.L70': 'uD5', 'ru.L61': 'uD5' }));
+  f.setup('ge', place('ge', ge, { 'ge.L92': 'uEE3', 'ge.838': 'uEE4', 'ge.548': 'uEE5', 'ge.467#1': 'uFF3', 'ge.467#2': 'uFF4', 'ge.467#3': 'uFF5', 'ge.L80': 'uGG3', 'ge.447#1': 'uGG4', 'ge.447#2': 'uGG5' }));
+}
 
 /** The dev fixtures of a scenario. */
 export const fixturesFor = (scenarioId: string): DevFixture[] => DEV_FIXTURES.filter((x) => x.scenarioId === scenarioId);
