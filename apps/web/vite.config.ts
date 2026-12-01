@@ -99,9 +99,11 @@ export default defineConfig({
   publicDir: 'art',
   server: {
     port: 5173,
-    host: '127.0.0.1',
+    // Listen on all interfaces so the app can be reached from other devices (e.g. a phone on the same
+    // network) as well as from localhost; allowedHosts decides which names it answers to.
+    host: '0.0.0.0',
     // Extra host names the dev server answers to, e.g. behind a reverse proxy: VITE_DEV_ALLOWED_HOSTS=.example.net,dev.example.org
-    allowedHosts: ['localhost', ...(DEV_ENV['VITE_DEV_ALLOWED_HOSTS'] ?? '').split(',').map((h) => h.trim()).filter(Boolean)],
+    allowedHosts: ['localhost', 'openasl.local', ...(DEV_ENV['VITE_DEV_ALLOWED_HOSTS'] ?? '').split(',').map((h) => h.trim()).filter(Boolean)],
     proxy: {
       // Auth emulator
       '/identitytoolkit.googleapis.com': emulator(9099),

@@ -2,6 +2,7 @@ import type { ScenarioDef } from '@asl/rules';
 
 export const JAY_EXAMPLE_3: ScenarioDef = {
   id: 'jay-example-3',
+  service: { theatre: 'nw-europe', campaign: 'normandy' },
   product: 'jay-examples',
   number: 'JAY3',
   title: 'Jay Example 3',
