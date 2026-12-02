@@ -47,11 +47,21 @@ export interface MmcDef extends CounterBase {
   /** U.S.M.C. Raider MMC (SK4 8.4.2): -1 ambush drm when in Good Order. */
   raider?: true;
   /**
+   * Full ASL: a white Unarmed counter (ASLRB A20.5, A20.51): FP "(1)" usable only in CC vs Personnel, range 0, never
+   * broken (a failed MC is Casualty Reduction, A20.54), no nationality of its own. Never in a Starter Kit counter set.
+   */
+  unarmed?: true;
+  /**
    * Basic Point Value (ASLRB A1.4; the BPV columns of the National Capabilities Chart): what A16 Battlefield
    * Integrity tallies and A18.2 Leader Creation compares. Absent where the chart lists no such unit. Leaders and SW
    * have none (they are allotted, never bought: ASLRB H1.2).
    */
   bpv?: number;
+  /**
+   * Full ASL Battle Hardening (ASLRB A15.3): the counter this unit is exchanged for, "of the same size but the next higher
+   * quality", or `'fanatic'` for an elite unit, which becomes Fanatic instead (A10.8). Only the full ASL counter set has it.
+   */
+  battleHardening?: string;
 }
 
 export interface SmcDef extends CounterBase {
@@ -64,6 +74,13 @@ export interface SmcDef extends CounterBase {
   elrReplacement?: string;
   /** Japanese leaders (SK4 8.1.7): no broken side; a failed MC wounds instead. */
   noBrokenSide?: true;
+  /** Full ASL Battle Hardening (ASLRB A15.3): the next higher grade leader, or `'fanatic'` for the best possible one. */
+  battleHardening?: string;
+  /**
+   * Full ASL: a hero (ASLRB A15.2), a SMC of "1-4-9" with no broken side (A1.4) and no leadership: his inherent FP and
+   * Range. Wounded, his counter is flipped to its 1-3-8 side (A17.1). Never in a Starter Kit counter set.
+   */
+  hero?: { fp: number; range: number };
 }
 
 /** Machine guns, flamethrowers and demolition charges (SK1), light mortars and light anti-tank weapons (SK2 ordnance SW). */
@@ -552,9 +569,9 @@ export interface Tables {
   /**
    * Leader Creation Table: original dr (the table applies its own drms) -> leader def id (or null).
    * `ccColumnsBelowEven`: for a promotion from a CC attack, how many odds columns below 1:1 it was
-   * made at (-1 drm each; SK4 CC example).
+   * made at (-1 drm each; SK4 CC example). `extraDrm`: further drm a ruleset adds (full ASL: A18.2's Morale Level ≥ 8).
    */
-  leaderCreation(nationality: string, unitMorale: number, dr: number, broken?: boolean, ccColumnsBelowEven?: number): string | null;
+  leaderCreation(nationality: string, unitMorale: number, dr: number, broken?: boolean, ccColumnsBelowEven?: number, extraDrm?: number): string | null;
   /**
    * To Hit Chart (SK4 3.2.4): the Gun's row (by counter def) at a range and Target Type, or null when
    * the Gun has no entry (beyond its range, or a Target Type it cannot use, e.g. AP-only on the ATT).

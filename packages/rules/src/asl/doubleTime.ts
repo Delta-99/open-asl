@@ -38,6 +38,7 @@ export function lateDoubleTimeIllegal(env: QueryEnv, unit: PieceId): string | nu
   if (ms.assault) return 'Assault Movement cannot be voluntarily voided (ASLRB A4.61)';
   if (ms.doubleTime || ms.lateDt?.includes(unit)) return `${unit} is already Double Timing (ASLRB A4.5)`;
   if (wounds(p) > 0) return `${unit} is wounded: no Double Time (ASLRB A4.5)`;
+  if (p.tags['berserk'] === true) return `${unit} is berserk: its eight MF can never be increased (ASLRB A15.431)`;
   if (isCx(p)) return `${unit} is already CX (ASLRB A4.5)`;
   if (p.tags['cxPrev'] !== undefined) return `${unit} was CX when this MPh began, which bars Double Time this MPh (ASLRB A4.51)`;
   if (triedWireExit(env, unit)) return `${unit} has moved beneath Wire this turn: no Double Time (ASLRB B26.46)`;

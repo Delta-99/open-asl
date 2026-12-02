@@ -154,7 +154,8 @@ export interface AarCasualty {
   sw?: string;
   /** The hex it died in, without its board letter; null when unknown. */
   hex: string | null;
-  kind: 'eliminated' | 'reduced';
+  /** Full ASL adds 'captured' and 'released' (ASLRB A26.222: CVP while a prisoner, lost again when freed). */
+  kind: 'eliminated' | 'reduced' | 'captured' | 'released';
   leader?: boolean;
   vehicle?: boolean;
   /** In plain words: "KIA · 12 FP from L7, DR 3". */

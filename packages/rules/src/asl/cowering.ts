@@ -29,8 +29,8 @@ export function cowerExempt(env: QueryEnv, id: PieceId): boolean {
   const p = pieceOf(env, id);
   const m = mmc(env, p);
   if (!m) return true;
-  // "a ... Fanatic unit" (A7.9, A10.8).
-  if (p.tags['fanatic'] === true) return true;
+  // "a ... Fanatic unit" (A7.9, A10.8), a berserk one (A7.9, A15.42).
+  if (p.tags['fanatic'] === true || p.tags['berserk'] === true) return true;
   const sc = statics(env).scenario;
   const freeFrench = sc.service?.armies?.[p.side] === 'free-french';
   if (m.nationality === 'br' && !freeFrench && (m.quality === 'E' || m.quality === '1' || m.kind === 'crew')) return true;

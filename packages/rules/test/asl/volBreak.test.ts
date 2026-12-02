@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameEvent, GameState, RuleModule } from '@asl/engine';
-import { VB_FAILURE_TO_ROUT, VB_MELEE, VB_NO_ENEMY, VOL_BREAK_DECISION, aslCoreModules, piecesModule, turnModule, volBreakIllegal, type CounterDef, type HexTerrainSpec, type ScenarioDef } from '../../src';
+import { VB_FAILURE_TO_ROUT, VB_MELEE, VB_NO_ENEMY, VB_SURRENDER, VOL_BREAK_DECISION, aslCoreModules, piecesModule, turnModule, volBreakIllegal, type CounterDef, type HexTerrainSpec, type ScenarioDef } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -19,8 +19,8 @@ const COUNTERS: Record<string, CounterDef> = {
   'ru.L80': { id: 'ru.L80', nationality: 'ru', kind: 'leader', morale: 8, brokenMorale: 8, leadership: 0, selfRally: true } as CounterDef,
 };
 
-function game(pieces: PieceSpec[], opts: { dice?: number[]; startPhase?: string; scenario?: Partial<ScenarioDef>; hexMarkers?: Record<string, Record<string, unknown>> } = {}) {
-  return makeEngine({ board: 'u', terrain: TERRAIN, scenario: opts.scenario ?? RU_GE, modules: ASL, startPhase: opts.startPhase ?? 'RtPh', pieces, counters: COUNTERS, ...(opts.dice ? { dice: opts.dice } : {}), ...(opts.hexMarkers ? { hexMarkers: opts.hexMarkers } : {}) });
+function game(pieces: PieceSpec[], opts: { dice?: number[]; startPhase?: string; scenario?: Partial<ScenarioDef>; hexMarkers?: Record<string, Record<string, unknown>>; terrain?: Record<string, HexTerrainSpec> } = {}) {
+  return makeEngine({ board: 'u', terrain: { ...TERRAIN, ...opts.terrain }, scenario: opts.scenario ?? RU_GE, modules: ASL, startPhase: opts.startPhase ?? 'RtPh', pieces, counters: COUNTERS, ...(opts.dice ? { dice: opts.dice } : {}), ...(opts.hexMarkers ? { hexMarkers: opts.hexMarkers } : {}) });
 }
 const ev = <T,>(events: GameEvent[], type: string) => events.filter((e) => e.type === type).map((e) => e.payload as T);
 const breakers = (engine: Engine, s: GameState, side = 'ru') => engine.legalActions(s, side).filter((a) => a.type === 'rout.volBreak').map((a) => a['unit'] as string).sort();
@@ -85,6 +85,12 @@ describe('A10.41: who may break voluntarily', () => {
 });
 
 describe('A10.41: the break', () => {
+  it('no Voluntary Break into an immediate surrender (Q&A to A10.41 & A20.21)', () => {
+    // In the open beside a German 4-6-7: broken, it could rout only across Open Ground in his LOS.
+    const { engine, state } = game([{ id: 'r', def: 'ru.447', side: 'ru', hex: 'uR8' }, { id: 'g', def: 'ge.467', side: 'ge', hex: 'uR7' }]);
+    expect(volBreakIllegal(engine.env(state), 'r')).toBe(VB_SURRENDER);
+  });
+
   it('broken, DM, its Pin gone; no ELR or Disruption follows, even for a unit at the end of its chain', () => {
     const { engine, state } = game([{ id: 'r', def: 'ru.426', side: 'ru', hex: 'uJ4', tags: { pinned: true } }, { id: 'g', def: 'ge.467', side: 'ge', hex: 'uJ7' }]);
     const t = act(engine, state, { type: 'rout.volBreak', unit: 'r' });
@@ -109,15 +115,20 @@ describe('A10.41: the break', () => {
       { id: 'd', def: 'ru.426', side: 'ru', hex: 'uK4', tags: { broken: true, dm: true, disrupted: true } },
       { id: 'g', def: 'ge.467', side: 'ge', hex: 'uJ5' },
       { id: 'g2', def: 'ge.467', side: 'ge', hex: 'uK5' },
-    ]);
+      // Woods in J3: broken, the HS could rout away without Interdiction, so it would not surrender (Q&A to A10.41 & A20.21).
+    ], { terrain: { uJ3: { terrain: 'woods' } } });
     expect(engine.currentDecision(state)?.kind).toBe(VOL_BREAK_DECISION);
     // The Disrupted squad has not surrendered yet: the Voluntary Breaks come first.
     expect(state.pieces['d']!.loc.kind).toBe('hex');
     const t = act(engine, state, { type: 'rout.volBreak', unit: 'hs' });
-    expect(ev(t.events, 'asl.disrupted.surrender').map((x) => (x as { unit: string }).unit)).toEqual(['d']);
-    expect(t.events.findIndex((e) => e.type === 'asl.volBreak')).toBeLessThan(t.events.findIndex((e) => e.type === 'asl.disrupted.surrender'));
-    expect(engine.legalActions(t.state, 'ru').some((a) => a.type === 'rout.step' && a['unit'] === 'hs')).toBe(true);
-    expect(t.state.phase).toBe('RtPh');
+    // Q2 "must Surrender to the 4-6-7 in R1 despite having a legal rout path": the German takes it (A20.21).
+    expect(ev(t.events, 'asl.surrender').map((x) => (x as { units: string[] }).units)).toEqual([['d']]);
+    expect(t.events.findIndex((e) => e.type === 'asl.volBreak')).toBeLessThan(t.events.findIndex((e) => e.type === 'asl.surrender'));
+    expect(engine.currentDecision(t.state)).toMatchObject({ kind: 'asl.surrender', owner: 'ge' });
+    const s = act(engine, t.state, { type: 'surrender.accept', to: 'g2', units: ['d'] }).state;
+    expect(s.pieces['d']).toMatchObject({ defId: 'x.unarmed', loc: { kind: 'guarded', by: 'g2' } });
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'rout.step' && a['unit'] === 'hs')).toBe(true);
+    expect(s.phase).toBe('RtPh');
   });
 
   it('the DEFENDER breaks at the start of its own rout step, after the ATTACKER’s routs (Q&A to A10.41)', () => {

@@ -139,6 +139,9 @@ function arrive(ctx: Ctx, units: PieceId[], hex: HexId) {
   }
 }
 
+/** Units arriving in `hex` other than by moving or advancing (full ASL: a Withdrawal from Melee, ASLRB A11.21) go on top of its Wire (B26.4). */
+export const wireArrive = (ctx: Ctx, units: PieceId[], hex: HexId) => arrive(ctx, units, hex);
+
 /** Take a Wire counter off: every position in its hex goes with it. */
 export function removeWire(ctx: Ctx, c: FortRecord, reason: string) {
   removeFortification(ctx, c.id, reason);

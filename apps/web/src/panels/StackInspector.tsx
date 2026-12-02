@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { woundedHeroFace } from '../game/heatOfBattle';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
 import { entrenchmentAt, entrenchmentName, entrenchmentRoom, hexName, isEntrenched, stunLabel } from '@asl/rules';
 import { AMMO_NAME, haltedUnits, hexOfLoc, isCaveLoc, ppOf, terrainOf, acquisitionsAt, ammoOut, coveredArc, defOf, fireMarker, gunIdent, isWeaponDef, levelOfLoc, locOf, locationsOf, moveState, shownFireMarker, smokeDrm, smokeGrenades, stackOrder, swHeldBy, unitsInHex, unpossessedWeaponsAt, unpossessedWeaponsInHex, type Statics } from '@asl/rules';
@@ -117,7 +118,9 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
     .flatMap((side) => {
       const mine = here.filter((p) => p.side === side);
       return [...mine.filter(isVeh), ...stackOrder(env, mine.filter((p) => !isVeh(p)))].reverse();
-    });
+    })
+    // Full ASL: a Guard's prisoners listed directly above it (ASLRB A20.5), read-only.
+    .flatMap((u) => [...Object.values(env.state.pieces).filter((x) => x.loc.kind === 'guarded' && x.loc.by === u.id).sort((a, b) => (a.id < b.id ? -1 : 1)), u]);
   /** A unit's SW, top first: a SW lies above the Gun it is possessed with. */
   const heldTopDown = (u: Piece) =>
     swHeldBy(env.state, u.id)
@@ -156,7 +159,8 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
 
   const row = (p: Piece, nested = false) => {
     const d = defOf(env, p);
-    const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true;
+    // A prisoner shows its prisoner face, the back of its white counter (ASLRB A20.5).
+    const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true || p.loc.kind === 'guarded' || p.tags['prisoner'] === true || woundedHeroFace(p);
     // Turned over, the counter shows its other face: the back of one showing its front, the front of one already flipped.
     const turn = hasBack(p.defId);
     const showsBack = flipped !== (turn && turnedHere.has(p.id));
@@ -189,7 +193,11 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
             <span className="noimg" />
           )}
           <span className="pname" title={d.kind === 'unknown' ? undefined : counterNotes(d).join(' · ')}>
-            <span className={`nat nat-${d.nationality}`}>{nationName(env, d.nationality)}</span> {defLabel(d)}
+            {/* An Unarmed counter has no nationality of its own: its side's (ASLRB A20.5). */}
+            {(() => {
+              const nat = d.nationality === 'x' ? ((env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? d.nationality) : d.nationality;
+              return <span className={`nat nat-${nat}`}>{nationName(env, nat)}</span>;
+            })()} {defLabel(d)}
             {d.kind === 'sw' && <span className="muted small"> {d.fp}-{d.range}{swUse(p, d.rof)} {ppOf(env, p)}PP{p.tags['disassembled'] ? ' · disassembled' : ''}{d.latw ? ` · ${latwToHit(d.latw.th)}` : ''}</span>}
             {d.kind === 'vehicle' && (
               <span className="muted small">

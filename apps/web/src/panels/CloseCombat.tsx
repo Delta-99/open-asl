@@ -16,11 +16,15 @@ import {
   type AmbushRoll,
   type CcAttack,
   type CcAttackPreview,
+  captureDrm,
+  captureIllegal,
 } from '@asl/rules';
 import { playSfx } from '../audio/engine';
 import { Die, displayDice } from '../fx/DiceTray';
 import { counterImage } from '../game/assets';
 import { hexNamer, pieceLabel } from '../game/describe';
+import { ccHeroicChips, toggleHeroicIn } from '../game/heatOfBattle';
+import { announceViews, announcedOf, keepLabel, withdrawBanner, withdrawZoneUse, withdrawers, type AnnounceView } from '../game/ccWithdrawal';
 
 /*
  * The Close Combat overlay (SK1 3.8): both players watch one hex's Close Combat here, from the
@@ -52,6 +56,12 @@ interface Props {
   onShown?(shown: boolean): void;
   /** Told while the overlay lingers over its results, so a computer opponent waits before playing on over them. */
   onLinger?(lingering: boolean): void;
+  /**
+   * Full ASL: the unit whose withdrawal is being placed on the map (ASLRB A11.21): the overlay steps aside to a slim bar
+   * while the board lights its Locations. `onPick` starts (or, with null, cancels) the placing.
+   */
+  picking?: PieceId | null;
+  onPick?(unit: PieceId | null, keep?: PieceId[]): void;
 }
 
 interface UnitSnap {
@@ -80,6 +90,10 @@ interface UnitView extends UnitSnap {
   stackedOn: PieceId | null;
   /** Sequential CC: this unit has made its attack already. */
   spent: boolean;
+  /** Full ASL: the Location it withdrew to (ASLRB A11.2, A11.22, A11.41, A11.8), or null. */
+  away: string | null;
+  /** Full ASL: captured in this CC (ASLRB A20.22): a prisoner now. */
+  captured?: boolean;
 }
 
 export interface Card {
@@ -100,7 +114,7 @@ interface AmbushView {
   ambusher: SideId | null | undefined;
 }
 
-type Step = 'arrange' | 'ambush' | 'declare' | 'resolving';
+type Step = 'announce' | 'arrange' | 'ambush' | 'declare' | 'withdraw' | 'resolving' | 'escape' | 'escapeAttack' | 'captureChoice' | 'guardChoice';
 
 interface View {
   hex: HexId;
@@ -189,26 +203,34 @@ type CcSlice = NonNullable<ReturnType<typeof ccStateOf>>;
 function buildView(session: CcSession, here: CcSlice, env: QueryEnv, log: LoggedEvent[], decision: Decision | undefined): View {
   const { hex, attacker } = session;
   const defender = otherSide(env.state, attacker);
-  const forHex = decision && decision.data?.['hex'] === hex ? decision : undefined;
+  // Full ASL: an escape or a capture choice names its Location `loc` (ASLRB A20.55, A20.22).
+  const forHex = decision && (decision.data?.['hex'] ?? decision.data?.['loc']) === hex ? decision : undefined;
   const sequential = here.step === 'sequential' || !!forHex?.data?.['sequential'];
 
   // Units: the snapshot, plus anyone who joined since (a field-promoted leader), as they stand now.
   const roster = {} as Record<SideId, UnitView[]>;
   const toView = (u: UnitSnap): UnitView => {
     const p = env.state.pieces[u.id];
+    // A unit that withdrew (full ASL) is on the map elsewhere: gone from the CC, not dead.
+    const loc = p?.loc.kind === 'hex' ? (p.loc.level ? `${p.loc.hex}:${p.loc.level}` : p.loc.hex) : null;
+    const away = loc && p!.loc.kind === 'hex' && p!.loc.hex !== hex && !p!.loc.sub ? loc : null;
     const dead = !p || p.loc.kind !== 'hex' || p.loc.hex !== hex;
+    // Full ASL: captured in this CC (ASLRB A20.22): a prisoner now, shown with its prisoner face.
+    const captured = !!p && p.loc.kind === 'guarded';
     const broken = !!p && isBroken(p);
     const defId = p?.defId ?? u.defId;
     return {
       ...u,
       label: p ? shortLabel(env, p) : u.label,
-      img: counterImage(defId, broken),
+      img: counterImage(defId, broken || captured),
+      captured,
       dead,
       reduced: !!p && p.defId !== u.defId,
       broken,
       leader: !!p && !!smc(env, p),
       stackedOn: p && !dead ? stackedOn(env, p) : null,
       spent: !!here.attacked?.includes(u.id),
+      away,
     };
   };
   for (const side of env.state.sides) {
@@ -316,11 +338,26 @@ function buildView(session: CcSession, here: CcSlice, env: QueryEnv, log: Logged
 
   let step: Step = 'resolving';
   let acting: SideId | undefined;
-  if (forHex?.kind === 'ccArrange') {
+  if (forHex?.kind === 'ccAnnounce') {
+    step = 'announce';
+    acting = forHex.owner;
+  } else if (forHex?.kind === 'ccWithdraw') {
+    step = 'withdraw';
+    acting = forHex.owner;
+  } else if (forHex?.kind === 'ccArrange') {
     step = 'arrange';
     acting = forHex.owner;
   } else if (forHex?.kind === 'ccDeclare') {
     step = 'declare';
+    acting = forHex.owner;
+  } else if (forHex?.kind === 'asl.escape') {
+    step = forHex.data?.['step'] === 'attack' ? 'escapeAttack' : 'escape';
+    acting = forHex.owner;
+  } else if (forHex?.kind === 'asl.captureChoice') {
+    step = 'captureChoice';
+    acting = forHex.owner;
+  } else if (forHex?.kind === 'asl.guardChoice') {
+    step = 'guardChoice';
     acting = forHex.owner;
   } else if (ambush && ambush.ambusher === undefined) step = 'ambush';
   return { hex, attacker, defender, step, ...(acting ? { acting } : {}), sequential, ambush, roster, cards, order, melee: env.state.hexMarkers[hex]?.['melee'] === true };
@@ -443,7 +480,7 @@ interface PanelProps extends Props {
   dismiss(): void;
 }
 
-function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, check, plain, animate, session, view, dismiss }: PanelProps) {
+function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, check, plain, animate, session, view, dismiss, picking, onPick }: PanelProps) {
   const hexLabel = hexNamer(env);
   const { hex, step, acting, sequential, roster, order } = view;
   const mine = !!owner && acting === owner && session.phase === 'open' && !resolving;
@@ -454,6 +491,18 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
   const unitOf = (id: PieceId) => units.get(id);
   const [error, setError] = useState<string | null>(null);
 
+  // --- Full ASL: the announcement and the withdrawals (ASLRB A11.2, A11.14, A11.16, A11.22, A11.41).
+  const zoneUse = mine ? withdrawZoneUse(env, decision) : null;
+  const announced = announcedOf(env, hex);
+  const views = useMemo(() => (me && step === 'announce' ? announceViews(env, me) : []), [env, me, step]);
+  const viewOf = (id: PieceId): AnnounceView | undefined => views.find((v) => v.unit === id);
+  const goers = mine ? withdrawers(env, decision) : [];
+  // Full ASL escape (ASLRB A20.55): the prisoners set out to try; the units at the Kill Number of a capture (A20.22).
+  const escapeReady = mine && step === 'escape' ? Object.values(env.state.pieces).filter((p) => p.side === me && p.tags['escapeFrom'] !== undefined && p.tags['escaping'] !== true).map((p) => p.id) : [];
+  const choosable = mine && step === 'captureChoice' ? ((decision?.data?.['units'] as PieceId[] | undefined) ?? []) : [];
+  const guardables = mine && step === 'guardChoice' ? ((decision?.data?.['candidates'] as PieceId[] | undefined) ?? []).filter((id) => !check({ type: 'prisoners.chooseGuard', to: id })) : [];
+  const withdrawingNow = (id: PieceId) => announced.withdraw.includes(id) && !unitOf(id)?.dead && !unitOf(id)?.away;
+
   // --- the declaring player's groups, started afresh for each decision.
   const [draft, setDraft] = useState<{ decisionId: string; groups: CcAttack[]; current: number }>({ decisionId: '', groups: [{ attackers: [], targets: [] }], current: 0 });
   useEffect(() => {
@@ -463,7 +512,8 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
   const inGroup = (id: PieceId) => groups.findIndex((g) => g.attackers.includes(id) || g.targets.includes(id));
   const setGroups = (gs: CcAttack[], current = draft.current) => {
     // Empty groups go (the dashed card takes new ones); one stays when there is nothing else.
-    const kept = gs.filter((g) => g.attackers.length + g.targets.length > 0);
+    // A heroic leader named on an attack he has left no longer uses his heroic DRM in it (ASLRB A15.21).
+    const kept = gs.filter((g) => g.attackers.length + g.targets.length > 0).map((g) => (g.heroic && g.heroic.some((h) => !g.attackers.includes(h)) ? toggleHeroicIn(g, g.heroic.find((h) => !g.attackers.includes(h))!) : g));
     const list = kept.length ? kept : [{ attackers: [], targets: [] }];
     setDraft({ ...draft, groups: list, current: Math.min(current, list.length - 1) });
     setError(null);
@@ -472,12 +522,12 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
   const without = (id: PieceId): CcAttack[] => {
     const u = unitOf(id);
     const mates = u && u.side === them ? ccDefensiveGroup(env, id) : [id];
-    return groups.map((g) => ({ attackers: g.attackers.filter((x) => x !== id), targets: g.targets.filter((x) => !mates.includes(x)) }));
+    return groups.map((g) => ({ ...g, attackers: g.attackers.filter((x) => x !== id), targets: g.targets.filter((x) => !mates.includes(x)) }));
   };
   const addTo = (gs: CcAttack[], i: number, id: PieceId): CcAttack[] => {
     const u = unitOf(id);
     if (!u || u.dead) return gs;
-    const out = gs.map((g) => ({ attackers: [...g.attackers], targets: [...g.targets] }));
+    const out = gs.map((g) => ({ ...g, attackers: [...g.attackers], targets: [...g.targets] }));
     const g = out[i];
     if (!g) return gs;
     if (u.side === me) {
@@ -505,16 +555,55 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
     if (!mine || closing) return false;
     const u = unitOf(id);
     if (!u || u.dead) return false;
+    if (step === 'announce') return u.side === me;
+    if (step === 'withdraw') return u.side === me && goers.some((c) => c.unit === id);
     if (step === 'arrange') return u.side === me && u.leader && !u.spent;
-    if (step !== 'declare') return false;
+    // Full ASL escape (ASLRB A20.55): the prisoners that may try, into the Escape zone; then their attack, as a declaration.
+    if (step === 'escape') return u.side === me && escapeReady.includes(id);
+    if (step !== 'declare' && step !== 'escapeAttack') return false;
     // A unit that has attacked (sequential CC with a vehicle, SK4 3.8) may not attack again, but may still be attacked.
     if (u.side === me) return !u.broken && !u.spent;
     return u.side === them;
+  };
+  /** A unit dropped into its side's Withdraw zone: announced (A11.2), or its withdrawal placed on the map now (A11.22, A11.41). */
+  const toWithdraw = (id: PieceId) => {
+    if (step === 'announce') {
+      const v = viewOf(id);
+      const err = run({ type: 'cc.announce', unit: id, as: 'withdraw', keep: v?.keeps[0] ?? [] });
+      setError(plain(err));
+      if (!err) playSfx('ui.place');
+      return;
+    }
+    const c = goers.find((x) => x.unit === id);
+    if (!c) {
+      setError(step === 'declare' ? 'Only the ambushing Infantry may decline the CC by withdrawing, before it is resolved (ASLRB A11.41)' : 'That unit may not withdraw now');
+      return;
+    }
+    setError(null);
+    onPick?.(id, c.keeps?.[0]);
   };
   const drop = (id: PieceId, zone: string | null) => {
     if (!zone) return;
     const u = unitOf(id);
     if (!u) return;
+    if (zone === `wd:${me}`) return toWithdraw(id);
+    if (step === 'escape') {
+      if (zone === `esc:${me}`) {
+        const err = run({ type: 'escape.try', unit: id });
+        setError(plain(err));
+        if (!err) playSfx('ui.place');
+      }
+      return;
+    }
+    if (step === 'announce') {
+      if (zone === `solo:${me}`) {
+        const err = run({ type: 'cc.announce', unit: id, as: 'solo' });
+        setError(plain(err));
+        if (!err) playSfx('ui.place');
+      } else if (zone === `pool:${me}` && (announced.withdraw.includes(id) || announced.solo.includes(id))) setError(plain(run({ type: 'cc.announce', unit: id, as: 'stand' })));
+      return;
+    }
+    if (step === 'withdraw') return;
     if (step === 'arrange') {
       const m = /^stack:(.+)$/.exec(zone);
       if (m && m[1] !== id) {
@@ -539,7 +628,18 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
     }
   };
   const tap = (id: PieceId) => {
-    if (step !== 'declare' || !mine) return;
+    if (mine && step === 'withdraw' && goers.some((c) => c.unit === id)) return toWithdraw(id);
+    // The defender gives up one of the units at the Kill Number to the capture (ASLRB A20.22).
+    if (mine && step === 'captureChoice' && choosable.includes(id)) {
+      setError(plain(run({ type: 'capture.choose', unit: id })));
+      return;
+    }
+    // The captor picks the Guard among the capturing units able to take the prisoners (ASLRB A20.5).
+    if (mine && step === 'guardChoice' && guardables.includes(id)) {
+      setError(plain(run({ type: 'prisoners.chooseGuard', to: id })));
+      return;
+    }
+    if ((step !== 'declare' && step !== 'escapeAttack') || !mine) return;
     const i = inGroup(id);
     if (i >= 0) setGroups(without(id), i);
     else {
@@ -550,9 +650,11 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
   const { handlers, ghost, over, dragging } = useCcDrag({ canDrag, onDrop: drop, onTap: tap });
 
   const attacks = groups.filter((g) => g.attackers.length || g.targets.length);
-  const lockErr = mine && step === 'declare' ? plain(check({ type: 'cc.declare', attacks })) : null;
+  const escapeAttack = step === 'escapeAttack' ? attacks[0] : undefined;
+  const lockErr =
+    mine && step === 'declare' ? plain(check({ type: 'cc.declare', attacks })) : mine && escapeAttack ? plain(check({ type: 'escape.attack', attackers: escapeAttack.attackers, targets: escapeAttack.targets })) : null;
   const lockIn = () => {
-    const err = run({ type: 'cc.declare', attacks });
+    const err = escapeAttack ? run({ type: 'escape.attack', attackers: escapeAttack.attackers, targets: escapeAttack.targets }) : run({ type: 'cc.declare', attacks });
     setError(err);
   };
   const everyone = () => {
@@ -564,18 +666,23 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
   const sides = order;
   const unitsOf = (side: SideId) => roster[side] ?? [];
   const free = (u: UnitView) => inGroup(u.id) < 0;
-  const unitCls = (u: UnitView) => `cc-unit side-${u.side}${u.dead ? ' dead' : ''}${u.reduced ? ' reduced' : ''}${u.spent && u.side === me ? ' spent' : ''}${canDrag(u.id) ? ' grab' : ''}${dragging === u.id ? ' lifted' : ''}`;
+  const unitCls = (u: UnitView) => `cc-unit side-${u.side}${u.away ? ' away' : u.captured ? ' captured' : u.dead ? ' dead' : ''}${u.reduced ? ' reduced' : ''}${u.spent && u.side === me ? ' spent' : ''}${canDrag(u.id) ? ' grab' : ''}${choosable.includes(u.id) || guardables.includes(u.id) ? ' choose' : ''}${dragging === u.id ? ' lifted' : ''}`;
   const unit = (u: UnitView, small = false) => (
-    <button key={u.id} type="button" className={`${unitCls(u)}${small ? ' small' : ''}`} data-cc-unit={u.id} title={u.label} {...handlers(u.id)}>
+    <button key={u.id} type="button" className={`${unitCls(u)}${small ? ' small' : ''}`} data-cc-unit={u.id} title={viewOf(u.id)?.withdrawWhy ? `${u.label}: ${plain(viewOf(u.id)!.withdrawWhy)}` : u.label} {...handlers(u.id)}>
       {u.img ? <img src={u.img} alt={u.label} draggable={false} /> : <i>{u.label}</i>}
       <small>{u.label}</small>
+      {u.away && <small className="cc-tag">withdrew to {hexLabel(u.away)}</small>}
+      {u.captured && <small className="cc-tag">captured</small>}
+      {withdrawingNow(u.id) && <small className="cc-tag">{announced.forced.includes(u.id) ? 'must withdraw' : 'withdrawing'}</small>}
+      {announced.solo.includes(u.id) && !u.dead && <small className="cc-tag">attacks alone</small>}
     </button>
   );
   const chips = (ids: PieceId[], small = true) => ids.map((id) => unitOf(id)).filter((u): u is UnitView => !!u).map((u) => unit(u, small));
   /** A side's units not in a group: MMC with the leaders stacked on them, then the rest. */
   const pool = (side: SideId) => {
     const units = unitsOf(side);
-    const shown = mine && step === 'declare' && (side === me || side === them) ? units.filter(free) : units;
+    // Announced units sit in their Withdraw (or solo) zone while the announcement goes on.
+    const shown = mine && (step === 'declare' || step === 'escapeAttack') && (side === me || side === them) ? units.filter(free) : step === 'announce' ? units.filter((u) => !announced.withdraw.includes(u.id) && !announced.solo.includes(u.id)) : units;
     const mmcs = shown.filter((u) => !u.leader);
     const riders = (m: UnitView) => shown.filter((u) => u.leader && u.stackedOn === m.id);
     const loose = shown.filter((u) => u.leader && !mmcs.some((m) => m.id === u.stackedOn));
@@ -608,6 +715,25 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
   const groupCard = (g: CcAttack, i: number) => {
     const pv = me ? ccAttackPreview(env, hex, me, g) : null;
     const ready = g.attackers.length > 0 && g.targets.length > 0;
+    // Full ASL: the Capture chip of the group (ASLRB A20.22), greyed with the reason; the DRM it brings, per target.
+    const full = (env.statics as { scenario: { ruleset?: string } }).scenario.ruleset === 'full-asl' && step === 'declare';
+    const capWhy = full && ready ? captureIllegal(env, g.attackers, g.targets) : full ? 'Drag attackers and targets in first' : null;
+    const capDrms = full && g.capture && ready ? g.targets.map((t) => `${captureDrm(env, t) < 0 ? '-1 vs Inexperienced (A19.35)' : captureDrm(env, t) > 0 ? '+1' : 'none vs non-elite Italians (A25.63)'} ${unitOf(t)?.label ?? t}`) : [];
+    const toggleCapture = (e: { stopPropagation(): void }) => {
+      e.stopPropagation();
+      if (capWhy) return setError(plain(capWhy));
+      setGroups(groups.map((x, j) => (j === i ? (x.capture ? { attackers: x.attackers, targets: x.targets, ...(x.heroic?.length ? { heroic: x.heroic } : {}) } : { ...x, capture: true as const }) : x)), i);
+    };
+    // Full ASL: each heroic leader attacking uses his leadership or his heroic -1, not both (ASLRB A15.21, A15.24): a chip
+    // per heroic leader toggles it; the engine's reason greys it.
+    const heroics = full ? ccHeroicChips(env, g) : [];
+    const toggleHeroic = (id: PieceId) => (e: { stopPropagation(): void }) => {
+      e.stopPropagation();
+      const next = toggleHeroicIn(g, id);
+      const why = me ? ccAttackPreview(env, hex, me, next).illegal : null;
+      if (why && ready) return setError(plain(why));
+      setGroups(groups.map((x, j) => (j === i ? next : x)), i);
+    };
     return (
       <div key={i} className={`cc-group mine side-${me}${i === draft.current ? ' current' : ''}`} onClick={() => setDraft({ ...draft, current: i })}>
         <div className={`cc-zone a${over === `g:${i}:a` ? ' over' : ''}`} data-cc-zone={`g:${i}:a`}>
@@ -615,6 +741,17 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
           {g.attackers.length === 0 && <span className="cc-hint">drag your attackers here</span>}
         </div>
         <Odds pv={pv} ready={ready} plain={plain} />
+        {full && (
+          <button type="button" className={`cc-capture${g.capture ? ' on' : ''}${capWhy ? ' off' : ''}`} title={capWhy ? plain(capWhy) ?? '' : 'A capture attempt (ASLRB A20.22): +1 per target, -1 vs Inexperienced; below the Kill Number captured, on it one unit (a squad: one HS) of the defender\'s choice'} onClick={toggleCapture}>
+            ⛓ Capture{g.capture ? ': on' : ''}
+            {capDrms.length > 0 && <small>{capDrms.join(' · ')}</small>}
+          </button>
+        )}
+        {heroics.map((h) => (
+          <button key={h.unit} type="button" className={`cc-capture${h.on ? ' on' : ''}`} title={h.hint} onClick={toggleHeroic(h.unit)}>
+            ★ {h.label}
+          </button>
+        ))}
         <div className={`cc-zone t${over === `g:${i}:t` ? ' over' : ''}`} data-cc-zone={`g:${i}:t`}>
           {chips(g.targets)}
           {g.targets.length === 0 && <span className="cc-hint">drag the enemy to attack here</span>}
@@ -674,13 +811,90 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
     );
   };
 
+  const withdrawText = mine ? withdrawBanner(env, decision, sideName) : null;
+  /**
+   * A side's Withdraw zone (ASLRB A11.2): its announced withdrawers (a broken one locked, A11.16), each with the SW it
+   * keeps within its IPC; for the side announcing, the drop target, its units that may not withdraw greyed with the
+   * reason, and the solo zone of its SMC (A11.14). In a withdrawal step, the units that may go now.
+   */
+  const withdrawZone = (side: SideId) => {
+    const acting = mine && side === me;
+    const zone = `wd:${side}`;
+    const dragged = dragging && unitOf(dragging)?.side === side ? viewOf(dragging) : undefined;
+    const refuse = acting && over === zone && step === 'announce' && dragged?.withdrawWhy && !dragged.forced ? dragged.withdrawWhy : null;
+    const inZone = announced.withdraw.filter((id) => unitOf(id)?.side === side);
+    const ready = acting && step === 'withdraw' ? goers.map((c) => c.unit).filter((id) => !inZone.includes(id)) : [];
+    const barred = acting && step === 'announce' ? views.filter((v) => v.withdrawWhy && !v.forced && v.status !== 'withdraw') : [];
+    const soloers = announced.solo.filter((id) => unitOf(id)?.side === side);
+    const canSolo = acting && step === 'announce' && views.some((v) => !v.soloWhy || v.status === 'solo');
+    if (!acting && !inZone.length && !soloers.length) return null;
+    return (
+      <div key={side} className={`cc-wd-side side-${side}`}>
+        <div className={`cc-zone wd${over === zone ? (refuse ? ' refuse' : ' over') : ''}${acting ? ' mine' : ''}`} {...(acting ? { 'data-cc-zone': zone } : {})}>
+          <span className="cc-hint">{sideName(side)} · Withdraw{step === 'withdraw' && acting ? ': click a unit, then its Location' : ''}</span>
+          {inZone.map((id) => {
+            const v = viewOf(id);
+            return (
+              <div key={id} className="cc-wd-unit">
+                {chips([id])}
+                {announced.forced.includes(id) && <span className="cc-lock">🔒 must Withdraw (A11.16)</span>}
+                {v && v.keeps.length > 1 && (
+                  <span className="cc-keeps">
+                    {v.keeps.map((k) => (
+                      <button key={k.join('+') || 'none'} type="button" className="ghost" onClick={() => setError(plain(run({ type: 'cc.announce', unit: id, as: 'withdraw', keep: k })))}>
+                        {keepLabel(env, k)}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {ready.length > 0 && chips(ready)}
+          {refuse && <span className="cc-illegal">{plain(refuse)}</span>}
+          {acting && step === 'announce' && !inZone.length && !refuse && <span className="cc-hint">drag a unit here to Withdraw from Melee (A11.2): -2 to every attack on it, +1 per unit covering</span>}
+          {acting && zoneUse === 'ambush' && <span className="cc-hint">Ambush Withdrawal (A11.41): drag a unit here to decline the CC; its Location is chosen on the map</span>}
+          {barred.length > 0 && (
+            <div className="cc-barred">
+              {barred.map((v) => (
+                <span key={v.unit} className="cc-barred-unit" title={plain(v.withdrawWhy) ?? ''}>
+                  {chips([v.unit])}
+                  <span className="cc-why">{plain(v.withdrawWhy)}</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        {(canSolo || soloers.length > 0) && (
+          <div className={`cc-zone solo${over === `solo:${side}` ? ' over' : ''}`} {...(canSolo ? { 'data-cc-zone': `solo:${side}` } : {})}>
+            <span className="cc-hint">Attacks alone (A11.14)</span>
+            {chips(soloers)}
+          </div>
+        )}
+      </div>
+    );
+  };
   const title =
-    step === 'arrange'
+    step === 'announce'
+      ? `${sideName(acting)} announces Withdrawals${views.some((v) => !v.soloWhy) ? ' and solo attacks' : ''}`
+      : step === 'withdraw'
+      ? decision?.data?.['reason'] === 'infiltration'
+        ? `Infiltration: Original ${decision?.data?.['dr']}`
+        : `${sideName(acting)} withdraws`
+      : step === 'arrange'
       ? `${sideName(acting)} arranges leaders`
       : step === 'ambush'
       ? 'Ambush?'
       : step === 'declare'
       ? `${sideName(acting)} declares${sequential ? ' an attack' : ' attacks'}`
+      : step === 'escape'
+      ? `${sideName(acting)}: prisoners may try to escape (A20.55)`
+      : step === 'escapeAttack'
+      ? `${sideName(acting)}: the escapers attack first (A20.55, A11.33)`
+      : step === 'captureChoice'
+      ? `${sideName(acting)} gives up one unit to the capture (A20.22)`
+      : step === 'guardChoice'
+      ? `${sideName(acting)} chooses the Guard (A20.5)`
       : closing
       ? view.melee
         ? 'Melee'
@@ -703,6 +917,20 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
     );
   };
 
+  // Placing a withdrawal on the map: the overlay steps aside to a bar over the board (ASLRB A11.21).
+  if (picking && mine && unitOf(picking))
+    return (
+      <div className={`cc-pickbar side-${me}`} role="status">
+        <span className="kicker">Close Combat · {hexLabel(hex)}</span>
+        <span>
+          Choose where <b>{unitOf(picking)!.label}</b> {goers.find((c) => c.unit === picking)?.reason === 'street' ? 'returns' : 'withdraws'}: click a lit Location on the map (a building level by its handle).
+        </span>
+        {error && <span className="cc-error">{error}</span>}
+        <button className="ghost" onClick={() => onPick?.(null)}>
+          Back to the Close Combat
+        </button>
+      </div>
+    );
   return (
     <div className={`cc-overlay${session.phase === 'out' ? ' out' : ''}${animate ? '' : ' still'}`} role="dialog" aria-label="Close Combat">
       <div className={`cc-panel side-${acting ?? view.attacker}`}>
@@ -727,10 +955,18 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
                 {view.cards.map(resultCard)}
               </div>
             )}
-            {mine && step === 'declare' && (
+            {mine && step === 'escape' && (
+              <div className={`cc-zone esc${over === `esc:${me}` ? ' over' : ''} mine`} data-cc-zone={`esc:${me}`}>
+                <span className="cc-hint">Escape: drag a prisoner here to try ({view.melee ? 'in Melee: no NTC' : 'its NTC is rolled at once'}, A20.55)</span>
+                {chips(Object.values(env.state.pieces).filter((p) => p.side === me && p.tags['escaping'] === true && p.loc.kind === 'hex' && p.loc.hex === hex).map((p) => p.id))}
+              </div>
+            )}
+            {mine && step === 'captureChoice' && <p className="cc-hint cc-banner">Capture at the Kill Number: click the unit you give up (a squad gives up one HS; ASLRB A20.22).</p>}
+            {mine && step === 'guardChoice' && <p className="cc-hint cc-banner">Prisoners taken: click the capturing unit that guards them (ASLRB A20.5). The one with most room guards them until you choose.</p>}
+            {mine && (step === 'declare' || step === 'escapeAttack') && (
               <div className="cc-draft">
                 {groups.map(groupCard)}
-                {!sequential && (
+                {!sequential && step === 'declare' && (
                   <div className={`cc-group new${over === 'new' ? ' over' : ''}`} data-cc-zone="new">
                     <span className="cc-hint">+ drop a unit here for another attack</span>
                   </div>
@@ -738,6 +974,8 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
               </div>
             )}
             {mine && step === 'arrange' && <p className="cc-hint">Drag a leader onto one of your squads: he attacks and defends with the unit he is stacked on (SK1 3.8).</p>}
+            {withdrawText && <p className="cc-hint cc-banner">{withdrawText}</p>}
+            {(zoneUse || announced.withdraw.length > 0 || announced.solo.length > 0) && <div className="cc-wd">{sides.map(withdrawZone)}</div>}
             {step === 'ambush' && <p className="cc-hint">Each side rolls one die; three less than the other ambushes.</p>}
           </div>
           {pool(sides[1]!)}
@@ -755,6 +993,34 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
             <button className="primary" onClick={() => setError(run({ type: 'cc.arranged' }))}>
               Leaders arranged
             </button>
+          )}
+          {mine && step === 'announce' && (
+            <>
+              {!error && plain(check({ type: 'cc.announced' })) && <span className="cc-error">{plain(check({ type: 'cc.announced' }))}</span>}
+              <button className="primary" disabled={!!check({ type: 'cc.announced' })} onClick={() => setError(plain(run({ type: 'cc.announced' })))}>
+                Announcement done
+              </button>
+            </>
+          )}
+          {mine && step === 'withdraw' && (
+            <button className="ghost" disabled={!!check({ type: 'cc.stay' })} title={plain(check({ type: 'cc.stay' })) ?? ''} onClick={() => setError(plain(run({ type: 'cc.stay' })))}>
+              {decision?.data?.['reason'] === 'infiltration' ? 'Stay and fight' : 'The rest stay'}
+            </button>
+          )}
+          {mine && step === 'escape' && (
+            <button className="primary" onClick={() => setError(plain(run({ type: 'escape.done' })))}>
+              No more tries
+            </button>
+          )}
+          {mine && step === 'escapeAttack' && (
+            <>
+              <button className="ghost" onClick={() => setError(plain(run({ type: 'escape.done' })))}>
+                No escape attack
+              </button>
+              <button className="primary" disabled={!!lockErr || !escapeAttack} onClick={lockIn}>
+                Attack
+              </button>
+            </>
           )}
           {mine && step === 'declare' && (
             <>

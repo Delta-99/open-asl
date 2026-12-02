@@ -1,0 +1,33 @@
+name: Full ASL bug report
+description: Something plays wrong under the full ASL rules (ASLRB), rather than the Starter Kit.
+labels: [bug, Full ASL]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, and what the game did.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened
+      description: Quote the ASLRB rule number (for example A7.25 or D3.51) and say what it requires, in your own words.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Scenario or test bed, turn and phase
+      placeholder: T7, Turn 1, Russian Advancing Fire Phase
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: Steps, a screenshot, or the log lines. Hotseat games can be replayed from Home.
+  - type: input
+    id: env
+    attributes:
+      label: Browser and system
+      placeholder: Firefox 140, Windows 11

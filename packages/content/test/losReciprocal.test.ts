@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildMap } from '../src/maps';
+import { slow } from '../../../testing/slow';
 
 /*
  * LOS is reciprocal (ASLRB A6.5): the thread between two hex centres is the same thread whichever end it is stretched
@@ -22,7 +23,7 @@ describe('pixel LOS is the same both ways (ASLRB A6.5)', () => {
   });
 
   // Board u had over 3,000 pairs within 8 hexes reading differently the two ways; within 4 hexes is enough to keep them out.
-  it('every pair within 4 hexes of board u reads the same both ways', { timeout: 180_000 }, () => {
+  it('every pair within 4 hexes of board u reads the same both ways', { timeout: slow(180_000) }, () => {
     for (const board of ['u']) {
       const map = buildMap([{ board, x: 0, y: 0 }]);
       const ids = [...map.hexes()].map((h) => h.id).sort();

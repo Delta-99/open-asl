@@ -86,7 +86,7 @@ const types = (t: { events: { type: string }[] }) => t.events.map((e) => e.type)
 function playOn(engine: Engine, s: GameState, from: number, attacker: string, phase: string): GameState {
   for (let i = 0; i < 400 && !(s.turn > from && s.attacker === attacker && s.phase === phase); i++) {
     const d = engine.currentDecision(s)!;
-    const a = engine.legalActions(s, d.owner).find((x) => x.type === 'defPass' || x.type === 'move.end' || x.type === 'endPhase') ?? engine.legalActions(s, d.owner)[0]!;
+    const a = engine.legalActions(s, d.owner).find((x) => x.type === 'defPass' || x.type === 'move.end' || x.type === 'endPhase' || x.type === 'cc.announced' || x.type === 'cc.stay') ?? engine.legalActions(s, d.owner)[0]!;
     s = engine.submit(s, a as Action).state;
   }
   return s;

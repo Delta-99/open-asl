@@ -31,6 +31,24 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   disrupted: 'lasting',
   /** Full ASL (asl/fanatic): Fanatic by SSR (ASLRB A10.8), for the rest of the game. */
   fanatic: 'lasting',
+  /** Full ASL (asl/heroes): a leader made heroic by Heat of Battle (ASLRB A15.21), for the rest of the game. */
+  heroic: 'lasting',
+  /** Full ASL (asl/heroes): a hero used a SW this phase, so his inherent FP is forfeit in it (ASLRB A15.23); off as the phase ends. */
+  heroSw: 'playerTurn',
+  /** Full ASL (asl/heroes): the Game Turn a hero fired this Gun > 82mm, once per Game Turn (ASLRB A15.23); keyed by the turn. */
+  heroGun: 'lasting',
+  /** Full ASL (asl/berserk): berserk (ASLRB A15.4); off when it returns to normal (A15.46, A15.431, A20.4). */
+  berserk: 'lasting',
+  /** Full ASL (asl/charge): a berserk unit's charge this MPh (ASLRB A15.43, A15.431); set as its MPh starts or it goes berserk moving, off as the MPh ends. */
+  charging: 'playerTurn',
+  /** Full ASL (asl/wounds): the MMC carrying this wounded man (ASLRB A17.2); off as the MPh ends or the pair parts. */
+  carriedBy: 'playerTurn',
+  /** Full ASL (asl/stealth): Stealthy by SSR (ASLRB A11.17), for the rest of the game. */
+  stealthy: 'lasting',
+  /** Full ASL (asl/stealth): Lax by SSR (ASLRB A11.18), for the rest of the game. */
+  lax: 'lasting',
+  /** Full ASL (asl/streetFighting): the Location a Street Fighter advanced from (ASLRB A11.8); off when it returns, or as the CCPh ends. */
+  streetFrom: 'playerTurn',
   /** Full ASL (asl/fieldOfFire): a MMG/HMG's fixed Covered Arc for the phase, to the DFPh's end with a pinned operator (ASLRB A9.21). */
   mgCa: 'playerTurn',
   ownFpForfeit: 'playerTurn',
@@ -158,6 +176,18 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   deployedFrom: 'lasting',
   /** Full ASL (asl/deploy): the setup group a squad deployed at setup counts against (ASLRB A2.9's 10%); setup data. */
   deployedAt: 'lasting',
+  /** Full ASL (asl/prisoners): a prisoner (ASLRB A20.5); off when it escapes, is freed, rearms or is eliminated. */
+  prisoner: 'lasting',
+  /** Full ASL (asl/prisoners): the counter an Unarmed unit was (ASLRB A20.5, A20.551); off when it rearms. */
+  wasDef: 'lasting',
+  /** Full ASL (asl/prisoners): the side that abandoned this prisoner (ASLRB A20.53); off when it rearms. */
+  abandonedBy: 'lasting',
+  /** Full ASL (asl/guards): a prisoner in the act of escape (ASLRB A20.4, A20.55); off as the CCPh ends. */
+  escaping: 'playerTurn',
+  /** Full ASL (asl/guards): an Unarmed unit that spent all its MF this MPh (ASLRB A20.552); off as the MPh ends. */
+  scroungeReady: 'playerTurn',
+  /** Full ASL (asl/escape): a prisoner set in its Guard's Location to try to escape (ASLRB A20.55); off as the CCPh ends. */
+  escapeFrom: 'playerTurn',
 };
 
 /** A tag's lifecycle; per-weapon variants such as `repairTried_ma` take their stem's. Undefined when unlisted. */

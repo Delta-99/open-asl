@@ -59,12 +59,11 @@ const LC_NATIONALITY_DRM: Record<string, number> = { ge: -1, am: -1, br: -1, ru:
  * The SK4 (2021) CC example applies the odds drm ("+1 drm/Russian, and -1 drm/odds < 1:1" for a
  * 4-4-7 attacking at 1:2), so it is included. An older SK1 example (a Russian 4-5-8 attacking at
  * 1:2, dr 1 → 8-0) fits neither drm; the Morale ≥8 drm stays omitted for want of a Starter Kit
- * source. Morale ≤6 and Broken (+1 each) are kept.
+ * source (full ASL adds it through `extraDrm`, ASLRB A18.2). Morale ≤6 and Broken (+1 each) are kept.
  */
-function leaderCreation(nationality: string, unitMorale: number, dr: number, broken = false, ccColumnsBelowEven = 0): string | null {
-  // TODO(ASLRB A18.2): the Leader Creation Table's "-1 Base unit has Morale Level ≥ 8" drm is not
-  // applied (SK reading). Ledger row A18.2 tracks it.
-  const final = dr + (LC_NATIONALITY_DRM[nationality] ?? 0) + (unitMorale <= 6 ? 1 : 0) + (broken ? 1 : 0) - ccColumnsBelowEven;
+function leaderCreation(nationality: string, unitMorale: number, dr: number, broken = false, ccColumnsBelowEven = 0, extraDrm = 0): string | null {
+  // The full ASL ruleset passes the chart's "-1 Base unit had Morale Level ≥ 8" (ASLRB A18.2) as `extraDrm`.
+  const final = dr + (LC_NATIONALITY_DRM[nationality] ?? 0) + (unitMorale <= 6 ? 1 : 0) + (broken ? 1 : 0) - ccColumnsBelowEven + extraDrm;
   const leader = final <= 1 ? 'L81' : final <= 3 ? 'L80' : final <= 5 ? 'L70' : final === 6 ? 'L61' : null;
   if (!leader) return null;
   // Only a counter the army really has (its VASL counter, with its art): never one made up from the pattern.

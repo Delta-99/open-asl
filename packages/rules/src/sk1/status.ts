@@ -102,6 +102,11 @@ declare module '@asl/engine' {
      * where there is one, so a rule can deny it to some units (SSR: no leadership across nationalities).
      */
     'unit.leadership': { ctx: { unit: PieceId; for?: PieceId }; value: number };
+    /**
+     * Whether a leader who is not in Good Order still lends his DRM to the rest of an attack's checks: never in the Starter
+     * Kit; full ASL, a leader gone berserk in this attack until his Berserk TCs (ASLRB A15.41, Q&A to A15.1 & A15.41).
+     */
+    'leadership.stillLends': { ctx: { leader: PieceId }; value: boolean };
     /** Inexperienced penalties apply (SK1 5.4). */
     'unit.inexperienced': { ctx: { unit: PieceId }; value: boolean };
     /** Inherent Portage Capacity. */
@@ -135,6 +140,17 @@ export const mmc = (env: QueryEnv, p: Piece): MmcDef | null => {
 export const smc = (env: QueryEnv, p: Piece): SmcDef | null => {
   const d = defOf(env, p);
   return isSmcDef(d) ? d : null;
+};
+/**
+ * A unit's inherent FP and Range: a MMC's; an SMC has none (SK1 1.2.2) but a full ASL hero, whose counter prints them
+ * (ASLRB A15.2: "1-4-9"). Null for a unit with none.
+ */
+export const inherentOf = (env: QueryEnv, p: Piece): { fp: number; range: number } | null => {
+  const d = defOf(env, p);
+  if (isMmcDef(d)) return d;
+  if (isSmcDef(d) && d.hero) return d.hero;
+  // A full ASL heroic leader is "a 1-4-9 hero" too (ASLRB A15.21); the Starter Kit never sets the tag.
+  return isSmcDef(d) && p.tags['heroic'] === true ? { fp: 1, range: 4 } : null;
 };
 export const sw = (env: QueryEnv, p: Piece): SwDef | null => {
   const d = defOf(env, p);
@@ -286,8 +302,11 @@ export const shownFireMarker = (p: Piece): FireMarker | undefined => {
 export const inMelee = (env: QueryEnv, loc: LocId | null) =>
   !!loc && env.state.hexMarkers[loc]?.['melee'] === true;
 
-/** Good Order: neither broken nor in Melee. */
-export const isGoodOrder = (env: QueryEnv, p: Piece) => !isBroken(p) && !inMelee(env, locOf(env.state, p));
+/**
+ * Good Order: neither broken nor in Melee (SK1 glossary). Full ASL adds berserk (ASLRB A.7: "neither broken, berserk,
+ * captured, stunned, shocked, or held in Melee"); the Starter Kit never sets the tag.
+ */
+export const isGoodOrder = (env: QueryEnv, p: Piece) => !isBroken(p) && p.tags['berserk'] !== true && !inMelee(env, locOf(env.state, p));
 
 export const sideSetup = (env: QueryEnv, side: SideId): SideSetup => {
   const s = statics(env).scenario.sides.find((x) => x.side === side);
@@ -314,7 +333,7 @@ export function goodOrderLeadersAt(env: QueryEnv, loc: LocId, side: SideId): Pie
 export const lendsLeadershipTo = (env: QueryEnv, leader: Piece, to: Piece) =>
   leader.side === to.side &&
   !isPinned(leader) &&
-  isGoodOrder(env, leader) &&
+  (isGoodOrder(env, leader) || env.query('leadership.stillLends', { leader: leader.id }, false)) &&
   (!smc(env, to) || env.query('unit.morale', { unit: leader.id }, smc(env, leader)?.morale ?? 0) > env.query('unit.morale', { unit: to.id }, smc(env, to)!.morale));
 
 /** The best (most negative) leadership DRM among usable leaders, or 0. */

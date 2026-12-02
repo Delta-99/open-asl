@@ -195,7 +195,9 @@ describe('Across turns: a HS that used FPF with its LMG fires and moves normally
       { id: 'gh', def: 'ge.247', side: 'ge', hex: 'uG4', tags: { fire: 'final' } },
       { id: 'lmg', def: 'ge.LMG', side: 'ge', heldBy: 'gh', tags: { fire: 'final' } },
       { id: 'r2', def: 'ru.447', side: 'ru', hex: 'uG8' },
-    ], { dice: [3, 4, 5, 6, 5, 6, 5, 6] });
+      // The Germans invoked No Quarter (A20.3): the broken Russian is not taken prisoner, which would leave the HS a Guard
+      // over its capacity, barred from fire outside CC (A20.52).
+    ], { dice: [3, 4, 5, 6, 5, 6, 5, 6], scenario: { ...RU_GE, ssr: [{ module: 'no-quarter', params: { side: 'ge' }, text: 'No Quarter' }] } });
     const t = act(engine, s, { type: 'defFire', decl: { units: [], sw: ['lmg'], target: 'uG5' } });
     expect(t.state.pieces['lmg']!.tags['fire']).toBe('final');
     const n = until(engine, t.state, 'PFPh', 'ge');

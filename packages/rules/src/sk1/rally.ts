@@ -4,7 +4,7 @@ import { locOf } from '../common/location';
 import { PHASE_DECISION, PHASE_DONE, askPhaseOwner, type PhaseDoneFn } from '../common/turn';
 import { capturedUseExempt } from './forceRules';
 import { adjacentToKnownEnemy } from './known';
-import { P as MP, type CasualtyFn, type FlushFn, type RallyOutcome } from './morale';
+import { P as MP, type AfterOriginalTwoFn, type CasualtyFn, type FlushFn, type RallyOutcome } from './morale';
 import {
   T,
   drmNotes,
@@ -44,6 +44,14 @@ declare module '@asl/engine' {
      * (every hex one Location). Full ASL: its Location, or `why` it is not created there (A5.6, B30.111: a full pillbox).
      */
     'rally.createdLeaderAt': { ctx: { unit: PieceId }; value: { loc: Location } | { why: string } };
+    /**
+     * The Morale Level the Leader Creation Table reads for the creating unit: its printed Morale (SK1/SK4 5.3, the
+     * default); full ASL "the Morale Level of the unit at the time of the Original 2 DR" (ASLRB A18.2). `broken`: whether
+     * the unit was broken when it made that DR.
+     */
+    'leaderCreation.morale': { ctx: { unit: PieceId; broken: boolean }; value: number };
+    /** Further Leader Creation drm beyond the table's own (full ASL: A18.2's "Base unit had Morale Level ≥ 8"). */
+    'leaderCreation.drm': { ctx: { unit: PieceId; morale: number }; value: number };
     /** Why a repair attempt on the SW is not allowed now (an SSR may forbid it), or null. */
     'sw.repairIllegal': { ctx: { unit: PieceId; sw: PieceId }; value: string | null };
     /** How many SW the unit may try to repair this RPh: one, its one RPh action (SK1/SK4 3.1); full ASL more (asl/swRepair.ts). */
@@ -267,7 +275,7 @@ export const rallyModule: RuleModule = {
       apply: (v, { leader, unit }, env) => v + env.query('unit.leadership', { unit: leader!, for: unit }, smc(env, pieceOf(env, leader!))!.leadership),
     });
 
-    r.event<{ unit: PieceId; dr: number; leader: PieceId | null; defId: string | null; why?: string }>({ type: 'sk1.leaderCreation', apply() {} });
+    r.event<{ unit: PieceId; dr: number; leader: PieceId | null; defId: string | null; why?: string; drm?: number; decided?: boolean }>({ type: 'sk1.leaderCreation', apply() {} });
     r.procedure<RallyFailedFn>(RP.rallyFailed, () => () => {});
     r.procedure<RphActedFn>(RP.acted, () => () => {});
     r.procedure<FieldPromotionFn>(RP.fieldPromotion, () => (ctx, unit, morale, opts) => {
@@ -277,12 +285,17 @@ export const rallyModule: RuleModule = {
       // A promoted leader is of the unit's own counter nationality (a Greek squad creates an Allied Minor leader).
       const nat = defOf(ctx, p).nationality;
       const dr = ctx.roll(`Leader Creation for ${unit}`, 1).total;
-      const def = statics(ctx).tables.leaderCreation(nat, morale, dr, opts?.broken ?? p.tags[T.broken] === true, opts?.ccColumnsBelowEven ?? 0);
+      const broken = opts?.broken ?? p.tags[T.broken] === true;
+      const m = ctx.query('leaderCreation.morale', { unit, broken }, morale);
+      const extra = ctx.query('leaderCreation.drm', { unit, morale: m }, 0);
+      const def = statics(ctx).tables.leaderCreation(nat, m, dr, broken, opts?.ccColumnsBelowEven ?? 0, extra);
+      // A ruleset's further drm (full ASL A18.2), and whether it changed the leader: recorded only when there is one.
+      const further = extra ? { drm: extra, decided: def !== statics(ctx).tables.leaderCreation(nat, m, dr, broken, opts?.ccColumnsBelowEven ?? 0, 0) } : {};
       const at = def ? ctx.query('rally.createdLeaderAt', { unit }, { loc: { kind: 'hex', hex } }) : null;
       const id = def && at && 'loc' in at ? `${unit}.L${ctx.state.seq}` : null;
       if (def && id && at && 'loc' in at) ctx.emit('piece.created', { piece: { id, defId: def, side: p.side, loc: at.loc, tags: {} } });
       // What the dr produced, for the log and the dice toast: the new leader, or none (and why not, where a rule bars him).
-      ctx.emit('sk1.leaderCreation', { unit, dr, leader: id, defId: def, ...(at && 'why' in at ? { why: at.why } : {}) });
+      ctx.emit('sk1.leaderCreation', { unit, dr, leader: id, defId: def, ...(at && 'why' in at ? { why: at.why } : {}), ...further });
       return id;
     });
 
@@ -445,7 +458,7 @@ export const rallyModule: RuleModule = {
         if (halted) return halted;
         const loc = locOf(env.state, u);
         if (!loc || !unpossessedSwAt(env, loc).some((s) => s.id === a.sw)) return 'No such unpossessed weapon in the hex';
-        if (gun(env, pieceOf(env, a.sw)) && !mmc(env, u)) return 'Only a MMC may possess a Gun';
+        if (gun(env, pieceOf(env, a.sw)) && !mmc(env, u) && !env.query('gun.smcMans', { gun: a.sw, unit: u.id }, false)) return 'Only a MMC may possess a Gun';
         // ASLRB A4.44 (SK4 4.0 is silent): no Recovery in the same Location as an enemy unit, i.e. in a Melee hex.
         if (personnelAt(env, loc, otherSide(env.state, u.side)).length) return 'No Recovery in a hex with an enemy unit';
         const across = env.query('recover.illegal', { unit: a.unit, sw: a.sw }, null);
@@ -529,7 +542,7 @@ export const rallyModule: RuleModule = {
         if (!goodOrderUnpinned(env, from.id) || !goodOrderUnpinned(env, to.id)) return 'Both units must be Good Order (and unpinned)';
         if (s.tags[T.recoveredPhase]) return 'A SW cannot be transferred in the phase it was recovered';
         if (!mmc(env, to) && !smc(env, to)) return 'Must transfer to Infantry';
-        if (gun(env, s) && !mmc(env, to)) return 'Only a MMC may possess a Gun';
+        if (gun(env, s) && !mmc(env, to) && !env.query('gun.smcMans', { gun: s.id, unit: to.id }, false)) return 'Only a MMC may possess a Gun';
         if (smc(env, to) && swHeldBy(env.state, to.id).reduce((x, y) => x + ppOf(env, y), 0) + ppOf(env, s) > 2) {
           return 'A SMC may never carry more than 2 PP';
         }
@@ -552,6 +565,14 @@ export const rallyModule: RuleModule = {
 
 /** One rally attempt (SK1 3.1): the unit rallies on a final DR ≤ its broken side morale; an original 12 Casualty Reduces it. */
 export function attemptRally(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean, firstSelfRally: boolean) {
+  const wasBroken = isBroken(pieceOf(ctx, unit));
+  const original = rallyOne(ctx, unit, leader, self, firstSelfRally);
+  // A Rally DR of 2 by a leader (not a Self-Rally) calls for a Heat of Battle DR (ASLRB A15.1).
+  if (original === 2 && leader && !self) ctx.proc<AfterOriginalTwoFn>(MP.afterOriginalTwo)(ctx, unit, { source: 'rally', reason: `rally by ${leader}`, wasBroken });
+}
+
+/** One rally attempt; returns its Original DR. */
+function rallyOne(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean, firstSelfRally: boolean): number {
   const p = pieceOf(ctx, unit);
   const d = mmc(ctx, p) ?? smc(ctx, p)!;
   const morale = ctx.query('unit.morale', { unit }, d.brokenMorale);
@@ -578,7 +599,7 @@ export function attemptRally(ctx: Ctx, unit: PieceId, leader: PieceId | null, se
     ctx.proc<CasualtyFn>(MP.casualtyReduce)(ctx, unit, 'original 12 on rally');
     // A leader killed this way causes a LLMC at once (ASLRB A10.2: eliminated "by ... any other cause").
     ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
-    return;
+    return roll.total;
   }
   // The rally takes effect first, so the unit is shown rallied (its DM gone) before the leader it creates appears.
   if (final <= morale) setTags(ctx, unit, { [T.broken]: null, [T.dm]: null });
@@ -589,4 +610,5 @@ export function attemptRally(ctx: Ctx, unit: PieceId, leader: PieceId | null, se
     const created = ctx.proc<FieldPromotionFn>(RP.fieldPromotion)(ctx, unit, mmc(ctx, p)!.morale, { broken: true });
     if (created) setTags(ctx, created, { [T.stackedOn]: unit });
   }
+  return roll.total;
 }

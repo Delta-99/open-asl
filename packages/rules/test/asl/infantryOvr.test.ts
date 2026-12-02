@@ -33,10 +33,11 @@ const start = (engine: Engine, s: GameState, units: string[]) => act(engine, s, 
 const playCc = (engine: Engine, s0: GameState) => {
   let s = s0;
   const events: Ev = [];
-  for (let i = 0; i < 6 && engine.currentDecision(s)?.kind === 'ccDeclare'; i++) {
+  // Full ASL: nothing announced (ASLRB A11.2) and no Infiltration taken (A11.22).
+  for (let i = 0; i < 10 && ['ccDeclare', 'ccAnnounce', 'ccWithdraw'].includes(engine.currentDecision(s)?.kind ?? ''); i++) {
     const d = engine.currentDecision(s)!;
     const legal = engine.legalActions(s, d.owner);
-    const r = act(engine, s, legal.find((a) => (a['attacks'] as unknown[]).length > 0) ?? legal[0]!);
+    const r = act(engine, s, legal.find((a) => a.type === 'cc.announced' || a.type === 'cc.stay') ?? legal.find((a) => a.type === 'cc.declare' && (a['attacks'] as unknown[]).length > 0) ?? legal[0]!);
     events.push(...r.events);
     s = r.state;
   }

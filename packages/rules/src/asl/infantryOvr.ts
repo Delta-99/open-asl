@@ -49,9 +49,22 @@ import { wireKnownTo } from './wire';
  *   the CC is the newly arrived units' alone, and a SMC attacked in CC this MPh does not attack back.
  * - A11.12: units attacked in the MPh's CC are attacked again in the CCPh like any other: the CCPh keeps no record of it.
  * Not here: a concealed lone SMC or one revealed by Detection (A12.15, with concealment), capture of the SMC in that CC (A4.152,
- * prisoners), hexside TEM of a wall or hedge the LOS crosses (no such hexside on the boards), FFE, and Japanese, Human Wave
- * and Berserk OVR (G1.4, A25.234, A15.432).
+ * prisoners), hexside TEM of a wall or hedge the LOS crosses (no such hexside on the boards), FFE, and Japanese and Human
+ * Wave OVR (G1.4, A25.234). A berserk MMC's OVR (A15.432: no NTC, no doubled MF, no slip-away) is asked for by the
+ * `ovr.berserk` query (`asl/charge.ts`).
  */
+
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * Whether the moving stack overruns as berserk units do (ASLRB A15.432: "with neither the NTC nor increased MF normally
+     * required and without the option of the SMC entering a new hex"); false unless the berserk charge says so.
+     */
+    'ovr.berserk': { ctx: { ms: MoveState }; value: boolean };
+  }
+}
+
+const berserkOvr = (env: QueryEnv, ms: MoveState) => env.query('ovr.berserk', { ms }, false);
 
 export const OVR_EVADE = 'ovrEvade';
 export const OVR_PLACE = 'ovrPlace';
@@ -211,7 +224,7 @@ export const aslInfantryOvrModule: RuleModule = {
       layer: 900,
       ref: 'ASLRB A4.15',
       label: '×2 Infantry OVR',
-      when: ({ ms, to }, env) => !ovrIllegal(env, ms, to),
+      when: ({ ms, to }, env) => !ovrIllegal(env, ms, to) && !berserkOvr(env, ms),
       apply: (v) => v * 2,
     });
     // Each MMC its own NTC, the alternative to the leader's (the plain step).
@@ -219,7 +232,7 @@ export const aslInfantryOvrModule: RuleModule = {
       id: 'asl.ovr.each',
       query: 'move.stepVariants',
       ref: 'ASLRB A4.15',
-      apply: (v, { ms, to }, env) => (!ovrIllegal(env, ms, to) && ntcLeader(env, ms) ? [...v, { type: 'move.step' as const, to, ovr: 'each' as const }] : v),
+      apply: (v, { ms, to }, env) => (!ovrIllegal(env, ms, to) && !berserkOvr(env, ms) && ntcLeader(env, ms) ? [...v, { type: 'move.step' as const, to, ovr: 'each' as const }] : v),
     });
 
     // The NTC, taken with the step (A4.15).
@@ -227,6 +240,12 @@ export const aslInfantryOvrModule: RuleModule = {
       const { ovrNtc, ...rest } = extra ?? {};
       const target = !ms.vehicle && ctx.state.phase === 'MPh' && !ovrIllegal(ctx, ms, to) ? ovrTarget(ctx, to) : null;
       if (!target) return next!(ctx, ms, to, cost, woods, extra ? rest : undefined);
+      // A berserk MMC overruns at once, with no NTC (A15.432).
+      if (berserkOvr(ctx, ms)) {
+        const entering: MoveState = { ...ms, ovr: { loc: to, smc: target.id, units: [...ms.units].sort(), phase: 'evade' } };
+        ctx.emit('sk1.move.state', { state: entering });
+        return next!(ctx, entering, to, cost, woods, rest);
+      }
       const leader = ntcLeader(ctx, ms);
       const by: OvrNtc = ovrNtc ?? (leader ? 'leader' : 'each');
       const { drm, notes } = ovrNtcDrm(ctx, to);
@@ -268,7 +287,8 @@ export const aslInfantryOvrModule: RuleModule = {
         return next!(ctx);
       }
       ctx.emit('sk1.move.state', { state: { ...ms, ovr: { ...o, phase: 'fire' } } });
-      if (!slipAwayIllegal(ctx, o.smc)) {
+      // Berserk: "without the option of the SMC entering a new hex" (A15.432).
+      if (!berserkOvr(ctx, ms) && !slipAwayIllegal(ctx, o.smc)) {
         const top = ctx.state.decisions[ctx.state.decisions.length - 1];
         if (top?.kind === 'phase') ctx.popDecision(top.id);
         ctx.pushDecision({ kind: OVR_EVADE, owner: pieceOf(ctx, o.smc).side, deadlineClass: 'interrupt', data: { hex: o.loc, smc: o.smc, units: o.units } });

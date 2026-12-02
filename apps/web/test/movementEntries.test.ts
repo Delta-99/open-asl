@@ -3,7 +3,7 @@ import type { Action, GameState } from '@asl/engine';
 import { ASL_TESTBED_MOVEMENT_SCENARIO, fixtureActions, newGame } from '@asl/content';
 import { moveState } from '@asl/rules';
 import { describeEvents } from '../src/game/describe';
-import { dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, ovrStep, tpbfPanel } from '../src/game/movementEntries';
+import { dashEndHexes, dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, moveGoesOn, ovrStep, tpbfPanel } from '../src/game/movementEntries';
 
 /*
  * The full ASL movement options as the app offers them (ASLRB A4.134, A4.5, A4.63, A4.15, A4.151, A8.312), on the
@@ -62,11 +62,31 @@ describe('movement wheel entries', () => {
     const env = g.engine.env(s);
     expect(dashEntry(env)).toMatchObject({ label: 'Dash…', disabled: null });
     expect(dashTargets(env).filter((t) => t.road === 'uN8')).toEqual([
-      { road: 'uN8', to: 'uM9', badge: 'Dash 3 MF', warning: null },
-      { road: 'uN8', to: 'uN9', badge: 'Dash 2 MF', warning: 'N9 is Open Ground: Dash benefits apply only against units that cannot see it (A4.63, A10.531)' },
+      { road: 'uN8', to: 'uM9', cost: 3, badge: 'Dash 3 MF', warning: null },
+      { road: 'uN8', to: 'uN9', cost: 2, badge: 'Dash 2 MF', warning: 'N9 is Open Ground: Dash benefits apply only against units that cannot see it (A4.63, A10.531)' },
     ]);
     const after = submit(s, { type: 'move.dash', road: 'uN8', to: 'uM9' });
     expect(dashEntry(g.engine.env(after))).toMatchObject({ label: 'Dashing to M9', disabled: 'Dashing to M9 (A4.63)' });
+  });
+
+  it('dash: N9 lies beyond both N8 and O9, so the map offers both road hexes and the Dash names the one clicked (A4.63)', () => {
+    // A Dash is declared "to a particular Location" across a road Location (A4.63): the road hex is part of the
+    // declaration, and from O8 two road hexes lead to N9 (and two to P9).
+    const { g, state, submit, unit } = load('dash');
+    const s = submit(state, { type: 'move.start', units: [unit(state, 'ge', 'ge.447', 1), unit(state, 'ge', 'ge.L80')].sort() });
+    const env = g.engine.env(s);
+    const ends = dashEndHexes(dashTargets(env));
+    expect(ends.map((e) => [e.to, e.badge, e.routes.map((r) => r.via)])).toEqual([
+      ['uM9', 'Dash 3 MF', ['via N8 · 3 MF']],
+      ['uN9', 'Dash 2 MF · 2 roads', ['via N8 · 2 MF', 'via O9 · 2 MF']],
+      ['uO10', 'Dash 2 MF', ['via O9 · 2 MF']],
+      ['uP9', 'Dash 2 MF · 2 roads', ['via O9 · 2 MF', 'via P8 · 2 MF']],
+    ]);
+    // The road hex not listed first is a legal Dash too, and the stack steps into it.
+    const after = submit(s, { type: 'move.dash', road: 'uO9', to: 'uN9' });
+    expect(moveState(g.engine.env(after))).toMatchObject({ hex: 'uO9', dash: { road: 'uO9', to: 'uN9' } });
+    // Routes of different cost give the end hex the range.
+    expect(dashEndHexes([2, 3].map((cost, i) => ({ road: ['uN8', 'uO9'][i]!, to: 'uN9', cost, badge: '', warning: null })))[0]!.badge).toBe('Dash 2–3 MF · 2 roads');
   });
 
   it('ovr-leader: the step into N10 offers the leader\'s NTC and each squad\'s, with the woods +1 and the doubled cost', () => {
@@ -91,5 +111,48 @@ describe('movement wheel entries', () => {
       return;
     }
     throw new Error('no seed passed the OVR NTC');
+  });
+  it('a step by the units going on is no Minimum Move for a unit left behind, nor for a stack that has spent MF (A4.134)', () => {
+    const { g, state, submit, unit } = load('min-move');
+    const leader = unit(state, 'ge', 'ge.L92');
+    const squads = [unit(state, 'ge', 'ge.838'), unit(state, 'ge', 'ge.548')];
+    let s = submit(state, { type: 'move.start', units: [leader, ...squads].sort() });
+    const to = g.engine.legalActions(s, 'ge').find((a) => a.type === 'move.step')!['to'] as string;
+    s = submit(s, { type: 'move.step', to });
+    for (let i = 0; i < 5 && g.engine.currentDecision(s)?.owner === 'ru'; i++) s = submit(s, { type: 'defPass' });
+    const env = g.engine.env(s);
+    const ms = moveState(env)!;
+    // One squad has run out of MF; the others step on without it.
+    const spent = { ...ms, spent: { ...ms.spent, [squads[1]!]: ms.allowance[squads[1]!]! } };
+    const next = g.engine.legalActions(s, 'ge').find((a) => a.type === 'move.step')!['to'] as string;
+    expect(minimumMoveNote(env, spent, next, [leader, squads[0]!])).toBeNull();
+    // Even for the whole stack: MF were spent this MPh, so a Minimum Move is not allowed (A4.134).
+    expect(minimumMoveNote(env, spent, next)).toBeNull();
+  });
+
+  it('a spent stack stays open while it may still Double Time, and ends once it may not (A4.5)', () => {
+    const { g, state, submit } = load('double-time-late');
+    const settle = (s: GameState) => {
+      for (let i = 0; i < 5 && g.engine.currentDecision(s)?.owner === 'ru'; i++) s = submit(s, { type: 'defPass' });
+      return s;
+    };
+    const left = (s: GameState) => {
+      const ms = moveState(g.engine.env(s))!;
+      return ms.units.reduce((m, u) => Math.min(m, (ms.allowance[u] ?? 0) - (ms.spent[u] ?? 0)), Infinity);
+    };
+    let s = state;
+    for (const to of ['uP6', 'uO6']) if (left(s) > 0) s = settle(submit(s, { type: 'move.step', to }));
+    expect(left(s)).toBe(0);
+    let legal = g.engine.legalActions(s, 'ge');
+    expect(legal.some((a) => a.type === 'move.doubleTime')).toBe(true);
+    expect(moveGoesOn(legal)).toBe(true);
+    s = submit(s, legal.find((a) => a.type === 'move.doubleTime')!);
+    expect(left(s)).toBe(1);
+    const step = g.engine.legalActions(s, 'ge').find((a) => a.type === 'move.step' && left(s) > 0)!;
+    s = settle(submit(s, step));
+    legal = g.engine.legalActions(s, 'ge');
+    expect(left(s)).toBe(0);
+    expect(legal.some((a) => a.type === 'move.doubleTime')).toBe(false);
+    expect(moveGoesOn(legal)).toBe(false);
   });
 });

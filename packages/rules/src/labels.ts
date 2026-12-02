@@ -42,8 +42,11 @@ export function defLabel(d: CounterDef): string {
     case 'squad':
     case 'hs':
     case 'crew':
+      // Full ASL: the white Unarmed counter, printed "(1)-0-6" (ASLRB A20.5).
+      if (d.unarmed) return d.kind === 'hs' ? 'Unarmed HS' : 'Unarmed squad';
       return `${d.fp}${d.smoke ? SUPERSCRIPT[d.smoke] ?? `^${d.smoke}` : ''}-${d.range}-${d.morale}${d.kind === 'hs' ? ' HS' : d.kind === 'crew' ? ' crew' : ''}`;
     case 'leader':
+      if (d.hero) return `${d.hero.fp}-${d.hero.range}-${d.morale} hero`;
       return `${d.morale}${d.leadership > 0 ? '+' : '-'}${Math.abs(d.leadership)} leader`;
     case 'sw':
       // A Light Mortar by its caliber, as the chart names it: "50* MTR".
@@ -60,7 +63,9 @@ export function defLabel(d: CounterDef): string {
 export function pieceLabel(env: { statics: unknown; state: GameState }, p: Piece | undefined): string {
   if (!p) return '?';
   const d = defOf(env, p);
-  const base = `${nationName(env, d.nationality)} ${defLabel(d)}`;
+  // An Unarmed counter has no nationality of its own (ASLRB A20.5): it is named for its side's.
+  const nat = d.nationality === 'x' ? ((env.statics as { scenario?: { sides: { side: string; nationality: string }[] } }).scenario?.sides.find((s) => s.side === p.side)?.nationality ?? d.nationality) : d.nationality;
+  const base = `${nationName(env, nat)} ${defLabel(d)}`;
   // Guns (and vehicles) of one type on a side are told apart by their letter (as on the board), once there are two.
   if ((d.kind === 'gun' || d.kind === 'vehicle') && Object.values(env.state.pieces).filter((q) => q.side === p.side && q.defId === p.defId).length > 1) return `${base} ${gunIdents(env.state, env).get(p.id) ?? ''}`.trim();
   return base;

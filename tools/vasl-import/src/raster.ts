@@ -71,6 +71,26 @@ export async function layeredMarker(layers: Uint8Array[], scale = 4): Promise<Bu
 }
 
 /**
+ * A counter with layers placed off its centre, as a VASSAL Layer trait offsets them (`dx`, `dy`: the layer's centre from
+ * the counter's, in module pixels), composited over `base` and scaled up.
+ */
+export async function offsetLayeredMarker(base: Uint8Array, layers: { data: Uint8Array; dx: number; dy: number }[], scale = 4): Promise<Buffer> {
+  const png = await sharp(Buffer.from(base)).ensureAlpha().png().toBuffer();
+  const meta = await sharp(png).metadata();
+  const w = meta.width ?? 60;
+  const h = meta.height ?? 60;
+  const parts = await Promise.all(
+    layers.map(async (l) => {
+      const input = await sharp(Buffer.from(l.data)).ensureAlpha().png().toBuffer();
+      const m = await sharp(input).metadata();
+      return { input, left: Math.round(w / 2 + l.dx - (m.width ?? 0) / 2), top: Math.round(h / 2 + l.dy - (m.height ?? 0) / 2) };
+    }),
+  );
+  const flat = await sharp(png).composite(parts).png().toBuffer();
+  return sharp(flat).resize(w * scale, h * scale, { kernel: 'lanczos3' }).webp({ lossless: true }).toBuffer();
+}
+
+/**
  * A counter VASL builds from SVG layers (each a full 48×48 drawing: the white square, then the layers its PieceSlot stacks,
  * as for the Fire Lane counter's FP and arrow), each rasterized as a counter and composited in order.
  */

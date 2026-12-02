@@ -39,6 +39,21 @@ function createdLeaderAt(env: QueryEnv, unit: PieceId): { loc: Location } | { wh
   return { loc: room && room.smc >= 1 ? { ...at, pos: { ent: pos!.ent! } } : at };
 }
 
+/**
+ * A unit's current Morale Level as it was when it made a DR while `broken` (or not): the `unit.morale` query now, its
+ * printed side swapped for the other where the unit has since rallied (the Original 2 of a Self-Rally) or broken.
+ */
+export function moraleAt(env: QueryEnv, unit: PieceId, broken: boolean): number | null {
+  const p = env.state.pieces[unit];
+  if (!p) return null;
+  const d = mmc(env, p) ?? smc(env, p);
+  if (!d) return null;
+  const now = env.query('unit.morale', { unit }, 0);
+  const isBrokenNow = p.tags['broken'] === true;
+  if (isBrokenNow === broken) return now;
+  return Math.min(10, now + (broken ? d.brokenMorale - d.morale : d.morale - d.brokenMorale));
+}
+
 export const aslLeaderCreationModule: RuleModule = {
   id: 'asl.leaderCreation',
   ref: 'ASLRB A18.1, A18.2, A18.12, A5.6',
@@ -50,6 +65,23 @@ export const aslLeaderCreationModule: RuleModule = {
       query: 'rally.createdLeaderAt',
       ref: 'ASLRB A18.1, A5.6, B30.111, B27.12',
       apply: (v, { unit }, env) => createdLeaderAt(env, unit) ?? v,
+    });
+    // A18.2: the drm list reads "the Morale Level of the unit at the time of the Original 2 DR": its current Level (the
+    // broken side when it was broken, Fanatic +1, Encircled -1), not the printed one; and "-1 Base unit had Morale Level
+    // ≥ 8" (the EX: "+1 for having a Morale Level of 6").
+    r.contribute({
+      id: 'asl.leaderCreation.morale',
+      query: 'leaderCreation.morale',
+      ref: 'ASLRB A18.2',
+      apply: (v, { unit, broken }, env) => moraleAt(env, unit, broken) ?? v,
+    });
+    r.contribute({
+      id: 'asl.leaderCreation.morale8',
+      query: 'leaderCreation.drm',
+      ref: 'ASLRB A18.2',
+      label: '-1 Morale Level ≥ 8',
+      when: ({ morale }) => morale >= 8,
+      apply: (v) => v - 1,
     });
     r.contribute({
       id: 'asl.leaderCreation.plusOne',

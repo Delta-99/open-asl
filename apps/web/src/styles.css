@@ -952,6 +952,9 @@ input[type='checkbox'] { accent-color: var(--brass); width: 16px; height: 16px; 
 .cc-unit.spent { opacity: 0.45; }
 .cc-unit.dead img { filter: grayscale(1) brightness(0.5); }
 .cc-unit.dead::after { content: '✕'; position: absolute; top: 4px; left: 0; right: 0; text-align: center; font: 900 34px/40px var(--font-head); color: var(--red-hi); text-shadow: 0 0 6px #000; animation: rise 0.3s ease 0.7s both; }
+/* Full ASL: a unit captured in the CC (ASLRB A20.22): its prisoner face, dimmed, tagged "captured". */
+.cc-unit.choose img { outline: 2px solid var(--brass-hi); box-shadow: 0 0 10px var(--brass); cursor: pointer; }
+.cc-unit.captured img { filter: brightness(0.8); outline: 2px solid var(--brass); }
 .cc-unit.reduced small { color: var(--amber, #f0b030); }
 .cc-ghost { position: fixed; z-index: 100; width: 48px; height: 48px; pointer-events: none; transform: translate(-50%, -50%) scale(1.1); border-radius: 3px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.8); opacity: 0.9; }
 
@@ -1060,6 +1063,8 @@ p.cc-hint { margin: 0; text-transform: none; letter-spacing: 0.02em; font-size: 
 /* Why a greyed wheel entry cannot be chosen, after the player clicked it. */
 .aw-why { position: absolute; left: 0; transform: translateX(-50%); width: max-content; max-width: 300px; padding: 8px 12px; background: color-mix(in srgb, var(--panel) 95%, black); border: 1px solid var(--amber); border-left: 3px solid var(--amber); border-radius: 4px; font-size: 12px; line-height: 1.35; color: var(--text); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); z-index: 3; pointer-events: none; }
 .aw-icon { font-size: 15px; line-height: 1; }
+.aw-chits { display: inline-flex; gap: 2px; }
+.aw-chit { width: 26px; height: 26px; border-radius: 2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
 .aw-more { color: var(--brass); font-size: 10px; }
 .aw-label { max-width: 76px; }
 /* Pushed in from an edge: a line back to what was right-clicked. */
@@ -1684,6 +1689,8 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .side-chip .cvp.reached b { color: var(--brass-hi); }
 .side-chip .cvp.pf { cursor: default; }
 .side-chip .cvp.pf.spent b { color: var(--muted); }
+.side-chip .cvp.no-quarter { cursor: default; padding: 0 2px; align-items: center; }
+.side-chip .cvp.no-quarter img { width: 22px; height: 22px; border-radius: 2px; display: block; }
 .modal.wide { width: min(720px, calc(100vw - 32px)); }
 .ledger { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 10px; }
 .ledger .ledger-side { padding: 0; border-top: 0; min-width: 0; }
@@ -2150,3 +2157,34 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .ss-legend-hover { font-family: var(--font-head); font-size: 22px; }
 .ss-btn.ss-play { display: inline-flex; align-items: center; gap: 8px; min-width: 120px; justify-content: center; }
 .ss-btn.ss-play svg { width: 18px; height: 18px; }
+
+/* ================================================================== full ASL Withdrawal from Melee (ASLRB A11.2) */
+.cc-banner { border-left: 3px solid var(--brass); padding-left: 8px; }
+.cc-wd { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cc-wd-side { display: grid; gap: 6px; align-content: start; }
+.cc-zone.wd, .cc-zone.solo { border-color: var(--line); background: rgba(0, 0, 0, 0.25); align-items: flex-start; }
+.cc-zone.wd.mine, .cc-zone.solo[data-cc-zone] { border-style: dashed; border-color: var(--line-hi); }
+.cc-zone.refuse { border-color: var(--red-hi); background: color-mix(in srgb, var(--red-hi) 12%, transparent); }
+.cc-wd-unit { display: grid; justify-items: center; gap: 2px; }
+.cc-lock { font: 700 9px var(--font-head); letter-spacing: 0.06em; text-transform: uppercase; color: var(--red-hi); }
+.cc-keeps { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.cc-keeps button { font-size: 10px; padding: 2px 6px; }
+.cc-tag { color: var(--brass-hi) !important; }
+.cc-barred { display: grid; gap: 4px; width: 100%; border-top: 1px solid var(--line); padding-top: 4px; }
+.cc-barred-unit { display: flex; align-items: center; gap: 6px; opacity: 0.55; filter: grayscale(0.7); }
+.cc-why { font: 500 11px/1.3 var(--font-head); color: var(--muted); }
+.cc-pickbar {
+  position: fixed; top: 136px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 8px 14px; max-width: min(900px, 92vw);
+  background: rgba(12, 14, 12, 0.92); border: 1px solid var(--line-hi); border-left: 4px solid var(--side); border-radius: 4px; font: 500 13px/1.35 var(--font-body, inherit); color: var(--text);
+}
+.cc-pickbar .cc-error { color: var(--red-hi); }
+@media (max-width: 900px) { .cc-wd { grid-template-columns: 1fr; } }
+.cc-zone.wd .cc-illegal { flex-basis: 100%; max-width: none; }
+/* Full ASL Prisoners (ASLRB A20.22, A20.55): the Escape zone, the Capture chip of an attack group. */
+.cc-zone.esc { border-color: var(--line-hi); border-style: dashed; background: rgba(0, 0, 0, 0.25); align-items: flex-start; min-height: 64px; margin-bottom: 8px; }
+.cc-zone.esc.over { border-color: var(--brass); }
+.cc-capture { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 8px; font: 600 11px/1.2 var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); color: var(--muted); border-radius: 3px; cursor: pointer; }
+.cc-capture.on { border-color: var(--brass); color: var(--brass-hi); background: color-mix(in srgb, var(--brass) 22%, transparent); }
+.cc-capture.off { opacity: 0.45; cursor: not-allowed; }
+.cc-capture small { font: 500 10px/1.2 var(--font-body, inherit); letter-spacing: 0; text-transform: none; color: var(--text); }
+.cc-unit.away img { opacity: 0.45; filter: grayscale(0.6); }

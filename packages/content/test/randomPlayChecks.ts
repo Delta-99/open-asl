@@ -1,6 +1,7 @@
 import { expect } from 'vitest';
 import type { Action, Engine, GameState } from '@asl/engine';
-import { moveState, playerTurnLeftovers, statics, unlistedTags } from '@asl/rules';
+import { moveState, overstackEntryMf, pieceOf, playerTurnLeftovers, statics, unlistedTags, vehiclesAt } from '@asl/rules';
+import { weightedPicker } from '../src';
 
 /**
  * The Location model's Starter Kit invariant (packages/rules/docs/location-model.md): an SK game plays at
@@ -33,6 +34,28 @@ export function turnBoundaryCheck(id: string) {
     expect(state.ext['asl.volBreak'], `${id}: a Voluntary Break step outlived its RtPh`).toBeUndefined();
     // A rout and its designated destination belong to their RtPh (SK1 3.6; ASLRB A10.51): no rout record outlives it.
     expect(state.ext['sk1.rout'], `${id}: a rout record outlived its RtPh`).toBeUndefined();
+    // A Close Combat belongs to its CCPh (or its MPh, after an Infantry OVR): no CC record, announcement or Withdrawal
+    // choice outlives it (ASLRB A11.12, A11.2, A11.22).
+    expect(state.ext['sk1.cc'], `${id}: a CC record outlived its CCPh`).toBeUndefined();
+    expect(state.ext['asl.cc'], `${id}: a full ASL CC record outlived its CCPh`).toBeUndefined();
+    // Prisoners (ASLRB A20.5, A20.22, A20.552): no capture of a CC Location, defender's choice or Scrounging record outlives
+    // its phase; every guarded prisoner's Guard is an enemy unit on the map; no surrender or capture decision is pending.
+    const pw = state.ext['asl.prisoners'] as { cc?: unknown[]; scrounged?: unknown[] } | undefined;
+    expect(pw?.cc, `${id}: a CC capture record outlived its phase`).toBeUndefined();
+    expect(pw?.scrounged, `${id}: a Scrounging record outlived its MPh`).toBeUndefined();
+    expect(state.ext['asl.capture.choices'], `${id}: a capture choice outlived its CC`).toBeUndefined();
+    for (const p of Object.values(state.pieces)) {
+      if (p.loc.kind !== 'guarded') continue;
+      const g = state.pieces[p.loc.by];
+      expect(g?.loc.kind, `${id}: ${p.id}'s Guard ${p.loc.by} is not on the map`).toBe('hex');
+      expect(g?.side, `${id}: ${p.id} guarded by its own side`).not.toBe(p.side);
+    }
+    // Heat of Battle (ASLRB A15.1, A15.41): the Berserk TCs an attack queues are made before its Leader Loss checks, so no
+    // record of them outlives its phase; a berserk unit's own record (the hex it charges, A15.43) goes with its status.
+    expect(state.ext['asl.hob'], `${id}: a Heat of Battle record outlived its phase`).toBeUndefined();
+    const berserkRec = state.ext['asl.berserk'];
+    if (berserkRec && typeof berserkRec === 'object')
+      for (const k of Object.keys(berserkRec)) if (state.pieces[k]) expect(state.pieces[k]!.tags['berserk'], `${id}: a berserk record for ${k}, which is not berserk`).toBe(true);
     // A Disrupted unit is a broken one (ASLRB A19.12): rallied, it is no longer Disrupted.
     for (const p of Object.values(state.pieces)) if (p.tags['disrupted'] === true) expect(p.tags['broken'], `${id}: ${p.id} Disrupted but not broken`).toBe(true);
     // The chain of attacks toward an Encirclement belongs to one fire phase (ASLRB A7.7 "consecutively").
@@ -100,4 +123,35 @@ export function mentionOf(json: string, id: string): string | null {
   const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const m = new RegExp(`(?<![\\w.:])${esc}(?![\\w.:])`).exec(json);
   return m ? json.slice(Math.max(0, m.index - 160), m.index + id.length + 80) : null;
+}
+
+/** A Spraying Fire declaration (full ASL, ASLRB A9.5). */
+export const isSpray = (a: Action) => (a['decl'] as { spray?: string } | undefined)?.spray !== undefined;
+/** A Fire Lane declaration, a deliberate malfunction or a dm conversion (full ASL, ASLRB A9.22, A9.73, A9.8). */
+export const isMgOption = (a: Action) => !!(a['decl'] as { fireLane?: string[] } | undefined)?.fireLane || a.type === 'sw.malfunction' || a.type.startsWith('dm.');
+/**
+ * The weighted runs written before Opportunity Fire (ASLRB A7.25), Spraying Fire (A9.5), the MG rules (A9.22, A9.73, A9.8) and
+ * Voluntary Break (A10.41) keep playing as they did: they never designate, spray, lay a lane, malfunction, dismantle or break a
+ * unit voluntarily.
+ */
+export const withoutOpp = (weigh: Parameters<typeof weightedPicker>[0]) => weightedPicker((a, legal, state, engine) => (a.type === 'fire.opportunity' || a.type === 'rout.volBreak' || isSpray(a) || isMgOption(a) ? 0 : weigh(a, legal, state, engine)));
+
+/**
+ * Whether `a` overstacks a Location (full ASL A5.1, A5.2): an Infantry step, advance or rout step that pays the A5.11 MF,
+ * or a vehicle step into a hex holding a friendly vehicle. The runs of other features weigh these at zero, so that they
+ * play as they did under the stacking cap; the stacking test bed has its own run.
+ */
+export function overstacks(engine: Engine, state: GameState, a: Action): boolean {
+  const env = engine.env(state);
+  const to = typeof a['to'] === 'string' ? (a['to'] as string) : null;
+  if (!to) return false;
+  if (a.type === 'move.step') {
+    const ms = moveState(env);
+    if (!ms) return false;
+    if (ms.vehicle) return vehiclesAt(env, to, state.attacker, true).some((v) => !ms.units.includes(v.id));
+    return overstackEntryMf(env, to, ms.units, state.attacker) > 0;
+  }
+  if (a.type === 'advance') return overstackEntryMf(env, to, a['units'] as string[], state.attacker) > 0;
+  if (a.type === 'rout.step') return overstackEntryMf(env, to, [a['unit'] as string], pieceOf(env, a['unit'] as string).side) > 0;
+  return false;
 }

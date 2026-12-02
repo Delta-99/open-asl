@@ -4,6 +4,7 @@ import type { ScenarioDef } from '@asl/rules';
 import type { Action, GameState } from '@asl/engine';
 import { casualtyVp } from '@asl/rules';
 import { buildAar, type AarMeta } from '../src';
+import { slow } from '../../../testing/slow';
 
 /** LMA6: the Germans set up, the Free French enter, and win if no Good Order Germans are left in an area. */
 const LMA6 = scenarioById('lma-6')!;
@@ -31,15 +32,36 @@ function ground(scenario: ScenarioDef, seed: string, actions: Action[]) {
   let drs = rolls(e0, 2);
   let singles = rolls(e0, 1);
   let malfunctions = 0;
+  // IFT DRs per firing side: a Residual FP attack is its owner's, the side whose attack left the FP in that hex (SK1 3.3.5).
+  const ift: Record<string, { n: number; sum: number }> = {};
+  let residualAttacks = 0;
+  const residualOwner = new Map<string, string>();
   let state: GameState = s0;
   for (const a of actions) {
     const t = engine.submit(state, a);
+    let firing: string | undefined;
+    t.events.forEach((e, i) => {
+      const p = e.payload as { attack?: { parts: string[]; target: string }; hex?: string; key?: string; dice?: number[] };
+      if (e.type === 'sk1.fire.attack' || e.type === 'sk1.fire.noLos') {
+        const firer = p.attack!.parts[0];
+        firing = firer ? state.pieces[firer]?.side : residualOwner.get(p.attack!.target);
+        if (!firer) residualAttacks++;
+        const prev = t.events[i - 1];
+        const dice = prev?.type === 'dice.rolled' ? (prev.payload as { dice: number[] }).dice : [];
+        if (dice.length === 2) {
+          const row = (ift[firing ?? '?'] ??= { n: 0, sum: 0 });
+          row.n++;
+          row.sum += dice[0]! + dice[1]!;
+        }
+      }
+      if (e.type === 'hex.marker' && p.key === 'residualFp' && firing) residualOwner.set(p.hex!, firing);
+    });
     drs += rolls(t.events, 2);
     singles += rolls(t.events, 1);
     malfunctions += Object.values(t.state.pieces).filter((p) => p.tags['malf'] === true && state.pieces[p.id]?.tags['malf'] !== true).length;
     state = t.state;
   }
-  return { drs, singles, malfunctions, state, env: engine.env(state) };
+  return { drs, singles, malfunctions, ift, residualAttacks, state, env: engine.env(state) };
 }
 
 /**
@@ -61,9 +83,10 @@ function firestoreProblems(doc: unknown): string[] {
 }
 
 describe('buildAar', () => {
-  it('folds a whole LMA6 game into a consistent report', { timeout: 180_000 }, () => {
+  it('folds a whole LMA6 game into a consistent report', { timeout: slow(180_000) }, () => {
     // The seeded games must break down some weapon between them, or the highlight check above tests nothing.
     let malfunctions = 0;
+    let residualAttacks = 0;
     for (const seed of ['aar-1', 'aar-2']) {
       const g = play(seed);
       expect(g.state.result).toBeTruthy();
@@ -100,6 +123,8 @@ describe('buildAar', () => {
         // Every DR has a kind (IFT, To Hit, MC …), every dr a face, every ROF weapon fired a ROF outcome.
         expect(Object.values(d.byType!).reduce((a, t) => a + t!.n, 0)).toBe(d.drs);
         expect(d.dr!.hist.reduce((a, b) => a + b, 0)).toBe(d.dr!.n);
+        // Each IFT DR is the firing side's, a Residual FP attack's included.
+        expect(d.byType!['IFT'] ?? { n: 0, sum: 0 }).toEqual(truth.ift[s] ?? { n: 0, sum: 0 });
         expect(d.rof!.kept).toBeLessThanOrEqual(d.rof!.fired);
         expect(doc.fire!.sides[s]!.effect.length).toBe(doc.fire!.labels.length);
         expect(doc.fire!.sides[s]!.none.length).toBe(doc.fire!.labels.length);
@@ -116,6 +141,7 @@ describe('buildAar', () => {
       // Each weapon that broke down is a highlight (a MMG/HMG or Gun weighs more), while the eight places last.
       if (doc.highlights.length < 8) expect(doc.highlights.filter((h) => /breaks down/.test(h.title)).length).toBe(truth.malfunctions);
       malfunctions += truth.malfunctions;
+      residualAttacks += truth.residualAttacks;
       for (const c of doc.casualties) {
         expect(c.label).not.toMatch(/^(br|ge)\./);
         expect(c.cause).not.toMatch(/\b(br|ge)\.\d/);
@@ -130,9 +156,10 @@ describe('buildAar', () => {
       expect(doc.victory[0]!.text).toMatch(/No Good Order Germans/);
     }
     expect(malfunctions).toBeGreaterThan(0);
+    expect(residualAttacks).toBeGreaterThan(0);
   });
 
-  it('samples building Control at the end of every Game Turn of a Control scenario', { timeout: 120_000 }, () => {
+  it('samples building Control at the end of every Game Turn of a Control scenario', { timeout: slow(120_000) }, () => {
     const g = play('aar-s18', SK_S18);
     const doc = buildAar(SK_S18, 'aar-s18', g.actions, meta({ players: { ge: { uid: 'u1', nickname: 'Kurt' }, ru: { uid: 'u2', nickname: 'Ivan' } }, result: { winner: g.state.result!.winner, reason: g.state.result!.reason } }), { los: 'grid' });
     expect(doc.scenario.victoryText).toBe('The Germans win at game end if they control buildings P2 and P3.');
@@ -150,7 +177,7 @@ describe('buildAar', () => {
     expect(doc.result.how).toMatch(/Held|never took|held on/);
   });
 
-  it('words a server-side ending from the match document', { timeout: 120_000 }, () => {
+  it('words a server-side ending from the match document', { timeout: slow(120_000) }, () => {
     const g = play('aar-3');
     // Stop part way: no engine result, the server says the Germans conceded.
     const partial = g.actions.slice(0, Math.floor(g.actions.length / 2));

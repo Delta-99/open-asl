@@ -47,6 +47,7 @@ import { PREPARED, clearAreasTally, squadEquivalentsLost } from '@asl/rules';
 import { FixtureBuilder } from '../src/fixtures';
 import { LMA_4, LMA4_BUILDINGS, LMA4_PSW_HEXES, LMA4_TANK_HEXES } from '../src/scenarios/lma/lma4';
 import { entryAfterFireState } from '@asl/rules';
+import { slow } from '../../../testing/slow';
 
 describe('VASL counter import', () => {
   it('matches the SK1 Nationality Chart ELR chains', () => {
@@ -414,7 +415,7 @@ describe('boards y and z', () => {
 });
 
 describe('demo scenario on real content', () => {
-  it('plays random legal actions to the end on board y with pixel LOS', { timeout: 60_000 }, () => {
+  it('plays random legal actions to the end on board y with pixel LOS', { timeout: slow(60_000) }, () => {
     let seedState = 12345;
     const rand = () => ((seedState = (seedState * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     for (let g = 0; g < 3; g++) {

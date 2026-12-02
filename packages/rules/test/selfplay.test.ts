@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { hashValue } from '@asl/engine';
 import { SCENARIO, makeGame, playRandom } from './selfplay-lib';
+import { slow } from '../../../testing/slow';
 
 describe('random self-play', () => {
-  it('completes many games without illegal states, stalls or exceptions', { timeout: 60_000 }, () => {
+  it('completes many games without illegal states, stalls or exceptions', { timeout: slow(60_000) }, () => {
     let finished = 0;
     for (let seed = 1; seed <= 25; seed++) {
       const { state } = playRandom(seed);

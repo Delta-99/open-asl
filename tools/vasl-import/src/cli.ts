@@ -18,7 +18,7 @@ import { buildCounters, gunSlots, pieceInfos, pieceSlots } from './counters';
 import { parseVehicleSvg, vehicleSlots } from './vehicles';
 import type { MmcDef, VehicleDef } from '@asl/rules';
 import { decodeLosData, deriveBoard } from './boards';
-import { layeredMarker, layeredSvgMarker, rasterizeCounter, skCaveMarker, toWebp } from './raster';
+import { layeredMarker, layeredSvgMarker, offsetLayeredMarker, rasterizeCounter, skCaveMarker, toWebp } from './raster';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const cacheDir = join(root, 'tools/vasl-import/cache');
@@ -81,6 +81,38 @@ const MARKERS = [
   'MS/DisBMG', 'MS/DisCMG', 'MS/DisAAMG', 'MS/DisRMG',
   'ge/geCE3=turret-ce-ge', 'ge/geBU3=turret-bu-ge', 'ru/ruCE3=turret-ce-ru', 'ru/ruBU3=turret-bu-ru', 'ge/geCEnt=ce-ge', 'ge/geBUnt=bu-ge', 'ru/ruCEnt=ce-ru', 'ru/ruBUnt=bu-ru',
 ];
+
+/**
+ * Full ASL Prisoners (ASLRB A20.5, A20.51): VASL's "POW / Unarmed" PieceSlot (panel "Prisoners"), the white "(1)-0-6"
+ * counters of both sizes. The Unarmed face (the figures running) is the front, the Prisoner face its back: a prisoner is
+ * the same unit turned over. A crew becomes an Unarmed HS (A20.51), so there is no Unarmed crew.
+ */
+const PRISONER_COUNTERS: Record<string, { front: string; back: string }> = {
+  'x.unarmed': { front: 'Pris106SE', back: 'Pris106S' },
+  'x.unarmedh': { front: 'Pris106HE', back: 'Pris106H' },
+};
+/**
+ * Full ASL heroes (ASLRB A15.2, A17.1): each nationality's "Hero" PieceSlot, the 1-4-9 front and the wounded 1-3-8 back.
+ * The SS use the German hero (A25.11).
+ */
+const HERO_COUNTERS: Record<string, { front: string; back: string; dir: string }> = Object.fromEntries(
+  ['ge', 'ru', 'am', 'br', 'it', 'al'].map((n) => [`${n}.hero`, { front: `${n}Hero`, back: `${n}Herob`, dir: n }]),
+);
+/**
+ * Heat of Battle markers (ASLRB A15.21, A15.4), the "HoB" panel: the generic Hero counter a heroic leader is marked with
+ * ("HERO -1 DRM 1-4-9X") and its wounded face, and the Berserk counter (its orange face).
+ */
+const HOB_MARKERS = ['MS/Heroic', 'MS/HeroicB', 'MS/Berserk'];
+/** The "POW Leader" piece (a captured SMC keeps his own Morale and leadership, A20.5) and the "No Quarter Declared" counter (A20.3). */
+const PRISONER_MARKERS = ['sh/PrisL=PrisL'];
+/**
+ * VASL's "No Quarter Declared" PieceSlot draws the counter with an Allied emblem layer offset (-18, -18) and an Axis one
+ * offset (18, -18): one marker per side's emblem, composited as the module places them.
+ */
+const NO_QUARTER: Record<string, { emblem: string; dx: number; dy: number }> = {
+  'NoQuarter-ru': { emblem: 'RussianStar', dx: -18, dy: -18 },
+  'NoQuarter-ge': { emblem: 'GermanCross', dx: 18, dy: -18 },
+};
 
 /**
  * Fortification counters VASL builds from layers (ASLRB B26, B27, B29, B30): a colour square under the drawing and,
@@ -231,7 +263,27 @@ async function main() {
       ...(imgs.limbered ? { limbered: await render(imgs.limbered, dir) } : {}),
     };
   }
-  for (const m of MARKERS) {
+  for (const [id, faces] of Object.entries(HERO_COUNTERS)) {
+    const face = async (img: string) => {
+      const out = `counters/${img}.webp`;
+      const svg = text(`images/${faces.dir}/${img}.svg`);
+      if (!svg) throw new Error(`no art for ${img}`);
+      if (!opts.skipArt) write(join(artDir, out), await rasterizeCounter(svg, faces.dir, src));
+      return out;
+    };
+    manifest.counters[id] = { front: await face(faces.front), back: await face(faces.back) };
+  }
+  for (const [id, faces] of Object.entries(PRISONER_COUNTERS)) {
+    const face = async (img: string) => {
+      const out = `counters/${img}.webp`;
+      const svg = text(`images/sh/${img}.svg`);
+      if (!svg) throw new Error(`no art for ${img}`);
+      if (!opts.skipArt) write(join(artDir, out), await rasterizeCounter(svg, 'sh', src));
+      return out;
+    };
+    manifest.counters[id] = { front: await face(faces.front), back: await face(faces.back) };
+  }
+  for (const m of [...MARKERS, ...PRISONER_MARKERS, ...HOB_MARKERS]) {
     // "dir/image" or "dir/image=key" when the client's name must differ from VASL's.
     const [path, key] = m.split('=') as [string, string | undefined];
     const [dir, name] = path.split('/') as [string, string];
@@ -280,6 +332,17 @@ async function main() {
     if (!opts.skipArt) write(join(artDir, out), await layeredSvgMarker(svgs as { svg: string; dir: string }[], src));
     manifest.markers[key] = out;
   }
+  for (const [key, l] of Object.entries(NO_QUARTER)) {
+    const base = vmod['images/NoQuarterDeclared.png'];
+    const emblem = vmod[`images/${l.emblem}.png`];
+    if (!base || !emblem) {
+      console.log(`  warn: missing layer for ${key}`);
+      continue;
+    }
+    const out = `markers/${key}.webp`;
+    if (!opts.skipArt) write(join(artDir, out), await offsetLayeredMarker(base, [{ data: emblem, dx: l.dx, dy: l.dy }]));
+    manifest.markers[key] = out;
+  }
   // The Starter Kit Cave counter and its Open Ground back (S70), composed from VASL's full ASL Cave drawing.
   {
     const gif = vmod['images/ML/Cave.gif'];
@@ -296,7 +359,7 @@ async function main() {
   const boardsOut: Record<string, unknown> = {};
   if (opts.onlyMarkers) {
     const prev = JSON.parse(readFileSync(join(genDir, 'assets.json'), 'utf8')) as typeof manifest;
-    manifest.counters = prev.counters;
+    manifest.counters = { ...prev.counters, ...Object.fromEntries([...Object.keys(PRISONER_COUNTERS), ...Object.keys(HERO_COUNTERS)].map((id) => [id, manifest.counters[id]!])) };
     manifest.boards = prev.boards;
     manifest.markers = { ...prev.markers, ...manifest.markers };
     // The committed manifest is two-space indented.

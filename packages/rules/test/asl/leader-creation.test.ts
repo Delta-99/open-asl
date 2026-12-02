@@ -98,3 +98,32 @@ describe('A18.12: a created leader adds his leadership to the CC DR that created
     expect(run([]).find((a) => a.side === 'ru')).toMatchObject({ dr: 2, drm: 0 });
   });
 });
+
+describe('A18.2: the Leader Creation drm read the Morale Level at the time of the Original 2 DR, -1 for ≥ 8 (full ASL)', () => {
+  // The Russian RPh: full ASL's Wind Change DR (3+4); the broken unit self-rallies on an Original 2 (1+1), then the
+  // Leader Creation dr. The stub table records what it was given.
+  const run = (extra: typeof aslCoreModules, def: string, tags: Record<string, true> = {}) => {
+    const calls: unknown[][] = [];
+    const { engine, state } = makeEngine({
+      scenario: { firstSide: 'ru', sides: [{ side: 'ru', name: 'Russian', nationality: 'ru', elr: 3 }, { side: 'ge', name: 'German', nationality: 'ge', elr: 3 }] },
+      startPhase: 'RPh',
+      extra,
+      dice: [...(extra.length ? [3, 4] : []), 1, 1, 1],
+      tables: { leaderCreation: (...a: unknown[]) => (calls.push(a), null) },
+      pieces: [{ id: 'r', def, side: 'ru', hex: 'yO5', tags: { broken: true, ...tags } }],
+    });
+    act(engine, state, { type: 'rally.selfRally', unit: 'r' });
+    // The nationality, the Morale Level, broken, the odds columns, the further drm (the dr itself left out).
+    const [nat, morale, , broken, cols, drm] = calls[0]!;
+    return [nat, morale, broken, cols, drm];
+  };
+
+  it('a broken Fanatic 4-5-8 (broken Morale 8 +1) takes -1 for Morale ≥ 8; the Starter Kit passes the printed 8 and no drm', () => {
+    expect(run(aslCoreModules, 'ru.458', { fanatic: true })).toEqual(['ru', 9, true, 0, -1]);
+    expect(run([], 'ru.458', { fanatic: true })).toEqual(['ru', 8, true, 0, 0]);
+  });
+
+  it('the A18.2 EX: a Russian 4-2-6 Self-Rally has Morale 6 (+1, with +1 broken and +1 Russian from the table), no -1', () => {
+    expect(run(aslCoreModules, 'ru.426')).toEqual(['ru', 6, true, 0, 0]);
+  });
+});

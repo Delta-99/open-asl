@@ -311,3 +311,74 @@ describe('determinism and replay', () => {
     expect(all.length).toBe(state.seq);
   });
 });
+
+describe('suspending a resolution for a choice (ctx.suspend, ctx.answer)', () => {
+  /**
+   * A "volley" rolls three dice in turn; on a 6 the target's owner chooses keep or drop, and that choice changes what the
+   * later rolls add (a later roll is doubled after a kept 6). The rest of the volley waits for each answer.
+   */
+  const volley: RuleModule = {
+    id: 'toy.volley',
+    install(r) {
+      r.event<{ total: number; asked: number }>({ type: 'toy.volley', apply(d, p) { d.ext['volley'] = p; } });
+      r.action<Action>({
+        type: 'volley',
+        decisionKinds: ['main'],
+        resolve(ctx) {
+          let total = 0;
+          let double = false;
+          let asked = 0;
+          for (let i = 0; i < 3; i++) {
+            const v = ctx.roll(`volley ${i}`, 1).total * (double ? 2 : 1);
+            total += v;
+            if (v % 6 === 0) {
+              asked++;
+              const a = ctx.answer() ?? ctx.suspend({ kind: 'keep6', owner: 'b', deadlineClass: 'interrupt', data: { roll: i } });
+              double = (a as Action & { keep: boolean }).keep;
+              if (!double) total -= v;
+            }
+          }
+          ctx.emit('toy.volley', { total, asked });
+          ctx.popDecision();
+          ctx.endGame({ winner: null, reason: 'done' });
+        },
+      });
+      r.action<Action & { keep: boolean }>({
+        type: 'keep6',
+        decisionKinds: ['keep6'],
+        legal: () => [{ type: 'keep6', keep: true }, { type: 'keep6', keep: false }],
+        resolve: () => {
+          throw new Error('answered through the suspended resolution');
+        },
+      });
+      r.autoResolver({ id: 'toy.keep6', decisionKind: 'keep6', resolve: (_env, _d, reason) => (reason === 'timeout' ? { type: 'keep6', keep: true } : null) });
+    },
+  };
+  const make = (dice: number[]) => {
+    const engine = new Engine(buildRuleset('toy', [toyCore, volley]), {}, { forcedDice: dice });
+    const { state } = engine.createGame({ scenarioId: 's', sides: ['a', 'b'], attacker: 'a', seed: 'x' });
+    return { engine, state };
+  };
+
+  it('asks each choice in turn, then resolves the whole volley once with the same dice and the answers', () => {
+    const { engine, state } = make([6, 3, 2]);
+    let t = engine.submit(state, { type: 'volley', side: 'a', decisionId: state.decisions[0]!.id });
+    expect(engine.currentDecision(t.state)).toMatchObject({ kind: 'keep6', owner: 'b', data: { roll: 0 } });
+    // Nothing of the volley is kept while it waits: no dice, no result.
+    expect(t.events.some((e) => e.type === 'dice.rolled')).toBe(false);
+    t = engine.submit(t.state, { type: 'keep6', keep: true, side: 'b', decisionId: engine.currentDecision(t.state)!.id });
+    // Kept: the 3 that follows is doubled (6), so it asks again for the second roll.
+    expect(engine.currentDecision(t.state)).toMatchObject({ kind: 'keep6', data: { roll: 1 } });
+    t = engine.submit(t.state, { type: 'keep6', keep: false, side: 'b', decisionId: engine.currentDecision(t.state)!.id });
+    expect(t.state.ext['volley']).toEqual({ total: 6 + 2, asked: 2 });
+    expect(t.events.filter((e) => e.type === 'dice.rolled').length).toBe(3);
+    expect(t.state.result).not.toBeNull();
+  });
+
+  it('a timeout gives the default answer', () => {
+    const { engine, state } = make([6, 1, 1]);
+    let t = engine.submit(state, { type: 'volley', side: 'a', decisionId: state.decisions[0]!.id });
+    t = engine.timeout(t.state)!;
+    expect(t.state.ext['volley']).toEqual({ total: 6 + 2 + 2, asked: 1 });
+  });
+});

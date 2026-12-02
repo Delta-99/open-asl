@@ -26,11 +26,12 @@ const ru = (id: string, hex: string, extra: Partial<PieceSpec> = {}): PieceSpec 
 const ge = (id: string, hex: string, extra: Partial<PieceSpec> = {}): PieceSpec => ({ id, def: 'ge.467', side: 'ge', hex, ...extra });
 
 type Eng = Engine;
-function bed(terrain: Record<string, HexTerrainSpec>, pieces: PieceSpec[], opts: { asl?: boolean; dice?: number[]; phase?: string; hexMarkers?: Record<string, Record<string, unknown>> } = {}) {
+function bed(terrain: Record<string, HexTerrainSpec>, pieces: PieceSpec[], opts: { asl?: boolean; dice?: number[]; phase?: string; hexMarkers?: Record<string, Record<string, unknown>>; noQuarter?: string } = {}) {
   const g = makeEngine({
     board: 'u',
     terrain,
-    scenario: RU_VS_GE,
+    // `noQuarter`: that side invoked No Quarter (A20.3), so a broken enemy that cannot rout is eliminated, never captured.
+    scenario: opts.noQuarter ? { ...RU_VS_GE, ssr: [{ module: 'no-quarter', params: { side: opts.noQuarter }, text: 'No Quarter' }] } : RU_VS_GE,
     modules: opts.asl === false ? SK : ASL,
     extra: [testFire],
     pieces,
@@ -223,10 +224,12 @@ describe('A10.5 EX and A10.53 EX: ADJACENT discovered on the way, and no rout th
     legalIsValid(engine, s);
   });
 
-  it('I5: a unit that could only move ADJACENT to a Known enemy unit cannot rout, and is eliminated for Failure to Rout', () => {
+  it('I5: a unit that could only move ADJACENT to a Known enemy unit cannot rout: it surrenders (A20.21), or facing No Quarter is eliminated for Failure to Rout (A20.3)', () => {
     // Two 4-6-7 ADJACENT on either side of H5: every hex out of it is ADJACENT to one of them.
     const { engine, state } = bed({}, [ru('r', 'uH5', { tags: broken }), ge('a', 'uH4'), ge('b', 'uH6')]);
-    expect(state.pieces['r']!.loc.kind).toBe('eliminated');
+    expect(engine.currentDecision(state)).toMatchObject({ kind: 'asl.surrender', owner: 'ge', data: { units: ['r'], why: 'rout' } });
+    const nq = bed({}, [ru('r', 'uH5', { tags: broken }), ge('a', 'uH4'), ge('b', 'uH6')], { noQuarter: 'ge' });
+    expect(nq.state.pieces['r']!.loc.kind).toBe('eliminated');
   });
 
   it('a broken Known enemy still bars moving ADJACENT to it; an unarmed truck does not force a rout nor bar routing toward it, but bars moving ADJACENT', () => {
@@ -287,7 +290,8 @@ describe('A10.5, A10.531, A10.532: the Open Ground trigger', () => {
 
   it('N3: in Open Ground in the LOS and range of a Known enemy, with no legal rout, it is under DM and eliminated', () => {
     // Boxed in: Germans on the two hexes it could leave toward, open ground all round.
-    const g = bed({}, [ru('r', 'uA5', { tags: { broken: true } }), ge('g', 'uA3'), ge('h', 'uB5'), ge('i', 'uA7')]);
+    // Facing No Quarter (A20.3); otherwise it would surrender to the German ADJACENT in B5 (A20.21).
+    const g = bed({}, [ru('r', 'uA5', { tags: { broken: true } }), ge('g', 'uA3'), ge('h', 'uB5'), ge('i', 'uA7')], { noQuarter: 'ge' });
     expect(g.state.pieces['r']!.loc.kind).toBe('eliminated');
   });
 });
@@ -351,7 +355,8 @@ describe('A10.51: designation, and re-figuring', () => {
 
 describe('A10.52 Low Crawl', () => {
   it('L8: in the Location of a Known enemy it must head for M7, not into L9 or M8 (ADJACENT to M9) nor K9 (closer to J9)', () => {
-    const { engine, state } = bed(woods('uM7'), [ru('r', 'uL8', { tags: broken }), ge('g', 'uL8'), ge('m9', 'uM9'), ge('j9', 'uJ9')]);
+    // The Comprehensive Rout Example's No Quarter variant: L8 may not surrender, so it Low Crawls (A20.3).
+    const { engine, state } = bed(woods('uM7'), [ru('r', 'uL8', { tags: broken }), ge('g', 'uL8'), ge('m9', 'uM9'), ge('j9', 'uJ9')], { noQuarter: 'ge' });
     expect(routRequirement(engine.env(state), state.pieces['r']!)).toMatchObject({ kind: 'adjacent' });
     const s = designations(engine, state, 'r').length ? designate(engine, state, 'r', 'uM7') : state;
     expect(check(engine, s, { type: 'rout.step', unit: 'r', to: 'uL9' })).toMatch(/ADJACENT|adjacent/);
@@ -399,7 +404,8 @@ describe('The surrender seam (A20.21)', () => {
   it('every Failure to Rout goes through one procedure, which eliminates by default', () => {
     const seen: string[] = [];
     const spy: RuleModule = { id: 'test.spy', install: (r) => r.procedure<RoutFailureFn>(ROUT_FAILURE, (next) => (ctx, unit, reason) => (seen.push(`${unit}:${reason}`), next!(ctx, unit, reason))) };
-    const g = makeEngine({ board: 'u', scenario: RU_VS_GE, modules: ASL, extra: [testFire, spy], startPhase: 'RtPh', pieces: [ru('r', 'uH5', { tags: broken }), ge('a', 'uH4'), ge('b', 'uH6')] });
+    // Facing No Quarter (A20.3), so the unit is not captured instead.
+    const g = makeEngine({ board: 'u', scenario: { ...RU_VS_GE, ssr: [{ module: 'no-quarter', params: { side: 'ge' }, text: 'No Quarter' }] }, modules: ASL, extra: [testFire, spy], startPhase: 'RtPh', pieces: [ru('r', 'uH5', { tags: broken }), ge('a', 'uH4'), ge('b', 'uH6')] });
     expect(seen).toEqual(['r:failure to rout: no legal rout path']);
     expect(g.state.pieces['r']!.loc.kind).toBe('eliminated');
   });

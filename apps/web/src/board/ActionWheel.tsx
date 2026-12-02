@@ -6,7 +6,7 @@ import { playSfx } from '../audio/engine';
  * Categories can nest arbitrarily deep, so phases with many options stay readable.
  */
 export type WheelItem =
-  | { kind: 'action'; label: string; icon?: string; hint?: string; disabled?: boolean; active?: boolean; /** The wheel stays open (back at its top ring) after this: a choice that changes what it offers. */ stay?: boolean; onSelect(): void }
+  | { kind: 'action'; label: string; icon?: string; hint?: string; disabled?: boolean; active?: boolean; /** The wheel stays open (back at its top ring) after this: a choice that changes what it offers. */ stay?: boolean; /** Counter art shown on the tile (a SW's VASL counter): image URLs with their names. */ images?: { src: string; alt: string }[]; onSelect(): void }
   | { kind: 'group'; label: string; icon?: string; hint?: string; children: WheelItem[] };
 
 export const action = (label: string, onSelect: () => void, extra: Partial<Omit<Extract<WheelItem, { kind: 'action' }>, 'kind' | 'label' | 'onSelect'>> = {}): WheelItem => ({
@@ -282,6 +282,13 @@ function Wheel({ at, title, items, onClose }: Props) {
               }}
             >
               {it.icon && <span className="aw-icon">{it.icon}</span>}
+              {it.kind === 'action' && it.images?.length ? (
+                <span className="aw-chits">
+                  {it.images.map((im, k) => (
+                    <img key={k} className="aw-chit" src={im.src} alt={im.alt} />
+                  ))}
+                </span>
+              ) : null}
               <span className="aw-label">{it.label}</span>
               {it.kind === 'group' && <span className="aw-more">▸</span>}
             </button>

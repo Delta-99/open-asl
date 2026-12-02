@@ -488,7 +488,7 @@ describe('Rout over Wire (B26.41, A10.5, A10.53)', () => {
   });
 
   it('a routing unit entering a Wire hex is on top, Interdicted once on entry, and rolls there to go on (B26.41, A10.53)', () => {
-    const { engine, state } = game([{ ...ru('b', 'uO5'), tags: { broken: true, dm: true } }, ge('g', 'uR5'), ...far], { phase: 'RtPh', first: 'ru', dice: [1, 1, 1] });
+    const { engine, state } = game([{ ...ru('b', 'uO5'), tags: { broken: true, dm: true } }, ge('g', 'uR5'), ...far], { phase: 'RtPh', first: 'ru', dice: [1, 2, 1] });
     let s = place(engine, state, 'ge', [wire('uN5')]);
     const r = act(engine, designateFor(engine, s, 'b', { type: 'rout.step', unit: 'b', to: 'uN5' }), { type: 'rout.step', unit: 'b', to: 'uN5' });
     s = r.state;

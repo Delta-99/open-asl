@@ -90,6 +90,30 @@ describe('Hidden Initial Placement (SK4 6.4)', () => {
     expect(s.pieces['g40']!.tags['hipCrew']).toBeUndefined();
   });
 
+  it('a crew that spends MF in its hex (recovering the Gun it dropped) moves, so the Gun and crew lose HIP; still revealed next Player Turn', () => {
+    const { engine, state } = makeEngine({
+      scenario: { ...GE_VS_BR, firstSide: 'br' }, extra, dice: [1],
+      terrain: { yM5: { terrain: 'woods' } }, startPhase: 'MPh',
+      pieces: [...hidden(), { id: 'e1', def: 'ge.467', side: 'ge', hex: 'yA1' }],
+    });
+    let s = act(engine, state, { type: 'move.drop', sw: 'g40' }).state;
+    s = act(engine, s, { type: 'move.start', units: ['c1'] }).state;
+    // Starting the move spends no MF yet: still hidden.
+    expect(s.pieces['c1']!.tags['hip']).toBe(true);
+    const t = act(engine, s, { type: 'move.recover', unit: 'c1', sw: 'g40' });
+    s = t.state;
+    expect(t.events.map((e) => e.type)).toContain('sk2.hip.revealed');
+    for (const id of ['c1', 'g40']) {
+      expect(s.pieces[id]!.tags['hip']).toBeUndefined();
+      expect(isVisibleTo(engine.env(s), s.pieces[id]!, 'ge')).toBe(true);
+    }
+    s = settle(engine, act(engine, settle(engine, s), { type: 'move.end' }).state);
+    while (s.attacker === 'br') s = settle(engine, act(engine, s, { type: 'endPhase' }).state);
+    expect(s.phase).toBe('RPh');
+    for (const id of ['c1', 'g40']) expect(s.pieces[id]!.tags['hip']).toBeUndefined();
+    expect(redactState(engine, s, 'ge').pieces['c1']).toBeDefined();
+  });
+
   it('hides the Gun and crew from the other side: not a target, not a Known Enemy Unit, not an obstacle to movement orders', () => {
     const { engine, state } = makeEngine({ scenario: GE_VS_BR, extra, terrain: { yM5: { terrain: 'woods' } }, startPhase: 'PFPh', pieces: [...hidden(), { id: 'e1', def: 'ge.467', side: 'ge', hex: 'yK5' }] });
     const env = engine.env(state);

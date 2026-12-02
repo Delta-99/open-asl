@@ -1,7 +1,7 @@
 import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { byId, defOf, isGunDef, isMmcDef, isPersonnelDef, isVehicleDef, isWeaponDef, otherSide, personnelAt, statics, swHeldBy, unitsAt, unitsInHex } from '../common/pieces';
 import { hexOfLoc, isGroundLoc, locExists, locKey, locationAt, type LocId } from '../common/location';
-import { advancePhase } from '../common/turn';
+import { GAME_SETTLE_END, advancePhase, type GameSettleEndFn } from '../common/turn';
 import { losFirepower } from './losFirepower';
 import { areaVp } from './areaVp';
 import { vpTally } from './vpTally';
@@ -303,7 +303,11 @@ const CASUALTIES = 'sk1.casualties';
 export interface Casualty {
   unit: PieceId;
   side: SideId;
-  kind: 'eliminated' | 'reduced';
+  /**
+   * Full ASL adds 'captured' (CVP to the captor while the unit is a prisoner, ASLRB A26.222; doubled at the scenario end,
+   * A20.1) and 'released' (those CVP lost again, a negative `vp`, when it escapes or is freed).
+   */
+  kind: 'eliminated' | 'reduced' | 'captured' | 'released';
   defId: string;
   vp: number;
   turn: number;
@@ -1509,6 +1513,7 @@ export const scenarioModule: RuleModule = {
         // Only a side the card gives a force to can be wiped out.
         const gone = sides.filter((side) => sc.forces.some((f) => f.side === side) && !hasUnitsLeft(ctx, side));
         if (gone.length !== 1 || !sc.victory.every((vc) => settledWithout(vc, gone[0]!, ctx))) return;
+        ctx.proc<GameSettleEndFn>(GAME_SETTLE_END)(ctx);
         ctx.endGame({ winner: evaluateVictory(ctx), reason: 'annihilation' });
       },
     });
@@ -1526,6 +1531,7 @@ export const scenarioModule: RuleModule = {
         const sides = sc.sides.map((s) => s.side);
         const out = sides.filter((side) => sc.forces.some((f) => f.side === side) && hasUnitsLeft(ctx, side) && !hasUnitsInPlay(ctx, side));
         if (out.length !== 1 || !sc.victory.every((vc) => settledWithout(vc, out[0]!, ctx))) return;
+        ctx.proc<GameSettleEndFn>(GAME_SETTLE_END)(ctx);
         ctx.endGame({ winner: evaluateVictory(ctx), reason: 'nothing left to play' });
       },
     });

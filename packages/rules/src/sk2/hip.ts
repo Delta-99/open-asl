@@ -152,6 +152,19 @@ export const hipModule: RuleModule = {
         if (u && isHidden(u) && hidingUnit(ctx, u)) revealUnit(ctx, u.id, 'moved');
       },
     });
+    // A crew that spends MF without leaving its hex (recovering the Gun it dropped, a Smoke grenade attempt) is moving
+    // too: a unit that expends MF is a moving unit (ASLRB A4.1), and a Gun "whose crew moves loses HIP" (SK4 6.4).
+    r.on<{ state: { units: PieceId[]; spent: Record<PieceId, number> } | null }>({
+      id: 'sk2.hip.unit-spent', event: 'sk1.move.state',
+      handler(ctx, ev) {
+        const ms = ev.payload.state;
+        if (!ms || ctx.state.phase === 'setup') return;
+        for (const id of [...ms.units].sort()) {
+          const u = ctx.state.pieces[id];
+          if (u && (ms.spent[id] ?? 0) > 0 && isHidden(u) && (mmc(ctx, u) || smc(ctx, u))) revealUnit(ctx, id, 'moved');
+        }
+      },
+    });
 
     // ---------------------------------------------------------------- seen in Open Ground
     const sweep = (ctx: Ctx) => {

@@ -4,6 +4,7 @@ import { ALL_SCENARIOS, DEMO_VEHICLES_SCENARIO, newGame, newSk1Game } from '@asl
 import { defOf } from '@asl/rules';
 import { act, makeEngine } from '../../../packages/rules/test/fixtures';
 import { aimsAt, beyondRange, fireLeaders, fireSelectable, leaderSwBarred, swCarriers, withinRange } from '../src/game/fireSelection';
+import { slow } from '../../../testing/slow';
 
 /** The click selection the game screen makes on `side`'s stack in `hex` (GameScreen selectableAt, fire phases). */
 const selection = (engine: Engine, state: GameState, side: string, hex: string): PieceId[] => {
@@ -177,7 +178,7 @@ describe('fire selection (what a click on an own stack picks up)', () => {
 
   // Every infantry shot the rules allow must be one a click on the stack can declare: a selection
   // filter that drops a firer the engine would accept hides a legal shot (a kept-ROF MG went missing so).
-  it.each(['sk-s7', 'sk-s8', 'sk-s18', 'sk-s19'])('%s: random games never offer a legal shot the stack selection cannot make', { timeout: 120_000 }, (id) => {
+  it.each(['sk-s7', 'sk-s8', 'sk-s18', 'sk-s19'])('%s: random games never offer a legal shot the stack selection cannot make', { timeout: slow(120_000) }, (id) => {
     const scenario = ALL_SCENARIOS.find((s) => s.id === id)!;
     let seed = 4242;
     const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;

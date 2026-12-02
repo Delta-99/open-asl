@@ -128,8 +128,14 @@ import {
   hexOfLoc,
   AMMO_SHORTAGE_MODULE,
   FANATIC_MODULE,
+  NO_QUARTER_MODULE,
+  SET_UP_PRISONERS_MODULE,
+  aslPrisonersModule,
+  LAX_MODULE,
+  STEALTHY_MODULE,
   aslAmmoShortageModule,
   aslFanaticModule,
+  aslStealthModule,
 } from '@asl/rules';
 
 /**
@@ -420,6 +426,8 @@ export interface SetUpBrokenParams {
   side: string;
   /** The side's MMC and SMC set up in these hexes begin play broken, with a DM counter. */
   hexes: string[];
+  /** Full ASL: Disrupted too (ASLRB A19.12). */
+  disrupted?: true;
 }
 
 /** SSR "Units set up in ... begin play broken" (a test bed's start for rout practice): broken and DM as play begins. */
@@ -439,11 +447,81 @@ const setUpBrokenModule: RuleModule = {
           if (s.module !== 'set-up-broken') continue;
           const q = s.params as unknown as SetUpBrokenParams;
           for (const p of Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1)))
-            if (p.side === q.side && p.loc.kind === 'hex' && q.hexes.includes(p.loc.hex) && (mmc(ctx, p) || smc(ctx, p))) setTags(ctx, p.id, { broken: true, dm: true });
+            if (p.side === q.side && p.loc.kind === 'hex' && q.hexes.includes(p.loc.hex) && (mmc(ctx, p) || smc(ctx, p))) setTags(ctx, p.id, { broken: true, dm: true, ...(q.disrupted ? { disrupted: true } : {}) });
         }
       },
     });
     r.event({ type: 'ssr.setUpBroken', apply: (d) => void (d.ext['ssr.setUpBroken'] = true) });
+  },
+};
+
+export interface SetUpBerserkParams {
+  side: string;
+  /** The side's MMC and SMC set up in these hexes begin play berserk (ASLRB A15.4). */
+  hexes: string[];
+  rule?: string;
+}
+
+export interface HeroicParams {
+  side: string;
+  /** The side's leaders of these counter types are heroic (ASLRB A15.21); every leader of the side when neither is given. */
+  defs?: string[];
+  /** Or the side's leaders set up in these hexes. */
+  hexes?: string[];
+  rule?: string;
+}
+
+export interface SetUpWoundedParams {
+  side: string;
+  /** The side's SMC set up in these hexes begin play wounded (ASLRB A17.1). */
+  hexes: string[];
+  rule?: string;
+}
+
+/**
+ * Test-bed SSRs for Heat of Battle states at the start (full ASL): units set up in given hexes begin berserk (ASLRB A15.4:
+ * marked with a BERSERK counter, rallied, never concealed, CX or pinned, A15.42), leaders begin heroic (A15.21: "marked with a
+ * generic Hero counter"), SMC begin wounded (A17.1). Applied as the first Player Turn begins, as `set-up-broken` is: the
+ * setup has placed every unit by then. No Heat of Battle DR is made, so a berserk leader set up this way makes no Berserk
+ * TCs (A15.41 follows a leader's going berserk by a DR).
+ */
+const setUpHobModule: RuleModule = {
+  id: 'ssr.set-up-hob',
+  summary: 'A side’s units set up in given hexes begin play berserk, heroic or wounded (SSR, full ASL).',
+  requires: ['sk1.status'],
+  install(r) {
+    r.on<{ turn: number }>({
+      id: 'ssr.set-up-hob.apply',
+      event: 'turn.playerTurn',
+      handler(ctx) {
+        if (ctx.state.turn !== 1 || ctx.state.attacker !== statics(ctx).scenario.firstSide) return;
+        if (ctx.state.ext['ssr.setUpHob']) return;
+        ctx.emit('ssr.setUpHob', {});
+        const pieces = Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1));
+        const inHexes = (p: (typeof pieces)[number], side: string, hexes: string[] | undefined) => p.side === side && p.loc.kind === 'hex' && (!hexes || hexes.includes(p.loc.hex));
+        for (const s of statics(ctx).scenario.ssr) {
+          if (s.module === 'set-up-berserk') {
+            const q = s.params as unknown as SetUpBerserkParams;
+            for (const p of pieces)
+              if (inHexes(p, q.side, q.hexes) && (mmc(ctx, p) || smc(ctx, p)))
+                setTags(ctx, p.id, { berserk: true, broken: null, dm: null, disrupted: null, pinned: null, cx: null, ti: null, hip: null, concealed: null });
+          }
+          if (s.module === 'heroic') {
+            const q = s.params as unknown as HeroicParams;
+            for (const p of pieces) {
+              const leader = smc(ctx, p);
+              if (!leader || leader.hero || !inHexes(p, q.side, q.hexes) || (q.defs && !q.defs.includes(p.defId))) continue;
+              setTags(ctx, p.id, { heroic: true, broken: null, dm: null, disrupted: null, pinned: null });
+            }
+          }
+          if (s.module === 'set-up-wounded') {
+            const q = s.params as unknown as SetUpWoundedParams;
+            for (const p of pieces) if (inHexes(p, q.side, q.hexes) && smc(ctx, p)) setTags(ctx, p.id, { wounds: 1 });
+          }
+        }
+      },
+    });
+    r.event({ type: 'ssr.setUpHob', apply: (d) => void (d.ext['ssr.setUpHob'] = true) });
   },
 };
 
@@ -736,6 +814,12 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [TRAIL_BREAKS_MODULE]: trailBreaksSsrModule,
   /** A side's units set up in given hexes begin play broken, with DM; params `SetUpBrokenParams`. */
   'set-up-broken': setUpBrokenModule,
+  /** Full ASL: a side's units set up in given hexes begin play berserk (ASLRB A15.4); params `SetUpBerserkParams`. */
+  'set-up-berserk': setUpHobModule,
+  /** Full ASL: a side's leaders (by counter type or setup hex) are heroic (ASLRB A15.21); params `HeroicParams`. */
+  heroic: setUpHobModule,
+  /** Full ASL: a side's SMC set up in given hexes begin play wounded (ASLRB A17.1); params `SetUpWoundedParams`. */
+  'set-up-wounded': setUpHobModule,
   /** A sky condition that begins and ends on the attacker's RPh DR, see `weatherDrModule`; params `WeatherDrParams`. */
   [WEATHER_DR_MODULE]: weatherDrModule,
   /** Reinforcements whose number a dr decides, see `variableReinforcementsModule`; params `VariableReinforcementsParams`. */
@@ -748,8 +832,16 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   'no-cower': noCowerModule,
   /** Full ASL: units of a side (by counter type) are Fanatic (ASLRB A10.8); params `FanaticParams`. */
   [FANATIC_MODULE]: aslFanaticModule,
+  /** Full ASL: a side has invoked No Quarter from the start (ASLRB A20.3); params `NoQuarterParams`. */
+  [NO_QUARTER_MODULE]: aslPrisonersModule,
+  /** Full ASL: units set up in given hexes begin as prisoners, or abandoned Unarmed units (ASLRB A20.5); params `SetUpPrisonersParams`. */
+  [SET_UP_PRISONERS_MODULE]: aslPrisonersModule,
   /** Full ASL: a side suffers Ammunition Shortage (ASLRB A19.131); params `AmmoShortageParams`. */
   [AMMO_SHORTAGE_MODULE]: aslAmmoShortageModule,
+  /** Full ASL: units of a side (by counter type) are Stealthy (ASLRB A11.17); params `StealthParams`. */
+  [STEALTHY_MODULE]: aslStealthModule,
+  /** Full ASL: units of a side (by counter type) are Lax (ASLRB A11.18); params `StealthParams`. */
+  [LAX_MODULE]: aslStealthModule,
   /** SK2: a mixed side's leaders pay a DRM to rally or direct another nationality; params `CrossNationalityLeadershipParams`. */
   'cross-nationality-leadership': crossNationalityLeadershipModule,
   /** SK2: Guns may not use HIP; params `NoHipParams`. */

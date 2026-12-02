@@ -1,3 +1,4 @@
+import { overCapacity } from './prisoners';
 import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locExists, locId, locOf, locationsOf, locationAt, parseLoc, type LocId } from '../common/location';
 import { mod6, sideToward } from '../common/hexCorners';
@@ -234,6 +235,8 @@ function canKindle(env: QueryEnv, p: Piece): string | null {
   if (!isInfantry(env, p)) return `${p.id} is not Infantry`;
   if (!isGoodOrder(env, p) || isPinned(p)) return `${p.id} must be unpinned and in Good Order (ASLRB B25.11)`;
   if (fireMarker(p) || p.tags[T.firedSw]) return `${p.id} has already fired this phase`;
+  // A20.52: a Guard over its capacity "may not ... Kindle".
+  if (overCapacity(env, p)) return `${p.id} guards more US# than its own: it may not Kindle (ASLRB A20.52)`;
   return tiIllegal(p);
 }
 

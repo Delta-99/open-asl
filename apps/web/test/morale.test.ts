@@ -5,6 +5,7 @@ import { DISRUPTED_NO_SELF_RALLY, VB_NO_ENEMY } from '@asl/rules';
 import { describeEvents } from '../src/game/describe';
 import { markerImage } from '../src/game/assets';
 import { unitMarkers } from '../src/board/BoardView';
+import { slow } from '../../../testing/slow';
 
 /*
  * The Morale rules in the app (ASLRB A10.41, A19.12, A19.13, A10.8, A19.131): the counters the board draws, the log lines,
@@ -41,13 +42,13 @@ describe('the greyed wheel entries give the engine\'s reasons', () => {
     const { engine, state } = load('vol-break');
     expect(check(engine, state, { type: 'rout.volBreak', unit: unit(state, 'ru', 'ru.426', 1) })).toBe(VB_NO_ENEMY);
     expect(check(engine, state, { type: 'rout.volBreak', unit: unit(state, 'ru', 'ru.447', 3) })).toBeNull();
-  }, 60_000);
+  }, slow(60_000));
 
   it('Self-Rally of a Disrupted unit (A19.12)', () => {
     const { engine, state } = load('disrupted');
     const d = Object.values(state.pieces).find((p) => p.side === 'ru' && p.tags['disrupted'] === true)!;
     expect(check(engine, state, { type: 'rally.selfRally', unit: d.id })).toBe(DISRUPTED_NO_SELF_RALLY);
-  }, 60_000);
+  }, slow(60_000));
 });
 
 describe('the log (ASLRB A10.41, A19.12, A19.13, A19.131)', () => {
@@ -57,8 +58,8 @@ describe('the log (ASLRB A10.41, A19.12, A19.13, A19.131)', () => {
     const g = unit(state, 'ge', 'ge.467', 3);
     expect(lines(engine, state, 'asl.volBreak', { unit: r, by: g, clause: 'range' })).toEqual([expect.stringMatching(/^Russian 4-4-7 breaks voluntarily \(A10\.41\): in the LOS and Normal Range of German 4\S*-6-7; DM, it may rout$/)]);
     expect(lines(engine, state, 'asl.disrupted', { unit: unit(state, 'ru', 'ru.426', 1), failedBy: 3, elr: 1 })).toEqual(['  ↓ Russian 4-2-6 Disrupted (failed by 3, ELR 1; no lower unit to Replace it, A19.12): no Self-Rally, surrenders to an ADJACENT Good Order enemy']);
-    expect(lines(engine, state, 'asl.disrupted.surrender', { unit: unit(state, 'ru', 'ru.426', 1), to: g, at: 'uS5', why: 'adjacent' })).toEqual([expect.stringMatching(/^Russian 4-2-6 \(Disrupted\) surrenders to German 4\S*-6-7 in S5 \(A19\.12\); Prisoners are not in play: removed$/)]);
+    expect(lines(engine, state, 'asl.surrender', { side: 'ru', units: [unit(state, 'ru', 'ru.426', 1)], at: 'uS5', why: 'disrupted', receivers: [g] })).toEqual([expect.stringMatching(/^Russian 4-2-6 in S5 surrenders: Disrupted, it surrenders despite any rout path \(A19\.12, A20\.21\)$/)]);
     expect(lines(engine, state, 'asl.elr.split', { unit: unit(state, 'ge', 'ge.838'), second: 'x', from: 'ge.838', to: 'ge.338h', failedBy: 6, elr: 5 })[0]).toMatch(/^ {2}↓ ELR: German 8\S*-3-8 failed by 6 > ELR 5 \(underscored Morale, A1\.23\): two broken 3-3-8 HS \(A19\.13\)$/);
     expect(lines(engine, state, 'asl.ammoShortage', { among: [g], units: [g], results: [{ unit: g, from: 'ge.467', to: 'ge.447' }] })).toEqual([expect.stringMatching(/^ {2}Original 12 under Ammunition Shortage \(A19\.131\): German 4\S*-6-7 Replaced by a 4-4-7$/)]);
-  }, 60_000);
+  }, slow(60_000));
 });

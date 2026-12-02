@@ -346,14 +346,14 @@ describe('A9.71 Multiple SW malfunction, full ASL: a tie affects every tied MG',
 });
 
 describe('A11.11 CC Partial Kill, full ASL: a tie Reduces every tied unit', () => {
-  // The Germans attack at 2:1 and roll 6+6 (no effect); the Russian 4-2-6 attacks both 4-6-7s at 1:2 (kill 4) and
+  // The Germans attack at 2:1 and roll 6+5 (no effect; an Original 12 would let the Russian Infiltrate, A11.22); the Russian 4-2-6 attacks both 4-6-7s at 1:2 (kill 4) and
   // rolls 2+2: a Partial Kill. Random Selection 3 and 3: SK re-rolls (1, 5: g2), full ASL Reduces both.
   const cc = (modules: typeof aslCoreModules) => {
     const { engine, state } = makeEngine({
       scenario: { ...RU_VS_GE, firstSide: 'ge' },
       extra: modules,
       startPhase: 'APh',
-      dice: [6, 6, 2, 2, 3, 3, 1, 5],
+      dice: [6, 5, 2, 2, 3, 3, 1, 5],
       pieces: [
         { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yO5' },
         { id: 'g2', def: 'ge.467', side: 'ge', hex: 'yO5' },

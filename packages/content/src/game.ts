@@ -1,7 +1,7 @@
 import { Engine, buildRuleset, type RuleModule } from '@asl/engine';
 import { CAVES_MODULE, type CavesParams, PANZERFAUST_MODULE, PTO_TERRAIN_MODULE, RIVER_MODULE, type RiverParams, SECRET_LENGTH_MODULE, SK4_TERRAIN, aslCoreModules, scenarioRuleset, type CounterDef, type SecretLengthParams, type SpecialAmmoDef, exitVpCondition, panzerfaustModule, pfDeniedBySsr, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, sk4CoreModules, turnModule, type ScenarioDef, type Statics } from '@asl/rules';
 import { SSR_MODULES, type RedrawTerrainParams } from './ssr';
-import { ASSETS, COUNTERS, SK1_COUNTER_IDS, sk1Counters, sk2Counters, sk3Counters, sk4Counters } from './counters';
+import { ASSETS, COUNTERS, SK1_COUNTER_IDS, aslExtraCounters, sk1Counters, sk2Counters, sk3Counters, sk4Counters } from './counters';
 
 const SK1_IDS = new Set(SK1_COUNTER_IDS);
 import { buildMap, type PtoMapOptions } from './maps';
@@ -156,11 +156,17 @@ export function staticsFor(scenario: ScenarioDef, opts: { los?: 'pixel' | 'grid'
       // PTO Terrain is in effect (SK4 8.2): the map is transformed before any redraw.
       ...(scenario.ssr.some((s) => s.module === PTO_TERRAIN_MODULE) ? { pto: { ...(scenario.ssr.find((s) => s.module === PTO_TERRAIN_MODULE)!.params as PtoMapOptions | undefined) } } : {}),
     }),
-    counters: withSpecialAmmo(needsSk4(scenario) ? sk4Counters() : scenarioRuleset(scenario) === 'full-asl' || needsSk3(scenario) ? sk3Counters() : needsSk2(scenario) ? sk2Counters() : sk1Counters(), scenario),
+    counters: withSpecialAmmo(needsSk4(scenario) ? sk4Counters() : scenarioRuleset(scenario) === 'full-asl' ? fullAslCounters() : needsSk3(scenario) ? sk3Counters() : needsSk2(scenario) ? sk2Counters() : sk1Counters(), scenario),
     terrain: SK4_TERRAIN,
     tables: SK1_TABLES,
     scenario,
   };
+}
+
+/** The full ASL counter set: the SK1–SK3 counters with the full ASL additions (`aslExtraCounters`). */
+function fullAslCounters(): Record<string, CounterDef> {
+  const base = sk3Counters();
+  return { ...base, ...aslExtraCounters(base) };
 }
 
 /** @deprecated Older name of `staticsFor`. */

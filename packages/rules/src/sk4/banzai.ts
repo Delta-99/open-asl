@@ -239,31 +239,48 @@ function unitMove(env: QueryEnv, st: BanzaiState, unit: PieceId, hex: HexId | nu
 
 /** The hexes a charging unit may step into now (SK4 8.1.8.6), or none. */
 export function banzaiSteps(env: QueryEnv, unit: PieceId): HexId[] {
+  const p = env.state.pieces[unit];
+  if (!p || p.loc.kind !== 'hex') return [];
+  return map(env).neighbors(p.loc.hex).filter((to) => !banzaiStepRefusal(env, unit, to));
+}
+
+/**
+ * Why a charging unit may not step into `to` now (SK4 8.1.8.6), or null. The reason names the rule that stops it: the
+ * hex is not adjacent, was left in a prior Impulse, costs more MF than the unit has left (Smoke and Crest Lines count),
+ * would overstack, or is not toward the target ("must enter the target hex unless another Banzai unit already occupies
+ * the hex. Otherwise ... move closer ... or enter an enemy-occupied hex that is not further away ... or move adjacent to
+ * the target hex").
+ */
+export function banzaiStepRefusal(env: QueryEnv, unit: PieceId, to: HexId): string | null {
   const st = banzaiState(env);
   const p = env.state.pieces[unit];
-  if (!st || !p || !st.units.includes(unit) || st.moved.includes(unit) || p.loc.kind !== 'hex') return [];
+  if (!st || !p || !st.units.includes(unit)) return `${unit} is not charging`;
+  if (st.moved.includes(unit)) return `${unit} has moved this Impulse`;
+  if (p.loc.kind !== 'hex') return `${unit} is not on the map`;
   const here = p.loc.hex;
   const m = map(env);
-  const d0 = m.distance(here, st.target);
-  const ms = unitMove(env, st, unit, here);
+  if (!m.hex(to) || !m.neighbors(here).includes(to)) return `${to} is not adjacent to ${unit}: a Banzai unit moves one hex per Impulse (SK4 8.1.8.6)`;
   const left = (st.allowance[unit] ?? 0) - (st.spent[unit] ?? 0);
-  if (left <= 0) return [];
+  if (left <= 0) return `${unit} has no MF left`;
+  if ((st.left[unit] ?? []).includes(to)) return `${unit} left ${to} in a prior Impulse: it may not enter it again (SK4 8.1.8.6)`;
+  const ms = unitMove(env, st, unit, here);
+  const illegal = env.query('move.stepIllegal', { ms, to }, null);
+  if (illegal) return illegal;
+  const cost = moveInternals.stepCost(env, ms, to);
+  if (cost > left) return `${to} costs ${cost} MF and ${unit} has ${left} left (SK4 8.1.8.6: 8 MF, each Impulse counting the most any unit spent)`;
+  // Stacking (own side only, SK4 2.0); an enemy Location may be entered.
   const own = (h: HexId) => personnelAt(env, h, st.side);
-  const enterable = (to: HexId): boolean => {
-    if (!m.hex(to) || (st.left[unit] ?? []).includes(to)) return false;
-    if (env.query('move.stepIllegal', { ms, to }, null)) return false;
-    const cost = moveInternals.stepCost(env, ms, to);
-    if (cost > left) return false;
-    // Stacking (own side only, SK4 2.0); an enemy Location may be entered.
-    const all = [...own(to).filter((q) => q.id !== unit), p];
-    const limit = stackLimit(env, to, st.side);
-    if (squadEquivalents(env, all) > limit.se || all.filter((q) => smc(env, q)).length > limit.smc) return false;
-    return true;
-  };
-  const neighbors = m.neighbors(here).filter(enterable);
-  // Adjacent to the target: must enter it, unless a Banzai unit is already there (this Impulse or an earlier one).
-  if (d0 === 1 && neighbors.includes(st.target) && !own(st.target).some(banzaiUnit)) return [st.target];
-  return neighbors.filter((to) => m.distance(to, st.target) < d0 || (enemyAt(env, to, st.side).length > 0 && m.distance(to, st.target) <= d0) || m.distance(to, st.target) === 1);
+  const all = [...own(to).filter((q) => q.id !== unit), p];
+  const limit = stackLimit(env, to, st.side);
+  if (squadEquivalents(env, all) > limit.se || all.filter((q) => smc(env, q)).length > limit.smc) return `${to} would be overstacked (SK4 2.0)`;
+  const d0 = m.distance(here, st.target);
+  const d = m.distance(to, st.target);
+  // Adjacent to the target: must enter it, unless a Banzai unit is already there (this Impulse or an earlier one) or it
+  // cannot be entered now.
+  if (to !== st.target && d0 === 1 && !own(st.target).some(banzaiUnit) && !banzaiStepRefusal(env, unit, st.target))
+    return `${unit} must enter the target hex ${st.target}: no Banzai unit occupies it yet (SK4 8.1.8.6)`;
+  if (d < d0 || (enemyAt(env, to, st.side).length > 0 && d <= d0) || d === 1) return null;
+  return `${to} is not toward the target ${st.target}: a Banzai unit moves closer to it, into an enemy-occupied hex no farther from it, or next to it (SK4 8.1.8.6)`;
 }
 
 /** Why a unit may not end its charge where it stands, or null: next to the target, no adjacent enemy hex without Banzai units. */
@@ -402,10 +419,7 @@ export const banzaiModule: RuleModule = {
         const st = banzaiState(env);
         if (!st) return 'No Banzai Charge is under way';
         if (st.dff) return 'The DEFENDER is firing at the charge';
-        if (!st.units.includes(a.unit)) return `${a.unit} is not charging`;
-        if (st.moved.includes(a.unit)) return `${a.unit} has moved this Impulse`;
-        if (!banzaiSteps(env, a.unit).includes(a.to)) return `${a.unit} may not enter ${a.to} in a Banzai Charge (toward the target, an enemy hex no farther from it, or next to it; never a hex it left)`;
-        return null;
+        return banzaiStepRefusal(env, a.unit, a.to);
       },
       resolve(ctx, a) {
         stepUnit(ctx, a.unit, a.to);

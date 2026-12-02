@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Action, Ctx, Decision, Engine, GameState, RuleModule } from '@asl/engine';
+import { deepEqual, type Action, type Ctx, type Decision, type Engine, type GameState, type LoggedEvent, type RuleModule } from '@asl/engine';
 import { CONCEAL_RTPH_DECISION, FP, P as MP, SETUP_PLACED, UNKNOWN_DEF, UNKNOWN_DEF_ID, concealmentModule, hiddenUnitsModule, hexOf, isKnownTo, statics, isVisibleTo, moveState, playerTurnLeftovers, redactState, sk2CoreModules, sk3CoreModules, type CasualtyFn, type FireDeclaration, type FireMode, type ResolveFireFn, type SetupAction, type SetupPlacedFn, type UnitFn } from '../../src';
 import { RU_VS_GE, act, makeEngine, type PieceSpec } from '../fixtures';
 
@@ -119,6 +119,35 @@ describe('Concealment (SK4 8.3.2): a "?" may be fired at', () => {
     expect(s.pieces['g']!.tags['fire']).toBeUndefined();
     expect(concealed(s.pieces['a'])).toBe(true);
     expect(targets(engine, s, 'fire')).toEqual(['yK5']);
+  });
+
+  it('the firer\'s own stream keeps the attack on the "?" and a Gun\'s To Hit shot at it, dice and column, naming the "?" and never what lies under it (SK4 8.3.2)', () => {
+    // 6+6 throughout: the Gun misses, the Infantry attack has no effect, so the stack keeps its "?" and stays secret.
+    const pieces: PieceSpec[] = [sq('a', 'yK5', { concealed: true }), sq('b', 'yK5', { concealed: true }), sq('h', 'yK5', { hip: true }), ge('g', 'yK6'), { id: 'crew', def: 'ge.228c', side: 'ge', hex: 'yK8' }, { id: 'gun', def: 'ge.AT75L', side: 'ge', heldBy: 'crew', tags: { ca: 0 } }];
+    const { engine, state } = geFirst(pieces, 'PFPh', Array(20).fill(6));
+    const fire = (a: Action) => a.type === 'fire' && (a['decl'] as FireDeclaration).target === 'yK5' && (a['decl'] as FireDeclaration).units.join() === 'g';
+    const shot = (a: Action) => a.type === 'fire.ordnance' && (a['shot'] as { target: string }).target === 'yK5';
+    let s = state;
+    for (const [pick, type, list] of [[fire, 'sk1.fire.attack', (p: Record<string, unknown>) => (p['area'] as { targets: string[] }).targets], [shot, 'sk2.ordnance.shot', (p: Record<string, unknown>) => p['targets'] as string[]]] as const) {
+      const t = engine.submit(s, engine.legalActions(s, 'ge').find(pick)!);
+      const full = t.events.find((e) => e.type === type)!;
+      expect(list(full.payload as Record<string, unknown>)).toEqual(expect.arrayContaining(['a', 'b']));
+      let seq = s.seq;
+      const stream = engine.redactTransition('ge', (x) => redactState(engine, x, 'ge'), s, t.events.map((e) => ({ ...e, seq: ++seq })) as LoggedEvent[]);
+      const seen = stream.find((e) => e.type === type);
+      expect(seen, `${type} reaches the firer`).toBeDefined();
+      expect(list(seen!.payload as Record<string, unknown>)).toEqual(['?:ru:yK5']);
+      expect((seen!.payload as Record<string, unknown>)['dr']).toEqual((full.payload as Record<string, unknown>)['dr']);
+      expect(stream.some((e) => e.type === 'dice.rolled')).toBe(true);
+      const json = JSON.stringify(stream);
+      for (const id of ['"a"', '"b"', '"h"']) expect(json).not.toContain(id);
+      expect(deepEqual(engine.applyEvents(redactState(engine, s, 'ge'), stream), redactState(engine, t.state, 'ge'))).toBe(true);
+      // The owner of the "?" sees its own units by name.
+      const own = engine.redactTransition('ru', (x) => redactState(engine, x, 'ru'), s, t.events.map((e, k) => ({ ...e, seq: s.seq + k + 1 })) as LoggedEvent[]).find((e) => e.type === type)!;
+      expect(list(own.payload as Record<string, unknown>)).toEqual(expect.arrayContaining(['a', 'b']));
+      s = t.state;
+      expect(concealed(s.pieces['a'])).toBe(true);
+    }
   });
 });
 

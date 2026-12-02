@@ -27,6 +27,9 @@ import { sk1CoreModules } from '../src/sk1';
  * (VASL import + verified overlay); these exist only to exercise the rules.
  */
 export const COUNTERS: Record<string, CounterDef> = {
+  // The white Unarmed counters (ASLRB A20.5, A20.51), as the content package defines them.
+  'x.unarmed': { id: 'x.unarmed', nationality: 'x', kind: 'squad', quality: 'C', fp: 1, range: 0, morale: 6, brokenMorale: 6, selfRally: false, assaultFire: false, elrExempt: true, noBrokenSide: true, reducesTo: 'x.unarmedh', unarmed: true },
+  'x.unarmedh': { id: 'x.unarmedh', nationality: 'x', kind: 'hs', quality: 'C', fp: 1, range: 0, morale: 6, brokenMorale: 6, selfRally: false, assaultFire: false, elrExempt: true, noBrokenSide: true, unarmed: true },
   'ge.467': { id: 'ge.467', nationality: 'ge', kind: 'squad', quality: '1', fp: 4, range: 6, morale: 7, brokenMorale: 7, selfRally: false, assaultFire: false, smoke: 1, elrExempt: false, reducesTo: 'ge.247', elrReplacement: 'ge.447' },
   'ge.447': { id: 'ge.447', nationality: 'ge', kind: 'squad', quality: '2', fp: 4, range: 4, morale: 7, brokenMorale: 6, selfRally: false, assaultFire: false, elrExempt: false, reducesTo: 'ge.237', elrReplacement: 'ge.436' },
   'ge.436': { id: 'ge.436', nationality: 'ge', kind: 'squad', quality: 'G', fp: 4, range: 3, morale: 6, brokenMorale: 6, selfRally: false, assaultFire: false, elrExempt: false, reducesTo: 'ge.236' },

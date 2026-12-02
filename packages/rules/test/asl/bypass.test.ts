@@ -551,11 +551,11 @@ describe('The second target point of A4.132: where the hexside crossed meets the
 
 describe('Broken or pinned in Bypass; hidden Guns; Guns (Q7, Q10, Q15)', () => {
   it('a unit broken in Bypass is no target once its stack moves on: its MPh is over, it is in the obstacle, and the hidden squad there is revealed then (A7.83, A8.1, A4.32, A4.33)', () => {
-    // r (R5) fires at the R3-R4-S4 corner: 4 FP, -1 FFNAM -1 FFMO, DR 7 - 2 = 5: a NMC; g fails (11) and breaks, g2 passes (2).
+    // r (R5) fires at the R3-R4-S4 corner: 4 FP, -1 FFNAM -1 FFMO, DR 7 - 2 = 5: a NMC; g fails (11) and breaks, g2 passes (3).
     // g2 goes on to S4: "a broken unit's MPh ends as soon as another unit moves" (A7.83), its stackmate too.
     const { engine, state } = game(
       [squad('g'), squad('g2'), { id: 'r', def: 'ru.447', side: 'ru', hex: 'uR5' }, { id: 'r2', def: 'ru.447', side: 'ru', hex: 'uR5' }, { id: 'h', def: 'ru.447', side: 'ru', hex: 'uR3', tags: { hip: true } }],
-      { dice: [3, 4, 6, 5, 1, 1] },
+      { dice: [3, 4, 6, 5, 1, 2] },
     );
     let s = act(engine, start(engine, state, ['g', 'g2']), { type: 'move.step', to: 'uR3', bypass: ['uR4', 'uS4'] }).state;
     s = act(engine, s, { type: 'defFire', decl: { units: ['r'], sw: [], target: 'uR3', at: { uR5: ['uR4', 'uS4'] } } }).state;
@@ -581,7 +581,7 @@ describe('Broken or pinned in Bypass; hidden Guns; Guns (Q7, Q10, Q15)', () => {
   });
 
   it('a unit left broken in Bypass is no target for a Gun or a Panzerfaust once its stack moves on, nor when the stack comes back into the hex (A7.83, A8.1)', () => {
-    // Russians r1 and r2 bypass R3 round the R3-R4-S4 corner; the German squad g in R5 breaks r1 (NMC 7-2: r1 rolls 11, r2 2).
+    // Russians r1 and r2 bypass R3 round the R3-R4-S4 corner; the German squad g in R5 breaks r1 (NMC 7-2: r1 rolls 11, r2 3).
     const ru = (id: string): PieceSpec => ({ id, def: 'ru.447', side: 'ru', hex: 'uQ4' });
     const pieces: PieceSpec[] = [
       ru('r1'),
@@ -593,7 +593,7 @@ describe('Broken or pinned in Bypass; hidden Guns; Guns (Q7, Q10, Q15)', () => {
       { id: 'pf', def: 'ge.PF', side: 'ge', heldBy: 'p' },
       { id: 'gfar', def: 'ge.467', side: 'ge', hex: 'uY10' },
     ];
-    const { engine, state } = makeEngine({ board: 'u', terrain: BUILDING, scenario: { ...RU_VS_GE, firstSide: 'ru' }, modules: ASL, startPhase: 'MPh', pieces, dice: [3, 4, 6, 5, 1, 1] });
+    const { engine, state } = makeEngine({ board: 'u', terrain: BUILDING, scenario: { ...RU_VS_GE, firstSide: 'ru' }, modules: ASL, startPhase: 'MPh', pieces, dice: [3, 4, 6, 5, 1, 2] });
     const passGe = (x: GameState) => {
       let y = x;
       while (engine.currentDecision(y)?.owner === 'ge') y = act(engine, y, { type: 'defPass' }).state;

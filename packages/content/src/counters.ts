@@ -1,4 +1,4 @@
-import { UNKNOWN_DEF, UNKNOWN_DEF_ID, vehicleMgDefs, type CounterDef, type GunDef } from '@asl/rules';
+import { UNKNOWN_DEF, UNKNOWN_DEF_ID, vehicleMgDefs, type CounterDef, type GunDef, type MmcDef, type SmcDef } from '@asl/rules';
 import generated from './generated/counters.json';
 import assets from './generated/assets.json';
 
@@ -100,6 +100,81 @@ export const COUNTERS: Record<string, CounterDef> = Object.fromEntries(
     return [id, SK4_PRINTED(id, SK_PRINTED[id]?.(def) ?? def)];
   }),
 );
+
+/**
+ * Full ASL Prisoners (ASLRB A20.5, A20.51): the white Unarmed counters, printed "(1)-0-6", a squad and a HS. A captured
+ * squad or HS (a crew as a HS) is exchanged for one of its size; it "loses all previous armed identity and classification".
+ * Its FP (1) is usable only in CC vs Personnel (A20.5); never broken (A20.54); Inexperienced always (A19.3); not subject
+ * to Replacement (A19.11). The prisoner face is the back of the same counter.
+ */
+export const UNARMED_COUNTERS: Record<string, CounterDef> = {
+  'x.unarmed': { id: 'x.unarmed', nationality: 'x', kind: 'squad', quality: 'C', fp: 1, range: 0, morale: 6, brokenMorale: 6, selfRally: false, assaultFire: false, elrExempt: true, noBrokenSide: true, reducesTo: 'x.unarmedh', unarmed: true },
+  'x.unarmedh': { id: 'x.unarmedh', nationality: 'x', kind: 'hs', quality: 'C', fp: 1, range: 0, morale: 6, brokenMorale: 6, selfRally: false, assaultFire: false, elrExempt: true, noBrokenSide: true, unarmed: true },
+};
+
+/**
+ * Full ASL heroes (ASLRB A15.2, A15.21): each nationality's VASL "Hero" counter, a SMC of "1-4-9" with no broken side
+ * (A1.4) and no leadership; its back, 1-3-8 "3MF", is the wounded hero (A17.1). SS create German heroes (A25.11: "SS crews
+ * and SMC ... are represented by normal German crew and SMC counters").
+ */
+export const HERO_NATIONS = ['ge', 'ru', 'am', 'br', 'it', 'al'] as const;
+export const HERO_COUNTERS: Record<string, CounterDef> = Object.fromEntries(
+  HERO_NATIONS.map((n) => [`${n}.hero`, { id: `${n}.hero`, nationality: n, kind: 'leader', morale: 9, brokenMorale: 9, leadership: 0, selfRally: true, hero: { fp: 1, range: 4 } } as CounterDef]),
+);
+
+/**
+ * Battle Hardening (ASLRB A15.3): "exchanging it for an unbroken, unpinned unit of the same size but the next higher
+ * quality. ... none of the numbers of its Strength Factor can decrease and, if given a choice between two different unit
+ * types of the next higher class, must use the one which gains the least"; "An already elite MMC (or best possible leader
+ * ...) which is Battle Hardened also becomes Fanatic". The next higher Class is the next one the nationality has a counter
+ * of (A25.2: "A 4-2-6 squad Battle Hardens to a 5-2-7"; footnote 31B: a German 4-3-6 to a 4-4-7). Applied to every
+ * Personnel counter of the full ASL set; a test re-derives it from the sentence. Leaders go one grade up: "a 6+1 becomes a
+ * 7-0, an 8-0 becomes an 8-1, or a 9-2 becomes a 10-2" (A15.3), the 10-2 a 10-3 (A15.21 names a 10-3 leader).
+ */
+export const BATTLE_HARDENING: Record<string, string> = {
+  // German (the SS 6-5-8 and 3-4-8 are elite, A25.11).
+  'ge.436': 'ge.447', 'ge.447': 'ge.467', 'ge.467': 'ge.468', 'ge.468': 'fanatic', 'ge.548': 'fanatic', 'ge.838': 'fanatic', 'ge.658.s': 'fanatic',
+  'ge.236h': 'ge.237h', 'ge.237h': 'ge.247h', 'ge.247h': 'ge.248h', 'ge.248h': 'fanatic', 'ge.238h': 'fanatic', 'ge.338h': 'fanatic', 'ge.348h.s': 'fanatic',
+  // Russian (A25.2: 4-2-6 → 5-2-7, 2-2-7 → 3-2-8).
+  'ru.426': 'ru.527', 'ru.447': 'ru.458', 'ru.527': 'ru.628', 'ru.458': 'fanatic', 'ru.628': 'fanatic',
+  'ru.226h': 'ru.227h', 'ru.237h': 'ru.248h', 'ru.227h': 'ru.328h', 'ru.248h': 'fanatic', 'ru.328h': 'fanatic',
+  // American.
+  'am.536': 'am.546', 'am.546': 'am.666', 'am.666': 'am.667', 'am.667': 'fanatic', 'am.747': 'fanatic',
+  'am.226h': 'am.236h', 'am.236h': 'am.346h', 'am.346h': 'am.347h', 'am.347h': 'fanatic', 'am.337h': 'fanatic',
+  // British.
+  'br.436': 'br.447', 'br.447': 'br.457', 'br.457': 'br.458', 'br.458': 'fanatic', 'br.648': 'fanatic',
+  'br.226h': 'br.237h', 'br.237h': 'br.247h', 'br.247h': 'br.248h', 'br.248h': 'fanatic', 'br.338h': 'fanatic',
+  // Allied Minor.
+  'al.437': 'al.457', 'al.457': 'al.458', 'al.458': 'fanatic',
+  'al.227h': 'al.237h', 'al.237h': 'al.248h', 'al.248h': 'fanatic',
+  // Italian.
+  'it.336': 'it.346', 'it.346': 'it.447', 'it.347': 'it.447', 'it.447': 'fanatic',
+  'it.126h': 'it.136h', 'it.136h': 'it.247h', 'it.137h': 'it.247h', 'it.247h': 'fanatic',
+  // Leaders, every nationality.
+  ...Object.fromEntries(
+    ['ge', 'ru', 'am', 'br', 'it', 'al'].flatMap((n) => {
+      const chain = ['L61', 'L70', 'L80', 'L81', 'L91', 'L92', 'L102', 'L103'];
+      return chain.map((l, i) => [`${n}.${l}`, chain[i + 1] ? `${n}.${chain[i + 1]}` : 'fanatic']);
+    }),
+  ),
+};
+
+/**
+ * The full ASL counter set's additions to the Starter Kit's: the Unarmed counters, the SS squad and HS as elite Class
+ * troops (A25.11: "SS squads/HS (6-5-8/3-4-8) are elite Class troops"; VASL gives them Class 1), the 10-3 leaders (a
+ * 10-2 Battle Hardens to one, A15.3; ELR Replacement takes him to a 10-2, A19.13), the heroes, and the Battle Hardening
+ * exchange of every Personnel counter.
+ */
+export const aslExtraCounters = (base: Record<string, CounterDef> = {}): Record<string, CounterDef> => {
+  const out: Record<string, CounterDef> = { ...UNARMED_COUNTERS, ...HERO_COUNTERS };
+  for (const id of ['ge.658.s', 'ge.348h.s']) out[id] = { ...(COUNTERS[id] as MmcDef), quality: 'E' };
+  for (const n of HERO_NATIONS) out[`${n}.L103`] = { ...(COUNTERS[`${n}.L103`] as SmcDef), elrReplacement: `${n}.L102` };
+  for (const [id, to] of Object.entries(BATTLE_HARDENING)) {
+    const d = out[id] ?? base[id];
+    if (d && (d.kind === 'squad' || d.kind === 'hs' || d.kind === 'leader')) out[id] = { ...d, battleHardening: to };
+  }
+  return out;
+};
 
 export interface AssetManifest {
   source: { vasl: string };

@@ -304,6 +304,8 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
     if (decision.kind === 'firstFire' && theirs) c = { side: decision.owner, title: name, text: decision.data?.['ending'] ? `Move over in ${at} · last First Fire chance` : `Defensive First Fire · ${at}${dcText}` };
     else if (decision.kind === 'ccArrange') c = { side: decision.owner, title: name, text: `Arrange leaders for Close Combat · ${at}` };
     else if (decision.kind === 'ccDeclare') c = { side: decision.owner, title: name, text: `Declare Close Combat · ${at}` };
+    else if (decision.kind === 'ccAnnounce') c = { side: decision.owner, title: name, text: `Announce Withdrawals (A11.2) · ${at}` };
+    else if (decision.kind === 'ccWithdraw') c = { side: decision.owner, title: name, text: decision.data?.['reason'] === 'infiltration' ? `Infiltration (A11.22) · ${at}` : `Withdraw from Close Combat · ${at}` };
     else if (defenderRally && theirs) c = { side: decision.owner, title: name, text: 'Rally Phase · their rallies' };
     else if (decision.kind === 'firstFire' || defenderRally) playSfx('callout');
     if (c) {
@@ -757,6 +759,57 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           }
           break;
         }
+        // Full ASL Heat of Battle (ASLRB A15.1–A15.5): the HoB DR's toast lists what it did; the unit says it on the board.
+        case 'asl.hob': {
+          const unit = p['unit'] as string;
+          const who = resultName(unit);
+          const results = (p['results'] as string[]).map((r) => ({ hero: 'hero', harden: 'Battle Hardening', berserk: 'BERSERK', surrender: 'SURRENDER' })[r] ?? r);
+          if (lastToast && who) {
+            const notes = ((p['explain'] as { label?: string }[] | undefined) ?? []).map((n) => n.label).filter(Boolean);
+            lastToast.detail = [`Heat of Battle DR ${p['dr']} → ${p['final']}`, ...notes].join(' · ');
+            lastToast.results.push(`${who}: ${results.join(', ')}`);
+            lastToast.tone = (p['results'] as string[]).some((r) => r === 'surrender') ? 'bad' : 'good';
+          }
+          break;
+        }
+        case 'asl.hob.hero': {
+          const hero = p['hero'] as string | null;
+          if (hero) {
+            unitText(hero, 'HERO', 0xffd54a, true, 'rally');
+            affected(hero, 'hero created', 'good');
+          }
+          break;
+        }
+        case 'asl.hob.heroic':
+          unitText(p['unit'] as string, 'HEROIC', 0xffd54a, true, 'rally');
+          affected(p['unit'] as string, 'heroic', 'good');
+          break;
+        case 'asl.hob.hardened':
+          if (!p['accepted'] && lastToast) lastToast.results.push(`${labelOf(p['unit'] as string)}: Battle Hardening refused`);
+          // A Fanatic hardening exchanges no counter: said here (an exchange says it on `piece.replaced`).
+          if (p['accepted'] && p['to'] === 'fanatic') {
+            unitText(p['unit'] as string, 'FANATIC', 0x9fe07a, false, 'rally');
+            affected(p['unit'] as string, 'fanatic', 'good');
+          }
+          break;
+        case 'asl.berserk':
+          unitText(p['unit'] as string, 'BERSERK', 0xff8c00, true, 'hit.break');
+          affected(p['unit'] as string, 'berserk', 'bad');
+          break;
+        case 'asl.berserk.tc': {
+          if (lastToast) {
+            lastToast.results.push(`${labelOf(p['unit'] as string)}: Berserk TC ${p['final']} vs ${p['morale']}: ${p['passed'] ? 'BERSERK' : 'stays'}`);
+            lastToast.tone = p['passed'] ? 'bad' : 'neutral';
+          }
+          break;
+        }
+        case 'asl.berserk.ended':
+          unitText(p['unit'] as string, 'NO LONGER BERSERK', 0x9fe07a, false);
+          break;
+        case 'asl.hob.surrender':
+          unitText(p['unit'] as string, 'SURRENDERS', 0xff5f55, true, 'hit.break');
+          affected(p['unit'] as string, 'surrenders', 'bad');
+          break;
         // Full ASL Fire, rubble and wind (ASLRB B25, B24): the roll's toast says what it did, the board shows it.
         case 'asl.fire.ntc': {
           if (lastToast) {
@@ -920,6 +973,13 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
               unitText(p['id'] as string, word.toUpperCase(), 0x9fe07a, false, 'ui.flip');
               affected(p['id'] as string, word, 'good');
             }
+            break;
+          }
+          // Full ASL Battle Hardening (ASLRB A15.3): an exchange for a better unit, unbroken and unpinned.
+          if (p['reason'] === 'bh') {
+            face(p['id'] as string, 'rallied');
+            unitText(p['id'] as string, 'BATTLE HARDENED', 0x9fe07a, false, 'rally');
+            affected(p['id'] as string, 'battle hardened', 'good');
             break;
           }
           face(p['id'] as string, 'reduced');

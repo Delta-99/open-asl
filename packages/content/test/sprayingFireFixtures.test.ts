@@ -4,7 +4,7 @@ import { ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_SCENARIO, ASL_TESTBED_VEHICLE
 
 /** A fresh game with a fixture's actions applied, as the dev UI does. */
 function load(id: string, sc = ASL_TESTBED_SCENARIO) {
-  const g = newGame(sc, 'fixture-test');
+  const g = newGame(sc, 'fixture-test-2');
   let state = g.state;
   for (const a of fixtureActions(g.engine, g.state, id)) state = g.engine.submit(state, a).state;
   return { engine: g.engine, state };

@@ -367,8 +367,9 @@ describe('Movement Phase', () => {
     expect(broken.engine.validate(b, { type: 'defFire', decl: { units: ['gh'], sw: [], target: 'zK4' }, side: 'ge', decisionId: broken.engine.currentDecision(b)!.id } as never)).toBeNull();
   });
 
-  it('FPF NMC: the Original DR plus the director\'s leadership, but never on the leader himself (ASLRB A8.31 EX)', () => {
-    // Original DR 8: the 8-1 is pinned (8 vs 8), the 4-6-7 he directed is pinned too (8 -1 = 7 vs 7).
+  it('FPF NMC: the leader checks first, on the Original DR; pinned, he lends no DRM and the squad he directed breaks (ASLRB A8.31 EX; SK1 3.2.1)', () => {
+    // A8.31 EX: "if the Original DR had been an 8 the German 8-1 would have immediately been pinned which in turn would
+    // have caused the 4-6-7 to break (due to the temporary loss of his -1 DRM)": 8 vs 8 pins him, then 8 vs 7.
     const { engine, state } = makeEngine({
       board: 'z',
       terrain,
@@ -386,9 +387,67 @@ describe('Movement Phase', () => {
     const t = act(engine, s, { type: 'defFire', decl: { units: ['g1'], sw: [], target: 'zK4', directors: ['gL'] } });
     const checks = t.events.filter((e) => e.type === 'sk1.check' && (e.payload as { reason?: string }).reason === 'FPF').map((e) => e.payload);
     expect(checks).toEqual([
-      expect.objectContaining({ unit: 'g1', dr: 8, drm: -1, final: 7, target: 7, outcome: 'pinned' }),
       expect.objectContaining({ unit: 'gL', dr: 8, drm: 0, final: 8, target: 8, outcome: 'pinned' }),
+      expect.objectContaining({ unit: 'g1', dr: 8, drm: 0, final: 8, target: 7, outcome: 'broken' }),
     ]);
+  });
+
+  const fpfByLeader = (dice: [number, number]) => {
+    const { engine, state } = makeEngine({
+      board: 'z',
+      terrain,
+      scenario: RU_VS_GE,
+      startPhase: 'MPh',
+      dice,
+      counters: {
+        'ge.L92': { id: 'ge.L92', nationality: 'ge', kind: 'leader', morale: 9, brokenMorale: 9, leadership: -2, selfRally: true, elrReplacement: 'ge.L91' },
+        'ge.468': { id: 'ge.468', nationality: 'ge', kind: 'squad', quality: 'E', fp: 4, range: 6, morale: 8, brokenMorale: 8, selfRally: true, assaultFire: false, smoke: 2, elrExempt: false, reducesTo: 'ge.247', elrReplacement: 'ge.467' },
+      } as never,
+      pieces: [
+        { id: 'r1', def: 'ru.447', side: 'ru', hex: 'zK3' },
+        // The leader's id sorts after the squad's: the order of the checks must come from the rule, not the ids.
+        { id: 'a1', def: 'ge.468', side: 'ge', hex: 'zK5', tags: { fire: 'final' } },
+        { id: 'zL', def: 'ge.L92', side: 'ge', hex: 'zK5', tags: { fire: 'final' } },
+      ],
+    });
+    let s = act(engine, state, { type: 'move.start', units: ['r1'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'zK4' }).state;
+    const t = act(engine, s, { type: 'defFire', decl: { units: ['a1'], sw: [], target: 'zK4', directors: ['zL'] } });
+    return { engine, t, checks: t.events.filter((e) => e.type === 'sk1.check' && (e.payload as { reason?: string }).reason === 'FPF').map((e) => e.payload) };
+  };
+
+  it('FPF NMC: a 9-2 directing an 8-morale squad on an Original DR of 10 breaks first, and the squad then checks without his -2 and breaks (SK1 3.2.1, 3.3.1)', () => {
+    const { checks } = fpfByLeader([6, 4]);
+    expect(checks).toEqual([
+      expect.objectContaining({ unit: 'zL', dr: 10, drm: 0, target: 9, outcome: 'broken' }),
+      expect.objectContaining({ unit: 'a1', dr: 10, drm: 0, final: 10, target: 8, outcome: 'broken' }),
+    ]);
+  });
+
+  it('FPF NMC: a leader who passes unharmed lends his DRM to the squad after him (SK1 3.2.1)', () => {
+    // Original DR 9: the 9-2 passes (9 vs 9 would pin him, so DR 8), and the 8-morale squad checks 8 -2 = 6 vs 8.
+    const { checks } = fpfByLeader([5, 3]);
+    expect(checks).toEqual([
+      expect.objectContaining({ unit: 'zL', dr: 8, drm: 0, target: 9, outcome: 'passed' }),
+      expect.objectContaining({ unit: 'a1', dr: 8, drm: -2, final: 6, target: 8, outcome: 'passed' }),
+    ]);
+  });
+
+  it('FPF NMC: broken by his own FPF, the leader and squad play on into the next Player Turn with nothing left over', () => {
+    const { engine, t } = fpfByLeader([6, 4]);
+    let s = t.state;
+    for (let i = 0; i < 400 && !(s.turn === 2 && s.phase === 'MPh'); i++) {
+      const d = engine.currentDecision(s)!;
+      const legal = engine.legalActions(s, d.owner);
+      s = engine.submit(s, legal.find((a) => a.type === 'endPhase') ?? legal.find((a) => a.type === 'defPass') ?? legal.find((a) => a.type === 'move.end') ?? legal[0]!).state;
+    }
+    expect(s.turn).toBe(2);
+    for (const id of ['a1', 'zL']) {
+      const p = s.pieces[id];
+      if (!p || p.loc.kind === 'eliminated') continue;
+      expect(p.tags['fire'], id).toBeUndefined();
+      expect(p.tags['pinned'], id).toBeUndefined();
+    }
   });
 
   it('a squad out of range of a moving stack still offers its LMG for Defensive First Fire', () => {

@@ -5,6 +5,7 @@ import { PHASE_DECISION, PHASE_DONE, type PhaseDoneFn } from '../common/turn';
 import { hasLos, isKnownTo } from '../sk1/known';
 import { P as MP, type FlushFn, type UnitFn } from '../sk1/morale';
 import { ROUT_START_SIDE, routFinishable, routRequirement, type RoutStartSideFn } from '../sk1/rout';
+import { rtphSurrender } from './surrender';
 import { T, gun, inMelee, isBroken, isMalf, mmc, pieceOf, smc, sw } from '../sk1/status';
 import { revealUnit } from '../sk2/hip';
 import { isHidden } from '../sk2/status';
@@ -28,7 +29,7 @@ import { blazeAt, cannotBreak } from './fire';
  *   is no bar. Not in Melee (it could not rout, A11.16); a unit in a Blaze breaks by the B25.4 step instead.
  * - The break is a break: broken, DM (A10.62), Pin and CX off; a leader so broken causes the LLTC (A10.2). No MC is taken:
  *   no ELR, Disruption, CVP or Field Promotion.
- * Not here: the surrender check of A20.21 (Prisoners are not in play).
+ * No break into an immediate surrender (Q&A to A10.41 & A20.21: `rtphSurrender`).
  */
 
 export const VOL_BREAK_DECISION = 'volBreak';
@@ -87,6 +88,7 @@ export function volBreakEnabler(env: QueryEnv, p: Piece): { by: Piece; clause: V
 
 export const VB_NO_ENEMY = 'No armed, unbroken Known enemy has it in LOS and Normal Range, nor is an unbroken enemy ground unit ADJACENT (ASLRB A10.41)';
 export const VB_FAILURE_TO_ROUT = 'Broken, it could not rout without being eliminated for Failure to Rout (ASLRB A10.41)';
+export const VB_SURRENDER = 'Broken, it would surrender at once (Q&A to ASLRB A10.41 & A20.21)';
 export const VB_MELEE = 'In Melee: it could not rout (ASLRB A11.16)';
 export const VB_NO_BROKEN_SIDE = 'It has no broken side: breaking would Reduce it (ASLRB A10.41)';
 export const VB_BLAZE = 'In a Blaze: it breaks by the Blaze step (ASLRB B25.4)';
@@ -119,6 +121,8 @@ function volBreakIllegalNow(env: QueryEnv, unit: PieceId): string | null {
   // Broken where it stands, would it have to rout, and could it? (Failure to Rout on the current Known enemy units.)
   const asBroken: Piece = { ...p, tags: { ...p.tags, [T.broken]: true, [T.dm]: true, [T.pinned]: null as never } };
   if (routRequirement(env, asBroken) && !routFinishable(env, unit)) return VB_FAILURE_TO_ROUT;
+  // No Voluntary Break into an immediate surrender (A20.21).
+  if (rtphSurrender(env, asBroken)) return VB_SURRENDER;
   return null;
 }
 

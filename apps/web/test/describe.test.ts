@@ -856,7 +856,7 @@ describe('ROF lost to a Final Fire counter', () => {
     const { engine, state } = makeEngine({ scenario: RU_VS_GE, pieces: [{ id: 'g1', def: 'ge.467', side: 'ge', hex: 'yP5' }, { id: 'gMMG', def: 'ge.MMG', side: 'ge', heldBy: 'g1' }] });
     const lines = describeEvents(engine.env(state), [{ seq: 1, type: 'sk1.fire.rof', payload: { colored: 1, kept: [], lost: [{ sw: 'gMMG', rof: 2, why: 'final' }] } }] as never).map((l) => l.text.trim());
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/loses ROF: it or its manning unit is marked Final Fire, so it may not fire again \(SK4 1\.2\.4\.1\)$/);
+    expect(lines[0]).toMatch(/loses ROF: it or its manning unit is marked Final Fire by Subsequent First Fire or FPF, so it may not fire again \(SK4 1\.2\.4\.1\)$/);
     expect(lines[0]).not.toMatch(/may fire again this phase/);
   });
 });

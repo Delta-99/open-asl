@@ -188,7 +188,7 @@ describe('A12.151: a unit stranded in Bypass of an obstacle holding hidden units
     const af = act(engine, s, { type: 'fire', decl: { units: ['g'], sw: [], target: 'uR3' } });
     expect(fpLabels(af.events)).toEqual(expect.arrayContaining(['x3 Triple Point Blank Fire', '½ Advancing Fire']));
     s = af.state;
-    go((x) => x.turn > state.turn && x.attacker === 'ge' && x.phase === 'MPh', ['defPass', 'endPhase', 'cc.pass', 'cc.declare']);
+    go((x) => x.turn > state.turn && x.attacker === 'ge' && x.phase === 'MPh', ['defPass', 'endPhase', 'cc.pass', 'cc.declare', 'cc.announced', 'cc.stay']);
     expect(s.attacker).toBe('ge');
     expect(s.phase).toBe('MPh');
     expect(s.hexMarkers['uR3']?.['cc']).toBeUndefined();
@@ -243,7 +243,8 @@ describe('A8.31: a unit broken by its own FPF', () => {
     const { engine, state } = makeEngine({
       board: 'u',
       terrain: { uR3: { terrain: 'building-wood' } },
-      scenario: { ...GE_BR, sides: [GE_BR.sides[0]!, { ...GE_BR.sides[1]!, elr: 5 }] },
+      // The Germans invoked No Quarter (A20.3): the broken British squad routs rather than surrendering (A20.21).
+      scenario: { ...GE_BR, sides: [GE_BR.sides[0]!, { ...GE_BR.sides[1]!, elr: 5 }], ssr: [{ module: 'no-quarter', params: { side: 'ge' }, text: 'No Quarter' }] },
       modules: ASL,
       startPhase: 'MPh',
       dice: [6, 5, 6, 6, ...new Array(60).fill(6)],

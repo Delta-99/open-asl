@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Action, GameState } from '@asl/engine';
 import { deployIllegal, deployQuota, playerTurnLeftovers, statics, type ScenarioDef } from '@asl/rules';
 import { ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_SCENARIO, FixtureBuilder, fixtureActions, newGame } from '../src';
+import { slow } from '../../../testing/slow';
 
 /*
  * Deployment and Recombination on the test beds (ASLRB A1.31, A1.32, A2.9, A2.52, A25.2): the 10% at setup per group, a
@@ -98,7 +99,7 @@ describe('A2.9: Deployment at setup', () => {
     f.until('RPh', { turn: 2, attacker: 'ge' });
     expect(f.decision.kind).toBe('offboardSetup');
     expect(deployQuota(f.engine.env(f.state), 'ge', f.unit('ge', 'ge.467', 4))).toMatchObject({ max: 1, used: 0, entry: true });
-  }, 60_000);
+  }, slow(60_000));
 });
 
 /** The offboard setup with every entering unit in the first hex the default setup uses. */
@@ -149,7 +150,7 @@ describe('A1.31: Deployment in the RPh, across the Player Turns', () => {
       f.until('RPh', { turn: 3, attacker: 'ge' });
       expect(rph(f.state)).toEqual([]);
     }
-  }, 60_000);
+  }, slow(60_000));
 
   it('the Russian 4-5-8 is refused with A25.2 in the Russian RPh', () => {
     const f = fixture(ASL_TESTBED_SCENARIO, 'deploy-ru');
@@ -195,5 +196,5 @@ describe('A2.52: an offboard group Deploys before it enters', () => {
     f.until('MPh', { turn: 2, attacker: 'ge' });
     const starts = f.engine.legalActions(f.state, 'ge').filter((a) => a.type === 'move.start').flatMap((a) => a['units'] as string[]);
     for (const id of halves) expect(starts).toContain(id);
-  }, 60_000);
+  }, slow(60_000));
 });

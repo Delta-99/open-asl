@@ -918,8 +918,8 @@ describe('Close Combat across the pillbox (B30.6, A11.1, A11.15, A11.19)', () =>
     const env = engine.env(s);
     expect(ccHexes(env)).toEqual(['uO5']);
     expect(ccUnits(env, 'uO5', 'ru').map((p) => p.id)).toEqual(['r']);
-    // Both sides declare (no ambush in Open Ground); dice: 6,6 and 6,6 so both miss.
-    engine.forceDice(6, 6, 6, 6);
+    // Both sides declare (no ambush in Open Ground); dice: 6,5 and 6,5 so both miss (an Original 12 is an Infiltration, A11.22).
+    engine.forceDice(6, 5, 6, 5);
     const attacks: { side: string; attackers: string[]; targets: string[] }[] = [];
     for (let i = 0; i < 20 && s.phase === 'CCPh'; i++) {
       const d = engine.currentDecision(s)!;

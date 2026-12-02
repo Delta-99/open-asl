@@ -83,3 +83,20 @@ describe('Counter art', () => {
     expect(() => SK1_TABLES.leaderCreation('ja', 7, 0)).toThrow(/no L81 counter/);
   });
 });
+
+describe('the Unarmed counters (ASLRB A20.5, A20.51)', () => {
+  it('a squad and a HS, "(1)-0-6", never broken, each with its VASL Unarmed face and its Prisoner face as the back', async () => {
+    const { UNARMED_COUNTERS } = await import('../src/counters');
+    const s = UNARMED_COUNTERS['x.unarmed']!;
+    const h = UNARMED_COUNTERS['x.unarmedh']!;
+    expect(s).toMatchObject({ kind: 'squad', fp: 1, range: 0, morale: 6, unarmed: true, noBrokenSide: true, reducesTo: 'x.unarmedh' });
+    expect(h).toMatchObject({ kind: 'hs', fp: 1, range: 0, morale: 6, unarmed: true, noBrokenSide: true });
+    expect(ASSETS.counters['x.unarmed']).toEqual({ front: 'counters/Pris106SE.webp', back: 'counters/Pris106S.webp' });
+    expect(ASSETS.counters['x.unarmedh']).toEqual({ front: 'counters/Pris106HE.webp', back: 'counters/Pris106H.webp' });
+    for (const f of ['counters/Pris106SE.webp', 'counters/Pris106S.webp', 'counters/Pris106HE.webp', 'counters/Pris106H.webp']) expect(ART.has(f), f).toBe(true);
+  });
+
+  it('the POW leader and the No Quarter Declared counters with each side\'s emblem are imported (A20.3, A20.5)', () => {
+    for (const m of ['PrisL', 'NoQuarter-ru', 'NoQuarter-ge']) expect(ASSETS.markers[m], m).toBe(`markers/${m}.webp`);
+  });
+});

@@ -1,11 +1,11 @@
 import { defineProject } from 'vitest/config';
+import { TEST_TIMEOUT } from '../../testing/slow';
 
 export default defineProject({
   test: {
     name: 'rules',
     include: ['test/**/*.test.ts'],
-    // The CI runner has 4 cores shared by every project's heavy files at once; tests that take a second here can wait
-    // their turn there.
-    testTimeout: process.env.CI ? 60_000 : 5_000,
+    // No limit decides pass or fail: a seeded test measures only the machine's load (testing/slow.ts).
+    testTimeout: TEST_TIMEOUT,
   },
 });

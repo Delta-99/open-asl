@@ -1391,6 +1391,38 @@
     "ru.T34M43": {
       "front": "counters/T34M43.webp",
       "back": "counters/T34M43b.webp"
+    },
+    "x.unarmed": {
+      "front": "counters/Pris106SE.webp",
+      "back": "counters/Pris106S.webp"
+    },
+    "x.unarmedh": {
+      "front": "counters/Pris106HE.webp",
+      "back": "counters/Pris106H.webp"
+    },
+    "ge.hero": {
+      "front": "counters/geHero.webp",
+      "back": "counters/geHerob.webp"
+    },
+    "ru.hero": {
+      "front": "counters/ruHero.webp",
+      "back": "counters/ruHerob.webp"
+    },
+    "am.hero": {
+      "front": "counters/amHero.webp",
+      "back": "counters/amHerob.webp"
+    },
+    "br.hero": {
+      "front": "counters/brHero.webp",
+      "back": "counters/brHerob.webp"
+    },
+    "it.hero": {
+      "front": "counters/itHero.webp",
+      "back": "counters/itHerob.webp"
+    },
+    "al.hero": {
+      "front": "counters/alHero.webp",
+      "back": "counters/alHerob.webp"
     }
   },
   "markers": {
@@ -1519,7 +1551,13 @@
     "Encircled": "markers/Encircled.webp",
     "UpperEncircled": "markers/UpperEncircled.webp",
     "Disrupted": "markers/Disrupted.webp",
-    "Fanatic": "markers/Fanatic.webp"
+    "Fanatic": "markers/Fanatic.webp",
+    "PrisL": "markers/PrisL.webp",
+    "NoQuarter-ru": "markers/NoQuarter-ru.webp",
+    "NoQuarter-ge": "markers/NoQuarter-ge.webp",
+    "Heroic": "markers/Heroic.webp",
+    "HeroicB": "markers/HeroicB.webp",
+    "Berserk": "markers/Berserk.webp"
   },
   "boards": {
     "t": {

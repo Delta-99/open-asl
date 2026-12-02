@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule } from '@asl/engine';
-import { banzaiModule, banzaiState, banzaiSteps, banzaiWindowsPending, chargerIllegal, concealmentModule, declareIllegal, directorIllegal, hiddenUnitsModule, japaneseModule, moveState, sk2CoreModules, sk3CoreModules, type Statics } from '../../src';
+import { banzaiModule, banzaiState, banzaiStepRefusal, banzaiSteps, banzaiWindowsPending, chargerIllegal, concealmentModule, declareIllegal, directorIllegal, hiddenUnitsModule, japaneseModule, moveState, sk2CoreModules, sk3CoreModules, type Statics } from '../../src';
 import { act, makeEngine, type PieceSpec } from '../fixtures';
 import { expenditureKey } from '../../src/sk1/moveState';
 
@@ -487,5 +487,24 @@ describe('Banzai Charge: Impulses (SK4 8.1.8.6)', () => {
     t = step(act(g2.engine, t, { type: 'test.pin', unit: 'a' }));
     expect(t.pieces['a']!.tags['pinned']).toBeUndefined();
     expect(moveState(g2.engine.env(t))).toBeUndefined();
+  });
+});
+
+describe('A refused Banzai step says which rule refuses it (SK4 8.1.8.6)', () => {
+  it('not toward the target, not adjacent, too costly for the MF left, or a hex left in a prior Impulse', () => {
+    const { engine, state: s0 } = game(CHARGE, { terrain: { yM5: { terrain: 'woods' } } });
+    const s = declare(engine, s0, 'l', 'yP5', ['l', 'a', 'b']);
+    const env = engine.env(s);
+    expect(banzaiStepRefusal(env, 'b', 'yM5')).toBeNull();
+    expect(banzaiStepRefusal(env, 'b', 'yK5')).toMatch(/not toward the target yP5/);
+    expect(banzaiStepRefusal(env, 'b', 'yO5')).toMatch(/not adjacent/);
+    // Seven of the eight MF spent: the woods (2 MF) is out of reach, and the reason names the MF, not the direction.
+    const st = bst(s)!;
+    const spent = { ...s, ext: { ...s.ext, 'sk4.banzai': { ...st, spent: { ...st.spent, b: 7 } } } } as GameState;
+    expect(banzaiStepRefusal(engine.env(spent), 'b', 'yM5')).toMatch(/costs 2 MF and b has 1 left/);
+    expect(engine.validate(spent, { side: 'ja', decisionId: engine.currentDecision(spent)!.id, type: 'banzai.step', unit: 'b', to: 'yM5' } as Action)).toMatch(/costs 2 MF/);
+    const left = { ...s, ext: { ...s.ext, 'sk4.banzai': { ...st, left: { ...st.left, b: ['yM5'] } } } } as GameState;
+    expect(banzaiStepRefusal(engine.env(left), 'b', 'yM5')).toMatch(/left yM5 in a prior Impulse/);
+    expect(banzaiSteps(engine.env(s), 'b')).toContain('yM5');
   });
 });

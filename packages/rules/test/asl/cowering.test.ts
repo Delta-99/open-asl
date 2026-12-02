@@ -133,12 +133,13 @@ describe('A7.9: Random Selection of the unit(s) a cowering Fire Group marks, wit
     expect(rof(t.events)).toMatchObject({ kept: [{ sw: 'mmg' }] });
   });
 
-  it('the Starter Kit marks every firer and takes the ROF of every SW (SK1 3.2, 3.3.1): no selection', () => {
+  it('the Starter Kit marks every firer with all its SW and takes the ROF of every SW (SK1 3.2, 3.3.1; A7.9): no selection', () => {
     const { engine, state } = game(pieces, { asl: false, dice: [2, 2] });
     const t = act(engine, state, fire(['g1', 'g2'], ['mmg'], 'uG6'));
     expect(cowerEvent(t.events)).toBeUndefined();
     expect(rof(t.events)).toMatchObject({ kept: [], lost: [{ sw: 'mmg', why: 'cowered' }] });
-    expect(t.state.pieces['lmg']!.tags['fire']).toBeUndefined();
+    // The 4-6-7's LMG did not fire, but its holder cowered: marked with it (SK silent; A7.9 "regardless of whether it was using its inherent FP").
+    expect(t.state.pieces['lmg']!.tags['fire']).toBe('prep');
   });
 
   it('A9.12: a SW fired by a leader is exempt; the squad firing with him is the one marked', () => {

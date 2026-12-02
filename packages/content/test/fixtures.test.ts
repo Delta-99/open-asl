@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ASL_TESTBED_SCENARIO, BPV, COUNTERS, DEV_FIXTURES, SK1_COUNTER_IDS, SK2_COUNTER_IDS, SK3_COUNTER_IDS, TESTBED_FORTIFIED, TESTBED_HILL_HEXES, TESTBED_VC_BUILDINGS, buildingAt, fixtureActions, fixturesFor, newGame, scenarioById, staticsFor } from '../src';
 import type { Action } from '@asl/engine';
 import { hasWa, hullDownToFirer, breachIllegal, ccHexes, controlState, fortificationView, mineTbThrough, redactState, routRequirement, shotContext, trailBreaksAt, fortifiableBuildings, fortifiableLocations, fortifiedKnownTo, fortifiedState, fortifyIllegal, moveState, ordnanceWeaponIllegal } from '@asl/rules';
+import { slow } from '../../../testing/slow';
 
 /** A fresh test bed game with a fixture's actions applied, as the dev UI does. */
 function load(id: string) {
@@ -97,6 +98,7 @@ describe('Dev fixtures', () => {
     expect(fixturesFor('asl-testbed').map((f) => f.id)).toEqual(['kindling', 'start', 'melee', 'building-assault', 'two-story-house', 'los-heights', 'orchard-road', 'bypass', 'fortified-breach', 'breach-unknown', 'fortified-hidden', 'fort-setup', 'fort-owner', 'fort-placed', 'entrench', 'foxhole-fight', 'trench-move', 'foxhole-hidden', 'snap-shot', 'mines-walk', 'mines-leave', 'mines-own', 'mines-advance', 'mines-clear', 'mines-hip', 'pb-hidden', 'deploy-setup', 'deploy-rph', 'deploy-ru', 'afph-recover', 'overstack-hidden', 'overstack-hidden-unseen', 'opp-fire', 'opp-fire-ft', 'opp-fire-fg', 'opp-fire-hidden', 'opp-fire-hidden-unseen', 'follow-up-left', 'follow-up-assault', 'follow-up-lapse', 'spray-prep', 'spray-long', 'spray-afph', 'spray-dff', 'spray-mixed', 'spray-final', 'spray-levels', 'fire-lane', 'fire-lane-alt', 'fire-lane-two-mg', 'fire-lane-cancel', 'field-of-fire', 'mg-long-range', 'two-smc-mg', 'dm-mmg', 'sw-malfunction', 'encircle-fire', 'encircle-vertex', 'encircle-move', 'encircle-upper', 'cower-select', 'fpf-two-mg', 'rout-levels', 'rout-designate', 'rout-refigure', 'rout-trigger']);
     expect(fixturesFor('asl-testbed-british').map((f) => f.id)).toEqual(['cower-british', 'fpf-hs']);
     expect(fixturesFor('asl-testbed-morale').map((f) => f.id)).toEqual(['vol-break', 'disrupted', 'underscored', 'fanatic', 'ammo-shortage', 'ammo-lane']);
+    expect(fixturesFor('asl-testbed-cc').map((f) => f.id)).toEqual(['cc-withdraw', 'cc-broken-melee', 'cc-ambush']);
     expect(fixturesFor('asl-testbed-deploy').map((f) => f.id)).toEqual(['recombine-ru', 'recombine-foxhole', 'deploy-offboard']);
     expect(fixturesFor('asl-testbed-movement').map((f) => f.id)).toEqual(['min-move', 'double-time-late', 'dash', 'dash-hidden', 'ovr-leader', 'ovr-armed', 'ovr-melee']);
     expect(fixturesFor('asl-testbed-stacking').map((f) => f.id)).toEqual(['overstack-move', 'overstack-five-smc', 'overstack-advance', 'overstack-rout', 'overstack-dm']);
@@ -267,7 +269,7 @@ describe('dev fixtures on other scenarios', () => {
   // One test per fixture, so each has its own time budget.
   it.each(DEV_FIXTURES.filter((f) => f.scenarioId !== ASL_TESTBED_SCENARIO.id).map((f) => f.id))('builds the %s fixture', (id) => {
     expect(() => loadOn(id)).not.toThrow();
-  }, 60_000);
+  }, slow(60_000));
   it('mg-vs-afv: the German MMG may fire at the Sherman as ordnance, on the Vehicle Target Type only (SK4 4.1)', () => {
     const { engine, state } = loadOn('mg-vs-afv');
     expect([state.phase, state.attacker]).toEqual(['PFPh', 'ge']);
@@ -538,7 +540,7 @@ describe('vehicle and fortification fixtures (ASLRB B27.43, B27.52, B9.36, C10.3
   const legalOf = (engine: ReturnType<typeof loadOn>['engine'], s: ReturnType<typeof loadOn>['state'], type: string) => engine.legalActions(s, engine.currentDecision(s)!.owner).filter((a) => a.type === type);
 
   it('lists the T5 fixtures', () => {
-    expect(fixturesFor('asl-testbed-vehicles').map((f) => f.id)).toEqual(['trench-tank', 'trench-tank-woods', 'trench-tank-hidden', 'foxhole-car', 'roadblock-armor', 'gun-push', 'wire-armor', 'mortar-armor', 'overstack-vehicles', 'opp-fire-gun', 'spray-ife', 'mg-to-kill', 'dm-mortar']);
+    expect(fixturesFor('asl-testbed-vehicles').map((f) => f.id)).toEqual(['trench-tank', 'trench-tank-woods', 'trench-tank-hidden', 'foxhole-car', 'roadblock-armor', 'gun-push', 'wire-armor', 'mortar-armor', 'overstack-vehicles', 'opp-fire-gun', 'spray-ife', 'mg-to-kill', 'dm-mortar', 'street-fight', 'street-reaction']);
   });
 
   it('trench-tank: the T-34 and a 4-5-8 beneath the P6 trench, HD to the PzKpfw IVF2 in T6; it may not start, turn or fire its BMG at it', () => {

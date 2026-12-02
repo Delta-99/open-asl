@@ -7,6 +7,7 @@ import {
   knownEnemyAt,
   lateDoubleTimeIllegal,
   mandatoryTpbfOf,
+  minimumMoveIllegal,
   minimumMovers,
   moveState,
   ovrIllegal,
@@ -35,14 +36,29 @@ export function shortName(env: QueryEnv, id: PieceId): string {
 const names = (env: QueryEnv, ids: PieceId[]) => ids.map((u) => shortName(env, u)).join(', ');
 const hexName = (h: string) => hexOfLoc(h).replace(/^[a-z]/, '');
 
-/** The label of a step that is a Minimum Move for some of the stack (A4.134), or null. */
-export function minimumMoveNote(env: QueryEnv, ms: MoveState, to: string): string | null {
+/**
+ * The label of a step that is a Minimum Move for some of the stack (A4.134), or null. `units` are the units that take the
+ * step when only some of the stack go on (SK1 3.3): a unit left behind makes no move at all, so it never makes the step a
+ * Minimum Move. None when a mover may not Minimum Move (e.g. MF already spent this MPh): then it is no Minimum Move either.
+ */
+export function minimumMoveNote(env: QueryEnv, ms: MoveState, to: string, units: PieceId[] = ms.units): string | null {
   if (ms.vehicle) return null;
-  const cost = env.query('move.stepCost', { ms, to }, 1);
-  const mins = minimumMovers(env, ms, to, cost);
-  if (mins.length === 0) return null;
+  const stepMs = units === ms.units ? ms : { ...ms, units: ms.units.filter((u) => units.includes(u)) };
+  const cost = env.query('move.stepCost', { ms: stepMs, to }, 1);
+  const mins = minimumMovers(env, stepMs, to, cost);
+  if (mins.length === 0 || mins.some((u) => minimumMoveIllegal(env, stepMs, to, u, cost))) return null;
   return `Minimum Move into ${hexName(to)} (${cost} MF): the ${names(env, mins)} ${mins.length > 1 ? 'end' : 'ends'} pinned and CX (A4.134)`;
 }
+
+/**
+ * The actions that keep a spent stack's move open in the MPh: while one is legal the move is not ended for the player.
+ * Full ASL Double Time may be announced after MF are spent, for one more MF (A4.5), so a stack at 0 MF that may still
+ * Double Time waits for the player. In the Starter Kit Double Time is declared only as the move starts (SK1 3.3) and
+ * `move.doubleTime` is never legal, so a spent stack there ends as before.
+ */
+export const MOVE_GOES_ON: ReadonlySet<string> = new Set(['move.step', 'move.manhandle', 'move.smoke', 'move.recover', 'move.placeDc', 'move.breach', 'move.exit', 'move.doubleTime']);
+/** A legal action lets the spent stack go on (see `MOVE_GOES_ON`). */
+export const moveGoesOn = (legal: readonly { type: string }[]) => legal.some((a) => MOVE_GOES_ON.has(a.type));
 
 /** One way to make an Infantry OVR step (A4.15). */
 export interface OvrStepOption {
@@ -109,14 +125,37 @@ export function dashEntry(env: QueryEnv): { label: string; disabled: string | nu
   return { label: 'Dash…', disabled: why ?? 'No end hex across the road from here (A4.63)', hint: '' };
 }
 
-/** The end hexes a Dash may be declared to, with their badge and the Open Ground warning (A4.63, A10.531). */
-export function dashTargets(env: QueryEnv): { road: string; to: string; badge: string; warning: string | null }[] {
+/** A Dash the moving stack may declare (A4.63): the road hex, the end hex, the two-hex cost and the Open Ground warning. */
+export type DashTarget = { road: string; to: string; cost: number; badge: string; warning: string | null };
+
+/** The Dashes the moving stack may declare, each with its badge and the Open Ground warning (A4.63, A10.531). */
+export function dashTargets(env: QueryEnv): DashTarget[] {
   return dashOptions(env).map((o) => ({
     road: o.road,
     to: o.to,
+    cost: o.cost,
     badge: `Dash ${o.cost} MF`,
     warning: o.openGround ? `${hexName(o.to)} is Open Ground: Dash benefits apply only against units that cannot see it (A4.63, A10.531)` : null,
   }));
+}
+
+/**
+ * The Dashes grouped by end hex, for the map (A4.63): a Dash names both the road hex crossed and the end hex, and two
+ * road hexes beside the stack may lead to the same end hex, so each end hex carries every route to it. The end hex's
+ * badge gives the cost, or the range when the routes differ; each route's badge names its road hex.
+ */
+export function dashEndHexes(targets: DashTarget[]): { to: string; badge: string; routes: (DashTarget & { via: string })[] }[] {
+  const by = new Map<string, DashTarget[]>();
+  for (const t of targets) by.set(t.to, [...(by.get(t.to) ?? []), t]);
+  return [...by].map(([to, routes]) => {
+    const lo = Math.min(...routes.map((r) => r.cost));
+    const hi = Math.max(...routes.map((r) => r.cost));
+    return {
+      to,
+      badge: `Dash ${lo === hi ? lo : `${lo}–${hi}`} MF${routes.length > 1 ? ` · ${routes.length} roads` : ''}`,
+      routes: routes.map((r) => ({ ...r, via: `via ${hexName(r.road)} · ${r.cost} MF` })),
+    };
+  });
 }
 
 /** The overrun SMC's choice (A4.151): its two answers, slipping away greyed with the reason. */

@@ -37,7 +37,15 @@ declare module '@asl/engine' {
     /** MF allowance for a unit at the start of its move. */
     'unit.mf': { ctx: { unit: PieceId; stack: PieceId[]; doubleTime: boolean }; value: number };
     /** Reason the stack cannot begin moving, or null. */
-    'move.cannotStart': { ctx: { units: PieceId[]; doubleTime: boolean; assault: boolean; manhandle?: PieceId }; value: string | null };
+    /** `charge`: a full ASL berserk charge's chosen target (ASLRB A15.43); never set in the Starter Kit. */
+    'move.cannotStart': { ctx: { units: PieceId[]; doubleTime: boolean; assault: boolean; manhandle?: PieceId; charge?: LocId }; value: string | null };
+    /**
+     * The `move.start` actions `legal()` offers, as each module would have them: full ASL adds a berserk stack's charge starts
+     * (ASLRB A15.43). The Starter Kit leaves the list as built.
+     */
+    'move.startList': { ctx: Record<string, never>; value: MoveStartOption[] };
+    /** Why `stopping` may not stop where the moving stack stands while the rest go on, beyond the base rules, or null (full ASL: a berserk charge, ASLRB A15.43). */
+    'move.stopIllegal': { ctx: { ms: MoveState; stopping: PieceId[] }; value: string | null };
     /**
      * Whether the moving stack could still spend MF where it stands (Smoke, Recovery, a DC, full ASL a Breach): asked of
      * an Assault Movement stack that has entered its one hex, which is finished there when it has nothing left to do.
@@ -121,13 +129,6 @@ declare module '@asl/engine' {
      * a whole stack stranded still draws the DEFENDER's fire at that expenditure. False in the Starter Kit.
      */
     'move.strandedStay': { ctx: Record<string, never>; value: boolean };
-    /**
-     * How the MF/MP a unit/weapon may attack the moving stack for are counted (`shotsLeft`): 'lapse' (the Starter Kit: no
-     * more times in the Location than the MF/MP spent there, SK1 3.3.1, and at each expenditure no more times than its MF/MP,
-     * since fire "must be resolved before the moving unit or stack ... expends another MF"), 'lapseFrd' (full ASL: both counts
-     * FRD with a minimum of one, ASLRB A8.3, A9.2).
-     */
-    'move.shotLimit': { ctx: Record<string, never>; value: 'lapse' | 'lapseFrd' };
     /**
      * Full ASL Minimum Move (ASLRB A4.134): whether `unit` of the moving stack may enter `to` although the step's `cost`
      * exceeds the MF it has left. The Starter Kit has no Minimum Move (SK1 3.3: "up to the limit of their Movement Factor
@@ -288,6 +289,12 @@ export interface MoveState {
    * the Starter Kit.
    */
   ovr?: { loc: LocId; smc: PieceId; units: PieceId[]; phase: 'evade' | 'fire' | 'cc' };
+  /**
+   * Full ASL: the stack is berserk units charging (ASLRB A15.43, A15.431): the Known enemy Location(s) it charges, several
+   * only while equidistant ones are still undecided, and the one the owner picked among them (`picked`; until he picks, the
+   * route he takes decides). Never set in the Starter Kit.
+   */
+  charge?: { targets: LocId[]; picked?: LocId };
 }
 
 /** Where a stack in Bypass is (see `MoveState.bypass`). */
@@ -399,8 +406,21 @@ export function recordRofChoice(ctx: Ctx, hex: HexId, fired: PieceId[], rofResid
   if (choices.length || before.length) ctx.emit('sk1.rofChoice', { choices: choices.length ? choices : null });
 }
 
+/**
+ * A `move.start`: the units, Double Time or Assault Movement, the Gun manhandled; full ASL's berserk charge also names the
+ * equidistant Known enemy Location it charges (`charge`; ASLRB A15.43).
+ */
+export type MoveStartOption = {
+  type: 'move.start';
+  units: PieceId[];
+  doubleTime?: boolean;
+  assault?: boolean;
+  manhandle?: PieceId;
+  charge?: LocId;
+};
+
 export type MoveAction =
-  | (Action & { type: 'move.start'; units: PieceId[]; doubleTime?: boolean; assault?: boolean; manhandle?: PieceId })
+  | (Action & MoveStartOption)
   /**
    * `to`: the Location entered, a hex id at ground level. In full ASL it may be another level of the stack's own hex
    * (up or down the stairs, ASLRB B23.4) or the same level of an adjacent hex of its building (B23.25).
@@ -499,6 +519,7 @@ export const movementModule: RuleModule = {
     r.event<{ sw: PieceId; hex: HexId; residual: number }>({ type: 'sk1.fire.rofDeclined', apply() {} });
 
     r.procedure<(c: Ctx, gun: PieceId, units: PieceId[]) => void>(MANHANDLE_STARTED, () => () => {});
+    r.procedure<MoveStartedFn>(MOVE_STARTED, () => () => {});
     r.procedure<MoveEnterFn>(MOVE_ENTER, () => (ctx, ms, to, cost, woods, extra) => enterHex(ctx, ms, to, cost, woods, extra));
     r.procedure<MoveEnteredFn>(MOVE_ENTERED, () => () => {});
     r.procedure<MoveFinishFn>(MOVE_FINISH, () => (ctx) => finishStackBase(ctx));
@@ -620,7 +641,8 @@ export const movementModule: RuleModule = {
           if (p.loc.kind !== 'hex' && p.loc.kind !== 'offboard') return `${id} cannot move`;
           if (isBroken(p)) return `${id} is broken`;
           if (isPinned(p)) return `${id} is pinned`;
-          if (!isGoodOrder(env, p)) return `${id} is in Melee`;
+          // In Melee (a full ASL berserk unit, not in Good Order, still moves: it must charge, ASLRB A15.43).
+          if (!isGoodOrder(env, p) && p.tags['berserk'] !== true) return `${id} is in Melee`;
           if (p.tags[T.moved]) return `${id} has already moved this phase`;
           if (p.loc.kind === 'offboard' && (p.tags['entryTurn'] as number | undefined ?? 0) > env.state.turn) return `${id} enters on turn ${p.tags['entryTurn']}`;
           if (p.loc.kind === 'offboard' && (p.loc.edge === 'setup' || p.loc.edge === 'exited')) return `${id} cannot move`;
@@ -723,14 +745,14 @@ export const movementModule: RuleModule = {
             else if (guns.length === 1 && !env.query('move.cannotStart', { units, doubleTime: false, assault: false, manhandle: guns[0]! }, null)) push({ type: 'move.start', units, manhandle: guns[0]! });
           }
         }
-        return out;
+        return env.query('move.startList', {}, out as MoveStartOption[]);
       },
       validate: (env, a) =>
         env.state.phase !== 'MPh'
           ? 'Not the Movement Phase'
           : moveState(env)
             ? 'Finish moving the current stack first'
-            : env.query('move.cannotStart', { units: a.units, doubleTime: !!a.doubleTime, assault: !!a.assault, ...(a.manhandle ? { manhandle: a.manhandle } : {}) }, null),
+            : env.query('move.cannotStart', { units: a.units, doubleTime: !!a.doubleTime, assault: !!a.assault, ...(a.manhandle ? { manhandle: a.manhandle } : {}), ...(a.charge ? { charge: a.charge } : {}) }, null),
       resolve(ctx, a) {
         const units = [...a.units].sort();
         const before = ctx.state.pieces;
@@ -781,6 +803,7 @@ export const movementModule: RuleModule = {
           } satisfies MoveState,
         });
         if (a.manhandle) ctx.proc<(c: Ctx, gun: PieceId, units: PieceId[]) => void>(MANHANDLE_STARTED)(ctx, a.manhandle, units);
+        ctx.proc<MoveStartedFn>(MOVE_STARTED)(ctx, a);
         reAskMover(ctx);
       },
     });
@@ -860,7 +883,7 @@ export const movementModule: RuleModule = {
       legal(env) {
         const ms = moveState(env);
         if (!ms || env.state.phase !== 'MPh' || ms.units.length < 2 || ms.dcPending || mustLeaveBypass(env, ms)) return [];
-        return ms.units.map((u) => ({ type: 'move.stopUnits', units: [u] }));
+        return ms.units.map((u) => ({ type: 'move.stopUnits', units: [u] })).filter((a) => !stopRefusal(env, ms, a.units));
       },
       validate(env, a) {
         const ms = moveState(env);
@@ -1587,6 +1610,9 @@ export function movingInfo(env: QueryEnv, ms: MoveState): NonNullable<FireAttack
 
 /** Procedure run when a stack starts manhandling a Gun: (ctx, gun, units). Registered by the SK2 manhandling module. */
 export const MANHANDLE_STARTED = 'sk1.move.manhandleStarted';
+/** (ctx, start) => void: after a stack has started its move (full ASL: a berserk charge drops its SW, ASLRB A15.431); nothing in the Starter Kit. */
+export const MOVE_STARTED = 'sk1.move.started';
+export type MoveStartedFn = (ctx: Ctx, start: MoveStartOption) => void;
 
 /**
  * Procedure that moves a stack into a map Location it has paid for: (ctx, moveState, to, cost). `to` is a LocId (the hex
@@ -1779,7 +1805,7 @@ function pruneMovers(ctx: Ctx) {
     // One who has just spent his last MF stays in the stack at 0 MF, a target in that Location like any unit that
     // used up its MF there (SK1 3.3.1), until his move is ended.
     if ((ms.spent[u] ?? 0) <= capped[u]!) return true;
-    if ((ms.spent[u] ?? 0) > cap) ctx.proc<UnitFn>(MP.pin)(ctx, u);
+    if ((ms.spent[u] ?? 0) > cap) ctx.proc<UnitFn>(MP.pin)(ctx, u, 'wound');
     setTags(ctx, u, { [T.moved]: true });
     for (const sw of swHeldBy(ctx.state, u)) setTags(ctx, sw.id, { [T.moved]: true });
     return false;
@@ -1839,7 +1865,7 @@ function stopRefusal(env: QueryEnv, ms: MoveState, stopping: PieceId[]): string 
   if (mustLeaveBypass(env, ms)) return BYPASS_NO_STOP;
   if (stopping.length === 0) return 'Choose the units that stop here';
   if (!stopping.every((u) => ms.units.includes(u))) return 'Units are not part of the moving stack';
-  return null;
+  return env.query('move.stopIllegal', { ms, stopping }, null);
 }
 
 /** The stack going on once `stopping` have stopped (SK1 3.3), with nothing set. */
@@ -2044,12 +2070,14 @@ function residualAttack(ctx: Ctx) {
  * times in its Location than the MF/MP spent there, and at the latest expenditure no more times than that expenditure's MF/MP:
  * fire "must be resolved before the moving unit or stack ... expends another MF" (SK1 3.3.1; Q&A to A8.1, A8.14 & C6.17:
  * after 2, 3 and 1 MP unfired upon, a ROF weapon fires "1 time (based on single MP expended in the last action)"; the same
- * for Infantry). Full ASL rounds both down, with a minimum of one ("FRD, but a minimum of once per hex", A8.3).
+ * for Infantry). Both counts round down, with a minimum of one: a unit may attack again in the same location only "if it
+ * expended at least 2 MF in that hex", never "more times than the number of MF expended in that location" (SK1 3.3.1), so
+ * 1½ MF in grain allow one attack per firer and ½ MF on a road still one; full ASL alike ("FRD, but a minimum of once per
+ * hex", A8.3).
  */
-export function shotsLeft(env: QueryEnv, ms: MoveState, id: PieceId): number {
-  const limit = env.query('move.shotLimit', {}, 'lapse');
+export function shotsLeft(_env: QueryEnv, ms: MoveState, id: PieceId): number {
   const fired = ms.firedHere[id] ?? 0;
-  const count = (mf: number) => (limit === 'lapseFrd' ? Math.max(1, Math.floor(mf)) : Math.ceil(mf));
+  const count = (mf: number) => Math.max(1, Math.floor(mf));
   const at = ms.trail?.length ?? 0;
   const last = ms.trail?.[at - 1];
   const now = ms.firedNow && ms.firedNow.at === at ? (ms.firedNow.by[id] ?? 0) : 0;

@@ -3,6 +3,7 @@ import type { Action, Engine, GameState } from '@asl/engine';
 import { ASL_TESTBED_SCENARIO, fixtureActions, newGame } from '@asl/content';
 import { clickDestination, destinationEntries, destinationMarks, destinationPreview } from '../src/game/routDesignation';
 import { describeEvents } from '../src/game/describe';
+import { slow } from '../../../testing/slow';
 
 /*
  * The rout destination in the app (ASLRB A10.51): the lit destinations with their MF, a building level by its handle, the
@@ -32,7 +33,7 @@ describe('Designating the rout destination on the map (ASLRB A10.51)', () => {
     expect(marks.get('uP2')).toMatchObject({ ground: { to: 'uP2', mf: 2 }, levels: [{ to: 'uP2:1', mf: 3, level: 1 }], text: 'rout end · 2 MF / level 1 · 3 MF' });
     expect(clickDestination(marks, 'uP2')).toBe('uP2');
     expect(clickDestination(marks, 'uO4')).toBeNull();
-  }, 60_000);
+  }, slow(60_000));
 
   it('rout-designate: the preview draws the way there and says where Interdiction could fall', () => {
     const { engine, state } = load('rout-designate');
@@ -40,7 +41,7 @@ describe('Designating the rout destination on the map (ASLRB A10.51)', () => {
     const p = destinationPreview(engine.env(state), unit, 'uN3')!;
     expect(p.arrows).toEqual([{ from: 'uO3', to: 'uN3' }]);
     expect(p.text).toMatch(/^Rout toward N3: 2 MF.*Click to designate it \(ASLRB A10\.51\)\.$/);
-  }, 60_000);
+  }, slow(60_000));
 
   it('rout-designate: the wheel lists each legal destination and greys the shelters it may not choose, with the engine\'s reason', () => {
     const { engine, state } = load('rout-designate');
@@ -56,7 +57,7 @@ describe('Designating the rout destination on the map (ASLRB A10.51)', () => {
       if (e.disabled) expect(why).toBe(e.hint);
       else expect(why).toBeNull();
     }
-  }, 60_000);
+  }, slow(60_000));
 
   it('rout-refigure: arrived ADJACENT to the unseen German, the destination is re-figured, lit again, and the log names the German', () => {
     const g = newGame(ASL_TESTBED_SCENARIO, 'fixture-test');
@@ -74,7 +75,7 @@ describe('Designating the rout destination on the map (ASLRB A10.51)', () => {
     expect(describeEvents(g.engine.env(d.state), d.events as never, null).map((x) => x.text)).toContainEqual(expect.stringMatching(/designates P2 level 1 as its destination \(ASLRB A10\.51\)$/));
     const up = submit(g.engine, d.state, { type: 'rout.step', unit, to: 'uP2:1' });
     expect(describeEvents(g.engine.env(up.state), up.events as never, null).map((x) => x.text)).toContainEqual(expect.stringMatching(/^Rout: .* to P2 level 1 · no Interdiction \(not Open Ground\)$/));
-  }, 60_000);
+  }, slow(60_000));
 
   it('rout-trigger: with one legal destination nothing is asked: no marks, no wheel entries', () => {
     const { engine, state } = load('rout-trigger');
@@ -82,5 +83,5 @@ describe('Designating the rout destination on the map (ASLRB A10.51)', () => {
     const unit = broken(state)[0]!.id;
     expect(destinationMarks(engine.env(state), unit).size).toBe(0);
     expect(destinationEntries(engine.env(state), unit)).toEqual([]);
-  }, 60_000);
+  }, slow(60_000));
 });

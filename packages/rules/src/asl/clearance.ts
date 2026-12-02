@@ -13,6 +13,7 @@ import { clearPartialTbs, mineClearable, partialTbsAt } from './mineTb';
 import { laborTag, parseLabor, tiIllegal } from './labor';
 import { roadblockObstacles } from './roadblocks';
 import { rubbleClearable, trailBreaksAt } from './rubble';
+import { isHeroDef, isHeroLike } from './heatOfBattle';
 
 /*
  * Clearance Tasks (ASLRB B24.7, B24.71, B24.73, B24.76, B24.8; full ASL only) for Wire, roadblocks and rubble. Flames keep their own
@@ -40,6 +41,11 @@ import { rubbleClearable, trailBreaksAt } from './rubble';
  *   'clear'`, a partial TB, `asl/mineTb.ts`). The two TB hexsides are chosen at the declaration, a partial TB's among them.
  *   The DR at the end of the CCPh: Final ≤ 2 places the TB; an Original 12 (11 or 12 Inexperienced) Casualty Reduces every
  *   participating MMC and the directing leader (a SMC is wounded). Once every hexside is crossed by a TB, mines and TB go.
+ * - Heroes (A15.24 "may use his DRM for Clearance attempts"; B24.7 "-1 *for each participating Hero", "* Applicable only to
+ *   mine, Set DC, or Wire Clearance attempts"): a hero (or heroic leader) takes part in a Wire or minefield Task beside its
+ *   MMC (B24.7: "at least one MMC"), -1 each; he is TI with them, and an Original 12 on a minefield wounds him (B24.74). A
+ *   hero is no leader: he directs none (A15.2). A heroic leader either directs (his leadership) or takes part as a hero
+ *   (-1), never both (A15.21: he "may not combine his heroic DRM with his leadership DRM").
  * Set DC (B24.75) joins this model with its counter.
  */
 
@@ -103,10 +109,18 @@ export function clearanceTargets(env: QueryEnv, loc: LocId, side: SideId): { kin
   return out;
 }
 
+/** B24.7 "-1 *for each participating Hero", "* Applicable only to mine, Set DC, or Wire Clearance attempts". */
+const heroClears = (kind: ClearanceKind) => kind === 'wire' || kind === 'mines';
+/** The heroes taking part in a Task of `kind` (A15.24, B24.7): -1 each. */
+const heroesIn = (env: QueryEnv, kind: ClearanceKind, units: PieceId[]) => (heroClears(kind) ? units.filter((u) => !!env.state.pieces[u] && !mmc(env, env.state.pieces[u]!) && isHeroLike(env, env.state.pieces[u]!)) : []);
+
 /** Why `p` may not take part in a Clearance Task of `kind` in `loc` now (B24.7, B24.73, B24.76), or null. */
 export function clearanceUnitIllegal(env: QueryEnv, p: Piece, kind: ClearanceKind, loc: LocId, asDirector = false): string | null {
   if (locOf(env.state, p) !== loc) return `${p.id} is not in ${loc}`;
-  if (asDirector ? defOf(env, p).kind !== 'leader' : !mmc(env, p)) return asDirector ? `${p.id} is not a leader` : `${p.id} is not an Infantry MMC: a leader may only direct (ASLRB B24.7)`;
+  if (asDirector && isHeroDef(env, p)) return 'A hero is not a leader: he directs no Clearance attempt (ASLRB A15.2)';
+  const hero = !asDirector && !mmc(env, p) && isHeroLike(env, p);
+  if (hero && !heroClears(kind)) return `A hero's DRM is for mine, Set DC or Wire Clearance only: ${KIND_NAME[kind]} Clearance is by MMC (ASLRB A15.24, B24.7)`;
+  if (asDirector ? defOf(env, p).kind !== 'leader' : !mmc(env, p) && !hero) return asDirector ? `${p.id} is not a leader` : `${p.id} is not an Infantry MMC: a leader may only direct (ASLRB B24.7)`;
   if (!isGoodOrder(env, p) || isPinned(p)) return `${p.id} must be unpinned and in Good Order (ASLRB B24.7)`;
   const rule = CLEARANCE_RULE[kind];
   if (kind === 'rubble') {
@@ -166,6 +180,8 @@ export function clearanceIllegal(env: QueryEnv, a: { kind: ClearanceKind; counte
     const why = clearanceUnitIllegal(env, p, a.kind, a.loc);
     if (why) return why;
   }
+  // A hero takes part only beside a MMC (B24.7 "at least one MMC/dozer"; A15.24).
+  if (!a.units.some((u) => !!mmc(env, pieceOf(env, u)))) return 'At least one MMC must take part in a Clearance attempt (ASLRB B24.7)';
   if (a.director) {
     const d = env.state.pieces[a.director];
     if (!d || d.side !== side) return `${a.director} is not your unit`;
@@ -203,13 +219,20 @@ export function defaultTbHexsides(env: QueryEnv, hex: HexId, include?: number): 
 }
 
 /** The units that may take part in a Task of `kind` in `loc` now, for the declaration panel and the default declaration. */
-export function clearanceCandidates(env: QueryEnv, kind: ClearanceKind, loc: LocId, side: SideId): { mmcs: Piece[]; leaders: Piece[] } {
+export function clearanceCandidates(env: QueryEnv, kind: ClearanceKind, loc: LocId, side: SideId): { mmcs: Piece[]; leaders: Piece[]; heroes: Piece[] } {
   const here = personnelAt(env, loc, side).sort(byId);
-  return { mmcs: here.filter((p) => !clearanceUnitIllegal(env, p, kind, loc)), leaders: here.filter((p) => !clearanceUnitIllegal(env, p, kind, loc, true)) };
+  const ok = here.filter((p) => !clearanceUnitIllegal(env, p, kind, loc));
+  // A hero takes part beside the MMC (A15.24, B24.7): listed apart, as a heroic leader may direct instead.
+  return { mmcs: ok.filter((p) => !!mmc(env, p)), leaders: here.filter((p) => !clearanceUnitIllegal(env, p, kind, loc, true)), heroes: ok.filter((p) => !mmc(env, p)) };
 }
 
 /** The DRM a Task would have now (B24.7), for the panel and the DR. */
-export const taskDrm = (env: QueryEnv, t: Pick<ClearanceTask, 'kind' | 'loc' | 'units' | 'director'>) => clearanceDrm(env, t.loc, t.units, t.director, { task: clearanceLaborKey(t.kind, t.loc), ec: false });
+export function taskDrm(env: QueryEnv, t: Pick<ClearanceTask, 'kind' | 'loc' | 'units' | 'director'>): ReturnType<typeof clearanceDrm> {
+  const base = clearanceDrm(env, t.loc, t.units, t.director, { task: clearanceLaborKey(t.kind, t.loc), ec: false });
+  // A15.24, B24.7: -1 for each participating hero (mine, Set DC and Wire Clearance only).
+  const heroes = heroesIn(env, t.kind, t.units).length;
+  return heroes ? { ...base, drm: base.drm - heroes, explain: [...base.explain, `-${heroes} hero${heroes === 1 ? '' : 'es'}`] } : base;
+}
 
 function setTasks(ctx: Ctx, tasks: ClearanceTask[]) {
   ctx.emit('asl.clearance.tasks', { tasks });
@@ -308,11 +331,13 @@ export const aslClearanceModule: RuleModule = {
         for (const p of Object.values(env.state.pieces)) if (p.side === side && p.loc.kind === 'hex' && !p.loc.level && !p.loc.sub) locs.add(p.loc.hex);
         for (const loc of [...locs].sort()) {
           for (const t of clearanceTargets(env, loc, side)) {
-            const { mmcs, leaders } = clearanceCandidates(env, t.kind, loc, side);
+            const { mmcs, leaders, heroes } = clearanceCandidates(env, t.kind, loc, side);
             if (!mmcs.length) continue;
             const ms = t.kind === 'rubble' ? moveState(env) : undefined;
-            const units = ms ? ms.units.filter((u) => mmcs.some((p) => p.id === u)) : mmcs.map((p) => p.id);
-            const director = ms ? leaders.find((l) => ms.units.includes(l.id)) : leaders[0];
+            // A heroic leader directs only where his leadership beats his heroic -1 (A15.21: one or the other).
+            const director = ms ? leaders.find((l) => ms.units.includes(l.id)) : (leaders.find((l) => !heroes.includes(l)) ?? leaders.find((l) => (smc(env, l)?.leadership ?? 0) < -1));
+            // Each hero there takes part too (-1 each, A15.24), but a heroic leader who directs (A15.21).
+            const units = ms ? ms.units.filter((u) => mmcs.some((p) => p.id === u)) : [...mmcs, ...heroes.filter((h) => h.id !== director?.id)].map((p) => p.id);
             const partial = t.kind === 'mines' ? partialTbsAt(env, hexOfLoc(loc)).find((x) => x.units?.some((u) => units.includes(u))) : undefined;
             const a = { type: 'clearance.declare', kind: t.kind, counter: t.counter.id, loc, units, ...(director ? { director: director.id } : {}), ...(t.kind === 'rubble' || t.kind === 'mines' ? { hexsides: defaultTbHexsides(env, hexOfLoc(loc), partial?.side) } : {}) } as ClearanceDeclare;
             if (!clearanceIllegal(env, { ...a, side })) out.push(a);

@@ -77,6 +77,7 @@ function nextPlayerTurn(ctx: Ctx): boolean {
   const { turns, halfFinalTurn } = gameTurns(ctx);
   const over = nextTurn > turns || (halfFinalTurn && nextTurn === turns && nextAttacker !== first);
   if (over) {
+    ctx.proc<GameSettleEndFn>(GAME_SETTLE_END)(ctx);
     const winner = ctx.query('game.winner', { reason: 'end of game' }, null);
     ctx.endGame({ winner, reason: 'scenario end' });
     return false;
@@ -98,6 +99,12 @@ export function askPhaseOwner(ctx: Ctx, owner: SideId, data: Record<string, unkn
 /** (ctx, answeredDecision) => void — called when a phase owner ends their part of a phase. */
 export const PHASE_DONE = 'turn.phaseDone';
 export type PhaseDoneFn = (ctx: Ctx, decision: Decision) => void;
+/**
+ * (ctx) => void — run as the scenario ends, before the victory conditions decide it (the last Player Turn played, a side
+ * wiped out or with nothing left to play). Nothing in the Starter Kit; full ASL counts prisoners double here (ASLRB A20.1).
+ */
+export const GAME_SETTLE_END = 'game.settleEnd';
+export type GameSettleEndFn = (ctx: Ctx) => void;
 
 export const inPhase = (env: QueryEnv, phase: string) => env.state.phase === phase;
 
@@ -122,6 +129,7 @@ export const turnModule: RuleModule = {
 
     // The phase owner declares they are done with the current phase. What happens
     // next is the `turn.phaseDone` procedure, which multi-step phases wrap.
+    r.procedure<GameSettleEndFn>(GAME_SETTLE_END, () => () => {});
     r.procedure<PhaseDoneFn>(PHASE_DONE, () => (ctx) => {
       if (ctx.state.decisions.length === 0) advancePhase(ctx);
     });

@@ -22,7 +22,8 @@ declare module '@asl/engine' {
      */
     'cc.createdLeaderDrm': { ctx: { leader: PieceId; mmc: PieceId }; value: number };
     /** CC attack strength of one attacking unit. */
-    'cc.attackFp': { ctx: { unit: PieceId }; value: number };
+    /** `targets`: the units it attacks, where known (full ASL A20.52 halves a Guard's FP against non-prisoners only). */
+    'cc.attackFp': { ctx: { unit: PieceId; targets?: PieceId[] }; value: number };
     /** CC defense strength of one target unit (`attackers`: who is attacking it; a vehicle's CC attack faces the unit's CCV, SK3). */
     'cc.defenseFp': { ctx: { unit: PieceId; attackers?: PieceId[] }; value: number };
     /**
@@ -36,12 +37,13 @@ declare module '@asl/engine' {
      */
     'cc.vsVehicle': { ctx: { attackers: PieceId[]; targets: PieceId[] }; value: { ccv: number; notes: string[] } | null };
     /** DRM for one CC attack. */
-    'cc.drm': { ctx: { hex: HexId; attackers: PieceId[]; targets: PieceId[]; side: SideId }; value: number };
+    /** `heroic`: full ASL, the heroic leaders of the attack using their heroic DRM instead of their leadership (ASLRB A15.21). */
+    'cc.drm': { ctx: { hex: HexId; attackers: PieceId[]; targets: PieceId[]; side: SideId; heroic?: PieceId[] }; value: number };
     /**
      * A DRM of one CC attack that applies to one of its targets only (full ASL A4.8: "the -1 DRM for TI status applies
      * only to the TI units"); each target is then resolved with its own Final DR. None in the Starter Kit.
      */
-    'cc.targetDrm': { ctx: { hex: HexId; attackers: PieceId[]; targets: PieceId[]; side: SideId; target: PieceId }; value: number };
+    'cc.targetDrm': { ctx: { hex: HexId; attackers: PieceId[]; targets: PieceId[]; side: SideId; target: PieceId; capture?: true }; value: number };
     /** Ambush drm for a side's force in a CC hex. */
     'cc.ambushDrm': { ctx: { hex: HexId; side: SideId; units: PieceId[] }; value: number };
     /** The units a side has in a hex for Close Combat purposes (personnel; the vehicle rules add non-wreck vehicles). */
@@ -59,24 +61,88 @@ declare module '@asl/engine' {
     'cc.ambushPossible': { ctx: { hex: HexId }; value: boolean };
     /** Why one declared CC attack is not allowed beyond the Infantry rules (vehicle attacks and targets), or null. */
     'cc.attackIllegal': { ctx: { hex: HexId; side: SideId; attack: CcAttack }; value: string | null };
+    /** The single attacks a side may declare (`declarationOptions`): the Starter Kit's own, which full ASL adds variants to. */
+    'cc.options': { ctx: { hex: HexId; side: SideId; options: CcAttack[] }; value: CcAttack[] };
     /** The kill number of one CC attack: the CC Table's for its odds, unless a rule changes the table (SK4 8.1.8.4 Hand-to-Hand). */
     'cc.kill': { ctx: { hex: HexId; side: SideId; attackers: PieceId[]; targets: PieceId[]; odds: string }; value: number };
+    /**
+     * The units that defend together with `unit` in CC (the smallest group a CC attack may single out). The default is the
+     * Starter Kit's: a SMC with the MMC he is stacked on (SK1 3.8). Full ASL splits off a SMC attempting to withdraw, or
+     * to stand, without his MMC, and one announced to attack alone (ASLRB A11.14, A11.2).
+     */
+    'cc.defensiveGroup': { ctx: { unit: PieceId }; value: PieceId[] };
+    /** Whether `unit` may make a CC attack in this CC at all (full ASL: not while withdrawing, ASLRB A11.2). True by default. */
+    'cc.mayAttack': { ctx: { unit: PieceId }; value: boolean };
+    /** Whether a SMC attacks without any MMC in this CC (full ASL: announced, ASLRB A11.14). False by default. */
+    'cc.attacksAlone': { ctx: { unit: PieceId }; value: boolean };
   }
 }
 
 export interface CcAttack {
   attackers: PieceId[];
   targets: PieceId[];
+  /** Full ASL: predesignated as an attempt to take prisoners (ASLRB A20.22); never set in the Starter Kit. */
+  capture?: true;
+  /**
+   * Full ASL: the heroic leaders of the attack who apply their heroic DRM rather than their leadership DRM (ASLRB A15.21
+   * "A heroic leader may not combine his heroic DRM with his leadership DRM"); never set in the Starter Kit.
+   */
+  heroic?: PieceId[];
 }
 
 export const CCP = {
-  /** (ctx, side, attack) => void: resolve one declared CC attack (the vehicle rules take over attacks on or by a vehicle). */
+  /** (ctx, side, attack) => roll: resolve one declared CC attack (the vehicle rules take over attacks on or by a vehicle). */
   resolveAttack: 'sk1.cc.resolveAttack',
+  /** (ctx) => void: a Location's CC begins (after `beginHex`): by default the leaders' arrangement, then the declarations. */
+  startLocation: 'sk1.cc.startLocation',
+  /** (ctx, items, then) => void: resolve a step's attacks, then go on to `then` (`ccAfterAttacks`). */
+  runAttacks: 'sk1.cc.runAttacks',
+  /** (ctx) => void: every attack of the Location is resolved: settle its markers and go on to the next Location. */
+  endLocation: 'sk1.cc.endLocation',
+  /**
+   * (ctx, out) => result: apply the outcome of one rolled CC attack on the odds table to its targets (SK1 3.8: those
+   * below the kill number eliminated, Casualty Reduction on it) and return the result for the log. Full ASL makes a
+   * capture attempt's eliminations captures (ASLRB A20.22).
+   */
+  applyOutcome: 'sk1.cc.applyOutcome',
 } as const;
+/** The dice of one resolved CC attack and its kill number (none for an attack on a vehicle), for the rules that follow it. */
+export interface CcRollOut {
+  dice: readonly number[];
+  kill?: number;
+}
 /** Resolve one declared CC attack. `plan` is the attack as worked out before any attack of the hex was resolved
  * (simultaneous CC, SK1 3.8); when it is omitted the attack is planned from the state as it stands, and null
- * means the attack has nobody left to make it. */
-export type ResolveCcAttackFn = (ctx: Ctx, side: SideId, attack: CcAttack, plan?: CcAttackPlan | null) => void;
+ * means the attack has nobody left to make it. Returns its dice, when it was rolled. */
+export type ResolveCcAttackFn = (ctx: Ctx, side: SideId, attack: CcAttack, plan?: CcAttackPlan | null) => CcRollOut | void;
+export type CcFn = (ctx: Ctx) => void;
+/**
+ * One rolled CC attack's outcome: `killed`, the targets whose Final DR is below the kill number; `reduced`, those whose
+ * Final DR equals it (Casualty Reduction falls on one of them, SK1 3.8, ASLRB A11.11); `perTarget` when the targets have
+ * DRM of their own (`cc.targetDrm`).
+ */
+export interface CcOutcome {
+  side: SideId;
+  plan: CcAttackPlan;
+  kill: number;
+  killed: PieceId[];
+  reduced: PieceId[];
+  perTarget: boolean;
+}
+export type CcApplyOutcomeFn = (ctx: Ctx, out: CcOutcome) => string;
+/** One attack of a step: `plan` set for a simultaneous CC, planned before any of them is resolved (SK1 3.8). */
+export interface CcRunItem {
+  side: SideId;
+  at: CcAttack;
+  plan?: CcAttackPlan;
+}
+/** Where a Location's CC goes once a step's attacks are resolved (`ccAfterAttacks`). */
+export type CcThen =
+  | { kind: 'sequential'; side: SideId; passed: SideId[]; attacked: PieceId[] }
+  | { kind: 'ambusher' }
+  | { kind: 'other' }
+  | { kind: 'simultaneous' };
+export type CcRunFn = (ctx: Ctx, items: CcRunItem[], then: CcThen) => void;
 
 /** A CC attack worked out before its roll: the units in it, their strengths, the odds column and the DRM. */
 /** Each unit's CC strength behind an attack's odds, and why one is not its printed FP (`cc.fpNote`, as it stood then). */
@@ -99,12 +165,14 @@ export interface CcAttackPlan {
   targetDrm?: Record<PieceId, number>;
   /** What makes up `drm` ("+1 CX attacker", "leadership"), for the log; absent when nothing is labelled. */
   drmLabels?: string[];
+  /** Full ASL: a capture attempt (ASLRB A20.22); absent in the Starter Kit. */
+  capture?: true;
 }
 
 /** The `cc.targetDrm` of each target of an attack that has one. */
-function targetDrms(env: QueryEnv, hex: HexId, side: SideId, attackers: PieceId[], targets: PieceId[]): Record<PieceId, number> | undefined {
+function targetDrms(env: QueryEnv, hex: HexId, side: SideId, attackers: PieceId[], targets: PieceId[], capture?: true): Record<PieceId, number> | undefined {
   const out = targets.flatMap((target) => {
-    const v = env.query('cc.targetDrm', { hex, attackers, targets, side, target }, 0);
+    const v = env.query('cc.targetDrm', { hex, attackers, targets, side, target, ...(capture ? { capture } : {}) }, 0);
     return v ? [[target, v] as [PieceId, number]] : [];
   });
   return out.length ? Object.fromEntries(out) : undefined;
@@ -124,7 +192,7 @@ interface CcState {
   /** Declarations received for the current hex. */
   declared: Partial<Record<SideId, CcAttack[]>>;
   /** Resolution order: ambush, simultaneous, or one attack at a time (a vehicle in the hex, SK4 3.8). */
-  step?: 'arrange' | 'ambusher' | 'other' | 'simultaneous-attacker' | 'simultaneous-defender' | 'sequential';
+  step?: 'announce' | 'arrange' | 'ambusher' | 'other' | 'simultaneous-attacker' | 'simultaneous-defender' | 'sequential' | 'withdraw';
   /** Sides that have finished arranging their leaders for the current hex. */
   arranged?: SideId[];
   /** Sequential CC: whose attack it is, who has passed (and is out), and who has attacked already. */
@@ -196,6 +264,11 @@ export function ccOdds(env: QueryEnv, attack: number, defense: number): string |
  * SMC instead. Every other unit defends alone.
  */
 function defensiveGroup(env: QueryEnv, unit: PieceId): PieceId[] {
+  return env.query('cc.defensiveGroup', { unit }, skDefensiveGroup(env, unit));
+}
+
+/** The Starter Kit's defensive group (SK1 3.8), the `cc.defensiveGroup` default. */
+export function skDefensiveGroup(env: QueryEnv, unit: PieceId): PieceId[] {
   const p = pieceOf(env, unit);
   const hex = locOf(env.state, p)!;
   const declared = ccState(env)?.declared[p.side] ?? [];
@@ -266,7 +339,7 @@ function declarationIllegal(env: QueryEnv, side: SideId, hex: HexId, attacks: Cc
     }
     const extra = env.query('cc.attackIllegal', { hex, side, attack: at }, null);
     if (extra) return extra;
-    if (personnelOnly && ccOdds(env, attackFp(env, at.attackers), defenseFp(env, at.targets, at.attackers)) === null) return 'Odds are too low for a CC attack';
+    if (personnelOnly && ccOdds(env, attackFp(env, at.attackers, at.targets), defenseFp(env, at.targets, at.attackers)) === null) return 'Odds are too low for a CC attack';
   }
   return null;
 }
@@ -275,11 +348,12 @@ function declarationIllegal(env: QueryEnv, side: SideId, hex: HexId, attacks: Cc
 export function declarationOptions(env: QueryEnv, hex: HexId, side: SideId): CcAttack[] {
   const st = ccState(env);
   const isPersonnel = (p: Piece) => !!(mmc(env, p) || smc(env, p));
-  const mine = ccUnits(env, hex, side).filter((p) => !isBroken(p) && !st?.attacked?.includes(p.id));
+  const mine = ccUnits(env, hex, side).filter((p) => !isBroken(p) && !st?.attacked?.includes(p.id) && env.query('cc.mayAttack', { unit: p.id }, true));
   const theirs = ccUnits(env, hex, otherSide(env.state, side));
   const ablePersonnel = mine.filter(isPersonnel);
-  // Everyone able attacks together, except a leader whose own MMC cannot attack (he defends with it, SK1 3.8).
-  const withOwnMmc = (p: Piece) => !smc(env, p) || !stackedOn(env, p) || ablePersonnel.some((m) => m.id === stackedOn(env, p));
+  // Everyone able attacks together, except a leader whose own MMC cannot attack (he defends with it, SK1 3.8), or who
+  // attacks alone (full ASL, ASLRB A11.14).
+  const withOwnMmc = (p: Piece) => !smc(env, p) || ((!stackedOn(env, p) || ablePersonnel.some((m) => m.id === stackedOn(env, p))) && !env.query('cc.attacksAlone', { unit: p.id }, false));
   const group = ablePersonnel.filter(withOwnMmc).map((p) => p.id).sort();
   const enemyPersonnel = theirs.filter(isPersonnel).map((p) => p.id).sort();
   const enemyVehicles = theirs.filter((p) => !isPersonnel(p));
@@ -297,8 +371,10 @@ export function declarationOptions(env: QueryEnv, hex: HexId, side: SideId): CcA
   }
   // A vehicle attacks the enemy Infantry with its machine guns.
   for (const v of mine.filter((p) => !isPersonnel(p))) if (enemyPersonnel.length) out.push({ attackers: [v.id], targets: enemyPersonnel });
+  // Full ASL adds variants of these (a capture attempt, ASLRB A20.22); none in the Starter Kit.
+  const all = env.query('cc.options', { hex, side, options: out }, out);
   const seen = new Set<string>();
-  return out.filter((at) => {
+  return all.filter((at) => {
     const k = JSON.stringify(at);
     if (seen.has(k)) return false;
     seen.add(k);
@@ -310,15 +386,15 @@ export function declarationOptions(env: QueryEnv, hex: HexId, side: SideId): CcA
  * Leadership DRM of the unpinned leaders among `units` for the MMC among them (SK1 3.8): the best
  * leader's, taken for the MMC he does least for (a leader may not lead every nationality, SSR).
  */
-function ccLeadership(env: QueryEnv, units: Piece[]): number {
+export function ccLeadership(env: QueryEnv, units: Piece[]): number {
   const leaders = units.filter((p) => smc(env, p) && !isPinned(p));
   const led = units.filter((p) => mmc(env, p));
   if (!leaders.length || !led.length) return 0;
   return Math.max(...led.map((m) => Math.min(0, ...leaders.map((l) => env.query('unit.leadership', { unit: l.id, for: m.id }, smc(env, l)!.leadership)))));
 }
 
-const attackFp = (env: QueryEnv, ids: PieceId[]) =>
-  ids.reduce((a, id) => a + env.query('cc.attackFp', { unit: id }, smc(env, pieceOf(env, id)) ? 1 : (mmc(env, pieceOf(env, id))?.fp ?? 0)), 0);
+const attackFp = (env: QueryEnv, ids: PieceId[], targets?: PieceId[]) =>
+  ids.reduce((a, id) => a + env.query('cc.attackFp', { unit: id, ...(targets ? { targets } : {}) }, smc(env, pieceOf(env, id)) ? 1 : (mmc(env, pieceOf(env, id))?.fp ?? 0)), 0);
 const defenseFp = (env: QueryEnv, ids: PieceId[], attackers?: PieceId[]) =>
   ids.reduce((a, id) => a + env.query('cc.defenseFp', { unit: id, ...(attackers ? { attackers } : {}) }, smc(env, pieceOf(env, id)) ? 1 : (mmc(env, pieceOf(env, id))?.fp ?? 0)), 0);
 
@@ -346,6 +422,15 @@ export const closeCombatModule: RuleModule = {
 
     r.procedure<ResolveCcAttackFn>(CCP.resolveAttack, () => (ctx, side, at, plan) => resolveAttackBase(ctx, side, at, plan));
     r.procedure<CcMphDoneFn>(CC_MPH_DONE, () => () => {});
+    r.procedure<CcFn>(CCP.startLocation, () => (ctx) => nextArrange(ctx));
+    r.procedure<CcRunFn>(CCP.runAttacks, () => (ctx, items, then) => {
+      // Simultaneous (SK1 3.8): planned together, every DR rolled before any result is applied; else one at a time.
+      if (then.kind === 'simultaneous') resolveAttackBatch(ctx, items.flatMap((x) => (x.plan ? [{ side: x.side, at: x.at, plan: x.plan }] : [])));
+      else for (const it of items) ctx.proc<ResolveCcAttackFn>(CCP.resolveAttack)(ctx, it.side, it.at);
+      ccAfterAttacks(ctx, then);
+    });
+    r.procedure<CcFn>(CCP.endLocation, () => (ctx) => endLocationBase(ctx));
+    r.procedure<CcApplyOutcomeFn>(CCP.applyOutcome, () => (ctx, out) => applyOutcomeBase(ctx, out));
     // Melee holds while both sides still have Infantry there and someone is unbroken (SK1 3.8).
     r.contribute({
       id: 'sk1.cc.melee-holds',
@@ -580,10 +665,14 @@ function nextHex(ctx: Ctx) {
 function beginHex(ctx: Ctx, hex: HexId) {
   const st = ccState(ctx)!;
   ctx.emit('sk1.cc.state', { state: { ...st, pending: st.pending.filter((h) => h !== hex), hex, ambusher: null, declared: {}, step: 'arrange', arranged: [], turn: undefined, passed: [], attacked: [] } });
-  nextArrange(ctx);
+  ctx.proc<CcFn>(CCP.startLocation)(ctx);
 }
 
 /** Ask each side in turn (ATTACKER first) that has a leader to restack; then on to the ambush and declarations. */
+export function ccNextArrange(ctx: Ctx) {
+  nextArrange(ctx);
+}
+
 function nextArrange(ctx: Ctx) {
   const st = ccState(ctx)!;
   const hex = st.hex!;
@@ -602,12 +691,8 @@ function startDeclarations(ctx: Ctx, hex: HexId) {
   const defender = otherSide(ctx.state, attacker);
   let ambusher: SideId | null = null;
   let ambush: { rolls: AmbushRoll[]; ambusher: SideId | null } | undefined;
-  const newCc = !inMelee(ctx, hex);
-  const advancedIn = personnelAt(ctx, hex, attacker).some((p) => p.tags[T.advancedInto] === hex);
-  // An ambush can occur in woods/buildings (SK1 3.8) and rubble (ASLRB B24), or wherever a hidden Gun was walked into (SK2, SK4 6.4).
   const hipAmbush = ctx.state.hexMarkers[hex]?.['hipAmbush'] !== undefined;
-  const terrain = terrainOf(ctx, hex);
-  if (newCc && advancedIn && ctx.query('cc.ambushPossible', { hex }, terrain.rallyCover || terrain.ambush || hipAmbush)) {
+  if (ccAmbushDue(ctx, hex)) {
     const units = (side: SideId) => personnelAt(ctx, hex, side).map((p) => p.id);
     const roll = (side: SideId): AmbushRoll => {
       const dr = ctx.roll(`Ambush dr (${side}) in ${hex}`, 1).total;
@@ -634,6 +719,19 @@ function startDeclarations(ctx: Ctx, hex: HexId) {
   askDeclare(ctx, ambusher ?? attacker);
 }
 
+/**
+ * Whether the Ambush drs are made in this Location's CC (SK1 3.8, ASLRB A11.4): a new CC (not a Melee) that the
+ * ATTACKER's Infantry advanced into, in woods/buildings (SK1 3.8), rubble (ASLRB B24), or wherever a hidden Gun was
+ * walked into (SK2, SK4 6.4), unless a rule decides otherwise (`cc.ambushPossible`).
+ */
+export function ccAmbushDue(env: QueryEnv, hex: HexId): boolean {
+  const newCc = !inMelee(env, hex);
+  const advancedIn = personnelAt(env, hex, env.state.attacker).some((p) => p.tags[T.advancedInto] === hex);
+  const hipAmbush = env.state.hexMarkers[hex]?.['hipAmbush'] !== undefined;
+  const terrain = terrainOf(env, hex);
+  return newCc && advancedIn && env.query('cc.ambushPossible', { hex }, terrain.rallyCover || terrain.ambush || hipAmbush);
+}
+
 function askDeclare(ctx: Ctx, side: SideId) {
   const st = ccState(ctx)!;
   ctx.pushDecision({ kind: CC_DECLARE, owner: side, deadlineClass: 'turn', data: { hex: st.hex, ambusher: st.ambusher ?? null, ...(st.step === 'sequential' ? { sequential: true } : {}) } });
@@ -643,26 +741,15 @@ function continueHex(ctx: Ctx) {
   const st = ccState(ctx)!;
   const attacker = ctx.state.attacker;
   const defender = otherSide(ctx.state, attacker);
+  const run = ctx.proc<CcRunFn>(CCP.runAttacks);
   switch (st.step) {
     case 'sequential': {
       const side = st.turn!;
-      const other = otherSide(ctx.state, side);
       const attacks = st.declared[side] ?? [];
       const passed = attacks.length === 0 ? [...(st.passed ?? []), side] : (st.passed ?? []);
-      let attacked = st.attacked ?? [];
-      for (const at of attacks) {
-        ctx.proc<ResolveCcAttackFn>(CCP.resolveAttack)(ctx, side, at);
-        attacked = [...attacked, ...at.attackers];
-      }
-      ctx.emit('sk1.cc.state', { state: { ...ccState(ctx)!, passed, attacked, declared: {} } });
-      const canGo = (x: SideId) => !passed.includes(x) && declarationOptions(ctx, st.hex!, x).length > 0;
-      const next = canGo(other) ? other : canGo(side) ? side : null;
-      if (next) {
-        ctx.emit('sk1.cc.state', { state: { ...ccState(ctx)!, turn: next } });
-        askDeclare(ctx, next);
-        return;
-      }
-      break;
+      const attacked = [...(st.attacked ?? []), ...attacks.flatMap((at) => at.attackers)];
+      run(ctx, attacks.map((at) => ({ side, at })), { kind: 'sequential', side, passed, attacked });
+      return;
     }
     case 'simultaneous-attacker':
       ctx.emit('sk1.cc.state', { state: { ...st, step: 'simultaneous-defender' } });
@@ -673,12 +760,42 @@ function continueHex(ctx: Ctx) {
       // resolved, so a squad reduced, or a leader wounded or lost, by the other side's attack still strikes back at
       // full strength. The ATTACKER's rolls come first only for the record.
       const plans = [attacker, defender].flatMap((side) => (st.declared[side] ?? []).map((at) => ({ side, at, plan: planAttack(ctx, side, at) })));
-      resolveAttackBatch(ctx, plans.flatMap((x) => (x.plan ? [{ ...x, plan: x.plan }] : [])));
+      run(ctx, plans.flatMap((x) => (x.plan ? [{ ...x, plan: x.plan }] : [])), { kind: 'simultaneous' });
+      return;
+    }
+    case 'ambusher': {
+      const amb = st.ambusher!;
+      run(ctx, (st.declared[amb] ?? []).map((at) => ({ side: amb, at })), { kind: 'ambusher' });
+      return;
+    }
+    case 'other': {
+      const other = otherSide(ctx.state, st.ambusher!);
+      run(ctx, (st.declared[other] ?? []).map((at) => ({ side: other, at })), { kind: 'other' });
+      return;
+    }
+  }
+  ctx.proc<CcFn>(CCP.endLocation)(ctx);
+}
+
+/** A step's attacks are resolved: on to the next declaration, or the end of the Location's CC. */
+export function ccAfterAttacks(ctx: Ctx, then: CcThen) {
+  const st = ccState(ctx)!;
+  switch (then.kind) {
+    case 'sequential': {
+      const { side, passed, attacked } = then;
+      const other = otherSide(ctx.state, side);
+      ctx.emit('sk1.cc.state', { state: { ...ccState(ctx)!, passed, attacked, declared: {} } });
+      const canGo = (x: SideId) => !passed.includes(x) && declarationOptions(ctx, st.hex!, x).length > 0;
+      const next = canGo(other) ? other : canGo(side) ? side : null;
+      if (next) {
+        ctx.emit('sk1.cc.state', { state: { ...ccState(ctx)!, turn: next } });
+        askDeclare(ctx, next);
+        return;
+      }
       break;
     }
     case 'ambusher': {
       const amb = st.ambusher!;
-      resolveAttacks(ctx, amb, st.declared[amb] ?? []);
       ctx.emit('sk1.cc.state', { state: { ...ccState(ctx)!, step: 'other' } });
       const other = otherSide(ctx.state, amb);
       if (personnelAt(ctx, st.hex!, other).some((p) => !isBroken(p)) && personnelAt(ctx, st.hex!, amb).length > 0) {
@@ -687,12 +804,16 @@ function continueHex(ctx: Ctx) {
       }
       break;
     }
-    case 'other': {
-      const other = otherSide(ctx.state, st.ambusher!);
-      resolveAttacks(ctx, other, st.declared[other] ?? []);
+    case 'other':
+    case 'simultaneous':
       break;
-    }
   }
+  ctx.proc<CcFn>(CCP.endLocation)(ctx);
+}
+
+/** The end of a Location's CC (SK1 3.8): its counters settled, then the next Location (or the MPh's CC is over). */
+function endLocationBase(ctx: Ctx) {
+  const st = ccState(ctx)!;
   finishHex(ctx);
   if (st.mph) {
     ctx.emit('sk1.cc.state', { state: null });
@@ -716,10 +837,6 @@ export function beginMphCc(ctx: Ctx, hex: LocId, barred: PieceId[]) {
   askDeclare(ctx, ctx.state.attacker);
 }
 
-function resolveAttacks(ctx: Ctx, side: SideId, attacks: CcAttack[]) {
-  for (const at of attacks) ctx.proc<ResolveCcAttackFn>(CCP.resolveAttack)(ctx, side, at);
-}
-
 /** Work out one declared CC attack from the state as it stands: the units still there, strengths, odds and DRM. */
 export function planAttack(env: QueryEnv, side: SideId, at: CcAttack): CcAttackPlan | null {
   const hex = ccState(env)!.hex!;
@@ -729,7 +846,7 @@ export function planAttack(env: QueryEnv, side: SideId, at: CcAttack): CcAttackP
   if (targets.length === 0) return null;
   const notes = ccFpNotes(env, attackers, targets);
   const fp: CcFpBreakdown = {
-    attack: attackers.map((id) => [id, fpForCc(env, id, 'attack')] as [PieceId, number]),
+    attack: attackers.map((id) => [id, fpForCc(env, id, 'attack', undefined, targets)] as [PieceId, number]),
     defense: targets.map((id) => [id, fpForCc(env, id, 'defense', attackers)] as [PieceId, number]),
     ...(notes.length ? { notes: Object.fromEntries(notes.map((n) => [n.unit, n.note])) } : {}),
   };
@@ -737,10 +854,10 @@ export function planAttack(env: QueryEnv, side: SideId, at: CcAttack): CcAttackP
   const defenseFp = fp.defense.reduce((x, [, n]) => x + n, 0);
   const odds = ccOdds(env, attackFp, defenseFp);
   if (!odds) return null;
-  const targetDrm = targetDrms(env, hex, side, attackers, targets);
-  const drm = env.explain('cc.drm', { hex, attackers, targets, side }, 0);
+  const targetDrm = targetDrms(env, hex, side, attackers, targets, at.capture);
+  const drm = env.explain('cc.drm', { hex, attackers, targets, side, ...(at.heroic?.length ? { heroic: at.heroic } : {}) }, 0);
   const drmLabels = drmNotes(drm).flatMap((n) => (n.label ? [n.label] : []));
-  return { attackers, targets, attackFp, defenseFp, odds, drm: drm.value, fp, ...(targetDrm ? { targetDrm } : {}), ...(drmLabels.length ? { drmLabels } : {}) };
+  return { attackers, targets, attackFp, defenseFp, odds, drm: drm.value, fp, ...(targetDrm ? { targetDrm } : {}), ...(drmLabels.length ? { drmLabels } : {}), ...(at.capture ? { capture: at.capture } : {}) };
 }
 
 /** One declared CC attack, planned and rolled, waiting for its result to be applied. */
@@ -752,9 +869,9 @@ interface CcAttackRoll {
 }
 
 /** One CC attack on the odds table (SK1 3.8), resolved on its own (ambush, or one at a time with a vehicle). */
-export function resolveAttackBase(ctx: Ctx, side: SideId, at: CcAttack, given?: CcAttackPlan | null) {
+export function resolveAttackBase(ctx: Ctx, side: SideId, at: CcAttack, given?: CcAttackPlan | null): CcRollOut | void {
   const plan = given === undefined ? planAttack(ctx, side, at) : given;
-  if (plan) resolveAttackBatch(ctx, [{ side, at, plan }]);
+  if (plan) return resolveAttackBatch(ctx, [{ side, at, plan }])[0];
 }
 
 /**
@@ -773,63 +890,79 @@ export function promotionBase(env: QueryEnv, units: PieceId[]): PieceId | null {
  * of the enemy attack on the MMC he defends with, under which he may die at once. An MMC eliminated by the other
  * side's simultaneous attack still gets its Leader Creation dr this way.
  */
-export function resolveAttackBatch(ctx: Ctx, items: { side: SideId; at: CcAttack; plan: CcAttackPlan }[]) {
+export function resolveAttackBatch(ctx: Ctx, items: { side: SideId; at: CcAttack; plan: CcAttackPlan }[]): CcRollOut[] {
   const hex = ccState(ctx)!.hex!;
-  const tables = statics(ctx).tables;
   const rolled: CcAttackRoll[] = items.map((it) => ({ ...it, roll: ctx.roll(`CC ${it.side} in ${hex}`) }));
-  for (const r of rolled) {
-    if (r.roll.total !== 2) continue;
-    // Field promotion: the dr is based on the best MMC of the attack (SK1 5.3), -1 drm per odds column below 1:1
-    // (SK4 CC example).
-    const mmcs = r.plan.attackers.map((id) => pieceOf(ctx, id)).filter((p) => mmc(ctx, p));
-    const bestId = promotionBase(ctx, mmcs.map((p) => p.id));
-    const best = bestId ? pieceOf(ctx, bestId) : undefined;
-    if (!best) continue;
-    const cols = tables.ccOddsColumns;
-    const below = Math.max(0, cols.indexOf('1:1') - cols.indexOf(r.plan.odds));
-    const leader = ctx.proc<FieldPromotionFn>(RP.fieldPromotion)(ctx, best.id, mmc(ctx, best)!.morale, { ccColumnsBelowEven: below });
-    if (!leader) continue;
-    // He defends with one of the MMC that made the attack (ASLRB A18.2: Random Selection when there are several).
-    const [withMmc] = mmcs.length > 1 ? ctx.proc<RandomSelectFn>(MP.randomSelect)(ctx, mmcs.map((p) => p.id), 1, 'MMC the new leader defends with') : [best.id];
-    setTags(ctx, leader, { [T.stackedOn]: withMmc! });
-    r.at = { attackers: [...r.at.attackers, leader], targets: r.at.targets };
-    r.plan = planAttack(ctx, r.side, r.at) ?? r.plan;
-    const created = ctx.query('cc.createdLeaderDrm', { leader, mmc: best.id }, 0);
-    if (created) r.plan = { ...r.plan, drm: r.plan.drm + created };
-    for (const o of rolled) {
-      if (o === r || !o.plan.targets.includes(withMmc!)) continue;
-      o.at = { attackers: o.at.attackers, targets: [...o.at.targets, leader] };
-      o.plan = planAttack(ctx, o.side, o.at) ?? o.plan;
-    }
-  }
-  for (const r of rolled) applyAttack(ctx, r);
+  for (const r of rolled) ccFieldPromotion(ctx, r, rolled);
+  return rolled.map((r) => ({ dice: r.roll.dice, kill: applyAttack(ctx, r) }));
 }
 
-/** Apply one rolled CC attack: elimination below the kill number, Casualty Reduction on it (SK1 3.8). */
-function applyAttack(ctx: Ctx, { side, plan, roll }: CcAttackRoll) {
+/**
+ * Field Promotion on an Original 2 CC DR (SK1 5.3, ASLRB A18.12): the dr is based on the best MMC of the attack (SK1 5.3),
+ * -1 drm per odds column below 1:1 (SK4 CC example). A leader created joins `r`'s attack, and the defence of the MMC he
+ * is stacked with against every attack in `others` that targets that MMC (their plans re-figured).
+ */
+export function ccFieldPromotion(ctx: Ctx, r: { side: SideId; at: CcAttack; plan: CcAttackPlan; roll: { total: number } }, others: { side: SideId; at: CcAttack; plan: CcAttackPlan }[]): PieceId | null {
+  if (r.roll.total !== 2) return null;
+  const tables = statics(ctx).tables;
+  const mmcs = r.plan.attackers.map((id) => pieceOf(ctx, id)).filter((p) => mmc(ctx, p));
+  const bestId = promotionBase(ctx, mmcs.map((p) => p.id));
+  const best = bestId ? pieceOf(ctx, bestId) : undefined;
+  if (!best) return null;
+  const cols = tables.ccOddsColumns;
+  const below = Math.max(0, cols.indexOf('1:1') - cols.indexOf(r.plan.odds));
+  const leader = ctx.proc<FieldPromotionFn>(RP.fieldPromotion)(ctx, best.id, mmc(ctx, best)!.morale, { ccColumnsBelowEven: below });
+  if (!leader) return null;
+  // He defends with one of the MMC that made the attack (ASLRB A18.2: Random Selection when there are several).
+  const [withMmc] = mmcs.length > 1 ? ctx.proc<RandomSelectFn>(MP.randomSelect)(ctx, mmcs.map((p) => p.id), 1, 'MMC the new leader defends with') : [best.id];
+  setTags(ctx, leader, { [T.stackedOn]: withMmc! });
+  r.at = { ...r.at, attackers: [...r.at.attackers, leader] };
+  r.plan = planAttack(ctx, r.side, r.at) ?? r.plan;
+  const created = ctx.query('cc.createdLeaderDrm', { leader, mmc: best.id }, 0);
+  if (created) r.plan = { ...r.plan, drm: r.plan.drm + created };
+  for (const o of others) {
+    if (o === r || !o.plan.targets.includes(withMmc!)) continue;
+    o.at = { ...o.at, targets: [...o.at.targets, leader] };
+    o.plan = planAttack(ctx, o.side, o.at) ?? o.plan;
+  }
+  return leader;
+}
+
+/** Apply one rolled CC attack: elimination below the kill number, Casualty Reduction on it (SK1 3.8). Returns the kill number. */
+export function applyCcAttack(ctx: Ctx, r: { side: SideId; plan: CcAttackPlan; roll: { total: number } }): number | undefined {
+  return applyAttack(ctx, r);
+}
+
+function applyAttack(ctx: Ctx, { side, plan, roll }: { side: SideId; plan: CcAttackPlan; roll: { total: number } }): number | undefined {
   const hex = ccState(ctx)!.hex!;
   const { attackers, odds, drm } = plan;
   const targets = plan.targets.filter((t) => ctx.state.pieces[t]?.loc.kind === 'hex');
-  if (targets.length === 0) return;
+  if (targets.length === 0) return undefined;
   // The chart the kill number comes from, where not the Close Combat Chart ("Hand-to-Hand", SK4 8.1.8.4), for the log.
   const killRes = ctx.explain('cc.kill', { hex, side, attackers, targets, odds }, statics(ctx).tables.ccKill(odds));
   const kill = killRes.value;
   const killLabels = drmNotes(killRes).flatMap((n) => (n.label ? [n.label] : []));
   const extra = { ...(plan.fp ? { fp: plan.fp } : {}), ...(plan.drmLabels ? { drmLabels: plan.drmLabels } : {}), ...(killLabels.length ? { killLabels } : {}) };
   const final = roll.total + drm;
-  if (plan.targetDrm) return applyPerTarget(ctx, plan, roll.total, kill, targets, side, extra);
-  let result = 'no effect';
-  if (final < kill) {
-    result = 'eliminated';
-    for (const t of targets) eliminate(ctx, t, 'Close Combat');
-  } else if (final === kill) {
-    result = 'casualty reduction';
-    // One of the attacked units (SK1 3.8); in full ASL "one (or more)", ties included (ASLRB A11.11, A.9).
-    for (const victim of ctx.proc<RandomSelectFn>(MP.randomSelect)(ctx, targets, 1, 'CC casualty', { ties: true })) {
-      ctx.proc<CasualtyFn>(MP.casualtyReduce)(ctx, victim, 'Close Combat');
-    }
+  if (plan.targetDrm) {
+    applyPerTarget(ctx, plan, roll.total, kill, targets, side, extra);
+    return kill;
   }
+  const result = ctx.proc<CcApplyOutcomeFn>(CCP.applyOutcome)(ctx, { side, plan, kill, killed: final < kill ? targets : [], reduced: final === kill ? targets : [], perTarget: false });
   ctx.emit('sk1.cc.attack', { hex, side, attack: { attackers, targets }, odds, drm, dr: roll.total, kill, result, ...extra });
+  return kill;
+}
+
+/** The outcome of one CC attack applied (SK1 3.8), the `CCP.applyOutcome` default; returns the result for the log. */
+function applyOutcomeBase(ctx: Ctx, { killed, reduced, perTarget, plan }: CcOutcome): string {
+  for (const t of killed) eliminate(ctx, t, 'Close Combat');
+  if (reduced.length) {
+    // One of the attacked units (SK1 3.8); in full ASL "one (or more)", ties included (ASLRB A11.11, A.9).
+    for (const victim of ctx.proc<RandomSelectFn>(MP.randomSelect)(ctx, reduced, 1, 'CC casualty', { ties: true })) ctx.proc<CasualtyFn>(MP.casualtyReduce)(ctx, victim, 'Close Combat');
+  }
+  if (!perTarget) return killed.length ? 'eliminated' : reduced.length ? 'casualty reduction' : 'no effect';
+  const n = plan.targets.length;
+  return killed.length === n ? 'eliminated' : [...(killed.length ? [`${killed.length} of ${n} eliminated`] : []), ...(reduced.length ? ['casualty reduction'] : [])].join('; ') || 'no effect';
 }
 
 /**
@@ -842,21 +975,17 @@ function applyPerTarget(ctx: Ctx, plan: CcAttackPlan, dr: number, kill: number, 
   const finalOf = (t: PieceId) => dr + plan.drm + (plan.targetDrm?.[t] ?? 0);
   const killed = targets.filter((t) => finalOf(t) < kill);
   const reduced = targets.filter((t) => finalOf(t) === kill);
-  for (const t of killed) eliminate(ctx, t, 'Close Combat');
-  if (reduced.length) {
-    for (const victim of ctx.proc<RandomSelectFn>(MP.randomSelect)(ctx, reduced, 1, 'CC casualty', { ties: true })) ctx.proc<CasualtyFn>(MP.casualtyReduce)(ctx, victim, 'Close Combat');
-  }
-  const result = killed.length === targets.length ? 'eliminated' : [...(killed.length ? [`${killed.length} of ${targets.length} eliminated`] : []), ...(reduced.length ? ['casualty reduction'] : [])].join('; ') || 'no effect';
+  const result = ctx.proc<CcApplyOutcomeFn>(CCP.applyOutcome)(ctx, { side, plan: { ...plan, targets }, kill, killed, reduced, perTarget: true });
   const { attackers, odds, drm } = plan;
   ctx.emit('sk1.cc.attack', { hex, side, attack: { attackers, targets }, odds, drm, dr, kill, result, targetDrm: plan.targetDrm, ...extra });
 }
 
 /** CC strength: SMC = 1; MMC = FP (halved if pinned, via query). */
-export function fpForCc(ctx: QueryEnv, id: PieceId, kind: 'attack' | 'defense', attackers?: PieceId[]): number {
+export function fpForCc(ctx: QueryEnv, id: PieceId, kind: 'attack' | 'defense', attackers?: PieceId[], targets?: PieceId[]): number {
   const p = ctx.state.pieces[id]!;
   const d = defOf(ctx, p);
   const base = d.kind === 'leader' ? 1 : d.kind === 'sw' || d.kind === 'gun' || d.kind === 'vehicle' || d.kind === 'unknown' ? 0 : d.fp;
-  return kind === 'attack' ? ctx.query('cc.attackFp', { unit: id }, base) : ctx.query('cc.defenseFp', { unit: id, ...(attackers ? { attackers } : {}) }, base);
+  return kind === 'attack' ? ctx.query('cc.attackFp', { unit: id, ...(targets ? { targets } : {}) }, base) : ctx.query('cc.defenseFp', { unit: id, ...(attackers ? { attackers } : {}) }, base);
 }
 
 function finishHex(ctx: Ctx) {
@@ -903,10 +1032,10 @@ export function ccAttackPreview(env: QueryEnv, hex: HexId, side: SideId, attack:
   const attackers = ids(attack.attackers);
   const targets = ids(attack.targets);
   const vsVehicle = attackers.length && targets.length ? env.query('cc.vsVehicle', { attackers, targets }, null) : null;
-  const a = vsVehicle ? vsVehicle.ccv : attackFp(env, attackers);
+  const a = vsVehicle ? vsVehicle.ccv : attackFp(env, attackers, targets);
   const d = vsVehicle ? 0 : defenseFp(env, targets, attackers);
   const odds = attackers.length && targets.length && !vsVehicle ? ccOdds(env, a, d) : null;
-  const res = attackers.length && targets.length ? env.explain('cc.drm', { hex, attackers, targets, side }, 0) : null;
+  const res = attackers.length && targets.length ? env.explain('cc.drm', { hex, attackers, targets, side, ...(attack.heroic?.length ? { heroic: attack.heroic } : {}) }, 0) : null;
   const killRes = !vsVehicle && odds ? env.explain('cc.kill', { hex, side, attackers, targets, odds }, statics(env).tables.ccKill(odds)) : null;
   return {
     attackFp: a,

@@ -1,3 +1,5 @@
+import { guardLine, prisonerLines } from '../game/prisoners';
+import { hobLines, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
 import { bunkerTrenches, controlState, hexName, laborLoc, pillboxLoc, entrenchmentAt, entrenchmentName, haltedUnits, isEntrenched, lastMineAttacks, roadblockObstacles, stunLabel } from '@asl/rules';
@@ -66,6 +68,10 @@ function statusOf(env: QueryEnv, p: Piece): Status[] {
   if (t['pinned']) out.push({ label: 'pinned', marker: 'pin' });
   // Full ASL Disruption and Fanaticism (ASLRB A19.12, A10.8).
   if (t['disrupted']) out.push({ label: 'Disrupted: no Self-Rally; surrenders to an ADJACENT Good Order enemy (ASLRB A19.12)', marker: 'Disrupted' });
+  // Full ASL Prisoners (ASLRB A20.5, A20.51, A20.54): what a prisoner or Unarmed unit is, and a Guard's charge.
+  for (const label of prisonerLines(env, p)) out.push({ label });
+  const guard = guardLine(env, p);
+  if (guard) out.push({ label: guard });
   if (t['fanatic']) out.push({ label: `Fanatic: Morale +1 (${env.query('unit.morale', { unit: p.id }, 0)}), no Cowering or PAATC (ASLRB A10.8)`, marker: 'Fanatic' });
   if (t['cx']) out.push({ label: 'CX', marker: cxMarker(defOf(env, p).nationality) });
   if (t['malf']) out.push({ label: 'malfunctioned' });
@@ -77,7 +83,13 @@ function statusOf(env: QueryEnv, p: Piece): Status[] {
   if (fire === 'opp') out.push({ label: 'Opportunity Fire: no Prep Fire or movement; fires in the AFPh at full FP (ASLRB A7.25)', marker: 'FireBnd' });
   if (fire === 'first') out.push({ label: 'First Fire', marker: 'First' });
   if (fire === 'final') out.push({ label: 'Final Fire', marker: 'Final' });
-  if (t['wounds']) out.push({ label: 'wounded', marker: 'Wound' });
+  // Full ASL: a wounded hero shows his back (no Wound counter, ASLRB A17.1); a heroic leader's is the "Wnd Heroic" (A15.21).
+  if (t['wounds']) {
+    const marker = woundMarker(p);
+    out.push({ label: 'wounded', ...(marker ? { marker } : {}) });
+  }
+  // Full ASL Heat of Battle: heroes, heroic leaders, berserk units, a carried wounded man (ASLRB A15.2, A15.21, A15.4, A17.2).
+  out.push(...hobLines(env, p));
   if (t['ti']) out.push({ label: 'TI: no fire, movement or advance this Player Turn; CC +1/-1 (ASLRB A4.8)', marker: 'TI' });
   // Full ASL: Wall Advantage over the wall hexsides (a roadblock) of its hex (ASLRB B9.32, B9.31).
   if (typeof t['wa'] === 'string') out.push({ label: 'Wall Advantage: the wall TEM vs fire across its hexside, no in-hex TEM; denies it to the enemy across (ASLRB B9.31, B9.321)' });
@@ -335,6 +347,8 @@ export function stackIn(env: QueryEnv, hex: HexId): { piece: Piece; held: Piece[
   return [...new Set(people.map((p) => p.side))]
     .sort()
     .flatMap((side) => stackOrder(env, people.filter((p) => p.side === side)).reverse())
+    // Full ASL: a Guard's prisoners directly above it (ASLRB A20.5).
+    .flatMap((p) => [...Object.values(s.pieces).filter((x) => x.loc.kind === 'guarded' && x.loc.by === p.id).sort((a, b) => (a.id < b.id ? -1 : 1)), p])
     .map((piece) => ({ piece, held: swHeldBy(s, piece.id).filter((w) => !isFixedMg(defOf(env, w))).sort((a, b) => Number(defOf(env, b).kind === 'gun') - Number(defOf(env, a).kind === 'gun')) }))
     .concat(here.filter((p) => isWeaponDef(defOf(env, p))).map((piece) => ({ piece, held: [] })));
 }
@@ -380,10 +394,12 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
   const top = Math.max(4, Math.min(at.y - 12, bounds.h - H - 4));
   const row = (p: Piece, nested: boolean) => {
     const d = defOf(env, p);
-    const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true;
+    // A prisoner shows its prisoner face (the back of the white Unarmed counter; ASLRB A20.5).
+    const prisoner = p.loc.kind === 'guarded' || p.tags['prisoner'] === true;
+    const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true || prisoner || woundedHeroFace(p);
     // An enemy's concealed stack (SK4 8.3.2) is one "?" counter, nothing beneath it to list.
     const nat = d.kind === 'unknown' ? ((env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? d.nationality) : d.nationality;
-    const img = d.kind === 'unknown' ? markerImage(`qmark-${nat}`) : counterImage(p.defId, flipped);
+    const img = d.kind === 'unknown' ? markerImage(`qmark-${nat}`) : prisoner && d.kind === 'leader' ? markerImage('PrisL') : counterImage(p.defId, flipped);
     const under = p.tags['counters'];
     const st = d.kind === 'unknown' ? [{ label: `concealed stack: ${typeof under === 'number' ? `one "?" over ${under} counter${under === 1 ? '' : 's'}` : 'one "?"'}, cannot be inspected (SK4 8.3.2)` }] : statusOf(env, p);
     const crew = d.kind === 'vehicle' ? crewOf(p) : null;

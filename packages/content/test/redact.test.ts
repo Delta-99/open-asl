@@ -3,6 +3,7 @@ import { deepEqual, type GameState, type LoggedEvent } from '@asl/engine';
 import { beltHexes, breaches, dashOptions, moveState, fortCounters, fortifiedKnownTo, fortifiedState, hiddenFrom, redactState, scatterState, shownCounter, statics, type Breach, type FortRecord, type FortifiedState, type ScatterState } from '@asl/rules';
 import { ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, DEMO_PACIFIC_SCENARIO, FixtureBuilder, fixtureActions, PLAYABLE_SCENARIOS, TESTBED_FORTIFIED, mulberry, newGame, newSk1Game, testbedBreachApproach, testbedForts } from '../src';
 import { mentionOf } from './randomPlayChecks';
+import { slow } from '../../../testing/slow';
 
 /** Strings the viewer must never receive: ids of pieces hidden from them, and the other side's unrevealed secrets. */
 function secretsFrom(engine: ReturnType<typeof newSk1Game>['engine'], state: GameState, viewer: string | null): string[] {
@@ -19,7 +20,7 @@ function secretsFrom(engine: ReturnType<typeof newSk1Game>['engine'], state: Gam
 describe('redacted views on random play', () => {
   const ACTIONS = 140;
   for (const scenario of PLAYABLE_SCENARIOS) {
-    it(`${scenario.id}: every viewer's stream folds into their snapshot and leaks nothing`, { timeout: 90_000 }, () => {
+    it(`${scenario.id}: every viewer's stream folds into their snapshot and leaks nothing`, { timeout: slow(90_000) }, () => {
       const { engine, state: s0 } = newSk1Game(scenario, `redact-${scenario.id}`, { los: 'grid' });
       const rand = mulberry(scenario.id.length * 7919);
       const viewers: (string | null)[] = [...s0.sides, null];
@@ -739,7 +740,7 @@ describe('A hidden squad overstacked by its own side: two seats and a spectator'
  * expenditure, ASLRB A7.55, SK1 1.2.4); and no view names a hidden piece anywhere, inside strings built from ids too.
  */
 describe('Defensive First Fire at concealed movers, as the defender sees it', () => {
-  it('demo-pacific: the defender’s view agrees with the full state on every First Fire shot and leaks no hidden id', { timeout: 180_000 }, () => {
+  it('demo-pacific: the defender’s view agrees with the full state on every First Fire shot and leaks no hidden id', { timeout: slow(180_000) }, () => {
     let compared = 0;
     let concealedTargets = 0;
     for (let game = 0; game < 10; game++) {

@@ -1,5 +1,5 @@
 import type { QueryEnv } from './query';
-import type { Decision, GameResult, SideId } from './types';
+import type { Action, Decision, GameResult, SideId } from './types';
 
 export interface DiceRoll {
   label: string;
@@ -24,6 +24,15 @@ export interface Ctx extends QueryEnv {
   popDecision(id?: string): void;
   endGame(result: GameResult): void;
   fail(message: string): never;
+  /**
+   * Stop this resolution to ask `decision` of its owner, a choice the rules give him in the middle of it (the rest of the
+   * resolution waits for the answer). Nothing this resolution did is kept: the decision is pushed instead, and once it is
+   * answered the action is resolved again from the same state, with the same dice, where `answer()` now returns that
+   * answer at the same point. A rule calls `answer()` first and suspends only when it gives nothing.
+   */
+  suspend(decision: Omit<Decision, 'id'>): never;
+  /** The next answer to a `suspend` of this resolution, in the order they were asked, or undefined. */
+  answer(): Action | undefined;
   /** Invoke a named rule procedure (see RuleBuilder.procedure). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   proc<F extends (...args: any[]) => any>(id: string): F;

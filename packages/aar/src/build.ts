@@ -229,9 +229,20 @@ export function buildAar(scenario: ScenarioDef, seed: string, actions: Action[],
       let s: string | undefined;
       switch (e.type) {
         case 'sk1.fire.attack':
-        case 'sk1.fire.noLos':
-          s = of(p['attack']?.parts?.[0]);
+        case 'sk1.fire.noLos': {
+          const firer = p['attack']?.parts?.[0];
+          if (firer) {
+            s = of(firer);
+            break;
+          }
+          // Residual FP has no firing unit: it is the side opposite the units it attacks (SK1 3.3.5).
+          for (const r of rest) {
+            if (r.type === 'dice.rolled') break;
+            const target = r.type === 'sk1.fire.result' ? of(r.payload['unit']) : undefined;
+            if (target) return other(target);
+          }
           break;
+        }
         case 'sk1.check':
         case 'sk1.fire.result':
         case 'sk1.leaderCreation':

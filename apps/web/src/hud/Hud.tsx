@@ -60,6 +60,8 @@ interface Props {
   onToggleMarkers(): void;
   /** Full ASL: the sides under an Ammunition Shortage (ASLRB A19.131), shown as a badge on their side chip. */
   ammoShort?: Record<string, boolean>;
+  /** Full ASL: the sides that have invoked No Quarter (ASLRB A20.3), shown as VASL's "No Quarter Declared" counter. */
+  noQuarter?: Record<string, { image: string | null; tip: string }>;
   /** The step can be finished by the acting player (end the phase, confirm the setup): a button, besides the wheel. */
   endPhase?: { label: string; icon?: string; blocked: string | null; hint?: string; onClick(): void; attention?: boolean } | null;
   /** Buttons a deployment adds to the tool row, before Settings. */
@@ -199,7 +201,7 @@ export function northWords(north: number): string {
   return n === 0 ? 'North is up' : n === 90 ? 'North is to the right' : n === 180 ? 'North is down' : n === 270 ? 'North is to the left' : `North is ${n}° clockwise from up`;
 }
 
-export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, endPhase, tools, ammoShort }: Props) {
+export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, endPhase, tools, ammoShort, noQuarter }: Props) {
   const [code, ...rest] = scenario.title.split(' ');
   const defender = scenario.sides.find((s) => s.side !== attacker)?.side ?? attacker;
   const attackerNat = scenario.sides.find((s) => s.side === attacker)?.nationality ?? attacker;
@@ -267,6 +269,11 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
                 >
                   {oba[s.side]!.pending ? '✸ ' : ''}OBA <b>{oba[s.side]!.left}</b>
                   <span className="goal">/{oba[s.side]!.total}</span>
+                </span>
+              )}
+              {noQuarter?.[s.side] && (
+                <span className="cvp no-quarter" title={noQuarter[s.side]!.tip}>
+                  {noQuarter[s.side]!.image ? <img src={noQuarter[s.side]!.image!} alt="No Quarter Declared" /> : 'NO QUARTER'}
                 </span>
               )}
               {ammoShort?.[s.side] && (

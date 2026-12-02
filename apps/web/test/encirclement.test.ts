@@ -3,6 +3,7 @@ import type { Action, Engine, GameState } from '@asl/engine';
 import { ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_SCENARIO, fixtureActions, newGame } from '@asl/content';
 import { describeEvents } from '../src/game/describe';
 import { markerImage } from '../src/game/assets';
+import { slow } from '../../../testing/slow';
 
 /*
  * Encirclement, Cowering and FPF in the app (ASLRB A7.7, A7.72, A7.9, A8.31): the log lines and the counters the board draws.
@@ -33,7 +34,7 @@ describe('Encirclement in the log and on the board (ASLRB A7.7, A7.72)', () => {
     const ended = describeEvents(engine.env(two.state), [{ seq: 1, type: 'asl.encircle.ended', payload: { loc: 'uP5', side: 'ru', kind: 'fire', reason: 'the units it affected have left' } }] as never, null).map((x) => x.text);
     expect(ended).toEqual(['P5 no longer Encircled: the units it affected have left']);
     // The fixture passes a RtPh: each side's Voluntary Break step plans the rout of every unit that may break (A10.41).
-  }, 30_000);
+  }, slow(30_000));
 
   it('the upper-level Encirclement logs its cause', () => {
     const { engine, state } = load('encircle-upper');

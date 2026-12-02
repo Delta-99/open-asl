@@ -4,7 +4,7 @@ import { byId, hexOf, otherSide, personnelAt, statics, swHeldBy } from '../commo
 import { LEVEL_CHANGE_MF, adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locOf, locationAt, locationsOf, parseLoc, type LocId } from '../common/location';
 import { PHASE_DECISION, PHASE_DONE, askPhaseOwner, type PhaseDoneFn } from '../common/turn';
 import { hasLos, knownEnemyAt, knownEnemyUnits } from './known';
-import { P as MP, eliminate, type CasualtyFn, type CheckOutcome, type FlushFn } from './morale';
+import { P as MP, eliminate, type AfterOriginalTwoFn, type CasualtyFn, type CheckOutcome, type FlushFn } from './morale';
 import {
   T,
   hasDm,
@@ -1801,6 +1801,9 @@ function enterHex(ctx: Ctx, act: ActiveRout, toLoc: LocId, cost: number, lowCraw
         }
       }
       if (outcome === 'pinned') over = true;
+      // Full ASL: a Heat of Battle result after the NMC's Original 2 can leave it unbroken (Battle Hardened, heroic,
+      // berserk): its rout ends where it stands (Q&A to A10.5, A15. & B28.412). Never in the Starter Kit.
+      if (ctx.state.pieces[act.unit]?.loc.kind === 'hex' && !isBroken(pieceOf(ctx, act.unit))) over = true;
     }
   }
   // The step rides on the state event: a new event would shift the decision ids of recorded games.
@@ -1860,8 +1863,18 @@ function executeRout(ctx: Ctx, a: RoutAction & { type: 'rout' }) {
  * simply a failure (Casualty Reduction, A10.53), not the broken unit's elimination.
  */
 export function interdictionCheck(ctx: Ctx, unit: PieceId, leaderDrm: number, unbroken = false): CheckOutcome {
+  const wasBroken = isBroken(pieceOf(ctx, unit));
+  let original = 0;
+  const outcome = interdictionOne(ctx, unit, leaderDrm, unbroken, (dr) => (original = dr));
+  // An Interdiction NMC is a MC: its Original 2 calls for a Heat of Battle DR (ASLRB A15.1).
+  if (original === 2) ctx.proc<AfterOriginalTwoFn>(MP.afterOriginalTwo)(ctx, unit, { source: 'MC', reason: 'Interdiction', wasBroken });
+  return outcome;
+}
+
+function interdictionOne(ctx: Ctx, unit: PieceId, leaderDrm: number, unbroken: boolean, rolled: (dr: number) => void): CheckOutcome {
   const morale = ctx.query('unit.morale', { unit }, 0);
   const roll = ctx.roll(`Interdiction NMC for ${unit}`);
+  rolled(roll.total);
   const final = roll.total + leaderDrm;
   if (roll.total === 12 && !unbroken) {
     ctx.emit('piece.eliminated', { id: unit, reason: 'Interdiction: original 12 while broken' });

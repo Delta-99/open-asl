@@ -41,6 +41,8 @@ declare module '@asl/engine' {
      * unit in the CCPh by default (in the Starter Kit only CC eliminates units then); full ASL adds units locked in Melee.
      */
     'leaderLoss.inCc': { ctx: { unit: PieceId }; value: boolean };
+    /** Whether a unit takes no LLMC/LLTC whatever its Morale (none in the Starter Kit; full ASL: a berserk unit, ASLRB A15.42). */
+    'leaderLoss.exempt': { ctx: { unit: PieceId }; value: boolean };
     /**
      * The only units that take the LLMC/LLTC a leader's loss causes, or null for every lower-Morale unit of his Location:
      * by default the stack moving with him under Defensive First Fire (ASLRB A10.2); full ASL also a routing stack.
@@ -91,6 +93,11 @@ export const P = {
   flushLeaderLoss: 'sk1.morale.flushLeaderLoss',
   /** (ctx, candidates, count, label, opts?) => PieceId[] (see RandomSelectFn) */
   randomSelect: 'sk1.random.select',
+  /**
+   * (ctx, unit, info) => void, after a MC's (or a leader's Rally DR's) Original 2 and its result. Nothing in the Starter
+   * Kit; full ASL's Heat of Battle DR follows it (ASLRB A15.1).
+   */
+  afterOriginalTwo: 'sk1.morale.afterOriginalTwo',
 } as const;
 
 export type CheckGroupFn = (ctx: Ctx, units: PieceId[], opts: CheckOptions) => Record<PieceId, CheckOutcome>;
@@ -99,6 +106,13 @@ export type CasualtyFn = (ctx: Ctx, unit: PieceId, reason: string) => 'reduced' 
 export type UnitFn = (ctx: Ctx, unit: PieceId, reason?: string) => void;
 export type FailMcFn = (ctx: Ctx, unit: PieceId, failedBy: number, reason: string) => void;
 export type FlushFn = (ctx: Ctx) => void;
+/** What an Original 2 was rolled for: a MC (by its reason), or a Rally DR by a leader; and whether the unit was broken. */
+export interface OriginalTwo {
+  source: 'MC' | 'rally';
+  reason: string;
+  wasBroken: boolean;
+}
+export type AfterOriginalTwoFn = (ctx: Ctx, unit: PieceId, info: OriginalTwo) => void;
 /**
  * Random Selection of `count` units among `candidates`. `opts.ties`: the full ASL rule lets every unit tied
  * for the last pick be affected here (ASLRB A.9, A7.301, A7.302, A9.71, A11.11); the SK procedure ignores it
@@ -209,6 +223,8 @@ export const moraleModule: RuleModule = {
       return picked;
     });
 
+    r.procedure<AfterOriginalTwoFn>(P.afterOriginalTwo, () => () => {});
+
     r.procedure<UnitFn>(P.pin, () => (ctx, unit) => {
       const p = pieceOf(ctx, unit);
       if (isBroken(p) || isPinned(p) || p.tags[T.pinnedThisTurn]) return;
@@ -263,6 +279,15 @@ export const moraleModule: RuleModule = {
     });
 
     r.procedure<CheckUnitFn>(P.checkUnit, () => (ctx, unit, opts) => {
+      const wasBroken = isBroken(pieceOf(ctx, unit));
+      let original = 0;
+      const outcome = checkOne(ctx, unit, opts, (dr) => (original = dr));
+      if (original === 2 && opts.kind === 'MC') ctx.proc<AfterOriginalTwoFn>(P.afterOriginalTwo)(ctx, unit, { source: 'MC', reason: opts.reason, wasBroken });
+      return outcome;
+    });
+
+    /** One MC or PTC (SK1 3.2.1); `rolled` learns the Original DR. */
+    const checkOne = (ctx: Ctx, unit: PieceId, opts: CheckOptions, rolled: (dr: number) => void): CheckOutcome => {
       const p = pieceOf(ctx, unit);
       const d = defOf(ctx, p) as MmcDef | SmcDef;
       const wasBroken = isBroken(p);
@@ -272,6 +297,7 @@ export const moraleModule: RuleModule = {
       const extraRes = ctx.explain('mc.drm', { unit, kind: opts.kind, reason: opts.reason }, 0);
       const extra = extraRes.value;
       const roll = ctx.roll(`${opts.reason}: ${opts.kind} for ${unit}`);
+      rolled(roll.total);
       const final = roll.total + opts.mod + (opts.leaderDrm ?? 0) + extra;
       const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
       const explain: DrmNote[] = [
@@ -316,7 +342,7 @@ export const moraleModule: RuleModule = {
         return record('pinned');
       }
       return record('passed');
-    });
+    };
 
     r.procedure<CheckGroupFn>(P.checkGroup, () => (ctx, units, opts) => {
       const out: Record<PieceId, CheckOutcome> = {};
@@ -370,6 +396,7 @@ export const moraleModule: RuleModule = {
             .filter((p) => {
               if (inCloseCombat(ctx, p.id)) return false;
               if (e.only && !e.only.includes(p.id)) return false;
+              if (ctx.query('leaderLoss.exempt', { unit: p.id }, false)) return false;
               const m = ctx.query('unit.morale', { unit: p.id }, 0);
               if (m >= e.leaderMorale) return false;
               return e.kind === 'LLMC' || isGoodOrder(ctx, p);

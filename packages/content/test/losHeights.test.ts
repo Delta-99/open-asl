@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LosEnd } from '@asl/rules';
 import { buildMap } from '../src';
+import { slow } from '../../../testing/slow';
 
 /*
  * LOS with heights: the pixel LOS between heights on the real boards (ASLRB A6.2, A6.4, B10.2, B10.21, B10.22, B14.2, B23.2,
@@ -109,5 +110,5 @@ describe('the height tracer and the Starter Kit LOS', () => {
       }
     }
     // 800 pixel traces each way: about 20 s on a loaded machine, so more than the default timeout.
-  }, 120_000);
+  }, slow(120_000));
 });

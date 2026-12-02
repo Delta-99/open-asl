@@ -105,6 +105,20 @@ function glimpsed(views: GameState[]): boolean {
   return false;
 }
 
+/** The decision data key under which a suspended resolution waits (`ctx.suspend`). */
+export const SUSPENDED = '__suspended';
+interface Suspended {
+  /** The action whose resolution asked the question. */
+  action: Action;
+  /** The answers given to its earlier questions, in order. */
+  answers: Action[];
+}
+class Suspension extends Error {
+  constructor(readonly decision: Omit<Decision, 'id'>) {
+    super(`suspended for "${decision.kind}"`);
+  }
+}
+
 export class Engine {
   readonly pipeline: QueryPipeline;
   private forced: number[];
@@ -213,11 +227,38 @@ export class Engine {
   submit(state: GameState, action: Action): Transition {
     const err = this.validate(state, action);
     if (err) throw new RuleError(err);
-    const first = this.run(state, (ctx) => {
-      const decision = this.currentDecision(ctx.state)!;
-      this.ruleset.actions.get(action.type)!.resolve(ctx, action, decision);
-    });
-    return this.autoResolve(first, 'auto');
+    return this.autoResolve(this.step(state, action), 'auto');
+  }
+
+  /**
+   * Resolve one action that answers the current decision. An answer to a suspended resolution's decision (`ctx.suspend`)
+   * pops that decision and resolves the suspended action again, with every answer given so far; a resolution that
+   * suspends is dropped (the dice it used are rolled again, the same, when it resumes) and its decision pushed instead.
+   */
+  private step(state: GameState, action: Action): Transition {
+    const decision = this.currentDecision(state)!;
+    const susp = decision.data?.[SUSPENDED] as Suspended | undefined;
+    const target = susp ? susp.action : action;
+    const answers = susp ? [...susp.answers, action] : [];
+    const forced = [...this.forced];
+    try {
+      return this.run(
+        state,
+        (ctx) => {
+          if (susp) ctx.popDecision(decision.id);
+          this.ruleset.actions.get(target.type)!.resolve(ctx, target, this.currentDecision(ctx.state)!);
+        },
+        answers,
+      );
+    } catch (e) {
+      if (!(e instanceof Suspension)) throw e;
+      this.forced = forced;
+      const asked: Suspended = { action: target, answers };
+      return this.run(state, (ctx) => {
+        if (susp) ctx.popDecision(decision.id);
+        ctx.pushDecision({ ...e.decision, data: { ...e.decision.data, [SUSPENDED]: asked } });
+      });
+    }
   }
 
   /** Answer the current decision as if its deadline expired (default policy). */
@@ -248,9 +289,7 @@ export class Engine {
       if (!auto) break;
       const err = this.validate(state, auto);
       if (err) throw new Error(`Auto-resolver produced an illegal action for "${decision.kind}": ${err}`);
-      const next = this.run(state, (ctx) => {
-        this.ruleset.actions.get(auto.type)!.resolve(ctx, auto, decision);
-      });
+      const next = this.step(state, auto);
       state = next.state;
       events.push(...next.events);
     }
@@ -346,8 +385,9 @@ export class Engine {
     });
   }
 
-  private run(start: GameState, body: (ctx: Ctx) => void): Transition {
+  private run(start: GameState, body: (ctx: Ctx) => void, answers: Action[] = []): Transition {
     const engine = this;
+    let answered = 0;
     const log: LoggedEvent[] = [];
     const limit = this.options.maxEventsPerAction ?? 50_000;
     let state = start;
@@ -417,6 +457,12 @@ export class Engine {
       },
       fail(message): never {
         throw new RuleError(message);
+      },
+      suspend(decision): never {
+        throw new Suspension(decision);
+      },
+      answer() {
+        return answers[answered++];
       },
       proc(id) {
         const fn = engine.ruleset.procedures.get(id);

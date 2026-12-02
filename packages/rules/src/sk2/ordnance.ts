@@ -12,6 +12,7 @@ import {
   firingSideOf,
   sideFiredThisPhase,
   fpfCheck,
+  fpfLeaderLends,
   iftColumn,
   markFirers,
   onRoadInTheOpen,
@@ -34,7 +35,7 @@ import {
 import { PHASE_FIRE_MODE, fireTargets, phaseOwner } from '../sk1/firePhases';
 import { P as MP, type CasualtyFn, type CheckGroupFn, type FlushFn, type RandomSelectFn } from '../sk1/morale';
 import { FIRST_FIRE, finishDefensiveFire, firstFireIllegal, firstFireLocations, firstFireTargets, firstFireMode, firstFireView, moveState, movingInfo, plausibleShot, recordRofChoice, shotRefusal } from '../sk1/movement';
-import { hasLos, visibleEnemyAt, isKnownTo, knownEnemyAt } from '../sk1/known';
+import { hasLos, visibleEnemyAt, isKnownTo, knownEnemyAt, redactUnitLists } from '../sk1/known';
 import {
   T,
   drmNotes,
@@ -214,6 +215,16 @@ declare module '@asl/engine' {
      * ASLRB C3.32, D.8B). The AFV itself is never harmed. None without the vehicle rules.
      */
     'ordnance.ittCrew': { ctx: { vehicle: PieceId; target: LocId; from?: LocId }; value: boolean };
+    /**
+     * Whether SMC `unit` mans Gun `gun` as a crew would, to possess and fire it (full ASL: a hero, ASLRB A15.23, A21.13 "a lone
+     * SMC may fire a crew-served weapon only if heroic"). False in the Starter Kit: only a MMC may possess a Gun (SK4 1.2.6).
+     */
+    'gun.smcMans': { ctx: { gun: PieceId; unit: PieceId }; value: boolean };
+    /**
+     * Why `weapon` may not fire at all in `mode`, whatever the target, beyond the Starter Kit's checks (`ordnanceWeaponIllegal`):
+     * none in the Starter Kit. Full ASL: a hero's limits (ASLRB A15.23).
+     */
+    'ordnance.weaponIllegal': { ctx: { weapon: PieceId; mode: FireMode; side: SideId }; value: string | null };
     /** Why a vehicle's Main Armament may not fire this shot, or null (SK3; replaces the Gun's manning checks). */
     'ordnance.maIllegal': { ctx: { shot: OrdnanceShot; mode: FireMode; side: SideId; moving?: PieceId[] }; value: string | null };
   }
@@ -472,9 +483,9 @@ export function ordnanceWeaponIllegal(env: QueryEnv, weapon: PieceId, mode: Fire
   if (g.side !== side) return `Not your ${what}`;
   if (g.loc.kind !== 'held') return def.light ? `Nobody possesses the ${what}` : 'The Gun is not manned';
   const manner = pieceOf(env, g.loc.by);
-  if (!mmc(env, manner) && !(def.light && smc(env, manner))) return 'Only a MMC may fire a Gun';
+  if (!mmc(env, manner) && !(def.light && smc(env, manner)) && !env.query('gun.smcMans', { gun: g.id, unit: manner.id }, false)) return 'Only a MMC may fire a Gun';
   if (!isGoodOrder(env, manner)) return `The ${def.light ? 'possessing' : 'manning'} unit is not in Good Order`;
-  const spent = ownFpSpent(env, manner, what, mode) ?? otherWeaponUsed(env, manner, g, !!def.light, what) ?? leaderSwBar(env, manner, mode);
+  const spent = ownFpSpent(env, manner, what, mode) ?? otherWeaponUsed(env, manner, g, !!def.light, what) ?? leaderSwBar(env, manner, mode) ?? env.query('ordnance.weaponIllegal', { weapon: g.id, mode, side }, null);
   if (spent) return spent;
   if (isMalf(g)) return `The ${what} is malfunctioned`;
   const halved = isMgOrdnance(def) ? mgHalvedFp(env, manner, mode, side, g.id) : null;
@@ -541,7 +552,7 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     if (g.loc.kind !== 'held') return def.light ? `Nobody possesses the ${what}` : 'The Gun is not manned';
     manner = pieceOf(env, g.loc.by);
     // A Light Mortar is fired by a squad, HS or SMC (SK4 4.5); a Gun by a MMC.
-    if (!mmc(env, manner) && !(def.light && smc(env, manner))) return 'Only a MMC may fire a Gun';
+    if (!mmc(env, manner) && !(def.light && smc(env, manner)) && !env.query('gun.smcMans', { gun: g.id, unit: manner.id }, false)) return 'Only a MMC may fire a Gun';
     const spent = ownFpSpent(env, manner, what, mode) ?? otherWeaponUsed(env, manner, g, !!def.light, what);
     if (spent) return spent;
     // A leader who directed fire this phase may not use a SW in it (SK1 4.0, ASLRB A9.12): Light Mortar, LATW, MG as ordnance.
@@ -997,7 +1008,17 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
     });
     ctx.proc<ApplyResultFn>(FP.applyResult)(ctx, attack, 1, colored, results);
   }
-  if (mode === 'fpf') fpfCheck(ctx, sc.firer, original, shot.director !== undefined ? directorDrm(ctx, shot.director, sc.firer) : 0);
+  if (mode === 'fpf') {
+    // The directing leader is one of the units using FPF (SK1 3.3.1) and, as the leader, checks first: his DRM applies
+    // to the firer's NMC only if he passes it unharmed (never to his own, ASLRB A8.31 EX).
+    let drm = 0;
+    const director = shot.director !== undefined ? ctx.state.pieces[shot.director] : undefined;
+    if (director && director.loc.kind !== 'eliminated') {
+      const outcome = fpfCheck(ctx, director.id, original);
+      if (fpfLeaderLends(ctx, director.id, director, outcome)) drm = directorDrm(ctx, director.id, sc.firer);
+    }
+    fpfCheck(ctx, sc.firer, original, drm);
+  }
   ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
 
   return { hit, ch, th: thn.th, dr: [white, colored], drm, rofKept, malfunctioned, removed, results, ...(blind ? { blocked: blind } : {}), ...(rofResidual !== undefined ? { rofResidual } : {}) };
@@ -1202,6 +1223,8 @@ export const ordnanceModule: RuleModule = {
     r.event<{ weapon: PieceId; target: HexId; units: PieceId[]; mod: number; ch: boolean; airBurst: boolean }>({ type: 'sk2.ordnance.wp', apply() {} });
     r.event<{ weapon: PieceId; firer: PieceId; /** The hex fired from (since 2026-10-27). */ from?: HexId; target: HexId; blockedBy: string; /** The To Hit DR still made (since 2026-11-01). */ dr?: [number, number]; ammo?: AmmoKind; noAmmo?: boolean }>({ type: 'sk2.ordnance.noLos', apply() {} });
     r.event<{ weapon: PieceId; target: HexId; targetType: TargetType; ammo: AmmoKind; ch: boolean; column: number; dr: [number, number]; drm: number; units: PieceId[] }>({ type: 'sk2.ordnance.hit', apply() {} });
+    // A shot at a "?" names the units under it: the firer sees the shot and its dice, the "?" in their place.
+    r.redact({ id: 'sk2.ordnance.redact', events: ['sk2.ordnance.shot', 'sk2.ordnance.hit'], redactEvent: redactUnitLists });
     r.event<{ weapon: PieceId; colored: number; rof: number; kept: boolean; why: string | null }>({ type: 'sk2.ordnance.rof', apply() {} });
     r.event<{ weapon: PieceId; hex: HexId; type: 'ITT' | 'ATT'; units: PieceId[]; level: number }>({ type: 'sk2.acquired', apply() {} });
     r.event<{ gun: PieceId; dr: number; removed: boolean }>({ type: 'sk2.gun.malf', apply() {} });

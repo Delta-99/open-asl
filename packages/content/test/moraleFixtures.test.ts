@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VB_NO_ENEMY, volBreakIllegal, VOL_BREAK_DECISION } from '@asl/rules';
 import { fixtureActions, fixturesFor, newGame, scenarioById } from '../src';
+import { slow } from '../../../testing/slow';
 
 /* The Morale test bed (T10) fixtures (ASLRB A10.41, A10.8, A19.12, A19.13, A19.131), built as the app builds them. */
 
@@ -24,7 +25,7 @@ describe('T10 Morale fixtures', () => {
     const offered = engine.legalActions(s, 'ru').filter((a) => a.type === 'rout.volBreak').map((a) => a['unit']);
     expect(offered).toContain(unit(s, 'ru', 'ru.447', 3));
     expect(volBreakIllegal(engine.env(s), unit(s, 'ru', 'ru.426', 1))).toBe(VB_NO_ENEMY);
-  }, 60_000);
+  }, slow(60_000));
 
   it('disrupted: a Russian unit is Disrupted in the RPh, and its Self-Rally is refused (A19.12)', () => {
     const { engine, s } = build('disrupted');
@@ -32,7 +33,7 @@ describe('T10 Morale fixtures', () => {
     const d = Object.values(s.pieces).filter((p) => p.side === 'ru' && p.loc.kind === 'hex' && p.tags['disrupted'] === true);
     expect(d.length).toBeGreaterThan(0);
     expect(engine.legalActions(s, 'ru').some((a) => a.type === 'rally.selfRally' && d.some((p) => p.id === a['unit']))).toBe(false);
-  }, 60_000);
+  }, slow(60_000));
 
   it('underscored, fanatic, ammo-shortage, ammo-lane: the positions', () => {
     const u = build('underscored');
@@ -48,5 +49,5 @@ describe('T10 Morale fixtures', () => {
     expect(a.engine.env(a.s).query('sw.breakdown', { sw: lmg, user: unit(a.s, 'ge', 'ge.467', 3) }, null)).toBe(11);
     const l = build('ammo-lane');
     expect(l.s.phase).toBe('MPh');
-  }, 120_000);
+  }, slow(120_000));
 });

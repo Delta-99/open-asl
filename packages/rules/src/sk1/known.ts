@@ -1,4 +1,4 @@
-import { idPattern, seedRng, type Engine, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
+import { idPattern, seedRng, type Engine, type GameEvent, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
 import { defOf, hexOf, isVehicleDef, otherSide, statics, unitsAt } from '../common/pieces';
 import { isBroken, mmc, smc } from './status';
 import { adjacentFor, adjacentLocs, isGroundLoc, locOf, type LocId } from '../common/location';
@@ -148,6 +148,38 @@ export function hiddenFrom(env: QueryEnv, state: GameState, viewer: SideId | nul
     }
   }
   return hidden;
+}
+
+/**
+ * An event that lists the units it reached (an attack's Area Fire targets, a To Hit shot's or a hit's units) as
+ * `viewer` may read it: each unit the viewer cannot see becomes the stand-in it sees in its place (the "?" over a
+ * concealed stack, SK4 8.3), once per stand-in, and one with no stand-in (a hidden unit) is left out. The firer of a
+ * shot at a "?" still sees the shot, its dice and its column; only what lies under the "?" stays secret.
+ * `null` when a single-unit field names a unit the viewer cannot see: the engine then sends a `view.patch`.
+ */
+export function redactUnitLists(event: GameEvent, viewer: SideId | null, env: QueryEnv): GameEvent | null {
+  const hidden = hiddenFrom(env, env.state, viewer);
+  if (hidden.size === 0) return event;
+  const standIn = (id: PieceId) => env.query('piece.standIn', { piece: id, viewer }, null)?.id ?? null;
+  let withheld = false;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') {
+      if (hidden.has(v)) withheld = true;
+      return v;
+    }
+    if (Array.isArray(v)) {
+      const out: unknown[] = [];
+      for (const x of v) {
+        const y = typeof x === 'string' && hidden.has(x) ? standIn(x) : walk(x);
+        if (y !== null && !(typeof y === 'string' && out.includes(y))) out.push(y);
+      }
+      return out;
+    }
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  const payload = walk(event.payload);
+  return withheld ? null : { ...event, payload };
 }
 
 /** The generator state every redacted view carries: a viewer never rolls, and must not learn the real one. */

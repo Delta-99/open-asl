@@ -136,8 +136,9 @@ describe('A19.12: the Disrupted unit', () => {
   const disrupted = (id: string, hex: string, def = 'ru.426'): PieceSpec => ({ id, def, side: 'ru', hex, tags: { broken: true, dm: true, disrupted: true } });
 
   it('may not Self-Rally; a leader may rally it, and it is no longer Disrupted', () => {
-    // The RPh begins with the Wind Change DR (B25.63): 3+4, no change; the rally rolls 1+1.
-    const { engine, state } = game([disrupted('r', 'uB2'), disrupted('r2', 'uB8'), { id: 'l', def: 'ru.L81', side: 'ru', hex: 'uB8' }], { scenario: RU_GE, startPhase: 'RPh', dice: [3, 4, 1, 1] });
+    // The RPh begins with the Wind Change DR (B25.63): 3+4, no change; the rally rolls 1+2 (not an Original 2: no Heat of
+    // Battle DR, A15.1).
+    const { engine, state } = game([disrupted('r', 'uB2'), disrupted('r2', 'uB8'), { id: 'l', def: 'ru.L81', side: 'ru', hex: 'uB8' }], { scenario: RU_GE, startPhase: 'RPh', dice: [3, 4, 1, 2] });
     expect(engine.legalActions(state, 'ru').some((a) => a.type === 'rally.selfRally' && a['unit'] === 'r')).toBe(false);
     expect(engine.validate(state, { type: 'rally.selfRally', unit: 'r', side: 'ru', decisionId: engine.currentDecision(state)!.id })).toBe('Disrupted: only a leader may rally it (ASLRB A19.12)');
     const t = act(engine, state, { type: 'rally.rally', leader: 'l', unit: 'r2' });
@@ -145,12 +146,16 @@ describe('A19.12: the Disrupted unit', () => {
     expect(t.state.pieces['r2']!.tags['disrupted']).toBeUndefined();
   });
 
-  it('surrenders at the start of its RtPh ADJACENT to a Good Order Known enemy (the Comprehensive Rout Example, Q2): removed, CVP, no LLMC', () => {
+  it('surrenders at the start of its RtPh ADJACENT to a Good Order Known enemy (the Comprehensive Rout Example, Q2): an Unarmed squad above its Guard, CVP, no LLMC (A20.21, A20.5)', () => {
     const { engine, state } = game([disrupted('r', 'uJ4'), { id: 'g', def: 'ge.467', side: 'ge', hex: 'uJ5' }], { startPhase: 'AFPh' });
     const t = act(engine, state, { type: 'endPhase' });
-    expect(ev<{ unit: string; to: string; why: string }>(t.events, 'asl.disrupted.surrender')).toEqual([{ unit: 'r', to: 'g', at: 'uJ5', why: 'adjacent' }]);
-    expect(t.state.pieces['r']!.loc.kind).toBe('eliminated');
-    expect(t.events.some((e) => e.type === 'sk1.check')).toBe(false);
+    expect(ev<{ units: string[]; why: string; at: string }>(t.events, 'asl.surrender')).toEqual([{ side: 'ru', units: ['r'], at: 'uJ4', why: 'disrupted', receivers: ['g'] }]);
+    expect(engine.currentDecision(t.state)).toMatchObject({ kind: 'asl.surrender', owner: 'ge' });
+    const a = act(engine, t.state, { type: 'surrender.accept', to: 'g', units: ['r'] });
+    // "Q2 is replaced by a squad-sized Unarmed MMC which is possessed by the 4-6-7 in R1": no longer broken or Disrupted.
+    expect(a.state.pieces['r']).toMatchObject({ defId: 'x.unarmed', loc: { kind: 'guarded', by: 'g' }, tags: { prisoner: true, wasDef: 'ru.426' } });
+    expect(ev<{ kind: string; vp: number }>(a.events, 'sk1.casualty')).toMatchObject([{ kind: 'captured', vp: 2 }]);
+    expect([...t.events, ...a.events].some((e) => e.type === 'sk1.check')).toBe(false);
   });
 
   it('does not surrender to an enemy that is broken, or in Melee', () => {
@@ -163,8 +168,13 @@ describe('A19.12: the Disrupted unit', () => {
     let s = act(engine, state, { type: 'move.start', units: ['g'] }).state;
     s = act(engine, s, { type: 'move.step', to: 'uJ5' }).state;
     const t = act(engine, s, { type: 'move.step', to: 'uJ4' });
-    expect(ev(t.events, 'asl.disrupted.surrender')).toEqual([{ unit: 'r', to: 'g', at: 'uJ4', why: 'same' }]);
-    expect(t.state.pieces['g']!.loc).toMatchObject({ kind: 'hex', hex: 'uJ4' });
+    // A19.12 "during any phase": the captor answers before his move goes on.
+    expect(ev(t.events, 'asl.surrender')).toEqual([{ side: 'ru', units: ['r'], at: 'uJ4', why: 'disruptedSame', receivers: ['g'] }]);
+    expect(engine.currentDecision(t.state)).toMatchObject({ kind: 'asl.surrender', owner: 'ge' });
+    const a = act(engine, t.state, { type: 'surrender.accept', to: 'g', units: ['r'] });
+    expect(a.state.pieces['r']!.loc).toEqual({ kind: 'guarded', by: 'g' });
+    expect(a.state.pieces['g']!.loc).toMatchObject({ kind: 'hex', hex: 'uJ4' });
+    expect(engine.currentDecision(a.state)?.kind).toBe('phase');
   });
 
   it('does not rout from a building, even under DM; in Open Ground it must rout, never by Low Crawl', () => {
@@ -193,7 +203,7 @@ describe('A19.12: the Disrupted unit', () => {
     for (let i = 0; i < 20 && s.phase === 'CCPh'; i++) {
       const d = engine.currentDecision(s)!;
       const legal = engine.legalActions(s, d.owner);
-      const pick = legal.find((a) => a.type === 'cc.arranged') ?? legal.find((a) => a.type === 'cc.declare' && (a['attacks'] as unknown[]).length === 0) ?? legal.find((a) => a.type === 'cc.pass') ?? legal[0]!;
+      const pick = legal.find((a) => a.type === 'cc.arranged' || a.type === 'cc.announced' || a.type === 'cc.stay') ?? legal.find((a) => a.type === 'cc.declare' && (a['attacks'] as unknown[]).length === 0) ?? legal.find((a) => a.type === 'cc.pass') ?? legal[0]!;
       const t = act(engine, s, pick);
       elim = [...elim, ...t.events.filter((e) => e.type === 'piece.eliminated')];
       s = t.state;
@@ -205,11 +215,11 @@ describe('A19.12: the Disrupted unit', () => {
   it('across turns: Disrupted in the German PFPh, refused Self-Rally, rallied by its leader, it moves in its MPh and is an ordinary target the next turn', () => {
     // Two German 4-6-7 (8 FP) fire at the stone building uJ4 from uJ6: 1+2 +3 TEM on the 8 column is a 2MC. The 8-1 passes
     // on 2+2; the 4-2-6 rolls 4+4 +2 -1 = 9, failing by 3 > ELR 1. Not ADJACENT to the Germans nor in Open Ground, it neither
-    // routs nor surrenders. The Russian RPh: the Wind Change DR (3+4), then the 8-1 rallies it on 1+1.
+    // routs nor surrenders. The Russian RPh: the Wind Change DR (3+4), then the 8-1 rallies it on 1+2.
     const terrain: Record<string, HexTerrainSpec> = { uJ4: { terrain: 'building-stone' } };
     const { engine, state } = game(
       [{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uJ6' }, { id: 'g2', def: 'ge.467', side: 'ge', hex: 'uJ6' }, { id: 'l', def: 'ru.L81', side: 'ru', hex: 'uJ4' }, { id: 'r', def: 'ru.426', side: 'ru', hex: 'uJ4' }],
-      { terrain, dice: [1, 2, 2, 2, 4, 4, 3, 4, 1, 1] },
+      { terrain, dice: [1, 2, 2, 2, 4, 4, 3, 4, 1, 2] },
     );
     let s = act(engine, state, fireAt('uJ4', ['g', 'g2'])).state;
     expect(s.pieces['r']!.tags).toMatchObject({ broken: true, dm: true, disrupted: true });

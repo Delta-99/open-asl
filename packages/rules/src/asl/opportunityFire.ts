@@ -70,6 +70,7 @@ export function oppIllegal(env: QueryEnv, side: SideId, unit: PieceId): string |
   const p = env.state.pieces[unit];
   if (!p || p.side !== side) return `${unit} is not yours`;
   if (isVehicleDef(defOf(env, p))) return 'A vehicle may not use Opportunity Fire (ASLRB D3.3)';
+  if (p.tags['berserk'] === true) return 'A berserk unit never uses Opportunity Fire (ASLRB A15.432)';
   if (gun(env, p) || sw(env, p)) return 'A weapon is designated with the Infantry that possesses it (ASLRB A7.25)';
   if (p.loc.kind !== 'hex') return `${unit} is not on the map`;
   if (!mmc(env, p) && !smc(env, p)) return 'Only Infantry may use Opportunity Fire (ASLRB A7.25)';

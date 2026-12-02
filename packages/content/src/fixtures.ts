@@ -1,4 +1,4 @@
-import type { Action, Decision, Engine, GameState, HexId, PieceId, SideId } from '@asl/engine';
+import type { Action, Decision, Engine, GameEvent, GameState, HexId, PieceId, SideId } from '@asl/engine';
 import { byId, sideToward, statics, type FortPlacement } from '@asl/rules';
 
 /*
@@ -43,11 +43,15 @@ export interface DevFixture {
 const legalNow = (f: FixtureBuilder, type: string) => f.engine.legalActions(f.state, f.decision.owner).some((a) => a.type === type);
 
 /** Answers that decline or end a decision, in the order the fixture runner tries them. */
-const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'endPhase'];
+// A surrender is taken and a capture choice made with the first answer listed (ASLRB A20.21, A20.22); an escape is not tried.
+// Battle Hardening is accepted, as when its owner's time runs out (ASLRB A15.3).
+const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'cc.announced', 'cc.stay', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'escape.done', 'surrender.accept', 'capture.choose', 'prisoners.chooseGuard', 'prisoners.rearmAs', 'hob.harden', 'endPhase'];
 
 /** Builds a fixture by submitting actions to an engine, collecting them in order. */
 export class FixtureBuilder {
   readonly actions: Action[] = [];
+  /** The events of every action submitted, in order (a fixture that stops on what the dice give reads them). */
+  readonly events: GameEvent[] = [];
   constructor(
     readonly engine: Engine,
     public state: GameState,
@@ -65,8 +69,10 @@ export class FixtureBuilder {
     const full = { ...a, side: d.owner, decisionId: d.id } as Action;
     const err = this.engine.validate(this.state, full);
     if (err) throw new Error(`Fixture: ${a.type} refused in ${this.state.phase} T${this.state.turn}: ${err}`);
-    this.state = this.engine.submit(this.state, full).state;
+    const t = this.engine.submit(this.state, full);
+    this.state = t.state;
     this.actions.push(full);
+    this.events.push(...t.events);
   }
 
   /** Decline or end the current decision. */
@@ -74,7 +80,11 @@ export class FixtureBuilder {
     const d = this.decision;
     const legal = this.engine.legalActions(this.state, d.owner);
     const cc = legal.find((a) => a.type === 'cc.declare' && Array.isArray(a['attacks']) && (a['attacks'] as unknown[]).length === 0);
-    const pick = PASSES.map((t) => legal.find((a) => a.type === t)).find(Boolean) ?? cc;
+    // A unit bound to Withdraw from Melee (ASLRB A11.2, A11.16) goes to the first Location it may.
+    // A full ASL berserk stack must charge before anything else of its side moves (ASLRB A15.43): it takes the first
+    // route step offered until it may stop.
+    const pick =
+      PASSES.map((t) => legal.find((a) => a.type === t)).find(Boolean) ?? cc ?? legal.find((a) => a.type === 'cc.withdraw') ?? legal.find((a) => a.type === 'move.start' || a.type === 'move.step');
     if (!pick) throw new Error(`Fixture: no way to pass the ${d.kind} decision of ${d.owner} in ${this.state.phase} (legal: ${[...new Set(legal.map((a) => a.type))].join(', ')})`);
     const { side: _s, decisionId: _d, ...rest } = pick;
     this.act(rest as Omit<Action, 'side' | 'decisionId'>);
@@ -432,7 +442,7 @@ function pillboxSetup(f: FixtureBuilder, forts: FortPlacement[], ru: Record<stri
  * Drive `vehicle` (of the side moving) along `path` (adjacent hexes) and stop there, the other side declining all fire;
  * the hull turns first, to the first hexspine that lets the next step be taken, wherever a step needs it.
  */
-function drive(f: FixtureBuilder, vehicle: PieceId, path: HexId[]): void {
+function drive(f: FixtureBuilder, vehicle: PieceId, path: HexId[], end = true): void {
   const side = f.state.pieces[vehicle]!.side;
   f.act({ type: 'vmove.start', vehicle });
   f.settle(side);
@@ -462,6 +472,8 @@ function drive(f: FixtureBuilder, vehicle: PieceId, path: HexId[]): void {
     f.act({ type: 'move.step', to });
     f.settle(side);
   }
+  // Still moving: the fixture leaves the next step to the player.
+  if (!end) return;
   if (f.engine.legalActions(f.state, side).some((a) => a.type === 'vmove.stop')) f.act({ type: 'vmove.stop' });
   f.settle(side);
   if (f.engine.legalActions(f.state, side).some((a) => a.type === 'vmove.end')) f.act({ type: 'vmove.end' });
@@ -2247,7 +2259,83 @@ export const DEV_FIXTURES: DevFixture[] = [
       routVolBreak(f, [f.unit('ru', 'ru.447', 3)]);
     },
   },
+  {
+    id: 'cc-withdraw',
+    scenarioId: 'asl-testbed-cc',
+    title: 'Withdrawal from Melee: the K4 example (A11.2)',
+    description:
+      "German Turn 2 Close Combat Phase. The German 4-6-7 and 8-1 advanced into the P5 wooden building in Turn 1 and have been in Melee with the Russian 4-4-7 and 5-2-7 since (nobody attacked). The CC overlay opens on the announcement, the ATTACKER first: drag the 8-1 into the Withdraw zone (the 4-6-7 covers him: -2 against him, +1 per covering unit, A11.2); the 4-4-7 that advanced in this Player Turn is greyed there with the reason (not yet in the Melee), as a pinned or Disrupted unit would be. Then the Russian announces, both declare (a withdrawing unit makes no attack), and once every attack is resolved his destination is chosen on the map: the Accessible Locations are lit, hover one to see it, click it.",
+    build(f) {
+      ccSetup(f, { 'ru.447#1': 'uP5', 'ru.527': 'uP5' }, { 'ge.467#1': 'uQ5', 'ge.L81': 'uQ5', 'ge.447#1': 'uQ5' });
+      f.until('APh', { turn: 1, attacker: 'ge' });
+      f.advance([f.unit('ge', 'ge.467', 1), f.unit('ge', 'ge.L81')], 'uP5');
+      f.until('APh', { turn: 2, attacker: 'ge' });
+      f.advance([f.unit('ge', 'ge.447', 1)], 'uP5');
+      f.until('CCPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cc-broken-melee',
+    scenarioId: 'asl-testbed-cc',
+    title: 'A broken unit in Melee must Withdraw (A11.16, A11.21)',
+    description:
+      "Russian Turn 1 Close Combat Phase. The Russian 4-4-7 set up broken in the P3 stone building (SSR 3). Two German squads set up hidden beside it (SSR 4): unseen, they forced no rout; the 4-6-7 in Q3 advanced in (revealed) and the Melee held (A11.15: broken units too). The broken 4-4-7 may not rout in Melee: the overlay shows it locked in the Withdraw zone, 'must Withdraw (A11.16)'. After the CC its destination is chosen on the map. The German 4-4-7 still hidden in Q4 is no Known enemy, so Q4 is lit like the rest (and the upper level of P3, up the stairs, by its handle): a withdrawal there is eliminated and the hidden squad placed on the map (A11.21). With nowhere to go it would be eliminated at the end of the CCPh for Failure to Rout.",
+    build(f) {
+      ccSetup(f, { 'ru.447#1': 'uP3' }, { 'ge.467#3': 'uQ3', 'ge.447#1': 'uQ4' }, { hidden: ['ge.467#3', 'ge.447#1'] });
+      f.until('APh', { turn: 1, attacker: 'ge' });
+      f.advance([f.unit('ge', 'ge.467', 3)], 'uP3');
+      f.until('CCPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'cc-ambush',
+    scenarioId: 'asl-testbed-cc',
+    title: 'Ambush: a Stealthy 8-3-8 against Lax Russians (A11.4, A11.17, A11.18, A11.41)',
+    description:
+      "German Turn 1 Advance Phase. The Stealthy German 8-3-8 (SSR 1) stands in Q5 beside the P5 wooden building held by a Lax Russian 4-5-8 (SSR 2). Advance it in: the Ambush drs follow at once, -1 Stealthy for the German, +1 Lax for the Russian, each part named. If the German ambushes he may decline the CC by withdrawing at once, or withdraw after the CC before Melee (A11.41): both offered in the overlay, the Location chosen on the map.",
+    build(f) {
+      ccSetup(f, { 'ru.458#1': 'uP5' }, { 'ge.838': 'uQ5' });
+      f.until('APh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'street-fight',
+    scenarioId: 'asl-testbed-vehicles',
+    title: 'Street Fighting: into the road from the building (A11.8)',
+    description:
+      'German Turn 1 Advance Phase on the vehicle test bed. The Russian T-34 M41 stands in the P4 orchard road, the P3 and P5 buildings on either side of the road: a Street Fighting hex (A11.8). The German 4-6-7 walked into the ground level of the P5 wooden building. Advance it onto the T-34 (PAATC first): in the CC its attack is at -1 Street Fighting Ambush, the T-34\'s on it at +1; after every attack it may go back to P5 (its Location is lit on the map) or stay, never when pinned or on Wire.',
+    build(f) {
+      vehicleSetup(f, vehicleForts(f), { 'ru.T34M41': 'uP4' }, { 'ge.467#3': 'uS5' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 3)], ['uR5', 'uQ5', 'uP5']);
+      f.until('APh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'street-reaction',
+    scenarioId: 'asl-testbed-vehicles',
+    title: 'Street Fighting CC Reaction Fire (A11.8, D7.211)',
+    description:
+      "German Turn 1 Movement Phase on the vehicle test bed. The Russian 4-4-7 holds the ground level of the P5 wooden building, beside the P4 orchard road. The PzKpfw IVF2 has driven from S4 through R4 to Q4 and is still moving: step it into P4. As it enters, the Russian's First Fire offers 'Street Fight' on the 4-4-7's wheel: PAATC, then a CC attack on the tank at -1 Street Fighting Ambush and +2 Non-Stopped, the tank attacking nothing back; the squad stays in its building.",
+    build(f) {
+      vehicleSetup(f, vehicleForts(f), { 'ru.447#3': 'uP5' }, { 'ge.pzivf2': 'uS4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      drive(f, f.unit('ge', 'ge.pzivf2'), ['uR4', 'uQ4'], false);
+    },
+  },
 ];
+
+/**
+ * The Close Combat test bed (T11) setup: every unit placed away from the front (the Russians in hexrows C and D, the
+ * Germans in FF and GG), but those `ru` and `ge` name ("def" or "def#n" to a hex); `hidden` names German "def#n" set up
+ * under SSR 4.
+ */
+function ccSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, opts: { hidden?: string[] } = {}) {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => Object.fromEntries(Object.entries({ ...dflt, ...moved }).map(([k, hex]) => [id(side, k), hex]));
+  f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.458#1': 'uC3', 'ru.458#2': 'uC4', 'ru.447#1': 'uC4', 'ru.447#2': 'uC5', 'ru.447#3': 'uC5', 'ru.527': 'uD3', 'ru.426#1': 'uD4', 'ru.426#2': 'uD4', 'ru.L70': 'uD5' }));
+  f.setup('ge', place('ge', ge, { 'ge.L92': 'uFF3', 'ge.838': 'uFF4', 'ge.548': 'uFF5', 'ge.467#1': 'uFF3', 'ge.467#2': 'uFF4', 'ge.467#3': 'uFF5', 'ge.L80': 'uGG3', 'ge.447#1': 'uGG4', 'ge.447#2': 'uGG5', 'ge.L81': 'uGG3' }), {}, opts.hidden?.length ? { hidden: opts.hidden.map((k) => id('ge', k)) } : {});
+}
 
 /**
  * Rout test bed setups (T1): the test bed's, with the Germans not named in `ge` far to the east (out of LOS and Normal
@@ -2338,6 +2426,264 @@ function moraleSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Rec
 }
 
 /** The dev fixtures of a scenario. */
+/**
+ * T12 (Prisoners) setups: every unit placed, the defaults far apart (Russians on hexrows C–E, Germans on FF–GG), the ones
+ * named in `ru`/`ge` ("def#n") where named.
+ */
+function pwSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}) {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => Object.fromEntries(Object.entries({ ...dflt, ...moved }).map(([k, hex]) => [id(side, k), hex]));
+  f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.458#1': 'uC3', 'ru.458#2': 'uC4', 'ru.447#1': 'uC4', 'ru.447#2': 'uC5', 'ru.447#3': 'uC5', 'ru.527': 'uD3', 'ru.426#1': 'uD4', 'ru.426#2': 'uD4', 'ru.426#3': 'uE3', 'ru.426#4': 'uE4', 'ru.L70': 'uD5' }));
+  f.setup('ge', place('ge', ge, { 'ge.L92': 'uFF3', 'ge.838': 'uFF4', 'ge.548': 'uFF5', 'ge.467#1': 'uFF3', 'ge.467#2': 'uFF4', 'ge.467#3': 'uFF5', 'ge.467#4': 'uFF6', 'ge.L80': 'uGG3', 'ge.447#1': 'uGG4', 'ge.447#2': 'uGG5', 'ge.436': 'uGG6', 'ge.658.s': 'uGG7' }));
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'pw-rout-surrender',
+    scenarioId: 'asl-testbed-prisoners',
+    title: 'Surrender in the RtPh, and No Quarter (A20.21, A20.3)',
+    description:
+      'German Turn 1 Rout Phase, the Russian step. The Russian 4-4-7s in P9 and P10 began broken (SSR 1), in the open beside the German 4-6-7s in Q9 and Q10: they cannot rout away without Interdiction, so each surrenders instead (A20.21). The German answers on the map: the units that may receive it are lit, click one to take the prisoner (it goes above that unit as an Unarmed squad); or refuse on the wheel of the surrendering stack ("Refuse: No Quarter"): it is eliminated, and every Russian unit facing the Germans will risk Interdiction rather than surrender from then on (A20.3) — the second Russian then routs.',
+    build(f) {
+      pwSetup(f, { 'ru.447#2': 'uP10', 'ru.447#3': 'uP9' }, { 'ge.467#1': 'uQ9', 'ge.467#2': 'uQ10' });
+      f.until('RtPh', { turn: 1, attacker: 'ge' });
+      for (let guard = 0; guard < 20 && f.decision.kind !== 'asl.surrender'; guard++) f.pass();
+    },
+  },
+  {
+    id: 'pw-disrupted',
+    scenarioId: 'asl-testbed-prisoners',
+    title: 'A Disrupted unit surrenders despite a legal rout path (A19.12, A20.21: the Comprehensive Rout Example\'s Q2)',
+    description:
+      'German Turn 1 Rout Phase, the Russian step. The Russian 4-2-6 in the P5 wooden building began broken and Disrupted (SSR 2), beside the German 4-6-7 in Q5. It could rout through the building, but a Disrupted unit "will instead rout to that enemy unit as its prisoner": the German takes it on the map (it is replaced by an Unarmed squad above the 4-6-7) or refuses it (No Quarter).',
+    build(f) {
+      pwSetup(f, { 'ru.426#1': 'uP5' }, { 'ge.467#3': 'uQ5' });
+      f.until('RtPh', { turn: 1, attacker: 'ge' });
+      for (let guard = 0; guard < 20 && f.decision.kind !== 'asl.surrender'; guard++) f.pass();
+    },
+  },
+  {
+    id: 'pw-cc-capture',
+    scenarioId: 'asl-testbed-prisoners',
+    title: 'A capture attempt in CC (A20.22, A19.35: the CC Comprehensive Example\'s G3)',
+    description:
+      'German Turn 1 Advance Phase. The German 4-6-7 in Q7 stands beside the P7 wooden building held by a Russian 4-2-6. Advance it in; in the CCPh declare its attack with the Capture chip on: -1 against the Inexperienced Conscript (A19.35) instead of +1. On the Kill Number one HS is taken; below it the squad. The Guard may then Deploy from its wheel (A20.5); the survivors are in Melee.',
+    build(f) {
+      pwSetup(f, { 'ru.426#2': 'uP7' }, { 'ge.467#3': 'uQ7' });
+      f.until('APh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'pw-escape',
+    scenarioId: 'asl-testbed-prisoners',
+    title: 'Escape: the NTC and the attack on a broken Guard (A20.55)',
+    description:
+      'German Turn 1 Close Combat Phase. The Russian 4-4-7 set up in P1 is the prisoner of the broken German 4-4-7 in R3 (SSR 3, 4); a second German 4-4-7 stands in R2. The Guard is broken, so the prisoner may try: in the CC overlay drop it in the Escape zone (its NTC is rolled at once), then drag it into an attack on the Guard (A20.55: the Guard first, or in the same attack). Its attack comes before any other (A11.33). If no German is left in R3 it is free; else the units are in Melee, and next CCPh it may attack again with no NTC, or withdraw.',
+    build(f) {
+      pwSetup(f, { 'ru.447#3': 'uP1' }, { 'ge.447#1': 'uR3', 'ge.447#2': 'uR2' });
+      f.until('CCPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'pw-massacre',
+    scenarioId: 'asl-testbed-prisoners',
+    title: 'Massacre (A20.4)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The German 4-6-7 set up in Q1 is the prisoner of the Russian 4-4-7 in the P2 stone building (SSR 5). A Russian unit not in Melee may eliminate Unarmed units in its Location in its fire phase, as its SW use: the wheel on the 4-4-7 offers "Massacre", greyed with the reason where not allowed; the in-app confirmation lists the consequences (every German unit\'s ELR +1, No Quarter against the Russians). The "No Quarter Declared" counter then shows beside the Russian ELR.',
+    build(f) {
+      pwSetup(f, { 'ru.447#1': 'uP2', 'ru.458#2': 'uP2' }, { 'ge.467#4': 'uQ1' });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'pw-unarmed',
+    scenarioId: 'asl-testbed-prisoners',
+    title: 'An abandoned Unarmed squad: movement and Scrounging (A20.53, A20.54, A20.552)',
+    description:
+      'German Turn 1 Movement Phase. The German 4-4-7 set up in Q6 began as an Unarmed squad abandoned by the Russians (SSR 6): "(1)" in CC only, Inexperienced (3 MF), never broken. It may not enter a Known enemy\'s Location. Move it its full 3 MF: as the MPh ends it makes its Scrounging DR, a 2 rearming it as a German 4-3-6 Conscript squad (A20.551).',
+    build(f) {
+      pwSetup(f, {}, { 'ge.447#1': 'uQ6' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'pw-guard',
+    scenarioId: 'asl-testbed-prisoners',
+    title: 'The Guard: transfer, abandon, split, Deploy (A20.5, A20.51)',
+    description:
+      'Russian Turn 1 Rally Phase. The German 4-6-7 set up in Q1 is the prisoner of a Russian squad in P2 (SSR 5), a 4-5-8 with the 4-4-7 there. The wheel on the prisoner offers the Guard actions: transfer to the other squad, abandon it, split it into two prisoner HS (and combine them again), and on the Guard "Deploy": each greyed with its reason where not allowed (in Melee with the Guard, over capacity). None costs either unit its RPh action.',
+    build(f) {
+      pwSetup(f, { 'ru.447#1': 'uP2', 'ru.458#2': 'uP2' }, { 'ge.467#4': 'uQ1' });
+      f.until('RPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+);
+
+/**
+ * T13 (Heat of Battle) setups: P2 and P3 fortified (SSR 1), every unit placed, the defaults far apart (Russians on hexrows
+ * C–E, Germans on FF–GG), the ones named in `ru`/`ge` ("def#n") where named; `sw` gives a SW ("def#n") to another holder.
+ */
+function hobSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, sw: Record<string, string> = {}) {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => Object.fromEntries(Object.entries({ ...dflt, ...moved }).map(([k, hex]) => [id(side, k), hex]));
+  f.fortify(['uP2', 'uP3']);
+  f.setup('ru', place('ru', ru, { 'ru.L91#1': 'uC3', 'ru.458#1': 'uC3', 'ru.458#2': 'uC4', 'ru.447#1': 'uC4', 'ru.447#2': 'uC5', 'ru.447#3': 'uC5', 'ru.527': 'uD3', 'ru.426#1': 'uD4', 'ru.426#2': 'uD4', 'ru.426#3': 'uE3', 'ru.L70': 'uD5', 'ru.L91#2': 'uE4' }));
+  const swTo = Object.fromEntries(Object.entries(sw).map(([w, holder]) => [id('ge', w), id('ge', holder)]));
+  f.setup('ge', place('ge', ge, { 'ge.L92': 'uFF3', 'ge.838': 'uFF4', 'ge.548': 'uFF5', 'ge.467#1': 'uFF3', 'ge.467#2': 'uFF4', 'ge.467#3': 'uFF5', 'ge.L80': 'uGG3', 'ge.L81': 'uGG3', 'ge.447#1': 'uGG4', 'ge.447#2': 'uGG5', 'ge.436': 'uGG6', 'ge.658.s': 'uGG7', 'ge.hero': 'uGG6' }), swTo);
+}
+
+/**
+ * The T13 firing line: Russian stacks in the open on P6, P8, P9 and P10 (the Fanatic 4-5-8s with a 9-1 in P8, the three
+ * Conscripts without a leader in P9), each beside German stacks on hexrow Q, with more Germans on hexrow R.
+ */
+function hobLineSetup(f: FixtureBuilder) {
+  hobSetup(
+    f,
+    { 'ru.447#1': 'uP6', 'ru.447#2': 'uP6', 'ru.L70': 'uP6', 'ru.458#1': 'uP8', 'ru.458#2': 'uP8', 'ru.L91#1': 'uP8', 'ru.426#1': 'uP9', 'ru.426#2': 'uP9', 'ru.426#3': 'uP9', 'ru.527': 'uP10', 'ru.447#3': 'uP10', 'ru.L91#2': 'uP10' },
+    { 'ge.467#1': 'uQ6', 'ge.467#2': 'uQ7', 'ge.L92': 'uQ7', 'ge.838': 'uQ8', 'ge.548': 'uQ8', 'ge.467#3': 'uQ9', 'ge.447#1': 'uQ9', 'ge.447#2': 'uQ10', 'ge.436': 'uQ10', 'ge.658.s': 'uR9', 'ge.L80': 'uR8', 'ge.L81': 'uR8', 'ge.hero': 'uR8' },
+  );
+}
+
+/**
+ * German Turn 1 PFPh of the firing line: every German unit and SW fires alone, at the nearest Russian stack it may, one
+ * attack after another. Stops (true) as soon as `stop` holds for the events so far of an attack, or a decision of a kind
+ * in `stopAt` is pending; any other decision the attack brings is passed (Battle Hardening accepted, a surrender taken).
+ * False when every German has fired without either: the dice decide.
+ */
+function hobPrepFire(f: FixtureBuilder, stop: (events: GameEvent[]) => boolean, stopAt: string[] = []): boolean {
+  f.until('PFPh', { turn: 1, attacker: 'ge' });
+  const map = statics(f.engine.env(f.state)).map;
+  const onMap = (side: SideId) => Object.values(f.state.pieces).filter((p) => p.side === side && p.loc.kind === 'hex').sort(byId);
+  const hexOf = (id: PieceId): HexId | null => {
+    const p = f.state.pieces[id];
+    if (!p) return null;
+    if (p.loc.kind === 'hex') return p.loc.hex;
+    return p.loc.kind === 'held' ? hexOf(p.loc.by) : null;
+  };
+  const geUnits = onMap('ge').map((p) => p.id);
+  const geSw = Object.values(f.state.pieces).filter((p) => p.side === 'ge' && p.loc.kind === 'held').sort(byId).map((p) => p.id);
+  const decls = [...geUnits.map((u) => ({ units: [u], sw: [] as PieceId[] })), ...geSw.map((w) => ({ units: [] as PieceId[], sw: [w] }))];
+  for (const decl of decls) {
+    const from = hexOf(decl.units[0] ?? decl.sw[0]!);
+    if (!from || f.state.result) continue;
+    const targets = [...new Set(onMap('ru').map((p) => (p.loc as { hex: HexId }).hex))].sort((a, b) => map.distance(from, a) - map.distance(from, b) || (a < b ? -1 : 1));
+    const target = targets.find((t) => !f.engine.validate(f.state, { type: 'fire', decl: { ...decl, target: t }, side: 'ge', decisionId: f.decision.id } as Action));
+    if (!target) continue;
+    const before = f.events.length;
+    f.act({ type: 'fire', decl: { ...decl, target } });
+    for (let guard = 0; guard < 50; guard++) {
+      if (stop(f.events.slice(before))) return true;
+      const d = f.engine.currentDecision(f.state);
+      if (!d || f.state.result || (d.kind === 'phase' && d.owner === 'ge')) break;
+      if (stopAt.includes(d.kind)) return true;
+      f.pass();
+    }
+  }
+  return false;
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'hob-fire',
+    scenarioId: 'asl-testbed-hob',
+    title: 'The Heat of Battle DR after an Original 2 (A15.1)',
+    description:
+      'German Turn 1 Prep Fire Phase. Russian stacks stand in the open on P6, P8, P9 and P10, each beside German stacks on hexrow Q. The Germans fire at them one unit or SW at a time until a Russian Morale Check has an Original DR of 2 (or every German has fired: the dice decide). The 2 is followed by a Heat of Battle DR (ASLRB A15.1): the log shows the DR, its DRM (+2 Russian; -1 Elite for a leader; +1 broken, +1 Inexperienced for the Conscripts) and its result: ≤ 6 a hero (a leader becomes heroic), 5–8 Battle Hardening, 9–11 berserk, ≥ 12 Surrender (a Fanatic 4-5-8 goes berserk instead). Fire on from there.',
+    build(f) {
+      hobLineSetup(f);
+      hobPrepFire(f, (evs) => evs.some((e) => e.type === 'asl.hob'));
+    },
+  },
+  {
+    id: 'hob-harden',
+    scenarioId: 'asl-testbed-hob',
+    title: 'Battle Hardening: accept or refuse (A15.3)',
+    description:
+      'German Turn 1 Prep Fire Phase, stopped at the first Battle Hardening result of the German fire at the Russian stacks on P6–P10 (the dice decide whether one comes; if none does, every German has fired). The Russian owner is asked at once and the rest of the attack waits: the unit is ringed on the map, and its wheel accepts (the counter is exchanged for the next higher quality of the same size, rallied and unpinned, e.g. a 4-2-6 to a 5-2-7, A25.2; a leader one grade up; an elite unit becomes Fanatic) or refuses ("Battle Hardening can be refused", ASLRB A15.3).',
+    build(f) {
+      hobLineSetup(f);
+      hobPrepFire(f, () => false, ['asl.hobHarden']);
+    },
+  },
+  {
+    id: 'hob-berserk-charge',
+    scenarioId: 'asl-testbed-hob',
+    title: 'The berserk charge (A15.43, A15.432)',
+    description:
+      'Russian Turn 1 Movement Phase. The Russian 4-4-7 and 7-0 set up in O7 began berserk (SSR 4): Morale 10, no leadership, no Prep Fire. Two Known Germans are in their LOS three hexes off: the 4-6-7 with the LMG in R5 and the 8-1 in R6. At the start of the MPh they must charge the nearest Known enemy; equidistant, the Russian player picks which (ASLRB A15.43). Follow the lit steps (the shortest route in MF; "End move" stays greyed while a step can be paid), take the mandatory Defensive Fire and FPF on entering (A15.432, A8.312), attack with TPBF halved in the AFPh, then CC (Lax, no leadership, A15.432, A11.4).',
+    build(f) {
+      hobSetup(f, { 'ru.447#3': 'uO7', 'ru.L70': 'uO7' }, { 'ge.467#3': 'uR5', 'ge.L81': 'uR6' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'hob-berserk-ovr',
+    scenarioId: 'asl-testbed-hob',
+    title: 'A berserk squad overruns a lone leader (A15.432, A4.15)',
+    description:
+      'Russian Turn 1 Movement Phase. The Russian 4-4-7 set up in O10 began berserk (SSR 4); its nearest Known enemy is the lone German 8-0 in Q10, two hexes off. It must charge him, and "If the only Known enemy unit is a lone SMC, a berserk MMC will immediately conduct an Infantry OVR (4.15) with neither the NTC nor increased MF normally required and without the option of the SMC entering a new hex" (ASLRB A15.432).',
+    build(f) {
+      hobSetup(f, { 'ru.447#2': 'uO10' }, { 'ge.L80': 'uQ10' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'hob-berserk-fortified',
+    scenarioId: 'asl-testbed-hob',
+    title: 'A berserk charge at a Fortified Building (B23.922)',
+    description:
+      'German Turn 1 Movement Phase. The German 4-4-7 set up in Q4 began berserk (SSR 5); its nearest Known enemy is the Fanatic Russian 4-5-8 in P3, a Fortified Building Location (SSR 1). Infantry may not enter a fortified Location held by Good Order enemy Infantry: "A berserk unit must remain in the adjacent hex attacking it in its AFPh/DFPh until the occupants have been pinned, broken, or Reduced sufficiently to allow it to enter" (ASLRB B23.922, A15.43). It stays in Q4.',
+    build(f) {
+      hobSetup(f, { 'ru.458#2': 'uP3' }, { 'ge.447#1': 'uQ4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'hob-hero',
+    scenarioId: 'asl-testbed-hob',
+    title: 'A hero: his -1 DRM, the MG at full FP, Stealth (A15.23, A15.24)',
+    description:
+      'German Turn 1 Prep Fire Phase. The German hero (1-4-9) with an LMG in Q6 is beside the 4-6-7 and the 8-1 in R6; a Russian 4-4-7 stands in the open in P6. A FG he is part of takes his -1 on its IFT DR wherever he is, cumulative with leadership; but the 8-1 may not direct a FG with the ADJACENT hero in it (official Q&A to A7.531 & A15.24). Alone he fires the LMG at full FP with +1, negated by his -1 (SW Chart note D). Advance him into P6 in the APh: in the CCPh he is Stealthy (-1 on the Ambush dr, A11.17) and gives his -1 to the CC DR (A15.24).',
+    build(f) {
+      hobSetup(f, { 'ru.447#3': 'uP6' }, { 'ge.hero': 'uQ6', 'ge.467#1': 'uR6', 'ge.L81': 'uR6' }, { 'ge.LMG': 'ge.hero' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'hob-heroic',
+    scenarioId: 'asl-testbed-hob',
+    title: 'A heroic leader: leadership or the heroic DRM, not both (A15.21)',
+    description:
+      'German Turn 1 Prep Fire Phase. The German 9-2 is heroic (SSR 3: the Hero counter above him, Morale 9, never broken). He stands with a 4-6-7 in R7, two hexes from the Russian 4-4-7 in P6. "A heroic leader may not combine his heroic DRM with his leadership DRM" (ASLRB A15.21): the fire wheel offers his leadership direction (-2) and the heroic DRM (-1, his own FP joining the FG) as two entries, each greyed with its reason where it may not be used.',
+    build(f) {
+      hobSetup(f, { 'ru.447#3': 'uP6' }, { 'ge.L92': 'uR7', 'ge.467#2': 'uR7' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'hob-carry',
+    scenarioId: 'asl-testbed-hob',
+    title: 'Carrying a wounded man (A17.2)',
+    description:
+      'German Turn 1 Movement Phase. The German 8-1 set up in U4 began wounded (SSR 6: Morale 7, leadership 0, 3 MF, IPC 0), with a 4-6-7 and a 4-4-7. "A Good Order wounded man who is not portaging a SW may be carried by any Good Order MMC at a cost of five PP" (ASLRB A17.2): his wheel offers "Be carried by …" for each squad before the stack moves. The carrier\'s MF drop for the extra portage; the pair moves together on the carrier\'s MF, and the carry ends with the MPh.',
+    build(f) {
+      hobSetup(f, {}, { 'ge.L81': 'uU4', 'ge.467#1': 'uU4', 'ge.447#1': 'uU4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'hob-surrender',
+    scenarioId: 'asl-testbed-hob',
+    title: 'Heat of Battle Surrender (A15.5)',
+    description:
+      'German Turn 1 Prep Fire Phase, stopped where a Russian unit\'s Heat of Battle DR is ≥ 12 in the German fire at the Russian stacks on P6–P10 (the dice decide whether one comes; if none does, every German has fired). The unit is broken and Disrupted and surrenders at once to an ADJACENT Known Good Order German (ASLRB A15.5, A20.21): the German answers on the map, taking it as a prisoner on a lit receiving unit, or refusing it ("Refuse: No Quarter", A20.3). The Fanatic 4-5-8s never surrender: they go berserk instead.',
+    build(f) {
+      hobLineSetup(f);
+      hobPrepFire(f, () => false, ['asl.surrender']);
+    },
+  },
+);
+
 export const fixturesFor = (scenarioId: string): DevFixture[] => DEV_FIXTURES.filter((x) => x.scenarioId === scenarioId);
 
 /** The actions that build `fixtureId` from `state`, a game with no action yet. */

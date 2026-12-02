@@ -377,5 +377,173 @@ export const ASL_TESTBED_MORALE_SCENARIO: ScenarioDef = {
   ],
 };
 
+/**
+ * The test bed for Close Combat (full ASL A11.13–A11.41, A19.36): T1's board and forces, a German 8-1 added, no
+ * fortifications. The setup areas touch (the Russians on/between hexrows C and P, the Germans Q and GG), so a CC can
+ * start in the first APh. The German 8-3-8 is Stealthy and the Russian 4-5-8s are Lax (Ambush drm -1 and +1); a Russian
+ * unit set up in P3 begins broken (a broken unit caught in CC, then bound to Withdraw from Melee), and two German squads
+ * may set up hidden (unseen, they force no rout; a Withdrawal into their Location is eliminated).
+ */
+export const ASL_TESTBED_CC_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-cc',
+  number: 'T11',
+  title: 'T11 Full ASL Test Bed: Close Combat',
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Close Combat in full: Withdrawal from Melee (A11.2), Infiltration (A11.22), the Ambush drm with Stealth and Lax (A11.4, A11.17, A11.18), Ambush Withdrawal (A11.41) and broken units in Melee (A11.16).',
+  ],
+  forces: ASL_TESTBED_SCENARIO.forces.map((f) =>
+    f.side === 'ru'
+      ? { ...f, setup: { kind: 'area', description: 'set up on/between hexrows C and P', hexes: hexesWhere('u', { rows: ['C', 'P'] }) } }
+      : { ...f, units: [...f.units, { def: 'ge.L81', count: 1 }], setup: { kind: 'area', description: 'set up on/between hexrows Q and GG', hexes: hexesWhere('u', { rows: ['Q', 'GG'] }) } },
+  ),
+  ssr: [
+    {
+      module: 'stealthy',
+      params: { side: 'ge', defs: ['ge.838'], rule: 'SSR 1' },
+      text: 'The German 8-3-8 is Stealthy (A11.17).',
+    },
+    {
+      module: 'lax',
+      params: { side: 'ru', defs: ['ru.458'], rule: 'SSR 2' },
+      text: 'The Russian 4-5-8s are Lax (A11.18).',
+    },
+    {
+      module: 'set-up-broken',
+      params: { side: 'ru', hexes: ['uP3'] },
+      text: 'Russian units set up in P3 begin play broken, under DM.',
+    },
+    {
+      module: 'hidden-units',
+      params: { side: 'ge', quota: 2, notOpenGround: true, rule: 'SSR 4' },
+      text: 'Two German squads (or their equivalent) may set up using HIP (A12.3) in hexes that are not Open Ground.',
+    },
+  ],
+};
+
+/**
+ * The test bed for Prisoners (full ASL A20): T11's touching setup areas, so that broken units meet the enemy early and
+ * surrender, and CC comes in the first APh. The Russians add two 4-2-6 Conscripts (Inexperienced: -1 to a capture attempt,
+ * A19.35); the Germans a 4-3-6 Conscript, an SS 6-5-8 (never surrenders to Russians, A25.11; may Massacre, A20.4) and a
+ * second 4-6-7. The game is won on Casualty VP, prisoners counted as A26.222 and A20.1 say.
+ */
+export const ASL_TESTBED_PRISONERS_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-prisoners',
+  number: 'T12',
+  title: 'T12 Full ASL Test Bed: Prisoners',
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Prisoners: surrender in the RtPh and No Quarter (A20.21, A20.3), capture in CC (A20.22), Guards and Unarmed units (A20.5), Massacre (A20.4), escape (A20.55), rearming and scrounging (A20.551, A20.552).',
+  ],
+  forces: ASL_TESTBED_SCENARIO.forces.map((f) =>
+    f.side === 'ru'
+      ? { ...f, units: [...f.units, { def: 'ru.426', count: 2 }], setup: { kind: 'area', description: 'set up on/between hexrows C and P', hexes: hexesWhere('u', { rows: ['C', 'P'] }) } }
+      : {
+          ...f,
+          units: [...f.units, { def: 'ge.436', count: 1 }, { def: 'ge.658.s', count: 1 }, { def: 'ge.467', count: 1 }],
+          setup: { kind: 'area', description: 'set up on/between hexrows Q and GG', hexes: hexesWhere('u', { rows: ['Q', 'GG'] }) },
+        },
+  ),
+  victoryText: 'The Germans win at game end if they have amassed at least 12 Casualty VP; prisoners count when captured, double if still under guard at the end (A26.222, A20.1).',
+  victory: [{ kind: 'eliminateCvp', side: 'ge', cvp: 12 }],
+  ssr: [
+    {
+      module: 'set-up-broken',
+      params: { side: 'ru', hexes: ['uP9', 'uP10'] },
+      text: 'Russian units set up in P9 or P10 begin play broken, under DM.',
+    },
+    {
+      module: 'set-up-broken',
+      params: { side: 'ru', hexes: ['uP5'], disrupted: true },
+      text: 'Russian units set up in P5 begin play broken and Disrupted (A19.12), under DM.',
+    },
+    {
+      module: 'set-up-broken',
+      params: { side: 'ge', hexes: ['uR3'] },
+      text: 'German units set up in R3 begin play broken, under DM.',
+    },
+    {
+      module: 'set-up-prisoners',
+      params: { side: 'ru', hexes: ['uP1'], guardHex: 'uR3', rule: 'SSR 4' },
+      text: 'Russian units set up in P1 begin play as prisoners (A20.5) of a German unit set up in R3.',
+    },
+    {
+      module: 'set-up-prisoners',
+      params: { side: 'ge', hexes: ['uQ1'], guardHex: 'uP2', rule: 'SSR 5' },
+      text: 'German units set up in Q1 begin play as prisoners (A20.5) of a Russian unit set up in P2.',
+    },
+    {
+      module: 'set-up-prisoners',
+      params: { side: 'ge', hexes: ['uQ6'], abandoned: true, rule: 'SSR 6' },
+      text: 'German units set up in Q6 begin play as Unarmed units abandoned by the Russians (A20.53).',
+    },
+  ],
+};
+
+/**
+ * The test bed for Heat of Battle (full ASL A15, A17): T1's board and forces with T11's touching setup areas, so fire,
+ * charges and CC come in the first Player Turns. The Russians (Heat of Battle DRM +2) add a 4-2-6 Conscript and a 9-1;
+ * the Germans an 8-1, a hero (1-4-9), an SS 6-5-8 (berserk instead of surrendering to Russians, A15.5) and a 4-3-6. The
+ * Russian 4-5-8s are Fanatic (a Surrender result is Berserk for them, A15.1). Units set up in given hexes begin berserk,
+ * heroic or wounded, so a charge (A15.43), the heroic leader's DRM (A15.24) and carrying a wounded man (A17.2) can be
+ * played from the first Player Turn; P2 and P3 are a Fortified Building for a berserk charge to stop beside (B23.922).
+ * The game is won on Casualty VP.
+ */
+export const ASL_TESTBED_HOB_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-hob',
+  number: 'T13',
+  title: 'T13 Full ASL Test Bed: Heat of Battle',
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Heat of Battle: the DR after an Original 2 on a MC or a leader\'s Rally DR (A15.1), heroes and heroic leaders (A15.2-A15.24), Battle Hardening (A15.3), berserk units and their charge (A15.4-A15.46), Heat of Battle Surrender (A15.5), wounds and carrying a wounded man (A17).',
+  ],
+  forces: ASL_TESTBED_SCENARIO.forces.map((f) =>
+    f.side === 'ru'
+      ? { ...f, units: [...f.units, { def: 'ru.426', count: 1 }, { def: 'ru.L91', count: 1 }], setup: { kind: 'area', description: 'set up on/between hexrows C and P', hexes: hexesWhere('u', { rows: ['C', 'P'] }) } }
+      : {
+          ...f,
+          units: [...f.units, { def: 'ge.L81', count: 1 }, { def: 'ge.hero', count: 1 }, { def: 'ge.658.s', count: 1 }, { def: 'ge.436', count: 1 }],
+          setup: { kind: 'area', description: 'set up on/between hexrows Q and GG', hexes: hexesWhere('u', { rows: ['Q', 'GG'] }) },
+        },
+  ),
+  victoryText: 'The Germans win at game end if they have amassed at least 12 Casualty VP (A26.2).',
+  victory: [{ kind: 'eliminateCvp', side: 'ge', cvp: 12 }],
+  ssr: [
+    {
+      module: 'fortified-buildings',
+      params: { side: 'ru', count: 2, unit: 'location', exact: true, within: 'setup' },
+      text: 'Before setting up, the Russian player secretly designates exactly two building Locations in hexes of the Russian setup area as Fortified Building Locations (B23.911); an upper level may be fortified only above a fortified ground level (B23.912).',
+    },
+    {
+      module: 'fanatic',
+      params: { side: 'ru', defs: ['ru.458'], rule: 'SSR 2' },
+      text: 'The Russian 4-5-8s are Fanatic (A10.8).',
+    },
+    {
+      module: 'heroic',
+      params: { side: 'ge', defs: ['ge.L92'], rule: 'SSR 3' },
+      text: 'The German 9-2 is heroic (A15.21), marked with a Hero counter.',
+    },
+    {
+      module: 'set-up-berserk',
+      params: { side: 'ru', hexes: ['uO7', 'uO10'], rule: 'SSR 4' },
+      text: 'Russian units set up in O7 or O10 begin play berserk (A15.4).',
+    },
+    {
+      module: 'set-up-berserk',
+      params: { side: 'ge', hexes: ['uQ4'], rule: 'SSR 5' },
+      text: 'German units set up in Q4 begin play berserk (A15.4).',
+    },
+    {
+      module: 'set-up-wounded',
+      params: { side: 'ge', hexes: ['uU4'], rule: 'SSR 6' },
+      text: 'German leaders set up in U4 begin play wounded (A17.1).',
+    },
+  ],
+};
+
 /** The scenarios that play under the Full ASL ruleset. */
-export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO];
+export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO];

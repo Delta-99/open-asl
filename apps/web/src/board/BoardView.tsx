@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { berserkMarker, heroicMarker, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Application, Assets, Color, Container, Graphics, Rectangle, Sprite, Text, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import { cubeDistance, cubeNeighbors, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
 import { GEO, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, ordnanceOf, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey } from '@asl/rules';
@@ -449,7 +450,10 @@ const faceOf = (p: Piece, nationality?: string) => {
   }
   // An enemy's concealed stack (SK4 8.3): the "?" counter of its army is all there is to see.
   if (p.defId === UNKNOWN_DEF_ID) return nationality ? markerImage(`qmark-${nationality}`) : null;
-  return counterImage(p.defId, p.tags['broken'] === true || (p.tags['malf'] === true && p.tags['vca'] === undefined));
+  // Full ASL: a prisoner shows VASL's prisoner face, the back of its white Unarmed counter, or the POW leader (ASLRB A20.5).
+  if (p.loc.kind === 'guarded' || p.tags['prisoner'] === true) return p.defId.startsWith('x.') ? counterImage(p.defId, true) : markerImage('PrisL');
+  // Full ASL: a wounded hero is his counter's back, 1-3-8 (ASLRB A17.1).
+  return counterImage(p.defId, p.tags['broken'] === true || (p.tags['malf'] === true && p.tags['vca'] === undefined) || woundedHeroFace(p));
 };
 
 /** A vehicular MG piece: part of its vehicle, never drawn as a counter of its own. */
@@ -1133,6 +1137,9 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string): st
   // directly on the unit, so its status markers (Pin, CX, TI, fire markers...) sit on top of it and stay in view.
   if (t['concealed'] && nationality && p.defId !== UNKNOWN_DEF_ID) m.push(`qmark-${nationality}`);
   if (t['pinned']) m.push('pin');
+  // Full ASL: VASL's Berserk counter, drawn on the unit as a Pin counter is (ASLRB A15.4).
+  const berserk = berserkMarker(p);
+  if (berserk) m.push(berserk);
   if (t['dm']) m.push('dm');
   // Full ASL: VASL's Disrupt and Fanatic counters (ASLRB A19.12, A10.8).
   if (t['disrupted']) m.push('Disrupted');
@@ -1146,7 +1153,10 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string): st
   if (fire === 'opp') m.push('FireBnd');
   if (fire === 'first') m.push('First');
   if (fire === 'final') m.push('Final');
-  if (t['wounds']) m.push('Wound');
+  // A wounded hero shows his back instead (ASLRB A17.1); a heroic leader wears VASL's Heroic counter, its "Wnd Heroic" side
+  // once wounded (ASLRB A15.21).
+  const wound = woundMarker(p) ?? heroicMarker(p);
+  if (wound) m.push(wound);
   // Full ASL: TI for the Player Turn and a Labor counter (ASLRB B24.7, B24.8).
   if (t['ti']) m.push('TI');
   if (typeof t['labor'] === 'string') m.push(String(t['labor']).endsWith('@-2') ? 'Labor2' : 'Labor1');
@@ -2944,7 +2954,7 @@ export function BoardView({
       if (split) urls.push(split.hull, split.turret);
       for (const m of markersOf(p)) urls.push(markerImage(m));
     }
-    for (const m of ['Smk12', 'Smk2', 'Smk2gr', 'Smk3', 'WP1', 'WP2', 'CC', 'Melee', 'RFP01', 'RFP02', 'RFP04', 'RFP06', 'RFP08', 'RFP12', 'acq1wh', 'acq2wh', 'Lev1', 'Lev2', 'Cave', 'CaveOG', 'Blaze', 'Flame', 'Rubble', 'TI', 'Labor1', 'Labor2', 'Encircled', 'UpperEncircled', 'Disrupted', 'Fanatic']) urls.push(markerImage(m));
+    for (const m of ['Smk12', 'Smk2', 'Smk2gr', 'Smk3', 'WP1', 'WP2', 'CC', 'Melee', 'RFP01', 'RFP02', 'RFP04', 'RFP06', 'RFP08', 'RFP12', 'acq1wh', 'acq2wh', 'Lev1', 'Lev2', 'Cave', 'CaveOG', 'Blaze', 'Flame', 'Rubble', 'TI', 'Labor1', 'Labor2', 'Encircled', 'UpperEncircled', 'Disrupted', 'Fanatic', 'Berserk', 'Heroic', 'HeroicB']) urls.push(markerImage(m));
     for (const lane of o.fireLanes ?? []) urls.push(markerImage(laneCounterMarker(lane) ?? `RFP${String(Math.min(12, lane.fp)).padStart(2, '0')}`));
     for (const f of fortifications) urls.push(markerImage(f.marker));
     if (o.declaredFire) for (const m of new Set(o.declaredFire.units.values())) urls.push(markerImage(m));
@@ -3127,6 +3137,8 @@ export function BoardView({
         stack.push(p);
         stack.push(...held.filter((x) => defOf(env, x).kind === 'gun'));
         stack.push(...held.filter((x) => defOf(env, x).kind !== 'gun'));
+        // Full ASL: its prisoners directly above it, the Guard (ASLRB A20.5).
+        stack.push(...Object.values(s.pieces).filter((x) => x.loc.kind === 'guarded' && x.loc.by === p.id).sort((a, b) => (a.id < b.id ? -1 : 1)));
       }
       // A unit's status markers (and those of the weapons it fired) go on top of the weapons it
       // possesses, i.e. on the last counter of the unit's group, so they are not hidden under them.

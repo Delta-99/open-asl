@@ -137,7 +137,7 @@ export function resolveVsVehicle(
   attackers: PieceId[],
   vehicleId: PieceId,
   opts: { reaction?: boolean; alreadyFired?: boolean; ccv?: { value: number; label: string }; extraDrm?: { value: number; label: string } } = {},
-): { dr: number; result: CcVsVehicleResult } {
+): { dr: number; result: CcVsVehicleResult; dice: readonly number[] } {
   const v = pieceOf(ctx, vehicleId);
   const hex = hexOf(ctx.state, v)!;
   // A card may fix the CCV (S71 SSR 2: "using a CCV of 5").
@@ -177,7 +177,7 @@ export function resolveVsVehicle(
   ctx.emit('sk3.cc.vsVehicle', { hex, side, attackers, vehicle: vehicleId, ccv, explain, drm, drmExplain, dr: roll.dice as [number, number], ...(third !== undefined ? { third } : {}), result, reaction: !!opts.reaction });
   if (result === 'eliminated') applyVehicleEffect(ctx, vehicleId, 'wreck', `${opts.reaction ? 'CC Reaction Fire' : 'Close Combat'} (CCV ${ccv}, DR ${roll.total})`);
   else if (result === 'immobilized') applyVehicleEffect(ctx, vehicleId, 'immobilized', `${opts.reaction ? 'CC Reaction Fire' : 'Close Combat'} (CCV ${ccv}, DR ${roll.total})`);
-  return { dr: roll.total, result };
+  return { dr: roll.total, result, dice: roll.dice };
 }
 
 /** Why `unit` may not make a CC Reaction Fire attack on the moving vehicle now (SK4 3.3.4), or null. */
@@ -321,13 +321,10 @@ export const vehicleCcModule: RuleModule = {
     // ---------------------------------------------------------------- resolution
     r.procedure<ResolveCcAttackFn>(CCP.resolveAttack, (next) => (ctx, side, at, plan) => {
       const target = at.targets.length === 1 ? vehicleOf(ctx, at.targets[0]!) : null;
-      if (!target) {
-        next?.(ctx, side, at, plan);
-        return;
-      }
+      if (!target) return next?.(ctx, side, at, plan);
       const attackers = at.attackers.filter((a) => ctx.state.pieces[a]?.loc.kind === 'hex');
       if (attackers.length === 0) return;
-      resolveVsVehicle(ctx, side, attackers, target.id);
+      return { dice: resolveVsVehicle(ctx, side, attackers, target.id).dice };
     });
 
     // ---------------------------------------------------------------- CC Reaction Fire (SK4 3.3.4)

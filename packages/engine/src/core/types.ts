@@ -24,6 +24,11 @@ export type Location =
   /** Off the map. `hex` is a virtual offboard hex beside the entry edge once the unit is set up there. */
   | { kind: 'offboard'; edge?: string; hex?: HexId }
   | { kind: 'held'; by: PieceId }
+  /**
+   * Full ASL: a prisoner, placed above its Guard and moving with it (ASLRB A20.5). Never on the map itself: it is in
+   * no rule's "units in a Location" until a rule asks for its Guard's. The Starter Kit never creates one.
+   */
+  | { kind: 'guarded'; by: PieceId }
   | { kind: 'eliminated' };
 
 /**

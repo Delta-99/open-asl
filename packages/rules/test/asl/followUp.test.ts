@@ -26,11 +26,11 @@ type Result = { unit: string; explain?: { id: string }[] };
 const results = (events: GameEvent[]) => events.filter((e) => e.type === 'sk1.fire.result').map((e) => e.payload as Result);
 const ids = (r: Result | undefined) => (r?.explain ?? []).map((x) => x.id);
 
-/** Two 4-6-7s Assault Move into uQ6; r1's attack (DR 4, FFMO: a 2MC) breaks `a` (DR 7 + 2) and `b` passes (DR 2 + 2). */
+/** Two 4-6-7s Assault Move into uQ6; r1's attack (DR 4, FFMO: a 2MC) breaks `a` (DR 7 + 2) and `b` passes (DR 3 + 2; not an Original 2, which would add a Heat of Battle DR, ASLRB A15.1). */
 function breakOne(engine: Engine, state: GameState) {
   let s = act(engine, state, { type: 'move.start', units: ['a', 'b'], assault: true }).state;
   s = act(engine, s, { type: 'move.step', to: 'uQ6' }).state;
-  engine.forceDice(2, 2, 4, 3, 1, 1);
+  engine.forceDice(2, 2, 4, 3, 1, 2);
   s = act(engine, s, { type: 'defFire', decl: { units: ['r1'], sw: [], target: 'uQ6' } }).state;
   expect(s.pieces['a']!.tags['broken']).toBe(true);
   expect(s.pieces['b']!.tags['broken']).toBeUndefined();
@@ -146,12 +146,34 @@ describe('A8.3, A8.14: shots not taken at an earlier expenditure lapse (Q&A to A
     if (d2?.owner === 'ru') expect(engine.validate(s, { side: 'ru', decisionId: d2.id, type: 'defFire', decl: { units: ['r1'], sw: [], target: 'uQ6' } } as never)).toMatch(/fire again|already/);
   });
 
-  it('FRD: 1½ MP spent in a hex allow one attack per weapon in full ASL; the Starter Kit counts two', () => {
+  it('FRD: 1½ MP spent in a hex allow one attack per weapon, in full ASL and the Starter Kit alike; ½ MF still one', () => {
     const ms = { hex: 'uQ6', mfHere: 1.5, firedHere: {}, trail: [{ hex: 'uQ6', mp: 1.5 }] } as unknown as MoveState;
-    const full = game([], true);
-    const sk = game([], false);
-    expect(shotsLeft(full.engine.env(full.state), ms, 'x')).toBe(1);
-    expect(shotsLeft(full.engine.env(full.state), { ...ms, firedHere: { x: 1 } }, 'x')).toBe(0);
-    expect(shotsLeft(sk.engine.env(sk.state), { ...ms, firedHere: { x: 1 } }, 'x')).toBeGreaterThan(0);
+    for (const g of [game([], true), game([], false)]) {
+      const env = g.engine.env(g.state);
+      expect(shotsLeft(env, ms, 'x')).toBe(1);
+      expect(shotsLeft(env, { ...ms, firedHere: { x: 1 } }, 'x')).toBe(0);
+      expect(shotsLeft(env, { ...ms, mfHere: 0.5, trail: [{ hex: 'uQ6', mp: 0.5 }] } as MoveState, 'x')).toBe(1);
+    }
+  });
+
+  it('the Starter Kit: a squad that spent 1½ MF entering grain is not attacked twice by the same firer, only by another (SK1 3.3.1)', () => {
+    const { engine, state } = makeEngine({ board: 'u', scenario: GE_RU, modules: SK, startPhase: 'MPh', pieces: [{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uQ5' }, ...RUSSIANS], seed: 'follow-up', terrain: { uQ6: { terrain: 'grain' } } });
+    let s = act(engine, state, { type: 'move.start', units: ['g'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'uQ6' }).state;
+    expect(moveState(engine.env(s))!.mfHere).toBe(1.5);
+    engine.forceDice(6, 5);
+    s = act(engine, s, { type: 'defFire', decl: { units: ['r1'], sw: [], target: 'uQ6' } }).state;
+    const d = engine.currentDecision(s)!;
+    expect(d.kind).toBe('firstFire');
+    expect(engine.validate(s, { side: 'ru', decisionId: d.id, type: 'defFire', decl: { units: ['r1'], sw: [], target: 'uQ6' } } as never)).toMatch(/fire again|already/);
+    expect(engine.validate(s, { side: 'ru', decisionId: d.id, type: 'defFire', decl: { units: ['r2'], sw: [], target: 'uQ6' } } as never)).toBeNull();
+    engine.forceDice(6, 5);
+    s = act(engine, s, { type: 'defFire', decl: { units: ['r2'], sw: [], target: 'uQ6' } }).state;
+    expect(engine.currentDecision(s)!.kind).not.toBe('firstFire');
+    // The next MF in a new hex: r1 may attack again there as Subsequent First Fire.
+    s = act(engine, s, { type: 'move.step', to: 'uQ7' }).state;
+    const d2 = engine.currentDecision(s)!;
+    expect(d2.kind).toBe('firstFire');
+    expect(engine.validate(s, { side: 'ru', decisionId: d2.id, type: 'defFire', decl: { units: ['r1'], sw: [], target: 'uQ7' } } as never)).toBeNull();
   });
 });
