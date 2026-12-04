@@ -151,6 +151,8 @@ export interface HitInfo {
   drm: number;
   mode: FireMode;
   movingInfo?: FireAttackCtx['moving'];
+  /** Units the hit reaches without its Critical Hit (A12.13: their To Hit number, Case K included, was not met for one). */
+  noCh?: PieceId[];
 }
 
 export interface OrdnanceOutcome {
@@ -187,6 +189,12 @@ declare module '@asl/engine' {
     'ordnance.illegal': { ctx: { shot: OrdnanceShot; mode: FireMode; side: SideId; moving?: PieceId[] }; value: string | null };
     /** To Hit DRM of a shot (chart cases 1–25 as they apply). */
     'ordnance.thDrm': { ctx: ShotCtx; value: number };
+    /**
+     * A target Location holding both Known and concealed enemy units (ASLRB A12.13, A12.121 EX): `present` when a "?"
+     * stands there beside the Known units (public), `units` the concealed units among the shot's targets, hit only when
+     * the same To Hit DR also meets the number with Case K's +2. None in the Starter Kit.
+     */
+    'ordnance.caseK': { ctx: { sc: ShotCtx; targets: PieceId[] }; value: { present: boolean; units: PieceId[] } };
     /**
      * The vehicles in Location `target` a Vehicle Target Type shot by `side` names one by one (`OrdnanceShot.targetUnit`):
      * none in the Starter Kit (a side has one vehicle per hex at the end of the MPh, SK4 3.3.2, so the shot takes the
@@ -890,6 +898,13 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
 
   const hit = !blind && depletion !== 'never' && final <= thn.th;
   const ch = hit && thn.ch > 0 && (shot.targetType === 'ATT' || shot.targetType === 'VTT' || sc.def.latw ? original === 2 : final <= thn.ch);
+  // A12.13: "any attack capable of affecting both types must be resolved once for each type, using a different ... To Hit
+  // Numbers for ordnance but the same DR": the concealed units are hit only if the DR also meets the number with Case K's +2
+  // (A12.121 EX), and critically only if it meets that Critical Hit number.
+  const caseK = !blind && shot.targetType === 'ITT' ? ctx.query('ordnance.caseK', { sc, targets }, { present: false, units: [] }) : { present: false, units: [] };
+  const kHit = hit && final + 2 <= thn.th;
+  const kCh = kHit && ch && (sc.def.latw ? true : final + 2 <= thn.ch);
+  const hitTargets = caseK.units.length && !kHit ? targets.filter((u) => !caseK.units.includes(u)) : targets;
   if (blind) ctx.emit('sk2.ordnance.noLos', { weapon: g.id, firer: sc.firer, from: sc.hex, target: shot.target, blockedBy: blind, dr: [white, colored], ammo, ...(depletion === 'never' ? { noAmmo: true } : {}) });
   else ctx.emit('sk2.ordnance.shot', {
     weapon: g.id,
@@ -912,6 +927,7 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
     caChange: sc.spines,
     targets,
     ...(sc.targetVehicle ? { targetUnit: sc.targetVehicle } : {}),
+    ...(caseK.present ? { caseK: { th: thn.th - 2, hit: kHit } } : {}),
   });
   if (depletion !== null) {
     if (depletion !== 'kept') setTags(ctx, g.id, { [AMMO_OUT]: [...ammoOut(pieceOf(ctx, g.id)), ammo].join(',') });
@@ -943,8 +959,8 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
 
   // The effect of a hit (the Vehicle Target Type's To Kill is the SK3 module's).
   const results: Record<PieceId, IftResult> = {};
-  const hitInfo: HitInfo = { hit, ch, dice: [white, colored], original, drm: drm + extra, mode, ...(opts.movingInfo ? { movingInfo: opts.movingInfo } : {}) };
-  const usedColumns = ctx.proc<ResolveHitFn>(OP.resolveHit)(ctx, sc, hitInfo, targets, results);
+  const hitInfo: HitInfo = { hit, ch, dice: [white, colored], original, drm: drm + extra, mode, ...(opts.movingInfo ? { movingInfo: opts.movingInfo } : {}), ...(caseK.units.length && kHit && !kCh ? { noCh: caseK.units } : {}) };
+  const usedColumns = ctx.proc<ResolveHitFn>(OP.resolveHit)(ctx, sc, hitInfo, hitTargets, results);
   // Residual FP (SK4 3.3.5): none when the Gun malfunctions, uses Intensive Fire, or fires AP/APCR/APDS
   // (6.2); from the highest column used; Air Bursts add a column. A Gun that kept ROF leaves none
   // unless its owner "chooses" not to retain the ROF: the amount is reported for that choice.
@@ -981,8 +997,9 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
   markFirers(ctx, attackForMarks, mode, false, rofKept ? [g.id] : []);
   if (!isSmokeAmmo(ammo)) setTags(ctx, g.id, { [T2.firedNonSmoke]: true });
   if (shot.intensive) setTags(ctx, g.id, { [T2.intensive]: true, [T.fire]: markerFor(ctx, mode, g.id) });
-  // A Gun with no ROF that changed its CA for the shot cannot fire again that Player Turn (SK4 3.2.4).
-  else if (!sc.def.rof && sc.spines > 0) setTags(ctx, g.id, { [T2.intensive]: true });
+  // "A non-vehicular Gun with no ROF shown on its counter that changes its CA is marked with an Intensive Fire counter
+  // after that shot and cannot fire again that Player Turn" (SK4 3.2.4). A vehicle's MA keeps its Intensive Fire.
+  else if (!sc.def.rof && !sc.def.vehicle && sc.spines > 0) setTags(ctx, g.id, { [T2.intensive]: true });
   if (malfunctioned) {
     setTags(ctx, g.id, { [T.malf]: true });
     ctx.emit('sk2.gun.malf', { gun: g.id, dr: original, removed: false });
@@ -1039,7 +1056,9 @@ function resolveHitBase(ctx: Ctx, sc: ShotCtx, h: HitInfo, targets: PieceId[], r
   const airBurst = sc.def.type === 'MTR' && !!terrainOf(ctx, shot.target).airBursts;
   // A Critical Hit's special provisions apply to one randomly determined target (6.1); the rest
   // take a normal hit with the same IFT DR.
-  const chTarget = ch && targets.length > 1 ? ctx.proc<RandomSelectFn>(MP.randomSelect)(ctx, targets, 1, 'Critical Hit')[0]! : null;
+  // Units whose To Hit number missed the Critical Hit (A12.13, Case K) take the normal hit; the CH goes to one of the rest.
+  const chPool = h.noCh?.length ? targets.filter((u) => !h.noCh!.includes(u)) : targets;
+  const chTarget = ch && (chPool.length > 1 || chPool.length < targets.length) && chPool.length ? (chPool.length > 1 ? ctx.proc<RandomSelectFn>(MP.randomSelect)(ctx, chPool, 1, 'Critical Hit')[0]! : chPool[0]!) : null;
   const hitGroups: { ch: boolean; units: PieceId[]; loc: LocId }[] = !ch
     ? [{ ch: false, units: targets, loc: shot.target }]
     : chTarget

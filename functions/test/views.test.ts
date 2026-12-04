@@ -3,7 +3,8 @@ import { deepEqual, type Action, type GameState } from '@asl/engine';
 import { hiddenFrom, redactState } from '@asl/rules';
 import { ALL_SCENARIOS, newSk1Game } from '@asl/content';
 import { PUBLIC_VIEWER } from '@asl/platform';
-import { snapshotsOf, stepsOf, usesViews, viewersOf } from '../src/lib/views';
+import { openingViews, stepsOf, usesViews, viewState, viewersOf } from '../src/lib/views';
+import { KEY, expectViewShape } from './viewShape';
 
 function mulberry(seed: number) {
   let a = seed >>> 0;
@@ -34,7 +35,10 @@ describe('per-viewer views of an online match', () => {
       const g = newSk1Game(scenario, 'views-test', { los: 'grid' });
       const { engine } = g;
       const viewers = viewersOf({ visibility: 'public' }, g.state.sides);
-      const views = new Map(snapshotsOf(engine, g.state, 0, viewers).map((s) => [s.viewer, s.state]));
+      const opening = openingViews(engine, engine.initialState(g.init), g, viewers, KEY);
+      for (const st of opening.steps) expect(deepEqual(engine.applyEvents(viewState(KEY, redactState(engine, engine.initialState(g.init), st.viewer === PUBLIC_VIEWER ? null : st.viewer)), st.events), opening.snapshots.find((s) => s.viewer === st.viewer)!.state)).toBe(true);
+      const views = new Map(opening.snapshots.map((s) => [s.viewer, s.state]));
+      let seqs: Record<string, number> = Object.fromEntries(opening.snapshots.map((s) => [s.viewer, s.eventSeq]));
       expect([...views.keys()]).toEqual([...g.state.sides, PUBLIC_VIEWER]);
       const rand = mulberry(7);
       let state: GameState = g.state;
@@ -47,14 +51,16 @@ describe('per-viewer views of an online match', () => {
         const action = pool[Math.floor(rand() * pool.length)]! as Action;
         const t = engine.submit(state, action);
         const seq = i + 1;
-        const { snapshots, steps } = stepsOf(engine, state, t, seq, d.owner, viewers);
+        const { snapshots, steps } = stepsOf(engine, state, t, seq, d.owner, viewers, KEY, seqs);
         for (const { viewer, side } of viewers) {
           const snap = snapshots.find((s) => s.viewer === viewer)!;
           const step = steps.find((s) => s.viewer === viewer)!;
           expect(snap.seq).toBe(seq);
-          expect(snap.eventSeq).toBe(t.state.seq);
+          expect(step.eventSeqBefore).toBe(seqs[viewer]);
+          expect(snap.eventSeq).toBe(seqs[viewer]! + step.events.length);
+          expect(snap.state.seq).toBe(snap.eventSeq);
           expect(step.side).toBe(d.owner);
-          expect(step.events.length).toBe(t.events.length);
+          expectViewShape(snap.state, step.events, state, t);
           const folded = engine.applyEvents(views.get(viewer)!, step.events);
           expect(deepEqual(folded, snap.state), `${scenario.id} seq ${seq} viewer ${viewer}`).toBe(true);
           const hiddenNow = hiddenFrom(engine.env(t.state), t.state, side);
@@ -66,6 +72,7 @@ describe('per-viewer views of an online match', () => {
           }
           views.set(viewer, snap.state);
         }
+        seqs = Object.fromEntries(snapshots.map((s) => [s.viewer, s.eventSeq]));
         state = t.state;
       }
       if (scenario === S34) expect(leaksChecked).toBeGreaterThan(0);

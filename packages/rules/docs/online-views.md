@@ -44,7 +44,18 @@ keeps its dice and shows the counter as "?".
   stream.
 - `legalActions` on a redacted state never throws.
 
+## Commentators' full view (`views/room`)
+A match where a "?" or a hidden unit can ever be in play (`hiddenPossible`: full ASL, the Pacific chapter, a
+concealment or hidden-units SSR, a Gun not denied HIP) is created with `roomServed: true`. After every action the
+server writes `views/room/steps/{seq}` (the whole events, no dice generator state, and the release mark before the
+action) and, when it moves, the release mark `views/room` (`seq`, `held`, `rewinds`). While a "?", a concealed unit or
+a hidden unit is in play (`secretsInPlay`) the mark moves only to the first action of each Player Turn, so the room
+shows the position as the current Player Turn began (A12.1 footnote 18); with none in play it follows every action.
+The room folds the released steps (`apps/web/src/superSpectator/useFullView.ts`); its "as a side" views are
+`redactState` of that delayed position. Rules let a commentator read a step only at or below the mark, and not the
+live recording or the seed of a live `roomServed` match. The players never read `views/room`.
+
 ## Operations
 - Rules: `firestore.rules` (`actions` closed while live for online matches, `views/{viewer}` per seat or public,
-  `private/**` closed). `submitAction` runs with `minInstances: 1`: every move now waits for the function.
+  `views/room` for commentators up to its release mark, `private/**` closed). `submitAction` runs with `minInstances: 1`: every move now waits for the function.
 - Migration: an admin script replays each live legacy online match into views.

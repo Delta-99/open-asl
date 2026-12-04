@@ -48,7 +48,8 @@ import { wireKnownTo } from './wire';
  *   and may not attack back in that MPh) but only the newly arriving attacking unit(s) is eligible to continue movement":
  *   the CC is the newly arrived units' alone, and a SMC attacked in CC this MPh does not attack back.
  * - A11.12: units attacked in the MPh's CC are attacked again in the CCPh like any other: the CCPh keeps no record of it.
- * Not here: a concealed lone SMC or one revealed by Detection (A12.15, with concealment), capture of the SMC in that CC (A4.152,
+ * A SMC revealed alone by Detection may be overrun at the ATTACKER's option (A12.15; `ovrEnter`, from `asl/concealment.ts`).
+ * Not here: a concealed lone SMC, capture of the SMC in that CC (A4.152,
  * prisoners), hexside TEM of a wall or hedge the LOS crosses (no such hexside on the boards), FFE, and Japanese and Human
  * Wave OVR (G1.4, A25.234). A berserk MMC's OVR (A15.432: no NTC, no doubled MF, no slip-away) is asked for by the
  * `ovr.berserk` query (`asl/charge.ts`).
@@ -193,6 +194,49 @@ function afterEvade(ctx: Ctx): boolean {
   return openMandatoryTpbf(ctx);
 }
 
+/**
+ * The Infantry OVR NTC and entry into `to` against the lone Known SMC `target` (A4.15): taken with the step, or, after a
+ * Detection that revealed only a SMC, at the ATTACKER's option (A12.15). `next` is the rest of the entry.
+ */
+export function ovrEnter(ctx: Ctx, ms: MoveState, to: LocId, cost: number, woods: boolean | undefined, extra: Parameters<MoveEnterFn>[5], target: Piece, next: MoveEnterFn): void {
+  const { ovrNtc, ...rest } = extra ?? {};
+  // A berserk MMC overruns at once, with no NTC (A15.432).
+  if (berserkOvr(ctx, ms)) {
+    const entering: MoveState = { ...ms, ovr: { loc: to, smc: target.id, units: [...ms.units].sort(), phase: 'evade' } };
+    ctx.emit('sk1.move.state', { state: entering });
+    return next(ctx, entering, to, cost, woods, rest);
+  }
+  const leader = ntcLeader(ctx, ms);
+  const by: OvrNtc = ovrNtc ?? (leader ? 'leader' : 'each');
+  const { drm, notes } = ovrNtcDrm(ctx, to);
+  const roll = (unit: PieceId, extraDrm: number) => {
+    const p = pieceOf(ctx, unit);
+    const morale = ctx.query('unit.morale', { unit }, (mmc(ctx, p) ?? smc(ctx, p))!.morale);
+    const r0 = ctx.roll(`Infantry OVR NTC for ${unit}`);
+    return { unit, dr: r0.dice as [number, number], drm: drm + extraDrm, morale, passed: r0.total + drm + extraDrm <= morale };
+  };
+  const mmcs = ms.units.filter((u) => !!mmc(ctx, pieceOf(ctx, u)));
+  // A leader's DRM helps each MMC's own NTC (A10.7), never his own.
+  const leaders = ms.units.filter((l) => !!smc(ctx, pieceOf(ctx, l)) && isGoodOrder(ctx, pieceOf(ctx, l)) && !isPinned(pieceOf(ctx, l)));
+  const led = (u: PieceId) => Math.min(0, ...leaders.map((l) => leadership(ctx, l, u)));
+  const rolls = by === 'leader' && leader ? [roll(leader, 0)] : mmcs.map((u) => roll(u, led(u)));
+  ctx.emit('asl.ovr.ntc', { smc: target.id, loc: to, by: by === 'leader' && leader ? 'leader' : 'each', rolls, notes } satisfies OvrNtcEvent);
+  const failed = by === 'leader' && leader ? (rolls[0]!.passed ? [] : ms.units) : rolls.filter((x) => !x.passed).map((x) => x.unit);
+  const going = ms.units.filter((u) => !failed.includes(u));
+  if (failed.length) stopFailed(ctx, failed);
+  if (!going.some((u) => !!mmc(ctx, pieceOf(ctx, u)))) {
+    // Nobody may enter: the stack stops where it is (a leader whose MMC all failed may go on elsewhere).
+    const left = going.filter((u) => !pieceOf(ctx, u).tags[T.moved]);
+    if (left.length) ctx.emit('sk1.move.state', { state: { ...ms, units: left } });
+    else moveInternals.finishStack(ctx);
+    moveInternals.reAskMover(ctx);
+    return;
+  }
+  const entering: MoveState = { ...ms, units: going, ovr: { loc: to, smc: target.id, units: [...going].sort(), phase: 'evade' } };
+  ctx.emit('sk1.move.state', { state: entering });
+  next(ctx, entering, to, cost, woods, rest);
+}
+
 export const aslInfantryOvrModule: RuleModule = {
   id: 'asl.infantryOvr',
   ref: 'ASLRB A4.15, A4.151, A4.152',
@@ -237,44 +281,11 @@ export const aslInfantryOvrModule: RuleModule = {
 
     // The NTC, taken with the step (A4.15).
     r.procedure<MoveEnterFn>(MOVE_ENTER, (next) => (ctx, ms, to, cost, woods, extra) => {
-      const { ovrNtc, ...rest } = extra ?? {};
+      const { ovrNtc: _n, ...rest } = extra ?? {};
+      void _n;
       const target = !ms.vehicle && ctx.state.phase === 'MPh' && !ovrIllegal(ctx, ms, to) ? ovrTarget(ctx, to) : null;
       if (!target) return next!(ctx, ms, to, cost, woods, extra ? rest : undefined);
-      // A berserk MMC overruns at once, with no NTC (A15.432).
-      if (berserkOvr(ctx, ms)) {
-        const entering: MoveState = { ...ms, ovr: { loc: to, smc: target.id, units: [...ms.units].sort(), phase: 'evade' } };
-        ctx.emit('sk1.move.state', { state: entering });
-        return next!(ctx, entering, to, cost, woods, rest);
-      }
-      const leader = ntcLeader(ctx, ms);
-      const by: OvrNtc = ovrNtc ?? (leader ? 'leader' : 'each');
-      const { drm, notes } = ovrNtcDrm(ctx, to);
-      const roll = (unit: PieceId, extraDrm: number) => {
-        const p = pieceOf(ctx, unit);
-        const morale = ctx.query('unit.morale', { unit }, (mmc(ctx, p) ?? smc(ctx, p))!.morale);
-        const r0 = ctx.roll(`Infantry OVR NTC for ${unit}`);
-        return { unit, dr: r0.dice as [number, number], drm: drm + extraDrm, morale, passed: r0.total + drm + extraDrm <= morale };
-      };
-      const mmcs = ms.units.filter((u) => !!mmc(ctx, pieceOf(ctx, u)));
-      // A leader's DRM helps each MMC's own NTC (A10.7), never his own.
-      const leaders = ms.units.filter((l) => !!smc(ctx, pieceOf(ctx, l)) && isGoodOrder(ctx, pieceOf(ctx, l)) && !isPinned(pieceOf(ctx, l)));
-      const led = (u: PieceId) => Math.min(0, ...leaders.map((l) => leadership(ctx, l, u)));
-      const rolls = by === 'leader' && leader ? [roll(leader, 0)] : mmcs.map((u) => roll(u, led(u)));
-      ctx.emit('asl.ovr.ntc', { smc: target.id, loc: to, by: by === 'leader' && leader ? 'leader' : 'each', rolls, notes } satisfies OvrNtcEvent);
-      const failed = by === 'leader' && leader ? (rolls[0]!.passed ? [] : ms.units) : rolls.filter((x) => !x.passed).map((x) => x.unit);
-      const going = ms.units.filter((u) => !failed.includes(u));
-      if (failed.length) stopFailed(ctx, failed);
-      if (!going.some((u) => !!mmc(ctx, pieceOf(ctx, u)))) {
-        // Nobody may enter: the stack stops where it is (a leader whose MMC all failed may go on elsewhere).
-        const left = going.filter((u) => !pieceOf(ctx, u).tags[T.moved]);
-        if (left.length) ctx.emit('sk1.move.state', { state: { ...ms, units: left } });
-        else moveInternals.finishStack(ctx);
-        moveInternals.reAskMover(ctx);
-        return;
-      }
-      const entering: MoveState = { ...ms, units: going, ovr: { loc: to, smc: target.id, units: [...going].sort(), phase: 'evade' } };
-      ctx.emit('sk1.move.state', { state: entering });
-      next!(ctx, entering, to, cost, woods, rest);
+      ovrEnter(ctx, ms, to, cost, woods, extra, target, next!);
     });
 
     // After the entry's Residual FP: the SMC's answer, then mandatory TPBF (A4.151, A8.312).

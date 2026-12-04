@@ -3,7 +3,7 @@ import { berserkMarker, heroicMarker, woundMarker, woundedHeroFace } from '../ga
 import { Application, Assets, Color, Container, Graphics, Rectangle, Sprite, Text, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import { cubeDistance, cubeNeighbors, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
 import { GEO, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, ordnanceOf, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey } from '@asl/rules';
-import { CAVE_GONE, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
+import { CAVE_GONE, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
 import { playableBounds, playableRect, printedRect, type CropPlacement } from './crop';
 import { assetUrl, boardImage, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
 import { identColor } from './ident';
@@ -16,6 +16,8 @@ import type { WeatherFxKind } from '../game/weatherView';
 import { smoke58Chits } from '../game/smoke';
 import { releaseCaptureSource, setCaptureSource } from './capture';
 import { personnelStack } from './stacking';
+import { uninspectedChip, uninspectedTops } from './uninspected';
+import { isUninspectedStandIn } from '../game/lastSeen';
 import { drawInk, drawStroke, type InkStroke } from './ink';
 import { ART_ATTEMPT_MS, loadArt } from './boardArt';
 import { drawLaneRibbon, laneChips, laneCounterMarker, laneGeometry, type LaneDrawing } from './fireLaneArt';
@@ -449,7 +451,7 @@ const faceOf = (p: Piece, nationality?: string) => {
     return back ? `${WRECK_PREFIX}${back}` : null;
   }
   // An enemy's concealed stack (SK4 8.3): the "?" counter of its army is all there is to see.
-  if (p.defId === UNKNOWN_DEF_ID) return nationality ? markerImage(`qmark-${nationality}`) : null;
+  if (p.defId === UNKNOWN_DEF_ID || p.defId === CZ_DEF_ID) return nationality ? markerImage(`qmark-${nationality}`) : null;
   // Full ASL: a prisoner shows VASL's prisoner face, the back of its white Unarmed counter, or the POW leader (ASLRB A20.5).
   if (p.loc.kind === 'guarded' || p.tags['prisoner'] === true) return p.defId.startsWith('x.') ? counterImage(p.defId, true) : markerImage('PrisL');
   // Full ASL: a wounded hero is his counter's back, 1-3-8 (ASLRB A17.1).
@@ -493,10 +495,17 @@ export function pillboxArtTurn(ca: number): number {
  * Shows or hides everything drawn for the units, so hiding them leaves the bare terrain: the counters, Covered Arc
  * shading, hex highlights, effects, LOS and move lines, the turn handles and the hex badges (MF left, rout end).
  * Fortified buildings stay: they belong to the terrain. So do the Control chits, which say who holds each building
- * and Victory Condition hex, as a player looking past the counters wants to see.
+ * and Victory Condition hex, as a player looking past the counters wants to see. So does a Fire Lane's ribbon: it is a
+ * marker (Residual FP along a grain, ASLRB A9.22), part of what one hides the units to read; see `showLaneLayers`.
  */
-export function showUnitLayers(L: { highlights: { visible: boolean }; ca: { visible: boolean }; pieces: { visible: boolean }; fx: { visible: boolean }; top: { visible: boolean }; controls: { visible: boolean }; lanes?: { visible: boolean }; laneTop?: { visible: boolean } }, on: boolean) {
-  for (const c of [L.highlights, L.ca, L.pieces, L.fx, L.top, L.controls, L.lanes, L.laneTop]) if (c) c.visible = on;
+export function showUnitLayers(L: { highlights: { visible: boolean }; ca: { visible: boolean }; pieces: { visible: boolean }; fx: { visible: boolean }; top: { visible: boolean }; controls: { visible: boolean } }, on: boolean) {
+  for (const c of [L.highlights, L.ca, L.pieces, L.fx, L.top, L.controls]) c.visible = on;
+}
+
+/** A Fire Lane's ribbon and FP chips go with the markers (ASLRB A9.22), not with the units: hidden when markers are. */
+export function showLaneLayers(L: { lanes: { visible: boolean }; laneTop: { visible: boolean } }, on: boolean) {
+  L.lanes.visible = on;
+  L.laneTop.visible = on;
 }
 
 function counterSprite(tex: Texture, size = COUNTER): Sprite {
@@ -1127,7 +1136,7 @@ const placementsUnused: Placement[] = [];
 const clearingUnits = (s: { ext: Record<string, unknown> }): Set<string> =>
   new Set(((s.ext['asl.clearance'] as { tasks?: { units: string[]; director?: string }[] } | undefined)?.tasks ?? []).flatMap((t) => [...t.units, ...(t.director ? [t.director] : [])]));
 
-export function unitMarkers(p: Piece, nationality?: string, moving?: string): string[] {
+export function unitMarkers(p: Piece, nationality?: string, moving?: string, ownMark = false): string[] {
   const m: string[] = [];
   const t = p.tags;
   // A wreck is debris: the status it had as a vehicle (Immobile, Motion, a malfunctioned MA...) no longer applies.
@@ -1135,7 +1144,8 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string): st
   // A hidden (HIP) unit wears no "?": that is concealment's counter. Its owner sees it drawn faint instead (`hipFaint`).
   // SK4 8.3: the owner's concealed units wear their "?" (the enemy sees a bare "?" stand-in instead). It goes on first,
   // directly on the unit, so its status markers (Pin, CX, TI, fire markers...) sit on top of it and stay in view.
-  if (t['concealed'] && nationality && p.defId !== UNKNOWN_DEF_ID) m.push(`qmark-${nationality}`);
+  // Full ASL draws each "?" as a counter of its own; the units beneath wear VASL's small own-view mark (`qmarkme`).
+  if (t['concealed'] && nationality && p.defId !== UNKNOWN_DEF_ID && p.defId !== CZ_DEF_ID) m.push(ownMark ? `qmarkme-${nationality}` : `qmark-${nationality}`);
   if (t['pinned']) m.push('pin');
   // Full ASL: VASL's Berserk counter, drawn on the unit as a Pin counter is (ASLRB A15.4).
   const berserk = berserkMarker(p);
@@ -1176,7 +1186,7 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string): st
  * Whether a unit's "?" lies under one of its status markers (a Double Time CX, a Pin...), where only its edge would
  * show: it is then also named by a "?" badge, so a concealed unit still reads as concealed (SK4 8.3).
  */
-export const qmarkCovered = (markers: string[]): boolean => markers[0]?.startsWith('qmark-') === true && markers.length > 1;
+export const qmarkCovered = (markers: string[]): boolean => (markers[0]?.startsWith('qmark-') === true || markers[0]?.startsWith('qmarkme-') === true) && markers.length > 1;
 
 /** Text badges for states without marker art (Intensive Fire, a captured Gun). */
 function unitBadges(p: Piece, captured: boolean): string[] {
@@ -1353,6 +1363,7 @@ export function BoardView({
     const L = layers.current;
     if (!L) return;
     const list = latest.current.overlay.fireLanes ?? [];
+    showLaneLayers(L, !hideMarkersRef.current);
     L.lanes.clear();
     L.laneTop.removeChildren().forEach((c) => c.destroy({ children: true }));
     // Hexes with counters in them: a lane's FP chip there keeps to the hex's edge.
@@ -2143,7 +2154,7 @@ export function BoardView({
     }
     const pc = latest.current.state.pieces[piece];
     if (!sprite || !pc) return;
-    const url = faceOf(pc, pc.defId === UNKNOWN_DEF_ID ? statics.scenario.sides.find((x) => x.side === pc.side)?.nationality : undefined);
+    const url = faceOf(pc, pc.defId === UNKNOWN_DEF_ID || pc.defId === CZ_DEF_ID ? statics.scenario.sides.find((x) => x.side === pc.side)?.nationality : undefined);
     const to = texture(url);
     if (!to) return;
     const bad = change !== 'rallied' && change !== 'repaired';
@@ -2934,7 +2945,8 @@ export function BoardView({
     const moving = moveState(env as unknown as QueryEnv)?.units[0];
     const bare = hideMarkersRef.current;
     const showTurretArt = turretArtworkRef.current;
-    const markersOf = (p: Piece) => (bare ? [] : unitMarkers(p, natOf(p), moving));
+    const fullAslCz = statics.scenario.ruleset === 'full-asl';
+    const markersOf = (p: Piece) => (bare ? [] : unitMarkers(p, natOf(p), moving, fullAslCz));
     drawControl(L.control, ctl, statics, anyHex, center);
     drawFortified(L.fort, L.fortLabels, fort, anyHex, xf.current);
     drawOutOfPlay(L.fort, dead, anyHex, xf.current);
@@ -3081,6 +3093,7 @@ export function BoardView({
     const K = 1 / hexRoomRef.current;
     /** The counters placed at their shrunk spot already (they slide, so their spot is worked out up front). */
     const pinned = new Set<unknown>();
+    const uninspected = uninspectedTops(s, (p) => isFixedMg(defOf(env, p)));
     // Fire Lane counters (full ASL A9.22) go with their hex's pile, the arrow pointing back to the MG.
     const laneEnds = new Map<HexId, { lane: LaneDrawing; turn: number }[]>();
     for (const lane of o.fireLanes ?? []) {
@@ -3171,7 +3184,8 @@ export function BoardView({
       const fortChits = onCorner || inPillbox ? [] : (fortByHex.get(h.id) ?? []).filter((f) => f !== entrenchment && f.kind !== 'pillbox');
       // An enemy's "?" sits on as many blank counters as it hides (`blankUnder`): each takes its step in the pile.
       const blankUnder = (p: Piece) => (defOf(env, p).kind === 'unknown' ? ((p.tags['counters'] as number | undefined) ?? 0) : 0);
-      const offsets = stackOffsets([...(chit ? [COUNTER] : []), ...stack.flatMap((p) => [...Array<number>(blankUnder(p)).fill(COUNTER), sizeOf(defOf(env, p))]), ...Array<number>(8).fill(COUNTER)]);
+      // A stack this seat may not inspect (full ASL A12.16): its stand-in is only the blank counters beneath the top one.
+      const offsets = stackOffsets([...(chit ? [COUNTER] : []), ...stack.flatMap((p) => [...Array<number>(blankUnder(p)).fill(COUNTER), ...(isUninspectedStandIn(p) ? [] : [sizeOf(defOf(env, p))])]), ...Array<number>(8).fill(COUNTER)]);
       // The Level counter shows a little more of itself than a counter in a pile does, so it reads at a glance.
       if (chit) for (const o of offsets.slice(1)) Object.assign(o, { x: o.x + LEVEL_PEEK, y: o.y - LEVEL_PEEK });
       let i = 0;
@@ -3237,6 +3251,7 @@ export function BoardView({
           L.pieces.addChild(blank);
           i++;
         }
+        if (isUninspectedStandIn(p)) continue;
         const was = prev.get(p.id);
         // A face change that is about to be animated keeps the old face until its effect plays.
         const newUrl = faceOf(p, natOf(p));
@@ -3387,6 +3402,9 @@ export function BoardView({
           if (letter) box.addChild(identBadge(letter, 9, 9, 8));
         }
         const badges = d.kind === 'gun' ? unitBadges(p, isCaptured(env as never, p)) : [...(!bare && qmarkCovered(markersOf(p)) ? ['?'] : []), ...(o.onRoad?.has(p.id) ? ['ROAD'] : []), ...(o.assaultMoving?.has(p.id) ? ['AM'] : []), ...(o.inBypass?.has(p.id) ? ['BYP'] : []), ...(o.snap?.units.has(p.id) ? ['SNAP'] : []), ...(o.smokeTried?.has(p.id) ? ['SMK'] : []), ...(typeof p.tags['wa'] === 'string' ? ['WA'] : []), ...(clearingUnits(s).has(p.id) ? ['TASK'] : [])];
+        // The top counter of a stack this seat may not inspect: a closed eye and the stack's height (full ASL A12.16).
+        const notInspected = uninspected.get(p.id);
+        if (notInspected) box.addChild(uninspectedChip(notInspected.height));
         badges.forEach((label, k) => {
           const bg = new Graphics().roundRect(size - 26, 2 + k * 14, 24, 12, 3).fill({ color: label === 'CAPT' ? 0xc0392b : label === 'ROAD' ? 0x8a6a2c : label === 'BYP' ? 0xc77d0a : label === 'SNAP' ? 0x2f7fd6 : label === 'SMK' ? 0x5b6670 : label === 'AM' ? 0x1f8a5b : label === 'WA' ? 0x6b5b3e : label === 'TASK' ? 0x7a4bb0 : 0x2a2a2a, alpha: 0.9 });
           const tx = new Text({ text: label, style: { fontSize: 9, fill: 0xffffff, fontWeight: 'bold' } });

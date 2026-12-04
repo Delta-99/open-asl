@@ -1,4 +1,5 @@
 import type { Action, Ctx, Decision, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { freshId } from './freshId';
 import { byId, defOf, isVehicleDef, personnelAt } from '../common/pieces';
 import { locOf, locationAt, type LocId } from '../common/location';
 import { CCP, ccStateOf, type CcApplyOutcomeFn, type CcFn, type CcOutcome } from '../sk1/closeCombat';
@@ -88,7 +89,7 @@ function ccCapture(ctx: Ctx, loc: LocId, unit: PieceId, attackers: PieceId[], ha
   if (halfOnly && m?.kind === 'squad' && m.reducesTo) {
     half = { of: unit, squad: p.defId };
     // "one HS if the defending unit is a squad; the other HS remains uncaptured": exchanged for two HS, one taken.
-    const second = `${unit}.c${ctx.state.seq}`;
+    const second = freshId(ctx, `${unit}.c`);
     ctx.emit('piece.replaced', { id: unit, defId: m.reducesTo, from: p.defId, reason: 'capture of one HS (ASLRB A20.22)' });
     ctx.emit('piece.created', { piece: { id: second, defId: m.reducesTo, side: p.side, loc: { ...p.loc }, tags: { ...pieceOf(ctx, unit).tags } } });
     p = pieceOf(ctx, second);
@@ -239,7 +240,7 @@ export const aslCaptureModule: RuleModule = {
         // Asked at once in a sequential CC (A11.3: the later attacks see its result), else as the Location ends.
         const st = ccStateOf(ctx);
         const now = !!st && (st.step === 'sequential' || st.step === 'ambusher' || st.step === 'other' || !!ctx.state.decisions.some((x) => x.kind === 'asl.escape'));
-        const c: PendingChoice = { id: `${ctx.state.seq}`, loc, units: [...reduced].sort(), captor: out.side, attackers: [...attackers], ...(now ? { now: true } : {}) };
+        const c: PendingChoice = { id: freshId(ctx, 'cap'), loc, units: [...reduced].sort(), captor: out.side, attackers: [...attackers], ...(now ? { now: true } : {}) };
         ctx.emit('asl.capture.choices', { state: [...pendingChoices(ctx), c] });
         pending = true;
       }

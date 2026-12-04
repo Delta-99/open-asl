@@ -7,8 +7,9 @@ import { sk3CoreModules } from '../src/sk3';
 import { caChangeDrm, inCoveredArc, maBffRefusal, nearestSpine, smoke58Counters, spineChange, statics, turretTurnFor, vehicleMgUnavailable } from '../src';
 import { T3, tcaOf } from '../src/sk3/status';
 import { T2 } from '../src/sk2/status';
+import { ordnanceWeaponIllegal } from '../src/sk2/ordnance';
 import { COUNTERS, RU_VS_GE, act, makeEngine, type PieceSpec } from './fixtures';
-import type { CounterDef } from '../src/common/statics';
+import type { CounterDef, VehicleDef } from '../src/common/statics';
 
 /*
  * Fire by vehicles (SK4 3.3.2.2, 3.5, 7.8): Bounding First Fire with its case 14 DRM by MP spent in
@@ -583,6 +584,38 @@ describe('an NT vehicle firing outside its CA (SK4 3.3.2.1)', () => {
     expect(tcaOf(t.engine.env(t.r.state), after)).toBe(0);
     expect(ev(t.r, 'sk2.ordnance.shot')).toHaveLength(0);
     expect(after.tags['fire']).toBeUndefined();
+  });
+});
+
+describe('an AFV MA with no ROF that changes its CA to fire (SK4 3.2.4)', () => {
+  // "A non-vehicular Gun with no ROF shown on its counter that changes its CA is marked with an Intensive Fire counter
+  // after that shot and cannot fire again that Player Turn": a vehicle's MA is not, and may still use Intensive Fire.
+  const GE_FIRST = { ...RU_VS_GE, firstSide: 'ge' };
+  const stugDef = COUNTERS['ge.stug3g'] as VehicleDef;
+  const noRof: VehicleDef = { ...stugDef, ma: { ...stugDef.ma!, rof: undefined } };
+  const stug: PieceSpec = { id: 'stug', def: 'ge.stug3g', side: 'ge', hex: 'yM4', tags: { vca: 0, ca: 0 } };
+
+  it('is not marked Intensive Fire; it is offered Intensive Fire, and the next Player Turn it fires normally', () => {
+    const { engine, state } = makeEngine({ pieces: [t34('yM9'), stug], scenario: GE_FIRST, extra, startPhase: 'PFPh', dice: [6, 4, 5, 4, 5, 4, 5, 4], counters: { 'ge.stug3g': noRof } });
+    const map = statics(engine.env(state)).map;
+    expect(inCoveredArc(map.hex('yM4')!.cube, 0, map.hex('yM9')!.cube)).toBe(false);
+    const ca = nearestSpine(map.hex('yM4')!.cube, 0, map.hex('yM9')!.cube)!;
+    const r = act(engine, state, { type: 'fire.ordnance', shot: { weapon: 'stug', target: 'yM9', targetType: 'VTT', ca } });
+    expect(ev(r, 'sk2.ordnance.shot')[0]).toMatchObject({ intensive: false, caChange: expect.any(Number) });
+    let s = r.state;
+    expect(s.pieces['stug']!.tags[T2.intensive]).toBeUndefined();
+    // What the wheel reads to offer "Intensive Fire": the weapon may still fire, and it is not marked Intensive Fire.
+    expect(ordnanceWeaponIllegal(engine.env(s), 'stug', 'prep', 'ge')).toBeNull();
+    expect(engine.validate(s, { type: 'fire.ordnance', shot: { weapon: 'stug', target: 'yM9', targetType: 'VTT' }, side: 'ge', decisionId: engine.currentDecision(s)!.id } as Action)).toMatch(/already fired/);
+    s = act(engine, s, { type: 'fire.ordnance', shot: { weapon: 'stug', target: 'yM9', targetType: 'VTT', intensive: true } }).state;
+    expect(s.pieces['stug']!.tags[T2.intensive]).toBe(true);
+    expect(engine.validate(s, { type: 'fire.ordnance', shot: { weapon: 'stug', target: 'yM9', targetType: 'VTT', intensive: true }, side: 'ge', decisionId: engine.currentDecision(s)!.id } as Action)).toMatch(/Intensive Fire this Player Turn/);
+    // On to the German side's next Prep Fire Phase: the markers are off and it fires again.
+    for (let i = 0; i < 40 && !(s.turn === 2 && s.attacker === 'ge' && s.phase === 'PFPh'); i++) s = passDff(engine, act(engine, s, { type: 'endPhase' }).state);
+    expect([s.turn, s.attacker, s.phase]).toEqual([2, 'ge', 'PFPh']);
+    expect(s.pieces['stug']!.tags[T2.intensive]).toBeUndefined();
+    expect(s.pieces['stug']!.tags['fire']).toBeUndefined();
+    expect(engine.validate(s, { type: 'fire.ordnance', shot: { weapon: 'stug', target: 'yM9', targetType: 'VTT' }, side: 'ge', decisionId: engine.currentDecision(s)!.id } as Action)).toBeNull();
   });
 });
 

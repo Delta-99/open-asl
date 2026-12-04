@@ -1,0 +1,138 @@
+import type { Engine, GameState, LoggedEvent, Piece, PieceId, SideId } from '@asl/engine';
+import { UNINSPECTED, UNKNOWN_DEF_ID, locKey } from '@asl/rules';
+
+/*
+ * The "last seen" list of an enemy stack this seat may not inspect (full ASL A12.16): what the seat was last shown of it,
+ * by inspection or by a momentary showing (`asl.cz.shown`), dated by turn and phase. It is built only from the seat's own
+ * views (its snapshots, and the events of its own steps), so it holds nothing the seat was not shown; folding the seat's
+ * steps again from the start rebuilds it after a reload.
+ */
+
+/** One counter as the seat saw it. */
+export interface SeenCounter {
+  defId: string;
+  /** Held by the unit listed before it (a SW, a Gun, a prisoner). */
+  held?: true;
+  broken?: true;
+}
+
+/** What the seat last saw of a stack, and when. */
+export interface SeenEntry {
+  how: 'inspected' | 'shown';
+  turn: number;
+  phase: string;
+  /** The side whose Player Turn it was. */
+  attacker: SideId;
+  counters: SeenCounter[];
+}
+
+/** What a seat has seen of the enemy: each inspected stack under every counter in it, each showing under its Location. */
+export interface LastSeenBook {
+  byPiece: Record<PieceId, SeenEntry>;
+  byLoc: Record<string, SeenEntry>;
+}
+
+export const emptyBook = (): LastSeenBook => ({ byPiece: {}, byLoc: {} });
+
+const isStandIn = (p: Piece) => p.defId === UNKNOWN_DEF_ID;
+export const isUninspectedStandIn = (p: Piece | undefined): boolean => !!p && isStandIn(p) && p.tags[UNINSPECTED] === true;
+
+/** The piece standing in the Location a piece is in: itself, or the unit holding or guarding it. */
+function rootOf(view: GameState, p: Piece): Piece {
+  let cur = p;
+  for (let k = 0; k < 8 && (cur.loc.kind === 'held' || cur.loc.kind === 'guarded'); k++) {
+    const by = view.pieces[cur.loc.by];
+    if (!by) break;
+    cur = by;
+  }
+  return cur;
+}
+
+/**
+ * The book after one more view of the seat's: every enemy stack shown whole (no `uninspected` stand-in, no "?") is noted
+ * under each of its counters; each `asl.cz.shown` among `events` (the step that led to this view) under its Location.
+ */
+export function noteView(book: LastSeenBook, view: GameState, viewer: SideId | null, events: readonly LoggedEvent[] = []): LastSeenBook {
+  const at = { turn: view.turn, phase: view.phase, attacker: view.attacker };
+  const stacks = new Map<string, Piece[]>();
+  const partial = new Set<string>();
+  for (const p of Object.values(view.pieces)) {
+    const root = rootOf(view, p);
+    if (root.side === viewer || root.loc.kind !== 'hex') continue;
+    const key = `${root.side}:${locKey(root.loc)}`;
+    if (isStandIn(p)) {
+      if (isUninspectedStandIn(p)) partial.add(key);
+      continue;
+    }
+    stacks.set(key, [...(stacks.get(key) ?? []), p]);
+  }
+  let byPiece = book.byPiece;
+  for (const [key, pieces] of stacks) {
+    if (partial.has(key)) continue;
+    const roots = pieces.filter((p) => p.loc.kind === 'hex').sort((a, b) => (a.id < b.id ? -1 : 1));
+    const counters: SeenCounter[] = roots.flatMap((r) => [
+      { defId: r.defId, ...(r.tags['broken'] === true ? { broken: true as const } : {}) },
+      ...pieces.filter((p) => p !== r && rootOf(view, p).id === r.id).map((p) => ({ defId: p.defId, held: true as const })),
+    ]);
+    const entry: SeenEntry = { how: 'inspected', ...at, counters };
+    if (byPiece === book.byPiece) byPiece = { ...book.byPiece };
+    for (const p of pieces) byPiece[p.id] = entry;
+  }
+  return noteShown(byPiece === book.byPiece ? book : { ...book, byPiece }, at, events, viewer);
+}
+
+/** The book after the momentary showings (`asl.cz.shown`) among `events` made to `viewer` (the stack's enemy), dated `at`. */
+export function noteShown(book: LastSeenBook, at: { turn: number; phase: string; attacker: SideId }, events: readonly LoggedEvent[], viewer: SideId | null): LastSeenBook {
+  let byLoc = book.byLoc;
+  for (const ev of events) {
+    if (ev.type !== 'asl.cz.shown') continue;
+    const s = ev.payload as { loc: string; side: SideId; def: string };
+    if (s.side === viewer) continue;
+    const key = `${s.side}:${s.loc}`;
+    if (byLoc === book.byLoc) byLoc = { ...book.byLoc };
+    const prev = byLoc[key];
+    // Several showings in one step add up; a later step starts afresh.
+    const same = prev && prev.how === 'shown' && prev.turn === at.turn && prev.phase === at.phase && prev.attacker === at.attacker;
+    byLoc[key] = { how: 'shown', ...at, counters: [...(same ? prev.counters : []), { defId: s.def }] };
+  }
+  return byLoc === book.byLoc ? book : { ...book, byLoc };
+}
+
+/** What the seat last saw of the stack an `uninspected` stand-in stands for: by its top counter, else by its Location. */
+export function lastSeenOf(book: LastSeenBook | undefined, view: GameState, standIn: Piece): SeenEntry | null {
+  if (!book || standIn.loc.kind !== 'hex') return null;
+  const loc = locKey(standIn.loc);
+  const top = Object.values(view.pieces).find((p) => !isStandIn(p) && p.side === standIn.side && p.loc.kind === 'hex' && locKey(p.loc) === loc);
+  const byTop = top ? book.byPiece[top.id] : undefined;
+  const byLoc = book.byLoc[`${standIn.side}:${loc}`];
+  if (byTop && byLoc) return byLoc.turn > byTop.turn ? byLoc : byTop;
+  return byTop ?? byLoc ?? null;
+}
+
+/**
+ * The book rebuilt from a seat's own steps (an online view's `views/{viewer}/steps`, in order), folded from the empty
+ * position each view starts from: the same book the seat built while it played, so a reload loses nothing. A step that
+ * no longer folds (an undo's leftover) ends the rebuild there.
+ */
+export function rebuildBook(engine: Engine, empty: GameState, steps: readonly { seq: number; events: LoggedEvent[] }[], viewer: SideId | null, upTo: number): LastSeenBook {
+  let book = emptyBook();
+  let view = empty;
+  for (const step of [...steps].sort((a, b) => a.seq - b.seq)) {
+    if (step.seq > upTo) break;
+    try {
+      view = engine.applyEvents(view, step.events);
+    } catch {
+      break;
+    }
+    book = noteView(book, view, viewer, step.events);
+  }
+  return book;
+}
+
+/** "Turn 2, German MPh": when an entry was seen. */
+export function seenWhen(e: SeenEntry, sideName: (side: SideId) => string): string {
+  return `Turn ${e.turn}, ${sideName(e.attacker)} ${e.phase}`;
+}
+
+/** The stack card's line for a stack this seat may not inspect (A12.16). */
+export const UNINSPECTED_TEXT = 'Out of the LOS of your Good Order ground units: not inspectable (A12.16)';

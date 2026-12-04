@@ -1,4 +1,5 @@
 import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { freshId } from './freshId';
 import { GAME_SETTLE_END, type GameSettleEndFn } from '../common/turn';
 import { RP, type FieldPromotionFn } from '../sk1/rally';
 import { byId, defOf, isVehicleDef, otherSide, personnelAt, statics, swHeldBy } from '../common/pieces';
@@ -99,7 +100,7 @@ export function queueGuardChoice(ctx: Ctx, side: SideId, units: PieceId[], candi
   const cur = choicesOf(ctx).guard ?? [];
   if (cur.some((x) => x.units.some((u) => units.includes(u)))) return;
   const at = ctx.state.pieces[candidates[0]!] ? locOf(ctx.state, ctx.state.pieces[candidates[0]!]!) : null;
-  ctx.emit('asl.prisoners.choices', { guard: [...cur, { id: `${ctx.state.seq}`, side, units: [...units].sort(), candidates: [...candidates].sort(), ...(at ? { loc: at } : {}) }] });
+  ctx.emit('asl.prisoners.choices', { guard: [...cur, { id: freshId(ctx, 'grd'), side, units: [...units].sort(), candidates: [...candidates].sort(), ...(at ? { loc: at } : {}) }] });
 }
 
 export const prisonersState = (env: QueryEnv): PrisonersState => (env.state.ext[PRISONERS_EXT] as PrisonersState | undefined) ?? {};
@@ -547,7 +548,7 @@ export const aslPrisonersModule: RuleModule = {
       const dr = ctx.roll(`Leader Creation for ${unit}`, 1).total;
       const def = statics(ctx).tables.leaderCreation(nat, morale, dr, opts?.broken ?? false, opts?.ccColumnsBelowEven ?? 0);
       const at = def ? ctx.query('rally.createdLeaderAt', { unit }, { loc: locationAt(hex) }) : null;
-      const id = def && at && 'loc' in at ? `${unit}.L${ctx.state.seq}` : null;
+      const id = def && at && 'loc' in at ? freshId(ctx, `${unit}.L`) : null;
       if (def && id && at && 'loc' in at) ctx.emit('piece.created', { piece: { id, defId: def, side: p.side, loc: at.loc, tags: {} } });
       ctx.emit('sk1.leaderCreation', { unit, dr, leader: id, defId: def, ...(at && 'why' in at ? { why: at.why } : {}) });
       return id;

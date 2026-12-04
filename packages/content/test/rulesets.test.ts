@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_SCENARIOS, ASL_TESTBED_SCENARIO, COMMERCIAL_SCENARIOS, isPlayable, rulesetFor, scenariosOfRuleset, staticsFor } from '../src';
-import { aslCoreModules, piecesModule, scenarioRuleset, sk1CoreModules, sk2CoreModules, sk3CoreModules, turnModule } from '@asl/rules';
+import { aslCoreModules, aslConcealmentModules, piecesModule, scenarioRuleset, sk1CoreModules, sk2CoreModules, sk3CoreModules, turnModule } from '@asl/rules';
 
 /**
  * Every Starter Kit scenario's ruleset id and version hash, as they were before the Full ASL ruleset
@@ -59,13 +59,13 @@ describe('rulesets', () => {
     expect(r.id).toBe('asl-full');
     // Every SK module comes along, in order, then the ASL modules, which only add to or override them, then the
     // test bed's special rules (fortified Locations, a hidden squad).
-    const ids = [...[piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules].map((m) => m.id), 'ssr.fortified-buildings', 'ssr.hidden-units', 'ssr.fortifications'];
+    const ids = [...[piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules, ...aslConcealmentModules].map((m) => m.id), 'ssr.fortified-buildings', 'ssr.hidden-units', 'ssr.fortifications'];
     expect(r.modules.map((m) => m.id)).toEqual(ids);
     expect(Object.values(SK_RULESETS).map(([, h]) => h)).not.toContain(r.versionHash);
   });
 
   it('lists the test beds only under the Full ASL ruleset', () => {
-    expect(scenariosOfRuleset('full-asl').map((s) => s.id)).toEqual(['asl-testbed', 'asl-testbed-fire', 'asl-testbed-mines', 'asl-testbed-pillbox', 'asl-testbed-vehicles', 'asl-testbed-deploy', 'asl-testbed-movement', 'asl-testbed-stacking', 'asl-testbed-british', 'asl-testbed-morale', 'asl-testbed-cc', 'asl-testbed-prisoners', 'asl-testbed-hob']);
+    expect(scenariosOfRuleset('full-asl').map((s) => s.id)).toEqual(['asl-testbed', 'asl-testbed-fire', 'asl-testbed-mines', 'asl-testbed-pillbox', 'asl-testbed-vehicles', 'asl-testbed-deploy', 'asl-testbed-movement', 'asl-testbed-stacking', 'asl-testbed-british', 'asl-testbed-morale', 'asl-testbed-cc', 'asl-testbed-prisoners', 'asl-testbed-hob', 'asl-testbed-integrity', 'asl-testbed-concealment']);
     expect(scenariosOfRuleset('starter-kit').map((s) => s.id)).not.toContain('asl-testbed');
     // It has the full counter set, like an SK3 game.
     expect(staticsFor(ASL_TESTBED_SCENARIO).counters['ru.447']).toBeDefined();

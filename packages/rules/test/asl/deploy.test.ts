@@ -107,7 +107,8 @@ describe('Deploy in the RPh (A1.31)', () => {
     const [ev] = events(r, 'asl.deploy');
     expect(ev).toMatchObject({ unit: 'g', leader: 'l', from: 'ge.467', to: 'ge.247', drm: 0, morale: 7, passed: true });
     const second = (ev!['halves'] as string[])[1]!;
-    expect(second).toMatch(/^g\.d\d+$/);
+    // A fresh id, never the event count (A12.1 footnote 18): its own counter and a hash of the hidden dice state.
+    expect(second).toMatch(/^g\.d\d+\.[0-9a-f]{6}$/);
     for (const id of ['g', second]) {
       expect(r.state.pieces[id]).toMatchObject({ defId: 'ge.247', loc: { kind: 'hex', hex: 'uN5' } });
       expect(r.state.pieces[id]!.tags).toMatchObject({ rphAction: 'deploy', deployedFrom: 'ge.467' });

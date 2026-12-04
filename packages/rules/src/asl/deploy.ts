@@ -1,4 +1,5 @@
 import type { Action, Decision, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { freshId } from './freshId';
 import { byId, personnelAt, statics, swHeldBy } from '../common/pieces';
 import { locOf } from '../common/location';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -379,7 +380,7 @@ export const aslDeployModule: RuleModule = {
         setTags(ctx, a.leader, { [T.rphAction]: 'deploy' });
         const base = { unit: a.unit, leader: a.leader, from: p.defId, to: m.reducesTo!, dr: roll.dice as [number, number], drm, morale, ...(p.loc.kind === 'offboard' ? { offboard: true } : {}) };
         if (passed) {
-          const second = `${p.id}.d${ctx.state.seq}`;
+          const second = freshId(ctx, `${p.id}.d`);
           splitSquad(ctx, p.id, second);
           for (const w of [...(a.second ?? [])].sort()) ctx.emit('piece.moved', { id: w, loc: { kind: 'held', by: second } });
           ctx.emit('asl.deploy', { ...base, passed: true, halves: [p.id, second] } satisfies AslDeployEvent);

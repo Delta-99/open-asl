@@ -4,6 +4,7 @@ import { playSfx } from '../audio/engine';
 import { useAudioSettings, useSampleStatus } from '../audio/useAudio';
 import type { FxLevel } from '../fx/settings';
 import { setTurretArtwork, useTurretArtwork } from './turretArtwork';
+import { setStackCardHold, useStackCardHold } from './stackCardHold';
 import { HEX_ROOM_MAX, HEX_ROOM_STEP, setHexRoom, useHexRoom } from './hexRoom';
 
 interface Props {
@@ -32,6 +33,7 @@ export function SettingsPanel({ fx, onFx, weatherFx, onWeatherFx, callStrip, onC
   const samples = useSampleStatus();
   const [tab, setTab] = useState<'General' | 'Visuals'>('General');
   const turretArtwork = useTurretArtwork();
+  const stackCardHold = useStackCardHold();
   const hexRoom = useHexRoom();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -188,6 +190,14 @@ export function SettingsPanel({ fx, onFx, weatherFx, onWeatherFx, callStrip, onC
               </label>
             </div>
             <p className="muted small">The card that opens beside the pointer when it rests on a hex. Esc or its ✕ closes it until you move to another hex. Off, the orders panel still lists the stack under the pointer.</p>
+            <div className="set-row toggle">
+              <label className="set-label" htmlFor="stack-card-hold">Stack card stays while pointed at</label>
+              <label className="switch">
+                <input id="stack-card-hold" type="checkbox" checked={stackCardHold} disabled={!stackCard} onChange={(e) => setStackCardHold(e.target.checked)} />
+                <span className="knob" />
+              </label>
+            </div>
+            <p className="muted small">On, moving onto the card keeps it open so you can tick units and right-click them on it. Off, the card is only a readout: it closes as soon as the pointer leaves the hex, even across the card, and you tick units in the orders panel.</p>
           </section>
         </div>
       </div>

@@ -8,6 +8,7 @@ import { Avatar } from '../profile/Avatar';
 import { usePublicProfile } from '../profile/usePublicProfile';
 import { presenceUnavailable, useLobbyUsers } from './LobbyUsers';
 import { rulesetName, useLobbyRuleset } from './ruleset';
+import { SeasonCard } from '../deployment';
 
 const SHOWN_GAMES = 6;
 const SHOWN_LIVE = 4;
@@ -34,7 +35,7 @@ export function LobbyHome() {
   return (
     <main className="lobby-dashboard">
       <section className="dashboard-status">
-        <Avatar profile={profile} size={58} xp={profile.xp} />
+        <Avatar profile={{ ...profile, wreath: publicRecord?.wreath ?? null }} size={58} xp={profile.xp} />
         <div>
           <p className="eyebrow">{rulesetName(ruleset)}</p>
           <h1>Welcome back, {nickname}.</h1>
@@ -42,6 +43,9 @@ export function LobbyHome() {
         </div>
         <div className="hero-actions"><Link className="btn primary" to={`/app/${ruleset}/scenarios`}>Explore scenarios</Link><Link className="btn" to={`/app/${ruleset}/games`}>Find a game</Link></div>
       </section>
+
+      {/* A deployment's season, when one runs, comes next; the Lobby's own sections follow. */}
+      <SeasonCard ruleset={ruleset} />
 
       <div className="dashboard-grid">
         <div className="dashboard-main">

@@ -15,20 +15,33 @@ service cloud.firestore {
     function fullAslGate() { return request.auth.token.admin == true || request.auth.token.aud.matches('demo-.*'); }
     // Each ruleset's lobby has its own chat; the Full ASL one only behind the gate.
     function lobbyChat(channelId) { return channelId == 'lobby_starter-kit' || (channelId == 'lobby_full-asl' && fullAslGate()); }
-    // A commentator: reads any match whole, live or finished, hidden information and all, and shares a room on it with the
-    // other commentators that its players never see. The claim is set only by an administrator through the Admin SDK (a
+    // A commentator: reads any match whole, live or finished, hidden information and all (live, held back a Player Turn
+    // while a "?" or a hidden unit is in play: `roomServedLive`), and shares a room on it with the other commentators
+    // that its players never see. The claim is set only by an administrator through the Admin SDK (a
     // client cannot mint it), so every commentator read below rests on it, never on what a client chooses to show.
     function superSpectator() { return member() && request.auth.token.superSpectator == true; }
     // A commentator on this match: never one of its players, who would otherwise read their opponent's hidden units and
     // the dice to come. Matches without a player list (none today) count as having no players.
     function commentatorOn(game) { return superSpectator() && !(me() in game.get('playerIds', [])); }
+    // A live match whose commentators follow the server's full view (`roomServed`, set by the server where a "?" or a
+    // hidden unit can be in play). The view is held back while one is in play (A12.1 footnote 18), so the room reads
+    // neither the recording nor the seed until the match is over: either would show the position the delay holds back,
+    // and the seed foretells every die still to be rolled.
+    function roomServedLive(game) { return game.get('roomServed', false) == true && (game.status == 'active' || game.status == 'open'); }
 
     match /users/{uid} {
       allow read: if member() && uid == me();
       allow update: if member() && uid == me()
         && only(['photoURL', 'lastSeenAt', 'updatedAt']);
       allow create, delete: if false;
+      // A player's season campaigns: theirs to read, the server's to write (functions/src/seasons.ts).
+      match /seasons/{seasonId} {
+        allow read: if member() && uid == me();
+        allow write: if false;
+      }
     }
+    // The season leaderboards.
+    match /seasonStandings/{id} { allow read: if true; allow write: if false; }
     // Public identity is deliberately separate from email-bearing account documents.
     match /publicProfiles/{uid} { allow read: if true; allow write: if false; }
     match /nicknames/{name} { allow read: if true; allow write: if false; }
@@ -75,7 +88,8 @@ service cloud.firestore {
         && (resource.data.mode == 'hotseat' || resource.data.mode == 'computer') && resource.data.createdBy == me()
         && resource.data.status == 'active'
         && only(['summary', 'actionCount', 'updatedAt', 'status'])
-        && (request.resource.data.status == 'active' || request.resource.data.status == 'abandoned');
+        // A season battle ends only on the server (a walk-away is a forfeit there, `leaveMatch`).
+        && (request.resource.data.status == 'active' || (request.resource.data.status == 'abandoned' && !('campaign' in resource.data)));
 
       // The recording of an online match stays closed while it is live: an action can carry what its side keeps
       // hidden (HIP placements, concealed stacks, secret designations). Live play reads `views/{viewer}` instead.
@@ -84,7 +98,7 @@ service cloud.firestore {
         // An online match on the older model (no `model`) is still played by replaying this recording, as before
         // the views model; it closes once a migration has moved the match over.
         function recordingOpen() { return parent().mode != 'online' || parent().get('model', null) != 'views' || (parent().status != 'active' && parent().status != 'open'); }
-        allow read: if (recordingOpen() && (parent().visibility == 'public' || (member() && me() in parent().playerIds))) || commentatorOn(parent());
+        allow read: if (recordingOpen() && (parent().visibility == 'public' || (member() && me() in parent().playerIds))) || (commentatorOn(parent()) && !roomServedLive(parent()));
         function ownGameRecording() { return member() && (parent().mode == 'hotseat' || parent().mode == 'computer') && parent().createdBy == me() && parent().status == 'active'; }
         // The computer's moves carry its version and thinking time (MatchActionDoc.bot).
         function botOk() { return !('bot' in request.resource.data) || parent().mode == 'computer'; }
@@ -100,23 +114,28 @@ service cloud.firestore {
       }
 
       // Each viewer's redacted view of a live online match (`views` model): a seat reads its own, anyone reads
-      // `public` when the match is public. The server writes them.
+      // `public` when the match is public. The server writes them. `room` is the commentators' full view: every step is
+      // written as it is played, but a step is readable only once the release mark in `views/room` reaches it (held
+      // back to the start of the current Player Turn while a "?" or a hidden unit is in play, A12.1 footnote 18).
       match /views/{viewer} {
         function parent() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
-        function canView() { return (viewer == 'public' && parent().visibility == 'public') || (member() && parent().seats[viewer] != null && parent().seats[viewer].uid == me()); }
+        function canView() { return (viewer == 'room' && commentatorOn(parent())) || (viewer != 'room' && ((viewer == 'public' && parent().visibility == 'public') || (member() && parent().seats[viewer] != null && parent().seats[viewer].uid == me()))); }
         allow read: if canView();
         allow write: if false;
         match /steps/{seq} {
           function parent() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
-          function canView() { return (viewer == 'public' && parent().visibility == 'public') || (member() && parent().seats[viewer] != null && parent().seats[viewer].uid == me()); }
+          function released() { return resource.data.seq <= get(/databases/$(database)/documents/matches/$(matchId)/views/room).data.seq; }
+          function canView() { return (viewer == 'room' && commentatorOn(parent()) && released()) || (viewer != 'room' && ((viewer == 'public' && parent().visibility == 'public') || (member() && parent().seats[viewer] != null && parent().seats[viewer].uid == me()))); }
           allow read: if canView();
           allow write: if false;
         }
       }
 
-      // The dice seed of a live online match: the server's, and a commentator's, who replays the recording with it.
+      // The dice seed of a live online match: the server's, and a commentator's, who replays the recording with it,
+      // except where the room follows the served full view (`roomServedLive`).
       match /private/{document=**} {
-        allow read: if commentatorOn(get(/databases/$(database)/documents/matches/$(matchId)).data);
+        function parent() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
+        allow read: if commentatorOn(parent()) && !roomServedLive(parent());
         allow write: if false;
       }
 
@@ -158,6 +177,19 @@ service cloud.firestore {
         allow update: if false;
         // "Erase all" leaves old ink behind; any commentator may sweep it up.
         allow delete: if inRoom();
+      }
+
+      // A seat's way of answering windows about its "?" and hidden units (full ASL, A12.1 footnote 18): the "Don't ask" /
+      // "Ask each time" mode and the standing orders. Its own seat only; never in a view, never the opponent's.
+      match /seatPrefs/{side} {
+        function parent() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
+        function seated() { return parent().mode == 'online' && parent().seats[side] != null && parent().seats[side].uid == me(); }
+        allow read: if member() && seated();
+        allow create, update: if member() && seated() && parent().status == 'active'
+          && request.resource.data.keys().hasOnly(['mode', 'orders', 'at'])
+          && (!('mode' in request.resource.data) || request.resource.data.mode in ['auto', 'ask'])
+          && (!('orders' in request.resource.data) || (request.resource.data.orders is map && request.resource.data.orders.size() <= 400));
+        allow delete: if false;
       }
 
       // A seated player's work in progress (setup placements), shown live to the opponent. Not the recording.

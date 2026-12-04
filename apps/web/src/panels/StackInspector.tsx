@@ -1,13 +1,15 @@
 import { useState, type CSSProperties } from 'react';
 import { woundedHeroFace } from '../game/heatOfBattle';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
-import { entrenchmentAt, entrenchmentName, entrenchmentRoom, hexName, isEntrenched, stunLabel } from '@asl/rules';
+import { CZ_DEF_ID, czAt, entrenchmentAt, entrenchmentName, entrenchmentRoom, hexName, isEntrenched, locKey, realConcealedAt, stunLabel } from '@asl/rules';
 import { AMMO_NAME, haltedUnits, hexOfLoc, isCaveLoc, ppOf, terrainOf, acquisitionsAt, ammoOut, coveredArc, defOf, fireMarker, gunIdent, isWeaponDef, levelOfLoc, locOf, locationsOf, moveState, shownFireMarker, smokeDrm, smokeGrenades, stackOrder, swHeldBy, unitsInHex, unpossessedWeaponsAt, unpossessedWeaponsInHex, type Statics } from '@asl/rules';
 import { counterImage, hasBack, markerImage } from '../game/assets';
 import { counterNotes, latwToHit } from '../game/counterNotes';
 import { defLabel, nationName, pieceLabel } from '../game/describe';
 import { smoke58Chits } from '../game/smoke';
 import { StunCase } from '../game/StunCase';
+import { isUninspectedStandIn, type LastSeenBook } from '../game/lastSeen';
+import { UninspectedRow } from './UninspectedCard';
 
 interface Props {
   env: QueryEnv;
@@ -22,6 +24,8 @@ interface Props {
   swWithHolder?: boolean;
   /** The fortified Locations this viewer may know of, with the hexes their Breaches face (ASLRB B23.9, B23.9221). */
   fortified?: { loc: string; breached: string[] }[];
+  /** What this seat was last shown of the enemy stacks it may not inspect (full ASL A12.16). */
+  lastSeen?: LastSeenBook;
 }
 
 const STATUS: [string, string][] = [
@@ -81,7 +85,7 @@ const FIRE_LABEL = { prep: 'Prep Fire', adv: 'Advancing Fire', first: 'First Fir
 
 const NONE: ReadonlySet<PieceId> = new Set();
 
-export function StackInspector({ env, hex, selected, onToggle, actingSide, swWithHolder = false, fortified = [] }: Props) {
+export function StackInspector({ env, hex, selected, onToggle, actingSide, swWithHolder = false, fortified = [], lastSeen }: Props) {
   // Counters turned over to look at their other side: a view only, never the piece's state, and forgotten with the hex.
   const [turned, setTurned] = useState<{ hex: HexId | null; ids: ReadonlySet<PieceId> }>({ hex, ids: NONE });
   // A new hex starts every counter face up again, and coming back to this one does not turn them over again.
@@ -128,7 +132,18 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
       .sort((a, b) => Number(defOf(env, a).kind === 'gun') - Number(defOf(env, b).kind === 'gun'));
   const loose = off ? [] : unpossessedWeaponsInHex(env, hex);
   // The enemy's concealed stacks (SK4 8.3.2): one "?" counter each, nothing to inspect beneath it.
-  const standIns = off ? [] : Object.values(env.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === hex && defOf(env, p).kind === 'unknown');
+  // An enemy's "?" stand-ins; a full ASL side's own "?" counters are listed once, with how many are Dummies (A12.11).
+  const standIns = off ? [] : Object.values(env.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === hex && defOf(env, p).kind === 'unknown' && p.defId !== CZ_DEF_ID && !isUninspectedStandIn(p));
+  // Full ASL: an enemy stack this seat may not inspect (A12.16): its top counter is listed, the rest is this one row.
+  const uninspected = off ? [] : Object.values(env.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === hex && isUninspectedStandIn(p));
+  const ownCz = off ? [] : Object.values(env.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === hex && p.defId === CZ_DEF_ID);
+  const ownCzBySide = [...new Set(ownCz.map((p) => p.side))].map((side) => {
+    const loc = locKey(ownCz.find((p) => p.side === side)!.loc as never);
+    const n = czAt(env, loc, side).length;
+    const real = realConcealedAt(env, loc, side).length;
+    const dummies = real ? n - 1 : n;
+    return { side, piece: ownCz.find((p) => p.side === side)!, text: `"?" ×${n}${dummies ? ` (${dummies} ${dummies === 1 ? 'Dummy' : 'Dummies'})` : ''}${real ? ` over ${real} concealed unit${real === 1 ? '' : 's'}` : ': a Dummy stack'} (ASLRB A12.11)` };
+  });
   const qmarkOf = (p: Piece) => markerImage(`qmark-${(env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? defOf(env, p).nationality}`);
   const markers = env.state.hexMarkers[hex] ?? {};
   // Full ASL: a building hex with upper levels is listed Location by Location, the highest first (ASLRB A2.8).
@@ -285,6 +300,33 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
           {markers['residualFp'] ? <span className="tag tag-rfp">Residual {String(markers['residualFp'])} FP</span> : null}
         </div>
       )}
+      {ownCzBySide.length > 0 && (
+        <ul className="pieces">
+          {ownCzBySide.map((c) => (
+            <li key={`cz-${c.side}`} className="piece unknown" title="Your own concealment: the enemy sees one stand-in of this height and nothing beneath it">
+              <label>
+                <input type="checkbox" disabled />
+                {qmarkOf(c.piece) ? <img src={qmarkOf(c.piece)!} alt="" width={36} height={36} /> : <span className="noimg" />}
+                <span className="pname">
+                  {c.text}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      {uninspected.length > 0 && (
+        <ul className="pieces">
+          {uninspected.map((p) => (
+            <li key={p.id} className="piece unknown" title="Right of Inspection (ASLRB A12.16): its units are Known, not shown">
+              <label>
+                <input type="checkbox" disabled />
+                <UninspectedRow env={env} standIn={p} book={lastSeen} />
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
       {standIns.length > 0 && (
         <ul className="pieces">
           {standIns.map((p) => (
@@ -295,7 +337,9 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
                 <span className="pname">
                   <span className={`nat nat-${(env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? ''}`}>{nationName(env, (env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? '')}</span> concealed stack
                   <span className="muted small">
-                    {typeof p.tags['counters'] === 'number' ? ` · one "?" over ${p.tags['counters']} counter${p.tags['counters'] === 1 ? '' : 's'}` : ''} · cannot be inspected (SK4 8.3.2)
+                    {(env.statics as Statics).scenario.ruleset === 'full-asl'
+                      ? `${typeof p.tags['counters'] === 'number' ? ` · ${p.tags['counters']} counter${p.tags['counters'] === 1 ? '' : 's'} high, "?" included` : ''} · not a Known unit, cannot be inspected (ASLRB A12.11)`
+                      : `${typeof p.tags['counters'] === 'number' ? ` · one "?" over ${p.tags['counters']} counter${p.tags['counters'] === 1 ? '' : 's'}` : ''} · cannot be inspected (SK4 8.3.2)`}
                   </span>
                 </span>
               </label>
@@ -308,7 +352,7 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
           {units.map((u) => [...heldTopDown(u).map((s) => row(s, true)), row(u)])}
           {/* An unpossessed weapon: its own row (an <li> already). */}
           {loose.map((s) => row(s))}
-          {units.length === 0 && loose.length === 0 && standIns.length === 0 && <li className="muted">Empty</li>}
+          {units.length === 0 && loose.length === 0 && standIns.length === 0 && uninspected.length === 0 && ownCzBySide.length === 0 && <li className="muted">Empty</li>}
         </ul>
       ) : (
         locs.map((loc) => {

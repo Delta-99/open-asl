@@ -132,6 +132,27 @@ describe('A1.23, A19.13: underlined Morale', () => {
   });
 });
 
+describe('A20.4: after a Massacre the enemy ELR is one higher', () => {
+  // The Russians fire at a German 4-6-7 (ELR 1); the Russians have Massacred, so the German ELR is 2.
+  const ru = (hex = 'uJ6'): PieceSpec => ({ id: 'g', def: 'ru.447', side: 'ru', hex });
+  const massacred = (s: GameState): GameState => ({ ...s, ext: { ...s.ext, 'asl.prisoners': { massacre: ['ru'] } } });
+
+  it('a 4-6-7 failing a 2MC by 2 is only broken, not Replaced: ELR 1 + 1 (A20.4)', () => {
+    // 2MC; the 4-6-7 (Morale 7) rolls 3+4 +2 = 9: fails by 2.
+    const { engine, state } = game([ru(), { id: 'v', def: 'ge.467', side: 'ge', hex: 'uJ4' }], { scenario: RU_GE, dice: [1, 2, 3, 4] });
+    const t = act(engine, massacred(state), fireAtJ4());
+    expect(t.state.pieces['v']).toMatchObject({ defId: 'ge.467', tags: { broken: true } });
+    expect(ev(t.events, 'sk1.elr')).toEqual([]);
+  });
+
+  it('failing by 3 it is Replaced, the event giving the ELR 2 it failed against', () => {
+    const { engine, state } = game([ru(), { id: 'v', def: 'ge.467', side: 'ge', hex: 'uJ4' }], { scenario: RU_GE, dice: [1, 2, 4, 4] });
+    const t = act(engine, massacred(state), fireAtJ4());
+    expect(t.state.pieces['v']).toMatchObject({ defId: 'ge.447', tags: { broken: true } });
+    expect(ev<{ elr: number }>(t.events, 'sk1.elr')[0]?.elr).toBe(2);
+  });
+});
+
 describe('A19.12: the Disrupted unit', () => {
   const disrupted = (id: string, hex: string, def = 'ru.426'): PieceSpec => ({ id, def, side: 'ru', hex, tags: { broken: true, dm: true, disrupted: true } });
 

@@ -15,6 +15,11 @@ export const COL = {
   steps: 'steps',
   /** Subcollection of an online match that no client can read: `game` holds the dice seed while the match is live. */
   private: 'private',
+  /**
+   * Subcollection of an online match, one doc per side, read and written only by that seat: how its windows about "?" and
+   * hidden units are answered (the "Don't ask" / "Ask each time" mode and the standing orders). Never in a view.
+   */
+  seatPrefs: 'seatPrefs',
   /** Subcollection of a match, one doc per side: what that player is laying out before confirming (setup), so the opponent watches it happen. */
   drafts: 'drafts',
   /** Subcollection of a match, one doc per side: the hex that player last pinged, so the opponent's board pulses there. */
@@ -33,6 +38,10 @@ export const COL = {
   publicResults: 'publicResults',
   /** After action reports of finished public, computer and hotseat matches, keyed by match id. */
   aars: 'aars',
+  /** Subcollection of a user: one doc per season taken part in (SeasonPlayerDoc). */
+  seasons: 'seasons',
+  /** One doc per player and season, `${seasonId}_${uid}`: the leaderboard (SeasonStandingDoc). */
+  seasonStandings: 'seasonStandings',
   emailOutbox: 'emailOutbox',
   bookingSlots: 'bookingSlots',
   chatReports: 'chatReports',

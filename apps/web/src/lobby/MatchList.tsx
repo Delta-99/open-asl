@@ -5,7 +5,7 @@ import { COMPUTER_NAME, formatLeft, type MatchDoc } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
 import { api, errorOf } from '../firebase';
 import { PHASE_NAME } from '../game/describe';
-import { matchOutdated, scenarioById } from '../match/scenarios';
+import { matchOutdated, optionalRulesNote, scenarioById } from '../match/scenarios';
 import { Modal } from '../ui/Modal';
 import { ago, toDate, useNow } from '../ui/time';
 import type { MatchRow } from './useMatches';
@@ -86,7 +86,7 @@ function MatchItem({ id, match }: { id: string; match: MatchDoc }) {
         </span>
         <span className="mode-chip">{match.mode === 'hotseat' ? 'Hotseat' : match.mode === 'online' ? 'Online' : COMPUTER_NAME}</span>
         {yourMove && <span className="mode-chip your-move">Your move</span>}
-        <span className="sub">{status()}</span>
+        <span className="sub">{status()}{optionalRulesNote(match.scenarioId, match.balance) ? ` · ${optionalRulesNote(match.scenarioId, match.balance)}` : ''}</span>
         <span className="players">
           {match.mode === 'hotseat' ? (
             <Link to={`/app/profile/${match.createdBy}`}>{match.seats[seats[0]![0]]?.displayName}</Link>
@@ -131,7 +131,8 @@ function MatchItem({ id, match }: { id: string; match: MatchDoc }) {
             View
           </Link>
         )}
-        {mine && (match.mode === 'hotseat' || match.mode === 'computer') && match.status === 'active' && (
+        {/* A season battle is never abandoned: it is conceded from the board, as a loss (no retries). */}
+        {mine && (match.mode === 'hotseat' || match.mode === 'computer') && match.status === 'active' && !match.campaign && (
           <button className="ghost" disabled={busy} onClick={() => { setError(null); setAsk('abandon'); }}>
             Abandon
           </button>

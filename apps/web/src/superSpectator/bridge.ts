@@ -23,6 +23,8 @@ export interface SsControlsState {
   marks: TurnMark[];
   /** Where the step shown stands ("Turn 2 · German Movement Phase"). */
   where: string;
+  /** While the full view is held back behind the game (A12.1 footnote 18): how far it reaches, and why. */
+  delay?: string | null;
   tool: SsTool;
   /** Index into SS_WIDTHS. */
   width: number;

@@ -20,7 +20,9 @@ describe('Opportunity Fire and the First Fire follow-up in random play (ASLRB A7
       // Written before Spraying Fire (A9.5) and the MG rules: it plays as it did.
       if (isSpray(a) || isMgOption(a)) return 0;
       if (a.type === 'fort.place') return 400;
-      if (a.type === 'fire.opportunity') return 40;
+      // Designations weighed so that stacks are still left to move: with "?" in play Defensive First Fire is halved against
+      // concealed movers (A12.13), so the follow-up at units left behind (A8.14) needs moves to meet.
+      if (a.type === 'fire.opportunity') return 10;
       // The PFPh is for designating: no Prep Fire, so the AFPh has firers.
       if (state.phase === 'PFPh' && (a.type === 'fire' || a.type === 'fire.ordnance' || a.type === 'fire.pf')) return 0;
       if (state.phase === 'AFPh' && (a.type === 'fire' || a.type === 'fire.ordnance')) {
@@ -178,11 +180,13 @@ describe('MG rules in random play (ASLRB A9.21, A9.22-A9.223, A9.73, A9.8)', () 
       if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 4;
       return 1;
     });
-    for (const [id, seeds] of [['asl-testbed', [101, 102]], ['asl-testbed-vehicles', [103, 104]]] as const) {
+    for (const [id, seeds] of [['asl-testbed', [101, 102, 105]], ['asl-testbed-vehicles', [103, 104, 106]]] as const) {
       const scenario = scenarioById(id)!;
       for (const seed of seeds) {
         const check = turnBoundaryCheck(`${id} seed ${seed}`);
         const { state, steps } = playRandom(scenario, `mg-${seed}`, {
+        // Its units decline the non-OB "?" (A12.12 "may"): the run weighs these rules on the positions it was tuned for.
+        noCz: true,
           rand: mulberry(seed),
           maxSteps: 9000,
           pick: (legal, st, engine, rand) => {

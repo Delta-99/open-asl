@@ -1,3 +1,4 @@
+import { seedRng } from '@asl/engine';
 import type { Action, Engine, GameEvent, GameState } from '@asl/engine';
 import type { ScenarioDef } from '@asl/rules';
 import { newGame } from './game';
@@ -47,6 +48,16 @@ export interface RandomPlayOptions {
   onStep?: (state: GameState, events: GameEvent[], action: Action) => void;
   /** A dev fixture of the scenario to start from: its actions are applied first (not counted as steps). */
   fixture?: string;
+  /**
+   * Full ASL: every unit set up declines the non-OB "?" (ASLRB A12.12 "may"), so a run that weighs other rules plays on the
+   * positions it was tuned for.
+   */
+  noCz?: boolean;
+  /**
+   * The dice seed from the end of the fixture on: a fixture is built with one game seed, so without it every run from that
+   * fixture rolls the same dice first (its picks alone differ). The actions then replay only with this reseeding.
+   */
+  reseed?: string;
 }
 
 export interface RandomPlayResult {
@@ -71,6 +82,7 @@ export function playRandom(scenario: ScenarioDef, seed: string, opts: RandomPlay
       state = engine.submit(state, a).state;
       actions.push(a);
     }
+    if (opts.reseed) state = { ...state, rng: seedRng(opts.reseed) };
   }
   let steps = 0;
   while (!state.result && steps++ < max) {
@@ -78,7 +90,8 @@ export function playRandom(scenario: ScenarioDef, seed: string, opts: RandomPlay
     if (!d) throw new Error(`No decision at seq ${state.seq}`);
     const legal = engine.legalActions(state, d.owner);
     if (legal.length === 0) throw new Error(`No legal actions for ${d.kind} (${d.owner}) in ${state.phase}`);
-    const action = pick(legal, state, engine, rand);
+    const picked = pick(legal, state, engine, rand);
+    const action = opts.noCz && picked.type === 'setup.place' && picked['placements'] ? { ...picked, noCz: Object.keys(picked['placements'] as object).filter((id) => !state.pieces[id]?.defId.startsWith('asl.')).sort() } : picked;
     const res = engine.submit(state, action);
     actions.push(action);
     state = res.state;

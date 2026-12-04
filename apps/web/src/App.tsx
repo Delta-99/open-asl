@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
+import { lobbyRoutes, siteRoutes } from './deployment';
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { RequireMember, Splash } from './auth/RequireMember';
 import { playSfx } from './audio/engine';
@@ -50,6 +51,7 @@ export function App() {
         <Route path="/match/:id/replay" element={<PublicReplay />} />
         <Route path="/aar/:matchId" element={<Suspense fallback={<Splash text="Reading the after action report…" />}><AarPage /></Suspense>} />
         {/* The charts popped out of a game into a window of their own. */}
+        {siteRoutes()}
         <Route path="/charts" element={<Suspense fallback={<Splash text="Opening the charts…" />}><ChartsWindow /></Suspense>} />
         <Route
           path="/app"
@@ -67,6 +69,7 @@ export function App() {
             <Route path="games" element={<GamesHub />} />
             <Route path="players" element={<Navigate to="../home" replace />} />
             <Route path="chat" element={<ChatPage />} />
+            {lobbyRoutes()}
             <Route path="admin/announcements" element={<AdminAnnouncements />} />
           </Route>
           <Route path="profile/:uid" element={<ProfileRedirect />} />

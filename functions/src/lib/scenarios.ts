@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { ALL_SCENARIOS, applyBalance, isPlayable, newSk1Game, sk1Ruleset } from '@asl/content';
+import { ALL_SCENARIOS, applyBalance, applyCampaign, isOptionToken, isPlayable, newSk1Game, optionOff, optionalRulesOf, sk1Ruleset, type MatchCampaign } from '@asl/content';
 import type { Action, Engine, GameState } from '@asl/engine';
 import { scenarioRuleset, type ScenarioDef, type ScenarioRuleset } from '@asl/rules';
-import { RANDOM_SIDE, type MatchSummary, type RulesetId } from '@asl/platform';
+import { RANDOM_SIDE, type MatchCampaignDoc, type MatchSummary, type RulesetId } from '@asl/platform';
 import type { Auth } from './auth';
 
 // The platform's lobby rulesets and the rules package's scenario rulesets are the same two names.
@@ -12,19 +12,26 @@ void sameRulesets;
 
 export { ALL_SCENARIOS };
 
-/** Validate a scenario choice and apply its balance options; returns the playable scenario and the ruleset hash it pins. */
-export function prepareScenario(scenarioId: unknown, balance: unknown): { scenario: ScenarioDef; balance: string[]; versionHash: string } {
+/**
+ * Validate a scenario choice and apply its balance options (and the optional rules its creator left out, `off:<rule>`,
+ * ASLRB A.4), then a season battle's refit (`campaign`); returns the playable scenario and the ruleset hash it pins.
+ */
+export function prepareScenario(scenarioId: unknown, balance: unknown, campaign?: MatchCampaignDoc | null): { scenario: ScenarioDef; balance: string[]; versionHash: string } {
   const base = ALL_SCENARIOS.find((s) => s.id === scenarioId);
   if (!base) throw new HttpsError('invalid-argument', 'Unknown scenario.');
   if (!isPlayable(base)) throw new HttpsError('failed-precondition', 'That scenario is not playable yet.', { code: 'coming-soon' });
   // A scenario kept from players is played in the emulator only.
   if (base.devOnly && process.env['FUNCTIONS_EMULATOR'] !== 'true') throw new HttpsError('failed-precondition', 'That scenario is not playable yet.', { code: 'coming-soon' });
-  const allowed = new Set((base.balance ?? []).map((b) => b.side));
+  const allowed = new Set([...(base.balance ?? []).map((b) => b.side), ...optionalRulesOf(base).map((o) => optionOff(o.id))]);
   const sides = Array.isArray(balance) ? balance.filter((b): b is string => typeof b === 'string') : [];
-  for (const s of sides) if (!allowed.has(s)) throw new HttpsError('invalid-argument', `No balance option for ${s}.`);
-  const scenario = applyBalance(base, sides);
+  for (const s of sides) if (!allowed.has(s)) throw new HttpsError('invalid-argument', isOptionToken(s) ? 'That scenario has no such optional rule.' : `No balance option for ${s}.`);
+  const scenario = applyCampaign(applyBalance(base, sides), campaign as MatchCampaign | null | undefined);
   return { scenario, balance: sides, versionHash: sk1Ruleset(scenario).versionHash };
 }
+
+/** The scenario a match plays: its balance options and, for a season battle, its refit. */
+export const prepareMatchScenario = (match: { scenarioId: string; balance: string[]; campaign?: MatchCampaignDoc }) =>
+  prepareScenario(match.scenarioId, match.balance, match.campaign);
 
 /** The lobby ruleset a scenario belongs to, which a match or post on it carries. */
 export const rulesetOf = (scenario: ScenarioDef): RulesetId => scenarioRuleset(scenario);

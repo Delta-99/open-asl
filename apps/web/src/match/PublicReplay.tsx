@@ -29,7 +29,7 @@ export function PublicReplay() {
   }, [id]);
   // Built once per scenario and balance, not at every update of the match document (a replay is rebuilt from it).
   const balance = JSON.stringify(match?.balance ?? null);
-  const scenario: ScenarioDef | null = useMemo(() => (match ? matchScenario(match.scenarioId, match.balance) ?? null : null),
+  const scenario: ScenarioDef | null = useMemo(() => (match ? matchScenario(match.scenarioId, match.balance, match.campaign) ?? null : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [match?.scenarioId, balance]);
   const closed = !match || (match.model === 'views' && match.status === 'active');

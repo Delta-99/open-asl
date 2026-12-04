@@ -1,14 +1,17 @@
+import type { Transaction } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { RuleError, type Action, type Engine, type GameState } from '@asl/engine';
-import type { ScenarioDef } from '@asl/rules';
+import { CZ_WINDOW, czChoiceIllegal, viewMemo, type CzChoice, type CzPrefs, type ViewMemo } from '@asl/rules';
+import { closingChoice, type EarlyAnswerDoc } from './lib/windows';
+import type { FullViewMark, ScenarioDef } from '@asl/rules';
 import { COL, actionDocId, recordEarlyQuit, type MatchActionDoc, type MatchDoc, type MatchResult } from '@asl/platform';
 import { db, now } from './lib/app';
-import { snapshotsOf, stepsOf, usesViews, viewersOf, type ViewStep } from './lib/views';
-import { rewindViews, seedOf, writeSnapshots, writeSteps } from './lib/viewStore';
+import { roomStepOf, snapshotsOf, stepsOf, usesRoom, usesViews, viewersOf, type ViewSeqs, type ViewStep } from './lib/views';
+import { rewindRoom, rewindViews, roomMarkBefore, roomMarkOf, seedOf, viewSeqsBefore, viewSeqsOf, writeRoomMark, writeRoomStep, writeSnapshots, writeSteps } from './lib/viewStore';
 import { deadlineAfter, deadlinePassed } from './lib/clock';
 import { requireMember, requireString } from './lib/auth';
-import { otherSide, prepareScenario, replay, summaryOf } from './lib/scenarios';
+import { otherSide, prepareMatchScenario, replay, summaryOf } from './lib/scenarios';
 import { readUser } from './lib/users';
 import { applyMatchResult, hasReachedOfficialThreshold, matchRef } from './matches';
 import { abandonedPatch } from './lib/abandon';
@@ -17,10 +20,22 @@ import { abandonedPatch } from './lib/abandon';
  * Positions already replayed by this instance, keyed by match id. A position is only trusted
  * while the match document still reports the same action count, which the transaction checks.
  */
-const positions = new Map<string, { count: number; seed: string; engine: Engine; state: GameState }>();
+interface Position {
+  count: number;
+  seed: string;
+  engine: Engine;
+  state: GameState;
+  /** Under the views model, each viewer's event sequence at its current snapshot (the next step numbers on from it). */
+  viewSeqs: ViewSeqs;
+  /** Where the commentators' full view is released to (`roomServed` matches; null otherwise). */
+  room: FullViewMark | null;
+  /** The views' LOS answers (Right of Inspection, A12.16), kept with the position from one action to the next. */
+  viewMemo: ViewMemo;
+}
+const positions = new Map<string, Position>();
 const POSITION_CACHE = 64;
 
-function remember(matchId: string, pos: { count: number; seed: string; engine: Engine; state: GameState }) {
+function remember(matchId: string, pos: Position) {
   positions.delete(matchId);
   positions.set(matchId, pos);
   if (positions.size > POSITION_CACHE) positions.delete(positions.keys().next().value!);
@@ -30,11 +45,14 @@ function remember(matchId: string, pos: { count: number; seed: string; engine: E
 async function position(matchId: string, match: MatchDoc) {
   const cached = positions.get(matchId);
   if (cached && cached.count === match.actionCount) return cached;
-  const { scenario, versionHash } = prepareScenario(match.scenarioId, match.balance);
+  const { scenario, versionHash } = prepareMatchScenario(match);
   if (versionHash !== match.rulesetVersionHash) throw new HttpsError('failed-precondition', 'This match was started under an older ruleset.', { code: 'ruleset-mismatch' });
   const actions = await recording(matchId, match);
   const seed = await seedOf(matchRef(matchId), match);
-  const pos = { count: actions.length, seed, ...replayed(scenario, seed, actions) };
+  const game = replayed(scenario, seed, actions);
+  const viewSeqs = usesViews(match) ? await viewSeqsOf(matchRef(matchId), viewersOf(match, game.state.sides)) : {};
+  const room = usesRoom(match) ? await roomMarkOf(matchRef(matchId)) : null;
+  const pos = { count: actions.length, seed, viewSeqs, room, viewMemo: viewMemo(), ...game };
   remember(matchId, pos);
   return pos;
 }
@@ -68,7 +86,7 @@ async function activeMatch(matchId: string): Promise<MatchDoc> {
  * one, the lobby summary and the clock are refreshed, and a finished game is scored in the same
  * transaction. `before` is the match as read just before; the commit requires it unchanged.
  */
-async function playAction(matchId: string, before: MatchDoc, pos: { seed: string; engine: Engine; state: GameState }, action: Record<string, unknown>) {
+async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position, 'count'>, action: Record<string, unknown>) {
   const ref = matchRef(matchId);
   const decision = pos.engine.currentDecision(pos.state);
   if (!decision) throw new HttpsError('failed-precondition', 'The game is over.');
@@ -81,10 +99,25 @@ async function playAction(matchId: string, before: MatchDoc, pos: { seed: string
     throw e;
   }
   const seq = before.actionCount + 1;
-  const summary = summaryOf(pos.engine, next.state);
+  // Under the views model the lobby summary counts actions, not events: the real event count would tell a seat how
+  // much happened out of its sight.
+  const summary = usesViews(before) ? { ...summaryOf(pos.engine, next.state), seq } : summaryOf(pos.engine, next.state);
   const deadline = deadlineAfter(before, pos.engine, next.state, seq);
   // The views model: what each viewer gets of this action, built outside the transaction like the position.
-  const views = usesViews(before) ? stepsOf(pos.engine, pos.state, next, seq, decision.owner, viewersOf(before, next.state.sides)) : null;
+  const views = usesViews(before) ? stepsOf(pos.engine, pos.state, next, seq, decision.owner, viewersOf(before, next.state.sides), pos.seed, pos.viewSeqs, pos.viewMemo) : null;
+  // The commentators' full view: the step is stored now and released at the end of the Player Turn while a "?" or a
+  // hidden unit is in play (A12.1 footnote 18).
+  const room = usesRoom(before) ? roomStepOf(pos.state, next, seq, decision.owner, pos.room ?? { seq: 0, held: null }) : null;
+  const writeViews = (tx: Transaction) => {
+    if (views) {
+      writeSnapshots(tx, ref, views.snapshots);
+      writeSteps(tx, ref, views.steps);
+    }
+    if (room) {
+      writeRoomStep(tx, ref, room.step);
+      writeRoomMark(tx, ref, room.mark, room.step.before);
+    }
+  };
 
   const scored = await db.runTransaction(async (tx) => {
     const match = (await tx.get(ref)).data();
@@ -95,22 +128,17 @@ async function playAction(matchId: string, before: MatchDoc, pos: { seed: string
       const [p1, p2] = match.playerIds as [string, string];
       const players = { [p1]: await readUser(tx, p1), [p2]: await readUser(tx, p2) };
       tx.set(ref.collection(COL.actions).doc(actionDocId(seq)), actionDoc);
-      if (views) {
-        writeSnapshots(tx, ref, views.snapshots);
-        writeSteps(tx, ref, views.steps);
-      }
+      writeViews(tx);
       // A finished match opens its recording: the seed comes back onto the document for replays and the report.
       return applyMatchResult(tx, ref, match, players, next.state.result, { summary, actionCount: seq, deadline: null, ...(views ? { seed: pos.seed } : {}) });
     }
     tx.set(ref.collection(COL.actions).doc(actionDocId(seq)), actionDoc);
-    if (views) {
-      writeSnapshots(tx, ref, views.snapshots);
-      writeSteps(tx, ref, views.steps);
-    }
+    writeViews(tx);
     tx.update(ref, { summary, actionCount: seq, deadline, undo: null, updatedAt: now() });
     return null;
   });
-  remember(matchId, { count: seq, seed: pos.seed, engine: pos.engine, state: next.state });
+  const viewSeqs = views ? Object.fromEntries(views.snapshots.map((v) => [v.viewer, v.eventSeq])) : {};
+  remember(matchId, { count: seq, seed: pos.seed, engine: pos.engine, state: next.state, viewSeqs, room: room?.mark ?? null, viewMemo: pos.viewMemo });
   // The report follows from the completion marker (`writeAarOnMatchCompleted`); the player already sees the result on their own board.
   return { seq, result: scored ? (scored.result satisfies MatchResult) : null, steps: views?.steps ?? null, snapshots: views?.snapshots ?? null };
 }
@@ -151,6 +179,9 @@ async function submit(req: CallableRequest) {
   const decision = pos.engine.currentDecision(pos.state);
   if (!decision) throw new HttpsError('failed-precondition', 'The game is over.');
   if (before.seats[decision.owner]?.uid !== uid) throw new HttpsError('failed-precondition', 'It is not your decision.', { code: 'not-your-turn' });
+  // A window is answered early through `answerWindow` and closes on time (`closeWindow`): never at once, which would end
+  // the fixed wait early and tell the opponent the answer was given (ASLRB A12.1 footnote 18).
+  if (decision.kind === CZ_WINDOW) throw new HttpsError('failed-precondition', 'This window closes on time; your answer is held until then.', { code: 'window' });
   const played = await playAction(matchId, before, pos, action as Record<string, unknown>);
   // The caller's own view of the result, so their board moves on without waiting for the listener.
   const mine = (list: { viewer: string }[] | null) => list?.find((v) => v.viewer === decision.owner);
@@ -174,13 +205,14 @@ async function enforceTimeout(matchId: string, match: MatchDoc, uid: string, out
   const decision = pos.engine.currentDecision(pos.state);
   if (!decision || decision.owner !== deadline.side) throw new HttpsError('failed-precondition', 'The position has moved on.', { code: 'stale' });
 
+  if (deadline.class === 'window') throw new HttpsError('failed-precondition', 'A window closes by itself; it is charged to no clock.', { code: 'window' });
   if (outcome === 'pass') {
     // The only interrupt is the defender's first-fire call; the opponent may let it lapse as a pass.
     if (decision.deadlineClass !== 'interrupt') throw new HttpsError('failed-precondition', 'Only a first-fire call can be passed for the other side.');
     await playAction(matchId, match, pos, { type: 'defPass' });
     return 'passed';
   }
-  const { scenario } = prepareScenario(match.scenarioId, match.balance);
+  const { scenario } = prepareMatchScenario(match);
   const ref = matchRef(matchId);
   const seedBack = usesViews(match) ? { seed: pos.seed } : {};
   const scored = await db.runTransaction(async (tx) => {
@@ -233,6 +265,7 @@ export const requestUndo = onCall(async (req) => {
   if (seq !== before.actionCount || seq < 1) throw new HttpsError('failed-precondition', 'The position has moved on.', { code: 'stale' });
   const actions = await recording(matchId, before);
   if (actions[actions.length - 1]?.side !== side) throw new HttpsError('failed-precondition', 'Only your own last action can be taken back, before the other side has answered it.');
+  if (revealedByLast(before, await seedOf(matchRef(matchId), before), actions)) throw new HttpsError('failed-precondition', 'That action rolled dice or showed you something hidden: it cannot be taken back.', { code: 'revealed' });
   const id = `${seq}-${Date.now()}`;
   const ref = matchRef(matchId);
   await db.runTransaction(async (tx) => {
@@ -245,6 +278,22 @@ export const requestUndo = onCall(async (req) => {
   });
   return { id };
 });
+
+/** What a step may show its own side that its action did not decide: dice, a "?" lost, a Dummy removed, a hidden unit revealed. */
+const REVEALING = new Set(['dice.rolled', 'sk4.concealment.lost', 'asl.cz.dummyRemoved', 'asl.cz.shown', 'sk2.hip.revealed', 'sk2.hip.unitRevealed', 'asl.fort.revealed']);
+
+/**
+ * Full ASL online: no undo of an action whose step showed its side anything the action itself did not decide (A12.1
+ * footnote 18: the referee reports what the player may see, and a take-back after seeing it would undo the secret). The
+ * Starter Kit's undo is unchanged.
+ */
+function revealedByLast(match: MatchDoc, seed: string, actions: Action[]): boolean {
+  const { scenario } = prepareMatchScenario(match);
+  if (scenario.ruleset !== 'full-asl' || !usesViews(match)) return false;
+  const back = replayed(scenario, seed, actions.slice(0, -1));
+  const t = back.engine.submit(back.state, actions[actions.length - 1]!);
+  return t.events.some((e) => REVEALING.has(e.type));
+}
 
 /** cancelUndo: the asker withdraws a pending request and plays on. */
 export const cancelUndo = onCall(async (req) => {
@@ -277,11 +326,18 @@ export const answerUndo = onCall(async (req) => {
 
   // The position to go back to is built outside the transaction, like an action's.
   let back: { engine: Engine; state: GameState } | null = null;
+  let backSeqs: ViewSeqs = {};
+  let backRoom: { back: FullViewMark; was: FullViewMark } | null = null;
   const seed = await seedOf(ref, before);
   if (allow) {
     const actions = await recording(matchId, before);
-    const { scenario } = prepareScenario(before.scenarioId, before.balance);
+    const { scenario } = prepareMatchScenario(before);
     back = replayed(scenario, seed, actions.slice(0, -1));
+    if (usesViews(before)) backSeqs = await viewSeqsBefore(ref, undo.seq, viewersOf(before, back.state.sides), back.state.seq);
+    if (usesRoom(before)) {
+      const was = await roomMarkOf(ref);
+      backRoom = { back: (await roomMarkBefore(ref, undo.seq)) ?? was, was };
+    }
   }
   await db.runTransaction(async (tx) => {
     const match = (await tx.get(ref)).data();
@@ -294,10 +350,66 @@ export const answerUndo = onCall(async (req) => {
     }
     const seq = undo.seq - 1;
     tx.delete(ref.collection(COL.actions).doc(actionDocId(undo.seq)));
-    if (usesViews(match)) rewindViews(tx, ref, undo.seq, snapshotsOf(back.engine, back.state, seq, viewersOf(match, back.state.sides)));
-    tx.update(ref, { summary: summaryOf(back.engine, back.state), actionCount: seq, deadline: deadlineAfter(match, back.engine, back.state, seq), undo: { ...match.undo, status: 'allowed' }, updatedAt: now() });
+    if (usesViews(match)) rewindViews(tx, ref, undo.seq, snapshotsOf(back.engine, back.state, seq, viewersOf(match, back.state.sides), seed, backSeqs));
+    if (backRoom) rewindRoom(tx, ref, undo.seq, backRoom.back, backRoom.was);
+    const summary = usesViews(match) ? { ...summaryOf(back.engine, back.state), seq } : summaryOf(back.engine, back.state);
+    tx.update(ref, { summary, actionCount: seq, deadline: deadlineAfter(match, back.engine, back.state, seq), undo: { ...match.undo, status: 'allowed' }, updatedAt: now() });
   });
   positions.delete(matchId);
-  if (back) remember(matchId, { count: undo.seq - 1, seed, ...back });
+  if (back) remember(matchId, { count: undo.seq - 1, seed, viewSeqs: backSeqs, room: backRoom?.back ?? null, viewMemo: viewMemo(), ...back });
   return { undone: allow };
+});
+
+// ---------------------------------------------------------------- windows (full ASL concealment)
+
+const earlyAnswer = (matchId: string) => matchRef(matchId).collection(COL.private).doc('czWindow');
+
+/**
+ * answerWindow: the owner of an open window (ASLRB A12.1 footnote 18; the "Ask each time" mode) answers it early. The
+ * answer is kept on the server and played when the window closes, so the opponent waits the same whatever the answer
+ * and whenever it was given.
+ */
+export const answerWindow = onCall(async (req) => {
+  const { uid } = requireMember(req);
+  const matchId = requireString(req.data?.matchId, 'matchId');
+  const seq = req.data?.seq;
+  const choice = req.data?.choice as CzChoice | undefined;
+  const match = await activeMatch(matchId);
+  if (seq !== match.actionCount) throw new HttpsError('failed-precondition', 'The position has moved on.', { code: 'stale' });
+  const pos = await position(matchId, match);
+  const decision = pos.engine.currentDecision(pos.state);
+  if (!decision || decision.kind !== CZ_WINDOW) throw new HttpsError('failed-precondition', 'No window is open.', { code: 'stale' });
+  if (match.seats[decision.owner]?.uid !== uid) throw new HttpsError('failed-precondition', 'It is not your decision.', { code: 'not-your-turn' });
+  const why = czChoiceIllegal(decision, choice);
+  if (why) throw new HttpsError('invalid-argument', why, { code: 'illegal' });
+  await earlyAnswer(matchId).set({ seq, side: decision.owner, choice: choice! } satisfies EarlyAnswerDoc);
+  return { held: true };
+});
+
+/** The answer a closing window takes (`closingChoice`), from the owner's early answer and standing orders. */
+export async function windowAnswer(matchId: string, match: MatchDoc, pos: { engine: Engine; state: GameState }): Promise<CzChoice> {
+  const decision = pos.engine.currentDecision(pos.state)!;
+  const early = (await earlyAnswer(matchId).get()).data() as EarlyAnswerDoc | undefined;
+  const prefs = (await matchRef(matchId).collection(COL.seatPrefs).doc(decision.owner).get()).data() as CzPrefs | undefined;
+  return closingChoice(pos.engine, pos.state, match.actionCount, early, prefs);
+}
+
+/**
+ * closeWindow: either seat, once the window's fixed time is up, has the server play its one recorded answer. Both clients
+ * ask at the deadline; the first one plays it and the other finds the position moved on.
+ */
+export const closeWindow = onCall(async (req) => {
+  const { uid } = requireMember(req);
+  const matchId = requireString(req.data?.matchId, 'matchId');
+  const match = await activeMatch(matchId);
+  if (!match.playerIds.includes(uid)) throw new HttpsError('permission-denied', 'You are not seated at this table.');
+  const deadline = match.deadline;
+  if (!deadline || deadline.class !== 'window' || deadline.seq !== match.actionCount) throw new HttpsError('failed-precondition', 'No window is open.', { code: 'stale' });
+  if (!deadlinePassed(deadline)) throw new HttpsError('failed-precondition', 'The window is still open.', { code: 'not-expired' });
+  const pos = await position(matchId, match);
+  const decision = pos.engine.currentDecision(pos.state);
+  if (!decision || decision.kind !== CZ_WINDOW) throw new HttpsError('failed-precondition', 'No window is open.', { code: 'stale' });
+  const choice = await windowAnswer(matchId, match, pos);
+  const played = await playAction(matchId, match, pos, { type: 'cz.window', choice });
+  return { seq: played.seq };
 });

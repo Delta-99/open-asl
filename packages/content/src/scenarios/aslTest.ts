@@ -545,5 +545,166 @@ export const ASL_TESTBED_HOB_SCENARIO: ScenarioDef = {
   ],
 };
 
+/**
+ * The test bed for Battlefield Integrity (full ASL A16): both sides start with at least ten squad-equivalents (A16
+ * preamble), the card's brackets are the starting OB's MMC BPV (Russian [82], base 9; German [97], base 10), ELR 3 so a
+ * drop shows and Replacement still happens. A German reinforcement group (an 8-1, three 4-6-7 and a PzKpfw IVF2) enters
+ * on Turn 2 along the east edge: 30 BPV raise the base to 13 (A16.12) and open a regain attempt (A16.3). The Russian T-34
+ * M41 starts as Unopposed Armor (the PSW 234/1's 20L AP TK# 6 at 12 hexes less its side AF 6 is 0 < 5) until the PzKpfw
+ * IV arrives (75L AP 17 - 6 = 11). Board, setup areas and victory as T1.
+ */
+export const ASL_TESTBED_INTEGRITY_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-integrity',
+  number: 'T14',
+  title: 'T14 Full ASL Test Bed: Battlefield Integrity',
+  sides: [
+    { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3, san: 7, setupFirst: true },
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 7 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Battlefield Integrity (A16): the Integrity Base and Casualty Tally, the Integrity Check that lowers a side\'s ELR, Unopposed Armor, and regaining ELR after reinforcements or a leader\'s Battle Hardening.',
+  ],
+  forces: [
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L91', count: 1 },
+        { def: 'ru.L70', count: 1 },
+        { def: 'ru.L61', count: 1 },
+        { def: 'ru.458', count: 1, withSw: ['ru.MMG'] },
+        { def: 'ru.458', count: 1 },
+        { def: 'ru.447', count: 1, withSw: ['ru.HMG'] },
+        { def: 'ru.447', count: 1, withSw: ['ru.LMG'] },
+        { def: 'ru.447', count: 2 },
+        { def: 'ru.527', count: 2 },
+        { def: 'ru.426', count: 3 },
+        { def: 'ru.228c', count: 1, withSw: ['ru.AT45L'] },
+        { def: 'ru.T34M41', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on/between hexrows C and P', hexes: hexesWhere('u', { rows: ['C', 'P'] }) },
+    },
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L92', count: 1 },
+        { def: 'ge.L80', count: 1 },
+        { def: 'ge.838', count: 1, withSw: ['ge.FT', 'ge.DC'] },
+        { def: 'ge.548', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.HMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 1 },
+        { def: 'ge.447', count: 4 },
+        { def: 'ge.psw2341', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on/between hexrows S and GG', hexes: hexesWhere('u', { rows: ['S', 'GG'] }) },
+    },
+    {
+      id: 'ge-reinforcements',
+      side: 'ge',
+      group: 'Reinforcements',
+      units: [
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.467', count: 3 },
+        { def: 'ge.pzivf2', count: 1 },
+      ],
+      setup: { kind: 'enter', turn: 2, edge: 'E', description: 'enter on Turn 2 along the east edge' },
+    },
+  ],
+  ssr: [
+    {
+      module: 'battlefield-integrity',
+      params: { bpv: { ru: 82, ge: 97 } },
+      text: 'Battlefield Integrity (A16) is in effect for both sides: Russian [82], German [97].',
+    },
+  ],
+};
+
+/**
+ * The test bed for concealment (full ASL A12.1-A12.16): OB "?" for both sides (8 Russian, 4 German, 2 more with the German
+ * reinforcements), so Dummy stacks, Detection, the Concealment Table's ranges and gain by Cases I, J and K come up. The
+ * Russians add a 2-2-8 crew with an emplaced 45L AT Gun and one squad-equivalent set up HIP; a roadblock and 6 A-P mine
+ * factors give B9.324 and A12.11's mine showing their ground. The Russian 4-5-8s are Stealthy and the German 4-4-7s Lax, so
+ * the A12.122 drm come up. ELR 3, SAN 7, August; the test bed's Victory Conditions.
+ */
+export const ASL_TESTBED_CONCEALMENT_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-concealment',
+  number: 'T15',
+  title: 'T15 Full ASL Test Bed: Concealment',
+  sides: [
+    { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3, san: 7, setupFirst: true },
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 7 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Concealment (A12): OB "?" counters and Dummy stacks, Detection, loss and gain by the Concealment Table, Right of Inspection.',
+  ],
+  forces: [
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L91', count: 1 },
+        { def: 'ru.L80', count: 1 },
+        { def: 'ru.458', count: 1, withSw: ['ru.MMG'] },
+        { def: 'ru.458', count: 1 },
+        { def: 'ru.447', count: 1, withSw: ['ru.LMG'] },
+        { def: 'ru.447', count: 1, withSw: ['ru.HMG'] },
+        { def: 'ru.447', count: 2 },
+        { def: 'ru.426', count: 2 },
+        { def: 'ru.228c', count: 1, withSw: ['ru.AT45L'] },
+      ],
+      concealment: 8,
+      setup: { kind: 'area', description: 'set up on/between hexrows C and P', hexes: hexesWhere('u', { rows: ['C', 'P'] }) },
+    },
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L92', count: 1 },
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.838', count: 1, withSw: ['ge.DC'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 1 },
+        { def: 'ge.447', count: 3 },
+        { def: 'ge.psw2341', count: 1 },
+      ],
+      concealment: 4,
+      setup: { kind: 'area', description: 'set up on/between hexrows S and GG', hexes: hexesWhere('u', { rows: ['S', 'GG'] }) },
+    },
+    {
+      id: 'ge-reinforcements',
+      side: 'ge',
+      group: 'Reinforcements',
+      units: [
+        { def: 'ge.L80', count: 1 },
+        { def: 'ge.467', count: 2 },
+      ],
+      concealment: 2,
+      setup: { kind: 'enter', turn: 2, edge: 'E', description: 'enter on Turn 2 along the east edge' },
+    },
+  ],
+  ssr: [
+    {
+      module: 'hidden-units',
+      params: { side: 'ru', quota: 1, notOpenGround: true, rule: 'SSR 1' },
+      text: 'One Russian squad (or its equivalent) may set up using HIP (A12.3) in a hex that is not Open Ground.',
+    },
+    {
+      module: 'fortifications',
+      params: { side: 'ru', roadblocks: 1, mines: { factors: 6 }, within: 'setup', rule: 'SSR 2' },
+      text: 'The Russians receive one roadblock and 6 A-P minefield factors, set up in the Russian setup area, hidden or open per A12.33; minefields are recorded (B28.1).',
+    },
+    { module: 'stealthy', params: { side: 'ru', defs: ['ru.458'] }, text: 'The Russian 4-5-8 squads are Stealthy (A11.17).' },
+    { module: 'lax', params: { side: 'ge', defs: ['ge.447'] }, text: 'The German 4-4-7 squads are Lax (A11.18).' },
+  ],
+};
+
 /** The scenarios that play under the Full ASL ruleset. */
-export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO];
+export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO];

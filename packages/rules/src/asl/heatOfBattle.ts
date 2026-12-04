@@ -148,7 +148,12 @@ export function battleHarden(ctx: Ctx, unit: PieceId) {
   if (!accepted) return;
   if (to !== 'fanatic') ctx.emit('piece.replaced', { id: unit, defId: to, from: p.defId, reason: 'bh' });
   setTags(ctx, unit, { [T.broken]: null, [T.dm]: null, [T.pinned]: null, disrupted: null, ...(to === 'fanatic' ? { fanatic: true } : {}) });
+  ctx.proc<HardenedFn>(HOB_HARDENED)(ctx, unit, to);
 }
+
+/** What follows an accepted Battle Hardening, once the unit is exchanged (A16.3's regain attempt after a leader's). */
+export type HardenedFn = (ctx: Ctx, unit: PieceId, to: string) => void;
+export const HOB_HARDENED = 'asl.hob.hardened';
 
 export const HOB_SURRENDER_EVENT = 'asl.hob.surrender';
 /**
@@ -242,6 +247,7 @@ export const aslHeatOfBattleModule: RuleModule = {
       ref: 'ASLRB A15.44',
       apply: (v, { unit }, env) => v && hasKnownEnemyInLos(env, pieceOf(env, unit)),
     });
+    r.procedure<HardenedFn>(HOB_HARDENED, () => () => {});
     r.procedure<HobEffectFn>(HOB_EFFECT, () => (ctx, unit, result) => {
       if (result === 'harden') battleHarden(ctx, unit);
       if (result === 'surrender') hobSurrender(ctx, unit);

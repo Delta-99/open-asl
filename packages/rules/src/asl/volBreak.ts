@@ -50,6 +50,16 @@ export interface VolBreakEvent {
 }
 export type VolBreakAction = Action & { type: 'rout.volBreak'; unit: PieceId };
 
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * Whether the side's Voluntary Break step opens though none of its units may break: a condition the other side can
+     * know holds where a unit it cannot see could (a "?" stack, real or Dummy alike; A12.1 footnote 18).
+     */
+    'rout.volBreakOpens': { ctx: { side: SideId }; value: boolean };
+  }
+}
+
 const volState = (env: QueryEnv) => env.state.ext[VOL_BREAK_EXT] as VolBreakState | undefined;
 
 const isPersonnel = (env: QueryEnv, p: Piece) => !!mmc(env, p) || !!smc(env, p);
@@ -174,7 +184,7 @@ export const aslVolBreakModule: RuleModule = {
       const st = volState(ctx);
       if (!(st && st.side === side && st.done)) {
         const units = volBreakers(ctx, side);
-        if (units.length) {
+        if (units.length || ctx.query('rout.volBreakOpens', { side }, false)) {
           ctx.emit('asl.volBreak.state', { state: { side, done: false } satisfies VolBreakState });
           ask(ctx, side, units);
           return;

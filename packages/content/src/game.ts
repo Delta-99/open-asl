@@ -1,5 +1,5 @@
 import { Engine, buildRuleset, type RuleModule } from '@asl/engine';
-import { CAVES_MODULE, type CavesParams, PANZERFAUST_MODULE, PTO_TERRAIN_MODULE, RIVER_MODULE, type RiverParams, SECRET_LENGTH_MODULE, SK4_TERRAIN, aslCoreModules, scenarioRuleset, type CounterDef, type SecretLengthParams, type SpecialAmmoDef, exitVpCondition, panzerfaustModule, pfDeniedBySsr, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, sk4CoreModules, turnModule, type ScenarioDef, type Statics } from '@asl/rules';
+import { BATTLEFIELD_INTEGRITY_MODULE, CAVES_MODULE, battlefieldIntegrityIllegal, type CavesParams, PANZERFAUST_MODULE, PTO_TERRAIN_MODULE, RIVER_MODULE, type RiverParams, SECRET_LENGTH_MODULE, SK4_TERRAIN, aslCoreModules, aslConcealmentModules, scenarioRuleset, type CounterDef, type SecretLengthParams, type SpecialAmmoDef, exitVpCondition, panzerfaustModule, pfDeniedBySsr, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, sk4CoreModules, turnModule, type ScenarioDef, type Statics } from '@asl/rules';
 import { SSR_MODULES, type RedrawTerrainParams } from './ssr';
 import { ASSETS, COUNTERS, SK1_COUNTER_IDS, aslExtraCounters, sk1Counters, sk2Counters, sk3Counters, sk4Counters } from './counters';
 
@@ -49,6 +49,23 @@ export function needsSk4(scenario: ScenarioDef): boolean {
   return scenario.forces.some((f) => f.units.some((u) => COUNTERS[u.def]?.nationality === 'ja'));
 }
 
+/** SSR modules that let units set up or go hidden or concealed (SK4 8.3 by SSR; hidden units by SSR, as A12.3 HIP). */
+const HIDING_SSR_MODULES = new Set(['concealment', 'hidden-units']);
+
+/**
+ * Whether a "?" or a hidden unit can ever be in play in a scenario: full ASL (A12 concealment is a core rule), the
+ * Pacific chapter (SK4 8.3 concealment, the Japanese hidden 10% of SK4 8.1.8.5), an SSR that hides or conceals units,
+ * or a Gun, which may set up hidden (SK2 6.4). It may answer yes for a scenario where it never happens; it never
+ * answers no where it can. An omniscient view of such a match is held back while one is in play (A12.1 footnote 18).
+ */
+export function hiddenPossible(scenario: ScenarioDef): boolean {
+  if (scenarioRuleset(scenario) === 'full-asl' || needsSk4(scenario)) return true;
+  if (scenario.ssr.some((s) => HIDING_SSR_MODULES.has(s.module))) return true;
+  // A Gun of a side the card does not deny HIP ("Guns may not use HIP", SK2 6.4 by SSR).
+  const noHip = (side: string) => scenario.ssr.some((s) => s.module === 'no-hip' && !(s.params as { units?: boolean } | undefined)?.units && (!(s.params as { side?: string } | undefined)?.side || (s.params as { side: string }).side === side));
+  return scenario.forces.some((f) => !noHip(f.side) && f.units.some((u) => [u.def, ...(u.withSw ?? [])].some((id) => COUNTERS[id]?.kind === 'gun')));
+}
+
 /**
  * Whether German Infantry may fire Panzerfausts (SK4 4.4.2): a date from October 1943, German squads on
  * a side, and an enemy vehicle in the order of battle (or the `panzerfaust` SSR). Only then is the
@@ -82,8 +99,13 @@ export function rulesetFor(scenario: ScenarioDef) {
     if (!ssr.includes(m)) ssr.push(m);
   }
   const panzerfaust = needsPanzerfaust(scenario) && !ssr.includes(panzerfaustModule) ? [panzerfaustModule] : [];
+  const bi = battlefieldIntegrityIllegal(scenario, COUNTERS);
+  if (bi) throw new Error(`${scenario.id}: ${bi}`);
   // A card's SSR module that full ASL installs as a core rule (the A2.9 setup Deployment) is installed once.
-  if (scenarioRuleset(scenario) === 'full-asl') return buildRuleset('asl-full', [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...panzerfaust, ...aslCoreModules, ...ssr.filter((m) => !aslCoreModules.includes(m))]);
+  if (scenarioRuleset(scenario) === 'full-asl') {
+    const core = [...aslCoreModules, ...aslConcealmentModules];
+    return buildRuleset('asl-full', [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...panzerfaust, ...core, ...ssr.filter((m) => !core.includes(m))]);
+  }
   if (needsSk4(scenario)) {
     // SK4 installs some SSR modules as core rules (hidden units for the Japanese 10%, SK4 8.1.8.5): a card listing the same module adds nothing.
     const core = [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...panzerfaust, ...sk4CoreModules];
@@ -188,9 +210,27 @@ export function newGame(scenario: ScenarioDef, seed: string, opts: { los?: 'pixe
 /** @deprecated Older name of `newGame`. */
 export const newSk1Game = newGame;
 
-/** Apply the chosen sides' balance options, returning a new scenario. */
+/**
+ * Optional rules a card puts in play that the players may still leave out before play (ASLRB A.4 "agree on their use
+ * prior to play"): Battlefield Integrity (A16, "this rule is considered optional"). In play by default where the card
+ * prints it; leaving one out travels in a match's balance list as `off:<rule>` (`optionOff`).
+ */
+export const OPTIONAL_RULES: { id: string; label: string; ref: string }[] = [{ id: BATTLEFIELD_INTEGRITY_MODULE, label: 'Battlefield Integrity', ref: 'A16, optional' }];
+const OFF = 'off:';
+export const optionOff = (rule: string) => `${OFF}${rule}`;
+export const isOptionToken = (entry: string) => entry.startsWith(OFF);
+/** The sides of a balance list, without the optional rules turned off. */
+export const balanceSidesOf = (list: string[]) => list.filter((s) => !isOptionToken(s));
+/** The optional rules a scenario's card puts in play (each may be turned off at game creation). */
+export const optionalRulesOf = (scenario: ScenarioDef) => OPTIONAL_RULES.filter((o) => scenario.ssr.some((r) => r.module === o.id));
+/** Whether an optional rule is in play in a scenario as built (its balance list applied). */
+export const optionalRuleOn = (scenario: ScenarioDef, rule: string) => scenario.ssr.some((r) => r.module === rule);
+
+/** Apply the chosen sides' balance options (and the optional rules turned off), returning a new scenario. */
 export function applyBalance(scenario: ScenarioDef, sides: string[]): ScenarioDef {
   const sc = JSON.parse(JSON.stringify(scenario)) as ScenarioDef;
+  const off = sides.filter(isOptionToken).map((t) => t.slice(OFF.length));
+  if (off.length) sc.ssr = sc.ssr.filter((r) => !off.includes(r.module));
   for (const b of scenario.balance ?? []) {
     if (!sides.includes(b.side)) continue;
     if (b.unavailable) throw new Error(`Balance: the ${b.side} provision is not available (${b.unavailable})`);

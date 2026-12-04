@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { collection, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import type { Action, GameState, LoggedEvent } from '@asl/engine';
 import { engineFor } from '@asl/content';
 import type { ScenarioDef } from '@asl/rules';
@@ -8,6 +8,7 @@ import { api, db, errorOf } from '../firebase';
 import { recordError } from '../diagnostics/errorLog';
 import { useOnlineExtras } from './onlineExtras';
 import type { Session } from './session';
+import { emptyBook, noteView, rebuildBook, type LastSeenBook } from './lastSeen';
 
 export interface OnlineSession extends Session {
   mySide: string | null;
@@ -162,6 +163,36 @@ export function useOnlineGame(matchId: string, scenario: ScenarioDef, mySide: st
   const undo = useCallback(() => {}, []);
   const empty = useMemo(() => engine.initialState({ scenarioId: scenario.id, sides: scenario.sides.map((s) => s.side), attacker: scenario.firstSide, seed: 'view' }), [engine, scenario]);
 
+  // Full ASL: what this seat was last shown of each enemy stack it may not inspect now (A12.16). Built from this view's
+  // own steps only: once from all of them when the match opens (so a reload rebuilds it), then from each new view.
+  const fullAsl = scenario.ruleset === 'full-asl';
+  const seat = viewer === PUBLIC_VIEWER ? null : viewer;
+  const [book, setBook] = useState<{ seq: number; book: LastSeenBook } | null>(null);
+  const rebuilding = useRef<string | null>(null);
+  useEffect(() => {
+    setBook(null);
+    rebuilding.current = null;
+  }, [matchId, viewer]);
+  useEffect(() => {
+    if (!fullAsl || !view) return;
+    const key = `${matchId}/${viewer}`;
+    if (book === null) {
+      if (rebuilding.current === key) return;
+      rebuilding.current = key;
+      getDocs(query(collection(db, COL.matches, matchId, COL.views, viewer, COL.steps), orderBy('seq', 'asc')))
+        .then((snap) => {
+          const all = snap.docs.map((d) => d.data() as ViewStepDoc).map((d) => ({ seq: d.seq, events: JSON.parse(d.json) as LoggedEvent[] }));
+          setBook({ seq: view.seq, book: rebuildBook(engine, empty, all, seat, view.seq) });
+        })
+        .catch((e) => {
+          recordError('console', 'last seen: the steps could not be read', errorOf(e).message);
+          setBook({ seq: view.seq, book: noteView(emptyBook(), view.state, seat) });
+        });
+      return;
+    }
+    if (view.seq > book.seq) setBook({ seq: view.seq, book: noteView(book.book, view.state, seat, steps.get(view.seq)?.events ?? []) });
+  }, [fullAsl, view, book, steps, matchId, viewer, engine, empty, seat]);
+
   return {
     engine,
     state: state ?? empty,
@@ -178,6 +209,7 @@ export function useOnlineGame(matchId: string, scenario: ScenarioDef, mySide: st
     sendError,
     loadError,
     lastSide,
+    ...(book ? { lastSeen: book.book } : {}),
     ...extras,
   };
 }

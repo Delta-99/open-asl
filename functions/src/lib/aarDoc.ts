@@ -2,7 +2,7 @@ import { Timestamp, type DocumentReference, type Firestore } from 'firebase-admi
 import type { Action } from '@asl/engine';
 import { buildAar, type AarMeta } from '@asl/aar';
 import { COL, COMPUTER_UID, type AarDoc, type AarPlayer, type MatchActionDoc, type MatchDoc, type MatchResult, type Seat } from '@asl/platform';
-import { prepareScenario } from './scenarios';
+import { prepareMatchScenario } from './scenarios';
 
 /*
  * The after action report of a completed match, built from its recording. Shared by the Cloud
@@ -59,7 +59,7 @@ export async function composeAar(db: Firestore, matchId: string, players: Record
   const ref = db.collection(COL.matches).doc(matchId);
   const match = (await ref.get()).data() as MatchDoc | undefined;
   if (!match || match.status !== 'complete' || !match.result) return null;
-  const { scenario } = prepareScenario(match.scenarioId, match.balance);
+  const { scenario } = prepareMatchScenario(match);
   const recorded = await ref.collection(COL.actions).orderBy('seq').get();
   const docs = recorded.docs.map((d) => d.data() as MatchActionDoc);
   const actions = docs.map((d) => JSON.parse(d.json) as Action);

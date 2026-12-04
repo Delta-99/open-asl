@@ -44,6 +44,12 @@ export function turnBoundaryCheck(id: string) {
     expect(pw?.cc, `${id}: a CC capture record outlived its phase`).toBeUndefined();
     expect(pw?.scrounged, `${id}: a Scrounging record outlived its MPh`).toBeUndefined();
     expect(state.ext['asl.capture.choices'], `${id}: a capture choice outlived its CC`).toBeUndefined();
+    // Battlefield Integrity (ASLRB A16.11, A20.221): a CC capture is tallied or voided when its Location's CC ends, so none
+    // waits at a Player Turn's start; the tally is always below the base (A16.1: it is subtracted at once).
+    for (const [side, r] of Object.entries((state.ext['asl.integrity'] as Record<string, { pending: unknown[]; tally: number; base: number }> | undefined) ?? {})) {
+      expect(r.pending, `${id}: a ${side} CC capture still waits for its tally`).toEqual([]);
+      expect(r.tally, `${id}: the ${side} Casualty Tally reached its base unchecked`).toBeLessThan(r.base);
+    }
     for (const p of Object.values(state.pieces)) {
       if (p.loc.kind !== 'guarded') continue;
       const g = state.pieces[p.loc.by];

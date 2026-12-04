@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { SCENARIO_CATALOG, scenarioById, type ScenarioCatalogEntry } from '@asl/content';
 import { COL, RANDOM_SIDE, bookableStarts, defaultScenarioDuration, hasBookableStart, formatLeft, rankFor, type Competition, type GameListingDoc, type MatchVisibility, type PublicProfileDoc, type RulesetId } from '@asl/platform';
 import { api, db, errorOf } from '../firebase';
+import { optionalRulesNote } from '../match/scenarios';
 import { useMember } from '../auth/AuthProvider';
 import { toDate, useNow } from '../ui/time';
 import { Modal } from '../ui/Modal';
@@ -194,11 +195,13 @@ interface ComposerProps {
   competition: Competition;
   visibility: MatchVisibility;
   side: string;
+  /** The balance list the deploy panel chose (sides, and optional rules left out: ASLRB A.4). */
+  balance?: string[];
   onPosted(): void;
 }
 
 /** Post the times you can play a chosen scenario; the game type and side come from the deploy panel. */
-export function ListingComposer({ scenarioId, competition, visibility, side, onPosted }: ComposerProps) {
+export function ListingComposer({ scenarioId, competition, visibility, side, balance = [], onPosted }: ComposerProps) {
   const meta = SCENARIO_CATALOG.find((s) => s.id === scenarioId);
   const scenario = scenarioById(scenarioId);
   const durationDefault = meta ? defaultScenarioDuration(meta.turns, meta.unitCount) : 240;
@@ -213,7 +216,7 @@ export function ListingComposer({ scenarioId, competition, visibility, side, onP
     event.preventDefault();
     setBusy(true); setError(null);
     try {
-      await api('createGameListing', { scenarioId: scenario.id, rulesetId: meta?.rulesetId, competition, visibility, durationMinutes: duration, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, availability: availability.map((block) => ({ start: new Date(block.start).toISOString(), end: new Date(block.end).toISOString() })), side, balance: [] });
+      await api('createGameListing', { scenarioId: scenario.id, rulesetId: meta?.rulesetId, competition, visibility, durationMinutes: duration, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, availability: availability.map((block) => ({ start: new Date(block.start).toISOString(), end: new Date(block.end).toISOString() })), side, balance });
       onPosted();
     } catch (e) { setError(errorOf(e).message); } finally { setBusy(false); }
   };
@@ -270,6 +273,7 @@ function ListingRow({ listing, host, own, hostBooked, myBooked, onSchedule }: { 
     <div className="listing-row__main">
       <p className="eyebrow">{listing.competition} · {listing.visibility}</p>
       <h3><ScenarioLink scenarioId={listing.scenarioId} balance={listing.balance}>{listing.scenarioTitle}</ScenarioLink></h3>
+      {optionalRulesNote(listing.scenarioId, listing.balance) && <small className="optional-rules">{optionalRulesNote(listing.scenarioId, listing.balance)}</small>}
       <div className="listing-host">
         <Avatar profile={{ photoURL: host?.photoURL ?? null, gravatarHash: '', displayName: listing.hostNickname }} size={34} xp={host?.xp} />
         <div><Link to={`/profile/${listing.hostNickname.toLowerCase()}`}>{listing.hostNickname}</Link><small>{host ? `${rankFor(host.xp).title} · ${host.elo} Elo` : '…'}</small></div>

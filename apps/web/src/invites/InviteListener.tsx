@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { balanceSidesOf } from '@asl/content';
+import { optionalRulesNote } from '../match/scenarios';
 import { useNavigate } from 'react-router';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { COL, RANDOM_SIDE, paceDef, rankFor, type InviteDoc, type PublicProfileDoc } from '@asl/platform';
@@ -68,7 +70,8 @@ function InviteModal({ id, invite }: { id: string; invite: InviteDoc }) {
           {invite.fromSide === RANDOM_SIDE
             ? 'Sides are drawn by lot when you accept.'
             : `${invite.fromName} takes the ${{ am: 'Americans', ge: 'Germans', ru: 'Russians', br: 'British', al: 'Allies', it: 'Italians' }[invite.fromSide] ?? invite.fromSide}; you get the other side.`}
-          {invite.balance.length > 0 && <span className="muted small"> Balance in favour of {invite.balance.join(', ')}.</span>}
+          {balanceSidesOf(invite.balance).length > 0 && <span className="muted small"> Balance in favour of {balanceSidesOf(invite.balance).join(', ')}.</span>}
+          {optionalRulesNote(invite.scenarioId, invite.balance) && <span className="muted small"> {optionalRulesNote(invite.scenarioId, invite.balance)}.</span>}
         </p>
         <p className="muted small">
           <b>{invite.competition === 'friendly' ? 'Friendly' : 'Ranked'}</b> · {invite.visibility === 'private' ? 'private' : 'public'} · Clock: <b>{paceDef(invite.pace).name}</b> · {paceDef(invite.pace).blurb}. Accepting opens the board for you both.

@@ -13,6 +13,7 @@ import { OutgoingInvites } from '../invites/InviteListener';
 import { AvailabilityToggle } from './Availability';
 import { LobbyChatDock } from './LobbyChatDock';
 import { rulesetName, useFullAslGate } from './ruleset';
+import { SeasonNavLink, SeasonStrip } from '../deployment';
 
 const NAV = [
   ['home', 'Home'],
@@ -47,10 +48,11 @@ export function LobbyShell() {
         </Link>
         <nav className="command-nav" aria-label="Lobby">
           {NAV.map(([path, label]) => <NavLink key={path} to={`/app/${ruleset}/${path}`}>{label}</NavLink>)}
+          <SeasonNavLink ruleset={ruleset} />
         </nav>
         <div className="command-account">
           <Link to={publicRecord ? `/profile/${publicRecord.nicknameNormalized}` : `/app/profile/${user.uid}`} className="command-profile">
-            <Avatar profile={profile} size={36} xp={profile.xp} />
+            <Avatar profile={{ ...profile, wreath: publicRecord?.wreath ?? null }} size={36} xp={profile.xp} />
             <span><b>{publicRecord?.nickname ?? profile.displayName}</b><small>{rank.title} · {profile.elo}</small></span>
           </Link>
           {publicRecord && <AvailabilityToggle notAvailable={!!publicRecord.notAvailable} />}
@@ -63,7 +65,7 @@ export function LobbyShell() {
         <Link to="/app?change=1">Change</Link>
       </div>
       {settings && <SettingsPanel fx={fx} onFx={setFx} weatherFx={weatherFx} onWeatherFx={setWeatherFx} callStrip={callStrip} onCallStrip={setCallStrip} stackCard={stackCard} onStackCard={setStackCard} followAction={followAction} onFollowAction={setFollowAction} onClose={() => setSettings(false)} />}
-      <div className="shell-notices"><OutgoingInvites /></div>
+      <div className="shell-notices"><OutgoingInvites /><SeasonStrip ruleset={ruleset} /></div>
       <Outlet />
       <LobbyChatDock />
     </div>

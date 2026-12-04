@@ -128,6 +128,8 @@ describe('fortifications, minefields and Fire in weighted random play', () => {
     for (const seed of [21, 22, 23]) {
       const check = turnBoundaryCheck(`asl-testbed wire seed ${seed}`);
       const { state, steps } = playRandom(scenario, `wire-${seed}`, {
+        // Its units decline the non-OB "?" (A12.12 "may"): the run weighs these rules on the positions it was tuned for.
+        noCz: true,
         rand: mulberry(seed),
         maxSteps: 9000,
         pick,

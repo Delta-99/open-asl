@@ -106,7 +106,7 @@ vi.mock('pixi.js', () => {
   return { UPDATE_PRIORITY: { UTILITY: -50 }, Application, Assets: { load: vi.fn(async () => node()), unload: async () => {} }, Container: plain, Graphics, Sprite: plain, NineSliceSprite: plain, Text: plain, Texture: plain, Rectangle: plain };
 });
 
-const { BoardView, showUnitLayers } = await import('../src/board/BoardView');
+const { BoardView, showLaneLayers, showUnitLayers } = await import('../src/board/BoardView');
 const { boardImage, counterImage } = await import('../src/game/assets');
 const { resetArtLoads } = await import('../src/board/boardArt');
 
@@ -260,6 +260,16 @@ describe('hiding the counters to see the terrain', () => {
     expect(L).toMatchObject({ pieces: { visible: false }, ca: { visible: false }, highlights: { visible: false }, top: { visible: false }, fx: { visible: false }, controls: { visible: false }, control: { visible: true } });
     showUnitLayers(L, true);
     expect(Object.values(L).every((l) => l.visible)).toBe(true);
+  });
+
+  it('a Fire Lane is a marker (ASLRB A9.22): its ribbon stays when the units are hidden and goes when the markers are', () => {
+    const L = { highlights: { visible: true }, ca: { visible: true }, pieces: { visible: true }, fx: { visible: true }, top: { visible: true }, controls: { visible: true }, lanes: { visible: true }, laneTop: { visible: true } };
+    showUnitLayers(L, false);
+    expect(L).toMatchObject({ pieces: { visible: false }, lanes: { visible: true }, laneTop: { visible: true } });
+    showLaneLayers(L, false);
+    expect(L).toMatchObject({ lanes: { visible: false }, laneTop: { visible: false } });
+    showLaneLayers(L, true);
+    expect(L).toMatchObject({ lanes: { visible: true }, laneTop: { visible: true } });
   });
 });
 

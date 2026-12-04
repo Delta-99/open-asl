@@ -1,5 +1,5 @@
 import type { GameState, LoggedEvent, QueryEnv, SideId } from '@asl/engine';
-import { OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities } from '@asl/rules';
+import { CZ_DEF_ID, OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities } from '@asl/rules';
 import { oppDesignatedText } from './opportunityFire';
 import { sprayText } from './sprayingFire';
 import { strayHitText } from './overstacking';
@@ -486,6 +486,12 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       case 'piece.eliminated': {
         const pc = env.state.pieces[p['id'] as string];
+        // A full ASL "?" counter coming off (A12.11): the stack's "?" or a Dummy, never a unit.
+        if (pc?.defId === CZ_DEF_ID) {
+          const czWhy: Record<string, string> = { lost: 'it went with the last unit beneath it', lone: 'a "?" may not stand alone (A12.1 footnote 18)', combined: 'two concealed stacks combined (A12.11)', detected: 'a Dummy found by Detection (A12.15)', moved: 'a Dummy moved in the open of a Good Order enemy (A12.11)', open: 'a Dummy in Open Ground in enemy LOS (A12.11)', attacked: 'a Dummy stack attacked (A12.14)', checks: 'a Dummy stack failed its Morale Level 7 check (A12.14)', shown: 'a Dummy stack could not show a real unit (A12.15)' };
+          out.push({ seq: e.seq, kind: 'info', text: `  ? A "?" removed${pc.loc.kind === 'hex' ? '' : ''} (${czWhy[p['reason'] as string] ?? p['reason']})` });
+          break;
+        }
         out.push({ seq: e.seq, kind: 'info', text: `  ✖ ${pc ? pieceLabel(env, pc) : p['id']} eliminated (${p['reason']})` });
         break;
       }
@@ -1033,6 +1039,55 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         });
         break;
       }
+      // Full ASL Battlefield Integrity (ASLRB A16): the tally, the check and the regain attempt. No hidden unit is named
+      // (A12.3): the cases say what applies, never which leader or which Gun.
+      case 'asl.integrity.loss': {
+        const unit = p['unit'] as string;
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        const what = p['kind'] === 'reduced' ? 'Reduced to a HS' : p['kind'] === 'captured' ? 'captured' : 'eliminated';
+        const who = hiddenFrom(unit) ? 'a unit' : asDef(unit, p['defId'] as string);
+        out.push({ seq: e.seq, kind: 'info', text: `  ${side} Casualty Tally +${p['bpv']} BPV (${who} ${what}): ${p['tally']} of an Integrity Base of ${p['base']} (A16.1, A16.11)` });
+        break;
+      }
+      case 'asl.integrity.check': {
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        const cases = (p['cases'] as { label: string }[]).map((c) => c.label);
+        const elr = (p['elr'] as { group: string; from: number; to: number }[]).filter((x) => x.from !== x.to);
+        const side1 = elr.find((x) => x.group === 'side');
+        const result = p['lowered'] ? `ELR ${side1 ? `${side1.from} → ${side1.to}` : 'lowered'}${elr.filter((x) => x !== side1).map((x) => `, ${x.group === 'underlined' ? 'underlined Morale' : x.group} ${x.from} → ${x.to}`).join('')}${elr.length ? '' : ' (already 0, A16.21)'}` : 'no ELR loss';
+        const dice = p['dice'] as number[];
+        out.push({
+          seq: e.seq,
+          kind: 'check',
+          text: `${side} Integrity Check: DR ${dice.reduce((a, b) => a + b, 0)} ${cases.join(' ')} = ${p['final']}: ${result} (A16.2${p['lowered'] ? ', A16.21' : ''})`,
+          rows: [{ k: 'Integrity Check', v: `${side}: DR ${dice.join('+')} → ${p['final']}`, mods: cases, out: result }],
+        });
+        break;
+      }
+      case 'asl.integrity.base': {
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        out.push({ seq: e.seq, kind: 'info', text: `${side} reinforcements: ${p['bpv']} MMC BPV${p['armor'] ? ' and armor' : ''} received; the Integrity Base +${p['added']} to ${p['base']} (A16.12)` });
+        break;
+      }
+      case 'asl.integrity.regain': {
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        const why = p['trigger'] === 'hardening' ? 'after a leader\'s Battle Hardening' : 'on receiving reinforcements';
+        if (!p['attempt']) {
+          out.push({ seq: e.seq, kind: 'info', text: `${side} declines to attempt to regain ELR ${why} (A16.3)` });
+          break;
+        }
+        const cases = (p['cases'] as { label: string }[]).map((c) => c.label);
+        const dice = p['dice'] as number[];
+        const elr = (p['elr'] as { group: string; from: number; to: number }[]).find((x) => x.group === 'side') ?? (p['elr'] as { from: number; to: number }[])[0];
+        const result = p['success'] ? `${elr ? `ELR ${elr.from} → ${elr.to}` : 'no ELR lost'}${p['cleared'] ? `; the +${p['cleared']} Integrity Base Loss DRM cleared` : ''}` : 'fails';
+        out.push({
+          seq: e.seq,
+          kind: 'check',
+          text: `${side} attempt to regain ELR ${why}: DR ${dice.reduce((a, b) => a + b, 0)}${cases.length ? ` ${cases.join(' ')}` : ''} = ${p['final']}: ${result} (A16.3)`,
+          rows: [{ k: 'Regain ELR', v: `${side}: DR ${dice.join('+')} → ${p['final']} (≤ 2)`, mods: cases, out: result }],
+        });
+        break;
+      }
       case 'asl.hob.hero': {
         const from = p['from'] as string;
         if (hiddenFrom(from)) break;
@@ -1500,10 +1555,11 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const outcome = p['outcome'] as string;
         const ammo = p['ammo'] as string | undefined;
         const notes = noteLabels(p['explain']).join(', ');
+        const caseK = p['caseK'] as { th: number; hit: boolean } | undefined;
         out.push({
           seq: e.seq,
           kind: 'fire',
-          text: `${p['intensive'] ? 'Intensive Fire: ' : ''}${name(p['weapon'] as string)} at ${hexLabel(p['target'] as string)} (${p['targetType']}${ammo && ammo !== 'HE' ? `, ${AMMO_LABEL[ammo] ?? ammo}` : ''}, range ${p['range']}): TH ${p['th']}${p['red'] ? ' (red)' : ''}, DR ${drText(dr)} ${drm >= 0 ? '+' : ''}${drm} → ${dr[0] + dr[1] + drm}: ${outcome === 'noAmmo' ? `no ${AMMO_LABEL[ammo ?? ''] ?? ammo}` : outcome === 'ch' ? 'CRITICAL HIT' : outcome === 'hit' ? 'HIT' : 'miss'}`,
+          text: `${p['intensive'] ? 'Intensive Fire: ' : ''}${name(p['weapon'] as string)} at ${hexLabel(p['target'] as string)} (${p['targetType']}${ammo && ammo !== 'HE' ? `, ${AMMO_LABEL[ammo] ?? ammo}` : ''}, range ${p['range']}): TH ${p['th']}${p['red'] ? ' (red)' : ''}, DR ${drText(dr)} ${drm >= 0 ? '+' : ''}${drm} → ${dr[0] + dr[1] + drm}: ${outcome === 'noAmmo' ? `no ${AMMO_LABEL[ammo ?? ''] ?? ammo}` : outcome === 'ch' ? 'CRITICAL HIT' : outcome === 'hit' ? 'HIT' : 'miss'}${caseK && outcome !== 'noAmmo' && outcome !== 'miss' ? `; the "?" there on TH ${caseK.th} (Case K, ASLRB A12.13): ${caseK.hit ? 'hit too' : 'not hit'}` : ''}`,
           ...(notes ? { detail: `TH DRM: ${notes}` } : {}),
           title: `${name(p['weapon'] as string)} → ${hexLabel(p['target'] as string)} · ${p['intensive'] ? 'Intensive Fire' : 'To Hit'}`,
           rows: [
@@ -1954,12 +2010,15 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'sk4.concealment.lost': {
-        const why: Record<string, string> = { fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex' };
+        const why: Record<string, string> = { detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex' };
         out.push({ seq: e.seq, kind: 'info', text: `  ? Concealment lost: ${(p['units'] as string[]).map(name).join(', ')}${p['hex'] ? ` in ${hexLabel(p['hex'] as string)}` : ''} (${why[p['reason'] as string] ?? p['reason']})` });
         break;
       }
+      case 'asl.cz.ovr':
+        out.push({ seq: e.seq, kind: 'move', text: `  » Detection revealed only ${name(p['smc'] as string)} in ${hexLabel(p['loc'] as string)}: the ATTACKER attempts an Infantry OVR, and any other real unit there must be revealed (ASLRB A12.15, A4.15)` });
+        break;
       case 'sk4.concealment.bounce':
-        out.push({ seq: e.seq, kind: 'move', text: `  ${(p['units'] as string[]).map(name).join(', ')} stopped short of ${hexLabel(p['hex'] as string)}: it held only a concealed stack (SK4 8.3.2), the MF are spent where they stand` });
+        out.push({ seq: e.seq, kind: 'move', text: (env.statics as { scenario: { ruleset?: string } }).scenario.ruleset === 'full-asl' ? `  ${(p['units'] as string[]).map(name).join(', ')} forced back from ${hexLabel(p['hex'] as string)} by Detection: it loses its "?" and ends its MPh where it stands, the MF spent there (ASLRB A12.15)` : `  ${(p['units'] as string[]).map(name).join(', ')} stopped short of ${hexLabel(p['hex'] as string)}: it held only a concealed stack (SK4 8.3.2), the MF are spent where they stand` });
         break;
       case 'sk4.hut.collapsed': {
         const why: Record<string, string> = { kia: 'a KIA result inside it', 'afv-entered': `${name(p['afv'] as string)} drove in`, 'afv-left': `${name(p['afv'] as string)} drove out`, 'afv-turned': `${name(p['afv'] as string)} turned inside it` };

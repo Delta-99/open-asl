@@ -1,4 +1,4 @@
-import type { Ctx, HexId, PieceId, RuleModule } from '@asl/engine';
+import type { Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { byId, defOf, hexOf, isMmcDef, isSmcDef, personnelAt, statics } from '../common/pieces';
 import { locOf, type LocId } from '../common/location';
 import type { MmcDef, SmcDef } from '../common/statics';
@@ -27,6 +27,13 @@ declare module '@asl/engine' {
     'mc.drm': { ctx: { unit: PieceId; kind: CheckKind; reason: string }; value: number };
     /** Whether a unit is not subject to ELR replacement (underlined morale; SSRs may grant it). */
     'unit.elrExempt': { ctx: { unit: PieceId }; value: boolean };
+    /**
+     * The ELR a unit fails against now: the card's number for its nationality (SK1/SK4 5.1, fixed for the game). Full
+     * ASL adds A1.23's 5 for an underlined MMC, A20.4's Massacre +1 and A16.2's Battlefield Integrity drops.
+     */
+    'unit.elr': { ctx: { unit: PieceId }; value: number };
+    /** A side's current ELR for a nationality (the card's number by default; full ASL as `unit.elr`), for display. */
+    'side.elr': { ctx: { side: SideId; nationality: string }; value: number };
     /**
      * Whether the optional bookkeeping events are recorded: a leader lending his DRM to a check (`sk1.morale.lent`), a
      * Smoke grenade attempt (`sk1.move.smoke`), a DC placement attempt (`sk1.move.dcAttempt`). Off by default so the
@@ -488,12 +495,20 @@ export function casualtyMc(ctx: Ctx, unit: PieceId, failedBy: number, reason: st
   return record(cr === 'eliminated' ? 'eliminated' : 'reduced');
 }
 
+/** The card's ELR for a unit: its nationality's, else its side's (SK1/SK4 5.1). */
+export function printedElr(env: QueryEnv, p: Piece): number {
+  const setup = sideSetup(env, p.side);
+  return setup.elrs?.[defOf(env, p).nationality] ?? setup.elr;
+}
+
+/** The ELR `p` fails against now (`unit.elr`): the card's number in the Starter Kit. */
+export const currentElr = (env: QueryEnv, p: Piece): number => env.query('unit.elr', { unit: p.id }, printedElr(env, p));
+
 /** SK1 5.1: what an unbroken unit failing an MC by `failedBy` is replaced by (and its ELR), or null. */
 export function elrReplacement(ctx: Ctx, unit: PieceId, failedBy: number): { next: string; elr: number } | null {
   const p = ctx.state.pieces[unit];
   if (!p || p.loc.kind === 'eliminated') return null;
-  const setup = sideSetup(ctx, p.side);
-  const elr = setup.elrs?.[defOf(ctx, p).nationality] ?? setup.elr;
+  const elr = currentElr(ctx, p);
   if (failedBy <= elr) return null;
   const m = mmc(ctx, p);
   const l = smc(ctx, p);

@@ -1,5 +1,6 @@
 import { COMPUTER_NAME } from './computer';
 import type { AwardedMedal, MatchAwards, MatchMode, MedalId, ServiceRecord, UserDoc } from './types';
+import { SEASON_MEDALS, type SeasonAwardFacts } from './season';
 
 /**
  * When the beta closed, as an ISO date, or null while it runs. Set it the day the beta ends and
@@ -215,7 +216,7 @@ export const NATIONS: Record<Nation, string> = {
   nl: 'Netherlands', gr: 'Greece', be: 'Belgium', beta: 'Open ASL',
 };
 
-export type Tier = 'supreme' | 'valour' | 'merit' | 'campaign' | 'battle' | 'service' | 'beta';
+export type Tier = 'supreme' | 'valour' | 'merit' | 'campaign' | 'battle' | 'service' | 'season' | 'beta';
 
 export const TIERS: { id: Tier; name: string }[] = [
   { id: 'supreme', name: 'Supreme decorations' },
@@ -224,6 +225,7 @@ export const TIERS: { id: Tier; name: string }[] = [
   { id: 'campaign', name: 'Campaign and theatre' },
   { id: 'battle', name: 'Battle honours' },
   { id: 'service', name: 'Service' },
+  { id: 'season', name: 'Seasons' },
   { id: 'beta', name: 'Beta' },
 ];
 
@@ -232,6 +234,8 @@ export interface AwardContext {
   record: ServiceRecord;
   catalogue: ServiceScenario[];
   betaScenarios: string[];
+  /** Season campaigns, by season id (UserDoc.seasons). */
+  seasons?: Record<string, SeasonAwardFacts>;
 }
 
 /** One count toward a decoration's next level, e.g. "wins 23 of 160". */
@@ -280,6 +284,8 @@ export interface Medal {
   precedence: number;
   /** Shown as a picture of the medal itself (`/medals/<id>.webp`) rather than its ribbon. */
   art?: true;
+  /** A medal picture shown smaller than the supreme decorations' (a lesser medal). */
+  minor?: true;
   /** What each level beyond the first adds: a star, an oak leaf, or a class (named in `classes`). */
   device?: 'star' | 'oak-leaf' | 'class';
   classes?: string[];
@@ -556,6 +562,8 @@ const DEFS: Omit<Medal, 'precedence'>[] = [
     criteria: `20 wins over ${COMPUTER_NAME}; a star for every further 40.`,
     measure: wins({ pool: 'bot', wins: 20, every: 40 }) },
   // Beta
+  // A deployment's season decorations (none in the open source build).
+  ...SEASON_MEDALS,
   { id: 'beta-campaign', name: 'Beta Campaign Ribbon', short: 'BCR', nation: 'beta', tier: 'beta', beta: true,
     criteria: `Complete ${BETA_CAMPAIGN_GOAL} online matches during the beta, each in a different scenario.`,
     measure: (ctx) => ({ level: ctx.betaScenarios.length >= BETA_CAMPAIGN_GOAL ? 1 : 0, parts: [{ label: 'Scenarios', value: Math.min(ctx.betaScenarios.length, BETA_CAMPAIGN_GOAL), goal: BETA_CAMPAIGN_GOAL }] }) },
@@ -642,8 +650,8 @@ export function advancedBy(ctx: AwardContext, result: ServiceResult): { id: Meda
  * A counted result applied to a player: the new service record, the decorations held after it (newly earned ones and
  * further stars stamped `at`), the public progress counts, and what the match did for the result screen.
  */
-export function serviceAfter(user: Pick<UserDoc, 'service' | 'medals' | 'betaScenarios'>, result: ServiceResult, at: unknown, catalogue: ServiceScenario[]) {
-  const before: AwardContext = { record: user.service ?? emptyServiceRecord(), catalogue, betaScenarios: user.betaScenarios ?? [] };
+export function serviceAfter(user: Pick<UserDoc, 'service' | 'medals' | 'betaScenarios' | 'seasons'>, result: ServiceResult, at: unknown, catalogue: ServiceScenario[]) {
+  const before: AwardContext = { record: user.service ?? emptyServiceRecord(), catalogue, betaScenarios: user.betaScenarios ?? [], seasons: user.seasons ?? {} };
   const service = recordResult(user.service, result);
   const after: AwardContext = { ...before, record: service };
   const changes = awardChanges(user.medals, after);

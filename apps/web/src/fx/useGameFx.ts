@@ -772,6 +772,25 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           }
           break;
         }
+        // Full ASL Battlefield Integrity (ASLRB A16.2, A16.3): the check's or the attempt's toast gives its DRM and result.
+        case 'asl.integrity.check': {
+          if (lastToast) {
+            const elr = (p['elr'] as { group: string; from: number; to: number }[]).find((x) => x.group === 'side');
+            lastToast.detail = [`Final ${p['final']}`, ...(p['cases'] as { label: string }[]).map((c) => c.label)].join(' · ');
+            lastToast.results.push(p['lowered'] ? `ELR ${elr ? `${elr.from} → ${elr.to}` : 'lowered'}` : 'No ELR loss');
+            lastToast.tone = p['lowered'] ? 'bad' : 'good';
+          }
+          break;
+        }
+        case 'asl.integrity.regain': {
+          if (lastToast && p['attempt']) {
+            const elr = (p['elr'] as { group: string; from: number; to: number }[]).find((x) => x.group === 'side');
+            lastToast.detail = [`Final ${p['final']} (needs ≤ 2)`, ...(p['cases'] as { label: string }[]).map((c) => c.label)].join(' · ');
+            lastToast.results.push(p['success'] ? (elr ? `ELR ${elr.from} → ${elr.to}` : 'Integrity Base Losses cleared') : 'ELR not regained');
+            lastToast.tone = p['success'] ? 'good' : 'neutral';
+          }
+          break;
+        }
         case 'asl.hob.hero': {
           const hero = p['hero'] as string | null;
           if (hero) {

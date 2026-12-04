@@ -63,19 +63,39 @@ const hasRoad = (h: HexTerrainSpec | undefined) => !!h?.features?.some((f) => f.
  * Roads across the seam between two boards. Each board's data knows its own road hexsides only, so a road running off one
  * board onto the next stopped at the edge: the road bonus (SK1 3.3) ended there. A road hex whose road dead-ends at its
  * board's edge (at most one road hexside on its own board) joins the road hex beside it on the other board whose road
- * dead-ends there too; two roads that merely run along the seam keep their own hexsides and are not joined.
+ * dead-ends there too. A road hex on the seam whose roads on its own board all come from inland (none runs to another
+ * hex on the seam) also goes on across: it joins the road hex straight ahead on the other board, or the only road hex
+ * beside it there (S28: board v's roads down hexrows P and Q meet in Q10 and go on into board u's Q1, where the road
+ * turns west and south). Two roads that merely run along the seam keep their own hexsides and are not joined.
  */
 function seamRoads(placements: readonly BoardPlacement[], terrain: Record<string, HexTerrainSpec>, roads: [string, string][]): [string, string][] {
   const grid = new HexGridMap({ boards: placements.map(({ board, x, y, rotation }) => ({ board, x, y, ...(rotation ? { rotation } : {}) })), terrain, roadHexsides: roads, losEffect: () => 'none' });
   const boardOf = (id: string) => grid.hex(id)?.board;
-  const deadEnd = (id: string) => grid.neighbors(id).filter((n) => boardOf(n) === boardOf(id) && grid.roadHexside(id, n)).length <= 1;
+  const ownRoads = (id: string) => grid.neighbors(id).filter((n) => boardOf(n) === boardOf(id) && grid.roadHexside(id, n));
+  const deadEnd = (id: string) => ownRoads(id).length <= 1;
+  const onSeam = (id: string) => grid.neighbors(id).some((n) => boardOf(n) !== boardOf(id));
   const out: [string, string][] = [];
+  const joined = new Set<string>();
+  const join = (a: string, b: string) => {
+    const [x, y] = a < b ? [a, b] : [b, a];
+    if (joined.has(`${x}|${y}`) || grid.roadHexside(x, y)) return;
+    joined.add(`${x}|${y}`);
+    out.push([x, y]);
+  };
   for (const h of grid.hexes()) {
-    if (!hasRoad(terrain[h.id]) || !deadEnd(h.id)) continue;
-    for (const n of grid.neighbors(h.id)) {
-      if (n <= h.id || boardOf(n) === h.board || !hasRoad(terrain[n]) || !deadEnd(n) || grid.roadHexside(h.id, n)) continue;
-      out.push([h.id, n]);
-    }
+    if (!hasRoad(terrain[h.id])) continue;
+    const across = grid.neighbors(h.id).filter((n) => boardOf(n) !== h.board && hasRoad(terrain[n]));
+    if (!across.length) continue;
+    if (deadEnd(h.id)) for (const n of across) if (deadEnd(n)) join(h.id, n);
+    const own = ownRoads(h.id);
+    if (!own.length || own.some(onSeam)) continue;
+    // Straight ahead from its road hexside(s) on its own board, else the one road hex across.
+    const ahead = own
+      .map((o) => grid.hex(o)!.cube)
+      .map((c) => grid.atCube({ q: 2 * h.cube.q - c.q, r: 2 * h.cube.r - c.r, s: 2 * h.cube.s - c.s })?.id)
+      .filter((id): id is string => !!id && across.includes(id));
+    const to = ahead.length ? ahead : across.length === 1 ? across : [];
+    for (const n of to) join(h.id, n);
   }
   return out;
 }

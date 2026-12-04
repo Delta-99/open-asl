@@ -1,5 +1,5 @@
 import type { Piece, QueryEnv } from '@asl/engine';
-import { UNKNOWN_DEF_ID, stackOrder, vehicle as vehicleDef } from '@asl/rules';
+import { UNINSPECTED, UNKNOWN_DEF_ID, stackOrder, vehicle as vehicleDef } from '@asl/rules';
 
 /**
  * The personnel and vehicles of a hex, bottom to top, side by side. A side's vehicle (the big counter) lies under its
@@ -12,11 +12,13 @@ import { UNKNOWN_DEF_ID, stackOrder, vehicle as vehicleDef } from '@asl/rules';
 export function personnelStack(env: QueryEnv, people: Piece[], selected?: ReadonlySet<string>): Piece[] {
   return [...new Set(people.map((p) => p.side))].sort().flatMap((side) => {
     const mine = people.filter((p) => p.side === side);
-    const standIns = mine.filter((p) => p.defId === UNKNOWN_DEF_ID);
+    // A stack this seat may not inspect (full ASL A12.16): its stand-in is the counters beneath everything shown.
+    const uninspected = mine.filter((p) => p.defId === UNKNOWN_DEF_ID && p.tags[UNINSPECTED] === true);
+    const standIns = mine.filter((p) => p.defId === UNKNOWN_DEF_ID && p.tags[UNINSPECTED] !== true);
     const known = mine.filter((p) => p.defId !== UNKNOWN_DEF_ID);
     const under = (p: Piece) => p.tags['concealed'] === true || p.tags['hip'] === true;
     const vehicles = known.filter((p) => vehicleDef(env as never, p)).sort((a, b) => Number(!under(a)) - Number(!under(b)) || Number(!!selected?.has(a.id)) - Number(!!selected?.has(b.id)));
     const infantry = stackOrder(env as never, known.filter((p) => !vehicleDef(env as never, p)));
-    return [...vehicles, ...standIns, ...infantry.filter(under), ...infantry.filter((p) => !under(p))];
+    return [...uninspected, ...vehicles, ...standIns, ...infantry.filter(under), ...infantry.filter((p) => !under(p))];
   });
 }

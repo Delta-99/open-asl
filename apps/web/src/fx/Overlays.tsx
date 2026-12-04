@@ -54,13 +54,15 @@ interface GameOverProps {
   decidedBy?: string[];
   sideName(s: SideId): string;
   onLobby(): void;
+  /** The label of the way out (default "Back to lobby"). */
+  lobbyLabel?: string;
   onReview(): void;
   aar?: AarCue | null;
   /** What the match did for this player's decorations, once the server has scored it. */
   awards?: MatchAwards | null;
 }
 
-export function GameOver({ winner, reason, decidedBy = [], sideName, onLobby, onReview, aar = null, awards = null }: GameOverProps) {
+export function GameOver({ winner, reason, decidedBy = [], sideName, onLobby, lobbyLabel = 'Back to lobby', onReview, aar = null, awards = null }: GameOverProps) {
   const navigate = useNavigate();
   return (
     <div className={`gameover ${winner ? `side-${winner}` : ''}`}>
@@ -80,7 +82,7 @@ export function GameOver({ winner, reason, decidedBy = [], sideName, onLobby, on
         )}
         <div className="buttons">
           <button className="primary" onClick={onLobby}>
-            Back to lobby
+            {lobbyLabel}
           </button>
           {aar?.kind === 'link' && <button onClick={() => navigate(aar.href)}>After action report</button>}
           {aar?.kind === 'pending' && <button disabled>Preparing report…</button>}

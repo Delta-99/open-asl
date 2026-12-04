@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Ctx, Engine, GameEvent, GameState, RuleModule } from '@asl/engine';
-import { aslCoreModules, aslElr, capture, facesNoQuarter, heldCvp, piecesModule, turnModule, type CounterDef, type ScenarioDef } from '../../src';
+import { aslCoreModules, capture, facesNoQuarter, heldCvp, piecesModule, turnModule, type CounterDef, type ScenarioDef } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -99,13 +99,15 @@ describe('A20.4: Massacre', () => {
     let s = take(engine, state, [['p', 'g']]);
     const opts = legal(engine, s, 'prisoners.massacre');
     expect(opts).toEqual([expect.objectContaining({ type: 'prisoners.massacre', unit: 'g', targets: ['p'] })]);
-    const elr = aslElr(engine.env(s), { ...s.pieces['p']!, defId: 'ge.467', loc: { kind: 'hex', hex: 'uB9' } });
+    // The German ELR (the side's current ELR, A20.4: every German unit's).
+    const germanElr = (x: typeof s) => engine.env(x).query('side.elr', { side: 'ge', nationality: 'ge' }, 3);
+    const elr = germanElr(s);
     const t = act(engine, s, opts[0]!);
     s = t.state;
     expect(s.pieces['p']!.loc.kind).toBe('eliminated');
     expect(ev(t.events, 'asl.prisoners.massacre')).toEqual([{ side: 'ru', by: 'g', units: ['p'], why: 'massacre' }]);
     expect(facesNoQuarter(engine.env(s), 'ge')).toBe(true);
-    expect(aslElr(engine.env(s), { id: 'x', defId: 'ge.467', side: 'ge', loc: { kind: 'hex', hex: 'uB9' }, tags: {} })).toBe(elr + 1);
+    expect(germanElr(s)).toBe(elr + 1);
   });
 
   it('a German may not Massacre (A20.4)', () => {

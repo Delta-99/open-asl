@@ -1,4 +1,4 @@
-import { UNKNOWN_DEF, UNKNOWN_DEF_ID, vehicleMgDefs, type CounterDef, type GunDef, type MmcDef, type SmcDef } from '@asl/rules';
+import { CZ_DEF, CZ_DEF_ID, UNKNOWN_DEF, UNKNOWN_DEF_ID, vehicleMgDefs, type CounterDef, type GunDef, type MmcDef, type SmcDef } from '@asl/rules';
 import generated from './generated/counters.json';
 import assets from './generated/assets.json';
 
@@ -161,13 +161,15 @@ export const BATTLE_HARDENING: Record<string, string> = {
 
 /**
  * The full ASL counter set's additions to the Starter Kit's: the Unarmed counters, the SS squad and HS as elite Class
- * troops (A25.11: "SS squads/HS (6-5-8/3-4-8) are elite Class troops"; VASL gives them Class 1), the 10-3 leaders (a
+ * troops (A25.11: "SS squads/HS (6-5-8/3-4-8) are elite Class troops"; VASL gives them Class 1) with their BPV, the 10-3 leaders (a
  * 10-2 Battle Hardens to one, A15.3; ELR Replacement takes him to a 10-2, A19.13), the heroes, and the Battle Hardening
  * exchange of every Personnel counter.
  */
 export const aslExtraCounters = (base: Record<string, CounterDef> = {}): Record<string, CounterDef> => {
-  const out: Record<string, CounterDef> = { ...UNARMED_COUNTERS, ...HERO_COUNTERS };
-  for (const id of ['ge.658.s', 'ge.348h.s']) out[id] = { ...(COUNTERS[id] as MmcDef), quality: 'E' };
+  // The "?" counter (A12.1): a piece of its own in full ASL, Dummies included.
+  const out: Record<string, CounterDef> = { ...UNARMED_COUNTERS, ...HERO_COUNTERS, [CZ_DEF_ID]: { ...CZ_DEF } };
+  // The SS BPV, from the National Capabilities Chart's SS row (6-5-8 15, 3-4-8 7): A16 tallies them (A1.4).
+  for (const [id, bpv] of [['ge.658.s', 15], ['ge.348h.s', 7]] as const) out[id] = { ...(COUNTERS[id] as MmcDef), quality: 'E', bpv };
   for (const n of HERO_NATIONS) out[`${n}.L103`] = { ...(COUNTERS[`${n}.L103`] as SmcDef), elrReplacement: `${n}.L102` };
   for (const [id, to] of Object.entries(BATTLE_HARDENING)) {
     const d = out[id] ?? base[id];

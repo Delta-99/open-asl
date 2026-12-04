@@ -14,6 +14,9 @@ import { matchScenario } from '../match/scenarios';
 import { seatNames } from '../match/seatNames';
 import { turnMarks } from '../match/replayTimeline';
 import { useReplay } from '../match/useReplay';
+import type { Replay } from '../match/replayTimeline';
+import { fullViewDelay, servesFullView } from './fullView';
+import { useFullView } from './useFullView';
 import { SPEEDS } from '../match/ReplayBoard';
 import { ssControlsPath, useSsClaim } from './access';
 import { useBoardBridge, type SsCommand, type SsControlsState, type SsTool } from './bridge';
@@ -42,31 +45,9 @@ export function SsBoardRoute() {
     return onSnapshot(doc(db, COL.matches, id), (snap) => setMatch((snap.data() as MatchDoc | undefined) ?? null), () => setMatch(null));
   }, [id, claim]);
   const balance = JSON.stringify(match?.balance ?? null);
-  const scenario = useMemo(() => (match ? matchScenario(match.scenarioId, match.balance) : null),
+  const scenario = useMemo(() => (match ? matchScenario(match.scenarioId, match.balance, match.campaign) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [match?.scenarioId, balance]);
-  // The seed: on the match once it has ended (and always for hotseat and computer games), else in `private/game`.
-  const [seed, setSeed] = useState<string | null>(null);
-  const matchSeed = match?.seed;
-  useEffect(() => {
-    if (!id || match === undefined || match === null) return;
-    if (matchSeed) return setSeed(matchSeed);
-    let live = true;
-    getDoc(doc(db, COL.matches, id, COL.private, 'game')).then(
-      (s) => live && setSeed((s.data() as { seed?: string } | undefined)?.seed ?? ''),
-      () => live && setSeed(''),
-    );
-    return () => {
-      live = false;
-    };
-  }, [id, match === undefined || match === null, matchSeed]);
-  const [actions, setActions] = useState<Action[] | null>(null);
-  useEffect(() => {
-    if (!id || !claim) return;
-    return onSnapshot(query(collection(db, COL.matches, id, COL.actions), orderBy('seq')), (snap) => {
-      setActions(snap.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action));
-    });
-  }, [id, claim]);
 
   if (!id || claim === null) return <Splash text="Checking your press pass…" />;
   if (!claim) return <Gate title="Commentators only" text="This board is for invited commentators." />;
@@ -74,9 +55,53 @@ export function SsBoardRoute() {
   if (!match || !scenario) return <Gate title="Match unavailable" text="No such match, or its scenario is unknown here." />;
   // A commentator who plays in this match gets the board of a player, never the room (it would show them the other side).
   if (match.playerIds?.includes(user.uid)) return <Gate title="You play in this match" text="Commentary is closed to the match's own players." />;
+  // Where a "?" or a hidden unit can be in play the server serves the room its full view, held back while one is
+  // (A12.1 footnote 18); the recording and the seed open only once the match is over.
+  if (servesFullView(match)) return <ServedSsBoard matchId={id} match={match} scenario={scenario} />;
+  return <ReplayedSsBoard matchId={id} match={match} scenario={scenario} />;
+}
+
+/** The room on the recording, replayed with the seed: a finished match, or a live one where nothing can be hidden. */
+function ReplayedSsBoard({ matchId, match, scenario }: { matchId: string; match: MatchDoc; scenario: ScenarioDef }) {
+  // The seed: on the match once it has ended (and always for hotseat and computer games), else in `private/game`.
+  const [seed, setSeed] = useState<string | null>(null);
+  const matchSeed = match.seed;
+  useEffect(() => {
+    if (matchSeed) return setSeed(matchSeed);
+    let live = true;
+    getDoc(doc(db, COL.matches, matchId, COL.private, 'game')).then(
+      (s) => live && setSeed((s.data() as { seed?: string } | undefined)?.seed ?? ''),
+      () => live && setSeed(''),
+    );
+    return () => {
+      live = false;
+    };
+  }, [matchId, matchSeed]);
+  const [actions, setActions] = useState<Action[] | null>(null);
+  useEffect(() => {
+    return onSnapshot(query(collection(db, COL.matches, matchId, COL.actions), orderBy('seq')), (snap) => {
+      setActions(snap.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action));
+    });
+  }, [matchId]);
   if (seed === null || actions === null) return <Splash text="Reading the recording…" />;
   if (!seed) return <Gate title="Recording unavailable" text="This match's dice could not be read." />;
-  return <SsBoard matchId={id} match={match} scenario={scenario} seed={seed} actions={actions} />;
+  return <ReplayedBoard matchId={matchId} match={match} scenario={scenario} seed={seed} actions={actions} />;
+}
+
+function ReplayedBoard({ matchId, match, scenario, seed, actions }: { matchId: string; match: MatchDoc; scenario: ScenarioDef; seed: string; actions: Action[] }) {
+  const replay = useReplay(scenario, seed, actions);
+  return <SsBoard matchId={matchId} match={match} scenario={scenario} replay={replay} delay={null} />;
+}
+
+/** The room on the server's full view: its frames end at the release mark, the start of the current Player Turn while it is held. */
+function ServedSsBoard({ matchId, match, scenario }: { matchId: string; match: MatchDoc; scenario: ScenarioDef }) {
+  const full = useFullView(matchId, scenario);
+  const env = useMemo(() => (full.replay.frames.length ? full.replay.engine.env(full.replay.frames[0]!.state) : null), [full.replay]);
+  if (!full.ready && !full.replay.error && !full.replay.frames.length) return <Splash text="Reading the full view…" />;
+  if (!full.replay.frames.length) return <Gate title="Full view unavailable" text={full.replay.error ?? "This match's full view could not be read."} />;
+  const text = full.mark ? fullViewDelay(full.replay.frames, full.mark, (s) => (env ? sideNameOf(env, s) : s)) : null;
+  const behind = full.mark?.held ? Math.max(0, match.actionCount - full.mark.seq) : 0;
+  return <SsBoard matchId={matchId} match={match} scenario={scenario} replay={full.replay} delay={text ? { text, behind } : null} />;
 }
 
 function Gate({ title, text }: { title: string; text: string }) {
@@ -91,10 +116,13 @@ function Gate({ title, text }: { title: string; text: string }) {
   );
 }
 
-function SsBoard({ matchId, match, scenario, seed, actions }: { matchId: string; match: MatchDoc; scenario: ScenarioDef; seed: string; actions: Action[] }) {
+/**
+ * The room's board on a replay of the match (`replay`): the recording replayed with the seed, or the server's full view
+ * folded (`delay`: shown while that view is held back behind the game, A12.1 footnote 18).
+ */
+function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string; match: MatchDoc; scenario: ScenarioDef; replay: Replay; delay: { text: string; behind: number } | null }) {
   const navigate = useNavigate();
   const { user, profile } = useMember();
-  const replay = useReplay(scenario, seed, actions);
   const room = useSsRoom(matchId, user.uid, profile.displayName || 'Commentator');
   const r = room.room;
   const last = replay.frames.length - 1;
@@ -359,6 +387,7 @@ function SsBoard({ matchId, match, scenario, seed, actions }: { matchId: string;
     live,
     marks,
     where,
+    delay: delay?.text ?? null,
     tool,
     width,
     color: room.color,
@@ -438,7 +467,7 @@ function SsBoard({ matchId, match, scenario, seed, actions }: { matchId: string;
         : undefined,
     banner: (
       <>
-        <SsBanner status={status} live={live} where={where} behind={virtual && live ? last - virtual.base : 0} />
+        <SsBanner status={status} live={live} where={where} behind={virtual && live ? last - virtual.base : 0} delay={delay} />
         {card && <div className="ss-card-slot">{card}</div>}
         {heatSetting && (
           <div className="ss-legend" role="status">

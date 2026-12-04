@@ -28,6 +28,49 @@ interface Props {
   emptyHint?: string;
 }
 
+/**
+ * While a wheel is up, a press anywhere but on the wheel itself only closes it: the map, the counters, the stack card,
+ * the HUD and the side panel all ignore it, so the click that dismisses the wheel never also gives an order. Listened
+ * for on the window in the capture phase, ahead of the map canvas's own pointer handlers and React's.
+ *
+ * Only a press that begins while the wheel is up is held back: the finger whose long press opened the wheel still
+ * lifts on the map, which needs that release to end its press. A context menu the map has already swallowed (a touch
+ * screen's own long-press menu) leaves the wheel open. A dialog (a Modal) over the wheel still takes its clicks.
+ * `inside` is the wheel's own element.
+ */
+const SHIELDED = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend'] as const;
+export function useClickShield(inside: { current: HTMLElement | null }, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    /** A press outside the wheel has begun since it opened: the rest of that press is held back too. */
+    let pressing = false;
+    const shield = (e: Event) => {
+      const t = e.target instanceof Node ? e.target : null;
+      if (t && inside.current?.contains(t)) return;
+      if (t instanceof Element && t.closest('[role="dialog"], .set-backdrop')) return;
+      const starts = e.type === 'pointerdown' || e.type === 'mousedown' || e.type === 'touchstart';
+      if (starts) pressing = true;
+      else if (e.type === 'contextmenu') {
+        if (e.defaultPrevented) return;
+      } else if (!pressing) return;
+      // Not on a touch: cancelling it would also cancel the click that closes the wheel.
+      if (e.cancelable && !e.type.startsWith('touch')) e.preventDefault();
+      e.stopPropagation();
+      // The press ends with its click (or, for the right button, its context menu): the wheel goes then, so no part
+      // of the same press reaches what lies under it.
+      if (e.type === 'click' || e.type === 'contextmenu') {
+        pressing = false;
+        close.current();
+      }
+    };
+    for (const type of SHIELDED) window.addEventListener(type, shield, { capture: true, passive: false });
+    return () => {
+      for (const type of SHIELDED) window.removeEventListener(type, shield, { capture: true });
+    };
+  }, [inside]);
+}
+
 /** How long the "nothing to do" note stays up on its own. */
 const EMPTY_MS = 2600;
 
@@ -89,8 +132,8 @@ export function ringLayout(sizes: TileSize[]): { x: number; y: number }[] {
 
 /**
  * Radial context menu. Click an action to run it (the wheel closes), click a category to open
- * its ring in place; the hub shows where you are and takes you back up a level. Escape, a
- * click elsewhere or the wheel button closes it.
+ * its ring in place; the hub shows where you are and takes you back up a level. Escape or a
+ * click anywhere else closes it, and that click does nothing else (see `useClickShield`).
  */
 export function ActionWheel(props: Props) {
   // Nothing to offer: a short note where the player clicked, not an empty wheel.
@@ -103,6 +146,7 @@ function EmptyWheel({ at, title, onClose, emptyHint }: Props) {
   const backdrop = useRef<HTMLDivElement>(null);
   const note = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
+  useClickShield(note, onClose);
   useLayoutEffect(() => {
     const bd = backdrop.current;
     const el = note.current;
@@ -124,7 +168,7 @@ function EmptyWheel({ at, title, onClose, emptyHint }: Props) {
     };
   }, [onClose]);
   return (
-    <div ref={backdrop} className="aw-backdrop" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
+    <div ref={backdrop} className="aw-backdrop">
       <div ref={note} className="aw-empty" style={{ left: pos.x, top: pos.y }} role="status">
         <b>Nothing to do in {title}</b>
         {emptyHint && <span>{emptyHint}</span>}
@@ -180,6 +224,7 @@ function Wheel({ at, title, items, onClose }: Props) {
   const backdrop = useRef<HTMLDivElement>(null);
   const wheel = useRef<HTMLDivElement>(null);
   const [centre, setCentre] = useState(at);
+  useClickShield(wheel, onClose);
   // The entries' rendered sizes (a long label wraps into a taller tile), measured before the ring is shown.
   const [sizes, setSizes] = useState<TileSize[]>([]);
   useLayoutEffect(() => {
@@ -226,7 +271,7 @@ function Wheel({ at, title, items, onClose }: Props) {
   const hubSub = level.crumbs.length ? '◂ back' : n === 0 ? 'nothing to do' : `${n} option${n === 1 ? '' : 's'}`;
 
   return (
-    <div ref={backdrop} className="aw-backdrop" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
+    <div ref={backdrop} className="aw-backdrop">
       {moved > 1 && (
         <>
           <div

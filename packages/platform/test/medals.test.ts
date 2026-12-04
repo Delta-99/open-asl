@@ -116,10 +116,10 @@ describe('the decorations', () => {
     expect(new Set(MEDALS.map((m) => m.precedence)).size).toBe(MEDALS.length);
     expect(new Set(MEDALS.map((m) => m.id)).size).toBe(MEDALS.length);
     for (const m of MEDALS) if (!m.beta) expect(['human', 'bot']).toContain(m.pool);
-    expect(MEDALS.filter((m) => !m.beta)).toHaveLength(50);
+    expect(MEDALS.filter((m) => !m.beta && m.tier !== 'season')).toHaveLength(50);
   });
   it('only the supreme decorations are shown as medals', () => {
-    expect(MEDALS.filter((m) => m.art).map((m) => m.tier)).toEqual(Array(5).fill('supreme'));
+    expect(MEDALS.filter((m) => m.art && m.tier !== 'season').map((m) => m.tier)).toEqual(Array(5).fill('supreme'));
   });
   it('none is earned by a single result, from either side of any scenario, against players or the computer', () => {
     for (const s of CATALOGUE) for (const sd of s.sides) for (const pool of ['human', 'bot'] as const) for (const outcome of ['win', 'loss', 'draw'] as const) {

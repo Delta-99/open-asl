@@ -74,6 +74,8 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
         rand: mulberry(seed),
         maxSteps: 9000,
         ...(fixture ? { fixture } : {}),
+        // The Street Fighting fixtures end just before their CC: each run rolls its own dice from there.
+        ...(fixture?.startsWith('street') ? { reseed: `cc-${seed}` } : {}),
         pick: (legal, st, engine, rand) => {
           const a = weigh(legal, st, engine, rand);
           const bad = engine.validate(st, a);

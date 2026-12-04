@@ -1,5 +1,5 @@
 import type { Action, Decision, Engine, GameEvent, GameState, HexId, PieceId, SideId } from '@asl/engine';
-import { byId, sideToward, statics, type FortPlacement } from '@asl/rules';
+import { bestGoodOrderLeadership, byId, sideToward, statics, type FortPlacement } from '@asl/rules';
 
 /*
  * DEV FIXTURES: named positions to start a play test from (development builds only).
@@ -45,7 +45,7 @@ const legalNow = (f: FixtureBuilder, type: string) => f.engine.legalActions(f.st
 /** Answers that decline or end a decision, in the order the fixture runner tries them. */
 // A surrender is taken and a capture choice made with the first answer listed (ASLRB A20.21, A20.22); an escape is not tried.
 // Battle Hardening is accepted, as when its owner's time runs out (ASLRB A15.3).
-const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'cc.announced', 'cc.stay', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'escape.done', 'surrender.accept', 'capture.choose', 'prisoners.chooseGuard', 'prisoners.rearmAs', 'hob.harden', 'endPhase'];
+const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'cc.announced', 'cc.stay', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'escape.done', 'surrender.accept', 'capture.choose', 'prisoners.chooseGuard', 'prisoners.rearmAs', 'hob.harden', 'integrity.regain', 'wa.done', 'endPhase'];
 
 /** Builds a fixture by submitting actions to an engine, collecting them in order. */
 export class FixtureBuilder {
@@ -78,13 +78,15 @@ export class FixtureBuilder {
   /** Decline or end the current decision. */
   pass(): void {
     const d = this.decision;
+    // A window about a "?" or hidden unit (full ASL, A12.1 footnote 18) takes the engine's own standing order.
+    if (d.kind === 'asl.cz.window') return this.act({ type: 'cz.window', choice: (d.data as { fallback: unknown }).fallback });
     const legal = this.engine.legalActions(this.state, d.owner);
     const cc = legal.find((a) => a.type === 'cc.declare' && Array.isArray(a['attacks']) && (a['attacks'] as unknown[]).length === 0);
     // A unit bound to Withdraw from Melee (ASLRB A11.2, A11.16) goes to the first Location it may.
     // A full ASL berserk stack must charge before anything else of its side moves (ASLRB A15.43): it takes the first
     // route step offered until it may stop.
     const pick =
-      PASSES.map((t) => legal.find((a) => a.type === t)).find(Boolean) ?? cc ?? legal.find((a) => a.type === 'cc.withdraw') ?? legal.find((a) => a.type === 'move.start' || a.type === 'move.step');
+      PASSES.map((t) => legal.find((a) => a.type === t)).find(Boolean) ?? cc ?? legal.find((a) => a.type === 'cc.withdraw') ?? legal.find((a) => a.type === 'move.start' || a.type === 'move.step') ?? legal.find((a) => a.type === 'rout.designate') ?? legal.find((a) => a.type === 'rout.step') ?? legal.find((a) => a.type === 'tpbf.fire' || a.type === 'setup.offboard');
     if (!pick) throw new Error(`Fixture: no way to pass the ${d.kind} decision of ${d.owner} in ${this.state.phase} (legal: ${[...new Set(legal.map((a) => a.type))].join(', ')})`);
     const { side: _s, decisionId: _d, ...rest } = pick;
     this.act(rest as Omit<Action, 'side' | 'decisionId'>);
@@ -152,7 +154,10 @@ export class FixtureBuilder {
     const dflt = this.engine.legalActions(this.state, side).find((a) => a.type === 'setup.place');
     if (!dflt) throw new Error(`Fixture: no default setup for ${side}`);
     const { side: _s, decisionId: _d, ...base } = dflt as Action & { placements: Record<PieceId, HexId>; sw?: Record<PieceId, PieceId> };
-    this.act({ ...base, placements: { ...base.placements, ...placements }, sw: { ...(base.sw ?? {}), ...sw }, ...extra });
+    // `noCz: 'all'`: every unit of the setup declines the non-OB "?" (ASLRB A12.12 "may"), for a bed that tests other rules.
+    const all = { ...base.placements, ...placements };
+    const open = extra['noCz'] === 'all' ? { noCz: Object.keys(all).filter((id) => !this.state.pieces[id]?.defId.startsWith('asl.')).sort() } : {};
+    this.act({ ...base, placements: all, sw: { ...(base.sw ?? {}), ...sw }, ...extra, ...open });
   }
 
   /** Move `units` as one stack through `path` (adjacent hexes), the other side declining all fire, then end the move. */
@@ -194,6 +199,8 @@ function testbedSetupWith(
   germans: Record<string, string> = {},
   /** The German setup's SW holders (SW piece → holder) and further fields of its setup action (`dm`: weapons set up dismantled). */
   geOpts: { sw?: (f: FixtureBuilder) => Record<PieceId, PieceId>; extra?: (f: FixtureBuilder) => Record<string, unknown> } = {},
+  /** Russian units ("def#n") that decline the non-OB "?" (ASLRB A12.12), so the position is the one this fixture is about. */
+  ruOpen: string[] = [],
 ) {
   const ru = (def: string, n = 1) => f.unit('ru', def, n);
   const at = (def: string, n: number, hex: string) => moved[`${def}#${n}`] ?? (n === 1 ? moved[def] : undefined) ?? hex;
@@ -214,7 +221,7 @@ function testbedSetupWith(
     [ru('ru.426', 1)]: at('ru.426', 1, 'uP5'),
     [ru('ru.L70')]: at('ru.L70', 1, 'uH5'),
     [ru('ru.426', 2)]: at('ru.426', 2, 'uH5'),
-  }, {}, hidden.length ? { hidden: hidden.map((d) => ru(d)) } : {});
+  }, {}, { ...(hidden.length ? { hidden: hidden.map((d) => ru(d)) } : {}), ...(ruOpen.length ? { noCz: ruOpen.map((k) => ru(k.split('#')[0]!, Number(k.split('#')[1] ?? 1))) } : {}) });
   f.setup('ge', {
     [ge('ge.L92')]: gat('ge.L92', 1, 'uT3'),
     [ge('ge.838')]: gat('ge.838', 1, 'uT3'),
@@ -320,7 +327,7 @@ function fortsSetup(f: FixtureBuilder, opts: { germans?: boolean | Record<string
  * Story House, ASLRB B23.22): the 9-1 and a 4-5-8 with the MMG upstairs, the 5-2-7 on the ground below.
  */
 function levelsSetup(f: FixtureBuilder) {
-  testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.L91': 'uP3:1', 'ru.458#1': 'uP3:1' });
+  testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.L91': 'uP3:1', 'ru.458#1': 'uP3:1' }, [], {}, {}, ['ru.L91', 'ru.458#1']);
 }
 
 /**
@@ -404,8 +411,9 @@ function minesSetup(f: FixtureBuilder, germans: Record<string, string>, opts: { 
     [ru('ru.426', 1)]: 'uH5',
     [ru('ru.L70')]: 'uH5',
     [ru('ru.426', 2)]: 'uH6',
-  }, {}, opts.hidden?.length ? { hidden: opts.hidden.map((d) => ru(d)) } : {});
-  f.setup('ge', Object.fromEntries(Object.entries(germans).map(([k, hex]) => [f.unit('ge', k.split('#')[0]!, Number(k.split('#')[1] ?? 1)), hex])));
+  }, {}, { ...(opts.hidden?.length ? { hidden: opts.hidden.map((d) => ru(d)) } : {}), noCz: 'all' });
+  // The minefield bed tests B28: its units decline the non-OB "?" (A12.12 "may"), so the positions are those it was made on.
+  f.setup('ge', Object.fromEntries(Object.entries(germans).map(([k, hex]) => [f.unit('ge', k.split('#')[0]!, Number(k.split('#')[1] ?? 1)), hex])), {}, { noCz: 'all' });
 }
 const NINE_TWO = ['ge.L92', 'ge.838', 'ge.548'];
 
@@ -1934,7 +1942,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     description:
       'German Turn 1 Prep Fire Phase. The 4-6-7 with the HMG and the 9-2 stand in Y9; a Russian 4-4-7 is in H9, 17 hexes off. Undirected, the HMG may not fire at it ("beyond 16 hexes: a leader must direct it", ASLRB A9.4; SK1 4.1). Directed by the 9-2 it fires 7 × ½ Long Range, and against the unbroken Infantry ×½ again as Area Fire ("treated as concealed").',
     build(f) {
-      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uH9' }, [], { 'ge.467#1': 'uY9', 'ge.L92': 'uY9' });
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#3': 'uH9' }, [], { 'ge.467#1': 'uY9', 'ge.L92': 'uY9' }, {}, ['ru.447#3']);
       f.until('PFPh', { turn: 1, attacker: 'ge' });
     },
   },
@@ -2052,7 +2060,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     description:
       'German Turn 1 Movement Phase. The Russian 5-2-7 holds level 1 of P3 in the P2-P3 Two Story House; a German 4-4-7 has taken the ground of P2. Move the 4-4-7 in S4 to P3 (R4, Q4, P3): as it enters, no path down the stairs is free of an armed, unbroken, unconcealed German, so the 5-2-7 is Encircled at once, in the MPh (ASLRB A7.72; Q&A [K33]): the Upper Level Encirc counter and a log line. Break or move one of the Germans away and the counter comes off the instant a path opens.',
     build(f) {
-      testbedSetupWith(f, ['uK4', 'uK4:1', 'uK5', 'uK5:1'], { 'ru.527': 'uP3:1' }, [], { 'ge.447#1': 'uS2', 'ge.447#2': 'uS4' });
+      testbedSetupWith(f, ['uK4', 'uK4:1', 'uK5', 'uK5:1'], { 'ru.527': 'uP3:1' }, [], { 'ge.447#1': 'uS2', 'ge.447#2': 'uS4' }, {}, ['ru.527']);
       f.until('MPh', { turn: 1, attacker: 'ge' });
       f.move([f.unit('ge', 'ge.447', 1)], ['uR2', 'uQ2', 'uP2']);
     },
@@ -2333,6 +2341,9 @@ export const DEV_FIXTURES: DevFixture[] = [
 function ccSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, opts: { hidden?: string[] } = {}) {
   const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
   const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => Object.fromEntries(Object.entries({ ...dflt, ...moved }).map(([k, hex]) => [id(side, k), hex]));
+  // The Gun sets up in the open, not hidden (A12.34 would want Concealment Terrain).
+  const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.place') as { guns?: Record<PieceId, { ca: number; hip?: boolean }> } | undefined;
+  const guns = Object.fromEntries(Object.entries(dflt?.guns ?? {}).map(([k, v]) => [k, { ...v, hip: false }]));
   f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.458#1': 'uC3', 'ru.458#2': 'uC4', 'ru.447#1': 'uC4', 'ru.447#2': 'uC5', 'ru.447#3': 'uC5', 'ru.527': 'uD3', 'ru.426#1': 'uD4', 'ru.426#2': 'uD4', 'ru.L70': 'uD5' }));
   f.setup('ge', place('ge', ge, { 'ge.L92': 'uFF3', 'ge.838': 'uFF4', 'ge.548': 'uFF5', 'ge.467#1': 'uFF3', 'ge.467#2': 'uFF4', 'ge.467#3': 'uFF5', 'ge.L80': 'uGG3', 'ge.447#1': 'uGG4', 'ge.447#2': 'uGG5', 'ge.L81': 'uGG3' }), {}, opts.hidden?.length ? { hidden: opts.hidden.map((k) => id('ge', k)) } : {});
 }
@@ -2421,6 +2432,9 @@ function moraleSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Rec
     }
     return out;
   };
+  // The Gun sets up in the open, not hidden (A12.34 would want Concealment Terrain).
+  const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.place') as { guns?: Record<PieceId, { ca: number; hip?: boolean }> } | undefined;
+  const guns = Object.fromEntries(Object.entries(dflt?.guns ?? {}).map(([k, v]) => [k, { ...v, hip: false }]));
   f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.458#1': 'uC3', 'ru.458#2': 'uC4', 'ru.447#1': 'uC4', 'ru.447#2': 'uC5', 'ru.447#3': 'uC5', 'ru.527': 'uD3', 'ru.426#1': 'uD4', 'ru.426#2': 'uD4', 'ru.L70': 'uD5', 'ru.L61': 'uD5' }));
   f.setup('ge', place('ge', ge, { 'ge.L92': 'uEE3', 'ge.838': 'uEE4', 'ge.548': 'uEE5', 'ge.467#1': 'uFF3', 'ge.467#2': 'uFF4', 'ge.467#3': 'uFF5', 'ge.L80': 'uGG3', 'ge.447#1': 'uGG4', 'ge.447#2': 'uGG5' }));
 }
@@ -2433,6 +2447,9 @@ function moraleSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Rec
 function pwSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}) {
   const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
   const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => Object.fromEntries(Object.entries({ ...dflt, ...moved }).map(([k, hex]) => [id(side, k), hex]));
+  // The Gun sets up in the open, not hidden (A12.34 would want Concealment Terrain).
+  const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.place') as { guns?: Record<PieceId, { ca: number; hip?: boolean }> } | undefined;
+  const guns = Object.fromEntries(Object.entries(dflt?.guns ?? {}).map(([k, v]) => [k, { ...v, hip: false }]));
   f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.458#1': 'uC3', 'ru.458#2': 'uC4', 'ru.447#1': 'uC4', 'ru.447#2': 'uC5', 'ru.447#3': 'uC5', 'ru.527': 'uD3', 'ru.426#1': 'uD4', 'ru.426#2': 'uD4', 'ru.426#3': 'uE3', 'ru.426#4': 'uE4', 'ru.L70': 'uD5' }));
   f.setup('ge', place('ge', ge, { 'ge.L92': 'uFF3', 'ge.838': 'uFF4', 'ge.548': 'uFF5', 'ge.467#1': 'uFF3', 'ge.467#2': 'uFF4', 'ge.467#3': 'uFF5', 'ge.467#4': 'uFF6', 'ge.L80': 'uGG3', 'ge.447#1': 'uGG4', 'ge.447#2': 'uGG5', 'ge.436': 'uGG6', 'ge.658.s': 'uGG7' }));
 }
@@ -2684,9 +2701,293 @@ DEV_FIXTURES.push(
   },
 );
 
+/**
+ * T14 (Battlefield Integrity) setups: every unit placed, the defaults far apart, the ones named in `ru`/`ge` ("def#n")
+ * where named. The firing line: Russian stacks in the open on P6, P8, P9 and P10, German stacks three hexes off on S6–S10.
+ */
+function biSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}) {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => Object.fromEntries(Object.entries({ ...dflt, ...moved }).map(([k, hex]) => [id(side, k), hex]));
+  // The Gun sets up in the open, not hidden (A12.34 would want Concealment Terrain).
+  const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.place') as { guns?: Record<PieceId, { ca: number; hip?: boolean }> } | undefined;
+  const guns = Object.fromEntries(Object.entries(dflt?.guns ?? {}).map(([k, v]) => [k, { ...v, hip: false }]));
+  f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.L70': 'uC4', 'ru.L61': 'uD3', 'ru.447#1': 'uP6', 'ru.447#2': 'uP6', 'ru.458#1': 'uP8', 'ru.458#2': 'uP8', 'ru.426#1': 'uP9', 'ru.426#2': 'uP9', 'ru.426#3': 'uP9', 'ru.527#1': 'uP10', 'ru.447#3': 'uP10', 'ru.527#2': 'uC5', 'ru.447#4': 'uD4', 'ru.228c': 'uD6', 'ru.T34M41': 'uC6' }), {}, { guns });
+  f.setup('ge', place('ge', ge, { 'ge.467#1': 'uS6', 'ge.467#2': 'uS7', 'ge.L92': 'uS7', 'ge.838': 'uS8', 'ge.548': 'uS8', 'ge.467#3': 'uS9', 'ge.447#1': 'uS9', 'ge.447#2': 'uS10', 'ge.447#3': 'uS10', 'ge.467#4': 'uGG5', 'ge.447#4': 'uGG6', 'ge.L80': 'uGG3', 'ge.psw2341': 'uGG8' }));
+}
+
+/**
+ * A Prep Fire Phase of `side` in T14: every unit and SW of the side fires alone, at the nearest enemy stack it may, one
+ * attack after another. Stops (true) as soon as `stop` holds for the events so far of an attack, or a decision of a kind
+ * in `stopAt` is pending; other decisions are passed (Battle Hardening accepted, a regain attempted). False when every
+ * unit has fired without either: the dice decide.
+ */
+type StopAt = string[] | ((d: Decision) => boolean);
+const stopsAt = (stopAt: StopAt, d: Decision) => (typeof stopAt === 'function' ? stopAt(d) : stopAt.includes(d.kind));
+function biPrepFire(f: FixtureBuilder, side: SideId, stop: (events: GameEvent[]) => boolean, stopAt: StopAt = [], groups = false, leadersFirst = false): boolean {
+  const enemy: SideId = side === 'ge' ? 'ru' : 'ge';
+  const map = statics(f.engine.env(f.state)).map;
+  const onMap = (s: SideId) => Object.values(f.state.pieces).filter((p) => p.side === s && p.loc.kind === 'hex').sort(byId);
+  const hexOf = (pid: PieceId): HexId | null => {
+    const p = f.state.pieces[pid];
+    if (!p) return null;
+    if (p.loc.kind === 'hex') return p.loc.hex;
+    return p.loc.kind === 'held' ? hexOf(p.loc.by) : null;
+  };
+  const units = onMap(side).map((p) => p.id);
+  const sws = Object.values(f.state.pieces).filter((p) => p.side === side && p.loc.kind === 'held' && f.state.pieces[(p.loc as { by: PieceId }).by]?.loc.kind === 'hex').sort(byId).map((p) => p.id);
+  // With `groups`, each hex's units and their SW fire as one Fire Group (A7.5), so one attack may cost several units.
+  const byHex = new Map<HexId, PieceId[]>();
+  for (const u of units) byHex.set(hexOf(u)!, [...(byHex.get(hexOf(u)!) ?? []), u]);
+  const decls = groups
+    ? [...byHex.values()].map((us) => ({ units: us.filter((u) => f.state.pieces[u]!.defId.includes('.L') === false), sw: sws.filter((w) => us.includes((f.state.pieces[w]!.loc as { by: PieceId }).by)) }))
+    : [...units.map((u) => ({ units: [u], sw: [] as PieceId[] })), ...sws.map((w) => ({ units: [] as PieceId[], sw: [w] }))];
+  for (const decl of decls) {
+    if (!decl.units.length && !decl.sw.length) continue;
+    const from = hexOf(decl.units[0] ?? decl.sw[0]!);
+    if (!from || f.state.result || f.decision.kind !== 'phase' || f.decision.owner !== side) continue;
+    // `leadersFirst`: hexes holding an enemy leader before the others (their Morale Checks are what a leader's Heat of Battle needs).
+    const led = (h: HexId) => (leadersFirst && onMap(enemy).some((p) => (p.loc as { hex: HexId }).hex === h && p.defId.includes('.L')) ? 0 : 1);
+    const targets = [...new Set(onMap(enemy).map((p) => (p.loc as { hex: HexId }).hex))].sort((a, b) => led(a) - led(b) || map.distance(from, a) - map.distance(from, b) || (a < b ? -1 : 1));
+    const target = targets.find((t) => !f.engine.validate(f.state, { type: 'fire', decl: { ...decl, target: t }, side, decisionId: f.decision.id } as Action));
+    if (!target) continue;
+    const before = f.events.length;
+    f.act({ type: 'fire', decl: { ...decl, target } });
+    for (let guard = 0; guard < 50; guard++) {
+      if (stop(f.events.slice(before))) return true;
+      const d = f.engine.currentDecision(f.state);
+      if (!d || f.state.result || (d.kind === 'phase' && d.owner === side)) break;
+      if (stopsAt(stopAt, d)) return true;
+      f.pass();
+    }
+  }
+  return false;
+}
+
+const checks = (evs: GameEvent[]) => evs.filter((e) => e.type === 'asl.integrity.check');
+
+/**
+ * T14 fire from the first PFPh to the end of Game Turn `lastTurn`: in every Prep, Defensive and Advancing Fire Phase the
+ * firing side's stacks fire as Fire Groups (`biPrepFire`); everything else is passed. Stops (true) where `stop` or `stopAt`
+ * does; false at the end: the dice decide.
+ */
+function biFireUntil(f: FixtureBuilder, stop: (events: GameEvent[]) => boolean, stopAt: StopAt = [], lastTurn = 3, leadersFirst = false): boolean {
+  const fired = new Set<string>();
+  for (let guard = 0; guard < 5000 && !f.state.result && f.state.turn <= lastTurn; guard++) {
+    const d = f.engine.currentDecision(f.state);
+    if (!d) return false;
+    if (stopsAt(stopAt, d) || stop([])) return true;
+    const key = `${f.state.turn}${f.state.attacker}${f.state.phase}`;
+    if (d.kind === 'phase' && ['PFPh', 'DFPh', 'AFPh'].includes(f.state.phase) && !fired.has(key)) {
+      fired.add(key);
+      if (biPrepFire(f, d.owner, stop, stopAt, true, leadersFirst)) return true;
+      continue;
+    }
+    f.pass();
+  }
+  return false;
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'bi-check',
+    scenarioId: 'asl-testbed-integrity',
+    title: 'The Integrity Check (A16.1, A16.2)',
+    description:
+      'German Turn 1 Prep Fire Phase. Russian stacks stand in the open on P6, P8, P9 and P10, German stacks three hexes off on hexrow S. The Germans fire one unit or SW at a time until a Russian loss brings the Casualty Tally to the Integrity Base (9 of the bracket [82]: A16.1) and the Russians must check at once (the dice decide when). The log gives the tally and the check: +1 per Integrity Base Loss (A), -1 for the 9-1 (C), -1 for the Unopposed T-34 (D: the PSW\'s 20L cannot hurt it), so the ELR (3, in the HUD) drops only on a Final DR ≥ 12 (A16.2). The HUD\'s BI cell shows the tally against the base.',
+    build(f) {
+      biSetup(f);
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      biPrepFire(f, 'ge', (evs) => checks(evs).length > 0);
+    },
+  },
+  {
+    id: 'bi-multi',
+    scenarioId: 'asl-testbed-integrity',
+    title: 'Two Integrity Checks from one loss (A16.2)',
+    description:
+      'From the German Turn 1 Prep Fire Phase on, the two lines of bi-check fire stack by stack in every fire phase until one attack makes two Integrity Checks of one side (or Turn 3 ends: the dice decide). Each time the tally is still at or above the base after one is subtracted the Russians check again, the second with +1 more for Case A (A16.2 "Whenever ... Casualty Tally is ≥ his Integrity Base").',
+    build(f) {
+      biSetup(f);
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      biFireUntil(f, (evs) => checks(evs).length > 1);
+    },
+  },
+  {
+    id: 'bi-elr-drop',
+    scenarioId: 'asl-testbed-integrity',
+    title: 'The ELR drops (A16.2, A16.21)',
+    description:
+      'From the German Turn 1 Prep Fire Phase on, the two lines (Russians in the open on P6–P10, Germans on hexrow S with both their leaders, the 9-2 in S7 and the 8-0 in S9) fire stack by stack in every fire phase until a German Integrity Check has a Final DR ≥ 12 (or every Russian stack has fired: the dice decide). The German checks take +1 per Integrity Base Loss (A), +1 for the Russian Unopposed T-34 (B: no German AFV/Gun on the map can hurt it) and the best Good Order leader\'s modifier (C), or +1 once both leaders are broken or dead (E). The current ELR of every German unit is one less at once, before the next unit of the same attack checks (A16.21): the HUD shows the printed 3 struck through and the new ELR beside it.',
+    build(f) {
+      biSetup(f, {}, { 'ge.L80': 'uS9' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      biFireUntil(f, (evs) => checks(evs).some((e) => (e.payload as { side: string; lowered: boolean }).side === 'ge' && (e.payload as { lowered: boolean }).lowered));
+    },
+  },
+  {
+    id: 'bi-regain-reinf',
+    scenarioId: 'asl-testbed-integrity',
+    title: 'Regaining ELR on receiving reinforcements (A16.12, A16.3)',
+    description:
+      'German Turn 2 Rally Phase. The Germans stood in the open on hexrow S against the Russian line through Turn 1 and lost at least one Integrity Base (the dice decide; otherwise there is nothing to regain and no question). The 8-1, three 4-6-7 and the PzKpfw IVF2 are due: their 30 MMC BPV raise the German Integrity Base by 3 (A16.12), and the Germans may attempt at once to regain ELR: the in-app question lists the negative DRM only (-2 for the 9-2, -3 for 3 of the base 13: A16.3 read by the A16.12 EX); a Final DR ≤ 2 regains a lost level and clears the Integrity Base Losses.',
+    build(f) {
+      biSetup(f, {}, { 'ge.467#4': 'uS6', 'ge.447#4': 'uS8' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      biPrepFire(f, 'ge', () => false);
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+      biPrepFire(f, 'ru', () => false);
+      for (let guard = 0; guard < 2000 && !f.state.result; guard++) {
+        const d = f.engine.currentDecision(f.state);
+        if (d?.kind === 'asl.integrityRegain' && f.state.turn === 2) return;
+        if (f.state.turn === 2 && f.state.phase !== 'RPh') return;
+        f.pass();
+      }
+    },
+  },
+  {
+    id: 'bi-regain-bh',
+    scenarioId: 'asl-testbed-integrity',
+    title: 'Regaining ELR after a leader\'s Battle Hardening (A15.3, A16.3)',
+    description:
+      'From the German Turn 1 Prep Fire Phase on, the two lines (every leader of both sides on them) fire stack by stack in every fire phase until a leader\'s Morale Check has an Original 2 whose Heat of Battle DR Battle Hardens him while his side has an Integrity Base Loss to void (the stacks with leaders are fired at first; the dice decide whether it comes, by the end of Turn 5). Accept the Battle Hardening; his side is then asked at once whether to attempt to regain ELR (A16.3 "once per Battle Hardening of a friendly leader immediately after that event"), the rest of the attack waiting.',
+    build(f) {
+      biSetup(f, { 'ru.L91': 'uP8', 'ru.L70': 'uP6', 'ru.L61': 'uP9' }, { 'ge.L80': 'uS9' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      biFireUntil(f, () => false, (d) => d.kind === 'asl.integrityRegain' && (d.data as { trigger?: string }).trigger === 'hardening', 5, true);
+    },
+  },
+  {
+    id: 'bi-no-leader',
+    scenarioId: 'asl-testbed-integrity',
+    title: 'An Integrity Check with no Good Order leader (A16.2 Case E)',
+    description:
+      'From the German Turn 1 Prep Fire Phase on, the two lines (every leader of both sides on them) fire stack by stack in every fire phase, the stacks with leaders first, until a side has no Good Order leader on the map: every one broken, berserk, in Melee or dead (the dice decide whether it comes, by the end of Turn 5). Its next Integrity Check takes +1 for Case E instead of the best leader\'s modifier (Case C); the HUD\'s BI tooltip shows it.',
+    build(f) {
+      biSetup(f, { 'ru.L91': 'uP8', 'ru.L70': 'uP6', 'ru.L61': 'uP9' }, { 'ge.L80': 'uS9' });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      biFireUntil(f, () => f.state.sides.some((side) => bestGoodOrderLeadership(f.engine.env(f.state), side) === null), [], 5, true);
+    },
+  },
+  {
+    id: 'bi-unopposed',
+    scenarioId: 'asl-testbed-integrity',
+    title: 'Unopposed Armor (A16.2 **)',
+    description:
+      'German Turn 1 Prep Fire Phase. The Russian T-34 M41 in C6 is Known, Mobile and functioning, and the best German AFV/Gun on the map, the PSW 234/1\'s 20L (AP TK# 6 at 12 hexes), leaves a Final TK# of 0 against its side AF 6: it is Unopposed Armor, -1 to every Russian Integrity Check (D) and +1 to every German one (B); the HUD\'s BI cell tooltip lists the cases. From Turn 2 the PzKpfw IVF2\'s 75L (17 - 6 = 11) opposes it once it is on the map.',
+    build(f) {
+      biSetup(f);
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+);
+
 export const fixturesFor = (scenarioId: string): DevFixture[] => DEV_FIXTURES.filter((x) => x.scenarioId === scenarioId);
 
 /** The actions that build `fixtureId` from `state`, a game with no action yet. */
+/**
+ * T15 concealment setups (ASLRB A12.12): the Russians put a 4-4-7 beneath a "?" with two Dummies over it in the P4
+ * orchard (three "?" over one squad), a Dummy stack of two "?" in the P5 building, and the 9-1 with a 4-5-8 under a
+ * "?" in the P3 building; the Germans set up a 4-6-7 in the S3 woods and the rest where the engine puts them.
+ */
+function czSetup(f: FixtureBuilder) {
+  const r447 = f.unit('ru', 'ru.447', 3);
+  const r91 = f.unit('ru', 'ru.L91');
+  const r458 = f.unit('ru', 'ru.458', 2);
+  f.setup('ru', { [r447]: 'uP4', [r91]: 'uP3', [r458]: 'uP3' }, {}, { concealed: [r447, r91, r458], dummies: { uP4: 2, uP5: 2 } });
+  f.setup('ge', { [f.unit('ge', 'ge.467', 3)]: 'uS3' });
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'cz-setup',
+    scenarioId: 'asl-testbed-concealment',
+    title: 'Setting up "?" counters (A12.12)',
+    description: 'The Russian setup, before anything is placed: the tray holds 8 OB "?". A stack placed in red terrain takes one over it; more "?" go on a hex as Dummies (a Dummy stack needs two, A12.1 footnote 18). The Germans set up with nothing shown of it (A12.12 "out of vision").',
+    build() {},
+  },
+  {
+    id: 'cz-detect',
+    scenarioId: 'asl-testbed-concealment',
+    title: 'Detection: a German squad beside "?" stacks (A12.15)',
+    description: 'German Turn 2 MPh. The 4-6-7 that moved up to Q4 stands beside the Russian "?" stack in the P4 orchard (three "?" over one 4-4-7: two are Dummies) and the Dummy stack of two "?" in the P5 building. Moving it into P4 makes the Russians reveal a unit by Random Selection among the counters beneath the top "?" (A.9), and it is forced back without its own "?"; into P5, the Dummies are removed and it goes on.',
+    build(f) {
+      czSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 3)], ['uR3', 'uQ4']);
+      f.until('MPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cz-vehicle',
+    scenarioId: 'asl-testbed-concealment',
+    title: 'A vehicle enters a "?" Location (A12.41)',
+    description: 'German Turn 1 MPh. The PSW 234/1 has driven to Q4, beside the Russian "?" stack in the P4 orchard (three "?" over one 4-4-7: two are Dummies). Driving it into P4 opens the PAATC window: the Russians reveal the stack, or it takes one combined PAATC (the lowest Morale; a Dummy stack at Morale Level 7), pinned and revealed if it fails.',
+    build(f) {
+      const ru = f.unit('ru', 'ru.447', 3);
+      f.setup('ru', { [ru]: 'uP4', [f.unit('ru', 'ru.L91')]: 'uP3', [f.unit('ru', 'ru.458', 2)]: 'uP3' }, {}, { concealed: [ru, f.unit('ru', 'ru.L91'), f.unit('ru', 'ru.458', 2)], dummies: { uP4: 2, uP5: 2 } });
+      f.setup('ge', { [f.unit('ge', 'ge.psw2341')]: 'uS4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      drive(f, f.unit('ge', 'ge.psw2341'), ['uR4', 'uQ4'], false);
+    },
+  },
+  {
+    id: 'cz-cc',
+    scenarioId: 'asl-testbed-concealment',
+    title: 'Close Combat with a "?" (A11.19)',
+    description: 'German Turn 1 CCPh. The 4-6-7 advanced from Q4 into the P4 orchard, onto the Russian "?" stack (one 4-4-7 and two Dummies): the Dummies are removed before designation, the 4-4-7 shows its Strength Factor and stays concealed, and CC against it is at half FP (A11.19). It loses its "?" only by attacking (EXC a successful Ambush) or a Casualty Reduction.',
+    build(f) {
+      czSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 3)], ['uR3', 'uQ4']);
+      f.until('APh', { turn: 1, attacker: 'ge' });
+      f.advance([f.unit('ge', 'ge.467', 3)], 'uP4');
+      f.until('CCPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cz-checks',
+    scenarioId: 'asl-testbed-concealment',
+    title: 'Fire at a "?" no unconcealed German sees: the Checks window (A12.14)',
+    description: 'German Turn 1 PFPh. A German 4-6-7 under its OB "?" in the T4 woods has the Russian "?" stacks in the P4 orchard (one 4-4-7, two Dummies) and the P5 building (two Dummies) in its LOS; every other German waits on hexrow GG and every other Russian on hexrow C, 17 or more hexes from the enemy and concealed there. No Good Order unit of either side outside a "?" sees the other side\'s "?", so the 4-6-7 keeps its "?" when it fires (A12.14): an attack calling for a check opens the Checks window ("the owner declares how many DRs"), the same over a Dummy stack and a real one; a concealed watcher\'s Strip window may come first.',
+    build(f) {
+      const r447 = f.unit('ru', 'ru.447', 3);
+      const r91 = f.unit('ru', 'ru.L91');
+      const r458 = f.unit('ru', 'ru.458', 2);
+      // The rest of the Russians on hexrow C, 17 or more hexes from every German: concealed by the non-OB "?" (A12.12).
+      const west: [string, number][] = [['ru.L80', 1], ['ru.458', 1], ['ru.447', 1], ['ru.447', 2], ['ru.447', 4], ['ru.426', 1], ['ru.426', 2], ['ru.228c', 1]];
+      f.setup('ru', { [r447]: 'uP4', [r91]: 'uP3', [r458]: 'uP3', ...Object.fromEntries(west.map(([def, n], k) => [f.unit('ru', def, n), `uC${k + 1}`])) }, {}, { concealed: [r447, r91, r458], dummies: { uP4: 2, uP5: 2 } });
+      const g = f.unit('ge', 'ge.467', 3);
+      const far: [string, number][] = [['ge.L92', 1], ['ge.L81', 1], ['ge.838', 1], ['ge.467', 1], ['ge.467', 2], ['ge.447', 1], ['ge.447', 2], ['ge.447', 3], ['ge.psw2341', 1]];
+      f.setup('ge', { [g]: 'uT4', ...Object.fromEntries(far.map(([def, n], k) => [f.unit('ge', def, n), `uGG${k + 1}`])) }, {}, { concealed: [g] });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cz-wa',
+    scenarioId: 'asl-testbed-concealment',
+    title: 'Wall Advantage across the roadblock with a "?" (B9.323, B9.324)',
+    description: 'German Turn 2 MPh. The Russian roadblock stands on the P4-Q4 road hexside; the Russian "?" stack in the P4 orchard (one 4-4-7, two Dummies) has no in-hex TEM, so its 4-4-7 holds Wall Advantage (mandatory, B9.323). The 4-6-7 moved to the R3 building beside Q4 in Turn 1. Entering Q4 (no in-hex TEM: its WA is mandatory too), or claiming WA there, opens the WA window: the Russians show a non-Dummy unit to keep WA or forfeit it (B9.324), the same window over a Dummy stack.',
+    build(f) {
+      const map = statics(f.engine.env(f.state)).map;
+      f.fortPlace([{ kind: 'roadblock', hex: 'uP4', hidden: false, hexside: sideToward(map, 'uP4', 'uQ4')! }]);
+      czSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 3)], ['uR3']);
+      f.until('MPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cz-dummy-move',
+    scenarioId: 'asl-testbed-concealment',
+    title: 'A Dummy stack moves (A12.11, A12.14)',
+    description: 'Russian Turn 1 MPh. The Dummy stack of two "?" in P5 moves as if it held a real unit: Assault Movement out of Open Ground keeps it; Non-Assault Movement or Open Ground in the LOS of a Good Order German within 16 hexes removes it.',
+    build(f) {
+      czSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+);
+
 export function fixtureActions(engine: Engine, state: GameState, fixtureId: string): Action[] {
   const fx = DEV_FIXTURES.find((x) => x.id === fixtureId);
   if (!fx) throw new Error(`No dev fixture "${fixtureId}"`);

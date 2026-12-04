@@ -1,4 +1,5 @@
 import type { Ctx, PieceId, RuleModule } from '@asl/engine';
+import { freshId } from './freshId';
 import { Layer } from '@asl/engine';
 import { defOf, statics } from '../common/pieces';
 import type { SmcDef } from '../common/statics';
@@ -83,7 +84,7 @@ export function createHero(ctx: Ctx, unit: PieceId, ev: HobEvent) {
     ctx.emit(HERO_CREATED_EVENT, { hero: null, from: unit, defId, ...(at && 'why' in at ? { why: at.why.replace('leader', 'hero') } : {}) } satisfies HeroCreatedEvent);
     return;
   }
-  const id = `${unit}.H${ctx.state.seq}`;
+  const id = freshId(ctx, `${unit}.H`);
   // Its fire/movement status: the fire marker, TI, CX, the moved and Bounding Fire marks; Fanatic only if already so
   // before this DR's Battle Hardening (applied after this).
   const keep = [T.fire, T.cx, T.moved, 'ti', 'bff', 'opp'];

@@ -58,6 +58,8 @@ const MARKERS = [
   'ru/ruqmark=qmark-ru', 'am/amqmark=qmark-am', 'it/itqmark=qmark-it',
   // SK4 Pacific: the Japanese "?" and the Banzai counter (front "Banzai", back "+1 Ambush").
   'ja/jaqmark=qmark-ja', 'MS/Banzai',
+  // Full ASL concealment (ASLRB A12.1): the owner's own-view mark on his concealed units ("obscured to me").
+  'ge/geqmarkme=qmarkme-ge', 'ru/ruqmarkme=qmarkme-ru', 'am/amqmarkme=qmarkme-am', 'br/brqmarkme=qmarkme-br', 'it/itqmarkme=qmarkme-it', 'al/alqmarkme=qmarkme-al', 'ja/jaqmarkme=qmarkme-ja',
   // Full ASL: the Level counters an upper building level's units sit on (ASLRB B23.421).
   'ML/Lev1', 'ML/Lev2',
   // Full ASL Fire and rubble (ASLRB B25, B24): Flame and Blaze, rubble, the Wind Direction counter in its six directions and

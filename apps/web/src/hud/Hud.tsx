@@ -62,6 +62,10 @@ interface Props {
   ammoShort?: Record<string, boolean>;
   /** Full ASL: the sides that have invoked No Quarter (ASLRB A20.3), shown as VASL's "No Quarter Declared" counter. */
   noQuarter?: Record<string, { image: string | null; tip: string }>;
+  /** Full ASL: each side's current ELR where it differs from the card's (ASLRB A16.2, A20.4), by nationality. */
+  elrNow?: Record<string, Record<string, number>>;
+  /** Full ASL: each side's Battlefield Integrity cell (ASLRB A16): tally / base and losses, with its tooltip. */
+  integrity?: Record<string, { text: string; tip: string } | null>;
   /** The step can be finished by the acting player (end the phase, confirm the setup): a button, besides the wheel. */
   endPhase?: { label: string; icon?: string; blocked: string | null; hint?: string; onClick(): void; attention?: boolean } | null;
   /** Buttons a deployment adds to the tool row, before Settings. */
@@ -161,13 +165,27 @@ const sanTitle = (san: number | undefined) =>
     ? 'Sniper Activation Number: the Starter Kit has no snipers, so there is none to roll against'
     : `Sniper Activation Number ${san} (ASLRB A14.1): the full ASL sniper rules are not in play yet`;
 
-function Ratings({ sc, sideName }: { sc: ScenarioDef; sideName(s: SideId): string }) {
+function Ratings({ sc, sideName, elrNow = {}, integrity = {}, onLedger }: { sc: ScenarioDef; sideName(s: SideId): string; elrNow?: Record<string, Record<string, number>>; integrity?: Record<string, { text: string; tip: string } | null>; onLedger?(side: SideId): void }) {
   const name = (n: string) => sc.nationalityNames?.[n] ?? NATION[n] ?? n;
+  // Full ASL Battlefield Integrity (ASLRB A16): a BI cell per side that has it; a side without it gets an empty one.
+  const withBi = sc.sides.some((s) => integrity[s.side]);
+  /** An ELR as shown: the card's number struck through and the current one beside it when they differ (A16.2, A20.4). */
+  const shown = (printed: number, now: number | undefined) =>
+    now === undefined || now === printed ? (
+      <>{printed}</>
+    ) : (
+      <>
+        <s className="was">{printed}</s> <b className={now < printed ? 'lower' : 'higher'}>{now}</b>
+      </>
+    );
   return (
-    <div className="ratings" title="Experience Level Rating and Sniper Activation Number of each side">
+    <div className={`ratings ${withBi ? 'with-bi' : ''}`} title="Experience Level Rating and Sniper Activation Number of each side">
       {sc.sides.map((s) => {
         const extras = Object.entries(s.elrs ?? {}).filter(([n]) => n !== s.nationality);
-        const elrTitle = `${sideName(s.side)} ELR ${s.elr}${extras.map(([n, e]) => `, ${name(n)} ${e}`).join('')}: fail a Morale Check by more than this and the unit is replaced by a lesser one`;
+        const now = elrNow[s.side] ?? {};
+        const changed = Object.entries(now).filter(([n, v]) => v !== (s.elrs?.[n] ?? s.elr));
+        const elrTitle = `${sideName(s.side)} ELR ${s.elr}${extras.map(([n, e]) => `, ${name(n)} ${e}`).join('')}${changed.length ? ` on the card; now ${changed.map(([n, v]) => `${n === s.nationality ? '' : `${name(n)} `}${v}`).join(', ')} (ASLRB A16.2, A20.4)` : ''}: fail a Morale Check by more than this and the unit is replaced by a lesser one`;
+        const bi = integrity[s.side];
         return (
           <div key={s.side} className={`rating side-${s.side}`}>
             <span className="sw" />
@@ -175,10 +193,10 @@ function Ratings({ sc, sideName }: { sc: ScenarioDef; sideName(s: SideId): strin
               ELR
             </span>
             <span className="v" title={elrTitle}>
-              {s.elr}
+              {shown(s.elr, now[s.nationality])}
               {extras.map(([n, e]) => (
                 <span key={n} className="extra">
-                  {n} {e}
+                  {n} {shown(e, now[n])}
                 </span>
               ))}
             </span>
@@ -188,6 +206,22 @@ function Ratings({ sc, sideName }: { sc: ScenarioDef; sideName(s: SideId): strin
             <span className={`v ${s.san === undefined ? 'na' : ''}`} title={sanTitle(s.san)}>
               {s.san ?? 'N/A'}
             </span>
+            {withBi && (
+              <>
+                <span className="k" title={bi?.tip ?? `${sideName(s.side)}: no Battlefield Integrity (ASLRB A16)`}>
+                  {bi ? 'BI' : ''}
+                </span>
+                <span className={`v bi ${bi ? '' : 'na'}`} title={bi?.tip}>
+                  {bi && onLedger ? (
+                    <button type="button" className="bi-open" onClick={() => onLedger(s.side)}>
+                      {bi.text}
+                    </button>
+                  ) : (
+                    (bi?.text ?? '')
+                  )}
+                </span>
+              </>
+            )}
           </div>
         );
       })}
@@ -201,7 +235,7 @@ export function northWords(north: number): string {
   return n === 0 ? 'North is up' : n === 90 ? 'North is to the right' : n === 180 ? 'North is down' : n === 270 ? 'North is to the left' : `North is ${n}° clockwise from up`;
 }
 
-export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, endPhase, tools, ammoShort, noQuarter }: Props) {
+export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, integrity }: Props) {
   const [code, ...rest] = scenario.title.split(' ');
   const defender = scenario.sides.find((s) => s.side !== attacker)?.side ?? attacker;
   const attackerNat = scenario.sides.find((s) => s.side === attacker)?.nationality ?? attacker;
@@ -293,7 +327,7 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
             </span>
           ))}
         </div>
-        <Ratings sc={scenario} sideName={sideName} />
+        <Ratings sc={scenario} sideName={sideName} elrNow={elrNow} integrity={integrity} onLedger={onTally} />
         <WeatherChip weather={weather} windAngle={windAngle} aslWind={aslWind} />
         <div className={`phase-strip side-${attacker}`} style={{ ['--def-side' as string]: `var(--${defender})` }}>
           {setup ? (

@@ -5,7 +5,12 @@
  * the defender's behalf. Friendly games may ignore the clock entirely.
  */
 export type Pace = 'live' | 'daily';
-export type DeadlineClass = 'turn' | 'interrupt';
+export type DeadlineClass = 'turn' | 'interrupt' | 'window';
+/**
+ * A fixed window: how long an owner's choice about a "?" or hidden unit stays open, the same whether the owner is asked
+ * or a standing order answers, so the wait tells the opponent nothing (ASLRB A12.1 footnote 18). Charged to no clock.
+ */
+export const WINDOW_SECONDS = 5;
 
 export interface PaceDef {
   id: Pace;
@@ -22,12 +27,12 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 export const PACES: PaceDef[] = [
-  { id: 'live', name: 'Live', blurb: '10 minutes per move, 2 for a first-fire call', limits: { turn: 10 * MIN, interrupt: 2 * MIN } },
+  { id: 'live', name: 'Live', blurb: '10 minutes per move, 2 for a first-fire call', limits: { turn: 10 * MIN, interrupt: 2 * MIN, window: WINDOW_SECONDS } },
   {
     id: 'daily',
     name: 'Correspondence',
     blurb: '3 days per move, 1 for a first-fire call',
-    limits: { turn: 3 * DAY, interrupt: 1 * DAY },
+    limits: { turn: 3 * DAY, interrupt: 1 * DAY, window: WINDOW_SECONDS },
     // Correspondence play needs the play-ahead model (the mover plays on past first-fire
     // windows; the defender reviews step by step) before it is playable at this pace.
     soon: 'Play-ahead for correspondence games is still being built',

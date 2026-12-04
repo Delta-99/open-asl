@@ -52,6 +52,8 @@ export interface PublicProfileDoc {
   awardProgress?: Partial<Record<import('./types').MedalId, [number, number]>>;
   /** Not taking challenges (mirrors `UserDoc.notAvailable`): the Lobby shows it and offers no challenge. */
   notAvailable?: boolean;
+  /** The season wreath worn around the picture (`wornWreath`), or none. */
+  wreath?: import('./season').WreathId | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -191,6 +193,15 @@ export function balanceLabel(stats: Pick<ScenarioStatsDoc, 'rankedResults' | 'dr
   if (share <= 0.55) return 'Balanced';
   if (share <= 0.65) return `Leans ${leader}`;
   return `${leader} favored`;
+}
+
+/**
+ * The first Player Turn at which `reachedOfficialProgress` holds: its Game Turn, and whether it is that turn's second
+ * Player Turn. For saying from when a match may be conceded.
+ */
+export function officialProgressFrom(scenario: { turns: number; halfFinalTurn: boolean }): { turn: number; second: boolean } {
+  const need = Math.ceil((scenario.turns * 2 - (scenario.halfFinalTurn ? 1 : 0)) / 2);
+  return { turn: Math.floor(need / 2) + 1, second: need % 2 === 1 };
 }
 
 export function reachedOfficialProgress(

@@ -1,4 +1,5 @@
 import { overCapacity } from './prisoners';
+import { freshNumber } from './freshId';
 import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locExists, locId, locOf, locationsOf, locationAt, parseLoc, type LocId } from '../common/location';
 import { mod6, sideToward } from '../common/hexCorners';
@@ -159,7 +160,7 @@ const isInfantry = (env: QueryEnv, p: Piece) => !!mmc(env, p) || !!smc(env, p);
 
 export function placeFlame(ctx: Ctx, loc: LocId, opts: { kindledBy: SideId | null; source: FireSource; from?: LocId; since?: TurnKey }): boolean {
   if (blazeAt(ctx, loc) || !burnable(ctx, loc)) return false;
-  const flame: FlameRecord = { id: ctx.state.seq, since: opts.since ?? turnKey(ctx), kindledBy: opts.kindledBy };
+  const flame: FlameRecord = { id: freshNumber(ctx), since: opts.since ?? turnKey(ctx), kindledBy: opts.kindledBy };
   ctx.emit('asl.fire.flame', { loc, flame, source: opts.source, ...(opts.from ? { from: opts.from } : {}) });
   // Control follows the Fire at once (A26.16).
   updateControl(ctx);

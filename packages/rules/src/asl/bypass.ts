@@ -462,6 +462,8 @@ export const aslBypassModule: RuleModule = {
       },
     });
     r.procedure<MoveBypassFn>(MOVE_BYPASS, () => (ctx, ms, to, via, cost) => bypassStep(ctx, ms, to, via, cost));
+    // Concealment in the obstacle (A12.151, A12.42, A12.15): none to deal with unless a ruleset's concealment says so.
+    r.procedure<BypassCzFn>(BYPASS_CZ, () => () => false);
     r.event<{ units: PieceId[]; hex: HexId; wire: HexId[] }>({ type: 'asl.bypass.wireRefused', apply() {} });
     // A4.33, A12.151: "Concealed enemy units in the Location lose that status at the end of the moving unit's MPh": a stack
     // ending its MPh in Bypass (stranded, halted by unknown units in its exit hex, or broken or pinned there) finds what
@@ -603,12 +605,25 @@ export const aslBypassModule: RuleModule = {
   },
 };
 
+/**
+ * Concealed enemy units in the obstacle's Location of a Bypassed hex: `end`, a stack ending its MPh in Bypass there (A12.151:
+ * all concealment there is lost to Infantry; A12.42: a vehicle's PAATC); `enter`, a stack entering the obstacle from Bypass
+ * (A12.15 Detection). True when the entry is refused (the stack forced back into its Bypass, its move over).
+ */
+export const BYPASS_CZ = 'asl.bypass.concealment';
+export type BypassCzFn = (ctx: Ctx, ms: MoveState, hex: HexId, mode: 'end' | 'enter') => boolean;
+
 /** The `MOVE_BYPASS` procedure: into Bypass, further round, or into the obstacle of the hex bypassed. */
 /**
  * A12.151: "all concealment in that Location is lost": the hidden units and Guns at the ground Location of a hex a unit
  * ends its MPh in Bypass of (not those on a level above, nor in a pillbox there).
  */
 function revealGround(ctx: Ctx, hex: HexId, reason: string): boolean {
+  // "?" at the end of the MPh in Bypass (A12.151 Infantry; A12.42 a vehicle's PAATC): before the hidden units are found.
+  if (reason !== 'entered') {
+    const ms = moveState(ctx);
+    if (ms) ctx.proc<BypassCzFn>(BYPASS_CZ)(ctx, ms, hex, 'end');
+  }
   const here = (p: { id: PieceId }) => locOf(ctx.state, ctx.state.pieces[p.id]!) === hex;
   const side = ctx.state.attacker;
   return (hiddenGunsAt(ctx, hex, side).some(here) || hiddenUnitsAt(ctx, hex, side).some(here)) && revealHex(ctx, hex, side, reason, hex);
@@ -627,7 +642,8 @@ function bypassStep(ctx: Ctx, ms: MoveState, to: LocId, via: HexId[] | undefined
     const { bypass: _b, ...rest } = { ...ms, ...(allMf ? { assault: false } : {}) };
     // Hidden units in the obstacle bar the way (SK4 6.4): found, and the stack's move ends where it stands. Only those
     // in the Location entered, its ground level (A12.15).
-    if (revealGround(ctx, hex, 'entered')) {
+    // A "?" Location entered from Bypass: Detection (A12.15), the stack forced back into its Bypass (Q&A [K33] to A12.15).
+    if (ctx.proc<BypassCzFn>(BYPASS_CZ)(ctx, ms, hex, 'enter') || revealGround(ctx, hex, 'entered')) {
       ctx.emit('sk1.move.state', { state: { ...ms, spent, mfHere: ms.mfHere + cost, ...(trail ? { trail } : {}), halted: true } });
       moveInternals.afterMfExpenditure(ctx);
       return;

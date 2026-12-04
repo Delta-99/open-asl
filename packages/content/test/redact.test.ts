@@ -600,7 +600,11 @@ describe('Deploy and Recombine by hidden units (ASLRB A1.31, A1.32, A12.3; T1, T
     for (const viewer of ['ge', null]) {
       const seen = JSON.stringify(redactState(engine, before, viewer));
       for (const id of [...hs, leader]) expect(seen, `${viewer} ${id}`).not.toContain(JSON.stringify(id));
-      expect(redactState(engine, after, viewer).pieces[hs[0]!]?.defId, `${viewer}`).toBe('ru.426');
+      // On the board now: the 4-2-6 shows, or, out of every German LOS, the 7-0 on top of one counter not inspected (A12.16).
+      const v = redactState(engine, after, viewer);
+      const beneath = Object.values(v.pieces).find((p) => p.tags['uninspected'] === true && p.side === 'ru');
+      if (beneath) expect([v.pieces[leader]?.defId, beneath.tags['counters']], `${viewer}`).toEqual(['ru.L70', 1]);
+      else expect(v.pieces[hs[0]!]?.defId, `${viewer}`).toBe('ru.426');
     }
   });
 });

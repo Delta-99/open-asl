@@ -1,5 +1,5 @@
 import type { Piece, QueryEnv, SideId } from '@asl/engine';
-import { afvLeadTally, areaVp, hexName, mmcLost, victoryLeaves, vpTally, type VpTallyItem, type AreaVpUnit, casualties, losFirepower, type LosFirepowerUnit, cvpThresholds, exitVp, vehicleExitVp, exitVpCondition, exitedPieces, type Casualty, type ScenarioDef, type Statics, type VictoryCondition, clearAreasTally, squadEquivalentsLost, type ClearAreaState } from '@asl/rules';
+import { afvLeadTally, areaVp, hexName, mmcLost, victoryLeaves, vpTally, type VpTallyItem, type AreaVpUnit, casualties, losFirepower, type LosFirepowerUnit, cvpThresholds, exitVp, vehicleExitVp, exitVpCondition, exitedPieces, type Casualty, type ScenarioDef, type Statics, type VictoryCondition, clearAreasTally, squadEquivalentsLost, type ClearAreaState, integrityOf, tallyRows } from '@asl/rules';
 import { counterImage } from '../game/assets';
 import { defLabel, NATION } from '../game/describe';
 import { Modal } from '../ui/Modal';
@@ -111,6 +111,19 @@ const pieceName = (p: Piece) => p.defId.replace(/^[a-z]+\./, '');
 /** Squad equivalents as a mixed number: 1½, ½, 2. */
 export const fmtSe = (n: number): string => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
 
+/**
+ * The ledger's title: what its sections show. A card whose Victory Conditions keep no tally but that plays Battlefield
+ * Integrity (ASLRB A16) shows only the BPV sections, so it is titled after them.
+ */
+export function ledgerTitle(f: { anyClear: boolean; anyMmc: boolean; anyAfv: boolean; anyFp: boolean; anyVp: boolean; tallies: number; integrity: boolean }): string {
+  if (f.tallies === 0 && f.integrity) return 'Battlefield Integrity';
+  return f.anyClear ? 'Objectives and losses' : f.anyMmc ? 'MMC lost' : f.anyAfv ? 'AFV losses' : f.anyFp ? 'Firepower on the objective' : f.anyVp ? 'Victory points' : 'Casualty victory points';
+}
+
+/** A side's Integrity Base Losses as the ledger says them, with the Case A DRM the next check takes (A16.2: one more). */
+export const integrityLossesText = (losses: number): string =>
+  `${losses ? `${losses} Integrity Base Loss${losses === 1 ? '' : 'es'}` : 'no Integrity Base Loss yet'}: the next check +${losses + 1} (A16.2 Case A)`;
+
 /** The chits behind each side's CVP total: every enemy unit eliminated or Casualty Reduced, with when and how. */
 export function CasualtyLedger({ env, scenario, first, sideName, onClose }: Props) {
   const counters = (env.statics as Statics).counters;
@@ -156,7 +169,7 @@ export function CasualtyLedger({ env, scenario, first, sideName, onClose }: Prop
   const anyMmc = shown.some((x) => x.tally.kind === 'mmc');
   const anyClear = shown.some((x) => x.tally.kind === 'areas');
   return (
-    <Modal title={anyClear ? 'Objectives and losses' : anyMmc ? 'MMC lost' : anyAfv ? 'AFV losses' : anyFp ? 'Firepower on the objective' : anyVp || anyArea ? 'Victory points' : 'Casualty victory points'} kicker="Ledger" onClose={onClose} wide>
+    <Modal title={ledgerTitle({ anyClear, anyMmc, anyAfv, anyFp, anyVp: anyVp || anyArea, tallies: shown.length, integrity: sides.some((x) => !!integrityOf(env, x.side)) })} kicker="Ledger" onClose={onClose} wide>
       <div className="ledger">
         {shown.map(({ side, tally }) => {
           if (tally.kind === 'vp') {
@@ -377,6 +390,49 @@ export function CasualtyLedger({ env, scenario, first, sideName, onClose }: Prop
               </div>
               <p className="muted small">{sideName(enemy)} losses, scored by the {sideName(s.side)} side.</p>
               {lost.length === 0 ? <p className="ledger-empty">No casualties yet.</p> : <ul className="ledger-rows">{lost.map(row)}</ul>}
+            </section>
+          );
+        })}
+        {sides.filter((x) => integrityOf(env, x.side)).map((x) => {
+          // Full ASL Battlefield Integrity (ASLRB A16.1, A16.11): the BPV each loss added to the side's Casualty Tally.
+          const rec = integrityOf(env, x.side)!;
+          const rows = tallyRows(env, x.side);
+          return (
+            <section key={`bi-${x.side}`} className={`ledger-side ledger-bi side-${x.side}`}>
+              <h3>
+                <span className="sw" /> {sideName(x.side)} Battlefield Integrity
+              </h3>
+              <div className="total">
+                <b>{rec.tally}</b> of {rec.base} BPV
+                <span className="goal">{integrityLossesText(rec.losses)}</span>
+              </div>
+              <p className="muted small">
+                The BPV of the {sideName(x.side)} MMC lost (A16.11: a Reduction the squad less its HS, a prisoner once; Deployment, Unit Substitution and rejected or massacred prisoners never). When the tally reaches the Integrity Base it is subtracted and the side checks (A16.1, A16.2); reinforcements raise the base by 10% of their BPV (A16.12).
+              </p>
+              {rows.length === 0 ? (
+                <p className="ledger-empty">No MMC lost yet.</p>
+              ) : (
+                <ul className="ledger-rows">
+                  {rows.map((r, i) => {
+                    const c = r.casualty;
+                    const d = counters[c.defId];
+                    const img = counterImage(c.defId, false);
+                    const what = c.kind === 'reduced' ? `${d ? defLabel(d) : c.defId} Reduced to a HS` : c.kind === 'captured' ? `${d ? defLabel(d) : c.defId} captured${r.pending ? ' (until its CC ends, A20.221)' : ''}` : d ? defLabel(d) : c.defId;
+                    return (
+                      <li key={`bi-${c.unit}-${i}`} className={`ledger-row side-${c.side}`}>
+                        {img ? <img src={img} alt="" width={36} height={36} draggable={false} /> : <span className="noimg" />}
+                        <span className="what">
+                          {what}
+                          <span className="meta">
+                            Turn {c.turn} {c.phase}
+                          </span>
+                        </span>
+                        <span className="vp">{r.pending ? `(${r.bpv})` : `+${r.bpv}`} BPV</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </section>
           );
         })}

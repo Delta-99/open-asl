@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { collection, doc, getDocs, onSnapshot, orderBy, query } from 'firebase/firestore';
 import type { Action } from '@asl/engine';
-import type { ScenarioDef } from '@asl/rules';
-import { COL, COMPUTER_AVAILABLE, COMPUTER_NAME, formatLeft, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
+import type { CzChoice, ScenarioDef } from '@asl/rules';
+import { COL, COMPUTER_AVAILABLE, COMPUTER_NAME, formatLeft, officialProgressFrom, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
 import { Splash } from '../auth/RequireMember';
 import { api, db, errorOf } from '../firebase';
@@ -51,7 +51,7 @@ export function MatchRoute() {
       async (snap) => {
         const match = snap.data() as MatchDoc | undefined;
         if (!match) return setLoaded({ error: 'No such match.' });
-        const scenario = matchScenario(match.scenarioId, match.balance);
+        const scenario = matchScenario(match.scenarioId, match.balance, match.campaign);
         if (!scenario) return setLoaded({ error: `Unknown scenario ${match.scenarioId}.` });
         if (first) {
           first = false;
@@ -207,17 +207,22 @@ function ComputerMatch({ matchId, match, scenario, actions, onReload }: { matchI
       // A private window: the choice lasts this visit only.
     }
   };
-  const computer = useComputerOpponent(played, match.scenarioId, match.balance, match.status === 'active' && !lock ? ai : null, { paused: revealing, speed, onMove: (ms) => (thinkMs.current = ms) });
+  const computer = useComputerOpponent(played, match.scenarioId, match.balance, match.status === 'active' && !lock ? ai : null, { paused: revealing, speed, onMove: (ms) => (thinkMs.current = ms), campaign: match.campaign ?? null });
   const session: Session = { ...played, mySide: match.status === 'active' ? mySide : null, undo: () => {}, canUndo: false, pings: computer.pings };
   if (session.replayError) return <OutdatedGate matchId={matchId} text={`${session.replayError} ${OLD_RULES}`} canEnd={match.status === 'active'} />;
   const sideName = (s: string | undefined) => (s ? (scenario.sides.find((x) => x.side === s)?.name ?? s) : '');
   const theirTurn = session.engine.currentDecision(session.state)?.owner === ai?.side;
+  // A season battle may be conceded only from half its Player Turns on (the server checks the recording itself).
+  const from = officialProgressFrom(scenario);
+  const campaignConcedeFrom = match.campaign && !reachedOfficialProgress({ turn: session.state.turn, attacker: session.state.attacker }, scenario)
+    ? `${from.second ? 'the second half of ' : ''}Turn ${from.turn}`
+    : null;
   // A computer game is not scored, so conceding one abandons it, as the lobby's Abandon does.
   const concede = async () => {
     setConceding('busy');
     try {
       await api('leaveMatch', { matchId });
-      navigate('/app');
+      navigate(match.campaign ? '/app/starter-kit/season' : '/app');
     } catch (e) {
       setConcedeError(errorOf(e).message);
       setConceding('ask');
@@ -225,7 +230,7 @@ function ComputerMatch({ matchId, match, scenario, actions, onReload }: { matchI
   };
   return (
     <>
-      <GameScreen scenario={scenario} players={seatNames(match)} session={session} matchId={matchId} onQuit={() => navigate('/app')} onResolvingChange={setRevealing} slow={speed === 'slow'} aar={aarCue(matchId, match, scored === 'done' || match.status === 'complete', scoreFailure(scored))} awards={myAwards(match, user.uid)} />
+      <GameScreen scenario={scenario} players={seatNames(match)} session={session} matchId={matchId} onQuit={() => navigate(match.campaign ? '/app/starter-kit/season' : '/app')} quitLabel={match.campaign ? 'Back to the campaign' : undefined} onResolvingChange={setRevealing} slow={speed === 'slow'} aar={aarCue(matchId, match, scored === 'done' || match.status === 'complete', scoreFailure(scored))} awards={myAwards(match, user.uid)} />
       {!session.state.result && (
         <div className={`online-strip ${computer.thinking ? '' : 'mine'}`}>
           <span>
@@ -241,16 +246,22 @@ function ComputerMatch({ matchId, match, scenario, actions, onReload }: { matchI
               </button>
             ))}
           </span>
-          {match.status === 'active' && (
-            <button className="ghost small" onClick={() => setConceding('ask')}>
-              Concede
-            </button>
+          {match.status === 'active' && (campaignConcedeFrom
+            ? <span className="concede-locked" title="Campaign battles cannot be conceded before half their Player Turns have been played">
+                <button className="ghost small" disabled>Concede</button>
+                <small>from {campaignConcedeFrom}</small>
+              </span>
+            : <button className="ghost small" onClick={() => setConceding('ask')}>
+                Concede
+              </button>
           )}
         </div>
       )}
       {conceding && (
         <Modal title="Concede the game?" kicker="Surrender" onClose={conceding === 'ask' ? () => setConceding(null) : undefined}>
-          <p>The game ends here and cannot be resumed. A game against {COMPUTER_NAME} is not scored, so nothing is recorded either way.</p>
+          {match.campaign
+            ? <p><b>This battle will be lost for good.</b> It cannot be fought again: the campaign moves on to the next battle, it scores nothing, and the enemy will have its balance provision in the next battle unless you buy it off. It still counts as a battle fought toward the wreaths and the campaign ribbon.</p>
+            : <p>The game ends here and cannot be resumed. A game against {COMPUTER_NAME} is not scored, so nothing is recorded either way.</p>}
           {concedeError && <p className="warn">{concedeError}</p>}
           <div className="buttons">
             <button className="ghost" disabled={conceding === 'busy'} onClick={() => setConceding(null)}>
@@ -328,6 +339,35 @@ function LegacyMatch({ matchId, match, scenario, mySide, seat }: { matchId: stri
   return <OnlineMatchBody matchId={matchId} match={match} scenario={scenario} mySide={mySide} session={session} />;
 }
 
+/**
+ * Full ASL windows (ASLRB A12.1 footnote 18): either seat asks the server to close the open window once its fixed time is
+ * up (the first call plays the answer, the other finds the position moved on); the owner's early answer goes to the
+ * server and is held there until then.
+ */
+function useWindowClose(matchId: string, match: MatchDoc, session: OnlineSession, mySide: string | null, now: number) {
+  const deadline = match.status === 'active' && match.deadline && match.deadline.seq === session.actionCount && match.deadline.class === 'window' ? match.deadline : null;
+  const dueAt = toDate(deadline?.at)?.getTime() ?? null;
+  const [held, setHeld] = useState<{ seq: number; choice: CzChoice } | null>(null);
+  const asked = useRef<number | null>(null);
+  useEffect(() => {
+    if (!deadline || !mySide || dueAt === null || now < dueAt || asked.current === deadline.seq) return;
+    asked.current = deadline.seq;
+    void api('closeWindow', { matchId }).catch(() => {
+      // The other seat closed it first, or the clocks disagree by a moment: let the next tick try again.
+      if (asked.current === deadline.seq) setTimeout(() => (asked.current = null), 1500);
+    });
+  }, [deadline, mySide, dueAt, now, matchId]);
+  const seq = session.actionCount;
+  return {
+    dueAt,
+    held: held && held.seq === seq ? held.choice : null,
+    answer: async (choice: CzChoice) => {
+      setHeld({ seq, choice });
+      await api('answerWindow', { matchId, seq, choice }).catch(() => setHeld(null));
+    },
+  };
+}
+
 function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchId: string; match: MatchDoc; scenario: ScenarioDef; mySide: string | null; session: OnlineSession }) {
   const { user } = useMember();
   const navigate = useNavigate();
@@ -337,6 +377,7 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
   const [claimError, setClaimError] = useState<string | null>(null);
   const now = useNow(match.status === 'active' ? 1000 : 60_000);
   const undo = useUndoRequest(matchId, match, session, Object.entries(match.seats).find(([side]) => side !== mySide)?.[1]?.displayName ?? 'Your opponent');
+  const win = useWindowClose(matchId, match, session, mySide, now);
 
   if (session.loadError) return <Gate title="Match unavailable" text={session.loadError} />;
   if (session.replayError) return <OutdatedGate matchId={matchId} text={`${session.replayError} ${OLD_RULES}`} canEnd={match.status === 'active' && mySide !== null} />;
@@ -352,14 +393,17 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
   const dueAt = toDate(deadline?.at)?.getTime();
   const left = dueAt === undefined ? null : dueAt - now;
   const expired = left !== null && left <= 0;
-  const clock = left === null ? '' : expired ? ' · out of time' : ` · ${formatLeft(left)}`;
+  const windowOpen = deadline?.class === 'window';
+  const clock = left === null ? '' : windowOpen ? ` · ${Math.max(0, Math.ceil(left / 1000))}s` : expired ? ' · out of time' : ` · ${formatLeft(left)}`;
   const status = session.state.result
     ? match.result
       ? `Scored${match.result.eloDelta ? ` · ±${match.result.eloDelta} Elo` : ''}`
       : 'Scoring…'
     : session.sending
       ? 'Sending your orders…'
-      : toMove === mySide
+      : windowOpen
+        ? `A fixed wait for a choice about "?"${clock}`
+        : toMove === mySide
         ? `Your move${clock}`
         : `Waiting for ${match.seats[toMove ?? '']?.displayName ?? sideName(toMove)}${clock}`;
   const officialConcession = reachedOfficialProgress(match.summary, scenario);
@@ -389,7 +433,7 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
 
   return (
     <>
-      <GameScreen scenario={scenario} players={seatNames(match)} session={mySide && match.status === 'active' ? { ...session, canUndo: undo.canUndo, askUndo: undo.askUndo } : session} matchId={matchId} onQuit={() => navigate('/app')} aside={mySide ? <ChatDock variant="rail" channelId={matchId} title="Table chat" storageKey="asl.matchChat" /> : undefined} aar={aarCue(matchId, match, match.status === 'complete' && !!match.result)} awards={myAwards(match, user.uid)} settingsExtra={mySide ? undefined : <SsSettings matchId={matchId} match={match} on={false} />} />
+      <GameScreen scenario={scenario} players={seatNames(match)} session={mySide && match.status === 'active' ? { ...session, canUndo: undo.canUndo, askUndo: undo.askUndo, czWindow: win } : session} matchId={matchId} onQuit={() => navigate('/app')} aside={mySide ? <ChatDock variant="rail" channelId={matchId} title="Table chat" storageKey="asl.matchChat" /> : undefined} aar={aarCue(matchId, match, match.status === 'complete' && !!match.result)} awards={myAwards(match, user.uid)} settingsExtra={mySide ? undefined : <SsSettings matchId={matchId} match={match} on={false} />} />
       <div className={`online-strip ${toMove && toMove === mySide && !session.sending ? 'mine' : ''}`}>
         {mySide ? (
           <span>
@@ -409,7 +453,7 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
             Pass for them
           </button>
         )}
-        {expired && deadline && mySide && deadline.side !== mySide && (
+        {expired && deadline && mySide && deadline.side !== mySide && !windowOpen && (
           <button className="primary small" disabled={claiming === 'busy'} onClick={() => setClaiming('ask')} title="Their clock has run out: you may claim the match as a forfeit win">
             Claim the win
           </button>

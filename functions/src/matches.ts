@@ -3,11 +3,12 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import type { Action } from '@asl/engine';
 import type { ScenarioDef } from '@asl/rules';
-import { COL, COMPUTER_NAME, COMPUTER_OPPONENTS, COMPUTER_UID, RANDOM_SIDE, XP, countsForBeta, eloUpdate, reachedOfficialProgress, recordEarlyQuit, type AarPlayer, type Competition, type MatchActionDoc, type MatchAwards, type MatchDoc, type MatchResult, type MatchVisibility, type Seat, type UserDoc } from '@asl/platform';
+import { COL, COMPUTER_NAME, COMPUTER_OPPONENTS, COMPUTER_UID, RANDOM_SIDE, XP, countsForBeta, officialProgressFrom, eloUpdate, reachedOfficialProgress, recordEarlyQuit, type AarPlayer, type Competition, type MatchActionDoc, type MatchAwards, type MatchDoc, type MatchResult, type MatchVisibility, type Seat, type UserDoc } from '@asl/platform';
 import { firstDeadline, requirePace } from './lib/clock';
 import { db, FieldValue, now, stamp } from './lib/app';
 import { requireMember, requireString } from './lib/auth';
-import { drawSide, otherSide, prepareScenario, replay, requireRuleset, requireSideChoice, rulesetOf, summaryOf } from './lib/scenarios';
+import { drawSide, otherSide, prepareMatchScenario, prepareScenario, replay, requireRuleset, requireSideChoice, rulesetOf, summaryOf } from './lib/scenarios';
+import { balanceSidesOf, hiddenPossible } from '@asl/content';
 import { readUser, requireFree } from './lib/users';
 import { usesViews } from './lib/views';
 import { seedNewOnlineMatch, seedOf } from './lib/viewStore';
@@ -16,6 +17,7 @@ import { completedMarker } from './lib/aarDoc';
 import { publicResultOf } from './lib/publicResult';
 import { abandonedPatch } from './lib/abandon';
 import { serviceAfter } from './lib/service';
+import { seasonBattleConceded, seasonBattleEnded, seasonBattleVoided, seasonScoreOf } from './season/hooks';
 
 export const matchRef = (id: string) => db.collection(COL.matches).doc(id) as DocumentReference<MatchDoc>;
 
@@ -47,9 +49,10 @@ const seat = (uid: string, u: UserDoc): Seat => ({ uid, displayName: u.displayNa
  * An online match keeps its seed off the document while it is live (`private/game`, written by `seedNewOnlineMatch`)
  * and reads as `model: 'views'`: clients get per-viewer snapshots, never the recording.
  */
-export function forViews<T extends { seed?: string }>(base: T): { doc: Omit<T, 'seed'> & { model: 'views' }; seed: string } {
+export function forViews<T extends { seed?: string }>(base: T, scenario: ScenarioDef): { doc: Omit<T, 'seed'> & { model: 'views'; roomServed?: true }; seed: string } {
   const { seed, ...rest } = base;
-  return { doc: { ...rest, model: 'views' }, seed: seed! };
+  // Where a "?" or a hidden unit can be in play, commentators follow a served full view, never the recording and seed.
+  return { doc: { ...rest, model: 'views', ...(hiddenPossible(scenario) ? { roomServed: true as const } : {}) }, seed: seed! };
 }
 
 /**
@@ -105,7 +108,7 @@ export const createMatch = onCall(async (req) => {
     requireFree(me.data, 'you');
     const side = requireSideChoice(scenario, req.data?.side);
     const pace = requirePace(req.data?.pace);
-    const { doc, seed } = forViews(base);
+    const { doc, seed } = forViews(base, scenario);
     if (side === RANDOM_SIDE) {
       // Both seats stay empty until an opponent arrives and the sides are drawn.
       const seats = Object.fromEntries(scenario.sides.map((s) => [s.side, null]));
@@ -130,7 +133,7 @@ export const joinOpenMatch = onCall(async (req) => {
     if (!match) throw new HttpsError('not-found', 'No such match.');
     if (match.status !== 'open' || match.mode !== 'online') throw new HttpsError('failed-precondition', 'That seat is no longer open.');
     if (match.createdBy === uid) throw new HttpsError('failed-precondition', 'You cannot join your own match.');
-    const { scenario } = prepareScenario(match.scenarioId, match.balance);
+    const { scenario } = prepareMatchScenario(match);
     requireRuleset(auth, scenario);
     const me = await readUser(tx, uid);
     requireFree(me.data, 'you');
@@ -156,7 +159,7 @@ export const joinOpenMatch = onCall(async (req) => {
  */
 async function recordingOutdated(ref: DocumentReference<MatchDoc>, match: MatchDoc): Promise<boolean> {
   if (match.status !== 'active') return false;
-  const { scenario, versionHash } = prepareScenario(match.scenarioId, match.balance);
+  const { scenario, versionHash } = prepareMatchScenario(match);
   if (versionHash !== match.rulesetVersionHash) return true;
   const recorded = await ref.collection(COL.actions).orderBy('seq').get();
   const actions = recorded.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action);
@@ -168,6 +171,18 @@ async function recordingOutdated(ref: DocumentReference<MatchDoc>, match: MatchD
     return false;
   } catch {
     return true;
+  }
+}
+
+/** Whether a match's recording reaches half its scenario's Player Turns (replayed, not read from its summary). */
+async function playedHalfway(ref: DocumentReference<MatchDoc>, match: MatchDoc): Promise<boolean> {
+  const { scenario } = prepareMatchScenario(match);
+  const recorded = await ref.collection(COL.actions).orderBy('seq').get();
+  try {
+    const { state } = replay(scenario, await seedOf(ref, match), recorded.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action));
+    return reachedOfficialProgress({ turn: state.turn, attacker: state.attacker }, scenario);
+  } catch {
+    return false;
   }
 }
 
@@ -191,7 +206,16 @@ export const leaveMatch = onCall(async (req) => {
   const before = (await ref.get()).data();
   if (!before) throw new HttpsError('not-found', 'No such match.');
   const outdated = rulesetReason || before.mode === 'hotseat' || before.mode === 'computer' ? await recordingOutdated(ref, before) : false;
+  // A season battle conceded counts as fought (wreaths, ribbon) only from half its Player Turns on, read from the
+  // recording itself: the owner's client writes the match's summary, so it cannot be trusted for this.
+  const campaignFought = before.campaign && !outdated && before.status === 'active' ? await playedHalfway(ref, before) : false;
   if (rulesetReason && !outdated) throw new HttpsError('failed-precondition', 'This match still plays under the current rules; concede it from the board instead.');
+  // A season battle may be conceded only once half its Player Turns are played: before that it must be fought on (or
+  // the whole campaign abandoned), so conceding cannot hurry a player through the campaign.
+  if (before.campaign && !outdated && before.status === 'active' && !campaignFought) {
+    const from = officialProgressFrom(prepareMatchScenario(before).scenario);
+    throw new HttpsError('failed-precondition', `A campaign battle can be conceded once half its Player Turns have been played: from ${from.second ? 'the second Player Turn of ' : ''}Game Turn ${from.turn}.`, { code: 'concede-too-early' });
+  }
   // A live online match's seed comes back onto the document when it ends, whatever the ending.
   const seedBack = usesViews(before) && before.status === 'active' ? { seed: await seedOf(ref, before) } : {};
   // Set inside the transaction (a closure), so it is a holder rather than a narrowed `let`.
@@ -203,7 +227,25 @@ export const leaveMatch = onCall(async (req) => {
     const me = await readUser(tx, uid);
     if (match.mode === 'hotseat' || match.mode === 'computer') {
       if (match.status !== 'active') throw new HttpsError('failed-precondition', 'That game is already over.');
+      // A season battle conceded is lost with no score; one the rules can no longer replay is fought again.
+      const campaign = match.campaign
+        ? outdated ? await seasonBattleVoided(tx, ref.id, match) : await seasonBattleConceded(tx, ref.id, match, me, campaignFought)
+        : null;
+      if (match.campaign && !outdated) {
+        // A season battle conceded is a defeat on the record like any other public game against the computer: it
+        // ends complete, with its report, its replay and its line on the player's battle history.
+        const mySide = Object.entries(match.seats).find(([, s]) => s?.uid === uid)?.[0];
+        const winner = match.computer?.side ?? Object.keys(match.seats).find((s) => s !== mySide) ?? null;
+        const result: MatchResult = { winner, reason: 'concession', winnerUid: winner ? (match.seats[winner]?.uid ?? null) : null, loserUid: uid };
+        tx.set(completedMarker(ref), { at: now() });
+        tx.update(ref, { status: 'complete', visibility: 'public', result, summary: { ...match.summary, toMove: null }, updatedAt: now(), completedAt: now() });
+        const publicResult = publicResultOf(ref.id, match, match.rulesetId ?? 'starter-kit', true, result, now());
+        if (publicResult) tx.set(db.collection(COL.publicResults).doc(ref.id), publicResult);
+        campaign?.();
+        return 'complete' as const;
+      }
       tx.update(ref, { status: 'abandoned', updatedAt: now(), completedAt: now() });
+      campaign?.();
       // A computer game is for fun: walking away from one is nobody's business.
       if (!outdated && match.mode === 'hotseat') tx.update(me.ref, { abandoned: me.data.abandoned + 1, updatedAt: now() });
       return 'abandoned' as const;
@@ -227,7 +269,7 @@ export const leaveMatch = onCall(async (req) => {
     const mySide = Object.entries(match.seats).find(([, s]) => s?.uid === uid)![0];
     const opponentUid = match.playerIds.find((p) => p !== uid)!;
     const opponent = await readUser(tx, opponentUid);
-    const { scenario } = prepareScenario(match.scenarioId, match.balance);
+    const { scenario } = prepareMatchScenario(match);
     if (!hasReachedOfficialThreshold(match, scenario)) {
       tx.update(ref, { ...abandonedPatch(match, { by: uid, reason: 'concession' }, now()), ...seedBack });
       for (const player of [me, opponent]) if (player.data.activeMatchId === ref.id) tx.update(player.ref, { activeMatchId: null, updatedAt: now() });
@@ -257,7 +299,7 @@ export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB'
   if (!match) throw new HttpsError('not-found', 'No such match.');
   if ((match.mode !== 'hotseat' && match.mode !== 'computer') || match.createdBy !== uid) throw new HttpsError('permission-denied', 'Not your game.');
   if (match.status !== 'active') throw new HttpsError('failed-precondition', 'That game is already over.');
-  const { scenario, versionHash } = prepareScenario(match.scenarioId, match.balance);
+  const { scenario, versionHash } = prepareMatchScenario(match);
   if (versionHash !== match.rulesetVersionHash) throw new HttpsError('failed-precondition', 'This game was recorded under an older ruleset.', { code: 'ruleset-mismatch' });
   const recorded = await ref.collection(COL.actions).orderBy('seq').get();
   const actions = recorded.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action);
@@ -277,25 +319,31 @@ export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB'
     const scoredResult: MatchResult = { ...result, winnerUid, loserUid };
     const isPublic = (match.visibility ?? 'private') === 'public';
     const mySide = Object.entries(match.seats).find(([, s]) => s?.uid === uid)?.[0];
+    const outcome = winnerUid === uid ? 'win' : result.winner ? 'loss' : 'draw';
+    // A season battle is scored on the position the game ended in.
+    const season = mySide ? seasonScoreOf(match, engine.env(state), mySide, otherSide(scenario, mySide), outcome === 'win') : null;
     await db.runTransaction(async (tx) => {
       const fresh = (await tx.get(ref)).data();
       if (fresh?.status !== 'active') throw new HttpsError('failed-precondition', 'That game is already over.');
       const me = await readUser(tx, uid);
       // A win over the computer counts toward its decorations; nothing else does (no experience, rating or record).
       const service = mySide
-        ? serviceAfter(me.data, { pool: 'bot', scenarioId: match.scenarioId, side: mySide, outcome: winnerUid === uid ? 'win' : result.winner ? 'loss' : 'draw', reason: result.reason, opponentBalance: !!match.computer && match.balance.includes(match.computer.side) }, stamp())
+        ? serviceAfter(me.data, { pool: 'bot', scenarioId: match.scenarioId, side: mySide, outcome, reason: result.reason, opponentBalance: !!match.computer && match.balance.includes(match.computer.side) }, stamp())
         : null;
+      // The campaign reads the decorations as the result left them, and writes them after it.
+      const campaign = season ? await seasonBattleEnded(tx, ref.id, match, { ref: me.ref, data: service ? { ...me.data, service: service.service, medals: service.medals } : me.data }, outcome, season) : null;
       tx.set(completedMarker(ref), { at: now() });
       tx.update(ref, { status: 'complete', result: scoredResult, summary: summaryOf(engine, state), updatedAt: now(), completedAt: now(), ...(service ? { awards: { [uid]: service.awards } } : {}) });
       if (service) {
         tx.update(me.ref, { service: service.service, medals: service.medals, updatedAt: now() });
         tx.set(db.collection(COL.publicProfiles).doc(uid), { medals: service.medals, awardProgress: service.awardProgress, updatedAt: now() }, { merge: true });
       }
+      campaign?.();
       // A public game against the computer shows on the record like a friendly: no rating, no Elo.
       const publicResult = publicResultOf(ref.id, match, match.rulesetId ?? 'starter-kit', isPublic, scoredResult, now());
       if (publicResult) tx.set(db.collection(COL.publicResults).doc(ref.id), publicResult);
     });
-    return { result: scoredResult };
+    return { result: scoredResult, ...(season ? { seasonScore: season } : {}) };
   }
 
   await db.runTransaction(async (tx) => {
@@ -348,7 +396,7 @@ export function applyMatchResult(
   tx.set(completedMarker(ref), { at: now() });
   tx.update(ref, { ...matchPatch, status: 'complete', official: true, result, updatedAt: now(), completedAt: now() });
   // The beta ribbons: the scenario as played, since a balance option can change the game length.
-  const { scenario } = prepareScenario(match.scenarioId, match.balance);
+  const { scenario } = prepareMatchScenario(match);
   const summary = matchPatch.summary ?? match.summary;
   const beta = ranked && countsForBeta({ mode: match.mode, reason: outcome.reason, turn: summary.turn, attacker: summary.attacker, firstSide: scenario.firstSide, turns: scenario.turns, halfFinalTurn: scenario.halfFinalTurn });
 
@@ -392,7 +440,7 @@ export function applyMatchResult(
     // Decorations count ranked matches only. A concession or timeout reaches here only after half the turns.
     const mySide = Object.entries(match.seats).find(([, s]) => s?.uid === uid)![0];
     const service = ranked
-      ? serviceAfter(after, { pool: 'human', scenarioId: match.scenarioId, side: mySide, outcome: won ? 'win' : lost ? 'loss' : 'draw', reason: outcome.reason, opponentBalance: match.balance.some((s) => s !== mySide) }, stamp())
+      ? serviceAfter(after, { pool: 'human', scenarioId: match.scenarioId, side: mySide, outcome: won ? 'win' : lost ? 'loss' : 'draw', reason: outcome.reason, opponentBalance: balanceSidesOf(match.balance).some((s) => s !== mySide) }, stamp())
       : null;
     if (service) awards[uid] = service.awards;
     const { email: _e, gravatarHash: _g, displayName: _d, photoURL: _p, createdAt: _c, lastSeenAt: _l, medals, service: _s, ...stats } = after;

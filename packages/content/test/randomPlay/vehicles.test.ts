@@ -187,6 +187,8 @@ describe('vehicles in weighted random play', () => {
     for (const seed of [91, 92, 93, 94, 99, 108]) {
       const check = turnBoundaryCheck(`asl-testbed-vehicles stacking seed ${seed}`);
       const { state, steps } = playRandom(scenario, `vehicle-stacking-${seed}`, {
+        // Its units decline the non-OB "?" (A12.12 "may"): the run weighs these rules on the positions it was tuned for.
+        noCz: true,
         rand: mulberry(seed),
         maxSteps: 9000,
         pick,

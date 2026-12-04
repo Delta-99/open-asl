@@ -19,3 +19,25 @@ export function targetOwnDrms(env: QueryEnv, attack: FireAttackCtx, shared: numb
     return [`${pieceLabel(env, p)}: ${labels.join(', ')} (DRM ${total >= 0 ? '+' : ''}${total} vs it)`];
   });
 }
+
+/**
+ * The DRM the attack will apply, from its lowest to its highest across the targets: the shared DRM plus each target's own
+ * (-1 vs every unit in an overstacked Location, ASLRB A5.131; -1 vs a FT possessor, A22.4). The headline of the shot
+ * preview shows this, so a modifier every target takes is in it rather than only in the per-unit lines. A concealed
+ * target's own DRM is never asked for (nothing about it is disclosed): it counts at the shared DRM alone.
+ */
+export function targetDrmRange(env: QueryEnv, attack: FireAttackCtx, shared: number): { lo: number; hi: number } {
+  const totals = attack.targets.map((u) => {
+    const p = env.state.pieces[u];
+    if (!p || p.loc.kind !== 'hex' || p.tags['concealed']) return shared;
+    return shared + withoutSecrets(env.explain('fire.unitDrm', { attack, unit: u }, 0)).value;
+  });
+  if (!totals.length) return { lo: shared, hi: shared };
+  return { lo: Math.min(...totals), hi: Math.max(...totals) };
+}
+
+/** A DRM as the preview writes it: "+1", "+0", "-1". */
+export const signedDrm = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
+
+/** The headline's DRM: one value when every target takes the same, else "-1 to +0" (see `targetDrmRange`). */
+export const drmHeadline = (r: { lo: number; hi: number }) => (r.lo === r.hi ? signedDrm(r.lo) : `${signedDrm(r.lo)} to ${signedDrm(r.hi)}`);

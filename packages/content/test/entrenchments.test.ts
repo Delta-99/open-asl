@@ -223,7 +223,8 @@ describe('What the other seat sees', () => {
     passUntil('MPh', 2, 'ru');
     expect(fortCounters(f.engine.env(f.state)).find((c) => c.id === fox.id)).toMatchObject({ hidden: true });
     expect(fortCounters(f.engine.env(f.state)).find((c) => c.id === fox.id)?.revealed).toBeFalsy();
-    expect(Object.values(f.state.pieces[sq]!.tags).filter(Boolean)).toEqual([]);
+    // Only its "?", gained out of the Germans' sight at the end of its Player Turn (A12.12, a lasting status).
+    expect(Object.entries(f.state.pieces[sq]!.tags).filter(([k, v]) => v && k !== 'concealed')).toEqual([]);
     // The squad moves on normally, out of the foxhole and away.
     submit({ type: 'move.start', units: [sq] });
     const out = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'move.step');

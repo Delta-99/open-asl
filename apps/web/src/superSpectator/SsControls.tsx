@@ -54,7 +54,7 @@ export function SsControls({ state, send, onPopOut, docked }: { state: SsControl
             </button>
           </>
         ) : (
-          <p className="ss-hint">The real game{state.following && state.live ? ', live' : ''}. Move or remove counters with the Move tool to make a virtual board.</p>
+          <p className="ss-hint">The real game{state.delay ? ', held back (not live)' : state.following && state.live ? ', live' : ''}. Move or remove counters with the Move tool to make a virtual board.</p>
         )}
       </section>
 
@@ -64,14 +64,15 @@ export function SsControls({ state, send, onPopOut, docked }: { state: SsControl
           <b>{state.where}</b>
           <span>Step {step} of {last}</span>
         </div>
+        {state.delay && <p className="ss-hint ss-delay-hint">{state.delay}</p>}
         <div className="ss-row">
           <button className="ss-btn" onClick={() => seek(0)} disabled={held || step === 0} aria-label="Start"><Icon d="M6 5v14M19 5 9 12l10 7z" /></button>
           <button className="ss-btn" onClick={() => seek(prevTurnStep(marks, step))} disabled={held || step === 0} aria-label="Previous Player Turn">«</button>
           <button className="ss-btn" onClick={() => seek(step - 1)} disabled={held || step === 0} aria-label="Step back">‹</button>
           <button className="ss-btn" onClick={() => seek(step + 1)} disabled={held || step >= last} aria-label="Step forward">›</button>
           <button className="ss-btn" onClick={() => seek(nextTurnStep(marks, step, last))} disabled={held || step >= last} aria-label="Next Player Turn">»</button>
-          <button className={`ss-btn ss-live${state.following ? ' on' : ''}`} onClick={() => send({ type: 'follow' })} disabled={held || state.following} title={state.live ? 'Follow the game as it is played' : 'The end of the game'}>
-            {state.live ? '● Back to live' : 'To the end'}
+          <button className={`ss-btn ss-live${state.following ? ' on' : ''}`} onClick={() => send({ type: 'follow' })} disabled={held || state.following} title={state.delay ? 'Follow the full view as it is released (held back while "?" or hidden units are in play)' : state.live ? 'Follow the game as it is played' : 'The end of the game'}>
+            {state.delay ? '● Follow the latest' : state.live ? '● Back to live' : 'To the end'}
           </button>
         </div>
         <div className="ss-row" role="group" aria-label="Autoplay">

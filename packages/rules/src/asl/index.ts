@@ -1,5 +1,6 @@
 import type { RuleModule } from '@asl/engine';
 import { aslBypassModule } from './bypass';
+import { aslFreshIdModule } from './freshId';
 import { aslFieldPromotionModule } from './fieldPromotion';
 import { aslFireModule } from './fire';
 import { aslFortifiedModule } from './fortified';
@@ -69,7 +70,7 @@ import { aslBerserkModule } from './berserk';
 import { aslChargeModule } from './charge';
 import { aslWoundsModule } from './wounds';
 
-export { aslBypassModule, bypassable, bypassCorners, plan as bypassPlan } from './bypass';
+export { BYPASS_CZ, aslBypassModule, bypassable, bypassCorners, plan as bypassPlan, type BypassCzFn } from './bypass';
 export { aslFieldPromotionModule } from './fieldPromotion';
 export { aslEntrenchmentsModule, ENTRENCH_EXT, entrenchedVehiclesAt, isEntrenchedVehicle, ENTRENCH_KINDS, beneathIllegal, connectedTrenches, entrenchDirectorIllegal, entrenchDrm, entrenchHexIllegal, entrenchLabor, entrenchIllegal, entrenchUnitIllegal, entrenchedAt, entrenchers, entrenchmentKnownTo, entrenchmentMf, entrenchmentMoveIllegal, entrenchmentName, entrenchmentRoom, isEntrenched, stackEntrenchment, type EntKind, type EntrenchAction, type EntrenchAttempt, type EntrenchmentMoveAction } from './entrenchments';
 export { aslLaborModule, isTi, laborLoc, tiIllegal, tiUnits } from './labor';
@@ -88,7 +89,7 @@ export { aslSwRepairModule } from './swRepair';
 export { aslTerrainModule } from './terrain';
 export { MANDATORY_TPBF, aslTpbfModule, mandatoryTpbfDecl, mandatoryTpbfIllegal, mandatoryTpbfOf, openMandatoryTpbf, type MandatoryTpbfAction } from './tpbf';
 export { OVR_EVADE, OVR_FAILED, OVR_PLACE, aslInfantryOvrModule, ovrIllegal, ovrNtcDrm, ovrTarget, slipAwayHexes, slipAwayIllegal, type OvrNtcEvent, type OvrPlaceAction, type OvrSlipAction, type OvrStayAction } from './infantryOvr';
-export { aslWallAdvantageModule, WA_TAG, WA_RPH_DECISION, acrossObstacle, hasWa, hasWaOver, mandatoryWa, waClaimIllegal, waDeniers, waForfeitIllegal, waIneligible, waUnits, wallSidesOf, type WaAction } from './wallAdvantage';
+export { aslWallAdvantageModule, WA_CONTEST, forfeitWa, waUnseenAcross, type WaContestFn, WA_TAG, WA_RPH_DECISION, acrossObstacle, hasWa, hasWaOver, mandatoryWa, waClaimIllegal, waDeniers, waForfeitIllegal, waIneligible, waUnits, wallSidesOf, type WaAction } from './wallAdvantage';
 export { aslClearanceModule, CLEARANCE_EXT, CLEARANCE_RULE, clearanceSideFor, defaultTbHexsides, clearanceCandidates, clearanceIllegal, clearanceLaborKey, clearanceSide, clearanceTargets, clearanceTasks, clearanceUnitIllegal, pendingTasksAt, taskDrm, type ClearanceDeclare, type ClearanceKind, type ClearanceTask } from './clearance';
 export { aslRoadblocksModule, roadblockBetween, roadblockBlocksEnemyLos, roadblockObstacles, wallTemDelta, entrenchedWallBlock, heRoadblocks, roadblockLineCrosses, roadblockThDrm, vehicleWallTem } from './roadblocks';
 export { aslVoluntaryRoutModule } from './voluntaryRout';
@@ -123,7 +124,7 @@ export { aslDesperationMoraleModule } from './desperationMorale';
 export { AMMO_SHORTAGE_EVENT, AMMO_SHORTAGE_MODULE, NO_LANE_SHORTAGE, aslAmmoShortageModule, ammoShortage, type AmmoShortageEvent, type AmmoShortageParams } from './ammoShortage';
 export { FANATIC, FANATIC_MODULE, aslFanaticModule, fanaticBySsr, isFanatic, type FanaticParams } from './fanatic';
 export { VB_BLAZE, VB_FAILURE_TO_ROUT, VB_SURRENDER, VB_MELEE, VB_NO_BROKEN_SIDE, VB_NO_ENEMY, VOL_BREAK_DECISION, VOL_BREAK_EVENT, VOL_BREAK_EXT, aslVolBreakModule, normalRange, volBreakEnabler, volBreakIllegal, volBreakStep, volBreakers, type VolBreakAction, type VolBreakEvent, type VolBreakState } from './volBreak';
-export { DISRUPTED, DISRUPTED_EVENT, DISRUPTED_NO_LOW_CRAWL, DISRUPTED_NO_SELF_RALLY, DISRUPTED_ROUT, ELR_SPLIT_EVENT, aslDisruptionModule, aslElr, disruptedMayRout, isDisrupted, underlined, type DisruptedEvent, type ElrSplitEvent } from './disruption';
+export { DISRUPTED, DISRUPTED_EVENT, DISRUPTED_NO_LOW_CRAWL, DISRUPTED_NO_SELF_RALLY, DISRUPTED_ROUT, ELR_SPLIT_EVENT, aslDisruptionModule, aslElr, massacreBonus, withMassacre, disruptedMayRout, isDisrupted, underlined, type DisruptedEvent, type ElrSplitEvent } from './disruption';
 export * from './prisoners';
 export * from './surrender';
 export * from './capture';
@@ -138,7 +139,14 @@ export * from './heatOfBattle';
 export * from './heroes';
 export * from './berserk';
 export * from './charge';
+export * from './fullView';
 export * from './wounds';
+export * from './integrity';
+export * from './controlView';
+export * from './concealment';
+export * from './czWindow';
+export { aslFreshIdModule, freshId, freshNumber } from './freshId';
+export * from './inspection';
 export { STREET_FROM, aslStreetFightingModule, streetBuildings, streetFromOf, streetReactionIllegal, streetReactors } from './streetFighting';
 export { aslWireModule, WIRE_DROP_DECISION, WIRE_EXT, WIRE_LAST_EXT, lastWireExit, onWire, ownHiddenWire, removeWire, setWirePos, stackWire, wireExitIllegal, wireKnownTo, type RoutWireAction, type WireDropAction, type WireExitAction, type WireExitResult, type WireRoll } from './wire';
 
@@ -159,4 +167,16 @@ export { aslWireModule, WIRE_DROP_DECISION, WIRE_EXT, WIRE_LAST_EXT, lastWireExi
  * One module per topic; `packages/rules/docs/asl-chapter-a.md` tracks which rule is where.
  */
 import { aslRoutModule } from './rout';
-export const aslCoreModules: RuleModule[] = [aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFollowUpModule, aslSprayingFireModule, aslMgDirectionModule, aslMgVehiclesModule, aslSwSelfDestructionModule, aslDismantledModule, aslFieldOfFireModule, aslFireLanesModule, aslCoweringModule, aslFpfModule, aslEncirclementModule, aslLeaderLossModule, aslDesperationMoraleModule, aslDisruptionModule, aslPrisonersModule, aslSurrenderModule, aslVolBreakModule, aslRoutModule, aslFanaticModule, aslAmmoShortageModule, aslStealthModule, aslCloseCombatModule, aslWithdrawalModule, aslStreetFightingModule, aslCaptureModule, aslGuardsModule, aslEscapeModule, aslHeatOfBattleModule, aslHeroesModule, aslBerserkModule, aslChargeModule, aslWoundsModule];
+import { aslControlViewModule } from './controlView';
+import { aslInspectionModule } from './inspection';
+import { aslConcealmentModule, aslCzDetectModule } from './concealment';
+import { czWindowModule } from './czWindow';
+import { concealmentModule } from '../sk4/concealment';
+
+/**
+ * Concealment in full ASL (A12): the Starter Kit's module with the full ASL one over it. A full ASL ruleset installs them
+ * after the core (`rulesetFor`); a test of another rule may leave them out.
+ */
+export const aslConcealmentModules: RuleModule[] = [concealmentModule, czWindowModule, aslConcealmentModule];
+
+export const aslCoreModules: RuleModule[] = [aslFreshIdModule, aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslCzDetectModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFollowUpModule, aslSprayingFireModule, aslMgDirectionModule, aslMgVehiclesModule, aslSwSelfDestructionModule, aslDismantledModule, aslFieldOfFireModule, aslFireLanesModule, aslCoweringModule, aslFpfModule, aslEncirclementModule, aslLeaderLossModule, aslDesperationMoraleModule, aslDisruptionModule, aslPrisonersModule, aslSurrenderModule, aslVolBreakModule, aslRoutModule, aslFanaticModule, aslAmmoShortageModule, aslStealthModule, aslCloseCombatModule, aslWithdrawalModule, aslStreetFightingModule, aslCaptureModule, aslGuardsModule, aslEscapeModule, aslHeatOfBattleModule, aslHeroesModule, aslBerserkModule, aslChargeModule, aslWoundsModule, aslControlViewModule, aslInspectionModule];

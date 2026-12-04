@@ -1,7 +1,7 @@
 import { Immer, produce, type Draft } from 'immer';
 import type { Ctx, DiceRoll } from './context';
 import { QueryPipeline, type QueryEnv, type QueryName, type QueryCtx, type QueryValue, type Statics } from './query';
-import type { Ruleset } from './registry';
+import { ANY_DECISION, type Ruleset } from './registry';
 import { rollDie, seedRng } from './rng';
 import {
   RuleError,
@@ -105,6 +105,9 @@ function glimpsed(views: GameState[]): boolean {
   return false;
 }
 
+/** Whether an action may answer a decision of this kind (`ANY_DECISION` answers every kind). */
+const answers = (def: { decisionKinds: string[] }, kind: string) => def.decisionKinds.includes(kind) || def.decisionKinds.includes(ANY_DECISION);
+
 /** The decision data key under which a suspended resolution waits (`ctx.suspend`). */
 export const SUSPENDED = '__suspended';
 interface Suspended {
@@ -201,7 +204,7 @@ export class Engine {
     const out: Action[] = [];
     for (const def of this.ruleset.actions.values()) {
       if (types && !types.includes(def.type)) continue;
-      if (!def.decisionKinds.includes(decision.kind) || !def.legal) continue;
+      if (!answers(def, decision.kind) || !def.legal) continue;
       for (const a of def.legal(env, decision)) {
         out.push({ ...a, side, decisionId: decision.id } as Action);
       }
@@ -217,7 +220,7 @@ export class Engine {
     if (decision.owner !== action.side) return `It is ${decision.owner}'s decision`;
     const def = this.ruleset.actions.get(action.type);
     if (!def) return `Unknown action "${action.type}"`;
-    if (!def.decisionKinds.includes(decision.kind)) {
+    if (!answers(def, decision.kind)) {
       return `"${action.type}" cannot answer a "${decision.kind}" decision`;
     }
     return def.validate?.(this.env(state), action, decision) ?? null;
@@ -337,6 +340,7 @@ export class Engine {
       let candidate: GameEvent | null = ev.type !== 'dice.rolled' ? ev : secretRoll && secretRoll !== viewer ? null : { ...ev, payload: viewRoll(ev.payload as BuiltinPayloads['dice.rolled'], hidden) };
       const redactor = byEvent.get(ev.type);
       if (candidate && redactor?.redactEvent) candidate = redactor.redactEvent(candidate, viewer, this.env(nextFull));
+      if (candidate && redactor?.quietWhenUnchanged?.(this.env(nextFull)) && deepEqual({ ...view, seq: 0 }, { ...nextView, seq: 0 })) candidate = null;
       let accepted: GameEvent | null = null;
       if (candidate && !mentionsAny(candidate.payload, hidden)) {
         try {

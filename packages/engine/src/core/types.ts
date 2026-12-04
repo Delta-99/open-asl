@@ -49,8 +49,11 @@ export interface Decision {
   id: string;
   kind: string;
   owner: SideId;
-  /** Drives async time controls: main turns forfeit on timeout, interrupts fall back to a default. */
-  deadlineClass: 'turn' | 'interrupt';
+  /**
+   * Drives async time controls: main turns forfeit on timeout, interrupts fall back to a default. A `window` is a fixed
+   * wait the same for every answer (full ASL concealment, A12.1 footnote 18): it closes on time and is charged to no clock.
+   */
+  deadlineClass: 'turn' | 'interrupt' | 'window';
   data?: Record<string, unknown>;
 }
 

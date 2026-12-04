@@ -93,7 +93,7 @@ export const respondToInvite = onCall(async (req) => {
     const pace = requirePace(invite.pace);
     const competition = invite.competition ?? 'ranked';
     const visibility = competition === 'ranked' ? 'public' : (invite.visibility ?? 'public');
-    const { doc, seed } = forViews(baseMatch(scenario, balance, versionHash, invite.fromUid, competition, visibility));
+    const { doc, seed } = forViews(baseMatch(scenario, balance, versionHash, invite.fromUid, competition, visibility), scenario);
     const match: MatchDoc = { ...doc, mode: 'online', status: 'active', playerIds: [invite.fromUid, invite.toUid], seats, inviteId: ref.id, pace, deadline: null, ...(random ? { randomSides: true } : {}) };
     tx.set(mref, { ...match, deadline: firstDeadline(match, scenario) });
     seedNewOnlineMatch(tx, mref, scenario, seed, match);

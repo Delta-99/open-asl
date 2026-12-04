@@ -1,4 +1,5 @@
 import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { freshId } from './freshId';
 import { byId, defOf, otherSide, personnelAt, statics } from '../common/pieces';
 import { locOf, type LocId } from '../common/location';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -353,7 +354,7 @@ export const aslGuardsModule: RuleModule = {
           ctx.emit('piece.replaced', { id: first, defId: UNARMED_SQUAD, from: UNARMED_HS, reason: 'prisoners exchanged (ASLRB A20.51)' });
           ctx.emit('asl.prisoners.exchanged', { units: [first, second], into: [first] });
         } else {
-          const other = `${first}.x${ctx.state.seq}`;
+          const other = freshId(ctx, `${first}.x`);
           const held = heldCvp(ctx, first);
           const wasHs = statics(ctx).counters[(p.tags[WAS_DEF] as string | undefined) ?? '']?.kind === 'squad' ? (mmc(ctx, { ...p, defId: p.tags[WAS_DEF] as string })?.reducesTo ?? (p.tags[WAS_DEF] as string)) : (p.tags[WAS_DEF] as string);
           ctx.emit('piece.replaced', { id: first, defId: UNARMED_HS, from: UNARMED_SQUAD, reason: 'prisoners exchanged (ASLRB A20.51)' });
@@ -374,7 +375,7 @@ export const aslGuardsModule: RuleModule = {
       validate: (env, a, d) => guardDeployIllegal(env, guardPhaseSide(env, d), a.guard),
       resolve(ctx, a, d) {
         const ps = prisonersOf(ctx, a.guard).map((p) => p.id);
-        const second = `${a.guard}.g${ctx.state.seq}`;
+        const second = freshId(ctx, `${a.guard}.g`);
         splitSquad(ctx, a.guard, second);
         // The prisoners go with the first HS while it has room, the rest with the second (the captor's choice, G3).
         const keep: PieceId[] = [];

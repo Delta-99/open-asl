@@ -35,7 +35,7 @@ declare module '@asl/engine' {
     /** Whether a leader may give an MMC moving with him the leader MF bonus (SK1 3.3: any leader; ASLRB A4.12 adds the same nationality). */
     'move.leaderBonusFrom': { ctx: { leader: PieceId; unit: PieceId }; value: boolean };
     /** MF allowance for a unit at the start of its move. */
-    'unit.mf': { ctx: { unit: PieceId; stack: PieceId[]; doubleTime: boolean }; value: number };
+    'unit.mf': { ctx: { unit: PieceId; stack: PieceId[]; doubleTime: boolean; czLeader?: true }; value: number };
     /** Reason the stack cannot begin moving, or null. */
     /** `charge`: a full ASL berserk charge's chosen target (ASLRB A15.43); never set in the Starter Kit. */
     'move.cannotStart': { ctx: { units: PieceId[]; doubleTime: boolean; assault: boolean; manhandle?: PieceId; charge?: LocId }; value: string | null };
@@ -417,6 +417,8 @@ export type MoveStartOption = {
   assault?: boolean;
   manhandle?: PieceId;
   charge?: LocId;
+  /** Full ASL: a Dummy stack claims a leader's bonus, moving "as if it contains a real unit" (ASLRB A12.11). */
+  czLeader?: true;
 };
 
 export type MoveAction =
@@ -626,6 +628,8 @@ export const movementModule: RuleModule = {
       apply(v, { units, doubleTime, assault }, env) {
         if (v) return v;
         if (units.length === 0) return 'Select units to move';
+        // An order naming a piece the side cannot have (none, or one its view never held) is refused like any other's.
+        for (const id of units) if (!env.state.pieces[id]) return `${id} is not yours`;
         const halted = actionIllegal(env, units);
         if (halted) return halted;
         const where = (id: PieceId) => {
@@ -637,7 +641,7 @@ export const movementModule: RuleModule = {
         for (const id of units) {
           const p = env.state.pieces[id];
           if (!p || p.side !== env.state.attacker) return `${id} is not yours`;
-          if (!mmc(env, p) && !smc(env, p)) return `${id} is not Infantry`;
+          if (!mmc(env, p) && !smc(env, p) && !env.query('move.movable', { piece: id }, false)) return `${id} is not Infantry`;
           if (p.loc.kind !== 'hex' && p.loc.kind !== 'offboard') return `${id} cannot move`;
           if (isBroken(p)) return `${id} is broken`;
           if (isPinned(p)) return `${id} is pinned`;
@@ -758,7 +762,7 @@ export const movementModule: RuleModule = {
         const before = ctx.state.pieces;
         const allowance: Record<PieceId, number> = {};
         for (const id of units) {
-          allowance[id] = ctx.query('unit.mf', { unit: id, stack: units, doubleTime: !!a.doubleTime }, 0);
+          allowance[id] = ctx.query('unit.mf', { unit: id, stack: units, doubleTime: !!a.doubleTime, ...(a.czLeader ? { czLeader: true as const } : {}) }, 0);
         }
         const leaderBonus = units.filter((id) => mmc(ctx, pieceOf(ctx, id)) && units.some((l) => bonusLeader(ctx, l, id)));
         if (a.doubleTime) for (const id of units) setTags(ctx, id, { [T.cx]: true });

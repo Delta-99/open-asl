@@ -21,3 +21,4 @@ export * from './scenarioGeo';
 export * from './fixtures';
 export * from './randomPlay';
 export * from './service';
+export * from './season';

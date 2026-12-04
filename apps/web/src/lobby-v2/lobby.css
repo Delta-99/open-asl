@@ -627,7 +627,7 @@
 
 /* ---------------------------------------------------------------- games desk */
 .shell-notices { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
-.shell-notices:not(:has(.outgoing)) { display: none; }
+.shell-notices:not(:has(.outgoing, .season-strip)) { display: none; }
 .shell-notices .outgoing { margin-top: 20px; }
 .games-hub > .command-card { margin-bottom: 18px; }
 .games-hub .page-heading .hero-actions { align-self: center; }
@@ -904,3 +904,14 @@ button.scenario-link:active:not(:disabled) { transform: none; box-shadow: none; 
   .decor-board { padding: 18px 12px; }
 }
 .award-row-what a { justify-self: start; }
+
+/* The season wreath picker in the profile editor. */
+.wreath-picker { margin: 0; padding: 0; border: 0; display: grid; gap: 6px; }
+.wreath-picker legend, .wreath-picker > b { margin-bottom: 4px; font-weight: 700; }
+.wreath-picker small { color: var(--ops-muted); }
+.wreath-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.wreath-option { display: flex !important; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); cursor: pointer; }
+.wreath-option.is-on { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 10%, transparent); }
+.wreath-option input { position: absolute; opacity: 0; pointer-events: none; }
+.wreath-preview { display: inline-grid; place-items: center; width: 30px; height: 30px; }
+.wreath-dot { display: inline-block; width: 100%; height: 100%; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line-hi); }

@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { RuleError, type Action, type Engine, type GameState, type LoggedEvent } from '@asl/engine';
 import { newSk1Game } from '@asl/content';
-import type { ScenarioDef } from '@asl/rules';
+import type { CzChoice, ScenarioDef } from '@asl/rules';
+import type { LastSeenBook } from './lastSeen';
 
 export interface Session {
   engine: Engine;
@@ -35,6 +36,8 @@ export interface Session {
    * placed so far) with the opponent, or null to clear it. Absent for a local game.
    */
   publishDraft?(draft: Draft | null): void;
+  /** Online play, full ASL: what this seat was last shown of the enemy stacks it may not inspect (A12.16), rebuilt from its own steps. */
+  lastSeen?: LastSeenBook;
   /** Online play: the other player's work in progress, if they have shared any. */
   theirDraft?: Draft | null;
   /** Online play: point a spot out to the opponent (Ctrl+click): the hex and the exact map point. Absent for a local game, where a ping is only drawn here. */
@@ -55,6 +58,11 @@ export interface Session {
    * a side shows what that side knows; null what both know. Absent: the seat's own view (`mySide`), as for everyone else.
    */
   seeAs?: string | null | 'all';
+  /**
+   * Online full ASL: the open window's fixed deadline (ms) and the seat's early answer, held on the server until it closes
+   * (ASLRB A12.1 footnote 18). Absent in a local game, where a window is answered at once.
+   */
+  czWindow?: { dueAt: number | null; held: CzChoice | null; answer(choice: CzChoice): Promise<void> };
   /** The colour this browser's own pings are drawn in, when it is not the seat's (a commentator's). */
   pingColor?: number;
 }

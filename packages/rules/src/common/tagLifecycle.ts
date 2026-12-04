@@ -159,6 +159,8 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   vcaTurnPaid: 'playerTurn',
   // SK4 (sk4/status T4)
   concealed: 'lasting',
+  /** Full ASL (asl/inspection): the unit its owner put on top of its stack (ASLRB A12.16); the stack's highest number is its top counter. */
+  onTop: 'lasting',
   dcVsConcealed: 'playerTurn',
   // Full ASL (asl/fortified): a Placed DC declared as a Breach attempt, gone with the DC in the AFPh.
   dcBreach: 'playerTurn',

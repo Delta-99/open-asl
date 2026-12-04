@@ -1,3 +1,4 @@
+import type { SeasonCallables } from './season';
 import type { DeadlineClass, Pace } from './clock';
 
 /**
@@ -18,7 +19,8 @@ export type MedalId =
   | 'uk-italy-star' | 'uk-burma-star' | 'su-order-of-the-patriotic-war' | 'gr-war-cross' | 'uk-war-medal'
   | 'su-defence-of-stalingrad' | 'be-croix-de-guerre' | 'nl-bronze-lion' | 'fr-ordre-de-la-liberation' | 'us-navy-unit-commendation'
   | 'us-good-conduct' | 'su-battle-merit' | 'us-american-campaign'
-  | 'beta-service' | 'beta-campaign';
+  | 'beta-service' | 'beta-campaign'
+  | import('./season').SeasonMedalId;
 
 /**
  * A decoration on a player's record. Records from before the awards were redesigned may still hold
@@ -95,6 +97,10 @@ export interface UserDoc {
    * one entry per scenario. Absent on records from before the ribbons existed.
    */
   betaScenarios?: string[];
+  /** Season campaigns: what each season's decorations are measured from, by season id. */
+  seasons?: Record<string, import('./season').SeasonAwardFacts>;
+  /** The wreath the player chose to wear around their picture (absent: their best; see `wornWreath`). */
+  wreath?: import('./season').WreathChoice;
   /** The vs-human match this player is in, or null. At most one at a time. */
   activeMatchId: string | null;
   /** The player is not taking challenges: no one may send them one (they still show online and chat). */
@@ -213,6 +219,12 @@ export interface MatchDoc {
    * replayed by the client from the open recording.
    */
   model?: 'views';
+  /**
+   * Set by the server on a views-model online match where a "?" or a hidden unit can be in play: commentators follow
+   * the served `views/room` (held back while one is in play, A12.1 footnote 18), and read neither the recording nor the
+   * seed while the match is live (the seed foretells every die).
+   */
+  roomServed?: true;
   rulesetVersionHash: string;
   createdBy: string;
   /** Every player with a seat, for array-contains queries. Hotseat: just the owner. */
@@ -240,6 +252,8 @@ export interface MatchDoc {
   undo?: UndoRequest | null;
   /** Computer matches: the side the computer plays and which bot. */
   computer?: { side: string; bot: string };
+  /** A season battle: the scenario is rebuilt with the refit's ops (@asl/content `applyCampaign`). */
+  campaign?: import('./season').MatchCampaignDoc;
   createdAt: Timestamp;
   updatedAt: Timestamp;
   completedAt: Timestamp | null;
@@ -275,7 +289,10 @@ export interface MatchActionDoc {
  */
 export interface ViewDoc {
   seq: number;
-  /** The redacted state's event count (`state.seq`). */
+  /**
+   * The viewer's own event sequence at this snapshot (`state.seq` of the view). Views written before the per-viewer
+   * numbering hold the real event count here; both only grow, and a client reads neither for anything but order.
+   */
   eventSeq: number;
   side: string | null;
   /** The redacted GameState. */
@@ -288,6 +305,8 @@ export interface ViewStepDoc {
   seq: number;
   /** The side that played the action. */
   side: string;
+  /** The viewer's event sequence before this step (absent on steps written before the per-viewer numbering). */
+  eventSeqBefore?: number;
   /** The redacted LoggedEvent[]. */
   json: string;
   at: Timestamp;
@@ -295,6 +314,37 @@ export interface ViewStepDoc {
 
 /** Spectators' viewer key in `views`. */
 export const PUBLIC_VIEWER = 'public';
+
+/**
+ * The commentators' viewer key in `views` (matches with `roomServed`): the full position, every side's secrets shown,
+ * served by the server and held back while a "?" or a hidden unit is in play (A12.1 footnote 18). Never a side id.
+ */
+export const ROOM_VIEWER = 'room';
+
+/**
+ * matches/{matchId}/views/room: how far the room's full view is released. Its steps (`FullViewStepDoc`) are written as
+ * the game is played, but only those up to `seq` may be read. No position here: the room folds the steps.
+ */
+export interface FullViewDoc {
+  /** The room may read steps 0..seq. */
+  seq: number;
+  /** What holds the view behind the game ("?" or concealed units, or hidden units), or null: live. */
+  held: 'concealment' | 'hidden' | null;
+  /** Rises each time an undo takes back a released step: the room then reads its steps again. */
+  rewinds: number;
+  at: Timestamp;
+}
+
+/** matches/{matchId}/views/room/steps/{seq}: the full events of action `seq` (no dice generator state), JSON-encoded. */
+export interface FullViewStepDoc {
+  seq: number;
+  side: string;
+  /** The LoggedEvent[] of the action, whole. */
+  json: string;
+  /** The release mark before this action, which an undo of it restores. */
+  before: { seq: number; held: 'concealment' | 'hidden' | null };
+  at: Timestamp;
+}
 
 /**
  * matches/{matchId}/drafts/{side}: the seated player's work in progress on a decision, written by
@@ -364,7 +414,8 @@ export interface InviteDoc {
 /** The side choice that leaves the sides to a draw. */
 export const RANDOM_SIDE = 'random';
 
-export interface Callables {
+/** Callables beyond these, a deployment's own (its season campaigns). */
+export interface Callables extends SeasonCallables {
   ping: { req: void; res: { ok: true; uid: string | null; ruleset: string; versionHash: string } };
   claimProfile: { req: void; res: { created: boolean } };
   submitSignup: { req: { email: string; interests: SignupInterest[] }; res: { ok: true } };
@@ -383,7 +434,7 @@ export interface Callables {
   respondToInvite: { req: { inviteId: string; response: 'accept' | 'decline' | 'cancel' }; res: { matchId: string | null } };
   /** `reason: 'ruleset'` ends a match whose recording no longer replays under the current rules: void, no result, no penalty. The server refuses it for a match that still replays. */
   leaveMatch: { req: { matchId: string; reason?: 'ruleset' }; res: { status: MatchStatus } };
-  completeHotseatMatch: { req: { matchId: string }; res: { result: MatchResult } };
+  completeHotseatMatch: { req: { matchId: string }; res: { result: MatchResult; seasonScore?: import('./season').SeasonBattleScore } };
   /** Play one action in an online match. `seq` is the number this action will have (actions seen + 1); a stale value is rejected with code 'stale'. */
   submitAction: {
     req: { matchId: string; seq: number; action: PlayerAction };
@@ -392,6 +443,10 @@ export interface Callables {
   };
   /** The waiting opponent acts on a lapsed clock: claims the win, or passes a lapsed first-fire call for the other side. Lapsed clocks are never acted on otherwise. */
   claimTimeout: { req: { matchId: string; outcome?: 'pass' | 'forfeit' }; res: { outcome: 'passed' | 'forfeit' } };
+  /** Full ASL: the owner's early answer to an open window, held until it closes (ASLRB A12.1 footnote 18). */
+  answerWindow: { req: { matchId: string; seq: number; choice: { yes?: boolean; n?: number; units?: string[]; locs?: string[] } }; res: { held: true } };
+  /** Full ASL: either seat, once a window's fixed time is up; the server plays its one recorded answer. */
+  closeWindow: { req: { matchId: string }; res: { seq: number } };
   /** Ask the opponent to take back your last action, which must be the last one recorded (`seq`). */
   requestUndo: { req: { matchId: string; seq: number }; res: { id: string } };
   /** Withdraw your pending undo request and play on. */

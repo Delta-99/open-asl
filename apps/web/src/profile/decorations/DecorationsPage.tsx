@@ -52,8 +52,8 @@ function AwardList({ profile, own, base }: { profile: PublicProfileDoc; own: Use
     if (filter === 'human' || filter === 'bot') return m.pool === filter;
     return true;
   });
-  const total = MEDALS.filter((m) => !m.beta).length;
-  const earned = MEDALS.filter((m) => !m.beta && held.has(m.id)).length;
+  const total = MEDALS.filter((m) => !m.beta && m.tier !== 'season').length;
+  const earned = MEDALS.filter((m) => !m.beta && m.tier !== 'season' && held.has(m.id)).length;
   return <>
     <header className="decorations-head">
       <Link className="decorations-back" to={base}>← {profile.nickname}’s service record</Link>

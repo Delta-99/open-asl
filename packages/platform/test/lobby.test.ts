@@ -51,3 +51,18 @@ describe('lobby policies', () => {
     expect(hasBookableStart([], t('11:50'))).toBe(false);
   });
 });
+
+describe('officialProgressFrom', () => {
+  it('names the first Player Turn at which half the scenario has been played', async () => {
+    const { officialProgressFrom, reachedOfficialProgress } = await import('../src');
+    for (const sc of [{ turns: 6, halfFinalTurn: false, firstSide: 'a' }, { turns: 7, halfFinalTurn: true, firstSide: 'a' }, { turns: 5, halfFinalTurn: false, firstSide: 'a' }]) {
+      const from = officialProgressFrom(sc);
+      const attacker = from.second ? 'b' : 'a';
+      expect(reachedOfficialProgress({ turn: from.turn, attacker }, sc)).toBe(true);
+      const before = from.second ? { turn: from.turn, attacker: 'a' } : { turn: from.turn - 1, attacker: 'b' };
+      expect(reachedOfficialProgress(before, sc)).toBe(false);
+    }
+    expect(officialProgressFrom({ turns: 6, halfFinalTurn: false })).toEqual({ turn: 4, second: false });
+    expect(officialProgressFrom({ turns: 7, halfFinalTurn: true })).toEqual({ turn: 4, second: true });
+  });
+});

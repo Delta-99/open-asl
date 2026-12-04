@@ -11,6 +11,8 @@ const PER_ROW = 4;
  * The decorations on a service record: the supreme ones as the medals themselves, the rest as a ribbon rack in order of
  * precedence with their stars. On the player's own record, the three decorations closest to coming next.
  */
+const standing = (m: { beta?: true; tier: string }) => !m.beta && m.tier !== 'season';
+
 export function Decorations({ medals, base, own }: { medals: AwardedMedal[]; base: string; own: Pick<UserDoc, 'service' | 'betaScenarios'> | null }) {
   const [open, setOpen] = useState<AwardedMedal | null>(null);
   const held = heldById(medals, MEDALS);
@@ -23,13 +25,14 @@ export function Decorations({ medals, base, own }: { medals: AwardedMedal[]; bas
     rows.push(ribbons.slice(0, top));
     for (let i = top; i < ribbons.length; i += PER_ROW) rows.push(ribbons.slice(i, i + PER_ROW));
   }
-  const total = MEDALS.filter((m) => !m.beta).length;
-  const earned = worn.filter((m) => !m.beta).length;
+  // The beta's and the seasons' decorations are earned only while they run, so the count is of the standing ones.
+  const total = MEDALS.filter(standing).length;
+  const earned = worn.filter(standing).length;
   const medal = open ? MEDALS.find((m) => m.id === open.id) : undefined;
   return <div className="decorations">
     <div className="decor-board">
       {supreme.length > 0 && <div className="decor-supreme" role="list" aria-label="Supreme decorations">
-        {supreme.map((m) => <button key={m.id} type="button" role="listitem" className="decor-supreme-item" title={m.name} onClick={() => setOpen(held.get(m.id)!)}><MedalImage medal={m} /><span>{m.name}</span></button>)}
+        {supreme.map((m) => <button key={m.id} type="button" role="listitem" className={`decor-supreme-item${m.minor ? ' is-minor' : ''}`} title={m.name} onClick={() => setOpen(held.get(m.id)!)}><MedalImage medal={m} /><span>{m.name}</span></button>)}
       </div>}
       {rows.length > 0 && <div className="rack" role="list" aria-label="Ribbon rack">
         {rows.map((row, i) => <div className="rack-row" key={i}>{row.map((m) => <button key={m.id} type="button" role="listitem" className="ribbon-btn" title={m.name} onClick={() => setOpen(held.get(m.id)!)}><Ribbon medal={m} level={held.get(m.id)!.level ?? 1} /></button>)}</div>)}

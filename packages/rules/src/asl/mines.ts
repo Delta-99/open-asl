@@ -273,16 +273,18 @@ export const aslMinesModule: RuleModule = {
       const now = infantryExit(ctx, ms, to, cost);
       if (now) next?.(ctx, now, to, cost);
     });
-    r.on<{ units: PieceId[]; hex: HexId }>({
-      id: 'asl.mines.hipBounce',
-      event: 'sk2.hip.bounce',
-      handler(ctx, ev) {
-        const back = reentry;
-        if (!back || back.exempt) return;
-        reentry = null;
-        mineAttack(ctx, { hex: back.hex, units: ev.payload.units, way: 'enter', by: 'move' });
-      },
-    });
+    // Turned back by a hidden unit (SK2 HIP) or by Detection at a "?" Location (A12.15): the same re-entry attack.
+    for (const event of ['sk2.hip.bounce', 'sk4.concealment.bounce'])
+      r.on<{ units: PieceId[]; hex: HexId }>({
+        id: event === 'sk2.hip.bounce' ? 'asl.mines.hipBounce' : 'asl.mines.czBounce',
+        event,
+        handler(ctx, ev) {
+          const back = reentry;
+          if (!back || back.exempt) return;
+          reentry = null;
+          mineAttack(ctx, { hex: back.hex, units: ev.payload.units, way: 'enter', by: 'move' });
+        },
+      });
     // ---------------------------------------------------------------- MPh: the entry attack, before Residual FP and First Fire (A8.22)
     r.procedure<MoveEnteredFn>(MOVE_ENTERED, (next) => (ctx, ms) => {
       const hex = ms.hex;

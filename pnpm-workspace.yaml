@@ -6,12 +6,22 @@ packages:
 
 # Patched releases of transitive dependencies with security advisories, scoped to the vulnerable ranges so other
 # copies stay where their parents put them.
-# Not minimatch: forcing its 9.x/10.x copies to 11 makes firebase-tools' hosting deploy find 0 files to upload.
+# minimatch only where the old copy is used by eslint's parser; firebase-tools' own copies (3.x, 5.x, 6.x) are outside
+# the advisories' ranges. Forcing 9.x/10.x to 11 everywhere once made its hosting deploy find 0 files to upload, so
+# after any change here compare the hosting upload list (firebase-tools lib/listFiles.js) before and after.
 overrides:
   "hono@<4.13.16": "4.13.16"
   "@hono/node-server@>=2.0.0 <2.1.6": "2.1.6"
-  "fast-xml-parser@<=5.11.2": "5.12.0"
+  "fast-xml-parser@<5.12.1": "5.12.1"
   "re2js@>=2.2.0 <2.8.7": "2.8.7"
   "fast-uri@>=3.0.0 <3.1.9": "3.1.9"
   "@grpc/grpc-js@<1.13.6": "1.14.6"
   "uuid@<11.1.1": "11.1.1"
+  "cross-spawn@>=7.0.0 <7.1.0": "7.1.2"
+  "body-parser@>=2.0.0 <2.4.0": "2.4.0"
+  "tar@<8.0.2": "8.1.1"
+  "websocket-driver@<0.8.2": "0.8.3"
+  "ws@>=8.0.0 <8.23.0": "8.23.1"
+  "glob@>=9.0.0 <14.0.6": "14.0.7"
+  "@typescript-eslint/typescript-estree>minimatch": "11.0.10"
+  "@opentelemetry/core@<2.8.0": "2.12.1"

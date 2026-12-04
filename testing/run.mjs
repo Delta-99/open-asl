@@ -24,6 +24,7 @@ export const SLOW = [
   'packages/content/test/fixtures.test.ts',
   'packages/content/test/encirclementFixtures.test.ts',
   'packages/content/test/sprayingFireFixtures.test.ts',
+  'functions/test/windowModes.test.ts',
 ];
 
 const args = process.argv.slice(2);

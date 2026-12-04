@@ -16,7 +16,19 @@ declare module '@asl/engine' {
      * the returned piece on the board instead (a "?" counter over a concealed stack, SK4 8.3). Stand-ins of one
      * stack share an id, so the stack collapses to one counter. Null (the default) leaves nothing behind (HIP).
      */
-    'piece.standIn': { ctx: { piece: PieceId; viewer: SideId | null }; value: Piece | null };
+    'piece.standIn': { ctx: { piece: PieceId; viewer: SideId | null; memo?: ViewMemo }; value: Piece | null };
+    /**
+     * Whether `viewer` may inspect a piece it sees: look at it, not only know it is there (full ASL A12.16, A2.9). Read
+     * by the view layer only (`hiddenFrom`, `redactState`): a piece that is not inspectable leaves the view for its
+     * stack's stand-in (`piece.standIn`), but stays visible and Known to the rules (`piece.visibleTo`, `piece.knownTo`),
+     * so rout direction, DM and Interdiction still count it. Default: inspectable (the Starter Kit has no such rule).
+     */
+    'piece.inspectableBy': { ctx: { piece: PieceId; viewer: SideId | null; memo?: ViewMemo }; value: boolean };
+    /**
+     * The pieces of a position `viewer` may see but not inspect (full ASL A12.16), all at once: what `piece.inspectableBy`
+     * answers piece by piece, worked out stack by stack. None in the Starter Kit.
+     */
+    'view.uninspected': { ctx: { viewer: SideId | null; memo?: ViewMemo }; value: ReadonlySet<PieceId> };
     /**
      * Whether a piece is a *Known* unit to `viewer` (SK4 glossary KEU: "any unconcealed enemy unit to which the friendly
      * unit has LOS"): visible, and not under a "?" (SK4 8.3). Hidden pieces are neither visible nor known; a concealed
@@ -38,6 +50,26 @@ declare module '@asl/engine' {
     'piece.redact': { ctx: { piece: Piece; viewer: SideId | null }; value: Piece };
   }
 }
+
+/**
+ * Work the view layer may share between the queries of one redaction, and between the states of one transition:
+ * - `los`: LOS answers keyed by the two Locations and a fingerprint of the counters that change LOS during play (a
+ *   transition's states mostly share them, so one action's events do not trace the same LOS again);
+ * - `scratch`: answers that hold for one state only, kept while `state` is the state being redacted.
+ * A memo never changes an answer, only how often it is worked out, so a view stays a pure function of the state.
+ */
+export interface ViewMemo {
+  los?: Map<string, boolean>;
+  state?: GameState;
+  scratch?: Map<string, unknown>;
+  /** What `piece.visibleTo` denies a viewer in a state, as `hiddenFrom` found it (so inspection need not ask again). */
+  invisible?: { state: GameState; viewer: SideId | null; ids: ReadonlySet<PieceId> };
+  /** Right of Inspection's answers kept across the states of a transition and the actions after it, stack by stack (A12.16). */
+  stacks?: Map<string, { sig: string; view: unknown }>;
+}
+
+/** A memo for the views of one transition (`redactState`'s last argument). */
+export const viewMemo = (): ViewMemo => ({ los: new Map() });
 
 /** Whether `viewer` *knows* a piece: visible and unconcealed (`piece.knownTo`). */
 export const isKnownTo = (env: QueryEnv, piece: Piece, viewer: SideId | null): boolean =>
@@ -119,8 +151,8 @@ export const unitHex = (env: QueryEnv, id: PieceId) => hexOf(env.state, env.stat
  * view (stand-ins, secret `ext` slices, decisions) is `redactState`, which the online server and
  * the computer opponent use. Online, a seat only ever receives its own redacted view.
  */
-export function visibleState(env: QueryEnv, state: GameState, viewer: SideId | null): GameState {
-  const hidden = hiddenFrom(env, state, viewer);
+export function visibleState(env: QueryEnv, state: GameState, viewer: SideId | null, memo: ViewMemo = {}): GameState {
+  const hidden = hiddenFrom(env, state, viewer, memo);
   if (hidden.size === 0) return state;
   const pieces: Record<string, Piece> = { ...state.pieces };
   for (const id of hidden) delete pieces[id];
@@ -128,14 +160,22 @@ export function visibleState(env: QueryEnv, state: GameState, viewer: SideId | n
 }
 
 /**
- * The pieces `viewer` may not see: those `piece.visibleTo` denies, and whatever they hold (a hidden crew's Gun, a
- * waiting reinforcement's LMG, a hidden vehicle's MGs), since a weapon's `loc.by` would name its hidden holder.
+ * The pieces `viewer` may not see: those `piece.visibleTo` denies, those it sees but may not inspect
+ * (`piece.inspectableBy`: beneath the top counter of a stack out of its LOS, full ASL A12.16), and whatever they hold (a
+ * hidden crew's Gun, a waiting reinforcement's LMG, a hidden vehicle's MGs), since a weapon's `loc.by` would name its
+ * hidden holder.
  */
-export function hiddenFrom(env: QueryEnv, state: GameState, viewer: SideId | null): Set<PieceId> {
+const NONE: ReadonlySet<PieceId> = new Set();
+export function hiddenFrom(env: QueryEnv, state: GameState, viewer: SideId | null, memo: ViewMemo = {}): Set<PieceId> {
   const hidden = new Set<PieceId>();
   // A stand-in is itself what the viewer may see (`piece.standIn`): redacting an already redacted view (an online
   // client's snapshot) keeps it, so `redactState` is idempotent.
   for (const p of Object.values(state.pieces)) if (p.defId !== UNKNOWN_DEF_ID && !isVisibleTo(env, p, viewer)) hidden.add(p.id);
+  memo.invisible = { state, viewer, ids: new Set(hidden) };
+  for (const id of env.query('view.uninspected', { viewer, memo }, NONE)) {
+    const p = state.pieces[id];
+    if (p && p.defId !== UNKNOWN_DEF_ID && p.side !== viewer) hidden.add(id);
+  }
   if (hidden.size === 0) return hidden;
   let grew = true;
   while (grew) {
@@ -158,9 +198,10 @@ export function hiddenFrom(env: QueryEnv, state: GameState, viewer: SideId | nul
  * `null` when a single-unit field names a unit the viewer cannot see: the engine then sends a `view.patch`.
  */
 export function redactUnitLists(event: GameEvent, viewer: SideId | null, env: QueryEnv): GameEvent | null {
-  const hidden = hiddenFrom(env, env.state, viewer);
+  const memo: ViewMemo = {};
+  const hidden = hiddenFrom(env, env.state, viewer, memo);
   if (hidden.size === 0) return event;
-  const standIn = (id: PieceId) => env.query('piece.standIn', { piece: id, viewer }, null)?.id ?? null;
+  const standIn = (id: PieceId) => env.query('piece.standIn', { piece: id, viewer, memo }, null)?.id ?? null;
   let withheld = false;
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') {
@@ -193,16 +234,17 @@ export const VIEW_RNG = seedRng('view');
  * - a fixed dice generator state.
  * The online server builds each viewer's snapshot with it (`Engine.redactTransition` pairs the events with it),
  * the computer opponent plays from it, and a hotseat screen may show it. It is a pure
- * function of the state, so a redacted snapshot never depends on how the position was reached.
+ * function of the state, so a redacted snapshot never depends on how the position was reached. `memo` (`viewMemo`)
+ * only saves work: pass one to every state of a transition so its LOS answers are not traced again.
  */
-export function redactState(engine: Engine, state: GameState, viewer: SideId | null): GameState {
+export function redactState(engine: Engine, state: GameState, viewer: SideId | null, memo: ViewMemo = {}): GameState {
   const env = engine.env(state);
-  const hidden = hiddenFrom(env, state, viewer);
+  const hidden = hiddenFrom(env, state, viewer, memo);
   const pieces: Record<string, Piece> = {};
   for (const p of Object.values(state.pieces)) {
     if (!hidden.has(p.id)) pieces[p.id] = env.query('piece.redact', { piece: p, viewer }, p);
     else {
-      const standIn = env.query('piece.standIn', { piece: p.id, viewer }, null);
+      const standIn = env.query('piece.standIn', { piece: p.id, viewer, memo }, null);
       if (standIn) pieces[standIn.id] = standIn;
     }
   }

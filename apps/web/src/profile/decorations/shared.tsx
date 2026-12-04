@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { serviceCatalogue, scenarioById } from '@asl/content';
 import { scenarioRuleset } from '@asl/rules';
-import { COMPUTER_OPPONENTS, NATIONS, emptyServiceRecord, measureAll, type AwardContext, type AwardedMedal, type Medal, type MeasurePart, type ServiceScenario, type UserDoc } from '@asl/platform';
+import { COMPUTER_OPPONENTS, NATIONS, SEASON_RIBBONS, emptyServiceRecord, measureAll, type AwardContext, type AwardedMedal, type Medal, type MeasurePart, type ServiceScenario, type UserDoc } from '@asl/platform';
 import ribbonSources from '../../../art/ribbons/sources.json';
 import { toDate } from '../../ui/time';
 
-const RIBBON_FILES = new Map((ribbonSources as { id: string; file: string }[]).map((r) => [r.id, r.file]));
+// A deployment's season ribbons are listed with its seasons, not in sources.json.
+const RIBBON_FILES = new Map([...(ribbonSources as { id: string; file: string }[]).map((r) => [r.id, r.file] as const), ...Object.entries(SEASON_RIBBONS)]);
 
 /** The decorations' catalogue: every scenario players can play, with the sides the computer opponent takes. */
 export const useServiceCatalogue = (): ServiceScenario[] => useMemo(() => serviceCatalogue(COMPUTER_OPPONENTS), []);

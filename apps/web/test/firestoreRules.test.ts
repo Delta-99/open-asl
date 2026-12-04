@@ -79,6 +79,35 @@ describe.skipIf(!up)('firestore.rules', () => {
     expect(await append('hotseat', 2, true)).toBe(false);
   });
 
+  it('keeps a seat\'s window mode, standing orders and early answers from the other seat and from any view (A12.1 footnote 18)', async () => {
+    const project = 'rules-test-czprefs';
+    await fetch(`${HOST}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: RULES }] } }) });
+    const docs = `${HOST}/v1/projects/${project}/databases/(default)/documents`;
+    const match = `matches/cz-${Date.now().toString(36)}`;
+    const owner = { authorization: 'Bearer owner' };
+    const seat = (uid: string) => ({ mapValue: { fields: { uid: { stringValue: uid } } } });
+    const fields = { mode: { stringValue: 'online' }, model: { stringValue: 'views' }, status: { stringValue: 'active' }, visibility: { stringValue: 'public' }, playerIds: { arrayValue: { values: [{ stringValue: 'p1' }, { stringValue: 'p2' }] } }, seats: { mapValue: { fields: { ru: seat('p1'), ge: seat('p2') } } } };
+    await fetch(`${docs}/${match}`, { method: 'PATCH', headers: owner, body: JSON.stringify({ fields }) });
+    await fetch(`${docs}/${match}/private/czWindow`, { method: 'PATCH', headers: owner, body: JSON.stringify({ fields: { seq: { integerValue: '3' }, side: { stringValue: 'ru' } } }) });
+    const as = (uid: string) => ({ authorization: `Bearer ${token(project, { member: true, sub: uid, user_id: uid })}`, 'content-type': 'application/json' });
+    const read = async (path: string, uid: string) => (await fetch(`${docs}/${path}`, { headers: as(uid) })).status === 200;
+    const write = async (path: string, uid: string, f: Record<string, unknown>) => (await fetch(`${docs}/${path}`, { method: 'PATCH', headers: as(uid), body: JSON.stringify({ fields: f }) })).status === 200;
+    const prefs = { mode: { stringValue: 'ask' }, orders: { mapValue: { fields: { q1: { mapValue: { fields: { strip: { booleanValue: false } } } } } } } };
+    // The seat writes and reads its own; the other seat neither reads nor writes it.
+    expect(await write(`${match}/seatPrefs/ru`, 'p1', prefs)).toBe(true);
+    expect(await read(`${match}/seatPrefs/ru`, 'p1')).toBe(true);
+    expect(await read(`${match}/seatPrefs/ru`, 'p2')).toBe(false);
+    expect(await write(`${match}/seatPrefs/ru`, 'p2', prefs)).toBe(false);
+    expect(await read(`${match}/seatPrefs/ru`, 'x1')).toBe(false);
+    // Only the two modes, and nothing else in the document.
+    expect(await write(`${match}/seatPrefs/ru`, 'p1', { mode: { stringValue: 'peek' } })).toBe(false);
+    expect(await write(`${match}/seatPrefs/ru`, 'p1', { ...prefs, choice: { stringValue: 'x' } })).toBe(false);
+    // An early answer is the server's until the window closes: no seat reads it, its own included, and none writes it.
+    expect(await read(`${match}/private/czWindow`, 'p1')).toBe(false);
+    expect(await read(`${match}/private/czWindow`, 'p2')).toBe(false);
+    expect(await write(`${match}/private/czWindow`, 'p1', { seq: { integerValue: '3' } })).toBe(false);
+  });
+
   it("opens a live match whole to a commentator, and keeps the commentators' room from the match's players", async () => {
     const project = 'rules-test-commentators';
     await fetch(`${HOST}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: RULES }] } }) });
@@ -143,5 +172,96 @@ describe.skipIf(!up)('firestore.rules', () => {
     expect(await write(`${match}/ssMembers/x1`, 'x1', false, { uid: { stringValue: 'x1' }, name: { stringValue: 'x' }, color: { integerValue: '0' } })).toBe(false);
     // A commentator cannot write the room in another's name.
     expect(await write(`${match}/ssRoom/state`, 'c1', true, { ...room, by: { stringValue: 'c2' } })).toBe(false);
+  });
+
+  it('holds the full view back from commentators where a "?" or a hidden unit can be in play, and keeps every seat to its own view (A12.1 footnote 18)', async () => {
+    const project = 'rules-test-full-view';
+    await fetch(`${HOST}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: RULES }] } }) });
+    const docs = `${HOST}/v1/projects/${project}/databases/(default)/documents`;
+    const run = Date.now().toString(36);
+    const owner = { authorization: 'Bearer owner', 'content-type': 'application/json' };
+    const put = (path: string, fields: Record<string, unknown>) => fetch(`${docs}/${path}`, { method: 'PATCH', headers: owner, body: JSON.stringify({ fields }) });
+    const int = (n: number) => ({ integerValue: String(n) });
+    const str = (v: string) => ({ stringValue: v });
+    const as = (uid: string, ss: boolean) => ({ authorization: `Bearer ${token(project, { member: true, sub: uid, user_id: uid, ...(ss ? { superSpectator: true } : {}) })}`, 'content-type': 'application/json' });
+    const read = async (path: string, uid: string, ss = false) => (await fetch(`${docs}/${path}`, { headers: as(uid, ss) })).status === 200;
+    /** The room's steps between two action counts, as its client asks for them; null when refused. */
+    const steps = async (match: string, uid: string, ss: boolean, after: number, through: number): Promise<number[] | null> => {
+      const f = (op: string, n: number) => ({ fieldFilter: { field: { fieldPath: 'seq' }, op, value: int(n) } });
+      const body = { structuredQuery: { from: [{ collectionId: 'steps' }], where: { compositeFilter: { op: 'AND', filters: [f('GREATER_THAN', after), f('LESS_THAN_OR_EQUAL', through)] } }, orderBy: [{ field: { fieldPath: 'seq' } }] } };
+      const res = await fetch(`${docs}/${match}/views/room:runQuery`, { method: 'POST', headers: as(uid, ss), body: JSON.stringify(body) });
+      if (res.status !== 200) return null;
+      return ((await res.json()) as { document?: { fields: { seq: { integerValue: string } } } }[]).filter((x) => x.document).map((x) => Number(x.document!.fields.seq.integerValue));
+    };
+    const seats = { mapValue: { fields: { ru: { mapValue: { fields: { uid: str('p1') } } }, ge: { mapValue: { fields: { uid: str('p2') } } } } } };
+    const playerIds = { arrayValue: { values: [str('p1'), str('p2')] } };
+    const served = `matches/served-${run}`;
+    const plain = `matches/plain-${run}`;
+    const base = { mode: str('online'), model: str('views'), status: str('active'), visibility: str('public'), playerIds, seats };
+    await put(served, { ...base, roomServed: { booleanValue: true } });
+    await put(plain, base);
+    for (const m of [served, plain]) {
+      await put(`${m}/actions/000001`, { seq: int(1), json: str('{}') });
+      await put(`${m}/private/game`, { seed: str('s') });
+      for (const v of ['ru', 'ge', 'public']) {
+        await put(`${m}/views/${v}`, { seq: int(4), json: str('{}') });
+        await put(`${m}/views/${v}/steps/000001`, { seq: int(1), json: str('[]') });
+      }
+    }
+    // Released through action 2; actions 3 and 4 (the Player Turn in progress) are written but held.
+    await put(`${served}/views/room`, { seq: int(2), held: str('concealment'), rewinds: int(0) });
+    for (let k = 0; k <= 4; k++) await put(`${served}/views/room/steps/${String(k).padStart(6, '0')}`, { seq: int(k), json: str('[]') });
+
+    // The commentator reads the released steps and the release mark, never a held step, nor the live recording or seed.
+    expect(await read(`${served}/views/room`, 'c1', true)).toBe(true);
+    expect(await read(`${served}/views/room/steps/000002`, 'c1', true)).toBe(true);
+    expect(await read(`${served}/views/room/steps/000003`, 'c1', true)).toBe(false);
+    expect(await read(`${served}/views/room/steps/000009`, 'c1', true)).toBe(false);
+    expect(await steps(served, 'c1', true, -1, 2)).toEqual([0, 1, 2]);
+    expect(await steps(served, 'c1', true, 0, 2)).toEqual([1, 2]);
+    expect(await steps(served, 'c1', true, 2, 4)).toBeNull();
+    expect(await read(`${served}/actions/000001`, 'c1', true)).toBe(false);
+    expect(await read(`${served}/private/game`, 'c1', true)).toBe(false);
+    // Nor a seat's view: the room's sides are worked out from the full view it has.
+    expect(await read(`${served}/views/ru`, 'c1', true)).toBe(false);
+    expect(await read(`${served}/views/ge/steps/000001`, 'c1', true)).toBe(false);
+    // The release reaching a step opens it.
+    await put(`${served}/views/room`, { seq: int(4), held: { nullValue: null }, rewinds: int(0) });
+    expect(await read(`${served}/views/room/steps/000003`, 'c1', true)).toBe(true);
+    expect(await steps(served, 'c1', true, 2, 4)).toEqual([3, 4]);
+
+    // The match's players read neither the full view nor the room, claim or no claim.
+    for (const uid of ['p1', 'p2']) for (const ss of [false, true]) {
+      expect(await read(`${served}/views/room`, uid, ss)).toBe(false);
+      expect(await read(`${served}/views/room/steps/000001`, uid, ss)).toBe(false);
+      expect(await steps(served, uid, ss, -1, 2)).toBeNull();
+      expect(await read(`${served}/ssRoom/state`, uid, ss)).toBe(false);
+    }
+    // Nor does anyone without the claim.
+    expect(await read(`${served}/views/room`, 'x1')).toBe(false);
+    expect(await read(`${served}/views/room/steps/000001`, 'x1')).toBe(false);
+
+    // A seat reads its own view and the public one, never the other seat's, the seed or the live recording.
+    for (const m of [served, plain]) {
+      expect(await read(`${m}/views/ru`, 'p1')).toBe(true);
+      expect(await read(`${m}/views/ru/steps/000001`, 'p1')).toBe(true);
+      expect(await read(`${m}/views/public`, 'p1')).toBe(true);
+      expect(await read(`${m}/views/ge`, 'p1')).toBe(false);
+      expect(await read(`${m}/views/ge/steps/000001`, 'p1')).toBe(false);
+      expect(await read(`${m}/views/ru`, 'p2')).toBe(false);
+      expect(await read(`${m}/private/game`, 'p1')).toBe(false);
+      expect(await read(`${m}/actions/000001`, 'p1')).toBe(false);
+      expect(await read(`${m}/actions/000001`, 'p2', true)).toBe(false);
+    }
+
+    // Where nothing can be hidden the room replays the live recording with the seed, as before.
+    expect(await read(`${plain}/actions/000001`, 'c1', true)).toBe(true);
+    expect(await read(`${plain}/private/game`, 'c1', true)).toBe(true);
+    expect(await read(`${plain}/views/room`, 'c1', true)).toBe(false);
+
+    // Once the match is over the recording and the seed open to the room as to everyone (replays, reports).
+    await put(served, { ...base, roomServed: { booleanValue: true }, status: str('complete') });
+    expect(await read(`${served}/actions/000001`, 'c1', true)).toBe(true);
+    expect(await read(`${served}/private/game`, 'c1', true)).toBe(true);
   });
 });

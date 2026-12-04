@@ -127,12 +127,16 @@ import {
   ptoModule,
   hexOfLoc,
   AMMO_SHORTAGE_MODULE,
+  BATTLEFIELD_INTEGRITY_MODULE,
+  aslIntegrityModule,
   FANATIC_MODULE,
   NO_QUARTER_MODULE,
   SET_UP_PRISONERS_MODULE,
   aslPrisonersModule,
   LAX_MODULE,
   STEALTHY_MODULE,
+  NO_CONCEALMENT_MODULE,
+  aslNoConcealmentModule,
   aslAmmoShortageModule,
   aslFanaticModule,
   aslStealthModule,
@@ -836,10 +840,13 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [NO_QUARTER_MODULE]: aslPrisonersModule,
   /** Full ASL: units set up in given hexes begin as prisoners, or abandoned Unarmed units (ASLRB A20.5); params `SetUpPrisonersParams`. */
   [SET_UP_PRISONERS_MODULE]: aslPrisonersModule,
+  /** Full ASL: Battlefield Integrity for the sides whose bracketed MMC BPV the card prints (ASLRB A16); params `BattlefieldIntegrityParams`. */
+  [BATTLEFIELD_INTEGRITY_MODULE]: aslIntegrityModule,
   /** Full ASL: a side suffers Ammunition Shortage (ASLRB A19.131); params `AmmoShortageParams`. */
   [AMMO_SHORTAGE_MODULE]: aslAmmoShortageModule,
   /** Full ASL: units of a side (by counter type) are Stealthy (ASLRB A11.17); params `StealthParams`. */
   [STEALTHY_MODULE]: aslStealthModule,
+  [NO_CONCEALMENT_MODULE]: aslNoConcealmentModule,
   /** Full ASL: units of a side (by counter type) are Lax (ASLRB A11.18); params `StealthParams`. */
   [LAX_MODULE]: aslStealthModule,
   /** SK2: a mixed side's leaders pay a DRM to rally or direct another nationality; params `CrossNationalityLeadershipParams`. */

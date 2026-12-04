@@ -26,10 +26,13 @@ export interface EventDef<P = unknown> {
   apply(draft: Draft<GameState>, payload: P): void;
 }
 
+/** In `ActionDef.decisionKinds`: the action may be taken in a decision of any kind. */
+export const ANY_DECISION = '*';
+
 export interface ActionDef<A extends Action = Action> {
   /** Action type string; also its registry id. */
   type: string;
-  /** Decision kinds this action can answer. */
+  /** Decision kinds this action can answer (`ANY_DECISION`: every kind, a free action taken in any decision). */
   decisionKinds: string[];
   /**
    * Enumerate concrete legal actions (used by AI and simple UIs). May return a
@@ -97,6 +100,11 @@ export interface RedactorDef {
   events?: string[];
   /** The event as `viewer` may see it; `null` replaces it with a `view.patch`. */
   redactEvent?(event: GameEvent, viewer: SideId | null, env: QueryEnv): GameEvent | null;
+  /**
+   * Whether one of `events` that changes nothing in the viewer's view is replaced with a `view.patch` (asked with the
+   * state after it): a change made out of the viewer's sight would otherwise be told by the event's mere existence.
+   */
+  quietWhenUnchanged?(env: QueryEnv): boolean;
   /** A pending decision as `viewer` may see it (its `data` may name hidden pieces). */
   redactDecision?(decision: Decision, viewer: SideId | null, env: QueryEnv): Decision;
 }

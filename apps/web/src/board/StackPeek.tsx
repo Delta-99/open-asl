@@ -2,7 +2,7 @@ import { guardLine, prisonerLines } from '../game/prisoners';
 import { hobLines, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
-import { bunkerTrenches, controlState, hexName, laborLoc, pillboxLoc, entrenchmentAt, entrenchmentName, haltedUnits, isEntrenched, lastMineAttacks, roadblockObstacles, stunLabel } from '@asl/rules';
+import { CZ_DEF_ID, czAt, locKey, realConcealedAt, bunkerTrenches, controlState, hexName, laborLoc, pillboxLoc, entrenchmentAt, entrenchmentName, haltedUnits, isEntrenched, lastMineAttacks, roadblockObstacles, stunLabel } from '@asl/rules';
 import { AMMO_NAME, smokeDispenserLabel, acquisitionsAt, ammoOut, defOf, fireAt, fireMarker, fireNumbers, fortCounters, fortKindName, gunIdent, isWeaponDef, locationsOf, moveState, parseLabor, rubbleAt, shownFireMarker, smokeDrm, smokeGrenades, stackOrder, swHeldBy, terrainOf, windOf, type Statics, type VehicleDef } from '@asl/rules';
 import { counterImage, cxMarker, markerImage } from '../game/assets';
 import { fortMarker } from '../panels/FortTray';
@@ -12,6 +12,8 @@ import { StunCase } from '../game/StunCase';
 import { smoke58Chits } from '../game/smoke';
 import { HexArt, type ArtPlacement } from './HexArt';
 import { lanePeekLines } from '../game/mgRules';
+import { isUninspectedStandIn, type LastSeenBook } from '../game/lastSeen';
+import { UninspectedRow } from '../panels/UninspectedCard';
 
 interface Props {
   env: QueryEnv;
@@ -38,6 +40,8 @@ interface Props {
     /** Close the card (its ✕, or Esc): it stays away until the pointer moves to another hex. */
     onClose?(): void;
   };
+  /** What this seat was last shown of the enemy stacks it may not inspect (full ASL A12.16). */
+  lastSeen?: LastSeenBook;
 }
 
 const SPINE_NAME = ['NE', 'E', 'SE', 'SW', 'W', 'NW'];
@@ -340,13 +344,27 @@ function locationMarkers(env: QueryEnv, hex: HexId): { marker: string; label: st
 }
 
 /** Everything in a hex, each side read from the top of its stack down (as the board stacks it), each with its SW (held: bottom up), loose SW last. */
+/** The owner's own "?" counter (full ASL A12.11): how many "?" its stack has, and how many are Dummies. */
+function czLabel(env: QueryEnv, p: Piece): string {
+  if (p.loc.kind !== 'hex') return '"?"';
+  const loc = locKey(p.loc);
+  const n = czAt(env, loc, p.side).length;
+  const real = realConcealedAt(env, loc, p.side).length;
+  const dummies = real ? n - 1 : n;
+  return `"?" ×${n}${dummies ? ` (${dummies} ${dummies === 1 ? 'Dummy' : 'Dummies'})` : ''}${real ? `: over ${real} concealed unit${real === 1 ? '' : 's'}` : ': a Dummy stack'} (A12.11)`;
+}
+
 export function stackIn(env: QueryEnv, hex: HexId): { piece: Piece; held: Piece[] }[] {
   const s = env.state;
   const here = Object.values(s.pieces).filter((p) => (p.loc.kind === 'hex' || p.loc.kind === 'offboard') && p.loc.hex === hex);
   const people = here.filter((p) => !isWeaponDef(defOf(env, p)));
   return [...new Set(people.map((p) => p.side))]
     .sort()
-    .flatMap((side) => stackOrder(env, people.filter((p) => p.side === side)).reverse())
+    // A stack this seat may not inspect (full ASL A12.16): what lies beneath the top counter reads last.
+    .flatMap((side) => {
+      const top = stackOrder(env, people.filter((p) => p.side === side)).reverse();
+      return [...top.filter((p) => !isUninspectedStandIn(p)), ...top.filter(isUninspectedStandIn)];
+    })
     // Full ASL: a Guard's prisoners directly above it (ASLRB A20.5).
     .flatMap((p) => [...Object.values(s.pieces).filter((x) => x.loc.kind === 'guarded' && x.loc.by === p.id).sort((a, b) => (a.id < b.id ? -1 : 1)), p])
     .map((piece) => ({ piece, held: swHeldBy(s, piece.id).filter((w) => !isFixedMg(defOf(env, w))).sort((a, b) => Number(defOf(env, b).kind === 'gun') - Number(defOf(env, a).kind === 'gun')) }))
@@ -362,7 +380,7 @@ export function hasPeek(env: QueryEnv, hex: HexId): boolean {
 const levelOfPiece = (p: Piece): number => (p.loc.kind === 'hex' ? (p.loc.level ?? 0) : 0);
 
 /** Card listing every counter in a hex; interactive, chits can be picked from it. */
-export function StackPeek({ env, hex, at, bounds, placements, rotation, interactive }: Props) {
+export function StackPeek({ env, hex, at, bounds, placements, rotation, interactive, lastSeen }: Props) {
   // The card's drawn height, so a tall card (a vehicle's) is kept on screen; estimated until measured.
   const card = useRef<HTMLDivElement>(null);
   const [drawnH, setDrawnH] = useState<number | null>(null);
@@ -401,7 +419,13 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
     const nat = d.kind === 'unknown' ? ((env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? d.nationality) : d.nationality;
     const img = d.kind === 'unknown' ? markerImage(`qmark-${nat}`) : prisoner && d.kind === 'leader' ? markerImage('PrisL') : counterImage(p.defId, flipped);
     const under = p.tags['counters'];
-    const st = d.kind === 'unknown' ? [{ label: `concealed stack: ${typeof under === 'number' ? `one "?" over ${under} counter${under === 1 ? '' : 's'}` : 'one "?"'}, cannot be inspected (SK4 8.3.2)` }] : statusOf(env, p);
+    const fullAsl = (env.statics as Statics).scenario.ruleset === 'full-asl';
+    const st =
+      p.defId === CZ_DEF_ID
+        ? [{ label: czLabel(env, p) }]
+        : d.kind === 'unknown'
+          ? [{ label: fullAsl ? `concealed stack: ${typeof under === 'number' ? `${under} counter${under === 1 ? '' : 's'} high, "?" included` : 'a "?"'}, cannot be inspected (A12.11)` : `concealed stack: ${typeof under === 'number' ? `one "?" over ${under} counter${under === 1 ? '' : 's'}` : 'one "?"'}, cannot be inspected (SK4 8.3.2)` }]
+          : statusOf(env, p);
     const crew = d.kind === 'vehicle' ? crewOf(p) : null;
     if (d.kind === 'vehicle' && p.tags['vca'] !== undefined && !p.tags['wreck']) {
       const vca = SPINE_NAME[Number(p.tags['vca'])] ?? '?';
@@ -415,7 +439,9 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
     const can = !!interactive && interactive.selectable(p);
     const sel = !!interactive && interactive.selected.has(p.id);
     const sheet = p.id === big && d.kind === 'vehicle' ? vehicleSheet(env, p, d) : null;
-    const body = sheet ? (
+    const body = isUninspectedStandIn(p) ? (
+      <UninspectedRow env={env} standIn={p} book={lastSeen} />
+    ) : sheet ? (
       <>
         <span className="peek-veh">
           {img ? <img className="peek-veh-img" src={img} alt="" width={112} height={112} draggable={false} /> : <span className="noimg" />}

@@ -1557,7 +1557,14 @@
     "NoQuarter-ge": "markers/NoQuarter-ge.webp",
     "Heroic": "markers/Heroic.webp",
     "HeroicB": "markers/HeroicB.webp",
-    "Berserk": "markers/Berserk.webp"
+    "Berserk": "markers/Berserk.webp",
+    "qmarkme-ge": "markers/qmarkme-ge.webp",
+    "qmarkme-ru": "markers/qmarkme-ru.webp",
+    "qmarkme-am": "markers/qmarkme-am.webp",
+    "qmarkme-br": "markers/qmarkme-br.webp",
+    "qmarkme-it": "markers/qmarkme-it.webp",
+    "qmarkme-al": "markers/qmarkme-al.webp",
+    "qmarkme-ja": "markers/qmarkme-ja.webp"
   },
   "boards": {
     "t": {

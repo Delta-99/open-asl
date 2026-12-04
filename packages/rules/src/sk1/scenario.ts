@@ -22,6 +22,8 @@ declare module '@asl/engine' {
      * ASLRB A26.16; a building reduced to rubble is no building, B24.1). The default returns `next` unchanged.
      */
     'control.adjust': { ctx: { next: ControlState; prev: ControlState }; value: ControlState };
+    /** Recorded Control as `viewer` may see it, when a ruleset keeps its own view of it (full ASL A26.15); null: `shownControl`. */
+    'control.view': { ctx: { stored: ControlState; viewer: SideId | null }; value: ControlState | null };
     /** Casualty VP value of an eliminated unit. */
     'vp.casualty': { ctx: { unit: PieceId }; value: number };
     /** Extra fields a default (AI/test) setup action carries, e.g. Gun Covered Arcs. */
@@ -182,6 +184,11 @@ function shownControl(env: QueryEnv, c: ControlState, viewer: SideId | null): Co
     out = rest;
   }
   return out;
+}
+
+/** Recorded Control as `viewer` may see it: a ruleset's own view (`control.view`, full ASL A26.15), else `shownControl`. */
+function controlShownTo(env: QueryEnv, c: ControlState, viewer: SideId | null): ControlState {
+  return env.query('control.view', { stored: c, viewer }, null) ?? shownControl(env, c, viewer);
 }
 
 /**
@@ -1092,13 +1099,17 @@ export const scenarioModule: RuleModule = {
         d.ext[CONTROL] = p.state;
       },
     });
+    r.procedure<ControlUpdatedFn>(CONTROL_UPDATED, (next) => next ?? (() => {}));
     // Control held by units the viewer cannot see is not shown to him (ASLRB A26.15), in the slice and in its events.
     r.redact({
       id: 'sk1.control.redact',
       ext: CONTROL,
-      redactExt: (slice, viewer, env) => shownControl(env, slice as ControlState, viewer),
+      redactExt: (slice, viewer, env) => controlShownTo(env, slice as ControlState, viewer),
       events: ['sk1.control'],
-      redactEvent: (ev, viewer, env) => ({ ...ev, payload: { state: shownControl(env, (ev.payload as { state: ControlState }).state, viewer) } }),
+      redactEvent: (ev, viewer, env) => ({ ...ev, payload: { state: controlShownTo(env, (ev.payload as { state: ControlState }).state, viewer) } }),
+      // Full ASL: Control taken by a unit the viewer cannot see changes nothing in his view, so the event is not his either
+      // (ASLRB A26.15, A12.1 footnote 18). The Starter Kit's views are left as they were.
+      quietWhenUnchanged: (env) => env.query('concealment.fullAsl', {}, false),
     });
     /** Units held back at an offboard setup under a reserve rule, to enter on `turn` from `edges`. */
     r.event<{ side: SideId; pieces: PieceId[]; turn: number; edges: string[]; label: string | null }>({ type: 'sk1.reserve', apply() {} });
@@ -1584,6 +1595,20 @@ const CONTROL_TAGS = ['broken', 'wreck'];
 /** Update hex/building Control: Good Order MMC in a location with no enemy units (SK1 2.0). */
 export function updateControl(ctx: Ctx) {
   const prev = storedControl(ctx);
+  const { next, changed } = nextControl(ctx, prev);
+  if (changed) ctx.emit('sk1.control', { state: next });
+  ctx.proc<ControlUpdatedFn>(CONTROL_UPDATED)(ctx);
+}
+
+/** Called after every Control update (`updateControl`), whether or not Control changed. Default: nothing. */
+export const CONTROL_UPDATED = 'sk1.control.updated';
+export type ControlUpdatedFn = (ctx: Ctx) => void;
+
+/**
+ * Control after the units' present positions act on `prev` (A26.11-A26.14; SK1 2.0), with `changed` when it differs.
+ * `counts` limits the units that gain or deny Control (a side's view of it, A26.15); by default every unit counts.
+ */
+export function nextControl(ctx: QueryEnv, prev: ControlState, counts: (p: Piece) => boolean = () => true): { next: ControlState; changed: boolean } {
   let next: ControlState = { hexes: prev.hexes, buildings: { ...prev.buildings } };
   // Hex Control is copied on the first change only: the map of hexes held grows all game.
   let hexesChanged = false;
@@ -1610,7 +1635,7 @@ export function updateControl(ctx: Ctx) {
   const ms = moveState(ctx);
   const bypassing = ms?.bypass ? new Set([...ms.units, ...Object.keys(ms.stoppedBypass ?? {})]) : null;
   for (const p of Object.values(ctx.state.pieces)) {
-    if (p.loc.kind !== 'hex' || !(mmc(ctx, p) || smc(ctx, p))) continue;
+    if (p.loc.kind !== 'hex' || !(mmc(ctx, p) || smc(ctx, p)) || !counts(p)) continue;
     const h = p.loc.hex;
     const ground = !p.loc.level && !p.loc.sub;
     const good = !!mmc(ctx, p) && isGoodOrder(ctx, p) && !isBroken(p) && !bypassing?.has(p.id);
@@ -1631,14 +1656,14 @@ export function updateControl(ctx: Ctx) {
   const afv: Record<HexId, SideId | null> = {};
   const vehicleSides = new Map<HexId, Set<SideId>>();
   for (const p of Object.values(ctx.state.pieces)) {
-    if (p.loc.kind !== 'hex' || !isVehicleDef(defOf(ctx, p)) || p.tags['wreck'] === true) continue;
+    if (p.loc.kind !== 'hex' || !isVehicleDef(defOf(ctx, p)) || p.tags['wreck'] === true || !counts(p)) continue;
     vehicleSides.set(p.loc.hex, (vehicleSides.get(p.loc.hex) ?? new Set()).add(p.side));
   }
   const infantryHeld = (h: HexId) => (goodMmc.get(h)?.size ?? 0) === 1 && (bySide.get(h)?.size ?? 0) === 1;
   for (const [h, sides] of vehicleSides) {
     if (sides.size !== 1) continue;
     const side = [...sides][0]!;
-    const goodEnemy = [...(goodMmc.get(h) ?? [])].some((x) => x !== side) || personnelAt(ctx, h).some((p) => p.side !== side && smc(ctx, p) && isGoodOrder(ctx, p));
+    const goodEnemy = [...(goodMmc.get(h) ?? [])].some((x) => x !== side) || personnelAt(ctx, h).some((p) => p.side !== side && smc(ctx, p) && isGoodOrder(ctx, p) && counts(p));
     if (goodEnemy || infantryHeld(h)) continue;
     afv[h] = prev.afv?.[h] !== undefined ? prev.afv[h]! : (next.hexes[h] ?? null);
     setHex(h, side);
@@ -1667,7 +1692,7 @@ export function updateControl(ctx: Ctx) {
     hexesChanged = hexesChanged || !sameRecord(adjusted.hexes, prev.hexes);
     next = adjusted;
   }
-  if (hexesChanged || !sameControl(next, prev)) ctx.emit('sk1.control', { state: next });
+  return { next, changed: hexesChanged || !sameControl(next, prev) };
 }
 
 const buildingsOf = new WeakMap<GameMap, Map<string, HexId[]>>();

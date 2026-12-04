@@ -1,10 +1,10 @@
-import type { Ctx, GameEvent, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { Layer, type Ctx, type GameEvent, type HexId, type Piece, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
 import { byId, defOf, isVehicleDef, otherSide, personnelAt, statics } from '../common/pieces';
 import { adjacentFor, adjacentLocs, isGroundLoc, locOf, type LocId } from '../common/location';
 import { isKnownTo } from '../sk1/known';
-import { P as MP, eliminate, type FailMcFn, type FlushFn, type UnitFn } from '../sk1/morale';
+import { P as MP, currentElr, eliminate, type FailMcFn, type FlushFn, type UnitFn } from '../sk1/morale';
 import { ROUT_START_SIDE, activeRout, type RoutStartSideFn } from '../sk1/rout';
-import { T, inMelee, isBroken, isGoodOrder, mmc, pieceOf, setTags, sideSetup, smc } from '../sk1/status';
+import { T, inMelee, isBroken, isGoodOrder, mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { blazeAt } from './fire';
 import { openGroundBy } from './rout';
 
@@ -51,15 +51,14 @@ export interface ElrSplitEvent {
 
 export const isDisrupted = (p: Piece) => p.tags[DISRUPTED] === true;
 
-/** The ELR a unit fails against: 5 for an MMC with an underlined Morale (A1.23), else its side's (by nationality). */
-export function aslElr(env: QueryEnv, p: Piece): number {
-  // A20.4: a Massacre raises "the ELR of all enemy units in that scenario ... by one (once only) to a maximum of 6".
-  const massacre = ((env.state.ext['asl.prisoners'] as { massacre?: SideId[] } | undefined)?.massacre ?? []).some((s) => s !== p.side) ? 1 : 0;
-  if (underlined(env, p)) return Math.min(6, 5 + massacre);
-  const setup = sideSetup(env, p.side);
-  const elr = setup.elrs?.[defOf(env, p).nationality] ?? setup.elr;
-  return massacre ? Math.max(elr, Math.min(6, elr + 1)) : elr;
-}
+/** The ELR a unit fails against now (`unit.elr`): 5 for an MMC with an underlined Morale (A1.23), else its side's (by nationality), A20.4 and A16.2 applied. */
+export const aslElr = (env: QueryEnv, p: Piece): number => currentElr(env, p);
+
+/** Whether `side`'s enemy has Massacred (A20.4: "the ELR of all enemy units in that scenario ... by one (once only) to a maximum of 6"). */
+export const massacreBonus = (env: QueryEnv, side: SideId): number =>
+  ((env.state.ext['asl.prisoners'] as { massacre?: SideId[] } | undefined)?.massacre ?? []).some((s) => s !== side) ? 1 : 0;
+/** A20.4's +1 on an ELR, to a maximum of 6 (never lowering one already above it). */
+export const withMassacre = (elr: number, bonus: number) => (bonus ? Math.max(elr, Math.min(6, elr + bonus)) : elr);
 
 /** Whether units of `side` face No Quarter (ASLRB A20.3): their enemy invoked it. */
 const facesNoQuarter = (env: QueryEnv, side: SideId) =>
@@ -116,6 +115,17 @@ export const aslDisruptionModule: RuleModule = {
   requires: ['sk1.morale', 'sk1.rout', 'sk1.rally', 'asl.fire', 'asl.leaderLoss'],
   install(r) {
     r.event<DisruptedEvent>({ type: DISRUPTED_EVENT, apply() {} });
+    // A1.23: an underlined MMC "is given an ELR of 5" (A25.31's 7-4-7 and A25.42's 6-4-8 "regardless").
+    r.contribute({
+      id: 'asl.elr.underlined',
+      query: 'unit.elr',
+      ref: 'ASLRB A1.23',
+      layer: Layer.Base,
+      apply: (v, { unit }, env) => (env.state.pieces[unit] && underlined(env, env.state.pieces[unit]!) ? 5 : v),
+    });
+    // A20.4: after a Massacre every enemy unit's ELR is one higher, once only, to at most 6.
+    r.contribute({ id: 'asl.elr.massacre', query: 'unit.elr', ref: 'ASLRB A20.4', layer: Layer.Add, apply: (v, { unit }, env) => (env.state.pieces[unit] ? withMassacre(v, massacreBonus(env, env.state.pieces[unit]!.side)) : v) });
+    r.contribute({ id: 'asl.elr.massacre.side', query: 'side.elr', ref: 'ASLRB A20.4', layer: Layer.Add, apply: (v, { side }, env) => withMassacre(v, massacreBonus(env, side)) });
     r.event<ElrSplitEvent>({ type: ELR_SPLIT_EVENT, apply() {} });
 
     r.procedure<FailMcFn>(MP.failMc, (next) => (ctx, unit, failedBy, reason) => {

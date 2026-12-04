@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { fixturesFor } from '@asl/content';
+import { fixturesFor, optionOff, optionalRulesOf } from '@asl/content';
 import { scenarioRuleset, type ScenarioDef } from '@asl/rules';
 import { COMPUTER_AVAILABLE, COMPUTER_NAME, COMPUTER_OPPONENTS, RANDOM_SIDE, rankFor, type Competition, type MatchMode, type MatchVisibility, type Pace } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
@@ -14,6 +14,11 @@ import { DecorationHints } from '../profile/decorations/DecorationHints';
 import { NOT_AVAILABLE } from './Availability';
 
 type Mode = 'hotseat' | 'computer' | 'person';
+
+/** What each optional rule does, in a line, beside its switch. */
+const OPTIONAL_RULE_TEXT: Record<string, string> = {
+  'battlefield-integrity': 'the card brackets a side\'s starting MMC BPV: losses of 10% make it check, and a Final DR ≥ 12 lowers its ELR. On as the card prints it; untick to leave it out. The opponent sees it on the table before joining.',
+};
 
 /**
  * The scenario is chosen; now how to play it. Hotseat and the computer start at once. Against a
@@ -101,6 +106,16 @@ export function DeployPanel({ scenario, challengeUid, initialSide, vsComputer = 
       </label>)}
     </div>}
 
+    {optionalRulesOf(scenario).length > 0 && <div className="deploy-balance deploy-optional">
+      <h3>Optional rules</h3>
+      {/* ASLRB A.4: optional rules are agreed on before play; the card prints them, so they are on unless left out here. */}
+      {optionalRulesOf(scenario).map((o) => <label key={o.id} className="switch">
+        <input type="checkbox" disabled={busy} checked={!balance.includes(optionOff(o.id))} onChange={(e) => setBalance(e.target.checked ? balance.filter((x) => x !== optionOff(o.id)) : [...balance, optionOff(o.id)])} />
+        <span className="knob" />
+        <span><b>{o.label}</b> ({o.ref}): {OPTIONAL_RULE_TEXT[o.id] ?? ''}</span>
+      </label>)}
+    </div>}
+
     {challengeUid ? <section className="command-card person-panel challenge-panel">
       <header className="challenge-head">
         {target
@@ -182,7 +197,7 @@ export function DeployPanel({ scenario, challengeUid, initialSide, vsComputer = 
           <div className="buttons"><button className={scheduling ? '' : 'primary'} disabled={busy} onClick={() => setScheduling((v) => !v)}>{scheduling ? 'Hide the form' : 'Post availability…'}</button></div>
         </article>
       </div>
-      {scheduling && <ListingComposer scenarioId={scenario.id} competition={competition} visibility={effectiveVisibility} side={side} onPosted={() => setScheduling(false)} />}
+      {scheduling && <ListingComposer scenarioId={scenario.id} competition={competition} visibility={effectiveVisibility} side={side} balance={balance} onPosted={() => setScheduling(false)} />}
       {error && <p className="warn">{error}</p>}
     </section>}
     {!challengeUid && error && mode !== 'person' && <p className="warn">{error}</p>}

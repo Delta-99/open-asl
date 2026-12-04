@@ -31,6 +31,11 @@ export interface ForceChartParams {
   /** The chart's columns: the counter def each one counts out. */
   defs: string[];
   rows: ForceChartRow[];
+  /**
+   * Weapons the chart's counters hold when they are made: each goes to the next counter of `def` not yet holding
+   * one. One the roll leaves no counter for is not made, so a weapon is best given to a def every row gives.
+   */
+  withSw?: { def: string; sw: string }[];
   /** Added to every VP value (a balance provision: "Reduce all VP values on Chart 1 by 2"). */
   vpAdd?: number;
   /** The card's names for the rule and the chart, e.g. 'SSR 1' and 'Chart 1'. */
@@ -84,6 +89,13 @@ function rollChart(ctx: Ctx, p: ForceChartParams) {
     }
     const loc = force.setup.kind === 'enter' ? ({ kind: 'offboard', edge: force.setup.edge } as const) : ({ kind: 'offboard', edge: 'setup' } as const);
     ctx.emit('piece.created', { piece: { id, defId, side: p.side, loc, tags } });
+  }
+  const armed = new Set<PieceId>();
+  for (const w of p.withSw ?? []) {
+    const holder = made.find((m) => m.defId === w.def && !armed.has(m.id));
+    if (!holder) continue;
+    armed.add(holder.id);
+    ctx.emit('piece.created', { piece: { id: `${holder.id}.sw1`, defId: w.sw, side: p.side, loc: { kind: 'held', by: holder.id }, tags: {} } });
   }
 }
 
