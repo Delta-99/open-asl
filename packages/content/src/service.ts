@@ -19,7 +19,7 @@ export function scenarioYear(s: ScenarioDef): number | undefined {
 /** The scenarios the service decorations count: every scenario players can play that has its place in the war set. */
 export const serviceScenarios = (all: ScenarioDef[] = ALL_SCENARIOS): ScenarioDef[] =>
   all.filter((s) => s.service && isPlayable(s) && !s.devOnly && s.product !== 'demo'
-  && s.product != 'jay-examples');
+    && s.product !== 'jay-examples');
 
 /**
  * The decorations' catalogue (@asl/platform's ServiceScenario): theatre, campaign, battle, year and each side's army.

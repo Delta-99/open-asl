@@ -7,7 +7,7 @@ export const JAY_EXAMPLE_2: ScenarioDef = {
   title: 'Jay Example 2',
   designer: 'Jay Richardson',
   credit: 'Design: Jay Richardson, imported for Open ASL by Delta99',
-  place: 'Jays Training Ground, Normandy',
+  place: "Jay's Training Ground, Normandy",
   date: 'June 1944',
   history: 'These example missions were written by Jay Richardson to illustrate the ASLSK rules. They are not intended to be historically accurate, but they do provide a good introduction to the game. The PDF can be downloaded from this forum post https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly. See pg 23 of the PDF for the start of this example scenario. This example adds a DC and an 8-0 leader to the American side',
   aftermath: 'n/a',

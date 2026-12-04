@@ -7,7 +7,7 @@ export const JAY_EXAMPLE_1: ScenarioDef = {
   title: 'Jay Example 1',
   designer: 'Jay Richardson',
   credit: 'Design: Jay Richardson, imported for Open ASL by Delta99',
-  place: 'Jays Training Ground, Normandy',
+  place: "Jay's Training Ground, Normandy",
   date: 'June 1944',
   history: 'These example missions were written by Jay Richardson to illustrate the ASLSK rules. They are not intended to be historically accurate, but they do provide a good introduction to the game. The PDF can be downloaded from this forum post https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly. See pg 9 of the PDF for the start of this example scenario. This scenario is also used for the Rematch scenario as described starting on pg 15.',
   aftermath: 'n/a',

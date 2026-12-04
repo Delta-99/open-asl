@@ -101,9 +101,9 @@ const ETO_PLACES: PlaceGeo[] = [
   { match: 'Marciana Marina', region: 'Mediterranean', area: 'Elba', latitude: 42.806, longitude: 10.198 },
   /** Open ASL's own demo scenarios (board y, no real battle): pinned together in the Normandy bocage. */
   { match: 'Training ground, Normandy', region: 'Western Europe', area: 'Normandy', latitude: 49.07, longitude: -1.12 },
-  /** Training grounds for Jay's Example Scenarios  */
-  { match: 'Jays Training Ground, Normandy', region: 'Western Europe', area: 'Normandy', latitude: 49.27, longitude: -1.32 },
-  { match: 'Jays Training Ground, Russia', region: 'Eastern Front', area: 'Russia', latitude: 54.95, longitude: 32.35 },  
+  /** Training grounds for Jay's Example Scenarios. */
+  { match: "Jay's Training Ground, Normandy", region: 'Western Europe', area: 'Normandy', latitude: 49.27, longitude: -1.32 },
+  { match: "Jay's Training Ground, Russia", region: 'Eastern Front', area: 'Russia', latitude: 54.95, longitude: 32.35 },
   /** The Full ASL test bed (board u, no real battle). */
   { match: 'Training ground, Eastern Front', region: 'Eastern Front', area: 'Russia', latitude: 54.2, longitude: 33.0 },
   /** S64: Edson's Ridge, south of Henderson Field. */

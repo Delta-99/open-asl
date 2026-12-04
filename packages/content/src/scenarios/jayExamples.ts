@@ -7,7 +7,7 @@ import { JAY_EXAMPLE_5 } from './jayExamples/tutorial5';
 import { JAY_EXAMPLE_6 } from './jayExamples/tutorial6';
 
 /*
- * Jay Richardson's ASLSK Tutorial Examples 
+ * Jay Richardson's ASLSK Tutorial Examples
  */
 
 export const JAY_EXAMPLE_SCENARIOS: ScenarioDef[] = [JAY_EXAMPLE_1, JAY_EXAMPLE_2, JAY_EXAMPLE_3, JAY_EXAMPLE_4, JAY_EXAMPLE_5, JAY_EXAMPLE_6];
