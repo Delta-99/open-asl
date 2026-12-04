@@ -3,7 +3,8 @@ import { ALL_SCENARIOS, armyOf, isPlayable, scenarioYear, serviceCatalogue } fro
 
 const ARMIES = ['american', 'german', 'russian', 'british', 'canadian', 'free-french', 'italian', 'greek', 'dutch', 'japanese'];
 // Scenarios players can play: the decorations count every one of them, so each needs its place in the war.
-const playable = ALL_SCENARIOS.filter((s) => isPlayable(s) && !s.devOnly && s.product !== 'demo');
+const playable = ALL_SCENARIOS.filter((s) => isPlayable(s) && !s.devOnly && s.product !== 'demo'
+  && s.product != 'jay-examples');
 
 describe('the decorations’ view of the scenarios', () => {
   it.each(playable.map((s) => [s.id, s] as const))('%s has a theatre, a year and an army for each side', (_id, s) => {

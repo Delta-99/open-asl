@@ -2,13 +2,12 @@ import type { ScenarioDef } from '@asl/rules';
 
 export const JAY_EXAMPLE_6: ScenarioDef = {
   id: 'jay-example-6',
-  service: { theatre: 'nw-europe', campaign: 'normandy' },
   product: 'jay-examples',
   number: 'JAY6',
   title: 'Jay Example 6',
   designer: 'Jay Richardson',
   credit: 'Design: Jay Richardson, imported for Open ASL by Delta99',
-  place: 'Amfréville, France',
+  place: 'Jays Training Ground, Russia',
   date: 'November 1944',
   history:
     'This example battle by Jay Richardson demonstrates how a typical ASLSK scenario flows, with the Germans attacking Russian positions. See section 3.1 on pg 39 of the PDF for the setup. The PDF can be downloaded from https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly.',

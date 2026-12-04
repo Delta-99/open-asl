@@ -50,7 +50,7 @@ function byCatalogue(a: ScenarioDef, b: ScenarioDef): number {
 }
 
 /** Every catalogued scenario, in catalogue order: by product (as listed in PRODUCTS), then by card number. */
-export const ALL_SCENARIOS: ScenarioDef[] = [...COMMERCIAL_SCENARIOS, ...SK_DOWNLOAD_SCENARIOS, ...LMA_SCENARIOS, ...JAY_EXAMPLE_SCENARIOS,DEMO_SCENARIO, DEMO_GUNS_SCENARIO, DEMO_VEHICLES_SCENARIO, DEMO_PACIFIC_SCENARIO, DEMO_JUNGLE_SCENARIO, ...ASL_SCENARIOS].sort(byCatalogue);
+export const ALL_SCENARIOS: ScenarioDef[] = [...COMMERCIAL_SCENARIOS, ...SK_DOWNLOAD_SCENARIOS, ...LMA_SCENARIOS, ...JAY_EXAMPLE_SCENARIOS, DEMO_SCENARIO, DEMO_GUNS_SCENARIO, DEMO_VEHICLES_SCENARIO, DEMO_PACIFIC_SCENARIO, DEMO_JUNGLE_SCENARIO, ...ASL_SCENARIOS].sort(byCatalogue);
 
 export const PLAYABLE_SCENARIOS: ScenarioDef[] = ALL_SCENARIOS.filter(isPlayable);
 

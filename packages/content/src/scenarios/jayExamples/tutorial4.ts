@@ -1,23 +1,22 @@
 import type { ScenarioDef } from '@asl/rules';
 
-export const JAY_EXAMPLE_3: ScenarioDef = {
-  id: 'jay-example-3',
-  service: { theatre: 'nw-europe', campaign: 'normandy' },
+export const JAY_EXAMPLE_4: ScenarioDef = {
+  id: 'jay-example-4',
   product: 'jay-examples',
-  number: 'JAY3',
-  title: 'Jay Example 3',
+  number: 'JAY4',
+  title: 'Jay Example 4',
   designer: 'Jay Richardson',
   credit: 'Design: Jay Richardson, imported for Open ASL by Delta99',
-  place: 'Putot, France',
+  place: 'Jays Training Ground, Normandy',
   date: 'June 1944',
-  history: 'These example missions were written by Jay Richardson to illustrate the ASLSK rules. They are not intended to be historically accurate, but they do provide a good introduction to the game. The PDF can be downloaded from this forum post https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly. See pg 23 of the PDF for the start of this example scenario. This example adds a DC and an 8-0 leader to the American side. One minor change from the previous example #2 is that the leader starts with the DC (Demolition Charge). Jay does not go through a move by move description for the leader handling the DC on pg 30 but its worth trying.',
+  history: 'These example missions were written by Jay Richardson to illustrate the ASLSK rules. They are not intended to be historically accurate, but they do provide a good introduction to the game. The PDF can be downloaded from this forum post https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly. See pg 30 of the PDF for the start of this example scenario. The change from the previous examples, Jay replaces the DC (Demolition Charge) with a FL (Flamethrower) for the American Leader',
   aftermath: 'n/a',
   victoryText: 'To win this scenario, the Americans must capture hex zF5 by the end of their player turn, otherwise the Germans win. This means that the Americans must either eliminate the German squad and leader, or break them and force them to rout away, and then move an American squad into zF5 to gain control of the hex.',
   notes: ['pg 30 of PDF'],
   boards: [{ board: 'z', position: '0,0' }],
   turns: 1,
   halfFinalTurn: true,
-  month: 7,
+  month: 6,
   firstSide: 'am',
   sides: [
     { side: 'ge', name: 'German', nationality: 'ge', elr: 3, setupFirst: true },
@@ -31,7 +30,7 @@ export const JAY_EXAMPLE_3: ScenarioDef = {
     },
     {
       side: 'am',
-      units: [{ def: 'am.666', count: 1 }, {def: 'am.666', count: 1}, {def: 'am.L80', count: 1, withSw: ['am.DC']}, {def: 'am.666', count: 1}],
+      units: [{ def: 'am.666', count: 1 }, {def: 'am.666', count: 1}, {def: 'am.L80', count: 1, withSw: ['am.FT']}, {def: 'am.666', count: 1}],
       setup: { kind: 'hexes', hexes: ['zF7', 'zG7', 'zG7', 'zH6'] },
     },
   ],

@@ -2,13 +2,12 @@ import type { ScenarioDef } from '@asl/rules';
 
 export const JAY_EXAMPLE_5: ScenarioDef = {
   id: 'jay-example-5',
-  service: { theatre: 'nw-europe', campaign: 'normandy' },
   product: 'jay-examples',
   number: 'JAY5',
   title: 'Jay Example 5',
   designer: 'Jay Richardson',
   credit: 'Design: Jay Richardson, imported for Open ASL by Delta99',
-  place: 'Chef-du-Pont, France',
+  place: 'Jays Training Ground, Normandy',
   date: 'June 1944',
   history:
     'These example missions were written by Jay Richardson to illustrate the ASLSK rules. They ' +
@@ -16,8 +15,8 @@ export const JAY_EXAMPLE_5: ScenarioDef = {
     'game. The PDF can be downloaded from this forum post ' +
     'https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly. ' +
     'See pg 32 of the PDF for the start of this example scenario. The change from the previous ' +
-    'examples, Jay adds MMG (Medium Machine Gun) to German squad and an HMG (Heavy Machine Gun) ' +
-    'and an HMG 50 (8-16 Heavy Machine Gun) and an America squad to J5.',
+    'examples, Jay adds MMG (Medium Machine Gun) to German squad and an HMG 50 (8-16 Heavy Machine ' +
+    'Gun) and an America squad to J5.',
   aftermath: 'n/a',
   victoryText: 
     'To win this scenario, the Americans must capture hex zF5 by the end of their player turn, otherwise the Germans win. ' +
@@ -27,7 +26,7 @@ export const JAY_EXAMPLE_5: ScenarioDef = {
   boards: [{ board: 'z', position: '0,0' }],
   turns: 1,
   halfFinalTurn: true,
-  month: 7,
+  month: 6,
   firstSide: 'am',
   sides: [
     { side: 'ge', name: 'German', nationality: 'ge', elr: 3, setupFirst: true },
