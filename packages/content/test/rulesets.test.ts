@@ -35,6 +35,12 @@ const SK_RULESETS: Record<string, [string, string]> = {
   'demo-pacific': ['asl-sk4', '850baf78972726ea0adead05548d9419679e869be9ee975dc35b6bd99f34879a'],
   'demo-jungle': ['asl-sk4', '850baf78972726ea0adead05548d9419679e869be9ee975dc35b6bd99f34879a'],
   'lma-5': ['asl-sk3', 'ccd10f12fdc8440d9eb2d481d47ecf52d775b76cfec8208c30fd2fc7535d809e'],
+  'jay-example-1': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-2': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-3': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-4': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-5': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-6': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
 };
 
 describe('rulesets', () => {

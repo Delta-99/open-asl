@@ -11,6 +11,7 @@ export * from './scenarios/demoJungle';
 export * from './scenarios/commercial';
 export * from './scenarios/skFree';
 export * from './scenarios/lma';
+export * from './scenarios/jayExamples';
 export * from './scenarios/aslTest';
 export * from './scenarios/areas';
 export * from './ssr';
