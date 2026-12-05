@@ -2245,3 +2245,12 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 /* A campaign battle's Concede, locked until half its Player Turns are played. */
 .concede-locked { display: inline-flex; align-items: center; gap: 6px; }
 .concede-locked small { color: var(--muted); font-size: 12px; }
+
+/* A bypass hint can use the page below a short board pane without covering its corner handles. */
+.board-control-tip {
+  position: fixed; z-index: 12; pointer-events: none; box-sizing: border-box;
+  max-width: calc(100vw - 16px); padding: 4px 7px;
+  border: 1px solid var(--line-hi); border-left: 3px solid var(--brass); border-radius: 3px;
+  background: #0a0c0af0; color: var(--text);
+  font: 600 11px/14px Oswald, Impact, sans-serif; letter-spacing: 0.8px; text-transform: uppercase;
+}

@@ -21,6 +21,7 @@ import { isUninspectedStandIn } from '../game/lastSeen';
 import { drawInk, drawStroke, type InkStroke } from './ink';
 import { ART_ATTEMPT_MS, loadArt } from './boardArt';
 import { drawLaneRibbon, laneChips, laneCounterMarker, laneGeometry, type LaneDrawing } from './fireLaneArt';
+import { clearTip, type TipDot } from './tipPlacement';
 import { mgFieldsOfFire } from '../game/mgRules';
 import { recordError } from '../diagnostics/errorLog';
 
@@ -1237,6 +1238,7 @@ export function BoardView({
   /** Arrow shown at the pane's edge, pointing at the map, whenever the map is (nearly) out of view. */
   const finder = useRef<HTMLButtonElement>(null);
   const appRef = useRef<Application | null>(null);
+  const floatingControlTip = useRef<HTMLDivElement | null>(null);
   const world = useRef<Container | null>(null);
   const layers = useRef<{ highlights: Graphics; fort: Graphics; fortLabels: Container; control: Graphics; ca: Graphics; lanes: Graphics; pieces: Container; laneTop: Container; fx: Container; top: Graphics; controls: Container } | null>(null);
   /** The Fire Lanes drawn last, by id (placed ones only): one gone since fades out (ASLRB A9.223). */
@@ -1444,16 +1446,62 @@ export function BoardView({
   const textRes = () => (window.devicePixelRatio || 1) * Math.max(1, world.current?.scale.x ?? 1);
 
   /** The hint shown beside a hovered handle, styled like the stack peek: dark card, olive line, brass edge, condensed caps. */
-  function controlTip(text: string, x: number, y: number, left: boolean, k: number): Container {
-    const tip = new Text({ text: text.toUpperCase(), resolution: textRes(), style: { fontFamily: 'Oswald, Impact, sans-serif', fontWeight: '600', fontSize: 11 * k, letterSpacing: 0.8 * k, fill: UI.text, wordWrap: true, wordWrapWidth: 220 * k } });
+  function controlTip(text: string, x: number, y: number, left: boolean, k: number, avoid?: { dots: TipDot[]; leftX: number; rightX: number }): Container {
+    const pane = appRef.current?.screen.width ?? Infinity;
+    const scale = world.current?.scale.x ?? 1;
+    // Bypass cards must fit even in a narrow pane; the other handle hints keep their sizing.
+    const wrapWidth = avoid ? Math.max(1, Math.min(220 * k, pane / scale - 24 * k)) : 220 * k;
+    const tip = new Text({ text: text.toUpperCase(), resolution: textRes(), style: { fontFamily: 'Oswald, Impact, sans-serif', fontWeight: '600', fontSize: 11 * k, letterSpacing: 0.8 * k, fill: UI.text, wordWrap: true, wordWrapWidth: wrapWidth } });
     // A hint that would run off the edge of the pane goes on the other side of the handle instead.
     const w = world.current;
-    const pane = appRef.current?.screen.width ?? Infinity;
     if (w) {
       const span = (tip.width + 24 * k) * w.scale.x;
       const sx = w.x + x * w.scale.x;
       if (left && sx - span < 0) left = false;
       else if (!left && sx + span > pane) left = true;
+    }
+    if (avoid) {
+      // Among the Bypass corner dots the card keeps clear of every dot, the hovered one too: a card over a dot hides a choice.
+      const s = w?.scale.x ?? 1;
+      const place = () => clearTip({ edge: left ? avoid.leftX : avoid.rightX, left }, left ? avoid.rightX : avoid.leftX, tip.width + 14 * k, y - tip.height / 2 - 4 * k, y + tip.height / 2 + 4 * k, avoid.dots, 6 * k,
+        w ? -w.x / s + 4 * k : -Infinity, w ? (pane - w.x) / s - 4 * k : Infinity,
+        w ? Math.max(-w.y / s + 4 * k, badgeSafeTop() + 4 * k) : -Infinity,
+        w ? ((appRef.current?.screen.height ?? Infinity) - w.y) / s - 4 * k : Infinity);
+      let box = place();
+      if (box.crowded && wrapWidth < pane / s - 24 * k) {
+        // A wider, shorter card can fit above/below a dense cluster on a phone.
+        tip.style.wordWrapWidth = pane / s - 24 * k;
+        box = place();
+      }
+      if (box.crowded && w && appRef.current) {
+        // If the board itself has no clear space, float over the page (e.g. above the orders
+        // panel on a phone). It never intercepts input and disappears with the hovered handle.
+        let el = floatingControlTip.current;
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'board-control-tip';
+          el.setAttribute('role', 'tooltip');
+          document.body.appendChild(el);
+          floatingControlTip.current = el;
+        }
+        el.textContent = text;
+        el.style.width = `${Math.min((tip.width + 14 * k) * s, window.innerWidth - 16)}px`;
+        el.hidden = false;
+        const size = el.getBoundingClientRect();
+        const paneRect = appRef.current.canvas.getBoundingClientRect();
+        const sx = (vx: number) => paneRect.left + w.x + vx * s;
+        const sy = (vy: number) => paneRect.top + w.y + vy * s;
+        const bounds = clearTip({ edge: sx(left ? avoid.leftX : avoid.rightX), left }, sx(left ? avoid.rightX : avoid.leftX), size.width,
+          sy(y) - size.height / 2, sy(y) + size.height / 2,
+          avoid.dots.map(d => ({ x: sx(d.x), y: sy(d.y), r: d.r * s })), 6,
+          8, window.innerWidth - 8, Math.max(8, sy(badgeSafeTop()) + 4), window.innerHeight - 8);
+        el.style.left = `${bounds.left ? bounds.edge - size.width : bounds.edge}px`;
+        el.style.top = `${bounds.top ?? sy(y) - size.height / 2}px`;
+        return new Container();
+      }
+      left = box.left;
+      if (box.top !== undefined) y = box.top + tip.height / 2 + 4 * k;
+      x = box.edge + (left ? 3 * k : -3 * k);
     }
     tip.anchor.set(left ? 1 : 0, 0.5);
     tip.position.set(x + (left ? -10 * k : 10 * k), y);
@@ -1492,6 +1540,7 @@ export function BoardView({
   }
 
   function drawControls() {
+    if (floatingControlTip.current) floatingControlTip.current.hidden = true;
     const L = layers.current;
     if (!L) return;
     L.controls.removeChildren().forEach((ch) => ch.destroy({ children: true }));
@@ -1511,6 +1560,15 @@ export function BoardView({
       if (turret.base && face) turret.base.texture = face;
     }
     const tips: Container[] = [];
+    // The Bypass corner dots, in the handles' own coordinates: a hint card is placed clear of all of them.
+    const dots: TipDot[] = [];
+    for (const c of controls) {
+      const h = c.corner !== undefined ? anyHex(c.hex) : undefined;
+      if (!h || c.corner === undefined) continue;
+      const mp = hexCenter(h, placements);
+      const off = cornerOffset(c.corner);
+      dots.push({ ...xf.current.toView(mp.x + off.x, mp.y + off.y), r: 14 / scale });
+    }
     for (const c of controls) {
       const h = anyHex(c.hex);
       if (!h) continue;
@@ -1545,7 +1603,7 @@ export function BoardView({
           const tb = new Graphics().roundRect(tag.x - tag.width / 2 - 4 * k, tag.y - tag.height / 2 - 1.5 * k, tag.width + 8 * k, tag.height + 3 * k, 3 * k).fill({ color: 0x46d16a, alpha: c.disabled ? 0.5 : 0.95 });
           L.controls.addChild(tb, tag);
         }
-        if (hot && c.hint) tips.push(controlTip(c.hint, p.x + r + 4 * k, p.y - 22 * k, p.x > o.x ? false : true, k));
+        if (hot && c.hint) tips.push(controlTip(c.hint, p.x + r + 4 * k, p.y - 22 * k, p.x > o.x ? false : true, k, { dots, leftX: p.x - r - 9 * k, rightX: p.x + r + 9 * k }));
         const reach = Math.max(r + 3 * k, 22 * k);
         controlHits.current.push({ c, hit: (vx, vy) => (vx - p.x) ** 2 + (vy - p.y) ** 2 <= reach ** 2, dist: (vx, vy) => Math.hypot(vx - p.x, vy - p.y) });
         continue;
@@ -2006,6 +2064,8 @@ export function BoardView({
       observer?.disconnect();
       uninstall?.();
       unwake?.();
+      floatingControlTip.current?.remove();
+      floatingControlTip.current = null;
       ready.current = false;
       // A redraw still waiting on textures must not draw on the destroyed layers.
       redrawToken.current++;
@@ -2801,7 +2861,10 @@ export function BoardView({
       } else if (drag && !drag.moved) {
         const ctl = controlUnder(e);
         if (ctl) {
-          if (!ctl.disabled) ctl.onClick();
+          if (!ctl.disabled) {
+            if (ctl.corner !== undefined) { hoverControl.current = null; drawControls(); }
+            ctl.onClick();
+          }
         } else {
           const h = hexUnder(e);
           if (h) {
