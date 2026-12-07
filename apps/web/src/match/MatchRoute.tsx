@@ -1,6 +1,9 @@
+import { refreshStaleGame } from '../diagnostics/gameRecovery';
+import { prepareRecording } from './recordingRuntime';
+import { decodeRecordedAction } from '@asl/content';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { collection, doc, getDocs, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, doc, getDocsFromServer, onSnapshot, orderBy, query } from 'firebase/firestore';
 import type { Action } from '@asl/engine';
 import type { CzChoice, ScenarioDef } from '@asl/rules';
 import { COL, COMPUTER_AVAILABLE, COMPUTER_NAME, formatLeft, officialProgressFrom, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
@@ -13,7 +16,7 @@ import { useOnlineGame, type OnlineSession } from '../game/onlineSession';
 import { useOnlineGameLegacy } from '../game/onlineSessionLegacy';
 import { Modal } from '../ui/Modal';
 import { toDate, useNow } from '../ui/time';
-import { matchScenario } from './scenarios';
+import { scenarioForMatch } from './scenarios';
 import { WaitingRoom } from './WaitingRoom';
 import { aarPath } from '../aar/links';
 import type { AarCue } from '../fx/Overlays';
@@ -26,7 +29,7 @@ import { ChatDock } from '../chat/ChatDock';
 import { SUPPORT_NAME } from '../siteConfig';
 import { SsSettings } from '../superSpectator/SsSettings';
 
-type Loaded = { match: MatchDoc; scenario: ScenarioDef; actions: Action[] };
+type Loaded = { match: MatchDoc; scenario: ScenarioDef; actions: Action[]; runtimeId?: string };
 
 /** What a finished match did for this player's decorations. */
 const myAwards = (match: MatchDoc, uid: string) => match.awards?.[uid] ?? null;
@@ -46,27 +49,35 @@ export function MatchRoute() {
   useEffect(() => {
     if (!id) return;
     let first = true;
+    let live = true;
+    let loadToken = 0;
     const stop = onSnapshot(
       doc(db, COL.matches, id),
+      { includeMetadataChanges: true },
       async (snap) => {
+        // Local pending writes (and their rollback) are not another device playing.
+        if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
         const match = snap.data() as MatchDoc | undefined;
         if (!match) return setLoaded({ error: 'No such match.' });
-        const scenario = matchScenario(match.scenarioId, match.balance, match.campaign);
+        const scenario = scenarioForMatch(match);
         if (!scenario) return setLoaded({ error: `Unknown scenario ${match.scenarioId}.` });
         if (first) {
-          first = false;
+          const token = ++loadToken;
           // A hotseat recording is read once; after that this browser is the one writing it.
           // An online game subscribes to its recording itself.
-          const recorded = match.mode === 'hotseat' || match.mode === 'computer' ? await getDocs(query(collection(snap.ref, COL.actions), orderBy('seq'))) : null;
-          const actions = recorded?.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action) ?? [];
-          setLoaded({ match, scenario, actions });
+          try {
+            const recorded = match.mode === 'hotseat' || match.mode === 'computer' ? await getDocsFromServer(query(collection(snap.ref, COL.actions), orderBy('seq'))) : null;
+            const actions = recorded?.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc)) ?? [];
+            const runtimeId = match.mode !== 'online' ? await prepareRecording(match, actions, match.status === 'active') : undefined;
+            if (live && token === loadToken) { first = false; setLoaded({ match, scenario, actions, runtimeId }); }
+          } catch (error) { if (live && token === loadToken) setLoaded({ error: (error as Error).message }); }
         } else {
           setLoaded((l) => (l && 'match' in l ? { ...l, match } : l));
         }
       },
       (e) => setLoaded({ error: e.message }),
     );
-    return stop;
+    return () => { live = false; stop(); };
   }, [id, generation]);
 
   if (!id || !loaded) return <Splash text="Unpacking the map…" />;
@@ -78,10 +89,10 @@ export function MatchRoute() {
   if (loaded.match.mode === 'computer') {
     if (!COMPUTER_AVAILABLE) return <Gate title="No computer opponent" text="This build of Open ASL has no computer opponent." />;
     if (loaded.match.createdBy !== user.uid) return <Gate title="Not your table" text={`Games against ${COMPUTER_NAME} are played on their owner's screen.`} />;
-    return <ComputerMatch key={generation} matchId={id} match={loaded.match} scenario={loaded.scenario} actions={loaded.actions} onReload={reload} />;
+    return <ComputerMatch key={generation} matchId={id} match={loaded.match} scenario={loaded.scenario} actions={loaded.actions} runtimeId={loaded.runtimeId} onReload={reload} />;
   }
   if (loaded.match.createdBy !== user.uid) return <Gate title="Not your table" text="Hotseat games are played on their owner's screen." />;
-  return <HotseatMatch key={generation} matchId={id} match={loaded.match} scenario={loaded.scenario} actions={loaded.actions} onReload={reload} />;
+  return <HotseatMatch key={generation} matchId={id} match={loaded.match} scenario={loaded.scenario} actions={loaded.actions} runtimeId={loaded.runtimeId} onReload={reload} />;
 }
 
 function Gate({ title, text, warn = true }: { title: string; text: string; warn?: boolean }) {
@@ -158,17 +169,18 @@ function OutdatedGate({ matchId, text, canEnd }: { matchId: string; text: string
   );
 }
 
-function HotseatMatch({ matchId, match, scenario, actions, onReload }: { matchId: string; onReload(): void } & Loaded) {
+function HotseatMatch({ matchId, match, scenario, actions, runtimeId, onReload }: { matchId: string; onReload(): void } & Loaded) {
   const { user } = useMember();
   const navigate = useNavigate();
-  const { session, writeError, scored, lock } = usePersistedGame(matchId, match, scenario, actions);
+  const { session, writeError, scored, lock } = usePersistedGame(matchId, match, scenario, actions, { runtimeId });
   // Development builds: `?fixture=<id>` starts the game at a dev fixture position.
   const fixtureError = useDevFixture(session);
+  if (session.replayError && match.recording) return <Gate title="Saved game unavailable" text={`${session.replayError} Your recording is preserved. Reload to try again.`} />;
   if (session.replayError) return <OutdatedGate matchId={matchId} text={`${session.replayError} ${OLD_RULES}`} canEnd={match.status === 'active'} />;
   return (
     <>
       <GameScreen scenario={scenario} players={seatNames(match)} session={session} matchId={matchId} onQuit={() => navigate('/app')} aar={aarCue(matchId, match, scored === 'done' || match.status === 'complete', scoreFailure(scored))} awards={myAwards(match, user.uid)} />
-      {lock && <LockedBoard lock={lock} onReload={lock === 'moved' || match.result ? onReload : null} />}
+      {lock && <LockedBoard lock={lock} onReload={lock !== 'ended' || match.result ? onReload : null} />}
       {fixtureError && <div className="save-warning">Dev fixture: {fixtureError}</div>}
       {!lock && (writeError || (scoreFailure(scored) && match.status !== 'complete')) && <div className="save-warning">{writeError ? `Not saved: ${writeError}` : `Result not recorded: ${scored}`}</div>}
     </>
@@ -179,13 +191,14 @@ function HotseatMatch({ matchId, match, scenario, actions, onReload }: { matchId
  * A game against the computer: recorded like a hotseat game, but the player commands only their
  * side, there is no undo (decisions stand, as online), and the computer answers its own decisions.
  */
-function ComputerMatch({ matchId, match, scenario, actions, onReload }: { matchId: string; onReload(): void } & Loaded) {
+function ComputerMatch({ matchId, match, scenario, actions, runtimeId, onReload }: { matchId: string; onReload(): void } & Loaded) {
   const { user } = useMember();
   const navigate = useNavigate();
   const ai = match.computer ?? null;
   // The computer's moves are recorded with the bot's version and how long it thought.
   const thinkMs = useRef(0);
   const { session: played, writeError, scored, lock } = usePersistedGame(matchId, match, scenario, actions, {
+    runtimeId,
     meta: (a) => (a.side === ai?.side ? { bot: { version: BOT_VERSION, ms: Math.round(thinkMs.current) } } : undefined),
   });
   const mySide = Object.keys(match.seats).find((s) => s !== ai?.side) ?? null;
@@ -209,6 +222,7 @@ function ComputerMatch({ matchId, match, scenario, actions, onReload }: { matchI
   };
   const computer = useComputerOpponent(played, match.scenarioId, match.balance, match.status === 'active' && !lock ? ai : null, { paused: revealing, speed, onMove: (ms) => (thinkMs.current = ms), campaign: match.campaign ?? null });
   const session: Session = { ...played, mySide: match.status === 'active' ? mySide : null, undo: () => {}, canUndo: false, pings: computer.pings };
+  if (session.replayError && match.recording) return <Gate title="Saved game unavailable" text={`${session.replayError} Your recording is preserved. Reload to try again.`} />;
   if (session.replayError) return <OutdatedGate matchId={matchId} text={`${session.replayError} ${OLD_RULES}`} canEnd={match.status === 'active'} />;
   const sideName = (s: string | undefined) => (s ? (scenario.sides.find((x) => x.side === s)?.name ?? s) : '');
   const theirTurn = session.engine.currentDecision(session.state)?.owner === ai?.side;
@@ -273,7 +287,7 @@ function ComputerMatch({ matchId, match, scenario, actions, onReload }: { matchI
           </div>
         </Modal>
       )}
-      {lock && <LockedBoard lock={lock} onReload={lock === 'moved' || match.result ? onReload : null} />}
+      {lock && <LockedBoard lock={lock} onReload={lock !== 'ended' || match.result ? onReload : null} />}
       {!lock && computer.stalled && (
         <Modal title={`${COMPUTER_NAME} could not start`} kicker="Site updated">
           <p>Open ASL was updated since this page was loaded, and this page can no longer start {COMPUTER_NAME}. Reload the page to pick up the game where you left it.</p>
@@ -297,10 +311,24 @@ function ComputerMatch({ matchId, match, scenario, actions, onReload }: { matchI
  */
 function LockedBoard({ lock, onReload }: { lock: HotseatLock; onReload: (() => void) | null }) {
   const moved = lock === 'moved';
+  const updated = lock === 'updated';
+  const failed = lock === 'save-failed';
+  useEffect(() => {
+    if (lock === 'ended') return;
+    let active = true;
+    void refreshStaleGame(lock === 'updated', () => active);
+    return () => { active = false; };
+  }, [lock]);
+  const recover = async () => {
+    if (updated || failed) window.location.reload();
+    else if (!await refreshStaleGame()) onReload?.();
+  };
   return (
-    <Modal title={moved ? 'Played elsewhere' : 'Ended elsewhere'} kicker="Out of step">
+    <Modal title={updated ? 'Game update ready' : failed ? 'Move could not be saved' : moved ? 'Played elsewhere' : 'Ended elsewhere'} kicker="Out of step">
       <p>
-        {moved
+        {updated ? 'The game rules were updated while this board was open. Continue from your saved position with the updated rules. The last unsaved move will need to be played again.'
+          : failed ? 'The last move could not be saved. Your saved game is still available. Reopen it to continue; there is no need to abandon it.'
+          : moved
           ? 'This game has been played on another screen since this one was opened. This board no longer matches the saved game, and anything done here since then was not saved.'
           : 'This game was ended on another screen. This board no longer matches the saved game.'}
       </p>
@@ -309,8 +337,8 @@ function LockedBoard({ lock, onReload }: { lock: HotseatLock; onReload: (() => v
           Back to the lobby
         </Link>
         {onReload && (
-          <button className="primary" onClick={onReload}>
-            {moved ? 'Pick up the game' : 'See how it ended'}
+          <button className="primary" onClick={recover}>
+            {updated || failed ? 'Continue saved game' : moved ? 'Pick up the game' : 'See how it ended'}
           </button>
         )}
       </div>
@@ -335,7 +363,7 @@ function ViewsMatch({ matchId, match, scenario, mySide, seat }: { matchId: strin
 }
 
 function LegacyMatch({ matchId, match, scenario, mySide, seat }: { matchId: string; match: MatchDoc; scenario: ScenarioDef; mySide: string | null; seat: string | null }) {
-  const session = useOnlineGameLegacy(matchId, scenario, match.seed ?? '', seat);
+  const session = useOnlineGameLegacy(matchId, scenario, match.seed ?? '', seat, match);
   return <OnlineMatchBody matchId={matchId} match={match} scenario={scenario} mySide={mySide} session={session} />;
 }
 
@@ -380,6 +408,7 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
   const win = useWindowClose(matchId, match, session, mySide, now);
 
   if (session.loadError) return <Gate title="Match unavailable" text={session.loadError} />;
+  if (session.replayError && match.recording) return <Gate title="Saved game unavailable" text={`${session.replayError} Your recording is preserved. Reload to try again.`} />;
   if (session.replayError) return <OutdatedGate matchId={matchId} text={`${session.replayError} ${OLD_RULES}`} canEnd={match.status === 'active' && mySide !== null} />;
   if (!session.ready) return <Splash text="Reading the position…" />;
   // Ended without the engine reaching a result: a concession.

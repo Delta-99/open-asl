@@ -115,13 +115,13 @@ function apOf(c: FortRecord | null): number {
  * Put a minefield's presence (and, `strength`, its factors) on the board (B28.1, B28.41, B28.45, B28.48): a hidden one
  * becomes a Known Minefield counter strength down; a Known one is flipped when its strength is shown.
  */
-export function revealMines(ctx: Ctx, c: FortRecord, strength: boolean) {
+export function revealMines(ctx: Ctx, c: FortRecord, strength: boolean, reason?: 'search') {
   const m = c.mines ?? {};
   const presence = c.hidden && !c.revealed;
   const flip = strength && !m.strengthRevealed;
   if (!presence && !flip) return;
   const counter: FortRecord = { ...c, ...(c.hidden ? { revealed: true as const } : {}), mines: { ...m, ...(flip ? { strengthRevealed: true as const } : {}) } };
-  ctx.emit('asl.fort.revealed', { counter, reason: flip ? 'strength' : 'mineAttack' });
+  ctx.emit('asl.fort.revealed', { counter, reason: flip ? 'strength' : (reason ?? 'mineAttack') });
 }
 
 /**
@@ -149,8 +149,8 @@ export function mineAttack(ctx: Ctx, opts: { hex: HexId; units: PieceId[]; way: 
   return result;
 }
 
-/** A Dummy in the Location entered is found by any ground unit and removed (B28.47). */
-function findDummy(ctx: Ctx, hex: HexId) {
+/** A Dummy in the Location entered (or Searched, A12.152) is found by any ground unit and removed (B28.47). */
+export function findDummy(ctx: Ctx, hex: HexId, why = 'a Dummy minefield found (ASLRB B28.47)') {
   const c = minefieldAt(ctx, hex);
   if (!c?.mines?.dummy || c.mines.found) return;
   if (c.belt) {
@@ -158,7 +158,7 @@ function findDummy(ctx: Ctx, hex: HexId) {
     ctx.emit('asl.fort.revealed', { counter: { ...c, mines: { ...c.mines, found: true } }, reason: 'dummyFound' });
     return;
   }
-  removeFortification(ctx, c.id, 'a Dummy minefield found (ASLRB B28.47)');
+  removeFortification(ctx, c.id, why);
 }
 
 /** Units broken, pinned or gone: they do not leave the hex (B28.412 EX). */

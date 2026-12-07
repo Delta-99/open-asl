@@ -101,6 +101,7 @@ export interface Draft {
 export interface LocalGameOptions {
   /** Actions recorded earlier, replayed in order when the game is created. */
   initialActions?: Action[];
+  restore?: () => { engine: Engine; state: GameState; events: LoggedEvent[]; count: number; error: string | null };
   /** Called after each successful submit with the 1-based action number and the state it produced. */
   onAct?(seq: number, action: Action, state: GameState): void;
   /** Called after an undo with the number of the action that was removed. */
@@ -112,6 +113,10 @@ export function useLocalGame(scenario: ScenarioDef, seed: string, opts: LocalGam
   const { initialActions, onAct, onUndo } = opts;
   const created = useMemo(() => {
     const g = newSk1Game(scenario, seed);
+    if (opts.restore) {
+      try { return opts.restore(); }
+      catch (error) { return { engine: g.engine, state: g.state, events: g.events, count: 0, error: `Could not restore the saved game: ${(error as Error).message}` }; }
+    }
     let state = g.state;
     const events = [...g.events];
     let count = 0;

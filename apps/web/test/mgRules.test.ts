@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState } from '@asl/engine';
 import { ASL_TESTBED_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, fixtureActions, newGame } from '@asl/content';
-import { firstFireTargets, hexNamer, moveState, type FireDeclaration, type FireMode } from '@asl/rules';
-import { fireButtonLabel, mgFieldsOfFire, mgWheelEntries, helperChoices, laneChoices, laneDrawings, lanePeekLines, lanePills, lanePreviews, lanesAt, lanesOnBoard, laneSnapChoices, nextLaneId, laneGrainHints, placementFor, placementHandles, placementsAt, previewDrawing, weaponEntries } from '../src/game/mgRules';
+import { fieldOfFireIllegal, firstFireTargets, hexNamer, moveState, type FireDeclaration, type FireMode } from '@asl/rules';
+import { fieldOfFireChoices, withUnambiguousFieldOfFire, fireButtonLabel, mgFieldsOfFire, mgWheelEntries, helperChoices, laneChoices, laneDrawings, lanePeekLines, lanePills, lanePreviews, lanesAt, lanesOnBoard, laneSnapChoices, nextLaneId, laneGrainHints, placementFor, placementHandles, placementsAt, previewDrawing, weaponEntries } from '../src/game/mgRules';
 import { describeEvents } from '../src/game/describe';
 
 /** A test bed with a fixture's actions applied. */
@@ -338,5 +338,67 @@ describe('the fire-lane-two-mg fixture on the wheel (ASLRB A9.22)', () => {
     ]);
     expect(entries[1]!.hint).toMatch(/Normal Range/);
     for (const e of entries) expect(checker(engine, s)({ type: 'defFire', decl: e.decl } as never) === null).toBe(!e.disabled);
+  });
+});
+
+describe('choosing the Field of Fire before rolling (#362)', () => {
+  it('offers both boundary arcs and preserves the chosen second arc after a ROF shot', () => {
+    const { engine, state } = load('field-of-fire');
+    const mmg = unit(state, 'ru', 'ru.MMG');
+    const decl: FireDeclaration = { units: [], sw: [mmg], target: 'uS6' };
+    const env = engine.env(state);
+    const choices = fieldOfFireChoices(env, decl);
+    expect(choices).toEqual([{ weapon: mmg, from: 'uP7', arcs: [
+      { value: 0, hexes: ['uP6', 'uQ7'] }, { value: 1, hexes: ['uQ7', 'uQ8'] },
+    ] }]);
+    expect(state.pieces[mmg]!.tags['mgCa']).toBeUndefined();
+    const chosen = { ...decl, mgCa: { [mmg]: 1 } };
+    expect(fieldOfFireChoices(env, chosen)).toEqual([]);
+    engine.forceDice(5, 1);
+    const s = submit(engine, state, { type: 'fire', decl: chosen }).state;
+    expect(s.pieces[mmg]!.tags['mgCa']).toBe(1);
+    expect(s.pieces[mmg]!.tags['fire']).toBeUndefined();
+    expect(fieldOfFireChoices(engine.env(s), decl)).toEqual([]);
+    // R7 is in the chosen arc only; P6 is in the default arc only.
+    expect(fieldOfFireIllegal(engine.env(s), { ...decl, target: 'uR7' })).toBeNull();
+    expect(fieldOfFireIllegal(engine.env(s), { ...decl, target: 'uP6' })).toMatch(/outside/);
+  });
+
+  it('offers all six arcs for the same Location and the same choices for a Snap Shot', () => {
+    const { engine, state } = load('field-of-fire');
+    const mmg = unit(state, 'ru', 'ru.MMG');
+    const env = engine.env(state);
+    const decl: FireDeclaration = { units: [], sw: [mmg], target: 'uP7' };
+    expect(fieldOfFireChoices(env, decl)[0]!.arcs.map((a) => a.value)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(fieldOfFireChoices(env, { ...decl, target: 'uS6', snap: ['uS6', 'uR6'] })[0]!.arcs).toHaveLength(2);
+  });
+
+  it('records the sole arc containing both Spraying Fire targets, even when it is not the default', () => {
+    const { engine, state } = load('field-of-fire');
+    const mmg = unit(state, 'ru', 'ru.MMG');
+    const env = engine.env(state);
+    const decl: FireDeclaration = { units: [], sw: [mmg], target: 'uS6', spray: 'uS7' };
+    const chosen = withUnambiguousFieldOfFire(env, decl);
+    expect(chosen.mgCa).toEqual({ [mmg]: 1 });
+    expect(fieldOfFireChoices(env, chosen)).toEqual([]);
+    expect(fieldOfFireIllegal(env, chosen)).toBeNull();
+    engine.forceDice(5, 1);
+    const s = submit(engine, state, { type: 'fire', decl: chosen }).state;
+    expect(s.pieces[mmg]!.tags['mgCa']).toBe(1);
+  });
+
+  it('does not ask for an LMG, open-ground weapon, or Starter Kit game', () => {
+    const { engine, state } = load('field-of-fire');
+    const mmg = unit(state, 'ru', 'ru.MMG');
+    const holder = (state.pieces[mmg]!.loc as { by: string }).by;
+    const decl: FireDeclaration = { units: [], sw: [mmg], target: 'uS6' };
+    const lmg = { ...state, pieces: { ...state.pieces, [mmg]: { ...state.pieces[mmg]!, defId: 'ru.LMG' } } };
+    expect(fieldOfFireChoices(engine.env(lmg), decl)).toEqual([]);
+    const open: GameState = { ...state, pieces: { ...state.pieces, [holder]: { ...state.pieces[holder]!, loc: { kind: 'hex', hex: 'uR6' } } } };
+    expect(fieldOfFireChoices(engine.env(open), decl)).toEqual([]);
+    const env = engine.env(state);
+    const sk = { ...env, statics: { ...env.statics, scenario: { ...ASL_TESTBED_SCENARIO, ruleset: 'starter-kit' } } };
+    expect(fieldOfFireChoices(sk, decl)).toEqual([]);
+    expect(withUnambiguousFieldOfFire(sk, decl)).toBe(decl);
   });
 });

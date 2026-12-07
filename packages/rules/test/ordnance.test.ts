@@ -301,7 +301,7 @@ describe('Guns as targets (SK4 6.7) and the Gunshield (6.6)', () => {
     expect(t.state.pieces['g40']!.loc).toEqual({ kind: 'eliminated' });
     expect(t.state.pieces['bc']!.loc).toEqual({ kind: 'eliminated' });
   });
-  it('a Critical Hit with AP destroys the Gun and its crew whatever the IFT DR, and leaves no Acquired Target counter', () => {
+  it('a Critical Hit with AP destroys the Gun and its crew whatever the IFT DR; the Acquired Target counter waits in the hex', () => {
     const probe = makeEngine({ scenario: GE_VS_BR, extra, pieces: [{ id: 'x', def: 'ge.467', side: 'ge', hex: 'yK5' }] });
     const ca = spineFor(probe.engine, probe.state, 'yK5', 'yM5');
     const { engine, state } = makeEngine({
@@ -322,10 +322,10 @@ describe('Guns as targets (SK4 6.7) and the Gunshield (6.6)', () => {
     expect(t.events.find((e) => e.type === 'sk1.fire.result')!.payload).toMatchObject({ unit: 'bc', result: { kind: 'KIA' }, critical: true });
     expect(t.state.pieces['g40']!.loc).toEqual({ kind: 'eliminated' });
     expect(t.state.pieces['bc']!.loc).toEqual({ kind: 'eliminated' });
-    // The ½" counter sits on its target (SK4 6.10): with the target gone there is none.
-    expect(t.events.some((e) => e.type === 'sk2.acquired')).toBe(false);
-    expect(t.state.pieces['g75']!.tags['acq']).toBeUndefined();
-    expect(acquisitionsAt(engine.env(t.state), 'yM5')).toEqual([]);
+    // The target's elimination is not among the ways Acquisition is lost (SK4 6.10, ASLRB C6.5): the counter waits in
+    // the hex for the next enemy unit (C6.51).
+    expect(t.events.find((e) => e.type === 'sk2.acquired')!.payload).toMatchObject({ weapon: 'g75', hex: 'yM5', units: [], level: 1 });
+    expect(acquisitionsAt(engine.env(t.state), 'yM5')).toMatchObject([{ units: [] }]);
   });
   it('a K result malfunctions the Gun and reduces the crew; a near miss gives an AT crew its Gunshield', () => {
     const probe = makeEngine({ scenario: { ...GE_VS_BR, firstSide: 'br' }, extra, pieces: [{ id: 'x', def: 'ge.467', side: 'ge', hex: 'yK5' }] });

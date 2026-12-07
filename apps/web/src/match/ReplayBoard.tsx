@@ -44,7 +44,7 @@ export function ReplayBoard({ matchId, match, scenario, actions }: { matchId: st
   // A finished match has its seed on the document (written back when it ended); the empty string never reaches a live one.
   const seed = match.seed ?? '';
   // The recording is replayed once; actions recorded later (a match still being played) carry it on.
-  const replay = useReplay(scenario, seed, actions);
+  const replay = useReplay(scenario, seed, actions, match.recording);
   const last = replay.frames.length - 1;
   const marks = useMemo(() => turnMarks(replay.frames), [replay]);
 
@@ -132,7 +132,7 @@ export function ReplayBoard({ matchId, match, scenario, actions }: { matchId: st
   const frame = replay.frames[step]!;
   const session: Session = useMemo(
     () => ({
-      engine: replay.engine,
+      engine: frame.engine ?? replay.engine,
       state: frame.state,
       log: replay.log.slice(0, frame.logLen),
       act: () => 'Replay is read-only',
@@ -148,7 +148,7 @@ export function ReplayBoard({ matchId, match, scenario, actions }: { matchId: st
   );
 
   const state = frame.state;
-  const env = useMemo(() => replay.engine.env(state), [replay.engine, state]);
+  const env = useMemo(() => (frame.engine ?? replay.engine).env(state), [replay.engine, frame.engine, state]);
   const where = state.phase === 'setup' ? 'Setup' : `Turn ${state.turn} · ${sideNameOf(env, phaseSide(state.phase, state.attacker, state.sides))} ${PHASE_NAME[state.phase] ?? state.phase}`;
   const outcome = match.result ? (match.result.winner ? `${sideNameOf(env, match.result.winner)} victory · ${match.result.reason}` : `Draw · ${match.result.reason}`) : 'Live recording';
 

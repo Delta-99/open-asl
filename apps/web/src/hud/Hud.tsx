@@ -4,6 +4,7 @@ import type { ScenarioDef, Weather } from '@asl/rules';
 import { NATION } from '../game/describe';
 import type { FxLevel } from '../fx/settings';
 import { DiceIcon } from '../ui/DiceIcon';
+import { MapDisplayMenu } from './MapDisplayMenu';
 import { GearIcon } from '../ui/GearIcon';
 import { fmtSe, goalText, type SideTally } from '../panels/CasualtyLedger';
 import { WeatherChip, type AslWindView } from './WeatherChip';
@@ -58,6 +59,10 @@ interface Props {
   /** Markers are left off the counters so the counters can be read. */
   markersHidden: boolean;
   onToggleMarkers(): void;
+  objectivesHidden: boolean;
+  onToggleObjectives(): void;
+  controlMarkersHidden: boolean;
+  onToggleControlMarkers(): void;
   /** Full ASL: the sides under an Ammunition Shortage (ASLRB A19.131), shown as a badge on their side chip. */
   ammoShort?: Record<string, boolean>;
   /** Full ASL: the sides that have invoked No Quarter (ASLRB A20.3), shown as VASL's "No Quarter Declared" counter. */
@@ -235,7 +240,7 @@ export function northWords(north: number): string {
   return n === 0 ? 'North is up' : n === 90 ? 'North is to the right' : n === 180 ? 'North is down' : n === 270 ? 'North is to the left' : `North is ${n}° clockwise from up`;
 }
 
-export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, integrity }: Props) {
+export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, objectivesHidden, onToggleObjectives, controlMarkersHidden, onToggleControlMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, integrity }: Props) {
   const [code, ...rest] = scenario.title.split(' ');
   const defender = scenario.sides.find((s) => s.side !== attacker)?.side ?? attacker;
   const attackerNat = scenario.sides.find((s) => s.side === attacker)?.nationality ?? attacker;
@@ -357,12 +362,12 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
               ↻
             </button>
           </span>
-          <button className={`units-btn ${unitsHidden ? 'on' : ''}`} onClick={onToggleUnits} title={unitsHidden ? 'Show the counters again (or release T)' : 'Hide the counters to see the terrain (or hold T)'} aria-pressed={unitsHidden}>
-            {unitsHidden ? 'terrain' : 'units'}
-          </button>
-          <button className={`units-btn ${markersHidden ? 'on' : ''}`} onClick={onToggleMarkers} title={markersHidden ? 'Put the markers back on the counters (or release M)' : 'Take the markers off the counters to read them (or hold M)'} aria-pressed={markersHidden}>
-            {markersHidden ? 'bare' : 'markers'}
-          </button>
+          <MapDisplayMenu
+            unitsHidden={unitsHidden} onToggleUnits={onToggleUnits}
+            markersHidden={markersHidden} onToggleMarkers={onToggleMarkers}
+            objectivesHidden={objectivesHidden} onToggleObjectives={onToggleObjectives}
+            controlMarkersHidden={controlMarkersHidden} onToggleControlMarkers={onToggleControlMarkers}
+          />
         </div>
         <div className="fx-ctl">
           <span className="lbl muted small">FX</span>

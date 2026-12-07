@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameState } from '@asl/engine';
-import { DISASSEMBLED_SW_MODULE, RIVER_MODULE, disassembledSwModule, ppOf, riverModule, sk2CoreModules, statics } from '../src';
+import { DISASSEMBLED_SW_MODULE, RIVER_MODULE, disassembledSwModule, moveState, ppOf, riverModule, sk2CoreModules, statics } from '../src';
 import { act, makeEngine, type PieceSpec } from './fixtures';
 
 /**
@@ -21,6 +21,26 @@ const game = (pieces: PieceSpec[], ssr: unknown[], startPhase = 'MPh', dice?: nu
 const steps = (engine: Engine, s: GameState) => engine.legalActions(s, 'am').filter((a) => a.type === 'move.step').map((a) => a['to'] as string).sort();
 
 describe('S66 SSR 1: a river crossed only at the footbridge', () => {
+  it('two squads cross separately without stranding the squad left at the bank (#368)', () => {
+    const { engine, state } = game([
+      { id: 'a', def: 'am.558r', side: 'am', hex: 'yL4' },
+      { id: 'b', def: 'am.558r', side: 'am', hex: 'yL4' },
+      { id: 'g', def: 'ge.467', side: 'ge', hex: 'yA1' },
+    ], [{ module: RIVER_MODULE, params: BRIDGE }]);
+    const pass = (s: GameState) => {
+      while (engine.currentDecision(s)?.kind === 'firstFire') s = act(engine, s, { type: 'defPass' }).state;
+      return s;
+    };
+    let s = act(engine, state, { type: 'move.start', units: ['a', 'b'] }).state;
+    expect(steps(engine, s)).not.toContain('yL5');
+    s = pass(act(engine, s, { type: 'move.step', to: 'yL5', units: ['a'] }).state);
+    s = pass(act(engine, s, { type: 'move.step', to: 'yL6' }).state);
+    s = pass(act(engine, s, { type: 'move.end' }).state);
+    expect(moveState(engine.env(s))).toMatchObject({ units: ['b'], hex: 'yL4', spent: { b: 0 } });
+    s = pass(act(engine, s, { type: 'move.step', to: 'yL5' }).state);
+    expect(s.pieces.b!.loc).toMatchObject({ hex: 'yL5' });
+  });
+
   it('the board: L5 is entered only from L4 or L6; no other river hex is entered or left', () => {
     const { engine, state } = game([{ id: 'a', def: 'am.558r', side: 'am', hex: 'yL4' }, { id: 'g', def: 'ge.467', side: 'ge', hex: 'yA1' }], [{ module: RIVER_MODULE, params: BRIDGE }]);
     const map = statics(engine.env(state)).map;

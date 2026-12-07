@@ -7,7 +7,7 @@ import {
   scenarioById,
   weightedPicker,
 } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /** Weighted random play of Heat of Battle: heroes, Battle Hardening, berserk units and their charge, surrender, wounds. */
@@ -45,6 +45,7 @@ describe('Heat of Battle in random play (ASLRB A15.1, A15.21, A15.3, A15.4, A15.
       const failures: string[] = [];
       const weigh = weightedPicker((a, _legal, state) => {
         if (
+          isSearchOption(a) ||
           isSpray(a) ||
           isMgOption(a) ||
           a.type === 'fire.opportunity' ||

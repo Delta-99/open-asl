@@ -7,7 +7,7 @@
 // Needs `pnpm dev` up and the seeded account (`pnpm seed alice@example.com`), like smoke.mjs.
 // Options: SHOTS=<dir> saves screenshots, WEB=<url> for another dev server.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -125,6 +125,20 @@ const token = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/
 expect(token?.idToken, 'auth emulator sign-in failed');
 const call = (fn, data) => fetch(`http://127.0.0.1:5001/demo-asl-web/us-central1/${fn}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token.idToken}` }, body: JSON.stringify({ data }) }).then((r) => r.json());
 
+// RUNTIME_ROLLOUT=1 exercises newer hosting while the prior rules are still active.
+// All administrative writes below are confined to the local demo emulator.
+const rollout = process.env.RUNTIME_ROLLOUT === '1';
+const manifest = JSON.parse(readFileSync(new URL('../../../runtime-archive/manifest.json', import.meta.url)));
+const releaseUrl = 'http://127.0.0.1:8080/v1/projects/demo-asl-web/databases/(default)/documents/releases/rules';
+const admin = async (url, method = 'GET', fields) => {
+  const response = await fetch(url, { method, headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, ...(fields ? { body: JSON.stringify({ fields }) } : {}) });
+  if (response.status === 404) return null;
+  if (!response.ok) fail(`emulator ${method}: ${await response.text()}`);
+  return response.status === 204 ? null : response.json();
+};
+const previousRelease = rollout ? await admin(releaseUrl) : null;
+try {
+if (rollout) await admin(releaseUrl, 'PATCH', { runtimeId: { stringValue: manifest.baselineId } });
 const [A, B] = await Promise.all([launch('A', 9341), launch('B', 9342)]);
 const created = await call('createMatch', { mode: 'hotseat', scenarioId: SC, balance: [], side: 'am', pace: 'live' });
 const matchId = created?.result?.matchId ?? fail(`createMatch: ${JSON.stringify(created)}`);
@@ -133,15 +147,40 @@ console.log(`match ${matchId}`);
 // A opens and plays the first setup step.
 await A.open(matchId);
 await A.setupRound();
-const a1 = await A.game();
+let a1 = await A.game();
 expect((await A.dialog()) === null, `A should not be locked after its own move (dialog: ${await A.dialog()})`);
+
+if (rollout) {
+  const matchUrl = releaseUrl.replace('releases/rules', `matches/${matchId}`);
+  const before = await admin(matchUrl);
+  expect(before.fields.recording.mapValue.fields.initialRuntimeId.stringValue === manifest.baselineId, 'new match must start under active baseline, not staged current rules');
+  const savedCount = Number(before.fields.actionCount.integerValue);
+  expect(savedCount > 0, 'moves must save while newer hosting is staged');
+  await A.evaluate('window.beforeRuntimeRefresh = true');
+  await admin(releaseUrl, 'PATCH', { runtimeId: { stringValue: manifest.currentId } });
+  try { await A.step(); } catch (error) {
+    // Automatic navigation can replace the document while the step helper logs its result.
+    if (!/aslGame is not defined|Execution context was destroyed/.test(error.message)) throw error;
+  }
+  await A.waitFor(`!window.beforeRuntimeRefresh && window.aslGame && aslGame.state.seq === ${a1.seq} && !document.querySelector('[role=dialog]')`, 'automatic refresh into the saved position after activation');
+  expect(Number((await admin(matchUrl)).fields.actionCount.integerValue) === savedCount, 'refused move must not change the recording');
+  await sleep(800);
+  await A.step();
+  expect((await A.dialog()) === null, 'activation recovery must not loop');
+  a1 = await A.game();
+  const actions = (await admin(`${matchUrl}/actions?pageSize=1000`)).documents;
+  const ids = actions.map((d) => d.fields.runtimeId.stringValue);
+  expect(ids.includes(manifest.baselineId) && ids.includes(manifest.currentId), 'recording must preserve both rule versions');
+  expect(actions.filter((d) => d.fields.migrationId).length === 1, 'exactly one explicit migration at activation');
+  console.log('staged hosting, active rules, activation recovery, and recording boundary ✓');
+}
 
 // B opens: must replay A's action, then plays the next step.
 await B.open(matchId);
 const b1 = await B.game();
 expect(b1.seq === a1.seq && b1.decision === a1.decision, `B did not replay A's move: A=${JSON.stringify(a1)} B=${JSON.stringify(b1)}`);
 console.log('B: replayed A\'s move ✓');
-await B.setupRound();
+await B.step();
 const b2 = await B.game();
 
 // A must now be locked.
@@ -193,4 +232,11 @@ for (const d of [A, B]) {
   if (errs.length) { console.log(`${d.name} page errors:\n  ${errs.join('\n  ')}`); }
 }
 console.log('ALL OK');
+} finally {
+  if (rollout) {
+    if (previousRelease) await admin(releaseUrl, 'PATCH', previousRelease.fields);
+    else await admin(releaseUrl, 'DELETE');
+  }
+  for (const d of devices) d.proc.kill();
+}
 process.exit(0);

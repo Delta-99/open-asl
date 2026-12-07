@@ -45,6 +45,8 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* Keep the game controls inside the visible area as mobile browser chrome changes. */
+#root { height: 100dvh; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -479,6 +481,8 @@ input[type='checkbox'] { accent-color: var(--brass); width: 16px; height: 16px; 
 .composer { display: grid; gap: 10px; }
 .composer .row { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .composer .row b { text-align: right; }
+.composer .setup-weapon-assignments .row { flex-direction: column; align-items: stretch; gap: 4px; margin: 8px 0; }
+.setup-weapon-assignments select { width: 100%; min-width: 0; }
 .composer .mp-ctl { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .composer .mp-ctl button { padding: 2px 8px; min-height: 0; font: 600 11px var(--font-head); letter-spacing: 0.06em; }
 .composer .mp-ctl input, .composer .mp-ctl select { padding: 2px 6px; font: 600 12px var(--font-head); background: #141814; color: var(--text); border: 1px solid var(--line-hi); border-radius: 4px; }
@@ -1012,7 +1016,7 @@ p.cc-hint { margin: 0; text-transform: none; letter-spacing: 0.02em; font-size: 
 }
 @media (max-width: 900px) {
   :root, :root.side-collapsed { --side-w: 0px; }
-  .game { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; }
+  .game { grid-template-columns: 1fr; grid-template-rows: minmax(0, 55%) minmax(0, 1fr); }
   /* Folded away under the board: the board takes the height, the panel a bar across the bottom. */
   :root.side-collapsed .game { grid-template-rows: minmax(0, 1fr) auto; }
   .side.collapsed > .side-expand { flex-direction: row; justify-content: center; padding: 10px 0; }
@@ -1693,6 +1697,10 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
    (hex readout, compass, dice, ROF choice) moves up above it rather than being hidden. */
 .game:has(~ .online-strip) { --strip-clear: 46px; }
 .online-strip { position: fixed; left: calc((100vw - var(--side-w)) / 2); bottom: 14px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px 14px; background: color-mix(in srgb, var(--panel) 92%, black); border: 1px solid var(--line-hi); border-radius: 4px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+/* The collapsed Orders button spans the bottom on phones; keep the status strip above it. */
+@media (max-width: 900px) {
+  :root.side-collapsed .online-strip { bottom: 56px; max-width: calc(100vw - 16px); }
+}
 .online-strip .status { font: 600 11px var(--font-head); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .online-strip.mine { border-color: var(--green); }
 .online-strip.mine .status { color: var(--green); }
@@ -2246,6 +2254,10 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .concede-locked { display: inline-flex; align-items: center; gap: 6px; }
 .concede-locked small { color: var(--muted); font-size: 12px; }
 
+/* The Field of Fire is declared before rolling (A9.21). */
+.field-of-fire-options { margin: 14px 0; border: 1px solid var(--line); }
+.field-of-fire-options .check { display: flex; align-items: baseline; gap: 8px; margin: 10px 0; }
+
 /* A bypass hint can use the page below a short board pane without covering its corner handles. */
 .board-control-tip {
   position: fixed; z-index: 12; pointer-events: none; box-sizing: border-box;
@@ -2254,3 +2266,22 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
   background: #0a0c0af0; color: var(--text);
   font: 600 11px/14px Oswald, Impact, sans-serif; letter-spacing: 0.8px; text-transform: uppercase;
 }
+/* A single Markers button replaces the separate Units/Markers controls. Keep its label and width
+   stable, and wrap tool groups when the board is too narrow rather than losing buttons off-screen. */
+.hud .hud-tools { min-width: 0; max-width: 100%; flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+.map-display-trigger { position: relative; }
+.map-display-trigger::after {
+  content: ''; position: absolute; right: 2px; top: calc(50% - 1px);
+  border: 2px solid transparent; border-top-color: currentColor;
+}
+.map-display-trigger[aria-expanded="true"]::after { transform: rotate(180deg); top: calc(50% - 3px); }
+.map-display-menu {
+  position: fixed; z-index: 50; width: 264px; max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px); overflow-y: auto; box-sizing: border-box;
+  padding: 10px; border: 1px solid var(--line-hi); border-radius: 5px;
+  background: var(--panel); color: var(--text); box-shadow: 0 8px 24px #0009;
+}
+.map-display-menu > label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.map-display-menu input { width: 18px; height: 18px; accent-color: var(--brass); flex-shrink: 0; }
+.map-display-menu > small { display: block; margin-top: 6px; color: var(--muted); }
+.map-display-menu > label:focus-within { outline: 2px solid var(--brass); outline-offset: -2px; border-radius: 3px; }

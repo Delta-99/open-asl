@@ -8,6 +8,7 @@ import { knownEnemyAt } from '../sk1/known';
 import { MOVE_BEFORE_FIRST_FIRE, MOVE_BEFORE_RESUME, MOVE_ENTER, moveInternals, moveLoc, moveState, stackCap, type MoveEnterFn, type MoveHoldFn, type MoveState, type OvrNtc } from '../sk1/movement';
 import { T, fireMarker, inMelee, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { grainInSeason, inPlay, smokeDrm, terrainOf } from '../sk1/terrain';
+import { disruptedEntryAllowed } from './disruption';
 import { isTi } from './labor';
 import { minefieldKnownTo } from './mineTb';
 import { openMandatoryTpbf } from './tpbf';
@@ -89,6 +90,7 @@ export function ovrIllegal(env: QueryEnv, ms: MoveState, to: LocId): string | nu
   if (ms.vehicle) return 'Only Infantry make an Infantry OVR (ASLRB A4.15)';
   const enemy = knownEnemyAt(env, to, env.state.attacker);
   if (enemy.length === 0) return 'No enemy unit there';
+  if (disruptedEntryAllowed(env, to)) return 'Disrupted enemies allow ordinary entry (ASLRB A4.14, A19.12)';
   if (enemy.length > 1) return `${enemy.length} enemy units there: only a Location holding one Known enemy SMC may be overrun (ASLRB A4.15)`;
   if (!smc(env, enemy[0]!)) return 'Only a lone enemy SMC may be overrun (ASLRB A4.15)';
   if (parseLoc(to).sub === 'pb') return 'A SMC in a pillbox may not be overrun (ASLRB A4.15, B30.44)';

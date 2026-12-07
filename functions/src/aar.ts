@@ -1,5 +1,7 @@
 import { logger } from 'firebase-functions/v2';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { claimAarJob, failAarJob, type AarJob } from './lib/aarJob';
 import { onRequest } from 'firebase-functions/v2/https';
 import { COL, type AarDoc, type AarPlayer, type MatchDoc } from '@asl/platform';
 import { db } from './lib/app';
@@ -14,29 +16,76 @@ export { aarPlayers } from './lib/aarDoc';
  * long timeout and a full CPU. The scoring
  * callables used to write it inline after their transaction, and a 675-action game took the whole 60 s request limit
  * (Cloud Run 504): the result was saved but the report never appeared. A failure here never
- * fails the match; it is logged and the report is simply absent (an admin script can backfill it).
+ * fails the match; a durable job retries it independently.
  * `aarPage` serves the share link: per-report Open Graph tags for crawlers (then the SPA), and the 1200×630 card image
  * the tags point at.
  */
 
-/** A match has just completed: if it is public, build and store its report (idempotent: a report already stored stays). */
-export const writeAarOnMatchCompleted = onDocumentCreated({ document: `${COL.matches}/{matchId}/${COL.private}/completed`, timeoutSeconds: 540, memory: '1GiB' }, async (event) => {
-  const matchId = event.params.matchId;
-  const match = (await db.collection(COL.matches).doc(matchId).get()).data() as MatchDoc | undefined;
-  if (!aarDue(match)) return;
-  if ((await db.collection(COL.aars).doc(matchId).get()).exists) return;
-  await writeAar(matchId, aarPlayers(match!, match!.result ?? null, await aarElo(db, match!)));
+/** Only completion markers created from this deployment onward enroll in the retry queue. */
+export const writeAarOnMatchCompleted = onDocumentCreated({ document: `${COL.matches}/{matchId}/${COL.private}/completed`, timeoutSeconds: 540, memory: '1GiB', retry: true }, async (event) => {
+  await writeAar(event.params.matchId);
 });
 
-/** Build and store the report of a completed match. Never throws. */
-export async function writeAar(matchId: string, players: Record<string, AarPlayer>): Promise<void> {
+/** Durable, leased, idempotent report generation. Failures remain visible and retryable. */
+export async function writeAar(matchId: string, suppliedPlayers?: Record<string, AarPlayer>): Promise<void> {
+  const reportRef = db.collection(COL.aars).doc(matchId);
+  const jobRef = db.collection('aarJobs').doc(matchId);
+  const statusRef = db.collection('aarStatus').doc(matchId);
+  const statusOf = (job: AarJob) => ({ status: job.status, attempts: job.attempts });
+  const match = (await db.collection(COL.matches).doc(matchId).get()).data() as MatchDoc | undefined;
+  if (!aarDue(match)) {
+    await db.runTransaction(async (tx) => {
+      if ((await tx.get(jobRef)).exists) {
+        tx.set(jobRef, { status: 'failed', attempts: 0, dueAt: Number.MAX_SAFE_INTEGER, lastError: 'Match is no longer eligible for a public report' });
+        tx.delete(statusRef);
+      }
+    });
+    return;
+  }
+  const claimed = await db.runTransaction(async (tx) => {
+    const [report, saved] = await Promise.all([tx.get(reportRef), tx.get(jobRef)]);
+    if (report.exists) {
+      if (saved.exists) {
+        tx.set(jobRef, { status: 'complete', attempts: (saved.data() as AarJob).attempts, dueAt: Number.MAX_SAFE_INTEGER });
+        tx.set(statusRef, { status: 'complete', attempts: (saved.data() as AarJob).attempts });
+      }
+      return null;
+    }
+    const claim = claimAarJob(saved.data() as AarJob | undefined, Date.now());
+    if (claim) { tx.set(jobRef, claim); tx.set(statusRef, statusOf(claim)); }
+    return claim;
+  });
+  if (!claimed || claimed.status !== 'running') return;
   try {
+    const players = suppliedPlayers ?? aarPlayers(match!, match!.result ?? null, await aarElo(db, match!));
     const doc = await composeAar(db, matchId, players);
-    if (doc) await db.collection(COL.aars).doc(matchId).set(doc);
+    if (!doc) throw new Error('Completed match is not ready for its report');
+    await db.runTransaction(async (tx) => {
+      const [report, job] = await Promise.all([tx.get(reportRef), tx.get(jobRef)]);
+      const saved = job.data() as AarJob | undefined;
+      if (saved?.attempts !== claimed.attempts || saved.status !== 'running') return;
+      if (!report.exists) tx.create(reportRef, doc);
+      tx.set(jobRef, { status: 'complete', attempts: claimed.attempts, dueAt: Number.MAX_SAFE_INTEGER });
+      tx.set(statusRef, { status: 'complete', attempts: claimed.attempts });
+    });
   } catch (e) {
-    logger.error(`After action report for ${matchId} not written`, e);
+    await db.runTransaction(async (tx) => {
+      const saved = (await tx.get(jobRef)).data() as AarJob | undefined;
+      if (saved?.attempts === claimed.attempts && saved.status === 'running') {
+        const failed = failAarJob(claimed, Date.now(), e);
+        tx.set(jobRef, failed);
+        tx.set(statusRef, statusOf(failed));
+      }
+    });
+    logger.error('AAR generation failed', { matchId, attempts: claimed.attempts, status: failAarJob(claimed, Date.now(), e).status, error: e instanceof Error ? e.message : String(e) });
   }
 }
+
+/** Reconcile only enrolled jobs; this intentionally does not backfill historical matches. */
+export const retryAfterActionReports = onSchedule({ schedule: 'every 5 minutes', timeoutSeconds: 540, memory: '2GiB' }, async () => {
+  const batch = await db.collection('aarJobs').where('dueAt', '<=', Date.now()).orderBy('dueAt').limit(2).get();
+  await Promise.all(batch.docs.map((doc) => writeAar(doc.id)));
+});
 
 /**
  * /aar/{matchId}: social crawlers get the report's own metadata, browsers hydrate the SPA at the

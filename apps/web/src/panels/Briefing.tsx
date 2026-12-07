@@ -2,8 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { createPortal } from 'react-dom';
 import type { SideId } from '@asl/engine';
 import { COUNTERS, availableBoards, boardHexes, productById, scenarioName, scenarioNumber, turnsLabel } from '@asl/content';
-import { chartLabel, forceChartVp, scenarioHexName, type CounterDef, type ForceChartParams, type ScenarioDef, type ScenarioForce, type SpecialAmmoDef, type VariableReinforcementsParams, type VehicleDef } from '@asl/rules';
+import { chartLabel, forceChartVp, forcePieceIds, scenarioLeaderName, scenarioHexName, type CounterDef, type ForceChartParams, type ScenarioDef, type ScenarioForce, type SpecialAmmoDef, type VariableReinforcementsParams, type VehicleDef } from '@asl/rules';
 import { assetUrl, counterImage } from '../game/assets';
+import { NamedCounterPortrait } from '../game/CounterPortrait';
 import { NATION, defLabel } from '../game/describe';
 import { Emblem } from '../fx/TurnChit';
 import { MapPreview } from './MapPreview';
@@ -264,13 +265,13 @@ function variableFor(sc: ScenarioDef, f: ScenarioForce): { def: string; rule: st
 }
 
 /** A counter with how many of it, as the card prints them. */
-function Chit({ def, count }: { def: string; count: number | string }) {
+function Chit({ def, count, name }: { def: string; count: number | string; name?: string | undefined }) {
   const d = COUNTERS[def];
   const img = counterImage(def, false);
-  const label = d ? defLabel(d) : def;
+  const label = (d ? defLabel(d) : def) + (name ? ` (${name})` : '');
   return (
     <span className="brief-chit" title={label}>
-      {img ? <img src={img} alt={label} /> : <i>{label}</i>}
+      {img ? <NamedCounterPortrait src={img} alt={label} size={44} name={name} /> : <i>{label}</i>}
       <b>×{count}</b>
     </span>
   );
@@ -728,14 +729,20 @@ export function Briefing({ scenario: sc, balance, onBalance, children }: Props) 
                   {f.group && <div className="brief-force-name">{f.group}</div>}
                   <div className="brief-force-rule">{setupRule(f, sc)}:</div>
                   <div className="brief-chits">
-                    {f.units.map((u, j) => (
-                      <span key={j} className="brief-unit">
-                        <Chit def={u.def} count={u.count} />
-                        {(u.withSw ?? []).map((sw, k) => (
-                          <Chit key={k} def={sw} count={u.count} />
-                        ))}
-                      </span>
-                    ))}
+                    {f.units.map((u, j) => {
+                      // Preserve the global force index: each side renders only its own forces.
+                      const id = forcePieceIds(f.side, sc.forces.indexOf(f), j, u.def, 1)[0]!;
+                      const name = scenarioLeaderName(sc, id);
+                      return (
+                        <span key={j} className="brief-unit">
+                          <Chit def={u.def} count={name ? 1 : u.count} name={name} />
+                          {name && u.count > 1 && <Chit def={u.def} count={u.count - 1} />}
+                          {(u.withSw ?? []).map((sw, k) => (
+                            <Chit key={k} def={sw} count={u.count} />
+                          ))}
+                        </span>
+                      );
+                    })}
                     {forceChartRules(sc)
                       .filter((c) => c.force === f.id)
                       .flatMap((c) =>

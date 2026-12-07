@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TAG_LIFECYCLE, entryDir, moveState, sideToward, statics } from '@asl/rules';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /** Weighted random play of Opportunity Fire, Spraying Fire, the MG rules, Encirclement, Cowering and FPF. */
@@ -18,7 +18,7 @@ describe('Opportunity Fire and the First Fire follow-up in random play (ASLRB A7
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
       // Written before Spraying Fire (A9.5) and the MG rules: it plays as it did.
-      if (isSpray(a) || isMgOption(a)) return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a)) return 0;
       if (a.type === 'fort.place') return 400;
       // Designations weighed so that stacks are still left to move: with "?" in play Defensive First Fire is halved against
       // concealed movers (A12.13), so the follow-up at units left behind (A8.14) needs moves to meet.
@@ -94,8 +94,8 @@ describe('Spraying Fire in random play (ASLRB A9.5, A9.52, A8.24)', () => {
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
-      // Written before the MG rules: it plays as it did.
-      if (isMgOption(a)) return 0;
+      // Written before the MG rules and Searching: it plays as it did.
+      if (isMgOption(a) || isSearchOption(a)) return 0;
       // Sprays, the bigger groups most (they reach the IFT columns that leave Residual FP in both Locations).
       if (isSpray(a)) {
         const d = a['decl'] as { units: string[]; sw: string[] };
@@ -166,7 +166,7 @@ describe('MG rules in random play (ASLRB A9.21, A9.22-A9.223, A9.73, A9.8)', () 
       if (a.type === 'fireLane.place' || a.type === 'fireLane.snap' || a.type === 'fireLane.inHex') return 10;
       if (a.type === 'sw.malfunction') return 2;
       if (a.type.startsWith('dm.')) return 6;
-      if (isSpray(a) || a.type === 'fire.opportunity') return 0;
+      if (isSearchOption(a) || isSpray(a) || a.type === 'fire.opportunity') return 0;
       if (a.type === 'move.start') return (a['units'] as string[]).length > 1 ? 20 : 4;
       if (a.type === 'move.step') {
         const ms = moveState(engine.env(state));
@@ -228,7 +228,7 @@ describe('Encirclement, Cowering and FPF in random play (ASLRB A7.7, A7.72, A7.9
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
-      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
       if (a.type === 'fire' || a.type === 'fire.ordnance') {
         const chain = state.ext['asl.encircleChain'] as { targets: Record<string, { dirs: unknown[] }[]> } | undefined;
         const decl = a['decl'] as { target?: string; units?: string[]; sw?: string[] } | undefined;

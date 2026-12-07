@@ -1,5 +1,11 @@
 import type { GameState, HexId, PieceId, QueryEnv, SideId } from '@asl/engine';
 import {
+  arcsFor,
+  arcNeighbours,
+  fieldOfFireWeapon,
+  inMgCa,
+  locOf,
+  scenarioRuleset,
   computeLane,
   defOf,
   dmCapable,
@@ -16,6 +22,7 @@ import {
   smc,
   type FireDeclaration,
   type FireMode,
+  type MgCa,
   type LaneGrain,
   type Statics,
 } from '@asl/rules';
@@ -379,4 +386,37 @@ export function mgFieldsOfFire(s: GameState, statics: Statics): { weapon: PieceI
     out.push({ weapon: p.id, hex: hexOfLoc(holder.loc.hex), spine: ca, nat: defOf({ statics }, p).nationality });
   }
   return out;
+}
+
+export interface FieldOfFireChoice {
+  weapon: PieceId;
+  from: string;
+  arcs: { value: MgCa; hexes: string[] }[];
+}
+
+/** Legal arcs of each weapon whose Field of Fire has not yet been chosen (ASLRB A9.21). */
+function fieldOfFireOptions(env: QueryEnv, decl: FireDeclaration): FieldOfFireChoice[] {
+  if (scenarioRuleset(staticsOf(env).scenario) !== 'full-asl') return [];
+  const map = staticsOf(env).map;
+  return [...new Set(decl.sw)].flatMap((weapon) => {
+    const p = env.state.pieces[weapon];
+    if (!fieldOfFireWeapon(env, weapon) || mgCaOf(p) !== undefined || decl.mgCa?.[weapon] !== undefined) return [];
+    const from = locOf(env.state, p!)!;
+    const arcs = arcsFor(env, from, decl.target).filter((ca) => decl.spray === undefined || inMgCa(env, from, ca, decl.spray));
+    if (!arcs.length) return [];
+    return [{ weapon, from, arcs: arcs.map((value) => ({ value, hexes: typeof value === 'number'
+      ? arcNeighbours(map.hex(hexOfLoc(from))!.cube, value).map((c) => [...map.hexes()].find((h) => h.cube.q === c.q && h.cube.r === c.r)?.id ?? 'offboard')
+      : [] })) }];
+  });
+}
+
+/** Ambiguous arcs require an explicit choice before the dice are rolled. */
+export const fieldOfFireChoices = (env: QueryEnv, decl: FireDeclaration): FieldOfFireChoice[] =>
+  fieldOfFireOptions(env, decl).filter((c) => c.arcs.length > 1);
+
+/** A spray can force the other boundary arc: record it even when there is nothing to ask. */
+export function withUnambiguousFieldOfFire(env: QueryEnv, decl: FireDeclaration): FireDeclaration {
+  const fixed = fieldOfFireOptions(env, decl).filter((c) => c.arcs.length === 1);
+  if (!fixed.length) return decl;
+  return { ...decl, mgCa: { ...decl.mgCa, ...Object.fromEntries(fixed.map((c) => [c.weapon, c.arcs[0]!.value])) } };
 }

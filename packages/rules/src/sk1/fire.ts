@@ -793,6 +793,9 @@ export const attackFp = (env: QueryEnv, a: FireAttackCtx, exclude: PieceId[] = [
  * its FP worked out again with the Area Fire halving, any column shift it took (cowering) kept. Null below the first column.
  */
 export function areaFireColumn(env: QueryEnv, attack: FireAttackCtx, column: number, flag: 'vsConcealed' | 'vsMgLong' = 'vsConcealed'): number | null {
+  // Residual FP has no firing parts to recalculate: halve the counter's column (SK4 8.3.2).
+  // Full ASL excludes residual from concealment Area Fire before calling this (A12.13 EXC).
+  if (attack.residual) return iftColumn(env, column / 2);
   const cols = statics(env).tables.iftColumns;
   const base = iftColumn(env, attackFp(env, attack));
   const shift = base === null ? 0 : Math.max(0, cols.indexOf(base) - cols.indexOf(column));

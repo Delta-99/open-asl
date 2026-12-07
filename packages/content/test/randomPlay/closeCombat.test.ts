@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { moveState, statics, streetBuildings } from '@asl/rules';
 import type { HexId } from '@asl/engine';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /** Weighted random play of Withdrawal from Melee, Infiltration, Ambush Withdrawal and Street Fighting. */
@@ -19,7 +19,7 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
-      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
       if (a.type === 'cc.announce') return a['as'] === 'withdraw' ? 30 : a['as'] === 'solo' ? 4 : 1;
       if (a.type === 'cc.announced') return 12;
       if (a.type === 'cc.withdraw') return 40;

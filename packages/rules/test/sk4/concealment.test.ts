@@ -48,6 +48,15 @@ const ge = (id: string, hex: string, tags: Record<string, string | number | bool
 const concealed = (p: GameState['pieces'][string] | undefined) => p?.tags['concealed'] === true;
 const events = (t: { events: { type: string; payload: unknown }[] }, type: string) => t.events.filter((e) => e.type === type).map((e) => e.payload as Record<string, unknown>);
 
+it('places adjacent broken enemies under DM as soon as movement removes concealment (#342)', () => {
+  const { engine, state } = game([sq('r', 'yK5', { concealed: true }), ge('g', 'yK7', { broken: true }), ge('observer', 'yK8')], 'MPh');
+  const started = act(engine, state, { type: 'move.start', units: ['r'] }).state;
+  expect(started.pieces['g']!.tags['dm']).toBeUndefined();
+  const t = act(engine, started, { type: 'move.step', to: 'yK6' });
+  expect(t.state.pieces['r']!.tags['concealed']).toBeUndefined();
+  expect(t.state.pieces['g']!.tags['dm']).toBe(true);
+});
+
 describe('Concealment (SK4 8.3): gate, visibility and redaction', () => {
   it('does nothing when neither PTO Terrain nor the SSR is in effect', () => {
     const { engine, state } = game([sq('a', 'yK5', { concealed: true }), ge('g', 'yK8')], 'MPh', { ssr: false });

@@ -226,6 +226,7 @@ export interface MatchDoc {
    */
   roomServed?: true;
   rulesetVersionHash: string;
+  recording?: import('./recording').MatchRecordingHeader;
   createdBy: string;
   /** Every player with a seat, for array-contains queries. Hotseat: just the owner. */
   playerIds: string[];
@@ -276,6 +277,10 @@ export interface UndoRequest {
 
 /** matches/{matchId}/actions/{seq}: a recorded player action, JSON-encoded. */
 export interface MatchActionDoc {
+  /** Executable rules artifact that accepted this action. */
+  runtimeId?: string;
+  /** Migration applied before this action, only at a runtime boundary. */
+  migrationId?: string;
   seq: number;
   json: string;
   at: Timestamp;

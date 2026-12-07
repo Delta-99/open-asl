@@ -183,7 +183,7 @@ export function victoryStandings(env: QueryEnv, scenario: ScenarioDef): AarVicto
 /** How a game ended: the side that won (null for a draw), why the engine or the server ended it, and when. */
 export interface GameEnding {
   winner: string | null;
-  /** 'scenario end' | 'sudden death' | 'annihilation' | 'nothing left to play' | 'concession' | 'timeout'. */
+  /** 'scenario end' | 'sudden death' | 'annihilation' | 'nothing left to play' | 'result decided' | 'concession' | 'timeout'. */
   reason: string;
   turn: number;
   phase: string;
@@ -234,6 +234,15 @@ export function gameDecision(env: QueryEnv, scenario: ScenarioDef, end: GameEndi
       // One side's units had all exited or died with the result settled (sk1.vc.nothing-left): the VC decided it there.
       how = `${winner ? (met[0] ? winningClause(env, scenario, met[0], true) : `${plural(name(winner))} held on`) : 'Neither side met its victory conditions'}; with nothing left to play, the game ended in Turn ${turn}`;
       break;
+    case 'result decided': {
+      // A CVP cap broken or a CVP goal reached fixed the result (sk1.vc.decided): casualties once taken stay taken.
+      const cap = failed.find((vc) => vc.kind === 'cvpBelow');
+      const when = `the result could no longer change, so the game ended in Turn ${turn} ${phaseName}`;
+      if (met[0]) how = `${winningClause(env, scenario, met[0], true)}; ${when}`;
+      else if (cap && cap.kind === 'cvpBelow') how = `The ${plural(name(cap.side))} lost ${casualtyVp(env, cap.side)} CVP, not under ${cap.cvp}; ${when}`;
+      else how = `${winner ? `${plural(name(winner))} won` : 'Neither side could win'}: ${when}`;
+      break;
+    }
     case 'concession':
       how = `${loserName} conceded in Turn ${turn} ${phaseName}`;
       break;

@@ -62,6 +62,8 @@ function Shell({ children }: { children: React.ReactNode }) {
  */
 function MissingReport({ matchId, signedIn }: { matchId: string; signedIn: boolean }) {
   const [pending, setPending] = useState<boolean | null>(null);
+  const [job, setJob] = useState<string | null>(null);
+  useEffect(() => onSnapshot(doc(db, 'aarStatus', matchId), (snap) => setJob(snap.data()?.status ?? null), () => setJob(null)), [matchId]);
   useEffect(() => {
     if (!signedIn) return setPending(false);
     let live = true;
@@ -79,6 +81,9 @@ function MissingReport({ matchId, signedIn }: { matchId: string; signedIn: boole
     const id = setTimeout(() => setPending(false), 180_000);
     return () => clearTimeout(id);
   }, [pending]);
+  if (job === 'failed') return <p className="aar-loading">Your game result is saved. The report could not be prepared after several attempts; support can retry it. Your recording is preserved.</p>;
+  if (job === 'retrying') return <p className="aar-loading">Your game result is saved. Report generation hit a problem and will retry automatically.</p>;
+  if (job === 'running' || job === 'pending') return <p className="aar-loading">Preparing your after action report… your game result is saved.</p>;
   if (pending === null || pending) return <p className="aar-loading">{pending ? 'Preparing the report… a long game takes a minute or two.' : 'Reading the after action report…'}</p>;
   return (
     <section className="aar-card aar-hero aar-missing">

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { SS_WIDTHS } from '@asl/platform';
 import { Icon, SPEEDS, Timeline } from '../match/ReplayBoard';
 import { nextTurnStep, prevTurnStep } from '../match/replayTimeline';
@@ -12,7 +13,7 @@ const TOOLS: { tool: SsTool; label: string; key: string; hint: string }[] = [
   { tool: 'draw', label: 'Draw', key: '3', hint: 'Drag on the map to draw in your colour.' },
   { tool: 'los', label: 'LOS', key: '4', hint: 'Click the hex to look from, then the hex to look at.' },
   { tool: 'shot', label: 'Shot', key: '5', hint: 'Click the firing hex (Shift+click adds more), then the target hex, empty or not.' },
-  { tool: 'move', label: 'Move', key: '6', hint: 'Drag a stack to another hex, or click a hex to move or remove its counters. Only the commentators see it.' },
+  { tool: 'move', label: 'Move', key: '6', hint: 'Drag a stack to another hex (Shift+drag takes its top counter alone), or click a hex to list its counters and move or remove each. Only the commentators see it.' },
 ];
 
 const hexName = (h: string) => h.replace(/^[a-z]+/, '');
@@ -27,6 +28,12 @@ export function SsControls({ state, send, onPopOut, docked }: { state: SsControl
   const seek = (to: number) => send({ type: 'seek', step: Math.max(0, Math.min(last, to)) });
   // The timeline waits while the board is virtual.
   const held = !!state.virtual;
+  // A hex clicked with the Move tool lists its counters at the foot of the controls: bring the list into view.
+  const moveList = useRef<HTMLElement>(null);
+  const pickedHex = state.tool === 'move' ? (state.picked?.hex ?? null) : null;
+  useEffect(() => {
+    if (pickedHex) moveList.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [pickedHex]);
   return (
     <div className={`ss-controls${docked ? ' docked' : ''}`} aria-label="Commentator controls">
       <header className="ss-head">
@@ -134,7 +141,7 @@ export function SsControls({ state, send, onPopOut, docked }: { state: SsControl
       </section>
 
       {state.tool === 'move' && (
-        <section className="ss-section">
+        <section className="ss-section" ref={moveList}>
           <h3>Move</h3>
           {state.carrying.length > 0 ? (
             <div className="ss-row">

@@ -9,6 +9,7 @@ import { usePublicProfile } from '../profile/usePublicProfile';
 import { presenceUnavailable, useLobbyUsers } from './LobbyUsers';
 import { rulesetName, useLobbyRuleset } from './ruleset';
 import { SeasonCard } from '../deployment';
+import { SupportDevelopment } from '../ui/SupportDevelopment';
 
 const SHOWN_GAMES = 6;
 const SHOWN_LIVE = 4;
@@ -80,6 +81,7 @@ export function LobbyHome() {
               : <p className="empty-state">{lobby.unavailable ? presenceUnavailable(lobby.unavailable) : lobby.ready ? 'The Lobby is quiet.' : 'Checking who is here…'}</p>}
             <Link className="btn" to={`/app/${ruleset}/chat`}>Open lobby chat</Link>
           </section>
+          <SupportDevelopment />
         </aside>
       </div>
     </main>

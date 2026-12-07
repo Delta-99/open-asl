@@ -57,8 +57,8 @@ import { hasWa } from './wallAdvantage';
  *   enter (A12.151 "e.g., a Fortified Building Location containing an enemy squad"), and the Location is revealed.
  * - Elsewhere: B23.94 (a Flame in a fortified Location, -1 DRM) is in `asl/fire.ts`; B24.3/B24.5 (the rubble of a
  *   fortified building has no fortification) in `asl/rubble.ts`.
- * - Not here: the reveal by Searching, Mopping Up and Snipers (A12.152, A12.153, A14.21: with those rules) and a
- *   berserk unit's charge (A15.43).
+ * - The reveal by Searching and Mopping Up (A12.152, A12.153) is in `asl/search.ts` and `asl/mopUp.ts`; not here: the
+ *   reveal by Snipers (A14.21) and a berserk unit's charge (A15.43).
  */
 
 declare module '@asl/engine' {
@@ -226,6 +226,16 @@ export const aslFortifiedModule: RuleModule = {
         if (!p.unfortified) return;
         const list = (d.ext[UNFORTIFIED] as LocId[] | undefined) ?? [];
         if (!list.includes(p.loc)) d.ext[UNFORTIFIED] = [...list, p.loc].sort();
+      },
+    });
+    // A Search shows every Fortified Location of the hexes searched (A12.152, B23.911): the rest of their Locations are
+    // shown not to be fortified, as a Breach DR that Breached nothing shows (public).
+    r.event<{ locs: LocId[] }>({
+      type: 'asl.fortified.ruledOut',
+      apply(d, p) {
+        const list = (d.ext[UNFORTIFIED] as LocId[] | undefined) ?? [];
+        const next = [...new Set([...list, ...p.locs])].sort();
+        if (next.length !== list.length) d.ext[UNFORTIFIED] = next;
       },
     });
     r.event<{ units: PieceId[]; loc: LocId; phase: 'MPh' | 'APh'; side: SideId; reason: 'held' | 'gun' }>({ type: 'asl.fortified.refused', apply() {} });

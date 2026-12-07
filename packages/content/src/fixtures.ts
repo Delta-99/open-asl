@@ -2988,6 +2988,174 @@ DEV_FIXTURES.push(
   },
 );
 
+/**
+ * T16 setups (ASLRB A12.152-A12.154): every unit placed by name, so nothing stands where a fixture does not want it. The
+ * Russians not named wait on hexrow C, the Germans not named on hexrow GG (17 or more hexes from the Russians named); the
+ * Fortified Location is `fortified` (one, exactly); `forts` are the Russian fortification counters (none by default).
+ */
+interface SearchSetup {
+  fortified?: string;
+  forts?: FortPlacement[];
+  ru?: Record<string, string>;
+  ge?: Record<string, string>;
+  /** Russian units ("def#n") beneath a "?", and Dummy stacks. */
+  concealed?: string[];
+  dummies?: Record<string, number>;
+  /** Russian units ("def#n") set up hidden. */
+  hidden?: string[];
+}
+const RU_T16: [string, number][] = [['ru.L91', 1], ['ru.L80', 1], ['ru.458', 1], ['ru.458', 2], ['ru.447', 1], ['ru.447', 2], ['ru.447', 3], ['ru.447', 4], ['ru.426', 1], ['ru.426', 2], ['ru.228c', 1]];
+const GE_T16: [string, number][] = [['ge.L92', 1], ['ge.L81', 1], ['ge.838', 1], ['ge.467', 1], ['ge.467', 2], ['ge.467', 3], ['ge.447', 1], ['ge.447', 2], ['ge.447', 3], ['ge.psw2341', 1]];
+const key = (def: string, n: number) => `${def}#${n}`;
+const byKey = (f: FixtureBuilder, side: SideId, k: string) => f.unit(side, k.split('#')[0]!, Number(k.split('#')[1] ?? 1));
+function searchSetup(f: FixtureBuilder, o: SearchSetup) {
+  f.fortify([o.fortified ?? 'uG2']);
+  f.fortPlace(o.forts ?? []);
+  const ru = o.ru ?? {};
+  let c = 1;
+  const ruAt: Record<PieceId, HexId> = {};
+  for (const [def, n] of RU_T16) {
+    ruAt[f.unit('ru', def, n)] = ru[key(def, n)] ?? (c <= 10 ? `uC${c}` : `uD${c - 10}`);
+    if (!ru[key(def, n)]) c++;
+  }
+  const concealed = (o.concealed ?? []).map((k) => byKey(f, 'ru', k));
+  const hidden = (o.hidden ?? []).map((k) => byKey(f, 'ru', k));
+  // The rest decline the non-OB "?" unless named (A12.12 "may"): what a Search finds is what the fixture says.
+  const open = Object.keys(ruAt).filter((id) => !concealed.includes(id) && !hidden.includes(id)).sort();
+  f.setup('ru', ruAt, {}, { concealed, dummies: o.dummies ?? {}, ...(hidden.length ? { hidden } : {}), noCz: open });
+  const ge = o.ge ?? {};
+  let g = 1;
+  const geAt: Record<PieceId, HexId> = {};
+  for (const [def, n] of GE_T16) {
+    geAt[f.unit('ge', def, n)] = ge[key(def, n)] ?? `uGG${g}`;
+    if (!ge[key(def, n)]) g++;
+  }
+  f.setup('ge', geAt, {}, { concealed: [], dummies: {}, noCz: Object.keys(geAt).sort() });
+}
+
+/** T16: the German 4-6-7 goes S3-R3-Q4 (and on to `on`) in Turn 1 and the fixture stops at the German Turn 2 MPh. */
+function toQ4(f: FixtureBuilder, on: string[] = []) {
+  f.until('MPh', { turn: 1, attacker: 'ge' });
+  f.move([f.unit('ge', 'ge.467', 3)], ['uR3', 'uQ4', ...on]);
+  f.until('MPh', { turn: 2, attacker: 'ge' });
+}
+
+/**
+ * T16: Germans walk from S3 along the road into the I3-I5 building: Turn 1 to O2, Turn 2 to K3, Turn 3 by J3 into `into`
+ * (one stack per entry), and the fixture stops at the German Turn 4 PFPh.
+ */
+function intoI(f: FixtureBuilder, into: [PieceId[], string | string[]][], after?: () => void) {
+  const all = into.flatMap(([u]) => u);
+  f.until('MPh', { turn: 1, attacker: 'ge' });
+  f.move(all, ['uR2', 'uQ2', 'uP1', 'uO2']);
+  f.until('MPh', { turn: 2, attacker: 'ge' });
+  f.move(all, ['uN2', 'uM2', 'uL2', 'uK3']);
+  f.until('MPh', { turn: 3, attacker: 'ge' });
+  for (const [units, to] of into) f.move(units, Array.isArray(to) ? to : ['uJ3', to]);
+  after?.();
+  f.until('PFPh', { turn: 4, attacker: 'ge' });
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'search-basic',
+    scenarioId: 'asl-testbed-search',
+    title: 'Searching from Q4 (A12.152)',
+    description: 'German Turn 2 MPh. The 4-6-7 in Q4 has P3 (a "?" over the 9-1 and a 4-5-8), P4 (three "?" over a 4-4-7: two are Dummies) and the Q3 Orchard-Road among its six Accessible hexes. "Search… · 1 MF" on its wheel spends a MF and rolls the Search dr: the Final dr is how many hexes other than Q4 it leaves out, chosen on the map; every Location of the rest is revealed, and the stack is TI.',
+    build(f) {
+      searchSetup(f, { ru: { 'ru.447#3': 'uP4', 'ru.L91#1': 'uP3', 'ru.458#2': 'uP3' }, ge: { 'ge.467#3': 'uS3' }, concealed: ['ru.447#3', 'ru.L91#1', 'ru.458#2'], dummies: { uP4: 2, uP5: 2 } });
+      toQ4(f);
+    },
+  },
+  {
+    id: 'search-hidden',
+    scenarioId: 'asl-testbed-search',
+    title: 'Searching finds a hidden squad (A12.152, A12.31)',
+    description: 'German Turn 2 MPh. The 4-6-7 in the P4 Orchard-Road: a Russian 4-4-7 set up HIP in the P3 building. Searched, the 4-4-7 is placed beneath a "?" and loses it at once (Case A/F). The Wire set up hidden in O4 was revealed as the 4-6-7 came into its LOS (A12.33): no Search is needed for a Fortification an enemy can see.',
+    build(f) {
+      searchSetup(f, { ru: { 'ru.447#2': 'uP3' }, ge: { 'ge.467#3': 'uS3' }, hidden: ['ru.447#2'], forts: [{ kind: 'wire', hex: 'uO4', hidden: true }] });
+      toQ4(f, ['uP4']);
+    },
+  },
+  {
+    id: 'search-mines',
+    scenarioId: 'asl-testbed-search',
+    title: 'Searching finds a minefield and a Dummy minefield (A12.152, B28.47, B28.48)',
+    description: 'German Turn 2 MPh. The 4-6-7 in the P4 Orchard-Road: a hidden 12-factor A-P minefield in O4 and the Dummy Minefield counter in the P5 building. Searched, O4 gets a Known Minefield counter, strength down (presence only), and the Dummy in P5 is announced and removed.',
+    build(f) {
+      searchSetup(f, { ge: { 'ge.467#3': 'uS3' }, forts: [{ kind: 'mines', hex: 'uO4', hidden: true, mines: { ap: 12 } }, { kind: 'mines', hex: 'uP5', hidden: false, mines: { known: true, dummy: true } }] });
+      toQ4(f, ['uP4']);
+    },
+  },
+  {
+    id: 'search-fortified',
+    scenarioId: 'asl-testbed-search',
+    title: 'Searching reveals a Fortified Location (A12.152, B23.911)',
+    description: 'German Turn 2 MPh. The 4-6-7 in Q4: the ground level of P3 is the Fortified Location. Searched, it is revealed, and the other Locations of P3 are shown not to be.',
+    build(f) {
+      searchSetup(f, { fortified: 'uP3', ge: { 'ge.467#3': 'uS3' } });
+      toQ4(f);
+    },
+  },
+  {
+    id: 'mopup',
+    scenarioId: 'asl-testbed-search',
+    title: 'Mopping Up I3-I5 (A12.153)',
+    description: 'German Turn 4 PFPh. The 4-6-7 in I3, within two hexes of every ground Location of the I3-I5 Two Story House; a Russian Dummy stack in I5 and a broken 4-4-7 on level 1 of I4. "Mop Up I3-I5" on its wheel makes it TI: the Dummies are removed, the building is secured (Control of every Location), and the 4-4-7 surrenders to it.',
+    build(f) {
+      searchSetup(f, { fortified: 'uI4', ru: { 'ru.447#4': 'uI4:1' }, ge: { 'ge.467#3': 'uS3' }, dummies: { uI5: 2 } });
+      intoI(f, [[[f.unit('ge', 'ge.467', 3)], 'uI3']]);
+    },
+  },
+  {
+    id: 'mopup-hidden',
+    scenarioId: 'asl-testbed-search',
+    title: 'Mopping Up finds a hidden squad and leader (A12.153 EX)',
+    description: 'German Turn 4 PFPh, the A12.153 example on I3-I5: German 4-6-7s on the ground of I3 and I4, a broken Russian 4-4-7 on level 1 (set up broken in I4, it has routed upstairs to I3), and a 4-4-7 and the 9-1 set up HIP in I5. The I3 squad Mops Up: the hidden units are placed beneath a "?" in I5, so nothing is secured and the broken unit does not surrender; the Russians may make a Search Casualty dr at -2 (leader, extra HS).',
+    build(f) {
+      searchSetup(f, { ru: { 'ru.447#4': 'uI4:1', 'ru.447#2': 'uI5', 'ru.L91#1': 'uI5' }, ge: { 'ge.467#3': 'uS3', 'ge.467#2': 'uS3' }, hidden: ['ru.447#2', 'ru.L91#1'] });
+      intoI(f, [
+        [[f.unit('ge', 'ge.467', 3)], 'uI3'],
+        [[f.unit('ge', 'ge.467', 2)], 'uI4'],
+      ]);
+    },
+  },
+  {
+    id: 'mopup-guards',
+    scenarioId: 'asl-testbed-search',
+    title: 'Mopping Up: the Guard chosen (A12.153, A20.23)',
+    description: 'German Turn 4 PFPh. German 4-6-7s in I3 and I5, a broken Russian 4-4-7 on level 1 of I4. Mopping Up secures the building and the 4-4-7 surrenders "to units of the ATTACKER\'s choice inside that building regardless of their proximity": a Guard handle on each German.',
+    build(f) {
+      searchSetup(f, { ru: { 'ru.447#4': 'uI4:1' }, ge: { 'ge.467#3': 'uS3', 'ge.467#2': 'uS3' } });
+      intoI(f, [
+        [[f.unit('ge', 'ge.467', 3)], 'uI3'],
+        [[f.unit('ge', 'ge.467', 2)], ['uJ3', 'uJ4', 'uI5']],
+      ]);
+    },
+  },
+  {
+    id: 'mopup-barred',
+    scenarioId: 'asl-testbed-search',
+    title: 'Mopping Up refused: a Known unbroken enemy in the building (A12.153)',
+    description: 'German Turn 4 PFPh. The 4-6-7 in I3 and a 4-4-7 in J4; a Russian 4-4-7 holds level 1 of I5, its "?" dropped in the German Turn 3 DFPh and not regained in the J4 squad\'s LOS. Mop Up is greyed: "a Known unbroken enemy unit is in the building".',
+    build(f) {
+      searchSetup(f, { ru: { 'ru.447#2': 'uI5:1' }, ge: { 'ge.467#3': 'uS3', 'ge.447#1': 'uS3' } });
+      const r = f.unit('ru', 'ru.447', 2);
+      intoI(
+        f,
+        [
+          [[f.unit('ge', 'ge.467', 3)], 'uI3'],
+          [[f.unit('ge', 'ge.447', 1)], 'uJ4'],
+        ],
+        () => {
+          f.until('DFPh', { turn: 3, attacker: 'ge' });
+          if (f.state.pieces[r]?.tags['concealed']) f.act({ type: 'conceal.drop', units: [r] });
+        },
+      );
+    },
+  },
+);
+
 export function fixtureActions(engine: Engine, state: GameState, fixtureId: string): Action[] {
   const fx = DEV_FIXTURES.find((x) => x.id === fixtureId);
   if (!fx) throw new Error(`No dev fixture "${fixtureId}"`);

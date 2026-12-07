@@ -1,6 +1,6 @@
 import type { Ctx, HexId, Piece, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { otherSide, statics } from '../common/pieces';
-import { isGroundLoc, locKey } from '../common/location';
+import { hexOfLoc, isGroundLoc, locKey, locationsOf, parseLoc, type LocId } from '../common/location';
 import { CONTROL_UPDATED, nextControl, storedControl, type ControlState, type ControlUpdatedFn } from '../sk1/scenario';
 import { isVisibleTo } from '../sk1/known';
 import { T2 } from '../sk2/status';
@@ -65,6 +65,55 @@ function verify(ctx: Ctx, unit: string) {
   const locations = isGroundLoc(loc) ? declared.locations : set(declared.locations, loc, truth.locations?.[loc]);
   if (locations && Object.keys(locations).length) next.locations = locations;
   if (JSON.stringify(next) !== JSON.stringify(declared)) ctx.emit('asl.control.declared', { state: next });
+}
+
+/**
+ * The declared Control of `locs` set to the truth: they have been verified by a Search (A26.15 "may be verified by
+ * Searching, Mopping Up, or physically occupying"). A ground Location verifies its hex; an upper one its own record; a
+ * building is verified when every Location of it is among them.
+ */
+export function verifyLocations(ctx: Ctx, locs: LocId[]) {
+  const truth = storedControl(ctx);
+  const declared = declaredOf(ctx);
+  const map = statics(ctx).map;
+  const hexes = { ...declared.hexes };
+  const locations = { ...(declared.locations ?? {}) };
+  const buildings = { ...declared.buildings };
+  const put = <T extends string>(rec: Record<T, SideId>, k: T, v: SideId | undefined) => {
+    if (v === undefined) delete rec[k];
+    else rec[k] = v;
+  };
+  const set = new Set(locs);
+  for (const loc of locs) {
+    if (isGroundLoc(loc)) put(hexes, hexOfLoc(loc), truth.hexes[hexOfLoc(loc)]);
+    else if (!parseLoc(loc).sub) put(locations, loc, truth.locations?.[loc]);
+  }
+  for (const b of new Set(locs.map((l) => map.hex(hexOfLoc(l))?.buildingId).filter((x): x is string => !!x))) {
+    const all = [...map.hexes()].filter((h) => h.buildingId === b).flatMap((h) => locationsOf(ctx, h.id).filter((l) => !parseLoc(l).sub));
+    if (all.every((l) => set.has(l))) put(buildings, b, truth.buildings[b]);
+  }
+  const next: ControlState = { ...declared, hexes, buildings, ...(Object.keys(locations).length ? { locations } : {}) };
+  if (!Object.keys(locations).length) delete next.locations;
+  if (JSON.stringify(next) !== JSON.stringify(declared)) ctx.emit('asl.control.declared', { state: next });
+}
+
+/**
+ * A building secured by Mopping Up (A12.153 "all its Locations Controlled"; A26.14): `side` Controls the building, the
+ * hexes and the upper Locations given, in the truth and as declared (the securing is public). `hexes` leaves out what the
+ * rules except (A26.13 EXC Mopping Up: a hex is Controlled without a ground-level MMC in it; A26.11 EXC an armed enemy
+ * vehicle in Bypass).
+ */
+export function secureControl(ctx: Ctx, side: SideId, building: string, hexes: HexId[], upper: LocId[]) {
+  const apply = (st: ControlState): ControlState => {
+    const next: ControlState = { ...st, hexes: { ...st.hexes }, buildings: { ...st.buildings, [building]: side } };
+    for (const h of hexes) next.hexes[h] = side;
+    if (upper.length) next.locations = { ...(st.locations ?? {}), ...Object.fromEntries(upper.map((l) => [l, side])) };
+    return next;
+  };
+  const truth = apply(storedControl(ctx));
+  if (JSON.stringify(truth) !== JSON.stringify(storedControl(ctx))) ctx.emit('sk1.control', { state: truth });
+  const declared = apply(declaredOf(ctx));
+  if (JSON.stringify(declared) !== JSON.stringify(declaredOf(ctx))) ctx.emit('asl.control.declared', { state: declared });
 }
 
 /** `stored` (the truth) as `viewer` may see it: the truth where it is the viewer's, the declared Control elsewhere. */

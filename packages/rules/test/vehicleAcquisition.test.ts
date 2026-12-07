@@ -81,3 +81,50 @@ describe("an AFV's Acquisition and its MG fire (SK4 6.10; ASLRB C6.5)", () => {
     expect(engine.validate(t.state, { type: 'fire', decl: { units: [], sw: ['pz.cmg'], target: 'yM4' }, side: 'ge', decisionId: d.id } as never)).toBeNull();
   });
 });
+
+/*
+ * A target destroyed by the shot (SK4 6.10, 7.10; ASLRB C6.5, C6.51): neither list of the ways a target stops being
+ * acquired names its destruction, and a ½" counter applies to every Known unit in its Location. So the PzKw IVF2 that
+ * destroys a T-34 keeps its Acquisition on that hex: a second T-34 there is fired at with the DRM, and the counter lasts
+ * into the next Player Turn while the tank stays put.
+ */
+describe('an Acquisition outlives the AFV it destroyed (SK4 6.10; ASLRB C6.5, C6.51)', () => {
+  const kill = () =>
+    makeEngine({
+      scenario: { ...RU_VS_GE, firstSide: 'ge' },
+      extra,
+      startPhase: 'PFPh',
+      // Each shot: To Hit DR 3 (a hit), To Kill DR 3 (destroyed); then ROF-free 6-5 misses.
+      dice: [2, 1, 2, 1, 6, 5, 6, 5, 6, 5, 6, 5, 6, 5, 6, 5],
+      pieces: [
+        { id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'yM8', tags: { vca: 0, ca: 0 } },
+        { id: 't1', def: 'ru.T34M43', side: 'ru', hex: 'yM6', tags: { vca: 3, ca: 3 } },
+        { id: 't2', def: 'ru.T34M43', side: 'ru', hex: 'yM6', tags: { vca: 3, ca: 3 } },
+      ],
+    });
+
+  it('the destroying shot leaves the -1 counter on the hex; the next shot at the other T-34 there takes it and flips it to -2', () => {
+    const { engine, state } = kill();
+    const r = act(engine, state, { type: 'fire.ordnance', shot: { weapon: 'pz', target: 'yM6', targetType: 'VTT', targetUnit: 't1' } });
+    expect(r.state.pieces['t1']!.tags['wreck']).toBe(true);
+    expect(acqOf(r.state)).toMatchObject({ acq: 'ITT', acqHex: 'yM6', acqUnits: '', acqLevel: 1 });
+    const t = act(engine, r.state, { type: 'fire.ordnance', shot: { weapon: 'pz', target: 'yM6', targetType: 'VTT', targetUnit: 't2' } });
+    expect(acquiredDrm(t)).toBe(true);
+    expect(acqOf(t.state)).toMatchObject({ acqHex: 'yM6', acqLevel: 2 });
+  });
+
+  it('the tank plays on: the counter is still on the hex in its next Player Turn, and the MA fires with it at the T-34 left there', () => {
+    const { engine, state } = kill();
+    let s = act(engine, state, { type: 'fire.ordnance', shot: { weapon: 'pz', target: 'yM6', targetType: 'VTT', targetUnit: 't1' } }).state;
+    for (let i = 0; i < 120 && !(s.phase === 'PFPh' && s.attacker === 'ge' && s.turn === 2); i++) {
+      const d = engine.currentDecision(s)!;
+      s = act(engine, s, { type: d.kind === 'firstFire' ? 'defPass' : 'endPhase', side: d.owner }).state;
+    }
+    expect([s.turn, s.attacker, s.phase]).toEqual([2, 'ge', 'PFPh']);
+    expect(acqOf(s)).toMatchObject({ acqHex: 'yM6', acqLevel: 1 });
+    expect(s.pieces['t2']!.loc).toMatchObject({ kind: 'hex', hex: 'yM6' });
+    const t = act(engine, s, { type: 'fire.ordnance', shot: { weapon: 'pz', target: 'yM6', targetType: 'VTT', targetUnit: 't2' } });
+    expect(ev(t, 'sk2.ordnance.shot')).toHaveLength(1);
+    expect(acquiredDrm(t)).toBe(true);
+  });
+});

@@ -1,3 +1,5 @@
+import { reserveWeaponAssignments } from './game/setupReserve';
+import { declaredFireMarker } from './game/fireMarkers';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Action, GameState, HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
 import { fixtureActions } from '@asl/content';
@@ -175,7 +177,8 @@ import {
 import { caChangeFor, directedShotOptions, gunHexOf, pillboxArcLabel, pillboxCaToward, shotOptions, spineLabel, spineToward, thPreview } from './game/ordnance';
 import { screenViewer } from './game/visibility';
 import { czOrderEntries, czPromptChoices, czWindowTitle, standingChoice, useCzPrefs } from './game/czWindows';
-import { CZ_DEF_ID, CZ_WINDOW, czWindowData, stripWatchers, type CzChoice, type CzMode } from '@asl/rules';
+import { CZ_DEF_ID, CZ_SIDE_KEY, CZ_WINDOW, MOPUP_GUARD_DECISION, SEARCH_HEXES_DECISION, czWindowData, mmc as mmcOf, searchHexesData, sideNameOf, stripWatchers, type CzChoice, type CzMode } from '@asl/rules';
+import { guardHandles, leaveOutStep, mopUpEntry, mopUpWith, searchEntry, searchedThisPhase, toggleLeaveOut } from './game/searchEntries';
 import { emptyBook, noteShown, noteView, type LastSeenBook } from './game/lastSeen';
 import { advanceTos, clickLoc } from './game/clickLoc';
 import { clickDestination, destinationEntries, destinationMarks, destinationPreview } from './game/routDesignation';
@@ -195,7 +198,7 @@ import { enemyVehicleAt, shotContext } from '@asl/rules';
 import { ACQ_CHOICE_DECISION, CONCEAL_RTPH_DECISION, backblastFrom, mmc, squadEquivalents, LEADER_PTC_DECISION, ONCE_DR_DECISION, actionIllegal, onceDrRules, ordnanceWeaponIllegal, banzaiStepRefusal, banzaiSteps, banzaiState, banzaiWindowsPending, concealRtphUnits, concealmentActive, declareIllegal as banzaiIllegal, dcChargeOptions, isJapanese, obConcealment, redactState } from '@asl/rules';
 import { counterTerrainIllegal, defaultFortPlacement, fortArea, fortCounters, fortKindName, fortPlaceIllegal, fortPools, fortSetupIllegal, fortificationView, fortificationsParams, hipIllegal, isPillboxLoc, roadblockExtension, type FortPlacement } from '@asl/rules';
 import { CZ_OVR_DECISION, MANDATORY_TPBF, OFFBOARD_SETUP_DECISION, OVR_EVADE, OVR_PLACE, entryCz, isPlacementHex, obCz } from '@asl/rules';
-import { dashEndHexes, dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, moveGoesOn, ovrStep, shortName as moveShortName, tpbfPanel } from './game/movementEntries';
+import { previewMovingSelection, dashEndHexes, dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, moveGoesOn, ovrStep, shortName as moveShortName, tpbfPanel } from './game/movementEntries';
 import { advanceNote, overstackBadges, overstackStepNote, vehicleTargets } from './game/overstacking';
 import { ccStateOf, isGroundLoc, arcSpine, bunkerTrenches, inPillboxCa, pillboxCcUnits, pillboxKnownToSide, pillboxLoc, pillboxMf, possiblePillbox } from '@asl/rules';
 import { BoardView, type BoardOverlay, type FireHex, type FortHex, type FortifiedHex, type HexBadge, type HexControl, type Placement, type RubbleHex } from './board/BoardView';
@@ -227,7 +230,8 @@ import { addToGroupBlocked, aimsAt, beyondRange, blindFireOffered, fireLeaders, 
 import { endPhaseWarning, type EndPhaseWarning } from './game/endPhaseGuard';
 import { oppEntries } from './game/opportunityFire';
 import { sprayEntries, sprayRefusal } from './game/sprayingFire';
-import { arcNote, mgFieldsOfFire, mgWheelEntries, laneDrawings, laneGrainHints, lanePills, lanePreviews, laneSnapChoices, nextLaneId, placementFor, placementHandles, placementsAt, previewDrawing, weaponEntries } from './game/mgRules';
+import { FieldOfFireDialog } from './game/FieldOfFireDialog';
+import { withUnambiguousFieldOfFire, fieldOfFireChoices, arcNote, mgFieldsOfFire, mgWheelEntries, laneDrawings, laneGrainHints, lanePills, lanePreviews, laneSnapChoices, nextLaneId, placementFor, placementHandles, placementsAt, previewDrawing, weaponEntries } from './game/mgRules';
 import { Modal } from './ui/Modal';
 import { useStackCardHold } from './settings/stackCardHold';
 import { deployEntries, type DeployEntry, type DeployOption } from './game/deployEntries';
@@ -235,6 +239,7 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 import type { MapPoint, Session } from './game/session';
 import type { InkStroke } from './board/ink';
 import { SetupTray, type TrayGroup } from './panels/SetupTray';
+import { SetupWeaponAssignments } from './panels/SetupWeaponAssignments';
 import { FortTray, fortMarker, type FortSpec } from './panels/FortTray';
 import { useScatterPlanner } from './panels/ScatterPlanner';
 import { useEntryGroupsPicker } from './panels/EntryGroupsPicker';
@@ -317,7 +322,7 @@ export interface SsScreen {
   /** Tints the board pane's frame: red for a virtual board, amber for a rewound one. */
   status: 'live' | 'rewound' | 'virtual';
   /** The virtual board's Move tool: the counter a press on a hex picks up (its stack goes with it), and where it is dropped. */
-  drag?: { piece(hex: HexId): string | null; drop(hex: HexId, piece: string): void };
+  drag?: { piece(hex: HexId, e: { shift: boolean }): string | null; drop(hex: HexId, piece: string): void };
   /** The danger map: each hex's colour (drawn over the counters). */
   heat?: { hex: HexId; color: number }[] | null;
   /** The hex under the pointer (the danger map's readout). */
@@ -358,14 +363,14 @@ function useSideCollapsed(): [boolean, (on: boolean) => void] {
     document.documentElement.classList.toggle('side-collapsed', on);
     return () => document.documentElement.classList.remove('side-collapsed');
   }, [on]);
-  const set = (v: boolean) => {
+  const set = useCallback((v: boolean) => {
     setOn(v);
     try {
       localStorage.setItem(SIDE_KEY, v ? '1' : '0');
     } catch {
       /* private mode etc.: not remembered */
     }
-  };
+  }, []);
   return [on, set];
 }
 
@@ -493,6 +498,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   // Markers left off the counters (M held, or the HUD toggle), so the counter underneath can be read.
   const [markersHidden, setMarkersHidden] = useState(false);
   const [peekBare, setPeekBare] = useState(false);
+  const [objectivesHidden, setObjectivesHidden] = useState(false);
+  const [controlMarkersHidden, setControlMarkersHidden] = useState(false);
   // The dice log: the last rolls, pulled back up over the tray. The briefing: the scenario card, over the board.
   const [diceLog, setDiceLog] = useState(false);
   const [briefing, setBriefing] = useState(false);
@@ -711,6 +718,10 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   }, [mode]);
   /** A Kindling attempt being composed (full ASL B25.11): the Location, the MMC attempting, and a SMC attempting alone. */
   const [kindle, setKindle] = useState<{ loc: string; picks: string[]; self: string | null } | null>(null);
+  // Full ASL Searching (ASLRB A12.152): the hexes the searcher leaves out, drafted on the map for the decision `id`.
+  const [leaveOut, setLeaveOut] = useState<{ id: string; hexes: string[] }>({ id: '', hexes: [] });
+  // Full ASL "Mop Up with…" (ASLRB A12.153): the units declaring together, chosen on the map.
+  const [mopWith, setMopWith] = useState<PieceId[] | null>(null);
   /** A Flame clearance being composed (full ASL B24.72): the Location and the units joining the one DR. */
   const [douse, setDouse] = useState<{ loc: string; picks: string[]; flame?: number } | null>(null);
   // Full ASL Deployment (ASLRB A1.31): the weapons the second half-squad takes, asked before the NTC when the squad has two or more.
@@ -773,31 +784,30 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   /** The side whose decision this browser may answer; undefined when it is someone else's move (or we are watching). */
   // While results are still being revealed nobody gives orders: the decision shown may be gone already.
   const owner = !resolving && decision && (session.mySide === undefined || decision.owner === session.mySide) ? decision.owner : undefined;
+  // These decisions require panel controls. Reveal them once when this seat can answer,
+  // including when reopening a game with the Orders panel previously collapsed.
+  useEffect(() => {
+    if (owner && (decision?.kind === ONCE_DR_DECISION || decision?.kind === ACQ_CHOICE_DECISION)) setSideCollapsed(false);
+  }, [decision?.id, decision?.kind, owner, setSideCollapsed]);
   const waitingOn = !resolving && decision && !owner ? decision.owner : undefined;
   const ms = moveState(env);
   /**
    * SK1 3.3: a moving stack may break up. With only some of its units ticked in the Stack panel, a step takes those on
-   * and the rest stop where they are (`move.step` `units`); null while every unit (or none) is ticked.
+   * and the rest wait to move separately (`move.step` `units`); null while every unit (or none) is ticked.
    */
   const goingOn = useMemo(() => {
     if (!ms || ms.vehicle || ms.units.length < 2) return null;
     const ticked = ms.units.filter((u) => selected.has(u));
     return ticked.length && ticked.length < ms.units.length ? ticked : null;
   }, [ms, selected]);
+  const movementPreview = useMemo(() => previewMovingSelection(engine, state, owner, goingOn), [engine, state, owner, goingOn]);
+  const previewMs = moveState(engine.env(movementPreview)) ?? ms;
   const legal = useMemo((): Action[] => {
     const all = owner ? engine.legalActions(state, owner) : [];
-    const d = engine.currentDecision(state);
-    if (!owner || !goingOn || !ms || !d) return all;
-    // The steps the ticked units could take once the others had stopped (fewer MF without their leader, SK1 3.3).
-    try {
-      const after = engine.submit(state, { type: 'move.stopUnits', units: ms.units.filter((u) => !goingOn.includes(u)), side: owner, decisionId: d.id } as Action).state;
-      const steps = engine.legalActions(after, owner).filter((a) => a.type === 'move.step').map((a): Action => ({ ...a, units: goingOn }));
-      return [...all.filter((a) => a.type !== 'move.step'), ...steps];
-    } catch {
-      return all;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, state, owner, goingOn]);
+    if (!owner || !goingOn || movementPreview === state) return all;
+    const steps = engine.legalActions(movementPreview, owner).filter((a) => a.type === 'move.step').map((a): Action => ({ ...a, units: goingOn }));
+    return [...all.filter((a) => a.type !== 'move.step'), ...steps];
+  }, [engine, state, owner, goingOn, movementPreview]);
   /**
    * Two friendly vehicles left in one hex (SK4 3.3.2): the owner is asked at once to wreck one, rather than left to find
    * the entry on the wheel while the phase will not end. "Move one on" puts it off until the next change of state.
@@ -1182,8 +1192,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   /**
    * The unit in a hex that takes a weapon dropped there: one of the weapon's group, carrying the
    * fewest weapons so far, a squad before a leader, and one that may take it (offboard, a leader
-   * cannot take an HMG: SK1 4.0). (To hand a leader a weapon while a squad shares its hex, drop
-   * the weapon before the squad is placed.)
+   * cannot take an HMG: SK1 4.0). The Weapon assignments controls let the player choose a particular carrier.
    */
   const swHolderAt = (swId: PieceId, hex: HexId, assign: Record<PieceId, PieceId> = swAssign): PieceId | null => {
     const sw = state.pieces[swId];
@@ -1201,6 +1210,10 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       setError('A weapon must be set up with a unit of its group: place one in that hex first');
       return;
     }
+    assignSw(swId, holder);
+  };
+  const assignSw = (swId: PieceId, holder: PieceId) => {
+    if (!placing || !pending[holder]) return;
     const next = { ...swAssign, [swId]: holder };
     // The card's constraints bind the weapon where it now stands (a Gun beside a building), as they bind a unit placed.
     const err = weaponDropIllegal(env, placing.owner, todo, pending, swAssign, swId, holder);
@@ -1591,7 +1604,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   };
   // Weapons in the tray, not yet given to a unit, stand nowhere (not with the carrier the card gave them).
   const swWhere = useMemo(() => ({ ...Object.fromEntries(swTodo.map((w) => [w.id, '-'])), ...swAssign }), [swTodo, swAssign]);
-  const setupError = placing ? plain(placementIllegal(shownEnv, placing.owner, todo, pending, false, swWhere) ?? swAssignmentIllegal(env, placing.owner, todo, swAssign) ?? reserveIllegal(env, placing.owner, todo, pending, swAssign)) : null;
+  const reserveWeapons = useMemo(() => placing?.kind === 'offboardSetup' ? reserveWeaponAssignments(env, todo, swTodo, pending, swAssign) : { sw: swAssign, error: null, weapons: 0 }, [placing, env, todo, swTodo, pending, swAssign]);
+  const setupError = placing ? plain(reserveWeapons.error ?? placementIllegal(shownEnv, placing.owner, todo, pending, false, { ...swWhere, ...reserveWeapons.sw }) ?? swAssignmentIllegal(env, placing.owner, todo, reserveWeapons.sw) ?? reserveIllegal(env, placing.owner, todo, pending, reserveWeapons.sw)) : null;
   // A card's deployment hexes with minimums by each (LMA9 SSR 1): how far the placements so far go.
   const anchors = useMemo(() => (placing ? setupAnchorProgress(env, placing.owner, pending, swWhere) : []), [placing, env, pending, swWhere]);
   // A reserve rule (SSR tactical reserve) lets this setup leave units behind to enter later.
@@ -1623,6 +1637,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   // Control chits only on the hexes a victory condition turns on, read as it reads them; elsewhere they are clutter.
   const control = useMemo(() => (controlMatters(scenario) ? controlChits(env, scenario) : {}), [env, scenario]);
 
+  const [mgArcAsk, setMgArcAsk] = useState<{ state: GameState; owner: string; action: Omit<Action, 'side' | 'decisionId'>; keepSelection: boolean } | null>(null);
+  useEffect(() => setMgArcAsk(null), [state, owner]);
+
   const reset = () => {
     setSelected(new Set());
     setTarget(null);
@@ -1637,8 +1654,17 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
 
   const run = (a: Omit<Action, 'side' | 'decisionId'>, keepSelection = false) => {
     if (resolving) return 'Wait for the dice: the last action is still being resolved';
+    const decl = (a.type === 'fire' || a.type === 'defFire') ? withUnambiguousFieldOfFire(env, a['decl'] as FireDeclaration) : undefined;
+    if (decl) a = { ...a, decl };
+    if (decl && owner && fieldOfFireChoices(env, decl).length) {
+      const why = plain(session.check(a));
+      if (why) { setError(why); return why; }
+      setMgArcAsk({ state, owner, action: a, keepSelection });
+      return 'Choose the Field of Fire before rolling';
+    }
     setSnapShown(null);
     const err = session.act(withGoingOn(a));
+    if (!err && decl?.snap && ms) setSnapShown({ hex: decl.snap[0], from: decl.snap[1], units: firstFireTargets(env, ms) });
     setError(plain(err));
     if (!err && !keepSelection) reset();
     return err;
@@ -1732,6 +1758,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   };
   /** MF a moving unit still has for any step; the road bonus (shown apart) pays only for another road step. */
   const mfLeft = (u: PieceId) => (ms ? (ms.allowance[u] ?? 0) - (ms.spent[u] ?? 0) : 0);
+  const previewMfLeft = (u: PieceId) => (previewMs ? (previewMs.allowance[u] ?? 0) - (previewMs.spent[u] ?? 0) : 0);
   /**
    * A moving stack that can go nowhere because some of its units are out of MF while the others still have
    * some (SK1 3.3 lets the stack break up): who is spent and who could go on.
@@ -1989,7 +2016,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     ? {
         type: placing.kind === 'setup' ? 'setup.place' : 'setup.offboard',
         placements: pending,
-        ...(Object.keys(swAssign).length ? { sw: swAssign } : {}),
+        ...(Object.keys(reserveWeapons.sw).length ? { sw: reserveWeapons.sw } : {}),
         ...(Object.keys(gunsField).length ? { guns: gunsField } : {}),
         ...(Object.keys(vehiclesField).length ? { vehicles: vehiclesField } : {}),
         ...(hiddenField.length ? { hidden: hiddenField } : {}),
@@ -2025,7 +2052,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           setupError ??
           fortBlocked ??
           (reserve ? null : setupLeft > 0 ? `${setupLeft} unit(s) still to place` : swLeft > 0 ? `${swLeft} weapon(s) still to place` : caLeft > 0 ? `${caLeft} Gun(s) still need a Covered Arc: click a segment of the ring around each (face…)` : null),
-        ...(reserve && setupLeft > 0 ? { hint: `${setupLeft} unit(s) stay in reserve and enter on Turn ${reserve.turn}` } : {}),
+        ...(reserve && setupLeft > 0 ? { hint: `${setupLeft} unit(s) and ${reserveWeapons.weapons} SW stay in reserve and enter on Turn ${reserve.turn}` } : {}),
         onClick: () => (fortLeftOver.length ? setFortConfirm(fortLeftOver) : sendSetup()),
       }
     : null;
@@ -2367,10 +2394,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       const p = state.pieces[x];
       return !!p && !p.tags['fire'] && defOf(env, p).kind === 'sw';
     });
-  const declMarkerOf = (id: PieceId): string | null =>
-    decision?.kind === 'firstFire'
-      ? state.pieces[id]?.tags['fire'] && !(state.pieces[id]?.tags['fire'] === 'first' && directsRofOnly(id)) ? 'Final' : 'First'
-      : phase === 'PFPh' ? 'FirePrep' : phase === 'AFPh' ? 'FireAdv' : phase === 'DFPh' ? 'Final' : null;
+  const declMarkerOf = (id: PieceId): string | null => declaredFireMarker(state.pieces[id], phase, decision?.kind === 'firstFire', directsRofOnly(id));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   /** The hexside a Snap Shot at the moving stack in `loc` may be traced to now (full ASL, ASLRB A8.15), or null. */
   const snapAt = (loc: string): [HexId, HexId] | null => (decision?.kind === 'firstFire' ? env.query('fire.snapSide', { target: loc }, null) : null);
@@ -2464,8 +2488,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       setError(why);
       return;
     }
-    const units = firstFireTargets(env, ms);
-    if (!run({ type: 'defFire', decl })) setSnapShown({ hex: snap[0], from: snap[1], units });
+    run({ type: 'defFire', decl });
   };
   /** The Snap Shot entries of the wheel on the moving stack's hex, in full ASL Defensive First Fire (none in the Starter Kit). */
   function snapItems(hex: HexId): WheelItem[] {
@@ -3064,6 +3087,14 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     run({ type: 'defFire', decl: { ...cur.decl, ...(Object.keys(chosen).length ? { at: chosen } : {}) } });
   }
 
+  // A "Mop Up with…" draft belongs to its PFPh.
+  useEffect(() => setMopWith(null), [phase, state.turn, state.attacker]);
+  const searchMarks = useMemo(() => {
+    if (!fullAslRules) return [];
+    const name = (def: string) => (statics.counters[def] ? defLabel(statics.counters[def]!) : def);
+    return searchedThisPhase(present.log, name, (b) => buildingHexes(b));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [present.log, fullAslRules]);
   const overlay: BoardOverlay = useMemo(() => {
     const highlights = new Map<HexId, number>();
     // A window: its Location amber, its countdown over it for both seats, and in "Ask each time" its choices as handles.
@@ -3087,6 +3118,87 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           }))
         : [];
       return { selectedHex, highlights, selectedPieces: new Set<PieceId>(), los: null, badges, controls };
+    }
+    // Full ASL Searching (ASLRB A12.152): after the dr, every Accessible hex ringed; a click toggles it searched or left
+    // out, the own hex always searched; the handle at the stack confirms. The other seat sees the pause, the dr and the
+    // number left out (public), never the draft.
+    if (decision?.kind === SEARCH_HEXES_DECISION && !resolving) {
+      const data = searchHexesData(decision);
+      const own = hexOfLoc(data.loc);
+      if (owner === decision.owner) {
+        const left = leaveOut.id === decision.id ? leaveOut.hexes : [];
+        const step = leaveOutStep(decision, left);
+        const controls: HexControl[] = [];
+        for (const r of step.rings) {
+          highlights.set(r.hex, r.state === 'left' ? RED : r.state === 'own' ? BLUE : GREEN);
+          if (r.state === 'own') continue;
+          controls.push({
+            id: `so-${r.hex}`,
+            hex: r.hex,
+            angle: 180,
+            dist: 0.45,
+            glyph: r.state === 'left' ? '✕' : '✓',
+            tag: r.state === 'left' ? 'LEFT OUT' : 'SEARCH',
+            tone: 'hull',
+            active: r.state === 'searched',
+            hint: r.state === 'left' ? 'Left out: click to search it after all' : `Searched: click to leave it out (any Accessible hex may be, Open Ground or the hex just left too; ASLRB A12.152)`,
+            onClick: () => setLeaveOut({ id: decision.id, hexes: toggleLeaveOut(decision, left, r.hex) }),
+          });
+        }
+        controls.push({
+          id: 'so-confirm',
+          hex: own,
+          angle: 0,
+          dist: 0.8,
+          glyph: '✓',
+          tag: step.confirm.label.replace(/^✓ /, '').toUpperCase(),
+          tone: 'turret',
+          active: step.confirm.enabled,
+          disabled: !step.confirm.enabled,
+          hint: step.confirm.enabled ? `${step.confirm.label}: every Location of each is revealed (ASLRB A12.152)` : `Leave out exactly ${data.leaveOut} hex${data.leaveOut === 1 ? '' : 'es'}: the Final dr (ASLRB A12.152)`,
+          onClick: () => step.confirm.enabled && run({ type: 'search.hexes', leaveOut: step.confirm.leaveOut }),
+        });
+        return { selectedHex: own, highlights, selectedPieces: new Set<PieceId>(), los: null, controls, badges: [{ hex: own, text: `${step.title} · ${own.replace(/^[a-z]+/, '')} always` }] };
+      }
+      highlights.set(own, AMBER);
+      return { selectedHex, highlights, selectedPieces: new Set<PieceId>(), los: null, badges: [{ hex: own, text: `${sideNameOf(env, decision.owner)} choosing the hexes to search · dr ${data.dr}, ${data.leaveOut} left out` }] };
+    }
+    // Full ASL Mopping Up (ASLRB A12.153, A20.23): a "Guard" handle on each unit of the ATTACKER's in the building that may
+    // take the surrendering unit on.
+    if (decision?.kind === MOPUP_GUARD_DECISION && !resolving) {
+      const hs = guardHandles(env, decision);
+      const who = state.pieces[hs[0]?.surrendering ?? ''];
+      const at = who && who.loc.kind === 'hex' ? who.loc.hex : null;
+      if (at) highlights.set(at, RED);
+      if (owner !== decision.owner) return { selectedHex, highlights, selectedPieces: new Set<PieceId>(), los: null, badges: at ? [{ hex: at, text: `Surrenders: ${sideNameOf(env, decision.owner)} choosing its Guard` }] : [] };
+      for (const h of hs) highlights.set(h.hex, GREEN);
+      const controls: HexControl[] = hs.map((h, k) => ({ id: `guard-${h.unit}`, hex: h.hex, angle: 30 + 40 * (k % 3), dist: 0.7, glyph: '⛨', tag: `GUARD ${pieceLabel(env, state.pieces[h.unit]).replace(/^\S+ /, '')}`, tone: 'turret' as const, hint: h.hint, onClick: () => run({ type: 'mopUp.guard', guard: h.unit }) }));
+      return { selectedHex: at ?? selectedHex, highlights, selectedPieces: new Set<PieceId>(who ? [who.id] : []), los: null, controls, ...(at ? { badges: [{ hex: at, text: 'Surrenders: choose its Guard (ASLRB A12.153)' }] } : {}) };
+    }
+    // "Mop Up with…" (ASLRB A12.153 "If necessary, two or more units in different hexes"): the other MMC that may join lit,
+    // the two-hex reach of those chosen, the Locations still out of it red; a handle adds or drops a unit, one confirms.
+    if (mopWith && phase === 'PFPh' && decision?.kind === 'phase' && owner === decision.owner) {
+      const m = mopUpWith(env, owner, mopWith, (units) => plain(session.check({ type: 'mopUp.declare', units })));
+      for (const h of m.reach) highlights.set(h, BLUE);
+      for (const h of m.uncovered) highlights.set(h, RED);
+      const controls: HexControl[] = [];
+      const hexOfP = (id: PieceId) => (state.pieces[id]?.loc.kind === 'hex' ? (state.pieces[id]!.loc as { hex: string }).hex : '');
+      for (const u of mopWith) highlights.set(hexOfP(u), GREEN);
+      for (const p of m.candidates) {
+        const h = (p.loc as { hex: string }).hex;
+        if (mopWith.some((u) => hexOfP(u) === h)) continue;
+        highlights.set(h, AMBER);
+        controls.push({ id: `mw-${p.id}`, hex: h, angle: 150, dist: 0.7, glyph: '+', tag: 'ADD', tone: 'hull', hint: `Add ${pieceLabel(env, p)}: it declares too, and becomes TI (ASLRB A12.153)`, onClick: () => setMopWith([...mopWith, p.id]) });
+      }
+      for (const u of mopWith.slice(1)) controls.push({ id: `mw-x-${u}`, hex: hexOfP(u), angle: 150, dist: 0.7, glyph: '−', tag: 'DROP', tone: 'hull', hint: 'Leave this unit out', onClick: () => setMopWith(mopWith.filter((x) => x !== u)) });
+      const first = hexOfP(mopWith[0]!);
+      controls.push({ id: 'mw-ok', hex: first, angle: 0, dist: 0.8, glyph: '✓', tag: 'MOP UP', tone: 'turret', active: !m.ok, disabled: !!m.ok, hint: m.ok ?? 'Mop Up together: each is TI (ASLRB A12.153)', onClick: () => {
+        if (m.ok) return;
+        setMopWith(null);
+        run({ type: 'mopUp.declare', units: [...mopWith] });
+      } });
+      controls.push({ id: 'mw-cancel', hex: first, angle: 60, dist: 0.8, glyph: '✕', tag: 'CANCEL', tone: 'hull', hint: 'No Mopping Up', onClick: () => setMopWith(null) });
+      return { selectedHex: first, highlights, selectedPieces: new Set<PieceId>(mopWith), los: null, controls, badges: [{ hex: first, text: m.uncovered.length ? `Mop Up with… · ${m.uncovered.length} ground Location${m.uncovered.length === 1 ? '' : 's'} out of reach` : 'Mop Up with… · every Location in reach' }] };
     }
     // Scatter setup / entry groups (SSR): green = hexes to pick from, amber = chosen, blue = secret or beside a chosen one.
     const SSR_TONE = { pick: GREEN, chosen: AMBER, chosenSecret: BLUE, near: BLUE } as const;
@@ -3292,6 +3404,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     for (const f of mgFieldsOfFire(shown, statics)) badges.push({ hex: f.hex, text: `${pieceLabel(shownEnv, shown.pieces[f.weapon]).replace(/^\S+ /, '')} Field of Fire (A9.21)` });
     const movingAt = ms?.hex ?? ms?.off ?? null;
     if (ms && movingAt && ring?.hex !== movingAt) {
+      const ms = previewMs!;
       const units = ms.units.filter((u) => state.pieces[u]);
       const left = (u: PieceId) => (ms.allowance[u] ?? 0) - (ms.spent[u] ?? 0);
       const first = units[0];
@@ -3516,8 +3629,10 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     // hexside it crossed, where the shot is traced; otherwise nothing of it is on the map.
     const snapPreview = snapAim && target && ms && decision?.kind === 'firstFire' && target === moveLoc(ms) ? snapAt(target) : null;
     const snap = snapShown ? { hex: snapShown.hex, from: snapShown.from, units: new Set<PieceId>(snapShown.units) } : snapPreview && ms ? { hex: snapPreview[0], from: snapPreview[1], units: new Set<PieceId>(firstFireTargets(env, ms)) } : null;
-    return { controls, badges, ...(arrows.length ? { arrows } : {}), selectedHex, highlights, selectedPieces: selected, los, ...(declaredFire ? { declaredFire } : {}), ...(spent.size ? { spent } : {}), ...(ghost.size ? { ghost } : {}), ...(onRoad ? { onRoad } : {}), ...(smokeTried?.size ? { smokeTried } : {}), ...(amUnits?.size ? { assaultMoving: amUnits } : {}), ...(bypass ? { bypass, inBypass: inBypass! } : {}), ...(snap ? { snap } : {}), ...(fireLanes.length ? { fireLanes } : {}) };
-  }, [czWin, czAsk, czLeft, czOnline?.held, snapAim, sprayWith, lanePlacing, laneHovered, laneChosen, lanePlaces, rotation, snapShown, ms, legal, selected, lowCrawl, target, selectedHex, isFireDecision, state, env, placing, picked, pending, todo, phase, routs, routing, routShown, routChoosing, routPreviewShown, ccPick, ccMarks, surrender, chargePick, theirDraft, fortifying, fortifiable, fortPicks, ssrMarks, caFor, caTurret, pendingCa, pendingTca, swHexes, ring, owner, decision, session, turnable, mode, anchors, obaShown, banzaiDraft, banzaiUnit, bypassControls, smokePlan, smokeNext, dashTo, shownEnv]);
+    // Full ASL: the hexes searched or Mopped Up this phase keep a dashed outline and a chip of what they showed (A12.152).
+    for (const m of searchMarks) if (m.chip) badges.push({ hex: m.hex, text: m.chip });
+    return { controls, badges, ...(searchMarks.length ? { outlines: searchMarks.map((m) => ({ hex: m.hex, color: 0x4fd6d0 })) } : {}), ...(arrows.length ? { arrows } : {}), selectedHex, highlights, selectedPieces: selected, los, ...(declaredFire ? { declaredFire } : {}), ...(spent.size ? { spent } : {}), ...(ghost.size ? { ghost } : {}), ...(onRoad ? { onRoad } : {}), ...(smokeTried?.size ? { smokeTried } : {}), ...(amUnits?.size ? { assaultMoving: amUnits } : {}), ...(bypass ? { bypass, inBypass: inBypass! } : {}), ...(snap ? { snap } : {}), ...(fireLanes.length ? { fireLanes } : {}) };
+  }, [previewMs, declared, directors, leaveOut, mopWith, searchMarks, resolving, czWin, czAsk, czLeft, czOnline?.held, snapAim, sprayWith, lanePlacing, laneHovered, laneChosen, lanePlaces, rotation, snapShown, ms, legal, selected, lowCrawl, target, selectedHex, isFireDecision, state, env, placing, picked, pending, todo, phase, routs, routing, routShown, routChoosing, routPreviewShown, ccPick, ccMarks, surrender, chargePick, theirDraft, fortifying, fortifiable, fortPicks, ssrMarks, caFor, caTurret, pendingCa, pendingTca, swHexes, ring, owner, decision, session, turnable, mode, anchors, obaShown, banzaiDraft, banzaiUnit, bypassControls, smokePlan, smokeNext, dashTo, shownEnv]);
 
   // ------------------------------------------------------------------ board clicks
   const onHexClick = (hex: HexId, e: { shift: boolean; ctrl: boolean; at: MapPoint; screen?: { x: number; y: number } }) => {
@@ -4369,9 +4484,21 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     return out;
   }
 
+  /** A scenario choice takes precedence over orders for the hex or counter (#373). */
+  function pendingScenarioItems(): WheelItem[] | null {
+    if (!owner || decision?.kind !== ONCE_DR_DECISION) return null;
+    const rule = onceDrRules(env).find((x) => x.index === decision.data?.['index'])?.q.rule ?? 'scenario choice';
+    return [action(`Resolve ${rule} first`, () => setSideCollapsed(false), {
+      icon: '?',
+      hint: 'Choose “Make the dr” or “Not this turn” in the Orders panel before continuing the phase.',
+    })];
+  }
+
   function wheelItems(hex: HexId): WheelItem[] {
     const items: WheelItem[] = [];
     if (!owner || !decision) return items;
+    const scenarioItems = pendingScenarioItems();
+    if (scenarioItems) return scenarioItems;
     const own = selectableAt(hex);
     // The units an order applies to: the current selection if it is (partly) in this hex, else the whole stack.
     const chosen = [...selected].filter((id) => own.includes(id));
@@ -4983,6 +5110,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           else if (dts.length) items.push(group('Double Time now…', dts.map(dtItem), { icon: '»' }));
           const de = dashEntry(env);
           if (de) items.push(action(de.label, () => setMode(mode === 'dash' ? 'normal' : 'dash'), { icon: '⇢', active: mode === 'dash', disabled: !!de.disabled, hint: de.disabled ?? de.hint }));
+          // Searching (ASLRB A12.152): one MF more where the stack stands, its last act; greyed with the engine's reason.
+          const se = searchEntry(env, plain(session.check({ type: 'move.search' })));
+          if (se) items.push(action(se.label, () => run({ type: 'move.search' }), { icon: '⌕', disabled: !!se.disabled, hint: se.disabled ?? se.hint }));
         }
         // A move the rules forbid to end yet (full ASL: a berserk charge, ASLRB A15.431) keeps its entry, greyed with the reason.
         const endWhy = plain(session.check({ type: 'move.end' }));
@@ -4992,16 +5122,16 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           items.push(action(`End move${there}`, () => run({ type: 'move.end' }), endOpts(`${names(ms.units)} stop; then this stack can move`)));
         } else if (ticked.length && ticked.length < ms.units.length) {
           const rest = ms.units.filter((u) => !ticked.includes(u));
-          items.push(action(`Stop ${names(ticked)} here`, () => run({ type: 'move.stopUnits', units: ticked }), { icon: '■', hint: `The rest (${names(rest)}) keep moving` }));
-          items.push(action(`Go on with ${names(ticked)} only`, () => run({ type: 'move.stopUnits', units: rest }), { icon: '➜', hint: `${names(rest)} stop here` }));
-          items.push(action('End move (whole stack)', () => run({ type: 'move.end' }), endOpts()));
+          items.push(action(`Stop ${names(ticked)} here`, () => run({ type: 'move.stopUnits', units: ticked }), { icon: '■', hint: `End their movement for this phase; the rest (${names(rest)}) keep moving` }));
+          items.push(action(`Go on with ${names(ticked)} first`, () => run({ type: 'move.split', units: rest }), { icon: '➜', hint: `${names(rest)} wait here and move next, keeping their remaining MF` }));
+          items.push(action('End move (this group)', () => run({ type: 'move.end' }), endOpts()));
         } else {
           items.push(action('End move', () => run({ type: 'move.end' }), endOpts()));
           if (ms.units.length > 1)
             items.push(
               group('Stop here…', ms.units.map((u) => action(pieceLabel(env, state.pieces[u]), () => run({ type: 'move.stopUnits', units: [u] }))), {
                 icon: '■',
-                hint: 'Leave one unit in this hex; the rest keep moving',
+                hint: 'End one unit’s movement for this phase; the rest keep moving',
               }),
             );
         }
@@ -5118,6 +5248,19 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
               hint: why ?? `Try to start a Flame in the ${terrainOf(env, loc).name}: Kindle # ${n!.kindle}; every attempt here is predesignated at once (ASLRB B25.11)`,
             }),
           );
+          // Mopping Up (ASLRB A12.153): each MMC here in a multi-hex or multi-level building, greyed with the engine's reason;
+          // "Mop Up with…" when it alone cannot reach every ground Location the side does not Control.
+          {
+            const check = (units: PieceId[]) => plain(session.check({ type: 'mopUp.declare', units }));
+            const entries = ownHere
+              .filter((p) => !!mmcOf(env, p))
+              .map((p) => ({ p, e: mopUpEntry(env, p, owner!, check) }))
+              .filter((x): x is { p: Piece; e: NonNullable<ReturnType<typeof mopUpEntry>> } => !!x.e);
+            const mk = (x: (typeof entries)[number], label: string) =>
+              action(label, () => (x.e.withMore ? setMopWith([x.p.id]) : run({ type: 'mopUp.declare', units: [x.p.id] })), { icon: '⌂', disabled: !!x.e.disabled, active: !!mopWith?.includes(x.p.id), hint: x.e.disabled ?? x.e.hint });
+            if (entries.length === 1) items.push(mk(entries[0]!, `${entries[0]!.e.label}${where}`));
+            else if (entries.length > 1) items.push(group(`Mop Up…${where}`, entries.map((x) => mk(x, `${pieceLabel(env, x.p).replace(/^\S+ /, '')}: ${x.e.label}`)), { icon: '⌂', hint: 'Choose the MMC that declares (ASLRB A12.153)' }));
+          }
           // Entrenching (ASLRB B27.11): a foxhole dug by any unbroken MMC here that has attempted nothing yet, at ground level.
           if (!levelOfLoc(loc)) {
             const hexWhy = entrenchHexIllegal(env, hex);
@@ -6007,6 +6150,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   function chitItems(p: Piece): WheelItem[] {
     const items: WheelItem[] = [];
     if (!owner) return items;
+    const scenarioItems = pendingScenarioItems();
+    if (scenarioItems) return scenarioItems;
     const hex = p.loc.kind === 'hex' || p.loc.kind === 'offboard' ? p.loc.hex : p.loc.kind === 'held' ? hexOfId(state, p.loc.by) : undefined;
     const unitsHere = hex ? stackIn(shownEnv, hex).map((e) => e.piece) : [];
     const mine = p.side === owner;
@@ -6323,7 +6468,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             setWheel({ hex, at });
           }}
           onDropPiece={(hex, id) => (ss?.drag ? ss.drag.drop(hex, id) : placing && trayTodo.some((p) => p.id === id) && place(id, hex))}
-          draggablePiece={(hex) => (ss?.drag ? ss.drag.piece(hex) : placing ? (picked && trayPending[picked] === hex ? picked : placedAt(hex)) : null)}
+          draggablePiece={(hex, e) => (ss?.drag ? ss.drag.piece(hex, e) : placing ? (picked && trayPending[picked] === hex ? picked : placedAt(hex)) : null)}
           onReturnPiece={(id) => pending[id] && unplace(id, false)}
           fx={fx.boardFx}
           animate={fxLevel !== 'off'}
@@ -6339,6 +6484,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           outOfPlay={outOfPlay}
           hidePieces={unitsHidden || peekTerrain || !!ss?.hideUnits}
           hideMarkers={markersHidden || peekBare || !!ss?.hideMarkers}
+          hideObjectives={objectivesHidden}
+          hideControlMarkers={controlMarkersHidden}
           weather={weatherFx && fxLevel !== 'off' ? { kind: weatherFxKind(weather), windAngle } : null}
           ink={ss?.ink}
           pen={ss?.pen ?? null}
@@ -6379,6 +6526,10 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             onToggleDiceLog={() => setDiceLog((o) => !o)}
             unitsHidden={unitsHidden || peekTerrain}
             onToggleUnits={() => setUnitsHidden((h) => !h)}
+            objectivesHidden={objectivesHidden}
+            onToggleObjectives={() => setObjectivesHidden((h) => !h)}
+            controlMarkersHidden={controlMarkersHidden}
+            onToggleControlMarkers={() => setControlMarkersHidden((h) => !h)}
             markersHidden={markersHidden || peekBare}
             onToggleMarkers={() => setMarkersHidden((h) => !h)}
             onRotate={(dir) => setQuarterTurns((q) => q + dir)}
@@ -6511,6 +6662,16 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           picking={ccPick?.unit ?? null}
           onPick={(unit, keep) => setCcPick(unit && decision ? { unit, decisionId: decision.id, ...(keep ? { keep } : {}) } : null)}
         />
+        {mgArcAsk && mgArcAsk.state === state && mgArcAsk.owner === owner && (
+          <FieldOfFireDialog
+            decl={mgArcAsk.action['decl'] as FireDeclaration}
+            choices={fieldOfFireChoices(env, mgArcAsk.action['decl'] as FireDeclaration)}
+            name={(id) => pieceLabel(env, state.pieces[id])}
+            hexName={hexLabel}
+            onCancel={() => setMgArcAsk(null)}
+            onFire={(decl) => { const pending = mgArcAsk; setMgArcAsk(null); run({ ...pending.action, decl }, pending.keepSelection); }}
+          />
+        )}
         {yourCall && owner && (
           <>
             <div className={`board-glow side-${owner}`} aria-hidden="true" />
@@ -6552,6 +6713,16 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             </div>
             <p className="muted small">
               Off (&ldquo;Don&rsquo;t ask&rdquo;): your standing orders, set on each stack&rsquo;s wheel, answer the choices your &ldquo;?&rdquo; and hidden units face while the opponent waits. On: you are asked, on the map. Either way the opponent waits the same few seconds, so the wait tells nothing (A12.1 footnote 18).
+            </p>
+            <div className="set-row toggle">
+              <span className="set-label">Roll for Search casualties</span>
+              <label className="switch">
+                <input type="checkbox" aria-label="Roll for Search casualties" checked={czMySides.every((sd) => cz.prefs(sd).orders?.[CZ_SIDE_KEY]?.searchCasualty ?? true)} onChange={(e) => czMySides.forEach((sd) => cz.setOrder(sd, CZ_SIDE_KEY, { searchCasualty: e.target.checked }))} />
+                <span className="knob" />
+              </label>
+            </div>
+            <p className="muted small">
+              Your standing order when the enemy Searches or Mops Up where something entitles you to a Search Casualty dr: on, it is made; off, it is not (ASLRB A12.154 &ldquo;may&rdquo;). The window opens either way, so the opponent learns nothing from it.
             </p>
           </section>
         )}{settingsExtra}</>} onClose={() => setSettings(false)} />}
@@ -6821,7 +6992,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
               {error && <div className="error">{error}</div>}
               {goingOn && ms?.hex && decision.kind === 'phase' && (
                 <p className="hint">
-                  Only {goingOn.map((u) => pieceLabel(env, state.pieces[u])).join(', ')} go on: the next step takes them, and {ms.units.filter((u) => !goingOn.includes(u)).map((u) => pieceLabel(env, state.pieces[u])).join(', ')} stop in {hexLabel(ms.hex)} (SK1 3.3). Tick every unit to keep the stack together.
+                  Only {goingOn.map((u) => pieceLabel(env, state.pieces[u])).join(', ')} go on: the next step takes them, and {ms.units.filter((u) => !goingOn.includes(u)).map((u) => pieceLabel(env, state.pieces[u])).join(', ')} wait in {hexLabel(ms.hex)} to move next with their remaining MF (SK1 3.3). Tick every unit to keep the stack together.
                 </p>
               )}
 
@@ -6906,6 +7077,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                   const q = onceDrRules(env).find((x) => x.index === index)?.q;
                   return (
                     <div className="composer">
+                      <h3>Resolve {q?.rule ?? 'scenario choice'} first</h3>
+                      <p className="hint">Answer this choice before continuing the phase.</p>
                       <p className="hint">
                         <b>{q?.rule ?? 'SSR'}</b>: {r?.text}
                       </p>
@@ -7346,6 +7519,15 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                     onPick={setPicked}
                     note={(id) => (swAssign[id] ? `with ${pieceLabel(env, state.pieces[swAssign[id]!]).replace(/^\S+ /, '')}` : null)}
                     onUnplace={(id) => unplace(id, false)}
+                  />
+                  <SetupWeaponAssignments
+                    env={env}
+                    side={placing.owner}
+                    units={todo}
+                    weapons={swTodo}
+                    placements={pending}
+                    assignments={swAssign}
+                    onAssign={(weapon, holder) => holder ? assignSw(weapon, holder) : unplaceSw(weapon, false)}
                   />
                   {fortRule && placing.kind === 'setup' && (
                     <FortTray
@@ -7812,9 +7994,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                       <div className="row">
                         <span>MF left</span>
                         <b>
-                          {ms.units.length === 1
-                            ? mfLeft(ms.units[0]!)
-                            : ms.units.map((u) => `${pieceLabel(env, state.pieces[u])}: ${mfLeft(u)}`).join(' · ')}
+                          {previewMs!.units.length === 1
+                            ? previewMfLeft(previewMs!.units[0]!)
+                            : previewMs!.units.map((u) => `${pieceLabel(env, state.pieces[u])}: ${previewMfLeft(u)}`).join(' · ')}
                           {roadBonusEarned(ms) ? ' (+1 for a road step: every hexside so far is a road, SK1 1.1.1)' : ''}
                         </b>
                       </div>

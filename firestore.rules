@@ -29,6 +29,9 @@ service cloud.firestore {
     // and the seed foretells every die still to be rolled.
     function roomServedLive(game) { return game.get('roomServed', false) == true && (game.status == 'active' || game.status == 'open'); }
 
+    match /aarStatus/{id} { allow read: if true; allow write: if false; }
+    match /releases/{id} { allow read: if true; allow write: if false; }
+
     match /users/{uid} {
       allow read: if member() && uid == me();
       allow update: if member() && uid == me()
@@ -102,15 +105,34 @@ service cloud.firestore {
         function ownGameRecording() { return member() && (parent().mode == 'hotseat' || parent().mode == 'computer') && parent().createdBy == me() && parent().status == 'active'; }
         // The computer's moves carry its version and thinking time (MatchActionDoc.bot).
         function botOk() { return !('bot' in request.resource.data) || parent().mode == 'computer'; }
-        allow create: if ownGameRecording() && request.resource.data.keys().hasOnly(['seq', 'json', 'at', 'bot']) && botOk();
+        function runtimeOk() {
+          return !('recording' in parent()) || (
+            request.resource.data.get('runtimeId', parent().recording.initialRuntimeId) == (
+              exists(/databases/$(database)/documents/releases/rules)
+                ? get(/databases/$(database)/documents/releases/rules).data.runtimeId
+                : parent().recording.initialRuntimeId
+            )
+          );
+        }
+        allow create: if runtimeOk() && ownGameRecording()
+          && (!('recording' in parent()) || (
+            request.resource.data.seq == parent().actionCount + 1
+            && getAfter(/databases/$(database)/documents/matches/$(matchId)).data.actionCount == request.resource.data.seq
+          )) && request.resource.data.keys().hasOnly(['seq', 'json', 'at', 'bot', 'runtimeId', 'migrationId']) && botOk();
         // The client SDK re-sends a write whose acknowledgement a dropped write stream lost; by then the action is stored,
         // so the re-send arrives as an update. The same action again changes nothing and is let through (only its `at`
         // moves); any other update of a recorded action stays refused.
-        allow update: if ownGameRecording() && request.resource.data.keys().hasOnly(['seq', 'json', 'at', 'bot']) && botOk()
-          && request.resource.data.seq == resource.data.seq && request.resource.data.json == resource.data.json;
+        allow update: if ownGameRecording() && request.resource.data.keys().hasOnly(['seq', 'json', 'at', 'bot', 'runtimeId', 'migrationId']) && botOk()
+          && request.resource.data.seq == resource.data.seq && request.resource.data.json == resource.data.json
+          && request.resource.data.get('runtimeId', null) == resource.data.get('runtimeId', null)
+          && request.resource.data.get('migrationId', null) == resource.data.get('migrationId', null);
         // Undo is a hotseat convenience; a computer game's moves stand, like an online game's.
         allow delete: if member()
-          && parent().mode == 'hotseat' && parent().createdBy == me() && parent().status == 'active';
+          && parent().mode == 'hotseat' && parent().createdBy == me() && parent().status == 'active'
+          && (!('recording' in parent()) || (
+            resource.data.seq == parent().actionCount
+            && getAfter(/databases/$(database)/documents/matches/$(matchId)).data.actionCount == resource.data.seq - 1
+          ));
       }
 
       // Each viewer's redacted view of a live online match (`views` model): a seat reads its own, anyone reads

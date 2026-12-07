@@ -25,6 +25,8 @@ export function gameOverText(env: QueryEnv, scenario: ScenarioDef, state: GameSt
       return { reason: gone ? `The ${plural(sideName(gone))} have no units left` : how, decidedBy };
     case 'nothing left to play':
       return { reason: 'Nothing left on the map can change the result', decidedBy };
+    case 'result decided':
+      return { reason: how, decidedBy };
     case 'scenario end':
       return { reason: decidedBy.length ? `The game ended after Turn ${state.turn}` : how, decidedBy };
     case 'sudden death':

@@ -1,7 +1,8 @@
+import { CounterPortrait } from '../game/CounterPortrait';
 import { useState, type CSSProperties } from 'react';
 import { woundedHeroFace } from '../game/heatOfBattle';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
-import { CZ_DEF_ID, czAt, entrenchmentAt, entrenchmentName, entrenchmentRoom, hexName, isEntrenched, locKey, realConcealedAt, stunLabel } from '@asl/rules';
+import { CZ_DEF_ID, leaderName, czAt, entrenchmentAt, entrenchmentName, entrenchmentRoom, hexName, isEntrenched, locKey, realConcealedAt, stunLabel } from '@asl/rules';
 import { AMMO_NAME, haltedUnits, hexOfLoc, isCaveLoc, ppOf, terrainOf, acquisitionsAt, ammoOut, coveredArc, defOf, fireMarker, gunIdent, isWeaponDef, levelOfLoc, locOf, locationsOf, moveState, shownFireMarker, smokeDrm, smokeGrenades, stackOrder, swHeldBy, unitsInHex, unpossessedWeaponsAt, unpossessedWeaponsInHex, type Statics } from '@asl/rules';
 import { counterImage, hasBack, markerImage } from '../game/assets';
 import { counterNotes, latwToHit } from '../game/counterNotes';
@@ -200,10 +201,10 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
                 turnOver(p.id);
               }}
             >
-              <img src={img} alt="" width={36} height={36} />
+              <CounterPortrait env={env} piece={p} src={img} />
             </button>
           ) : img ? (
-            <img src={img} alt="" width={36} height={36} />
+            <CounterPortrait env={env} piece={p} src={img} />
           ) : (
             <span className="noimg" />
           )}
@@ -212,7 +213,7 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
             {(() => {
               const nat = d.nationality === 'x' ? ((env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? d.nationality) : d.nationality;
               return <span className={`nat nat-${nat}`}>{nationName(env, nat)}</span>;
-            })()} {defLabel(d)}
+            })()} {defLabel(d)}{leaderName(env, p) && ` (${leaderName(env, p)})`}
             {d.kind === 'sw' && <span className="muted small"> {d.fp}-{d.range}{swUse(p, d.rof)} {ppOf(env, p)}PP{p.tags['disassembled'] ? ' · disassembled' : ''}{d.latw ? ` · ${latwToHit(d.latw.th)}` : ''}</span>}
             {d.kind === 'vehicle' && (
               <span className="muted small">

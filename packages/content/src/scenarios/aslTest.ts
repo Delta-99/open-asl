@@ -706,5 +706,53 @@ export const ASL_TESTBED_CONCEALMENT_SCENARIO: ScenarioDef = {
   ],
 };
 
+/**
+ * The test bed for Searching and Mopping Up (full ASL A12.152-A12.154): T15's forces, setup areas, "?" and Victory
+ * Conditions, with what a Search or a Mopping Up finds: two Russian squad-equivalents HIP, one Fortified Building Location,
+ * 12 A-P minefield factors and 24 Known factors with a Dummy Minefield counter, a Wire counter and a roadblock (hidden or
+ * open per A12.33), Booby Trap capability Level C on board u (so the Search Casualty dr is always open to the Russians), and
+ * Russian units set up in I4 beginning broken (a broken unit in a building to surrender when it is secured). The Russian
+ * 4-5-8s are Stealthy and the German 4-4-7s Lax, so the Search and Search Casualty drm come up.
+ */
+export const ASL_TESTBED_SEARCH_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_CONCEALMENT_SCENARIO,
+  id: 'asl-testbed-search',
+  number: 'T16',
+  title: 'T16 Full ASL Test Bed: Search',
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Searching and Mopping Up (A12.152-A12.154): hidden units, a Fortified Location, hidden and Dummy minefields, Wire and Booby Traps to find; broken Russians in I4 to surrender.',
+  ],
+  ssr: [
+    {
+      module: 'hidden-units',
+      params: { side: 'ru', quota: 2, notOpenGround: true, rule: 'SSR 1' },
+      text: 'Two Russian squads (or their equivalent) may set up using HIP (A12.3) in hexes that are not Open Ground.',
+    },
+    {
+      module: 'fortified-buildings',
+      params: { side: 'ru', count: 1, unit: 'location', exact: true, within: 'setup' },
+      text: 'Before setting up, the Russian player secretly designates exactly one building Location in a hex of the Russian setup area as a Fortified Building Location (B23.911).',
+    },
+    {
+      module: 'fortifications',
+      params: { side: 'ru', wire: 1, roadblocks: 1, mines: { factors: 12, known: 24, dummies: 1 }, within: 'setup', rule: 'SSR 3' },
+      text: 'The Russians receive one Wire counter, one roadblock, 12 A-P minefield factors and 24 Known minefield factors with one Dummy Minefield counter, set up in the Russian setup area, hidden or open per A12.33; minefields are recorded (B28.1).',
+    },
+    {
+      module: 'booby-traps',
+      params: { side: 'ru', boards: ['u'], level: 'C', rule: 'SSR 4' },
+      text: 'The Russians have Booby Trap capability Level C on board u (B28.9).',
+    },
+    {
+      module: 'set-up-broken',
+      params: { side: 'ru', hexes: ['uI4'] },
+      text: 'Russian units set up in I4 begin play broken, under DM.',
+    },
+    { module: 'stealthy', params: { side: 'ru', defs: ['ru.458'] }, text: 'The Russian 4-5-8 squads are Stealthy (A11.17).' },
+    { module: 'lax', params: { side: 'ge', defs: ['ge.447'] }, text: 'The German 4-4-7 squads are Lax (A11.18).' },
+  ],
+};
+
 /** The scenarios that play under the Full ASL ruleset. */
-export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO];
+export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO];

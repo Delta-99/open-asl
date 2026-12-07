@@ -829,6 +829,8 @@ export interface ScenarioForce {
   units: { def: string; count: number; withSw?: string[] }[];
   /** Concealment counters the card gives this force (SK4 8.3: "a concealment counter provided in its OB"): one per stack set up in Concealment Terrain. */
   concealment?: number;
+  /** The setup instruction mandates concealment, regardless of terrain or enemy LOS (e.g. S68). */
+  setupConcealed?: boolean;
   /** Setup constraint, e.g. on board in listed hexes / rows, or entering on a turn. */
   /** `description` is the card's setup instruction, word for word, where the data form paraphrases it. */
   /**

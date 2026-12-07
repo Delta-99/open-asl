@@ -29,8 +29,8 @@ function currentVersionHash(scenarioId: string, balance: string[], campaign?: Ma
  * Whether a match was recorded under rules that have since changed, so its recording can no
  * longer be replayed: it can only be ended (`leaveMatch` with `reason: 'ruleset'`), for nothing.
  */
-export function matchOutdated(match: Pick<MatchDoc, 'scenarioId' | 'balance' | 'rulesetVersionHash' | 'status' | 'campaign'>): boolean {
-  if (match.status !== 'active') return false;
+export function matchOutdated(match: Pick<MatchDoc, 'scenarioId' | 'balance' | 'rulesetVersionHash' | 'status' | 'campaign' | 'recording'>): boolean {
+  if (match.recording || match.status !== 'active') return false;
   const h = currentVersionHash(match.scenarioId, match.balance, match.campaign);
   return h !== null && h !== match.rulesetVersionHash;
 }
@@ -44,4 +44,9 @@ export function optionalRulesNote(scenarioId: string, balance: string[]): string
   const rules = base ? optionalRulesOf(base) : [];
   if (!rules.length) return null;
   return rules.map((o) => `${o.label} (${o.ref.split(',')[0]}) ${balance.includes(optionOff(o.id)) ? 'off' : 'on'}`).join(' · ');
+}
+
+/** A saved battle keeps its original scenario and refit across content changes. */
+export function scenarioForMatch(match: MatchDoc): ScenarioDef | null {
+  return match.recording ? JSON.parse(match.recording.scenarioJson) as ScenarioDef : matchScenario(match.scenarioId, match.balance, match.campaign);
 }

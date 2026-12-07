@@ -2,6 +2,12 @@
 // resolved through the `paths` in tsconfig.json rather than declared as dependencies, because Cloud
 // Build runs plain npm on the uploaded package.json and cannot resolve `workspace:*` specifiers.
 import { build, context } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+if (!process.argv.includes('--watch')) execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/runtime/check.mjs', import.meta.url))], { cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'inherit' });
+import { cp, mkdir } from 'node:fs/promises';
+await mkdir('lib/runtimes', { recursive: true });
+await cp('../runtime-archive', 'lib/runtimes', { recursive: true });
 
 const options = {
   entryPoints: ['src/index.ts'],

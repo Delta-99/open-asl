@@ -1,8 +1,8 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { execSync } from 'node:child_process';
+import { execSync, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, statSync, cpSync, mkdirSync } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -94,7 +94,27 @@ const DEV_ENV = loadEnv('development', fileURLToPath(new URL('.', import.meta.ur
 
 export default defineConfig({
   define: { __BOT_VERSION__: JSON.stringify(botVersion()), __APP_VERSION__: JSON.stringify(appVersion()) },
-  plugins: [react(), localAssets(), artPages()],
+  plugins: [react(), localAssets(), artPages(), {
+    name: 'recording-runtimes',
+    configResolved(config) {
+      if (config.command === 'build') execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/runtime/check.mjs', import.meta.url))], { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: 'inherit' });
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const id = /^\/runtimes\/([a-f0-9]{64})\.mjs$/.exec((req.url ?? '').split('?')[0] ?? '')?.[1];
+        if (!id) return next();
+        const file = fileURLToPath(new URL(`../../runtime-archive/${id}.mjs`, import.meta.url));
+        if (!existsSync(file)) { res.statusCode = 404; res.end(); return; }
+        res.setHeader('Content-Type', 'text/javascript');
+        createReadStream(file).pipe(res);
+      });
+    },
+    closeBundle() {
+      const out = fileURLToPath(new URL('./dist/runtimes', import.meta.url));
+      mkdirSync(out, { recursive: true });
+      cpSync(fileURLToPath(new URL('../../runtime-archive', import.meta.url)), out, { recursive: true });
+    },
+  }],
   // VASL-derived boards, counters and markers (LGPL-2.1, see NOTICE.md). Copied into dist/ by the build.
   publicDir: 'art',
   server: {

@@ -108,6 +108,13 @@ export const DISRUPTED_ROUT = 'Disrupted: routs only from Open Ground or a Blaze
 export const DISRUPTED_NO_SELF_RALLY = 'Disrupted: only a leader may rally it (ASLRB A19.12)';
 export const DISRUPTED_NO_LOW_CRAWL = 'Disrupted: no Low Crawl (ASLRB A19.12)';
 
+/** A4.14: ordinary entry into a Location whose only Known enemies are Disrupted. */
+export function disruptedEntryAllowed(env: QueryEnv, to: LocId): boolean {
+  const there = personnelAt(env, to, otherSide(env.state, env.state.attacker)).filter((e) => isKnownTo(env, e, env.state.attacker));
+  const vehicles = Object.values(env.state.pieces).some((e) => e.side !== env.state.attacker && e.loc.kind === 'hex' && locOf(env.state, e) === to && isVehicleDef(defOf(env, e)) && e.tags['wreck'] !== true);
+  return there.length > 0 && !vehicles && there.every(isDisrupted) && !facesNoQuarter(env, there[0]!.side);
+}
+
 export const aslDisruptionModule: RuleModule = {
   id: 'asl.disruption',
   ref: 'ASLRB A19.12, A19.13, A1.23, A25.31, A25.42',
@@ -198,9 +205,7 @@ export const aslDisruptionModule: RuleModule = {
       ref: 'ASLRB A4.14, A19.12',
       apply(v, { to }, env) {
         if (v) return v;
-        const there = personnelAt(env, to, otherSide(env.state, env.state.attacker)).filter((e) => isKnownTo(env, e, env.state.attacker));
-        const vehicles = Object.values(env.state.pieces).some((e) => e.side !== env.state.attacker && e.loc.kind === 'hex' && locOf(env.state, e) === to && isVehicleDef(defOf(env, e)) && e.tags['wreck'] !== true);
-        return there.length > 0 && !vehicles && there.every(isDisrupted) && !facesNoQuarter(env, there[0]!.side);
+        return disruptedEntryAllowed(env, to);
       },
     });
 

@@ -44,6 +44,19 @@ describe('what decided a game, for the report and the game-over screen', () => {
     expect(d.how).toBe(`The Free French never controlled ${hexes.length} of ${hexes.length} hexes (0 at the end)`);
   });
 
+  it('result decided: the CVP proviso broken is the account, and when the game stopped', () => {
+    const hexes = (LMA6.victory[0] as { hexes: string[] }).hexes;
+    const scenario: ScenarioDef = {
+      ...LMA6,
+      victory: [{ kind: 'all', side: 'br', of: [{ kind: 'cvpBelow', side: 'br', cvp: 9 }, { kind: 'controlHexes', side: 'br', hexes, atLeast: hexes.length }] }],
+    };
+    const { engine, state } = newGame(scenario, 'decision', { los: 'grid' });
+    const loss = (unit: string) => ({ unit, side: 'br', kind: 'eliminated', defId: 'x', vp: 2, turn: 3, phase: 'DFPh', reason: 'test' });
+    const s: GameState = { ...state, turn: 3, phase: 'DFPh', ext: { ...state.ext, 'sk1.casualties': ['a', 'b', 'c', 'd', 'e'].map(loss) } };
+    const d = gameDecision(engine.env(s), scenario, { winner: 'ge', reason: 'result decided', turn: 3, phase: 'DFPh' });
+    expect(d).toEqual({ how: 'The Free French lost 10 CVP, not under 9; the result could no longer change, so the game ended in Turn 3 Defensive Fire Phase', decidedBy: [] });
+  });
+
   it('a draw: neither side met its conditions', () => {
     const d = gameDecision(envOf(LMA6, null), LMA6, { winner: null, reason: 'scenario end', turn: 5, phase: 'RPh' });
     expect(d).toEqual({ how: 'Neither side met its victory conditions', decidedBy: [] });

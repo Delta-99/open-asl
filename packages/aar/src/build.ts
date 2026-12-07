@@ -1,5 +1,5 @@
-import { COUNTERS, newGame } from '@asl/content';
-import type { Action, GameEvent, GameState, Piece, QueryEnv } from '@asl/engine';
+import { COUNTERS, newGame, reconstructRecording, type RecordingRegistry, type RecordingStep, type VersionedRecording } from '@asl/content';
+import type { Action, Engine, GameEvent, GameState, LoggedEvent, Piece, QueryEnv } from '@asl/engine';
 import { casualtyVp, controlState, defLabel, defOf, exitVp, hexName, hexNamer, hexOfLoc, humanize, isWeaponDef, pieceLabel, statics, vpTally, type Casualty, type ScenarioDef, type VictoryCondition } from '@asl/rules';
 import { AAR_VERSION, type AarCasualty, type AarControl, type AarDice, type AarDoc, type AarFire, type AarRollKind, type AarHighlight, type AarLuck, type AarPlayer, type AarRace, type AarStrength, type AarVictory, type Competition, type MatchMode, type Timestamp } from '@asl/platform';
 import { buildingLabel, conditionText, gameDecision, leaves, list, metLeaves, plural, sideName, victoryStandings } from './vc';
@@ -154,8 +154,22 @@ interface Moment {
   pt: number;
 }
 
-export function buildAar(scenario: ScenarioDef, seed: string, actions: Action[], meta: AarMeta, opts: { los?: 'pixel' | 'grid' } = {}): AarDoc {
-  const { engine, state: s0, events: e0 } = newGame(scenario, seed, opts);
+export interface AarPlayback {
+  initial: { engine: Engine; state: GameState; events: LoggedEvent[] };
+  forEachStep(visit: (step: RecordingStep) => void): void;
+}
+
+/** Analyze original transitions instead of resubmitting historical moves to today's rules. */
+export function buildVersionedAar(recording: VersionedRecording, registry: RecordingRegistry, meta: AarMeta): AarDoc {
+  const initial = registry.runtime(recording.initialRuntimeId).create(recording.scenario, recording.seed);
+  return buildAar(recording.scenario, recording.seed, [], meta, {
+    playback: { initial, forEachStep: (visit) => { reconstructRecording(recording, registry, visit); } },
+  });
+}
+
+export function buildAar(scenario: ScenarioDef, seed: string, actions: Action[], meta: AarMeta, opts: { los?: 'pixel' | 'grid'; playback?: AarPlayback } = {}): AarDoc {
+  const { state: s0, events: e0, engine: initialEngine } = opts.playback?.initial ?? newGame(scenario, seed, opts);
+  let engine = initialEngine;
   const sides = scenario.sides.map((s) => s.side);
   const other = (s: string) => sides.find((x) => x !== s) ?? s;
   const name = (s: string) => sideName(scenario, s);
@@ -544,10 +558,18 @@ export function buildAar(scenario: ScenarioDef, seed: string, actions: Action[],
   };
 
   fold(s0, e0 as Ev[], s0);
-  for (const a of actions) {
-    const t = engine.submit(state, a);
-    fold(state, t.events as Ev[], t.state);
-    state = t.state;
+  if (opts.playback) {
+    opts.playback.forEachStep((step) => {
+      engine = step.engine;
+      fold(step.before, step.events as Ev[], step.state);
+      state = step.state;
+    });
+  } else {
+    for (const a of actions) {
+      const t = engine.submit(state, a);
+      fold(state, t.events as Ev[], t.state);
+      state = t.state;
+    }
   }
   const env = engine.env(state);
   sample(env, m.pt);

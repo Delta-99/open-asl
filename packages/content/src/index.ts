@@ -22,3 +22,6 @@ export * from './fixtures';
 export * from './randomPlay';
 export * from './service';
 export * from './season';
+export * from './recording';
+export * from './runtimeLoader';
+export * from './storedRecording';

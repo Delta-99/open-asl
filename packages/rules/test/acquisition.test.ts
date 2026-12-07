@@ -121,7 +121,7 @@ describe('Acquired Target counters (SK4 6.10, 6.11)', () => {
     });
   });
 
-  it('drops each acquired unit that is eliminated and goes with the last of them', () => {
+  it('drops each acquired unit that is eliminated; after the last the counter waits in their hex for the next enemy unit (SK4 6.10, ASLRB C6.5, C6.51)', () => {
     const base = makeEngine({ pieces: [] });
     const ca = spineFor(base.engine, base.state, 'yK5', 'yO5');
     const { engine, state } = makeEngine({
@@ -134,16 +134,21 @@ describe('Acquired Target counters (SK4 6.10, 6.11)', () => {
         { id: 'g88', def: 'ge.AA88L', side: 'ge', heldBy: 'c1', tags: { ca } },
         { id: 'b1', def: 'br.457', side: 'br', hex: 'yO5' },
         { id: 'b2', def: 'br.457', side: 'br', hex: 'yO5' },
+        { id: 'b3', def: 'br.457', side: 'br', hex: 'yO7' },
       ],
     });
     let t = act(engine, state, { type: 'fire.ordnance', shot: { weapon: 'g88', target: 'yO5', targetType: 'ITT' } });
     expect(t.state.pieces['g88']!.tags).toMatchObject({ acqHex: 'yO5', acqUnits: 'b1,b2' });
     t = act(engine, t.state, { type: 'test.kill', id: 'b1' });
     expect(t.state.pieces['g88']!.tags).toMatchObject({ acqHex: 'yO5', acqUnits: 'b2' });
-    // The counter sits on its target (SK4 6.10): nothing is left to hold it, and no later arrival inherits it.
+    // Neither list of the ways a target stops being acquired names its elimination (SK4 6.10, ASLRB C6.5): the counter
+    // stays in the hex, as when the target leaves the LOS (C6.51).
     t = act(engine, t.state, { type: 'test.kill', id: 'b2' });
-    expect(t.state.pieces['g88']!.tags['acq']).toBeUndefined();
-    expect(acquisitionsAt(engine.env(t.state), 'yO5')).toEqual([]);
+    expect(t.state.pieces['g88']!.tags).toMatchObject({ acq: 'ITT', acqHex: 'yO5', acqLevel: 1 });
+    expect(acquisitionsAt(engine.env(t.state), 'yO5')).toMatchObject([{ units: [] }]);
+    // The next enemy unit to enter receives it.
+    t = act(engine, t.state, { type: 'test.teleport', id: 'b3', hex: 'yO5' });
+    expect(t.state.pieces['g88']!.tags).toMatchObject({ acqHex: 'yO5', acqUnits: 'b3', acqLevel: 1 });
   });
 
   it('is lost when the manning unit fires its inherent FP, breaks or leaves the Gun', () => {

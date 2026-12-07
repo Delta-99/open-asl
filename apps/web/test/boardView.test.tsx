@@ -17,7 +17,7 @@ import type { BoardFx } from '../src/fx/useGameFx';
  * (tracer, burst, result) that arrived with that state change.
  */
 
-const pixi = vi.hoisted(() => ({ inits: 0, destroys: 0, tickers: [] as (() => void)[], graphics: [] as { calls: string[] }[], apps: [] as { ticker: { started: boolean } }[], live: [] as Record<string, unknown>[] }));
+const pixi = vi.hoisted(() => ({ inits: 0, destroys: 0, tickers: [] as (() => void)[], graphics: [] as { calls: string[]; visible: boolean }[], apps: [] as { ticker: { started: boolean } }[], live: [] as Record<string, unknown>[] }));
 
 vi.mock('pixi.js', () => {
   // A stand-in Pixi: every display object is a recorder whose methods are chainable no-ops.
@@ -255,9 +255,11 @@ it('draws a turreted vehicle again after the map is rotated (SK4 3.2.4)', async 
 
 describe('hiding the counters to see the terrain', () => {
   it('hides what is drawn for the units but keeps the Control chits, which say who holds each building', () => {
-    const L = { highlights: { visible: true }, control: { visible: true }, ca: { visible: true }, pieces: { visible: true }, fx: { visible: true }, top: { visible: true }, controls: { visible: true } };
+    const L = { highlights: { visible: true }, control: { visible: true }, ca: { visible: true }, pieces: { visible: true }, fx: { visible: true }, top: { visible: true }, threads: { visible: true }, controls: { visible: true } };
     showUnitLayers(L, false);
     expect(L).toMatchObject({ pieces: { visible: false }, ca: { visible: false }, highlights: { visible: false }, top: { visible: false }, fx: { visible: false }, controls: { visible: false }, control: { visible: true } });
+    // A LOS thread stays: the terrain it crosses is what the units are hidden to see.
+    expect(L.threads.visible).toBe(true);
     showUnitLayers(L, true);
     expect(Object.values(L).every((l) => l.visible)).toBe(true);
   });
@@ -316,5 +318,38 @@ describe('board art that never arrives', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+
+describe('independent objective and Control visibility', () => {
+  it('toggles live layers without replacing the canvas or affecting any other graphics', async () => {
+    const render = await mount();
+    const initial = new Map(pixi.graphics.map((g) => [g, g.visible]));
+    await render({ hideObjectives: true }); await settle();
+    const objectives = pixi.graphics.filter((g) => initial.has(g) && initial.get(g) !== g.visible);
+    expect(objectives).toHaveLength(1);
+    expect(objectives[0]!.visible).toBe(false);
+    await render({ hideObjectives: true, hideControlMarkers: true }); await settle();
+    const hidden = pixi.graphics.filter((g) => initial.has(g) && initial.get(g) !== g.visible);
+    expect(hidden).toHaveLength(2);
+    const control = hidden.find((g) => g !== objectives[0])!;
+    await render({ hideObjectives: false, hideControlMarkers: true }); await settle();
+    expect(objectives[0]!.visible).toBe(true);
+    expect(control.visible).toBe(false);
+    await render({ hideObjectives: false, hideControlMarkers: false }); await settle();
+    expect(pixi.graphics.every((g) => !initial.has(g) || initial.get(g) === g.visible)).toBe(true);
+    expect(pixi.inits).toBe(1);
+    expect(pixi.destroys).toBe(0);
+  });
+
+  it('applies hidden choices when asynchronous board initialization finishes', async () => {
+    const render = await mount({ hideObjectives: true, hideControlMarkers: true });
+    const initial = new Map(pixi.graphics.map((g) => [g, g.visible]));
+    await render({ hideObjectives: false, hideControlMarkers: false }); await settle();
+    const changed = pixi.graphics.filter((g) => initial.has(g) && initial.get(g) !== g.visible);
+    expect(changed).toHaveLength(2);
+    expect(changed.every((g) => g.visible)).toBe(true);
+    expect(pixi.inits).toBe(1);
   });
 });

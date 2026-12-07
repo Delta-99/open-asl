@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seedRng, type Action, type Decision, type Engine, type GameState } from '@asl/engine';
-import { CZ_WINDOW, czAt, czStandingChoice, redactState, type CzChoice, type CzOrders, type CzPrefs, type CzWindowData } from '@asl/rules';
+import { CZ_SIDE_KEY, CZ_WINDOW, czAt, czStandingChoice, redactState, type CzChoice, type CzOrders, type CzPrefs, type CzWindowData } from '@asl/rules';
 import { ALL_SCENARIOS, newSk1Game } from '@asl/content';
 import { closingChoice, type EarlyAnswerDoc } from '../src/lib/windows';
 import { stepsOf, viewersOf } from '../src/lib/views';
@@ -52,6 +52,8 @@ function ordersFor(engine: Engine, state: GameState, d: Decision, answer: CzChoi
     if (w.window === 'deny') set(u, { deny: (answer.units ?? []).includes(u) });
     if (w.window === 'strip') set(u, { strip: !!answer.yes });
   }
+  // "Roll for Search casualties" is the side's (ASLRB A12.154).
+  if (w.window === 'searchCasualty') set(CZ_SIDE_KEY, { searchCasualty: !!answer.yes });
   return out;
 }
 
@@ -80,8 +82,8 @@ interface Played {
   windows: Record<string, number>;
 }
 
-function play(variant: Variant, seed: number, maxActions: number): Played {
-  const scenario = ALL_SCENARIOS.find((s) => s.id === 'asl-testbed-concealment')!;
+function play(variant: Variant, seed: number, maxActions: number, id = 'asl-testbed-concealment'): Played {
+  const scenario = ALL_SCENARIOS.find((s) => s.id === id)!;
   const g = newSk1Game(scenario, `modes-${seed}`, { los: 'grid' });
   const engine = g.engine;
   const rand = mulberry(seed);
@@ -118,8 +120,12 @@ function play(variant: Variant, seed: number, maxActions: number): Played {
 describe('the window mode is the seat\'s own (ASLRB A12.1 footnote 18)', () => {
   it('"Don\'t ask" and "Ask each time" answered early, late or not at all give the other seat, the public and the computer opponent the same', () => {
     const all: Record<string, number> = {};
-    for (const seed of [31]) {
-      const runs = VARIANTS.map((v) => play(v, seed, 700));
+    // T15, and T16 with its Search Casualty window (ASLRB A12.154).
+    for (const [seed, id] of [
+      [31, 'asl-testbed-concealment'],
+      [32, 'asl-testbed-search'],
+    ] as const) {
+      const runs = VARIANTS.map((v) => play(v, seed, 700, id));
       for (const [k, n] of Object.entries(runs[0]!.windows)) all[k] = (all[k] ?? 0) + n;
       for (let i = 1; i < runs.length; i++) {
         expect(runs[i]!.views.length, VARIANTS[i]).toBe(runs[0]!.views.length);

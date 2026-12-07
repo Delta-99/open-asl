@@ -682,7 +682,7 @@ describe('Movement Phase', () => {
     expect(moveState({ state: s } as never)).toBeFalsy();
   });
 
-  it('a step may name the units going on: the rest of the stack stop where they are first (SK1 3.3)', () => {
+  it('a step may name the units going on: the rest wait to move separately (SK1 3.3)', () => {
     const { engine, state } = makeEngine({
       board: 'z',
       terrain,
@@ -702,11 +702,11 @@ describe('Movement Phase', () => {
     // Units outside the stack, or none at all, are refused.
     expect(() => act(engine, s, { type: 'move.step', to: 'zI4', units: ['g1'] })).toThrow(/not part of the moving stack/);
     expect(() => act(engine, s, { type: 'move.step', to: 'zI4', units: [] })).toThrow(/not part of the moving stack/);
-    // The leader and r2 go on; r1 stays in H4 with its MMG, its move over.
+    // The leader and r2 go on; r1 stays in H4 with its MMG, its remaining MF preserved.
     s = pass(act(engine, s, { type: 'move.step', to: 'zI4', units: ['rL', 'r2'] }).state);
     expect(s.pieces['r1']!.loc).toMatchObject({ kind: 'hex', hex: 'zH4' });
-    expect(s.pieces['r1']!.tags['moved']).toBe(true);
-    expect(s.pieces['rMMG']!.tags['moved']).toBe(true);
+    expect(s.pieces['r1']!.tags['moved']).toBeUndefined();
+    expect(s.pieces['rMMG']!.tags['moved']).toBeUndefined();
     expect(s.pieces['r2']!.loc).toMatchObject({ kind: 'hex', hex: 'zI4' });
     expect(s.pieces['rL']!.loc).toMatchObject({ kind: 'hex', hex: 'zI4' });
     let ms = moveState({ state: s } as never)!;
@@ -716,7 +716,7 @@ describe('Movement Phase', () => {
     // The squad goes on without the leader: its own 4 MF, 2 spent, so one more open hex is within them.
     s = pass(act(engine, s, { type: 'move.step', to: 'zJ4', units: ['r2'] }).state);
     expect(s.pieces['rL']!.loc).toMatchObject({ kind: 'hex', hex: 'zI4' });
-    expect(s.pieces['rL']!.tags['moved']).toBe(true);
+    expect(s.pieces['rL']!.tags['moved']).toBeUndefined();
     ms = moveState({ state: s } as never)!;
     expect(ms.units).toEqual(['r2']);
     expect(ms.allowance['r2']).toBe(4);

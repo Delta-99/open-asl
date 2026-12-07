@@ -101,3 +101,28 @@ describe('a leader lends his DRM only to leaders of lower Morale (SK1 3.2.1; ASL
     expect(checkOf(t.events, 'l2')).toMatchObject({ final: 7, outcome: 'passed' });
   });
 });
+
+describe('9–2 leader loss modifier (#352)', () => {
+  it.each([[6, false], [7, true]])('a raw LLTC of %i is compared with morale after adding +2', (roll, pinned) => {
+    const { engine, state } = makeEngine({
+      board: 'z', scenario: { ...RU_VS_GE, firstSide: 'ge' }, startPhase: 'MPh',
+      terrain: { zJ3: { terrain: 'building-stone' } },
+      dice: [1, 1, 5, 6, 1, 2, 3, roll - 3],
+      counters: {
+        'ge.L92': { id: 'ge.L92', nationality: 'ge', kind: 'leader', morale: 9, brokenMorale: 9, leadership: -2, selfRally: true },
+        'ge.468': { id: 'ge.468', nationality: 'ge', kind: 'squad', quality: 'E', fp: 4, range: 6, morale: 8, brokenMorale: 8, selfRally: false, assaultFire: false, elrExempt: false, reducesTo: 'ge.247', elrReplacement: 'ge.467' },
+      },
+      pieces: [
+        { id: 'l', def: 'ge.L92', side: 'ge', hex: 'zI4' },
+        { id: 's', def: 'ge.468', side: 'ge', hex: 'zI4' },
+        { id: 'r', def: 'ru.447', side: 'ru', hex: 'zK5' },
+      ],
+    });
+    let s = act(engine, state, { type: 'move.start', units: ['l', 's'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'zJ3' }).state;
+    const t = act(engine, s, { type: 'defFire', decl: { units: ['r'], sw: [], target: 'zJ3' } });
+    expect(t.events.find((e) => e.type === 'sk1.check' && (e.payload as { reason: string }).reason === 'LLTC')?.payload)
+      .toMatchObject({ dr: roll, drm: 2, final: roll + 2, target: 8, outcome: pinned ? 'pinned' : 'passed' });
+    expect(t.state.pieces['s']!.tags['pinned'] === true).toBe(pinned);
+  });
+});

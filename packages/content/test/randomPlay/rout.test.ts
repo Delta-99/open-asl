@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { moveState, statics } from '@asl/rules';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /** Weighted random play of Voluntary Break, Disruption, Fanaticism, Ammunition Shortage and Rout by Location. */
@@ -19,7 +19,7 @@ describe('Voluntary Break, Disruption, Fanaticism and Ammunition Shortage in ran
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const chainEnd = new Set(['ru.426', 'ru.226h', 'ru.L61']);
     const weigh = weightedPicker((a, _legal, state, engine) => {
-      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
       if (a.type === 'rout.volBreak') return 3;
       if (a.type === 'rout.volBreakDone') return 20;
       if (a.type === 'fire' || a.type === 'defFire') {
@@ -84,7 +84,7 @@ describe('Rout by Location and the designated destination in random play (ASLRB 
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
-      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
       if (a.type === 'rout.volBreak') return 6;
       if (a.type === 'rout.volBreakDone') return 10;
       // A destination ADJACENT to an enemy the router may not have seen: arriving, it is re-figured (A10.51).

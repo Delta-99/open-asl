@@ -135,12 +135,30 @@ export function settle(ctx: Ctx, loc: LocId, side: SideId) {
   }
 }
 
-/** The Dummy stack of `side` in a Location is removed (A12.11, A12.14, A12.15). */
-function removeDummyStack(ctx: Ctx, loc: LocId, side: SideId, reason: string) {
+/** The Dummy stack of `side` in a Location is removed (A12.11, A12.14, A12.15, and Searching and Mopping Up: A12.152, A12.153). */
+export function removeDummyStack(ctx: Ctx, loc: LocId, side: SideId, reason: string) {
   const cz = czAt(ctx, loc, side);
   if (!cz.length) return;
   removeCz(ctx, cz.map((p) => p.id), reason);
-  ctx.emit('asl.cz.dummyRemoved', { loc, side, reason });
+  ctx.emit('asl.cz.dummyRemoved', { loc, side, reason, n: cz.length });
+}
+
+/**
+ * Every Dummy "?" of `side` in a Location removed (A12.153 "all enemy Dummies are removed"): the whole stack when no real
+ * concealed unit is beneath it, else every "?" but the one over the real units. Returns the number removed.
+ */
+export function removeDummies(ctx: Ctx, loc: LocId, side: SideId, reason: string): number {
+  const cz = czAt(ctx, loc, side);
+  if (!cz.length) return 0;
+  if (!realConcealedAt(ctx, loc, side).length) {
+    removeDummyStack(ctx, loc, side, reason);
+    return cz.length;
+  }
+  const extra = cz.slice(1);
+  if (!extra.length) return 0;
+  removeCz(ctx, extra.map((p) => p.id), reason);
+  ctx.emit('asl.cz.dummyRemoved', { loc, side, reason, n: extra.length, beneath: true });
+  return extra.length;
 }
 
 // ---------------------------------------------------------------- the Concealment Table's ranges
@@ -225,6 +243,43 @@ function hiddenPossibleLocs(env: QueryEnv, side: SideId): LocId[] | 'anywhere' {
     .flatMap((h) => locationsOf(env, h));
   hiddenSpots.set(key, out);
   return out;
+}
+
+/**
+ * The Locations where `side` could hold a hidden Gun with its crew (SK4 6.4, ASLRB A12.34: an Emplaced Gun may set up
+ * hidden): the setup hexes of its forces that hold a Gun, as the other side can know them from the card. Public.
+ */
+const gunSpots = new WeakMap<object, Map<SideId, LocId[] | 'anywhere'>>();
+function hiddenGunLocs(env: QueryEnv, side: SideId): LocId[] | 'anywhere' {
+  const key = statics(env).scenario as object;
+  const hit = gunSpots.get(key)?.get(side);
+  if (hit) return hit;
+  const counters = statics(env).counters;
+  const hexes = new Set<HexId>();
+  let anywhere = false;
+  for (const f of statics(env).scenario.forces) {
+    if (f.side !== side || !f.units.some((u) => [u.def, ...(u.withSw ?? [])].some((d) => counters[d]?.kind === 'gun'))) continue;
+    if (f.setup.kind === 'area' || f.setup.kind === 'hexes') for (const h of f.setup.hexes) hexes.add(h);
+    else if (f.setup.kind !== 'enter') anywhere = true;
+  }
+  const out: LocId[] | 'anywhere' = anywhere ? 'anywhere' : [...hexes].filter((h) => !!statics(env).map.hex(h)).sort().flatMap((h) => locationsOf(env, h));
+  const m = gunSpots.get(key) ?? new Map<SideId, LocId[] | 'anywhere'>();
+  m.set(side, out);
+  gunSpots.set(key, m);
+  return out;
+}
+
+/**
+ * Whether the Defensive First Fire offer opens for `side`'s hidden units, on a public condition (A12.1 footnote 18; A12.3):
+ * a Location where the card lets that side hold a hidden unit or Gun with a LOS to the moving stack, at any range, whether a
+ * hidden unit is there or not. Their real ability to fire is never read (`move.firstFireCountsHidden` is off in full ASL).
+ */
+export function hiddenOfferPublic(env: QueryEnv, side: SideId, hex: LocId): boolean {
+  const spots = [hiddenPossibleLocs(env, side), hiddenGunLocs(env, side)];
+  if (spots.includes('anywhere')) return true;
+  const target = hexOfLoc(hex);
+  for (const list of spots as LocId[][]) for (const loc of list) if (hexOfLoc(loc) !== target && hasLos(env, loc, hex)) return true;
+  return false;
 }
 
 /**
@@ -442,7 +497,7 @@ function denyWindow(ctx: Ctx, side: SideId) {
 }
 
 /** A hidden unit (and the weapons it holds) placed beneath a "?" (A12.32, A12.15). */
-function revealBeneathCz(ctx: Ctx, p: Piece) {
+export function revealBeneathCz(ctx: Ctx, p: Piece) {
   gainConcealment(ctx, [p.id], 'hip');
   setTags(ctx, p.id, { [T2.hip]: null });
   for (const w of swHeldBy(ctx.state, p.id)) if (isHidden(w)) setTags(ctx, w.id, { [T2.hip]: null });
@@ -600,8 +655,11 @@ function detect(ctx: Ctx, loc: LocId, side: SideId): PieceId[] {
   return revealed;
 }
 
-/** Hidden units in a Location entered are first placed beneath a "?" (A12.15). */
-function hiddenBeneathCz(ctx: Ctx, loc: LocId, side: SideId) {
+/**
+ * Hidden units in a Location are placed beneath a "?" (A12.15 on entry; A12.31 with A12.152 and A12.153 when a Search or a
+ * Mopping Up finds them), with the weapons they hold.
+ */
+export function hiddenBeneathCz(ctx: Ctx, loc: LocId, side: SideId) {
   const hidden = Object.values(ctx.state.pieces).filter((p) => p.side === side && p.loc.kind === 'hex' && locKey(p.loc) === loc && isHidden(p) && isInfantry(ctx, p)).sort(byId);
   if (!hidden.length) return;
   gainConcealment(ctx, hidden.map((p) => p.id), 'hip');
@@ -643,7 +701,7 @@ export const aslConcealmentModule: RuleModule = {
   requires: ['sk4.concealment', 'sk1.movement', 'sk1.fire', 'sk1.scenario'],
   install(r) {
     r.event<{ state: CzState }>({ type: 'asl.cz.state', apply: (d, p) => void (d.ext[EXT] = p.state) });
-    r.event<{ loc: LocId; side: SideId; reason: string }>({ type: 'asl.cz.dummyRemoved', apply() {} });
+    r.event<{ loc: LocId; side: SideId; reason: string; n?: number; beneath?: true }>({ type: 'asl.cz.dummyRemoved', apply() {} });
     r.event<{ loc: LocId; side: SideId; def: string; reason?: string }>({ type: 'asl.cz.shown', apply() {} });
     r.event<{ loc: LocId; side: SideId; result: unknown; finalDr: number }>({ type: 'asl.cz.attacked', apply() {} });
     // Only the owner learns that the stack attacked was a Dummy stack.
@@ -745,6 +803,17 @@ export const aslConcealmentModule: RuleModule = {
         if (v || !concealmentActive(env)) return v;
         return czLocs(env, side).some((loc) => czAt(env, loc, side).length > 0 && hasLos(env, loc, hex));
       },
+    });
+
+    // The same for hidden units (A12.3): the offer counts none of them; it opens where the card could let the DEFENDER hold
+    // one with a LOS to the mover, so its pause never tells that a hidden unit able to fire is there (A12.1 footnote 18).
+    r.contribute({ id: 'asl.hip.offerHidden', query: 'move.firstFireCountsHidden', ref: 'ASLRB A12.3, A12.1', apply: () => false });
+    r.contribute({
+      id: 'asl.hip.dffOffer',
+      query: 'move.firstFireAvailable',
+      layer: 900,
+      ref: 'ASLRB A12.3, A12.1',
+      apply: (v, { hex, side }, env) => v || hiddenOfferPublic(env, side, hex),
     });
 
     // A12.13 with A12.121 EX: ordnance at a Location of Known and concealed enemy units: one To Hit DR, the concealed
@@ -1001,7 +1070,9 @@ export const aslConcealmentModule: RuleModule = {
       id: 'asl.cz.gone',
       event: 'piece.eliminated',
       handler(ctx, ev) {
-        void ev;
+        // A "?" taken off by a rule is part of a removal that settles its own stack (a Dummy stack removed whole, the
+        // Dummies of a Search or Mopping Up): no "lone" removal in the middle of it.
+        if (isCz(ctx.state.pieces[ev.payload.id])) return;
         for (const side of ctx.state.sides) {
           const locs = new Set(czLocs(ctx, side));
           for (const loc of locs) if (realConcealedAt(ctx, loc, side).length === 0 && czAt(ctx, loc, side).length === 1) settle(ctx, loc, side);

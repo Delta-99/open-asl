@@ -5,6 +5,7 @@
 import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import type { Engine, GameInit, GameState, LoggedEvent, SideId } from '@asl/engine';
 import { fullViewEvents, secretsInPlay, type FullViewMark, type ScenarioDef } from '@asl/rules';
+import { runtimes } from './recordingRuntime';
 import { newSk1Game } from '@asl/content';
 import { COL, ROOM_VIEWER, actionDocId, type FullViewDoc, type FullViewStepDoc, type MatchDoc, type ViewDoc, type ViewStepDoc } from '@asl/platform';
 import { FieldValue, now } from './app';
@@ -83,9 +84,12 @@ export async function viewSeqsBefore(ref: DocumentReference<MatchDoc>, seq: numb
  * A new online match under the views model: the seed goes to `private/game` and every viewer gets the opening
  * position. The match document itself carries no seed (see `forViews`).
  */
-export function seedNewOnlineMatch(tx: Transaction, ref: DocumentReference<MatchDoc>, scenario: ScenarioDef, seed: string, match: Pick<MatchDoc, 'visibility' | 'roomServed'>) {
+export function seedNewOnlineMatch(tx: Transaction, ref: DocumentReference<MatchDoc>, scenario: ScenarioDef, seed: string, match: Pick<MatchDoc, 'visibility' | 'roomServed' | 'recording'>) {
   writePrivateSeed(tx, ref, seed);
-  const g = newSk1Game(scenario, seed);
+  // baseMatch prepared the active archived runtime before the transaction's first write.
+  const g = match.recording
+    ? { ...runtimes.registry.runtime(match.recording.initialRuntimeId).create(scenario, seed), init: { scenarioId: scenario.id, sides: scenario.sides.map((s) => s.side), attacker: scenario.firstSide, seed } }
+    : newSk1Game(scenario, seed);
   writeInitialViews(tx, ref, g.engine, g, viewersOf(match, g.state.sides), seed);
   if (match.roomServed) writeInitialRoom(tx, ref, g.state, g.events);
 }

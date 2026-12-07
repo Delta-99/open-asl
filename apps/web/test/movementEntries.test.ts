@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, GameState } from '@asl/engine';
 import { ASL_TESTBED_MOVEMENT_SCENARIO, fixtureActions, newGame } from '@asl/content';
-import { moveState } from '@asl/rules';
+import { aslCoreModules, sk2CoreModules, sk3CoreModules, moveState } from '@asl/rules';
+import { act, makeEngine, RU_VS_GE } from '../../../packages/rules/test/fixtures';
 import { describeEvents } from '../src/game/describe';
-import { dashEndHexes, dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, moveGoesOn, ovrStep, tpbfPanel } from '../src/game/movementEntries';
+import { previewMovingSelection, dashEndHexes, dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, moveGoesOn, ovrStep, tpbfPanel } from '../src/game/movementEntries';
 
 /*
  * The full ASL movement options as the app offers them (ASLRB A4.134, A4.5, A4.63, A4.15, A4.151, A8.312), on the
@@ -89,6 +90,25 @@ describe('movement wheel entries', () => {
     expect(dashEndHexes([2, 3].map((cost, i) => ({ road: ['uN8', 'uO9'][i]!, to: 'uN9', cost, badge: '', warning: null })))[0]!.badge).toBe('Dash 2–3 MF · 2 roads');
   });
 
+  it.each([false, true])('allows ordinary movement into disrupted enemies (with squad: %s) (#338)', (withSquad) => {
+    const { engine, state } = makeEngine({
+      scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra: [...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules], startPhase: 'MPh',
+      pieces: [
+        { id: 'm', def: 'ge.467', side: 'ge', hex: 'yK5' },
+        { id: 'l', def: 'ru.L61', side: 'ru', hex: 'yK6', tags: { broken: true, disrupted: true } },
+        ...(withSquad ? [{ id: 'r', def: 'ru.447', side: 'ru', hex: 'yK6', tags: { broken: true, disrupted: true } }] : []),
+      ],
+    });
+    const s = act(engine, state, { type: 'move.start', units: ['m'] }).state;
+    const env = engine.env(s);
+    expect(ovrStep(env, moveState(env)!, 'yK6', () => null)).toBeNull();
+    expect(env.query('move.stepCost', { ms: moveState(env)!, to: 'yK6' }, 1)).toBe(1);
+    const t = act(engine, s, { type: 'move.step', to: 'yK6' });
+    expect(t.state.pieces['m']!.loc).toMatchObject({ hex: 'yK6' });
+    expect(t.events.some((e) => e.type === 'dice.rolled')).toBe(false);
+    expect(engine.currentDecision(t.state)?.kind).not.toBe('ovrEvade');
+  });
+
   it('ovr-leader: the step into N10 offers the leader\'s NTC and each squad\'s, with the woods +1 and the doubled cost', () => {
     const { g, state, submit, check, unit } = load('ovr-leader');
     const s = submit(state, { type: 'move.start', units: [unit(state, 'ge', 'ge.L92'), unit(state, 'ge', 'ge.838'), unit(state, 'ge', 'ge.548')].sort() });
@@ -154,5 +174,26 @@ describe('movement wheel entries', () => {
     expect(left(s)).toBe(0);
     expect(legal.some((a) => a.type === 'move.doubleTime')).toBe(false);
     expect(moveGoesOn(legal)).toBe(false);
+  });
+});
+
+describe('selected moving stack preview (#354)', () => {
+  it('loses the leader bonus immediately on deselection, preserves MF spent, and leaves the saved state untouched', () => {
+    const { engine, state } = makeEngine({ scenario: RU_VS_GE, startPhase: 'MPh', pieces: [
+      { id: 's', def: 'ru.447', side: 'ru', hex: 'yK5' },
+      { id: 'l', def: 'ru.L81', side: 'ru', hex: 'yK5' },
+    ] });
+    let s = act(engine, state, { type: 'move.start', units: ['s', 'l'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'yL5' }).state;
+    while (engine.currentDecision(s)?.kind === 'firstFire') s = act(engine, s, { type: 'defPass' }).state;
+    const before = structuredClone(s);
+    const preview = previewMovingSelection(engine, s, 'ru', ['s']);
+    expect(moveState(engine.env(preview))).toMatchObject({ units: ['s'], allowance: { s: 4 }, spent: { s: 1 } });
+    expect(moveState(engine.env(s))).toMatchObject({ allowance: { s: 6, l: 6 } });
+    expect(s).toEqual(before);
+    expect(previewMovingSelection(engine, s, 'ru', null)).toBe(s);
+    expect(previewMovingSelection(engine, s, undefined, ['s'])).toBe(s);
+    const stepped = act(engine, s, { type: 'move.step', units: ['s'], to: 'yM6' }).state;
+    expect(moveState(engine.env(stepped))).toMatchObject({ units: ['s'], allowance: { s: 4 }, spent: { s: 2 } });
   });
 });

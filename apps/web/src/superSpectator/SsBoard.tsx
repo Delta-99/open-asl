@@ -1,3 +1,5 @@
+import { decodeRecordedAction } from '@asl/content';
+import { prepareRecording } from '../match/recordingRuntime';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { collection, doc, getDoc, onSnapshot, orderBy, query } from 'firebase/firestore';
@@ -10,7 +12,7 @@ import { db } from '../firebase';
 import { GameScreen, type SsScreen } from '../GameScreen';
 import type { Session } from '../game/session';
 import { PHASE_NAME, phaseSide, sideNameOf } from '../game/describe';
-import { matchScenario } from '../match/scenarios';
+import { scenarioForMatch } from '../match/scenarios';
 import { seatNames } from '../match/seatNames';
 import { turnMarks } from '../match/replayTimeline';
 import { useReplay } from '../match/useReplay';
@@ -45,9 +47,9 @@ export function SsBoardRoute() {
     return onSnapshot(doc(db, COL.matches, id), (snap) => setMatch((snap.data() as MatchDoc | undefined) ?? null), () => setMatch(null));
   }, [id, claim]);
   const balance = JSON.stringify(match?.balance ?? null);
-  const scenario = useMemo(() => (match ? matchScenario(match.scenarioId, match.balance, match.campaign) : null),
+  const scenario = useMemo(() => (match ? scenarioForMatch(match) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [match?.scenarioId, balance]);
+    [match?.scenarioId, balance, match?.recording?.scenarioJson]);
 
   if (!id || claim === null) return <Splash text="Checking your press pass…" />;
   if (!claim) return <Gate title="Commentators only" text="This board is for invited commentators." />;
@@ -77,19 +79,28 @@ function ReplayedSsBoard({ matchId, match, scenario }: { matchId: string; match:
       live = false;
     };
   }, [matchId, matchSeed]);
+  const [error, setError] = useState<string | null>(null);
   const [actions, setActions] = useState<Action[] | null>(null);
   useEffect(() => {
-    return onSnapshot(query(collection(db, COL.matches, matchId, COL.actions), orderBy('seq')), (snap) => {
-      setActions(snap.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action));
+    let generation = 0;
+    const stop = onSnapshot(query(collection(db, COL.matches, matchId, COL.actions), orderBy('seq')), async (snap) => {
+      const token = ++generation;
+      const recorded = snap.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc));
+      try {
+        await prepareRecording(match, recorded);
+        if (token === generation) { setActions(recorded); setError(null); }
+      } catch (e) { if (token === generation) setError((e as Error).message); }
     });
-  }, [matchId]);
+    return () => { generation++; stop(); };
+  }, [matchId, match.recording?.initialRuntimeId]);
+  if (error) return <Gate title="Recording unavailable" text={error} />;
   if (seed === null || actions === null) return <Splash text="Reading the recording…" />;
   if (!seed) return <Gate title="Recording unavailable" text="This match's dice could not be read." />;
   return <ReplayedBoard matchId={matchId} match={match} scenario={scenario} seed={seed} actions={actions} />;
 }
 
 function ReplayedBoard({ matchId, match, scenario, seed, actions }: { matchId: string; match: MatchDoc; scenario: ScenarioDef; seed: string; actions: Action[] }) {
-  const replay = useReplay(scenario, seed, actions);
+  const replay = useReplay(scenario, seed, actions, match.recording);
   return <SsBoard matchId={matchId} match={match} scenario={scenario} replay={replay} delay={null} />;
 }
 
@@ -145,6 +156,7 @@ function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string;
   const [busy, setBusy] = useState(false);
 
   const frame = replay.frames[step]!;
+  const frameEngine = frame.engine ?? replay.engine;
   const state: GameState = useMemo(() => applyVirtual(frame.state, r?.virtual ?? null), [frame.state, r?.virtual]);
   const sides = scenario.sides.map((s) => s.side);
   const show = r?.show ?? {};
@@ -159,6 +171,8 @@ function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string;
   /** Move tool: the hex whose counters are listed, and the counters picked up to be put down on the next hex clicked. */
   const [picked, setPicked] = useState<HexId | null>(null);
   const [carrying, setCarrying] = useState<string[]>([]);
+  /** The counter dragged on the map goes alone (Shift held as it was picked up), not with its stack. */
+  const dragOne = useRef(false);
   /** Change the virtual board: started from the step shown if it is not virtual yet. */
   const moveVirtual = (ids: string[], to: HexId | null) => {
     if (!ids.length) return;
@@ -256,23 +270,23 @@ function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string;
 
   // The checks work on the position as shown, the virtual changes included, whatever hidden information is shown:
   // what is hidden is left out of what the card lists.
-  const fullEnv = useMemo(() => replay.engine.env(state), [replay.engine, state]);
+  const fullEnv = useMemo(() => frameEngine.env(state), [frameEngine, state]);
   const viewer = seeAs === 'all' ? null : seeAs;
-  const visible = useMemo(() => (seeAs === 'all' ? null : new Set(Object.keys(redactState(replay.engine, state, viewer).pieces))), [replay.engine, state, seeAs, viewer]);
+  const visible = useMemo(() => (seeAs === 'all' ? null : new Set(Object.keys(redactState(frameEngine, state, viewer).pieces))), [frameEngine, state, seeAs, viewer]);
   const check = r?.check ?? null;
   const losView = useMemo(() => (check?.kind === 'los' && check.to ? losCheck(fullEnv, check.from, check.to) : null), [fullEnv, check]);
   const firers = useMemo(() => (check?.kind === 'shot' ? shotFirers(fullEnv, state, check.firers as HexId[]).filter((f) => !visible || visible.has(f.id)) : []), [fullEnv, state, check, visible]);
   const ordnanceView = useMemo(() => {
     if (check?.kind !== 'shot' || !check.target || !check.weapon || (visible && !visible.has(check.weapon))) return null;
-    return ordnanceCheck(fullEnv, replay.engine, { firers: check.firers as HexId[], exclude: check.exclude, target: check.target, mode: check.mode as FireMode, areaFire: check.areaFire, moving: check.moving, weapon: check.weapon });
-  }, [fullEnv, replay.engine, check, visible]);
+    return ordnanceCheck(fullEnv, frameEngine, { firers: check.firers as HexId[], exclude: check.exclude, target: check.target, mode: check.mode as FireMode, areaFire: check.areaFire, moving: check.moving, weapon: check.weapon });
+  }, [fullEnv, frameEngine, check, visible]);
   const shotView = useMemo(() => {
     if (check?.kind !== 'shot' || !check.target || check.weapon) return null;
     // A hidden firer takes no part either: the commentators see the shot the audience can see.
     const hidden = visible ? shotFirers(fullEnv, state, check.firers as HexId[]).filter((f) => !visible.has(f.id)).map((f) => f.id) : [];
-    const view = shotCheck(fullEnv, replay.engine, { firers: check.firers as HexId[], exclude: [...check.exclude, ...hidden], target: check.target, mode: check.mode as FireMode, areaFire: check.areaFire, moving: check.moving }, { secrets: seeAs === 'all' });
+    const view = shotCheck(fullEnv, frameEngine, { firers: check.firers as HexId[], exclude: [...check.exclude, ...hidden], target: check.target, mode: check.mode as FireMode, areaFire: check.areaFire, moving: check.moving }, { secrets: seeAs === 'all' });
     return view && visible ? { ...view, targets: view.targets.filter((t) => visible.has(t.id)) } : view;
-  }, [fullEnv, replay.engine, state, check, visible, seeAs]);
+  }, [fullEnv, frameEngine, state, check, visible, seeAs]);
 
   /** A click with the LOS or Shot tool: the first hexes set the check up, the last one completes it. */
   const checkClick = (hex: HexId, shift: boolean) => {
@@ -310,7 +324,7 @@ function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string;
 
   // The danger map, on the position as shown (a virtual one too), and the hex under the pointer for its readout.
   const heatSetting = r?.heat ?? null;
-  const danger = useDanger(fullEnv, replay.engine, heatSetting, visible, seeAs === 'all');
+  const danger = useDanger(fullEnv, frameEngine, heatSetting, visible, seeAs === 'all');
   const byFp = heatSetting?.measure === 'fp';
   const heatCells = useMemo(
     () =>
@@ -373,7 +387,7 @@ function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string;
     [],
   );
 
-  const env = useMemo(() => replay.engine.env(frame.state), [replay.engine, frame.state]);
+  const env = useMemo(() => frameEngine.env(frame.state), [frameEngine, frame.state]);
   const sideName = (s: string) => sideNameOf(env, s);
   // The Defensive Fire Phase is named for the DEFENDER, as in the replay bar.
   const where = frame.state.phase === 'setup' ? 'Setup' : `Turn ${frame.state.turn} · ${sideName(phaseSide(frame.state.phase, frame.state.attacker, frame.state.sides))} ${PHASE_NAME[frame.state.phase] ?? frame.state.phase}`;
@@ -411,7 +425,7 @@ function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string;
 
   const session: Session = useMemo(
     () => ({
-      engine: replay.engine as Engine,
+      engine: frameEngine as Engine,
       state,
       log: replay.log.slice(0, frame.logLen),
       act: () => 'Commentators watch; the players play',
@@ -454,13 +468,17 @@ function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string;
     drag:
       tool === 'move'
         ? {
-            // Pressing a hex picks its stack up: its top counter is carried, the rest come with it.
-            piece: (hex) => piecesAt(hex).filter((p) => p.loc.kind === 'hex').at(-1)?.id ?? null,
+            // Pressing a hex picks its stack up: its top counter is carried, the rest come with it. With Shift held the
+            // top counter goes alone (its held weapons with it), which splits a stack on the map.
+            piece: (hex, e) => {
+              dragOne.current = e.shift;
+              return piecesAt(hex).filter((p) => p.loc.kind === 'hex').at(-1)?.id ?? null;
+            },
             drop: (hex, id) => {
               const p = state.pieces[id];
               const from = p ? hexOf(state, p) : null;
               if (!from || from === hex) return;
-              moveVirtual(piecesAt(from).map((q) => q.id), hex);
+              moveVirtual(dragOne.current ? [id] : piecesAt(from).map((q) => q.id), hex);
               setPicked(hex);
             },
           }

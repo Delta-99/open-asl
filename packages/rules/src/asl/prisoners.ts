@@ -122,6 +122,8 @@ export interface CapturedEvent {
   from: string;
   to: string;
   how: 'surrender' | 'cc' | 'mph';
+  /** A surrender to a building secured by Mopping Up (A12.153, A20.23), rather than the RtPh or Disrupted one (A20.21). */
+  why?: 'mopUp';
   at: LocId;
   /** Tags it keeps (a SMC's wounds). */
   tags: Piece['tags'];
@@ -245,7 +247,7 @@ function ledger(ctx: Ctx, p: Piece, kind: 'captured' | 'released', vp: number, r
  * A20.5; Disrupted units "remain Disrupted until rallied or captured", A19.12; a captured Fanatic is not Fanatic, Q&A to
  * A10.8 & A20.5), placed above the Guard. CVP to the captor (A26.222).
  */
-export function capture(ctx: Ctx, unit: PieceId, guard: PieceId, how: CapturedEvent['how']): void {
+export function capture(ctx: Ctx, unit: PieceId, guard: PieceId, how: CapturedEvent['how'], why?: CapturedEvent['why']): void {
   const p = pieceOf(ctx, unit);
   const at = locOf(ctx.state, p) ?? locOf(ctx.state, pieceOf(ctx, guard))!;
   for (const w of swHeldBy(ctx.state, unit).sort(byId)) ctx.emit('piece.moved', { id: w.id, loc: p.loc.kind === 'hex' ? { ...p.loc } : locationAt(at) });
@@ -253,9 +255,9 @@ export function capture(ctx: Ctx, unit: PieceId, guard: PieceId, how: CapturedEv
   const from = (p.tags[WAS_DEF] as string | undefined) ?? p.defId;
   const to = unarmedDefFor(ctx, p);
   const keep: Piece['tags'] = smc(ctx, p) && p.tags[T.wounds] !== undefined ? { [T.wounds]: p.tags[T.wounds]! } : {};
-  ctx.emit(CAPTURED_EVENT, { unit, guard, from, to, how, at, tags: keep } satisfies CapturedEvent);
+  ctx.emit(CAPTURED_EVENT, { unit, guard, from, to, how, ...(why ? { why } : {}), at, tags: keep } satisfies CapturedEvent);
   // A unit captured again (recaptured) was released before: its CVP go back to the captor.
-  ledger(ctx, pieceOf(ctx, unit), 'captured', vp, how === 'surrender' ? 'surrendered (ASLRB A20.21)' : 'captured (ASLRB A20.22)', from);
+  ledger(ctx, pieceOf(ctx, unit), 'captured', vp, why === 'mopUp' ? 'surrendered (Mopping Up, ASLRB A12.153)' : how === 'surrender' ? 'surrendered (ASLRB A20.21)' : 'captured (ASLRB A20.22)', from);
 }
 
 /** A prisoner set free in `at` (A20.5): Unarmed, its own side's again; the captor's CVP for it lost (A26.222). */

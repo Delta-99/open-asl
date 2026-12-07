@@ -125,7 +125,7 @@ describe('fortifications, minefields and Fire in weighted random play', () => {
       const moved = { ...a, counters };
       return engine.validate(state, moved as never) ? a : (moved as typeof a);
     };
-    for (const seed of [21, 22, 23]) {
+    for (const seed of [30, 31, 32, 33, 34, 35]) {
       const check = turnBoundaryCheck(`asl-testbed wire seed ${seed}`);
       const { state, steps } = playRandom(scenario, `wire-${seed}`, {
         // Its units decline the non-OB "?" (A12.12 "may"): the run weighs these rules on the positions it was tuned for.

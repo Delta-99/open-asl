@@ -41,7 +41,7 @@ export interface AarSide {
 
 export interface AarResult {
   winner: string | null;
-  /** 'scenario end' | 'sudden death' | 'annihilation' | 'nothing left to play' | 'concession' | 'timeout'. */
+  /** 'scenario end' | 'sudden death' | 'annihilation' | 'nothing left to play' | 'result decided' | 'concession' | 'timeout'. */
   reason: string;
   /** One sentence on how the game was decided, e.g. "Held F8, L6 and O6 at the end of Turn 6". */
   how: string;

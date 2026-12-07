@@ -3,7 +3,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { ALL_SCENARIOS, applyBalance, applyCampaign, isOptionToken, isPlayable, newSk1Game, optionOff, optionalRulesOf, sk1Ruleset, type MatchCampaign } from '@asl/content';
 import type { Action, Engine, GameState } from '@asl/engine';
 import { scenarioRuleset, type ScenarioDef, type ScenarioRuleset } from '@asl/rules';
-import { RANDOM_SIDE, type MatchCampaignDoc, type MatchSummary, type RulesetId } from '@asl/platform';
+import { RANDOM_SIDE, type MatchCampaignDoc, type MatchRecordingHeader, type MatchSummary, type RulesetId } from '@asl/platform';
 import type { Auth } from './auth';
 
 // The platform's lobby rulesets and the rules package's scenario rulesets are the same two names.
@@ -30,8 +30,8 @@ export function prepareScenario(scenarioId: unknown, balance: unknown, campaign?
 }
 
 /** The scenario a match plays: its balance options and, for a season battle, its refit. */
-export const prepareMatchScenario = (match: { scenarioId: string; balance: string[]; campaign?: MatchCampaignDoc }) =>
-  prepareScenario(match.scenarioId, match.balance, match.campaign);
+export const prepareMatchScenario = (match: { scenarioId: string; balance: string[]; campaign?: MatchCampaignDoc; recording?: MatchRecordingHeader; rulesetVersionHash?: string }) =>
+  match.recording ? { scenario: JSON.parse(match.recording.scenarioJson) as ScenarioDef, balance: match.balance, versionHash: match.rulesetVersionHash ?? '' } : prepareScenario(match.scenarioId, match.balance, match.campaign);
 
 /** The lobby ruleset a scenario belongs to, which a match or post on it carries. */
 export const rulesetOf = (scenario: ScenarioDef): RulesetId => scenarioRuleset(scenario);

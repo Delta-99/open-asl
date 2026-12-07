@@ -1,3 +1,4 @@
+import { CounterPortrait } from '../game/CounterPortrait';
 import { guardLine, prisonerLines } from '../game/prisoners';
 import { hobLines, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
@@ -81,9 +82,9 @@ function statusOf(env: QueryEnv, p: Piece): Status[] {
   if (t['malf']) out.push({ label: 'malfunctioned' });
   const fire = shownFireMarker(p);
   // Only its SW has fired: its own FP is free until the phase ends (SK4 4.0).
-  if (fire && !fireMarker(p) && defOf(env, p).kind !== 'sw') out.push({ label: 'SW fired; own FP may still fire', marker: fire === 'adv' ? 'FireAdv' : 'FirePrep' });
+  if ((fire === 'prep' || fire === 'adv') && !fireMarker(p) && !t['ownFpForfeit'] && defOf(env, p).kind !== 'sw') out.push({ label: 'SW fired; own FP may still fire', marker: fire === 'adv' ? 'FireAdv' : 'FirePrep' });
   else if (fire === 'prep') out.push({ label: 'Prep Fire', marker: 'FirePrep' });
-  if (fire === 'adv') out.push({ label: 'Advancing Fire', marker: 'FireAdv' });
+  else if (fire === 'adv') out.push({ label: 'Advancing Fire', marker: 'FireAdv' });
   if (fire === 'opp') out.push({ label: 'Opportunity Fire: no Prep Fire or movement; fires in the AFPh at full FP (ASLRB A7.25)', marker: 'FireBnd' });
   if (fire === 'first') out.push({ label: 'First Fire', marker: 'First' });
   if (fire === 'final') out.push({ label: 'Final Fire', marker: 'Final' });
@@ -424,7 +425,7 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
       p.defId === CZ_DEF_ID
         ? [{ label: czLabel(env, p) }]
         : d.kind === 'unknown'
-          ? [{ label: fullAsl ? `concealed stack: ${typeof under === 'number' ? `${under} counter${under === 1 ? '' : 's'} high, "?" included` : 'a "?"'}, cannot be inspected (A12.11)` : `concealed stack: ${typeof under === 'number' ? `one "?" over ${under} counter${under === 1 ? '' : 's'}` : 'one "?"'}, cannot be inspected (SK4 8.3.2)` }]
+          ? [{ label: fullAsl ? `concealed part of stack: ${typeof under === 'number' ? `${under} counter${under === 1 ? '' : 's'} high, "?" included` : 'a "?"'}, only counters beneath "?" cannot be inspected (A12.11)` : `concealed part of stack: ${typeof under === 'number' ? `one "?" over ${under} counter${under === 1 ? '' : 's'}` : 'one "?"'}, only counters beneath "?" cannot be inspected (SK4 8.3.2)` }]
           : statusOf(env, p);
     const crew = d.kind === 'vehicle' ? crewOf(p) : null;
     if (d.kind === 'vehicle' && p.tags['vca'] !== undefined && !p.tags['wreck']) {
@@ -472,7 +473,7 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
       </>
     ) : (
       <>
-        {img ? <img src={img} alt="" width={36} height={36} draggable={false} /> : <span className="noimg" />}
+        {img ? <CounterPortrait env={env} piece={p} src={img} /> : <span className="noimg" />}
         <span className="peek-name">
           <span>
             {crew && <CrewPill crew={crew} />}

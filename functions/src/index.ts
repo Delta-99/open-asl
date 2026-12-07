@@ -15,7 +15,7 @@ export { sendChatMessage, reportChatMessage, expireChatMessages } from './chat';
 export { closeDisconnectedQuickTables, sweepStalePresence } from './presence';
 export { saveAnnouncement, publishScheduledAnnouncements } from './announcements';
 export { profilePage } from './profileMeta';
-export { aarPage, writeAarOnMatchCompleted } from './aar';
+export { aarPage, writeAarOnMatchCompleted, retryAfterActionReports } from './aar';
 export * from './deployment';
 
 /** Health check: proves the bundled engine loads and reports the ruleset version hash that games pin. */

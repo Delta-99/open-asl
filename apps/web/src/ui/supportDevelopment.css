@@ -1,0 +1,18 @@
+.development-fund {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brass);
+  border-radius: 5px;
+  background: var(--panel);
+}
+.development-fund__copy { flex: 1 1 280px; min-width: 0; }
+.development-fund h2 { margin: 0 0 6px; color: var(--brass-hi); font-size: 18px; line-height: 1.3; }
+.development-fund p { margin: 0; max-width: 64ch; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.development-fund a.development-fund__link { min-height: 44px; max-width: 100%; text-align: center; line-height: 1.4; }
+.development-fund__link:focus-visible { outline: 2px solid var(--brass-hi); outline-offset: 3px; }
+.landing > .development-fund { width: min(1032px, calc(100% - 32px)); margin: 0 auto 24px; }

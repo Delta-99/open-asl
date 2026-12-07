@@ -184,7 +184,7 @@ describe('vehicles in weighted random play', () => {
       }
       return a;
     };
-    for (const seed of [91, 92, 93, 94, 99, 108]) {
+    for (const seed of [119, 120, 121, 122, 123, 124]) {
       const check = turnBoundaryCheck(`asl-testbed-vehicles stacking seed ${seed}`);
       const { state, steps } = playRandom(scenario, `vehicle-stacking-${seed}`, {
         // Its units decline the non-OB "?" (A12.12 "may"): the run weighs these rules on the positions it was tuned for.
@@ -201,7 +201,7 @@ describe('vehicles in weighted random play', () => {
       });
       expect(state.result, `seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
     }
-    // The A5.132 dr needs a miss by exactly one here (two vehicles), rare at these ranges: seeds 99 and 108 reach it.
+    // The A5.132 dr needs a miss by exactly one here (two vehicles), rare at these ranges: these seeds reach it.
     expect(counts['together'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);
     expect(counts['vttStacked'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);
     expect((counts['stray:dr'] ?? 0) + (counts['stray:hit'] ?? 0), JSON.stringify(counts)).toBeGreaterThan(0);

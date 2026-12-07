@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameState, LoggedEvent } from '@asl/engine';
 import { CZ_DEF_ID, isConcealed, locKey, moveState, mmc, smc, statics, type HexsideObstacle, type Statics } from '@asl/rules';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /**
@@ -27,7 +27,7 @@ describe('Concealment in random play (ASLRB A12)', () => {
       return out;
     };
     const weigh = weightedPicker((a, _legal, state, engine) => {
-      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
       if (a.type === 'conceal.drop') return 0.05;
       // Every window answered both ways (A12.1 footnote 18): the choices weigh alike.
       if (a.type === 'cz.window' || a.type === 'cz.strip') return 5;

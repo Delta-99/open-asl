@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, GameState } from '@asl/engine';
-import { achieved, type ScenarioDef } from '@asl/rules';
+import { achieved, decidedResult, type ScenarioDef } from '@asl/rules';
 import { newSk1Game } from '../src';
 import { hexesWhere } from '../src/scenarios/areas';
 import { SK_S7 } from '../src/scenarios/skFree';
@@ -59,5 +59,16 @@ describe('S7 Prelude to Festung Brest', () => {
     expect(achieved(engine.env(melee), noUnbroken)).toBe(false);
     const broken: GameState = { ...melee, pieces: { ...pieces, [ge[0]!]: { ...pieces[ge[0]!]!, tags: { ...pieces[ge[0]!]!.tags, broken: true } } } };
     expect(achieved(engine.env(broken), noUnbroken)).toBe(true);
+  });
+  it('VC: once the Germans amass 9 CVP the Americans can no longer win, so the result is decided', () => {
+    // "Provided the Germans do not amass >= 9 CVP": Casualty VP once lost stay lost, so the 9th decides the game.
+    const { engine, state: s0 } = newSk1Game(SK_S7, 's7-cvp');
+    const loss = (vp: number, unit: string) => ({ unit, side: 'am', kind: 'eliminated', defId: 'am.666', vp, turn: 2, phase: 'PFPh', reason: 'test' });
+    const at = (vps: number[]): GameState => ({ ...s0, ext: { ...s0.ext, 'sk1.casualties': vps.map((vp, i) => loss(vp, `am${i}`)) } });
+    expect(decidedResult(engine.env(at([2, 2, 2, 2])))).toBeUndefined();
+    expect(decidedResult(engine.env(at([2, 2, 2, 2, 1])))).toBe('ge');
+    // A prisoner may yet be freed, and its CVP lost again (A26.222): only lasting losses decide it.
+    const held: GameState = { ...at([2, 2, 2, 2]), ext: { ...s0.ext, 'sk1.casualties': [...(at([2, 2, 2, 2]).ext['sk1.casualties'] as object[]), { ...loss(2, 'amP'), kind: 'captured' }] } };
+    expect(decidedResult(engine.env(held))).toBeUndefined();
   });
 });

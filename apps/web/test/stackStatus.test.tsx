@@ -30,6 +30,17 @@ function render(el: ReturnType<typeof createElement>): string {
 }
 
 describe('Gun status in the stack views', () => {
+  it.each(['first', 'final'])('a crew that forfeited its own FP shows only its %s fire marker (#346)', (mode) => {
+    const { engine, state } = makeEngine({
+      scenario: GE_VS_BR, extra: sk2CoreModules,
+      pieces: [{ id: 'c', def: 'ge.228c', side: 'ge', hex: 'yK5', tags: { firedSw: true, firedSwAs: mode, ownFpForfeit: true } }],
+    });
+    const card = render(createElement(StackPeek, { env: engine.env(state), hex: 'yK5', at: { x: 10, y: 10 }, bounds: { w: 800, h: 600 } }));
+    expect(card).toContain(mode === 'first' ? 'First Fire' : 'Final Fire');
+    expect(card).not.toContain('own FP may still fire');
+    expect(card).not.toContain('Prep Fire');
+  });
+
   it('shows the limited ammo a Gun has run out of (SK4 6.2) in the tray and the map card', () => {
     const { engine, state } = makeEngine({
       scenario: GE_VS_BR,
@@ -103,5 +114,25 @@ describe('a concealed enemy stack', () => {
     expect(card).not.toMatch(/stack of \d+ counter/);
     const tray = render(createElement(StackInspector, { env, hex: 'yK5', selected: new Set(), onToggle: () => {} }));
     expect(tray).toContain('one "?" over 2 counters');
+  });
+});
+
+describe('mixed concealment (#351)', () => {
+  it('limits the inspection warning to the concealed portion and still lists the visible squad', () => {
+    const { engine, state } = makeEngine({
+      scenario: { ...RU_VS_GE, ssr: [{ module: 'concealment', params: {}, text: 'Concealment' }] },
+      extra: [...sk2CoreModules, ...sk3CoreModules, concealmentModule], counters: { [UNKNOWN_DEF_ID]: UNKNOWN_DEF },
+      pieces: [
+        { id: 'hidden', def: 'ru.447', side: 'ru', hex: 'yK5', tags: { concealed: true } },
+        { id: 'visible', def: 'ru.458', side: 'ru', hex: 'yK5' },
+        { id: 'enemy', def: 'ge.467', side: 'ge', hex: 'yK8' },
+      ],
+    });
+    const env = engine.env(redactState(engine, state, 'ge'));
+    const card = render(createElement(StackPeek, { env, hex: 'yK5', at: { x: 10, y: 10 }, bounds: { w: 800, h: 600 } }));
+    expect(card).toContain('4-5-8');
+    expect(card).not.toContain('4-4-7');
+    expect(card).toContain('concealed part of stack: one "?" over 1 counter');
+    expect(card).toContain('only counters beneath "?" cannot be inspected');
   });
 });

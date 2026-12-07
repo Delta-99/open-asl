@@ -325,6 +325,20 @@ const clickHex = async (d, hex, shift = false) => {
   const moved = await ss2.evaluate(`Object.values(window.aslGame.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === ${JSON.stringify(plan.to)}).length`);
   expect(moved === plan.n, `the stack is in ${plan.to} on ss2's board (got ${moved})`);
   await ss1.shot('virtual-board');
+  // Shift+drag splits the stack: its top counter goes alone.
+  if (plan.n >= 2) {
+    const solo = await ss1.evaluate(`(() => { const g = window.aslGame; const map = g.env.statics.map; return [...map.hexes()].find((h) => map.distance(h.id, ${JSON.stringify(plan.to)}) === 2 && h.id !== ${JSON.stringify(plan.from)} && !Object.values(g.state.pieces).some((p) => p.loc.kind === 'hex' && p.loc.hex === h.id)).id; })()`);
+    // Measured again once the board has settled: it has been laid out anew since the first drag.
+    await sleep(1000);
+    const t = await ss1.hexClient(plan.to);
+    const s = await ss1.hexClient(solo);
+    await ss1.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: t.x, y: t.y, button: 'left', clickCount: 1, modifiers: 8 });
+    for (let i = 1; i <= 10; i++) await ss1.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: t.x + ((s.x - t.x) * i) / 10, y: t.y + ((s.y - t.y) * i) / 10, button: 'left', buttons: 1, modifiers: 8 });
+    await ss1.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: s.x, y: s.y, button: 'left', clickCount: 1, modifiers: 8 });
+    await ss2.waitFor(`Object.values(window.aslGame.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === ${JSON.stringify(solo)}).length === 1`, 'the top counter alone in its new hex', 8000);
+    const left = await ss2.evaluate(`Object.values(window.aslGame.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === ${JSON.stringify(plan.to)}).length`);
+    expect(left === plan.n - 1, `the rest of the stack stays in ${plan.to} (got ${left} of ${plan.n - 1})`);
+  }
   // The players' boards never move.
   await sleep(500);
   const aliceAfter = await alice.evaluate(`Object.values(window.aslGame.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === ${JSON.stringify(plan.from)}).length`);

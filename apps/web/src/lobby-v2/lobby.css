@@ -216,7 +216,6 @@
   .atlas-controls { height: auto; max-height: none; border-right: 0; }
   .atlas-results { max-height: 230px; }
   .atlas-map-wrap { height: 62vh; min-height: 520px; }
-  .dashboard-grid { grid-template-columns: 1fr; }
   .listing-layout { grid-template-columns: 1fr; }
   .listing-row { grid-template-columns: 1fr; }
   .slot-confirm { align-items: stretch; }
@@ -614,6 +613,7 @@
 .news-article .news-body { margin: 0; color: var(--ops-muted); font-size: 15px; }
 
 @media (max-width: 900px) {
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
   .dashboard-status { grid-template-columns: auto minmax(0, 1fr); }
   .dashboard-status .hero-actions { grid-column: 1 / -1; }
   .hero-actions .btn { flex: 1; }

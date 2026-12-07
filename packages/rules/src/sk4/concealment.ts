@@ -5,7 +5,7 @@ import { UNKNOWN_DEF_ID } from '../common/statics';
 import { PHASE_DECISION, PHASE_DONE, type PhaseDoneFn } from '../common/turn';
 import { FP, areaFireColumn, type ApplyResultFn, type FireAttackCtx, type FireMode } from '../sk1/fire';
 import { hasLos, isVisibleTo, knownEnemyAt } from '../sk1/known';
-import { MOVE_ENTER, moveInternals, moveState, type MoveEnterFn } from '../sk1/movement';
+import { MOVE_ENTER, MOVE_ENTERED, moveInternals, moveState, type MoveEnteredFn, type MoveEnterFn } from '../sk1/movement';
 import { P as MP, type CasualtyFn, type UnitFn } from '../sk1/morale';
 import { ROUT_ENTER, ROUT_START_SIDE, type RoutEnterFn, type RoutStartSideFn } from '../sk1/rout';
 import { OFFBOARD_SETUP_DECISION, SETUP_PLACED, type SetupAction, type SetupPlacedFn } from '../sk1/scenario';
@@ -222,6 +222,10 @@ export const concealmentModule: RuleModule = {
     r.contribute({ id: 'sk4.concealment.terrain', query: 'hex.concealmentTerrain', layer: 0, apply: (_v, { hex }, env) => !!terrainOf(env, hex).concealment });
 
     // ---------------------------------------------------------------- setup (SK4 8.3)
+    const requiredAtSetup = (env: QueryEnv, p: Piece) => !!statics(env).scenario.forces[Number(p.tags['force'])]?.setupConcealed;
+    const concealRequired = (ctx: Ctx, side: SideId) => gainConcealment(ctx, Object.values(ctx.state.pieces)
+      .filter((p) => p.side === side && p.loc.kind === 'hex' && isInfantry(ctx, p) && requiredAtSetup(ctx, p) && !isConcealed(p) && !isHidden(p))
+      .map((p) => p.id), 'setup');
     const obBudget = (env: QueryEnv, side: SideId) => statics(env).scenario.forces.filter((f) => f.side === side).reduce((n, f) => n + (f.concealment ?? 0), 0);
     r.contribute({
       id: 'sk4.concealment.setup',
@@ -257,6 +261,7 @@ export const concealmentModule: RuleModule = {
         gainConcealment(ctx, entering, 'reinforcement');
         return;
       }
+      concealRequired(ctx, decision.owner);
       const chosen = (action.concealed ?? []).filter((id) => ctx.state.pieces[id]);
       if (chosen.length === 0) return;
       const hexes = new Set(chosen.map((id) => hexOf(ctx.state, pieceOf(ctx, id))!));
@@ -268,6 +273,7 @@ export const concealmentModule: RuleModule = {
     const concealUnseen = (ctx: Ctx) => {
       if (!concealmentActive(ctx) || !skOnly(ctx)) return;
       for (const side of ctx.state.sides) {
+        concealRequired(ctx, side);
         const enemy = otherSide(ctx.state, side);
         const unseen = Object.values(ctx.state.pieces)
           .filter((p) => p.side === side && p.loc.kind === 'hex' && isInfantry(ctx, p) && !isConcealed(p) && !isHidden(p))
@@ -388,6 +394,17 @@ export const concealmentModule: RuleModule = {
     r.on<{ leader: PieceId; to: PieceId }>({ id: 'sk4.concealment.lent', event: 'sk1.morale.lent', handler: (ctx, ev) => concealmentActive(ctx) && dropConcealment(ctx, [ev.payload.leader], 'leadership', hexesOf(ctx, [ev.payload.leader])) });
 
     // ---------------------------------------------------------------- movement (8.3, 8.3.2)
+    // SK4 8.3: judge concealment in the hex just entered, before its Residual FP attack (#379).
+    // MOVE_ENTER returns after residual fire; by then a hit may already have pinned/broken the movers.
+    // Full ASL keeps its separate concealment windows and handling below.
+    r.procedure<MoveEnteredFn>(MOVE_ENTERED, (next) => (ctx, ms) => {
+      next?.(ctx, ms);
+      if (!concealmentActive(ctx) || !skOnly(ctx)) return;
+      const cur = moveState(ctx);
+      if (!cur?.hex) return;
+      if (!cur.assault) dropConcealment(ctx, cur.units, 'moved', [cur.hex]);
+      else if (seenInTheOpen(ctx, cur.hex, ctx.state.attacker, cur.viaRoad)) dropConcealment(ctx, cur.units, 'open');
+    });
     // `extra` (full ASL only: an entrenchment, a mine entry, an OVR) is passed on untouched.
     r.procedure<MoveEnterFn>(MOVE_ENTER, (next) => (ctx, ms, to, cost, woods, extra) => {
       if (!concealmentActive(ctx)) return next?.(ctx, ms, to, cost, woods, extra);
@@ -413,7 +430,7 @@ export const concealmentModule: RuleModule = {
       }
       next?.(ctx, ms, to, cost, woods, extra);
       const cur = moveState(ctx);
-      if (!cur) return;
+      if (!cur || skOnly(ctx)) return;
       // Judged where the MF are spent (ASLRB A12.14 EX: no loss "because the hexes in which it expends those MF are not in
       // LOS"): the hex entered, so a unit seen where it was but stepping out of sight keeps its "?"; or, for a stack forced
       // back by a hidden unit, the hex it never left (A12.15: the MF are "considered expended in the Location it is returned to").

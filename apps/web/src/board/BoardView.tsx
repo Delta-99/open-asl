@@ -1,8 +1,9 @@
+import { leaderNamePlacement } from '../game/leaderNameArt';
 import { useEffect, useRef, useState } from 'react';
 import { berserkMarker, heroicMarker, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Application, Assets, Color, Container, Graphics, Rectangle, Sprite, Text, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import { cubeDistance, cubeNeighbors, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
-import { GEO, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, ordnanceOf, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey } from '@asl/rules';
+import { GEO, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, ordnanceOf, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey } from '@asl/rules';
 import { CAVE_GONE, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
 import { playableBounds, playableRect, printedRect, type CropPlacement } from './crop';
 import { assetUrl, boardImage, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
@@ -152,6 +153,8 @@ export interface BoardOverlay {
   assaultMoving?: Set<string>;
   /** Small round handles drawn beside a hex (a moving vehicle's hull and turret turns): clicked on the map. */
   controls?: HexControl[] | null;
+  /** Hexes drawn with a dashed outline (full ASL: the hexes searched or Mopped Up this phase, ASLRB A12.152, A12.153). */
+  outlines?: { hex: HexId; color: number }[] | null;
   /** Small pills above a hex (the moving stack's MF/MP left), drawn for every viewer; not interactive. */
   badges?: HexBadge[] | null;
   /** Arrows from one hex centre to another (an artillery salvo's drift from its target hex to where it landed). */
@@ -222,7 +225,7 @@ interface Props {
   /** A counter dragged from the setup tray (or across the board) was dropped on a hex. */
   onDropPiece?(hex: HexId, pieceId: string): void;
   /** During setup: the counter that may be dragged off a hex, if any. */
-  draggablePiece?(hex: HexId): string | null;
+  draggablePiece?(hex: HexId, e: { shift: boolean }): string | null;
   /** A counter dragged off the board was dropped on the setup tray. */
   onReturnPiece?(pieceId: string): void;
   /** Clockwise view rotation in degrees (multiple of 90) so the scenario's north is up. */
@@ -256,6 +259,10 @@ interface Props {
   hidePieces?: boolean;
   /** Leave the markers off (status, Motion, CE, Smoke, Acquired Target…) so the counters under them can be read. */
   hideMarkers?: boolean;
+  /** Hide victory objective stars, outlines and tints independently of Control chits. */
+  hideObjectives?: boolean;
+  /** Hide the nationality chits marking Control, independently of objectives. */
+  hideControlMarkers?: boolean;
   /**
    * The weather drawn over the board pane: falling snow or rain blown along `windAngle` (screen
    * degrees clockwise from up), or a fog/mist wash. Null draws nothing.
@@ -501,6 +508,12 @@ export function pillboxArtTurn(ca: number): number {
  */
 export function showUnitLayers(L: { highlights: { visible: boolean }; ca: { visible: boolean }; pieces: { visible: boolean }; fx: { visible: boolean }; top: { visible: boolean }; controls: { visible: boolean } }, on: boolean) {
   for (const c of [L.highlights, L.ca, L.pieces, L.fx, L.top, L.controls]) c.visible = on;
+}
+
+/** Visibility only: objectives and Control chits remain drawn and keep up with the game. */
+export function showObjectiveLayers(L: { objectives: { visible: boolean }; control: { visible: boolean } }, view: { hideObjectives: boolean; hideControlMarkers: boolean }) {
+  L.objectives.visible = !view.hideObjectives;
+  L.control.visible = !view.hideControlMarkers;
 }
 
 /** A Fire Lane's ribbon and FP chips go with the markers (ASLRB A9.22), not with the units: hidden when markers are. */
@@ -1225,6 +1238,8 @@ export function BoardView({
   outOfPlay = [],
   hidePieces = false,
   hideMarkers = false,
+  hideObjectives = false,
+  hideControlMarkers = false,
   weather = null,
   holdFace,
   ink = NO_INK,
@@ -1240,7 +1255,7 @@ export function BoardView({
   const appRef = useRef<Application | null>(null);
   const floatingControlTip = useRef<HTMLDivElement | null>(null);
   const world = useRef<Container | null>(null);
-  const layers = useRef<{ highlights: Graphics; fort: Graphics; fortLabels: Container; control: Graphics; ca: Graphics; lanes: Graphics; pieces: Container; laneTop: Container; fx: Container; top: Graphics; controls: Container } | null>(null);
+  const layers = useRef<{ objectives: Graphics; highlights: Graphics; fort: Graphics; fortLabels: Container; control: Graphics; ca: Graphics; lanes: Graphics; pieces: Container; laneTop: Container; fx: Container; top: Graphics; threads: Graphics; controls: Container } | null>(null);
   /** The Fire Lanes drawn last, by id (placed ones only): one gone since fades out (ASLRB A9.223). */
   const drawnLanes = useRef(new Map<string, LaneDrawing>());
   const holdFadesRef = useRef(holdFades);
@@ -1876,6 +1891,9 @@ export function BoardView({
       pieces.sortableChildren = true;
       const fxLayer = new Container();
       const top = new Graphics();
+      // LOS threads: kept when the units are hidden, to see the terrain a thread crosses.
+      const threads = new Graphics();
+      threads.eventMode = 'none';
       const controls = new Container();
       const barLayer = new Container();
       barLayer.eventMode = 'none';
@@ -1886,8 +1904,8 @@ export function BoardView({
       const losLayer = new Graphics();
       const heatLayer = new Graphics();
       inkLayer.eventMode = penLayer.eventMode = losLayer.eventMode = heatLayer.eventMode = 'none';
-      w.addChild(fort, fortLabels, highlights, control, ca, lanes, pieces, laneTop, fxLayer, top, controls, barLayer, heatLayer, inkLayer, losLayer, penLayer);
-      layers.current = { highlights, fort, fortLabels, control, ca, lanes, pieces, laneTop, fx: fxLayer, top, controls };
+      w.addChild(fort, fortLabels, highlights, control, ca, lanes, pieces, laneTop, fxLayer, top, threads, controls, barLayer, heatLayer, inkLayer, losLayer, penLayer);
+      layers.current = { objectives: objLayer, highlights, fort, fortLabels, control, ca, lanes, pieces, laneTop, fx: fxLayer, top, threads, controls };
       inkLayers.current = { ink: inkLayer, pen: penLayer, los: losLayer, heat: heatLayer };
       // The danger map stays on the boards' printed area: a half hex at a cropped edge is not washed past the art.
       const heatMask = new Graphics();
@@ -1903,6 +1921,7 @@ export function BoardView({
       app.ticker.add(() => drawCheckLos(losLayer));
       redrawInk();
       showUnitLayers(layers.current, !hideRef.current);
+      showObjectiveLayers(layers.current, objectiveViewRef.current);
       // Weather over the whole pane, in screen space above the map; it takes no pointer events.
       const weatherLayer = new Graphics();
       weatherLayer.eventMode = 'none';
@@ -2003,6 +2022,8 @@ export function BoardView({
             checkLos: checkLosRef.current !== null,
             highlights: highlights.visible && highlights.context.instructions.length > 0,
           }),
+          /** The LOS threads layer: shown, and how much is drawn on it (a shot picked in the log). */
+          threads: () => ({ visible: !!layers.current?.threads.visible, drawn: layers.current?.threads.context.instructions.length ?? 0, pieces: !!layers.current?.pieces.visible }),
           /** The map's screen offset and zoom; `setView` moves it without the pan limits (to test the off-screen arrow). */
           view: () => ({ x: w.x, y: w.y, scale: w.scale.x }),
           /** How many display objects sit on the stage itself (a dragged counter's ghost is one while it is carried). */
@@ -2134,6 +2155,11 @@ export function BoardView({
     const L = layers.current;
     if (L) showUnitLayers(L, !hidePieces);
   }, [hidePieces]);
+  const objectiveViewRef = useRef({ hideObjectives, hideControlMarkers });
+  objectiveViewRef.current = { hideObjectives, hideControlMarkers };
+  useEffect(() => {
+    if (layers.current) showObjectiveLayers(layers.current, { hideObjectives, hideControlMarkers });
+  }, [hideObjectives, hideControlMarkers]);
   // Any new props may have changed the picture (overlay, ink, highlights, a LOS check): render it.
   useEffect(() => wakeRef.current());
 
@@ -2361,7 +2387,8 @@ export function BoardView({
             fontWeight: '700',
             fontSize: f.big ? 32 : 24,
             fill: f.color,
-            stroke: { color: 0x000000, width: 5 },
+            // Round joins: a mitred outline spikes above the sharp apexes of M, A, N and W.
+            stroke: { color: 0x000000, width: 5, join: 'round' },
             letterSpacing: 1,
             dropShadow: { color: 0x000000, blur: 4, distance: 2, alpha: 0.8 },
           },
@@ -2730,7 +2757,7 @@ export function BoardView({
       }
       if (pinch) return;
       const h = hexUnder(e);
-      const piece = h ? (cb.current.draggablePiece?.(h) ?? null) : null;
+      const piece = h ? (cb.current.draggablePiece?.(h, { shift: e.shiftKey }) ?? null) : null;
       // A drag whose release never came (see abandonDrag) must not leave its ghost floating over the board.
       drag?.ghost?.destroy();
       drag = { x: e.clientX, y: e.clientY, wx: w.x, wy: w.y, moved: false, piece, ghost: null };
@@ -3045,6 +3072,30 @@ export function BoardView({
       const poly = hexPolygon(c.x, c.y, xf.current);
       L.highlights.poly(poly).fill({ color, alpha: 0.26 }).stroke({ color, width: 5, alpha: 0.25 });
       L.highlights.poly(poly).stroke({ color, width: 2, alpha: 0.95 });
+    }
+    for (const { hex, color } of o.outlines ?? []) {
+      const h = anyHex(hex);
+      if (!h) continue;
+      const c = hexCenter(h, placements);
+      const poly = hexPolygon(c.x, c.y, xf.current);
+      // A dashed ring, a little inside the hex edge so a highlight's own ring stays visible.
+      const n = poly.length / 2;
+      const cx = poly.filter((_, i) => i % 2 === 0).reduce((a, b) => a + b, 0) / n;
+      const cy = poly.filter((_, i) => i % 2 === 1).reduce((a, b) => a + b, 0) / n;
+      for (let i = 0; i < n; i++) {
+        const ax = cx + (poly[2 * i]! - cx) * 0.9;
+        const ay = cy + (poly[2 * i + 1]! - cy) * 0.9;
+        const bx = cx + (poly[(2 * i + 2) % poly.length]! - cx) * 0.9;
+        const by = cy + (poly[(2 * i + 3) % poly.length]! - cy) * 0.9;
+        const len = Math.hypot(bx - ax, by - ay);
+        const dash = 7;
+        for (let d = 0; d < len; d += dash * 2) {
+          const t0 = d / len;
+          const t1 = Math.min(1, (d + dash) / len);
+          L.highlights.moveTo(ax + (bx - ax) * t0, ay + (by - ay) * t0).lineTo(ax + (bx - ax) * t1, ay + (by - ay) * t1);
+        }
+      }
+      L.highlights.stroke({ color, width: 2, alpha: 0.95 });
     }
     if (o.theirSelection) {
       const h = anyHex(o.theirSelection.hex);
@@ -3372,6 +3423,15 @@ export function BoardView({
           t.position.set(4, 16);
           box.addChild(t);
         }
+        const recognition = leaderName(env, p);
+        if (recognition) {
+          const placement = leaderNamePlacement(url === counterImage(p.defId, true));
+          const name = new Text({ text: recognition, style: { fontFamily: 'Arial', fontSize: size * placement.fontSize, fontWeight: 'bold', fill: 0x111111 } });
+          name.anchor.set(0.5);
+          name.rotation = -Math.PI / 2;
+          name.position.set(size * placement.x, size * placement.y);
+          box.addChild(name);
+        }
         // Point the turret at its covered arc (SK4 3.2.4).
         if (veh && hexCube && !isWreck(p) && veh.turret !== 'NT') {
           const marker = showTurretArt && printed ? texture(turretMarker(p)) : null;
@@ -3638,14 +3698,16 @@ export function BoardView({
     lastPos.current = nextPos;
     followAction(moved);
 
-    // LOS threads: green where the thread sees, red from the pixel where it is blocked.
+    // LOS threads: green where the thread sees, red from the pixel where it is blocked. Their own layer stays up when the
+    // units are hidden: the terrain under a thread is what a player hides them to see.
     L.top.clear();
+    L.threads.clear();
     const LOS_CLEAR = 0x7cfc00;
     const LOS_BLOCKED = 0xff4040;
     const LOS_UNKNOWN = 0xffd166;
     const seg = (p: { x: number; y: number }, q: { x: number; y: number }, col: number) => {
-      L.top.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ color: col, width: 6, alpha: 0.25 });
-      L.top.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ color: col, width: 2 });
+      L.threads.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ color: col, width: 6, alpha: 0.25 });
+      L.threads.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ color: col, width: 2 });
     };
     for (const t of o.los ?? []) {
       const a = statics.map.hex(t.from);
@@ -3660,14 +3722,14 @@ export function BoardView({
         const pm = xf.current.toView(t.blockedAt.x, t.blockedAt.y);
         seg(pa, pm, LOS_CLEAR);
         seg(pm, pb, LOS_BLOCKED);
-        L.top.circle(pm.x, pm.y, 4).fill({ color: LOS_BLOCKED });
-        L.top.circle(pm.x, pm.y, 9).stroke({ color: LOS_BLOCKED, width: 2, alpha: 0.8 });
+        L.threads.circle(pm.x, pm.y, 4).fill({ color: LOS_BLOCKED });
+        L.threads.circle(pm.x, pm.y, 9).stroke({ color: LOS_BLOCKED, width: 2, alpha: 0.8 });
       } else seg(pa, pb, LOS_BLOCKED);
-      L.top.circle(pa.x, pa.y, 5).stroke({ color: t.clear === false ? LOS_BLOCKED : LOS_CLEAR, width: 2 });
-      L.top.circle(pb.x, pb.y, 6).stroke({ color: t.clear === null ? LOS_UNKNOWN : t.clear ? LOS_CLEAR : LOS_BLOCKED, width: 2 });
+      L.threads.circle(pa.x, pa.y, 5).stroke({ color: t.clear === false ? LOS_BLOCKED : LOS_CLEAR, width: 2 });
+      L.threads.circle(pb.x, pb.y, 6).stroke({ color: t.clear === null ? LOS_UNKNOWN : t.clear ? LOS_CLEAR : LOS_BLOCKED, width: 2 });
       // An end on an upper level: a ring per level around its circle (the thread is traced from that height).
-      for (let i = 1; i <= (t.fromLevel ?? 0); i++) L.top.circle(pa.x, pa.y, 5 + 5 * i).stroke({ color: t.clear === false ? LOS_BLOCKED : LOS_CLEAR, width: 2 });
-      for (let i = 1; i <= (t.toLevel ?? 0); i++) L.top.circle(pb.x, pb.y, 6 + 5 * i).stroke({ color: t.clear === null ? LOS_UNKNOWN : t.clear ? LOS_CLEAR : LOS_BLOCKED, width: 2 });
+      for (let i = 1; i <= (t.fromLevel ?? 0); i++) L.threads.circle(pa.x, pa.y, 5 + 5 * i).stroke({ color: t.clear === false ? LOS_BLOCKED : LOS_CLEAR, width: 2 });
+      for (let i = 1; i <= (t.toLevel ?? 0); i++) L.threads.circle(pb.x, pb.y, 6 + 5 * i).stroke({ color: t.clear === null ? LOS_UNKNOWN : t.clear ? LOS_CLEAR : LOS_BLOCKED, width: 2 });
     }
     // A Snap Shot (full ASL, ASLRB A8.15): the hexside crossed, where the shot is traced.
     if (o.snap) {

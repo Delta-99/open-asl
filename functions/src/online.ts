@@ -1,3 +1,6 @@
+import { requireRuntimeRelease, activeRuntimeId } from './lib/runtimeRelease';
+import { replayStoredMatch, runtimes } from './lib/recordingRuntime';
+import { decodeRecordedAction } from '@asl/content';
 import type { Transaction } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
@@ -22,6 +25,8 @@ import { abandonedPatch } from './lib/abandon';
  */
 interface Position {
   count: number;
+  migrationId?: string;
+  runtimeId?: string;
   seed: string;
   engine: Engine;
   state: GameState;
@@ -43,16 +48,23 @@ function remember(matchId: string, pos: Position) {
 
 /** The current position of a match: from the cache when it is still current, else replayed from the recording. */
 async function position(matchId: string, match: MatchDoc) {
+  const targetRuntimeId = match.recording ? await activeRuntimeId() : undefined;
   const cached = positions.get(matchId);
-  if (cached && cached.count === match.actionCount) return cached;
+  if (cached && cached.count === match.actionCount && cached.runtimeId === targetRuntimeId) return cached;
   const { scenario, versionHash } = prepareMatchScenario(match);
-  if (versionHash !== match.rulesetVersionHash) throw new HttpsError('failed-precondition', 'This match was started under an older ruleset.', { code: 'ruleset-mismatch' });
+  if (!match.recording && versionHash !== match.rulesetVersionHash) throw new HttpsError('failed-precondition', 'This match was started under an older ruleset.', { code: 'ruleset-mismatch' });
   const actions = await recording(matchId, match);
   const seed = await seedOf(matchRef(matchId), match);
-  const game = replayed(scenario, seed, actions);
+  let game = match.recording ? await replayStoredMatch(match, seed, actions) : replayed(scenario, seed, actions);
+  let migrationId: string | undefined;
+  if (match.recording && 'runtimeId' in game && typeof game.runtimeId === 'string' && game.runtimeId !== targetRuntimeId) {
+    await runtimes.ensure(targetRuntimeId!);
+    migrationId = runtimes.migration(game.runtimeId, targetRuntimeId!);
+    game = { ...game, state: runtimes.registry.migrate(migrationId, game.runtimeId, targetRuntimeId!, game.state), engine: runtimes.registry.runtime(targetRuntimeId!).create(scenario, seed).engine };
+  }
   const viewSeqs = usesViews(match) ? await viewSeqsOf(matchRef(matchId), viewersOf(match, game.state.sides)) : {};
   const room = usesRoom(match) ? await roomMarkOf(matchRef(matchId)) : null;
-  const pos = { count: actions.length, seed, viewSeqs, room, viewMemo: viewMemo(), ...game };
+  const pos = { count: actions.length, migrationId, seed, viewSeqs, room, viewMemo: viewMemo(), ...game, runtimeId: targetRuntimeId };
   remember(matchId, pos);
   return pos;
 }
@@ -60,7 +72,7 @@ async function position(matchId: string, match: MatchDoc) {
 /** The recorded actions of a match, checked against its action count. */
 async function recording(matchId: string, match: MatchDoc): Promise<Action[]> {
   const recorded = await matchRef(matchId).collection(COL.actions).orderBy('seq').get();
-  const actions = recorded.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action);
+  const actions = recorded.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc));
   if (actions.length !== match.actionCount) throw new HttpsError('aborted', 'The recording is being written; try again.', { code: 'stale' });
   return actions;
 }
@@ -95,7 +107,7 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
   try {
     next = pos.engine.submit(pos.state, full);
   } catch (e) {
-    if (e instanceof RuleError) throw new HttpsError('invalid-argument', e.message, { code: 'illegal' });
+    if (e instanceof Error && (e instanceof RuleError || e.name === 'RuleError')) throw new HttpsError('invalid-argument', e.message, { code: 'illegal' });
     throw e;
   }
   const seq = before.actionCount + 1;
@@ -121,9 +133,10 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
 
   const scored = await db.runTransaction(async (tx) => {
     const match = (await tx.get(ref)).data();
+    if (before.recording) await requireRuntimeRelease(tx, pos.runtimeId!);
     if (!match || match.status !== 'active') throw new HttpsError('failed-precondition', 'That match is over.');
     if (match.actionCount !== before.actionCount) throw new HttpsError('failed-precondition', 'The position has moved on; your board is being refreshed.', { code: 'stale' });
-    const actionDoc: MatchActionDoc = { seq, json: JSON.stringify(full), at: now() };
+    const actionDoc: MatchActionDoc = { seq, json: JSON.stringify(full), at: now(), ...(before.recording ? { runtimeId: pos.runtimeId!, ...(pos.migrationId ? { migrationId: pos.migrationId } : {}) } : {}) };
     if (next.state.result) {
       const [p1, p2] = match.playerIds as [string, string];
       const players = { [p1]: await readUser(tx, p1), [p2]: await readUser(tx, p2) };
@@ -138,7 +151,7 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
     return null;
   });
   const viewSeqs = views ? Object.fromEntries(views.snapshots.map((v) => [v.viewer, v.eventSeq])) : {};
-  remember(matchId, { count: seq, seed: pos.seed, engine: pos.engine, state: next.state, viewSeqs, room: room?.mark ?? null, viewMemo: pos.viewMemo });
+  remember(matchId, { count: seq, runtimeId: pos.runtimeId, seed: pos.seed, engine: pos.engine, state: next.state, viewSeqs, room: room?.mark ?? null, viewMemo: pos.viewMemo });
   // The report follows from the completion marker (`writeAarOnMatchCompleted`); the player already sees the result on their own board.
   return { seq, result: scored ? (scored.result satisfies MatchResult) : null, steps: views?.steps ?? null, snapshots: views?.snapshots ?? null };
 }
@@ -176,6 +189,7 @@ async function submit(req: CallableRequest) {
   if (!before.playerIds.includes(uid)) throw new HttpsError('permission-denied', 'You are not seated at this table.');
   if (seq !== before.actionCount + 1) throw new HttpsError('failed-precondition', 'The position has moved on; your board is being refreshed.', { code: 'stale' });
   const pos = await position(matchId, before);
+  if (before.recording && (req.data?.runtimeId ?? before.recording.initialRuntimeId) !== pos.runtimeId) throw new HttpsError('failed-precondition', 'Rules have been updated. Reloading your saved game.', { code: 'runtime-stale' });
   const decision = pos.engine.currentDecision(pos.state);
   if (!decision) throw new HttpsError('failed-precondition', 'The game is over.');
   if (before.seats[decision.owner]?.uid !== uid) throw new HttpsError('failed-precondition', 'It is not your decision.', { code: 'not-your-turn' });
@@ -265,7 +279,7 @@ export const requestUndo = onCall(async (req) => {
   if (seq !== before.actionCount || seq < 1) throw new HttpsError('failed-precondition', 'The position has moved on.', { code: 'stale' });
   const actions = await recording(matchId, before);
   if (actions[actions.length - 1]?.side !== side) throw new HttpsError('failed-precondition', 'Only your own last action can be taken back, before the other side has answered it.');
-  if (revealedByLast(before, await seedOf(matchRef(matchId), before), actions)) throw new HttpsError('failed-precondition', 'That action rolled dice or showed you something hidden: it cannot be taken back.', { code: 'revealed' });
+  if (await revealedByLast(before, await seedOf(matchRef(matchId), before), actions)) throw new HttpsError('failed-precondition', 'That action rolled dice or showed you something hidden: it cannot be taken back.', { code: 'revealed' });
   const id = `${seq}-${Date.now()}`;
   const ref = matchRef(matchId);
   await db.runTransaction(async (tx) => {
@@ -287,9 +301,14 @@ const REVEALING = new Set(['dice.rolled', 'sk4.concealment.lost', 'asl.cz.dummyR
  * footnote 18: the referee reports what the player may see, and a take-back after seeing it would undo the secret). The
  * Starter Kit's undo is unchanged.
  */
-function revealedByLast(match: MatchDoc, seed: string, actions: Action[]): boolean {
+async function revealedByLast(match: MatchDoc, seed: string, actions: Action[]): Promise<boolean> {
   const { scenario } = prepareMatchScenario(match);
   if (scenario.ruleset !== 'full-asl' || !usesViews(match)) return false;
+  if (match.recording) {
+    let revealed = false;
+    await replayStoredMatch(match, seed, actions, (step) => { if (step.actionIndex === actions.length - 1) revealed = step.events.some((e) => REVEALING.has(e.type)); });
+    return revealed;
+  }
   const back = replayed(scenario, seed, actions.slice(0, -1));
   const t = back.engine.submit(back.state, actions[actions.length - 1]!);
   return t.events.some((e) => REVEALING.has(e.type));
@@ -332,7 +351,7 @@ export const answerUndo = onCall(async (req) => {
   if (allow) {
     const actions = await recording(matchId, before);
     const { scenario } = prepareMatchScenario(before);
-    back = replayed(scenario, seed, actions.slice(0, -1));
+    back = before.recording ? await replayStoredMatch(before, seed, actions.slice(0, -1)) : replayed(scenario, seed, actions.slice(0, -1));
     if (usesViews(before)) backSeqs = await viewSeqsBefore(ref, undo.seq, viewersOf(before, back.state.sides), back.state.seq);
     if (usesRoom(before)) {
       const was = await roomMarkOf(ref);
@@ -356,7 +375,7 @@ export const answerUndo = onCall(async (req) => {
     tx.update(ref, { summary, actionCount: seq, deadline: deadlineAfter(match, back.engine, back.state, seq), undo: { ...match.undo, status: 'allowed' }, updatedAt: now() });
   });
   positions.delete(matchId);
-  if (back) remember(matchId, { count: undo.seq - 1, seed, viewSeqs: backSeqs, room: backRoom?.back ?? null, viewMemo: viewMemo(), ...back });
+  if (back && !before.recording) remember(matchId, { count: undo.seq - 1, seed, viewSeqs: backSeqs, room: backRoom?.back ?? null, viewMemo: viewMemo(), ...back });
   return { undone: allow };
 });
 

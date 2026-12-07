@@ -62,6 +62,11 @@ export function turnBoundaryCheck(id: string) {
     const berserkRec = state.ext['asl.berserk'];
     if (berserkRec && typeof berserkRec === 'object')
       for (const k of Object.keys(berserkRec)) if (state.pieces[k]) expect(state.pieces[k]!.tags['berserk'], `${id}: a berserk record for ${k}, which is not berserk`).toBe(true);
+    // Mopping Up is a PFPh act (ASLRB A12.153): its record of the buildings Mopped Up goes with the PFPh; a Search's
+    // hexes and Guard choices, and a pending Casualty dr (A12.152, A12.154), belong to the action that raised them.
+    expect(state.ext['asl.mopUp'], `${id}: a Mopping Up record outlived its PFPh`).toBeUndefined();
+    expect(state.ext['asl.search.pending'], `${id}: a Search Casualty dr outlived its action`).toBeUndefined();
+    expect(state.decisions.filter((d) => ['searchHexes', 'mopUpGuard', 'searchCasualtyStep', 'mopUpCasualtyStep'].includes(d.kind)), `${id}: a Search or Mopping Up decision outlived its action`).toEqual([]);
     // A Disrupted unit is a broken one (ASLRB A19.12): rallied, it is no longer Disrupted.
     for (const p of Object.values(state.pieces)) if (p.tags['disrupted'] === true) expect(p.tags['broken'], `${id}: ${p.id} Disrupted but not broken`).toBe(true);
     // The chain of attacks toward an Encirclement belongs to one fire phase (ASLRB A7.7 "consecutively").
@@ -135,12 +140,14 @@ export function mentionOf(json: string, id: string): string | null {
 export const isSpray = (a: Action) => (a['decl'] as { spray?: string } | undefined)?.spray !== undefined;
 /** A Fire Lane declaration, a deliberate malfunction or a dm conversion (full ASL, ASLRB A9.22, A9.73, A9.8). */
 export const isMgOption = (a: Action) => !!(a['decl'] as { fireLane?: string[] } | undefined)?.fireLane || a.type === 'sw.malfunction' || a.type.startsWith('dm.');
+/** A Search or Mopping Up declaration (full ASL, ASLRB A12.152, A12.153): the runs of other rules never make one. */
+export const isSearchOption = (a: Action) => a.type === 'move.search' || a.type === 'mopUp.declare';
 /**
  * The weighted runs written before Opportunity Fire (ASLRB A7.25), Spraying Fire (A9.5), the MG rules (A9.22, A9.73, A9.8) and
  * Voluntary Break (A10.41) keep playing as they did: they never designate, spray, lay a lane, malfunction, dismantle or break a
  * unit voluntarily.
  */
-export const withoutOpp = (weigh: Parameters<typeof weightedPicker>[0]) => weightedPicker((a, legal, state, engine) => (a.type === 'fire.opportunity' || a.type === 'rout.volBreak' || isSpray(a) || isMgOption(a) ? 0 : weigh(a, legal, state, engine)));
+export const withoutOpp = (weigh: Parameters<typeof weightedPicker>[0]) => weightedPicker((a, legal, state, engine) => (a.type === 'fire.opportunity' || a.type === 'rout.volBreak' || isSpray(a) || isMgOption(a) || isSearchOption(a) ? 0 : weigh(a, legal, state, engine)));
 
 /**
  * Whether `a` overstacks a Location (full ASL A5.1, A5.2): an Infantry step, advance or rout step that pays the A5.11 MF,

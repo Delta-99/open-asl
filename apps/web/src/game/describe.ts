@@ -1,5 +1,5 @@
 import type { GameState, LoggedEvent, QueryEnv, SideId } from '@asl/engine';
-import { CZ_DEF_ID, OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities } from '@asl/rules';
+import { CZ_DEF_ID, buildingHexes, OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities } from '@asl/rules';
 import { oppDesignatedText } from './opportunityFire';
 import { sprayText } from './sprayingFire';
 import { strayHitText } from './overstacking';
@@ -134,6 +134,22 @@ const noteLabels = (xs: unknown) => ((xs as { label?: string }[] | undefined) ??
 export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: SideId | null = null): LogLine[] {
   // Hexes as players name them: with their board letter on a map of several boards.
   const hexLabel = hexNamer(env);
+  // "?" counters taken off as part of a Dummy removal the log tells as one line (asl.cz.dummyRemoved, its cause given).
+  const dummyCovered = new Set<number>();
+  events.forEach((e, i) => {
+    if (e.type !== 'piece.eliminated') return;
+    const reason = (e.payload as { reason?: string }).reason;
+    for (let j = i + 1; j < Math.min(events.length, i + 16); j++) {
+      const f = events[j]!;
+      if (f.type === 'asl.cz.dummyRemoved' && (f.payload as { reason?: string }).reason === reason) {
+        dummyCovered.add(e.seq);
+        break;
+      }
+      if (f.type !== 'piece.eliminated' && f.type !== 'asl.cz.state') break;
+    }
+  });
+  /** A counter def by name ("4-4-7"), for the counters a showing or a Search reveals. */
+  const dl = (def: string) => (statics(env).counters[def] ? defLabel(statics(env).counters[def]!) : def);
   // A Location for the log: its hex, and the level when above ground.
   const locText = (loc: string) => `${hexLabel(hexOfLoc(loc))}${levelOfLoc(loc) ? ` level ${levelOfLoc(loc)}` : ''}`;
   const out: LogLine[] = [];
@@ -428,24 +444,29 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'sk1.fire.rofDeclined':
         out.push({ seq: e.seq, kind: 'fire', text: `  ${name(p['sw'] as string)} gives up its ROF: ${p['residual']} Residual FP left in ${hexLabel(p['hex'] as string)}` });
         break;
-      case 'sk1.check':
+      case 'sk1.check': {
         if (hiddenFrom(p['unit'] as string)) break;
+        const leaderLoss = /^LL[MT]C$/.test(String(p['reason']));
+        const notes = (p['explain'] as { id?: string; label?: string }[] | undefined) ?? [];
+        const reversed = leaderLoss ? notes.find((n) => n.id === 'mc.mod')?.label?.match(/^\+\d+/)?.[0] : undefined;
+        const modifier = reversed ? ` ${reversed} reversed leadership` : '';
         out.push({
           seq: e.seq,
           kind: 'check',
           // An FPF NMC rolls nothing: it is the attack's Original DR, on the units that fired (SK1 3.3.1).
-          text: `  ${p['reason'] === 'FPF' ? 'FPF NMC on firer' : p['kind']} ${name(p['unit'] as string)}: ${p['reason'] === 'FPF' ? 'Original DR' : 'DR'} ${dr2(p['dr'], p['unit'] as string)} → ${p['final']} vs ${p['target']} — ${p['outcome'] === 'stepReduced' ? 'Step Reduced' : p['outcome']}`,
+          text: `  ${p['reason'] === 'FPF' ? 'FPF NMC on firer' : leaderLoss ? p['reason'] : p['kind']} ${name(p['unit'] as string)}: ${p['reason'] === 'FPF' ? 'Original DR' : 'DR'} ${dr2(p['dr'], p['unit'] as string)}${modifier} → ${p['final']} vs ${p['target']} — ${p['outcome'] === 'stepReduced' ? 'Step Reduced' : p['outcome']}`,
           detail: [p['reason'] as string, ...((p['explain'] as { label?: string }[] | undefined) ?? []).map((n) => n.label).filter(Boolean)].join(', '),
           rows: [
             {
               k: p['reason'] === 'FPF' ? 'FPF NMC' : String(p['kind']),
-              v: `${name(p['unit'] as string)}${p['reason'] && p['reason'] !== 'FPF' ? ` (${p['reason']})` : ''}: ${p['reason'] === 'FPF' ? 'Original DR' : 'DR'} ${dr2(p['dr'], p['unit'] as string)} → ${p['final']} vs ${p['target']}`,
+              v: `${name(p['unit'] as string)}${p['reason'] && p['reason'] !== 'FPF' ? ` (${p['reason']})` : ''}: ${p['reason'] === 'FPF' ? 'Original DR' : 'DR'} ${dr2(p['dr'], p['unit'] as string)}${modifier} → ${p['final']} vs ${p['target']}`,
               mods: noteLabels(p['explain']),
               out: p['outcome'] === 'stepReduced' ? 'Step Reduced' : String(p['outcome']),
             },
           ],
         });
         break;
+      }
       case 'piece.moved': {
         // Support weapons changing hands or being dropped (units moving is covered by the move log).
         const pc = env.state.pieces[p['id'] as string];
@@ -488,6 +509,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const pc = env.state.pieces[p['id'] as string];
         // A full ASL "?" counter coming off (A12.11): the stack's "?" or a Dummy, never a unit.
         if (pc?.defId === CZ_DEF_ID) {
+          if (dummyCovered.has(e.seq)) break;
           const czWhy: Record<string, string> = { lost: 'it went with the last unit beneath it', lone: 'a "?" may not stand alone (A12.1 footnote 18)', combined: 'two concealed stacks combined (A12.11)', detected: 'a Dummy found by Detection (A12.15)', moved: 'a Dummy moved in the open of a Good Order enemy (A12.11)', open: 'a Dummy in Open Ground in enemy LOS (A12.11)', attacked: 'a Dummy stack attacked (A12.14)', checks: 'a Dummy stack failed its Morale Level 7 check (A12.14)', shown: 'a Dummy stack could not show a real unit (A12.15)' };
           out.push({ seq: e.seq, kind: 'info', text: `  ? A "?" removed${pc.loc.kind === 'hex' ? '' : ''} (${czWhy[p['reason'] as string] ?? p['reason']})` });
           break;
@@ -1154,7 +1176,8 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       case 'asl.prisoners.captured': {
         const how = p['how'] === 'surrender' ? 'surrenders to' : 'is captured by';
-        out.push({ seq: e.seq, kind: 'info', text: `  ${asDef(p['unit'] as string, p['from'] as string)} ${how} ${name(p['guard'] as string)} in ${hexLabel(p['at'] as string)}: a prisoner above its Guard (A20.5${p['how'] === 'surrender' ? ', A20.21' : ', A20.22'})` });
+        const rule = p['why'] === 'mopUp' ? ', Mopping Up, A12.153, A20.23' : p['how'] === 'surrender' ? ', A20.21' : ', A20.22';
+        out.push({ seq: e.seq, kind: 'info', text: `  ${asDef(p['unit'] as string, p['from'] as string)} ${how} ${name(p['guard'] as string)} in ${hexLabel(p['at'] as string)}: a prisoner above its Guard (A20.5${rule})` });
         break;
       }
       case 'asl.prisoners.freed': {
@@ -1656,7 +1679,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'sk3.vehicle.wrecked':
-        out.push({ seq: e.seq, kind: 'fire', text: `${name(p['vehicle'] as string)} is knocked out (${p['by']})` });
+        out.push({ seq: e.seq, kind: 'fire', text: `${name(p['vehicle'] as string)} is destroyed (${p['by']})` });
         break;
       case 'sk3.paatc': {
         const dr = p['dr'] as [number, number];
@@ -2010,10 +2033,99 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'sk4.concealment.lost': {
-        const why: Record<string, string> = { detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex' };
+        const why: Record<string, string> = { detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex', searched: 'in a Location successfully Searched (ASLRB A12.152, Case A/F)', search: 'Searched in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mopUp: 'declared Mopping Up in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)' };
         out.push({ seq: e.seq, kind: 'info', text: `  ? Concealment lost: ${(p['units'] as string[]).map(name).join(', ')}${p['hex'] ? ` in ${hexLabel(p['hex'] as string)}` : ''} (${why[p['reason'] as string] ?? p['reason']})` });
         break;
       }
+      case 'asl.cz.dummyRemoved': {
+        // A Dummy removed (A12.11): a single "?" left alone goes as part of whatever made it lone, so only the cause is told.
+        if (p['reason'] === 'lone') break;
+        const why: Record<string, string> = {
+          searched: 'in a Location successfully Searched (ASLRB A12.152, Case A/F)',
+          moppedUp: 'in a building Mopped Up (ASLRB A12.153, Case A/F)',
+          detected: 'nothing real there to reveal (ASLRB A12.15)',
+          detection: 'the moving "?" could show no real unit (ASLRB A12.15)',
+          attacked: 'a PTC or worse in a Good Order enemy\'s LOS (ASLRB A12.14, Case A)',
+          checks: 'failed a Morale Level 7 check (ASLRB A12.14)',
+          bypass: 'an enemy unit ended its MPh in Bypass there (ASLRB A12.151)',
+          mines: 'it could show no real unit to the minefield (ASLRB A12.11)',
+          open: 'moved into Open Ground in a Good Order enemy\'s LOS (ASLRB A12.11)',
+          moved: 'Non-Assault Movement in a Good Order enemy\'s LOS (ASLRB A12.11)',
+          notEntered: 'it did not enter by the end of the APh (ASLRB A12.11)',
+          voluntary: 'its owner removed it (ASLRB A12.14)',
+          paatc: 'failed its PAATC (ASLRB A12.41)',
+          cc: 'Dummies are removed before CC designation (ASLRB A11.19)',
+        };
+        const n = p['n'] as number | undefined;
+        const what = p['beneath'] ? `${n ?? 'the'} Dummy "?" beneath the "?" over real units` : `${n ? `${n} ` : ''}Dummy "?"${n === 1 ? '' : ' (a Dummy stack)'}`;
+        out.push({ seq: e.seq, kind: 'info', text: `  ? ${hexLabel(p['loc'] as string)}: ${what} removed: ${why[p['reason'] as string] ?? p['reason']}` });
+        break;
+      }
+      case 'asl.cz.shown': {
+        const why: Record<string, string> = { strip: 'to strip an enemy "?" (ASLRB A12.14)', wa: 'to keep Wall Advantage (ASLRB B9.324)', mines: 'to a minefield it enters (ASLRB A12.11)', cc: 'its Strength Factor in Close Combat (ASLRB A11.19)' };
+        out.push({ seq: e.seq, kind: 'info', text: `  ? A "?" in ${hexLabel(p['loc'] as string)} shows a ${dl(p['def'] as string)} and keeps its "?" (${p['reason'] ? (why[p['reason'] as string] ?? String(p['reason'])) : 'a non-Dummy unit demanded, ASLRB A12.15'})` });
+        break;
+      }
+      case 'asl.search': {
+        const units = p['units'] as string[] | undefined;
+        const who = units?.length ? units.map(name).join(', ') : `A ${sideNameOf(env, p['side'] as string)} "?" stack`;
+        const drm = p['drm'] as number;
+        const parts = (p['parts'] as string[] | undefined)?.length ? ` (${(p['parts'] as string[]).join(', ')})` : '';
+        const n = p['leaveOut'] as number;
+        out.push({ seq: e.seq, kind: 'move', text: `${who} in ${hexLabel(p['loc'] as string)} Searches (1 MF): Search dr ${p['dr']}, drm ${drm > 0 ? '+' : ''}${drm}${parts}, Final ${p['final']}: ${n === 0 ? 'every Accessible hex searched' : n >= (p['hexes'] as string[]).length ? 'only its own hex searched' : `${n} hex${n === 1 ? '' : 'es'} left out`}; TI until the Player Turn ends (ASLRB A12.152)` });
+        break;
+      }
+      case 'asl.search.hexes': {
+        const left = p['leftOut'] as string[];
+        out.push({ seq: e.seq, kind: 'move', text: `  Searched: ${(p['searched'] as string[]).map(hexLabel).join(' ')}${left.length ? `; left out: ${left.map(hexLabel).join(' ')}` : ''} (ASLRB A12.152)` });
+        break;
+      }
+      case 'asl.search.found': {
+        const bits: string[] = [];
+        const d = p['dummies'] as number;
+        if (d) bits.push(`${d} Dummy "?" removed`);
+        for (const u of p['hidden'] as { def: string; loc: string }[]) bits.push(`a hidden ${dl(u.def)}${levelOfLoc(u.loc) ? ` on level ${levelOfLoc(u.loc)}` : ''} placed beneath a "?" and revealed (A12.31, Case A/F)`);
+        const seenUnits = p['units'] as { def: string; loc: string }[];
+        if (seenUnits.length) bits.push(`${seenUnits.map((u) => `${dl(u.def)}${levelOfLoc(u.loc) ? ` (level ${levelOfLoc(u.loc)})` : ''}`).join(', ')} lose${seenUnits.length === 1 ? 's' : ''} "?" (Case A/F)`);
+        if (p['mines'] === 'presence') bits.push('a minefield: its presence, strength unknown (B28.48)');
+        if (p['mines'] === 'dummy') bits.push('a Dummy minefield, removed (B28.47)');
+        for (const k of p['forts'] as string[]) bits.push(`a hidden ${k} revealed (A12.33)`);
+        for (const l of p['fortified'] as string[]) bits.push(`${levelOfLoc(l) ? `level ${levelOfLoc(l)}` : 'the ground level'} is a Fortified Location (B23.911)`);
+        out.push({ seq: e.seq, kind: 'info', text: `  ${hexLabel(p['hex'] as string)}: ${bits.length ? bits.join('; ') : 'nothing found'}` });
+        break;
+      }
+      case 'asl.search.casualty': {
+        const drm = p['drm'] as number | undefined;
+        const by = p['by'] === 'mopUp' ? 'Mopping Up' : 'Search';
+        const mod = drm === undefined ? ' (its drm not shown: it did not decide)' : `, drm ${drm > 0 ? '+' : ''}${drm}${(p['parts'] as string[] | undefined)?.length ? ` (${(p['parts'] as string[]).join(', ')})` : ''}, Final ${p['final']}`;
+        const victims = (p['victims'] as string[]).map(name);
+        out.push({ seq: e.seq, kind: 'fire', text: `  ☠ ${sideNameOf(env, p['side'] as string)} ${by} Casualty dr ${p['dr']}${mod}: ${p['hit'] ? `Casualty Reduction to ${victims.join(', ')}` : 'no effect'} (ASLRB A12.154)` });
+        break;
+      }
+      case 'asl.mopUp': {
+        const bh = buildingHexes(env, p['building'] as string);
+        const label = bh.length > 1 ? `${hexLabel(bh[0]!)}–${hexLabel(bh[bh.length - 1]!)}` : hexLabel(bh[0] ?? '');
+        const units = p['units'] as string[];
+        out.push({ seq: e.seq, kind: 'move', text: `${units.map(name).join(', ')} Mop${units.length > 1 ? '' : 's'} Up ${label}: TI until the Player Turn ends (ASLRB A12.153)` });
+        break;
+      }
+      case 'asl.mopUp.result': {
+        const placed = p['placed'] as string[];
+        const bits: string[] = [];
+        if (placed.length) bits.push(`hidden units placed beneath a "?" in ${placed.map(hexLabel).join(', ')}`);
+        if (p['dummies']) bits.push(`${p['dummies']} Dummy "?" removed`);
+        if (p['secured']) {
+          bits.push(`secured: ${sideNameOf(env, p['side'] as string)} Control of the building and all its Locations`);
+          for (const l of p['fortified'] as string[]) bits.push(`${hexLabel(l)} is a Fortified Location (B23.911)`);
+          const n = (p['surrender'] as string[]).length;
+          if (n) bits.push(`${n} broken unit${n === 1 ? '' : 's'} surrender${n === 1 ? 's' : ''}`);
+        } else bits.push('not secured: a concealed unit remains');
+        out.push({ seq: e.seq, kind: 'info', text: `  ${bits.join('; ')} (ASLRB A12.153)` });
+        break;
+      }
+      case 'asl.mopUp.noGuard':
+        out.push({ seq: e.seq, kind: 'info', text: `  ${name(p['unit'] as string)} cannot surrender: no unit in the building has room to guard it (ASLRB A20.51)` });
+        break;
       case 'asl.cz.ovr':
         out.push({ seq: e.seq, kind: 'move', text: `  » Detection revealed only ${name(p['smc'] as string)} in ${hexLabel(p['loc'] as string)}: the ATTACKER attempts an Infantry OVR, and any other real unit there must be revealed (ASLRB A12.15, A4.15)` });
         break;

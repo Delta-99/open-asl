@@ -2,6 +2,7 @@ import type { GameState, Piece } from '@asl/engine';
 import { defOf } from './common/pieces';
 import type { CounterDef, ScenarioDef } from './common/statics';
 import { gunIdents } from './sk2/status';
+import { forcePieceIds } from './sk1/scenario';
 
 /*
  * Names for people: counters, pieces, sides, phases and hexes as the log, the ledger and the
@@ -60,12 +61,36 @@ export function defLabel(d: CounterDef): string {
   }
 }
 
+/**
+ * Curated recognition names, fixed to the original OB slot, never player-editable.
+ * Use the scenario rather than surviving pieces so casualties, ELR and battle hardening
+ * cannot move the name to another leader. This also works for saved games and replays.
+ */
+export function leaderName(env: { statics: unknown }, p: Piece | undefined): string | undefined {
+  if (!p || defOf(env, p).kind !== 'leader') return undefined;
+  const sc = (env.statics as { scenario?: ScenarioDef }).scenario;
+  if (!sc) return undefined;
+  return scenarioLeaderName(sc, p.id);
+}
+
+/** The same recognition name before a game exists, for a counter in the briefing's OB. */
+export function scenarioLeaderName(sc: ScenarioDef, pieceId: string): string | undefined {
+  for (const [fi, force] of sc.forces.entries()) {
+    const ui = force.units.findIndex((u) => u.def === 'am.L81' && u.count > 0);
+    if (ui < 0) continue;
+    return pieceId === forcePieceIds(force.side, fi, ui, 'am.L81', 1)[0] ? 'Sgt Ulen' : undefined;
+  }
+  return undefined;
+}
+
 export function pieceLabel(env: { statics: unknown; state: GameState }, p: Piece | undefined): string {
   if (!p) return '?';
   const d = defOf(env, p);
   // An Unarmed counter has no nationality of its own (ASLRB A20.5): it is named for its side's.
   const nat = d.nationality === 'x' ? ((env.statics as { scenario?: { sides: { side: string; nationality: string }[] } }).scenario?.sides.find((s) => s.side === p.side)?.nationality ?? d.nationality) : d.nationality;
   const base = `${nationName(env, nat)} ${defLabel(d)}`;
+  const name = leaderName(env, p);
+  if (name) return `${base} (${name})`;
   // Guns (and vehicles) of one type on a side are told apart by their letter (as on the board), once there are two.
   if ((d.kind === 'gun' || d.kind === 'vehicle') && Object.values(env.state.pieces).filter((q) => q.side === p.side && q.defId === p.defId).length > 1) return `${base} ${gunIdents(env.state, env).get(p.id) ?? ''}`.trim();
   return base;

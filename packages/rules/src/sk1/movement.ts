@@ -3,7 +3,7 @@ import { byId, defOf, hexOf, isFixedWeapon, isVehicleDef, otherSide, personnelAt
 import { AP, type PaatcFn } from './advance';
 import { knownEnemyAt, knownEnemyUnits, visibleEnemyAt } from './known';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
-import { FP, attackFp, buildAttack, directorsOf, firerLos, discloseDrm, iftColumn, simpleDeclarations, type FireAttackCtx, type FireDeclaration, type FireMode, type ResolveFireFn, type ApplyResultFn, weaponRange } from './fire';
+import { FP, areaFireColumn, attackFp, buildAttack, directorsOf, firerLos, discloseDrm, iftColumn, simpleDeclarations, type FireAttackCtx, type FireDeclaration, type FireMode, type ResolveFireFn, type ApplyResultFn, weaponRange } from './fire';
 import { P as MP, type FlushFn, type UnitFn } from './morale';
 import {
   T,
@@ -95,6 +95,12 @@ declare module '@asl/engine' {
     'vehicle.stepIllegal': { ctx: { ms: MoveState; to: HexId; declared?: number }; value: string | null };
     /** Whether the defender has any legal, plausible Defensive First Fire shot at the moving stack (so it is asked); `hex` is its Location. */
     'move.firstFireAvailable': { ctx: { hex: LocId; units: PieceId[]; side: SideId }; value: boolean };
+    /**
+     * Whether the defender's hidden units count toward `move.firstFireAvailable` (the Starter Kit: yes, as it always has).
+     * Full ASL asks on a public condition for them instead (a Location where the card lets that side hide units), so the
+     * offer's pause never tells that a hidden unit able to fire is there.
+     */
+    'move.firstFireCountsHidden': { ctx: Record<string, never>; value: boolean };
     /**
      * Why the moving stack may not step from its hex into the offboard hex `to`, leaving the map. The scenario's exit
      * rules answer (they own where and when a side may exit); with none, a stack never leaves the map.
@@ -430,8 +436,9 @@ export type MoveAction =
    * `bypass` (full ASL): in Bypass of the obstacle hex `to` along the hexsides it shares with these hexes, in order
    * (ASLRB A2.2 "R3-R4": `to` first); `to` the hex already bypassed goes further round it.
    */
-  | (Action & { type: 'move.step'; to: LocId; declared?: number; woods?: boolean; bypass?: HexId[]; beneath?: true; noTb?: true; /** Full ASL: into a minefield along its TB, or to clear it (ASLRB B28.61, B24.74). */ mines?: MineEntry; hexsides?: [number, number]; /** Full ASL Infantry OVR: who takes the NTC (ASLRB A4.15). */ ovr?: OvrNtc; /** The units of the moving stack that make the step; the rest stop where they are first (SK1 3.3). */ units?: PieceId[] })
+  | (Action & { type: 'move.step'; to: LocId; declared?: number; woods?: boolean; bypass?: HexId[]; beneath?: true; noTb?: true; /** Full ASL: into a minefield along its TB, or to clear it (ASLRB B28.61, B24.74). */ mines?: MineEntry; hexsides?: [number, number]; /** Full ASL Infantry OVR: who takes the NTC (ASLRB A4.15). */ ovr?: OvrNtc; /** The units of the moving stack that make the step; the rest wait to move separately (SK1 3.3). */ units?: PieceId[] })
   | (Action & { type: 'move.stopUnits'; units: PieceId[] })
+  | (Action & { type: 'move.split'; units: PieceId[] })
   | (Action & { type: 'move.end' })
   /** Takes back the choice of the stack now moving, while it has spent no MF (see `cancelRefusal`). */
   | (Action & { type: 'move.cancel' })
@@ -525,6 +532,18 @@ export const movementModule: RuleModule = {
     r.procedure<MoveEnterFn>(MOVE_ENTER, () => (ctx, ms, to, cost, woods, extra) => enterHex(ctx, ms, to, cost, woods, extra));
     r.procedure<MoveEnteredFn>(MOVE_ENTERED, () => () => {});
     r.procedure<MoveFinishFn>(MOVE_FINISH, () => (ctx) => finishStackBase(ctx));
+    r.event<{ stacks: MoveState[] }>({
+      type: 'sk1.move.waiting',
+      apply(d, p) {
+        if (p.stacks.length) d.ext[WAITING_MOVERS] = p.stacks;
+        else delete d.ext[WAITING_MOVERS];
+      },
+    });
+    r.redact({
+      id: 'sk1.move.waiting.private',
+      ext: WAITING_MOVERS,
+      redactExt: (slice, viewer, env) => viewer === env.state.attacker ? slice : undefined,
+    });
     r.procedure<MoveLeftInBypassFn>(MOVE_LEFT_IN_BYPASS, () => () => {});
     r.procedure<MoveSpentFn>(MOVE_SPENT, () => () => {});
     r.procedure<MoveHoldFn>(MOVE_BEFORE_FIRST_FIRE, () => () => false);
@@ -685,6 +704,13 @@ export const movementModule: RuleModule = {
       handler(ctx, ev) {
         if (ev.payload.phase !== 'MPh') return;
         if (moveState(ctx)) finishStack(ctx);
+        // Ending the entire phase also finishes every separated subgroup, including its portaged weapons.
+        while (waitingMovers(ctx).length) {
+          const [next, ...rest] = waitingMovers(ctx);
+          ctx.emit('sk1.move.waiting', { stacks: rest });
+          ctx.emit('sk1.move.state', { state: next! });
+          finishStack(ctx);
+        }
         for (const [hex, m] of Object.entries(ctx.state.hexMarkers).sort()) {
           if (m['smoke'] !== undefined) ctx.emit('hex.marker', { hex, key: 'smoke', value: null });
           if (m['residualFp'] !== undefined) ctx.emit('hex.marker', { hex, key: 'residualFp', value: null });
@@ -848,9 +874,9 @@ export const movementModule: RuleModule = {
         return stepRefusal(env, ms, a.to, a.declared, !!a.woods, a.bypass, a.beneath, a.noTb, a.mines, a.hexsides);
       },
       resolve(ctx, a) {
-        // A stack breaking up as it steps (SK1 3.3): those not going on stop first, as with `move.stopUnits`.
+        // A split stack finishes moving separately, before any other stack starts (SK1 3.3, ASLRB A4.2).
         const stopping = a.units ? moveState(ctx)!.units.filter((u) => !a.units!.includes(u)) : [];
-        if (stopping.length) stopUnits(ctx, moveState(ctx)!, stopping);
+        if (stopping.length) splitUnits(ctx, moveState(ctx)!, stopping);
         const ms = moveState(ctx)!;
         const cost = ctx.query('move.stepCost', { ms, to: a.to, ...(a.declared !== undefined ? { declared: a.declared } : {}), ...(a.woods ? { woods: true } : {}), ...(a.bypass ? { bypass: a.bypass } : {}), ...(a.beneath ? { beneath: true } : {}), ...(a.noTb ? { noTb: true } : {}), ...(a.mines ? { mines: a.mines } : {}) }, 1);
         // Full ASL Bypass (`asl/bypass.ts`): into Bypass, further round, or into the obstacle of the hex bypassed.
@@ -880,7 +906,23 @@ export const movementModule: RuleModule = {
       },
     });
 
-    // SK1 3.3: a moving stack may break up during the MPh; the rest carry on moving.
+    // Splitting preserves the waiting units' MF; explicitly stopping them ends their movement.
+    r.action<MoveAction & { type: 'move.split' }>({
+      type: 'move.split',
+      decisionKinds: [PHASE_DECISION],
+      validate(env, a) {
+        const ms = moveState(env);
+        if (!ms) return 'No stack is moving';
+        if (ms.vehicle || ms.manhandle) return 'This stack cannot split';
+        if (a.units.length >= ms.units.length) return 'Choose fewer than all the moving units';
+        return stopRefusal(env, ms, a.units);
+      },
+      resolve(ctx, a) {
+        splitUnits(ctx, moveState(ctx)!, a.units);
+        reAskMover(ctx);
+      },
+    });
+
     r.action<MoveAction & { type: 'move.stopUnits' }>({
       type: 'move.stopUnits',
       decisionKinds: [PHASE_DECISION],
@@ -1186,8 +1228,11 @@ export const movementModule: RuleModule = {
         if (!moving) return false;
         // Units left in Bypass of another hex are judged by that Location's counts (ASLRB A4.32, A4.33).
         const ms = firstFireView(env, moving, hex) ?? moving;
+        const hiddenToo = env.query('move.firstFireCountsHidden', {}, true);
+        const hidden = (id: PieceId) => env.state.pieces[id]?.tags['hip'] === true;
         return (['first', 'subsequentFirst', 'fpf'] as FireMode[]).some((mode) =>
           simpleDeclarations(env, side, [hex], mode, units).some((d) => {
+            if (!hiddenToo && [...d.units, ...d.sw, ...(d.directors ?? [])].some(hidden)) return false;
             if (firstFireIllegal(env, ms, d, side)) return false;
             // The hexside of a Snap Shot (full ASL, A8.15) counts only if this declaration, or its units with no SW, may make one.
             const snap = env.query('fire.snapSide', { target: d.target }, null);
@@ -1878,6 +1923,40 @@ function stackAfterStop(env: QueryEnv, ms: MoveState, stopping: PieceId[]): Move
   return { ...ms, units, allowance };
 }
 
+const WAITING_MOVERS = 'sk1.move.waiting';
+const waitingMovers = (env: QueryEnv): MoveState[] => (env.state.ext[WAITING_MOVERS] as MoveState[] | undefined) ?? [];
+
+/** A separated subgroup waits for the active subgroup to finish, retaining its expenditure history (A4.2). */
+function splitUnits(ctx: Ctx, ms: MoveState, waiting: PieceId[]) {
+  const held = leaderBonusSplit(ctx, ms, waiting);
+  const going = withoutLeaderBonus(ctx, ms, ms.units.filter((u) => !waiting.includes(u)));
+  // A subgroup cannot cancel back to the original stack, recover its leader bonus, or start with fresh MF.
+  const deferred: MoveState = {
+    ...ms, units: held.units, allowance: held.allowance, cancel: undefined,
+    stopped: undefined, stoppedBypass: undefined,
+  };
+  for (const u of held.stopped) {
+    setTags(ctx, u, { [T.moved]: true });
+    for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
+  }
+  if (deferred.units.length) ctx.emit('sk1.move.waiting', { stacks: [deferred, ...waitingMovers(ctx)] });
+  ctx.emit('sk1.move.state', { state: { ...ms, ...going, cancel: undefined } });
+  if (!going.units.length) endStack(ctx);
+}
+
+/** Resume only after the preceding subgroup and its last Defensive First Fire window have finished. */
+function resumeWaitingMovers(ctx: Ctx) {
+  while (!moveState(ctx) && waitingMovers(ctx).length) {
+    const [next, ...rest] = waitingMovers(ctx);
+    ctx.emit('sk1.move.waiting', { stacks: rest });
+    // Earlier expenditures already had their firing windows. A new subgroup gets its own expenditure identity,
+    // so two branches taking their second step are not mistaken for the same target by the Mandatory FG rule.
+    ctx.emit('sk1.move.state', { state: { ...next!, stack: undefined, mfHere: 0, firedHere: {}, firedNow: undefined } });
+    pruneMovers(ctx);
+    if (moveState(ctx)?.halted) finishStack(ctx);
+  }
+}
+
 /**
  * `stopping` end their move where the stack stands, with what they hold (SK1 3.3: a moving stack may break up during
  * the MPh); the rest go on. Whether any do: with none left the stack's move is over.
@@ -2004,6 +2083,7 @@ function reAskMover(ctx: Ctx) {
   // First Fire chance (which exists for a stack that might still have moved on). With options left it ends as any other.
   // A stack in Bypass (full ASL) still has the obstacle of that hex to enter in the same Location (ASLRB A4.32, A4.61).
   else if (cur && cur.assault && !cur.vehicle && !cur.bypass && cur.hexesEntered >= 1 && !cur.dcPending && !ctx.query('move.moreToDo', {}, false)) finishStack(ctx);
+  resumeWaitingMovers(ctx);
   const top = ctx.state.decisions[ctx.state.decisions.length - 1];
   if (top?.kind === 'phase') ctx.popDecision(top.id);
   if (!ctx.state.result) askPhaseOwner(ctx, ctx.state.attacker);
@@ -2055,10 +2135,19 @@ function residualAttack(ctx: Ctx) {
   // A secret DRM (a fortified building the mover's own side holds) is told of only when it matters.
   const drmRes = discloseDrm(ctx, attack, column, roll.total, fullDrm);
   const drm = drmRes.value;
+  const areaTargets = column === null ? [] : ctx.query('fire.areaTargets', { attack }, []);
   ctx.emit('sk1.fire.attack', {
     attack: { mode: 'first', target: here, parts: [] },
     fp,
     column,
+    ...(areaTargets.length ? {
+      area: {
+        targets: areaTargets,
+        fp: fp / 2,
+        column: areaFireColumn(ctx, attack, column!),
+        fpExplain: [{ id: 'sk4.fp.vs-concealed', label: '½ Area Fire (concealed target)' }],
+      },
+    } : {}),
     dr: roll.dice as [number, number],
     drm,
     cowered: false,

@@ -148,10 +148,10 @@ export const moraleModule: RuleModule = {
   install(r) {
     // SK1 3.2.1: "A broken unit not under DM that becomes adjacent to a Known Enemy Unit ... is placed
     // under DM." Adjacency can arise from either side moving (an enemy moving or advancing next to it,
-    // a reinforcement entering beside it), so it is checked after every piece that appears or moves.
+    // a reinforcement entering beside it), or concealment loss after the movement event. Check both.
     // Fire that could inflict a NMC is the other way under DM (fire.ts); the RtPh start marks the
     // units that must rout (rout.ts).
-    for (const event of ['piece.created', 'piece.moved']) {
+    for (const event of ['piece.created', 'piece.moved', 'sk4.concealment.lost']) {
       r.on({
         id: `sk1.morale.dm-adjacent.${event}`,
         event,

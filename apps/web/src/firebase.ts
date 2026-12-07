@@ -1,6 +1,8 @@
+import { loadGameUpdate } from './diagnostics/gameRecovery';
+import runtimeManifest from '../../../runtime-archive/manifest.json';
 import { initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, connectAuthEmulator, getAuth } from 'firebase/auth';
-import { getFirestore, initializeFirestore } from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore, initializeFirestore } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { getStorage } from 'firebase/storage';
 import { getDatabase } from 'firebase/database';
@@ -55,12 +57,27 @@ if (usingEmulators) {
  */
 const SLOW_CALLS: Partial<Record<CallableName, number>> = { completeHotseatMatch: 300_000 };
 
+/** Hosting is published before activation; the bundled currentId may be ahead of the server. */
+export async function activeRuntimeId(): Promise<string> {
+  const release = (await getDocFromServer(doc(db, 'releases', 'rules'))).data();
+  const id = release?.runtimeId ?? runtimeManifest.baselineId;
+  if (!runtimeManifest.runtimeIds.includes(id)) {
+    return loadGameUpdate();
+  }
+  return id;
+}
+
 /** Call a Cloud Function by name with the request/response types from @asl/platform. */
 export async function api<N extends CallableName>(name: N, data: Callables[N]['req']): Promise<Callables[N]['res']> {
   const timeout = SLOW_CALLS[name];
   const fn = httpsCallable<Callables[N]['req'], Callables[N]['res']>(functions, name, timeout ? { timeout } : undefined);
-  const { data: res } = await fn(data);
-  return res;
+  try {
+    const { data: res } = await fn({ ...data, ...(name === 'submitAction' ? { runtimeId: await activeRuntimeId() } : {}) });
+    return res;
+  } catch (error) {
+    if ((error as { details?: { code?: string } }).details?.code === 'runtime-stale') return loadGameUpdate();
+    throw error;
+  }
 }
 
 /** The message and short code of a failed call, whatever threw it. */

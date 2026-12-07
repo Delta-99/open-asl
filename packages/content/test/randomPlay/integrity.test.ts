@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameState } from '@asl/engine';
 import { integrityOf, type IntegrityCheckEvent, type IntegrityLossEvent, type IntegrityRegainEvent } from '@asl/rules';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { isMgOption, isSpray, turnBoundaryCheck } from '../randomPlayChecks';
+import { isMgOption, isSpray, turnBoundaryCheck, isSearchOption } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /** Weighted random play of Battlefield Integrity (ASLRB A16): the tally, the checks and their cases, ELR drops, regains. */
@@ -28,7 +28,7 @@ describe('Battlefield Integrity in random play (ASLRB A16.1, A16.11, A16.12, A16
       const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
       const failures: string[] = [];
       const weigh = weightedPicker((a, _legal, state) => {
-        if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
+        if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
         if (a.type === 'integrity.regain') return 10;
         if (a.type === 'hob.harden') return 20;
         if (a.type === 'cc.declare') return (a['attacks'] as unknown[]).length ? 15 : 1;
@@ -50,6 +50,11 @@ describe('Battlefield Integrity in random play (ASLRB A16.1, A16.11, A16.12, A16
         [703, 'bi-1', 'bi-elr-drop', 'pixel'],
         [704, 'bi-2', 'bi-regain-reinf', 'pixel'],
         [705, 'bi-2', 'bi-regain-reinf', 'pixel'],
+        [820, 'bi-40', 'bi-regain-reinf', 'pixel'],
+        [821, 'bi-41', 'bi-regain-reinf', 'pixel'],
+        [822, 'bi-42', 'bi-regain-reinf', 'pixel'],
+        [823, 'bi-43', 'bi-regain-reinf', 'pixel'],
+        [824, 'bi-44', 'bi-regain-reinf', 'pixel'],
         [706, BH_SEED, 'bi-regain-bh', 'pixel'],
         [707, 'fixture-test', 'bi-unopposed'],
         [709, 'bi-4', 'bi-elr-drop', 'pixel'],

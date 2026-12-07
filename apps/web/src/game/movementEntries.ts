@@ -1,4 +1,4 @@
-import type { PieceId, QueryEnv } from '@asl/engine';
+import type { Action, Engine, GameState, PieceId, QueryEnv } from '@asl/engine';
 import {
   dashIllegal,
   dashOptions,
@@ -69,11 +69,13 @@ export interface OvrStepOption {
 
 /**
  * The Infantry OVR step into `to` (A4.15): the entries (the leader's NTC, each MMC's own) with the NTC DRM and the doubled
- * cost, or the reason there is none; null when `to` holds no Known enemy unit (an ordinary step).
+ * cost, or the reason there is none; null for an ordinary step, including entry allowed without an OVR.
  */
 export function ovrStep(env: QueryEnv, ms: MoveState, to: string, check: (a: Record<string, unknown>) => string | null): { options: OvrStepOption[]; refusal: string | null } | null {
   if (!knownEnemyAt(env, to, env.state.attacker).length) return null;
   const why = ovrIllegal(env, ms, to);
+  // Disrupted enemies (and other entry exceptions) do not require an Infantry OVR.
+  if (why && env.query('move.enemyEntryAllowed', { ms, to }, false)) return null;
   if (why) return { options: [], refusal: `${why}` };
   const smcP = ovrTarget(env, to)!;
   const { drm, notes } = ovrNtcDrm(env, to);
@@ -169,4 +171,16 @@ export function tpbfPanel(env: QueryEnv, loc: string): { required: string; optio
   if (!m) return null;
   const required = [...m.units.map((u) => shortName(env, u)), ...m.sw.map((w) => shortName(env, w)), ...Object.entries(m.pickOne).map(([l, ws]) => `${shortName(env, l)} with ${ws.map((w) => shortName(env, w)).join(' or ')}`)].join(', ');
   return { required, optional: m.optional, text: `Mandatory TPBF (A8.312): ${required} must attack the units that entered ${hexName(loc)} at once; no other First Fire until it is made` };
+}
+
+/** Preview the next step's selected movers using the same split procedure as an actual move. */
+export function previewMovingSelection(engine: Engine, state: GameState, owner: string | undefined, goingOn: PieceId[] | null): GameState {
+  const ms = moveState(engine.env(state));
+  const d = engine.currentDecision(state);
+  if (!owner || !goingOn || !ms || !d) return state;
+  try {
+    return engine.submit(state, { type: 'move.split', units: ms.units.filter((u) => !goingOn.includes(u)), side: owner, decisionId: d.id } as Action).state;
+  } catch {
+    return state;
+  }
 }

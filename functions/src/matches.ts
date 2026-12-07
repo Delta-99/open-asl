@@ -1,19 +1,20 @@
+import { replayStoredMatch, runtimes } from './lib/recordingRuntime';
+import { activeRuntimeId } from './lib/runtimeRelease';
 import { randomUUID } from 'node:crypto';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
-import type { Action } from '@asl/engine';
 import type { ScenarioDef } from '@asl/rules';
 import { COL, COMPUTER_NAME, COMPUTER_OPPONENTS, COMPUTER_UID, RANDOM_SIDE, XP, countsForBeta, officialProgressFrom, eloUpdate, reachedOfficialProgress, recordEarlyQuit, type AarPlayer, type Competition, type MatchActionDoc, type MatchAwards, type MatchDoc, type MatchResult, type MatchVisibility, type Seat, type UserDoc } from '@asl/platform';
 import { firstDeadline, requirePace } from './lib/clock';
 import { db, FieldValue, now, stamp } from './lib/app';
 import { requireMember, requireString } from './lib/auth';
 import { drawSide, otherSide, prepareMatchScenario, prepareScenario, replay, requireRuleset, requireSideChoice, rulesetOf, summaryOf } from './lib/scenarios';
-import { balanceSidesOf, hiddenPossible } from '@asl/content';
+import { balanceSidesOf, hiddenPossible, decodeRecordedAction } from '@asl/content';
 import { readUser, requireFree } from './lib/users';
 import { usesViews } from './lib/views';
 import { seedNewOnlineMatch, seedOf } from './lib/viewStore';
 import { aarPlayers } from './aar';
-import { completedMarker } from './lib/aarDoc';
+import { markCompleted } from './lib/aarDoc';
 import { publicResultOf } from './lib/publicResult';
 import { abandonedPatch } from './lib/abandon';
 import { serviceAfter } from './lib/service';
@@ -22,7 +23,9 @@ import { seasonBattleConceded, seasonBattleEnded, seasonBattleVoided, seasonScor
 export const matchRef = (id: string) => db.collection(COL.matches).doc(id) as DocumentReference<MatchDoc>;
 
 /** A fresh match document, before seats and status are decided by the caller. */
-export function baseMatch(scenario: ScenarioDef, balance: string[], versionHash: string, uid: string, competition: Competition, visibility: MatchVisibility): Omit<MatchDoc, 'mode' | 'status' | 'playerIds' | 'seats'> {
+export async function baseMatch(tx: Transaction, scenario: ScenarioDef, balance: string[], versionHash: string, uid: string, competition: Competition, visibility: MatchVisibility): Promise<Omit<MatchDoc, 'mode' | 'status' | 'playerIds' | 'seats'>> {
+  const runtimeId = await activeRuntimeId(tx);
+  await runtimes.ensure(runtimeId);
   return {
     rulesetId: rulesetOf(scenario),
     competition,
@@ -33,6 +36,7 @@ export function baseMatch(scenario: ScenarioDef, balance: string[], versionHash:
     balance,
     seed: randomUUID(),
     rulesetVersionHash: versionHash,
+    recording: { format: 1, initialRuntimeId: runtimeId, scenarioJson: JSON.stringify(scenario) },
     createdBy: uid,
     summary: { turn: 1, phase: 'setup', attacker: scenario.firstSide, seq: 0, toMove: scenario.firstSide },
     actionCount: 0,
@@ -84,7 +88,7 @@ export const createMatch = onCall(async (req) => {
   const ref = matchRef(db.collection(COL.matches).doc().id);
   await db.runTransaction(async (tx) => {
     const me = await readUser(tx, uid);
-    const base = baseMatch(scenario, balance, versionHash, uid, competition, visibility);
+    const base = await baseMatch(tx, scenario, balance, versionHash, uid, competition, visibility);
     if (mode === 'hotseat') {
       const seats = Object.fromEntries(scenario.sides.map((s) => [s.side, seat(uid, me.data)]));
       tx.set(ref, { ...base, mode, status: 'active', playerIds: [uid], seats });
@@ -158,11 +162,11 @@ export const joinOpenMatch = onCall(async (req) => {
  * not what they do) replaying the recording fails.
  */
 async function recordingOutdated(ref: DocumentReference<MatchDoc>, match: MatchDoc): Promise<boolean> {
-  if (match.status !== 'active') return false;
+  if (match.status !== 'active' || match.recording) return false;
   const { scenario, versionHash } = prepareMatchScenario(match);
   if (versionHash !== match.rulesetVersionHash) return true;
   const recorded = await ref.collection(COL.actions).orderBy('seq').get();
-  const actions = recorded.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action);
+  const actions = recorded.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc));
   // An online recording still being written is not a rules problem. A hotseat or computer game's count may trail its
   // recording (its owner rewrites the match document only when the turn or phase changes).
   if (match.mode === 'online' && actions.length !== match.actionCount) return false;
@@ -179,7 +183,9 @@ async function playedHalfway(ref: DocumentReference<MatchDoc>, match: MatchDoc):
   const { scenario } = prepareMatchScenario(match);
   const recorded = await ref.collection(COL.actions).orderBy('seq').get();
   try {
-    const { state } = replay(scenario, await seedOf(ref, match), recorded.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action));
+    const actions = recorded.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc));
+    const seed = await seedOf(ref, match);
+    const { state } = match.recording ? await replayStoredMatch(match, seed, actions) : replay(scenario, seed, actions);
     return reachedOfficialProgress({ turn: state.turn, attacker: state.attacker }, scenario);
   } catch {
     return false;
@@ -237,7 +243,7 @@ export const leaveMatch = onCall(async (req) => {
         const mySide = Object.entries(match.seats).find(([, s]) => s?.uid === uid)?.[0];
         const winner = match.computer?.side ?? Object.keys(match.seats).find((s) => s !== mySide) ?? null;
         const result: MatchResult = { winner, reason: 'concession', winnerUid: winner ? (match.seats[winner]?.uid ?? null) : null, loserUid: uid };
-        tx.set(completedMarker(ref), { at: now() });
+        markCompleted(tx, ref, true);
         tx.update(ref, { status: 'complete', visibility: 'public', result, summary: { ...match.summary, toMove: null }, updatedAt: now(), completedAt: now() });
         const publicResult = publicResultOf(ref.id, match, match.rulesetId ?? 'starter-kit', true, result, now());
         if (publicResult) tx.set(db.collection(COL.publicResults).doc(ref.id), publicResult);
@@ -300,12 +306,13 @@ export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB'
   if ((match.mode !== 'hotseat' && match.mode !== 'computer') || match.createdBy !== uid) throw new HttpsError('permission-denied', 'Not your game.');
   if (match.status !== 'active') throw new HttpsError('failed-precondition', 'That game is already over.');
   const { scenario, versionHash } = prepareMatchScenario(match);
-  if (versionHash !== match.rulesetVersionHash) throw new HttpsError('failed-precondition', 'This game was recorded under an older ruleset.', { code: 'ruleset-mismatch' });
+  if (!match.recording && versionHash !== match.rulesetVersionHash) throw new HttpsError('failed-precondition', 'This game was recorded under an older ruleset.', { code: 'ruleset-mismatch' });
   const recorded = await ref.collection(COL.actions).orderBy('seq').get();
-  const actions = recorded.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action);
+  const actions = recorded.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc));
   let engine, state;
   try {
-    ({ engine, state } = replay(scenario, await seedOf(ref, match), actions));
+    const seed = await seedOf(ref, match);
+    ({ engine, state } = match.recording ? await replayStoredMatch(match, seed, actions) : replay(scenario, seed, actions));
   } catch (e) {
     throw new HttpsError('failed-precondition', `The recorded game does not replay: ${(e as Error).message}`, { code: 'replay-failed' });
   }
@@ -332,7 +339,7 @@ export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB'
         : null;
       // The campaign reads the decorations as the result left them, and writes them after it.
       const campaign = season ? await seasonBattleEnded(tx, ref.id, match, { ref: me.ref, data: service ? { ...me.data, service: service.service, medals: service.medals } : me.data }, outcome, season) : null;
-      tx.set(completedMarker(ref), { at: now() });
+      markCompleted(tx, ref, isPublic);
       tx.update(ref, { status: 'complete', result: scoredResult, summary: summaryOf(engine, state), updatedAt: now(), completedAt: now(), ...(service ? { awards: { [uid]: service.awards } } : {}) });
       if (service) {
         tx.update(me.ref, { service: service.service, medals: service.medals, updatedAt: now() });
@@ -357,7 +364,7 @@ export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB'
       scenariosCompleted: Array.from(new Set([...me.data.scenariosCompleted, match.scenarioId])),
     };
     // The recording opens with the report: anyone may read the report, and a signed-in viewer may replay it.
-    tx.set(completedMarker(ref), { at: now() });
+    markCompleted(tx, ref, true);
     tx.update(ref, { status: 'complete', visibility: 'public', result, summary: summaryOf(engine, state), updatedAt: now(), completedAt: now() });
     tx.update(me.ref, {
       hotseatGames: after.hotseatGames,
@@ -393,7 +400,7 @@ export function applyMatchResult(
   const scoreA: 1 | 0.5 | 0 = winnerUid === null ? 0.5 : winnerUid === p1 ? 1 : 0;
   const rating = eloUpdate(a.elo, b.elo, scoreA);
   const result: MatchResult = { winner: outcome.winner, reason: outcome.reason, winnerUid, loserUid, ...(ranked ? { eloDelta: rating.delta } : {}) };
-  tx.set(completedMarker(ref), { at: now() });
+  markCompleted(tx, ref, isPublic);
   tx.update(ref, { ...matchPatch, status: 'complete', official: true, result, updatedAt: now(), completedAt: now() });
   // The beta ribbons: the scenario as played, since a balance option can change the game length.
   const { scenario } = prepareMatchScenario(match);

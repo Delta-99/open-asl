@@ -25,6 +25,7 @@ const WHAT: Record<string, string> = {
   paatc: 'An enemy vehicle enters your "?" Location',
   wa: 'An enemy claims Wall Advantage against your "?" stack',
   interdict: 'Enemy units rout in the LOS of your "?" stacks',
+  searchCasualty: 'The enemy Searched or Mopped Up: you may make a Search Casualty dr',
 };
 
 /** The same, as the side waiting on the window reads it: only that the enemy may answer something about a "?" here. */
@@ -35,6 +36,7 @@ const WAITING: Record<string, string> = {
   paatc: 'The enemy "?" stack: reveal or PAATC',
   wa: 'The enemy "?" stack: show a unit or forfeit Wall Advantage',
   interdict: 'The enemy "?" stacks may unmask to Interdict',
+  searchCasualty: 'The enemy may make a Search Casualty dr',
 };
 
 /** What a window asks, in one line (the prompt's title, the log); `waiting`: as the side waiting on it reads it. */
@@ -69,6 +71,8 @@ export function czPromptChoices(env: QueryEnv, d: Decision, held: CzChoice | nul
       return yesNo('Reveal the stack rather than take the PAATC (A12.41)', 'Take the combined PAATC; a Dummy stack at Morale Level 7 (A12.41)');
     case 'wa':
       return yesNo('Show a non-Dummy unit momentarily and keep Wall Advantage (B9.324)', 'Forfeit Wall Advantage (B9.324)');
+    case 'searchCasualty':
+      return yesNo('Roll the Search Casualty dr: a Final dr ≤ 1 Casualty Reduces a searching unit (A12.154); nothing is rolled where nothing entitles it', 'Make no Casualty dr');
     case 'deny': {
       const chosen = new Set(held?.units ?? []);
       return (w.units ?? []).flatMap((u: PieceId) => {

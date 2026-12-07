@@ -24,6 +24,15 @@ const testFire: RuleModule = {
 const terrain = { yP5: { terrain: 'building-stone' }, yO5: { terrain: 'orchard' } };
 
 describe('game log', () => {
+  it('names the LLTC and spells out the reversed leadership modifier (#352)', () => {
+    const { engine, state } = makeEngine({ scenario: RU_VS_GE, pieces: [{ id: 'g', def: 'ge.467', side: 'ge', hex: 'yK5' }] });
+    const line = describeEvents(engine.env(state), [{ seq: 1, type: 'sk1.check', payload: {
+      unit: 'g', kind: 'PTC', reason: 'LLTC', dr: 4, drm: 2, final: 6, target: 8, outcome: 'passed', explain: [{ id: 'mc.mod', label: '+2 PTC' }],
+    } }] as never)[0]!;
+    expect(line.text).toMatch(/LLTC .*DR 4 \+2 reversed leadership → 6 vs 8 — passed/);
+    expect(line.rows?.[0]?.v).toContain('+2 reversed leadership → 6 vs 8');
+  });
+
   it('a phase header names the side the phase belongs to: the DEFENDER in the Defensive Fire Phase (SK1 3.4)', () => {
     const { engine, state } = makeEngine({ scenario: RU_VS_GE, pieces: [] });
     const env = engine.env(state);
@@ -514,8 +523,9 @@ describe('SK2 log lines', () => {
     const lines = describeEvents(engine.env(t.state), t.events).map((l) => l.text.trim());
     expect(lines.some((l) => /^German 75L AT Gun at M5 \(ITT, range 2\): TH 9, DR 1\+3=4 \+\d → \d: HIT$/.test(l))).toBe(true);
     expect(lines.some((l) => /German 75L AT Gun (keeps|loses) ROF/.test(l))).toBe(true);
-    // The shot eliminated its only target, so no Acquired Target counter is left (SK4 6.10).
-    expect(lines.some((l) => /acquires/.test(l))).toBe(false);
+    // The shot eliminated its only target: the counter waits in the hex (SK4 6.10 and ASLRB C6.5 do not count the
+    // target's elimination among the ways Acquisition is lost; C6.51).
+    expect(lines.some((l) => /acquires hex .*-1 Acquired Target counter placed/.test(l))).toBe(true);
     expect(lines.some((l) => /British 40L AA Gun destroyed \(Direct Hit \(KIA\)\)/.test(l))).toBe(true);
     expect(lines.join('\n')).not.toMatch(/\b(ge|br)\.\d/);
   });

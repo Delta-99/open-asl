@@ -1,3 +1,5 @@
+import { prepareRecording } from './recordingRuntime';
+import { decodeRecordedAction } from '@asl/content';
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
@@ -10,7 +12,7 @@ import { db } from '../firebase';
 import { GameScreen } from '../GameScreen';
 import { seatNames } from './seatNames';
 import { useOnlineGame } from '../game/onlineSession';
-import { matchScenario } from './scenarios';
+import { scenarioForMatch } from './scenarios';
 import { ReplayBoard } from './ReplayBoard';
 import { SsSettings } from '../superSpectator/SsSettings';
 
@@ -19,6 +21,7 @@ export function PublicReplay() {
   const auth = useAuth();
   const location = useLocation();
   const [match, setMatch] = useState<MatchDoc | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actions, setActions] = useState<Action[] | null>(null);
   useEffect(() => {
     if (!id) return;
@@ -29,23 +32,31 @@ export function PublicReplay() {
   }, [id]);
   // Built once per scenario and balance, not at every update of the match document (a replay is rebuilt from it).
   const balance = JSON.stringify(match?.balance ?? null);
-  const scenario: ScenarioDef | null = useMemo(() => (match ? matchScenario(match.scenarioId, match.balance, match.campaign) ?? null : null),
+  const scenario: ScenarioDef | null = useMemo(() => (match ? scenarioForMatch(match) ?? null : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [match?.scenarioId, balance]);
+    [match?.scenarioId, balance, match?.recording?.scenarioJson]);
   const closed = !match || (match.model === 'views' && match.status === 'active');
   useEffect(() => {
     // A live views-model match keeps its recording closed (the rules refuse the read); it opens when the match ends.
     if (!id || closed) return;
-    return onSnapshot(query(collection(db, COL.matches, id, COL.actions), orderBy('seq')), (snap) => {
-      setActions(snap.docs.map((d) => JSON.parse((d.data() as MatchActionDoc).json) as Action));
+    let generation = 0;
+    const stop = onSnapshot(query(collection(db, COL.matches, id, COL.actions), orderBy('seq')), async (snap) => {
+      const token = ++generation;
+      const recorded = snap.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc));
+      try {
+        await prepareRecording(match!, recorded);
+        if (token === generation) { setActions(recorded); setLoadError(null); }
+      } catch (error) { if (token === generation) setLoadError((error as Error).message); }
     });
-  }, [id, closed]);
+    return () => { generation++; stop(); };
+  }, [id, closed, match?.recording?.initialRuntimeId]);
   // Reading a report is open to all; replaying the recording asks for an account.
   if (auth.status === 'signed-out') return <Navigate to={loginPath(location.pathname)} replace />;
   if (match === undefined || auth.status === 'loading') return <div className="gate"><div className="gate-card"><p>Reading the recording…</p></div></div>;
   if (!match || !scenario || match.visibility !== 'public') return <div className="gate"><div className="gate-card"><h1>Replay unavailable</h1><p>This match is private or no longer exists.</p><Link to="/" className="btn">Open ASL</Link></div></div>;
   // A live match under the views model keeps its recording closed: watchers follow the public view of the position.
   if (match.model === 'views' && match.status === 'active') return <LiveBoard matchId={match && id ? id : ''} match={match} scenario={scenario} />;
+  if (loadError) return <div className="gate"><p>{loadError}</p></div>;
   if (!actions) return <div className="gate"><div className="gate-card"><p>Reading the recording…</p></div></div>;
   return <ReplayBoard matchId={id ?? ''} match={match} scenario={scenario} actions={actions} />;
 }

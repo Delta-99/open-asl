@@ -1546,6 +1546,21 @@ export const scenarioModule: RuleModule = {
         ctx.endGame({ winner: evaluateVictory(ctx), reason: 'nothing left to play' });
       },
     });
+    // Casualty VP once lost stay lost, so a CVP cap broken ("provided the Germans do not amass >= 9 CVP") or a CVP
+    // goal reached settles that condition for the rest of the game. Where that fixes the game-end result whatever is
+    // still to be played, the game ends at once with the result as the VC give it. Checked when the next decision is
+    // asked, like annihilation, so the attack that did it is over first.
+    r.on({
+      id: 'sk1.vc.decided',
+      event: 'decision.pushed',
+      handler(ctx) {
+        if (ctx.state.result || ctx.state.phase === 'setup') return;
+        const decided = decidedResult(ctx);
+        if (decided === undefined) return;
+        ctx.proc<GameSettleEndFn>(GAME_SETTLE_END)(ctx);
+        ctx.endGame({ winner: evaluateVictory(ctx), reason: 'result decided' });
+      },
+    });
     r.contribute({
       id: 'sk1.vc.winner',
       query: 'game.winner',
@@ -2085,6 +2100,58 @@ export function evaluateVictory(env: QueryEnv): SideId | null {
   const offensive = new Set(sc.victory.map((v) => v.side));
   const defenders = sc.sides.map((s) => s.side).filter((s) => !offensive.has(s));
   return defenders.length === 1 ? defenders[0]! : null;
+}
+
+/** Casualty VP that can never be lost again: eliminations and Casualty Reductions, not prisoners (released, A26.222). */
+function lastingCvp(env: QueryEnv, side: SideId): number {
+  return casualties(env, side).reduce((a, c) => a + (c.kind === 'eliminated' || c.kind === 'reduced' ? c.vp : 0), 0);
+}
+
+/** Whether a condition will hold at game end whatever happens until then: a CVP goal already reached. */
+function heldForGood(env: QueryEnv, vc: VictoryCondition): boolean {
+  switch (vc.kind) {
+    case 'eliminateCvp':
+      return lastingCvp(env, otherSide(env.state, vc.side)) >= cvpGoal(env, vc);
+    case 'all':
+      return vc.of.every((c) => heldForGood(env, c));
+    case 'any':
+      return vc.of.some((c) => heldForGood(env, c));
+    default:
+      return false;
+  }
+}
+
+/** Whether a condition can no longer hold at game end: a CVP cap already reached. */
+function lostForGood(env: QueryEnv, vc: VictoryCondition): boolean {
+  switch (vc.kind) {
+    case 'cvpBelow':
+      return lastingCvp(env, vc.side) >= vc.cvp;
+    case 'all':
+      return vc.of.some((c) => lostForGood(env, c));
+    case 'any':
+      return vc.of.every((c) => lostForGood(env, c));
+    default:
+      return false;
+  }
+}
+
+/**
+ * The game-end winner (`evaluateVictory`) if nothing still to be played can change it, else undefined. Conditions are
+ * judged in card order as `evaluateVictory` does: each must be lost for good until one is held for good, or all are lost
+ * (the side without an offensive VC wins). Only conditions judged at game end count; one judged at the end of a turn or a
+ * phase keeps the game going.
+ */
+export function decidedResult(env: QueryEnv): SideId | null | undefined {
+  const sc = statics(env).scenario;
+  for (const vc of sc.victory) {
+    if (atEndOfTurn(vc) !== undefined || atEndOfPhase(vc) !== undefined) return undefined;
+    // A condition worded "win immediately" ends the game by its own rule (game.suddenDeath).
+    if (heldForGood(env, vc)) return isImmediate(vc) ? undefined : vc.side;
+    if (!lostForGood(env, vc)) return undefined;
+  }
+  const offensive = new Set(sc.victory.map((v) => v.side));
+  const defenders = sc.sides.map((s) => s.side).filter((s) => !offensive.has(s));
+  return defenders.length === 1 ? defenders[0]! : undefined;
 }
 
 /**

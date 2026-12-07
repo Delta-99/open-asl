@@ -975,15 +975,18 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
 
   // Smoke and WP use an acquisition but never gain one, and lose what there was (SK4 6.10, 6.11).
   // A LATW or an Infantry MG never gains Acquisition (SK4 4.5 grants it to Light Mortars alone among SW).
-  // The ½" counter sits on the units it acquired, so a shot that eliminates every one of them leaves
-  // no counter behind (the hex keeps one only when its target leaves the LOS).
+  // The ½" counter sits on the units it acquired. A shot that eliminates (or wrecks) every one of them leaves it waiting
+  // in their Location: neither SK4 6.10's list nor ASLRB C6.5's counts the target's elimination among the ways a target
+  // stops being acquired, and the counter applies to every Known unit in that Location (ASLRB C6.51), as when the target
+  // leaves the LOS; the next enemy unit to enter receives it.
   // Only Known units are acquired (SK4 8.3.2: a concealed target is acquired by the Area Target Type, or once the shot made it drop its "?").
   const survivors = targets.filter((u) => ctx.state.pieces[u] && ctx.state.pieces[u].loc.kind !== 'eliminated' && ctx.state.pieces[u].tags['wreck'] !== true && (shot.targetType === 'ATT' || isKnownTo(ctx, ctx.state.pieces[u]!, side)));
+  const allKilled = targets.length > 0 && targets.every((u) => !ctx.state.pieces[u] || ctx.state.pieces[u].loc.kind === 'eliminated' || ctx.state.pieces[u].tags['wreck'] === true);
   const acquires = ctx.query('ordnance.acquires', sc, true);
   // A blocked shot acquires nothing; it keeps an acquisition of that same target and loses any other (6.10).
   if (blind) {
     if (g.tags[T2.acqHex] !== shot.target) setTags(ctx, g.id, ACQ_CLEAR);
-  } else if (acquires && !malfunctioned && !removed && !isSmokeAmmo(ammo) && !isLatw(sc.def) && !isMgOrdnance(sc.def) && (shot.targetType === 'ATT' || survivors.length > 0)) {
+  } else if (acquires && !malfunctioned && !removed && !isSmokeAmmo(ammo) && !isLatw(sc.def) && !isMgOrdnance(sc.def) && (shot.targetType === 'ATT' || survivors.length > 0 || allKilled)) {
     // A Vehicle Target Type acquisition is the ½" counter on the vehicle, like the Infantry Target Type's.
     const type = shot.targetType === 'ATT' ? 'ATT' : 'ITT';
     const units = type === 'ATT' ? [] : survivors;
@@ -1550,13 +1553,13 @@ export const ordnanceModule: RuleModule = {
       id: 'sk2.ordnance.acq.eliminated',
       event: 'piece.eliminated',
       handler(ctx, ev) {
-        // An acquired unit that dies drops off the ½" counter, which goes when the last of them does:
-        // it sits on its target, and only a target leaving the LOS leaves it in the hex (SK4 6.10).
+        // An acquired unit that dies drops off the ½" counter; when the last of them does, the counter waits in their
+        // Location for the next enemy unit to enter (SK4 6.10 and ASLRB C6.5 list no target elimination among the ways
+        // acquisition is lost; C6.51: it applies to every Known unit in that Location).
         for (const g of gunsWithAcquisition(ctx)) {
           const a = acquisitionOf(g)!;
           if (!a.units.includes(ev.payload.id)) continue;
-          const rest = a.units.filter((u) => u !== ev.payload.id);
-          setTags(ctx, g.id, rest.length ? { [T2.acqUnits]: rest.join(',') } : ACQ_CLEAR);
+          setTags(ctx, g.id, { [T2.acqUnits]: a.units.filter((u) => u !== ev.payload.id).join(',') });
         }
       },
     });
@@ -1590,7 +1593,7 @@ export const ordnanceModule: RuleModule = {
               const elsewhere = a.units.some((u) => u !== p.id && ctx.state.pieces[u] && hexOf(ctx.state, ctx.state.pieces[u]!) !== to);
               setTags(ctx, g.id, { [T2.acqHex]: elsewhere ? a.hex : to });
             } else setTags(ctx, g.id, { [T2.acqUnits]: a.units.filter((u) => u !== p.id).join(',') });
-          } else if (a.type === 'ITT' && a.units.length === 0 && to === a.hex && p.side !== g.side && isPersonnelDef(defOf(ctx, p))) {
+          } else if (a.type === 'ITT' && a.units.length === 0 && to === a.hex && p.side !== g.side && p.tags['wreck'] !== true && (isPersonnelDef(defOf(ctx, p)) || isVehicleDef(defOf(ctx, p)))) {
             setTags(ctx, g.id, { [T2.acqUnits]: p.id });
           }
         }
@@ -1797,9 +1800,12 @@ export const ordnanceModule: RuleModule = {
       query: 'move.firstFireAvailable',
       apply(v, { hex, units, side }, env) {
         if (v) return v;
+        const hiddenToo = env.query('move.firstFireCountsHidden', {}, true);
         return simpleShots(env, side, [hex], 'first', units).some((shot) => {
           if (defShotIllegal(env, shot, side)) return false;
           const g = pieceOf(env, shot.weapon);
+          // Full ASL asks on a public condition for hidden units (`move.firstFireCountsHidden`).
+          if (!hiddenToo && (isHidden(g) || (g.loc.kind === 'held' && isHidden(pieceOf(env, g.loc.by))))) return false;
           return plausibleShot(env, [locOf(env.state, g)!], hex);
         });
       },

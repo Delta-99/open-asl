@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /** Weighted random play of surrender, capture, Guards, Massacre, escape, rearming and Scrounging. */
@@ -16,7 +16,7 @@ describe('Prisoners in random play (ASLRB A20.21, A20.3, A20.22, A20.4, A20.5, A
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state) => {
-      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
       if (a.type === 'surrender.accept') return 20;
       if (a.type === 'surrender.refuse') return 15;
       if (a.type === 'surrender.free') return 10;

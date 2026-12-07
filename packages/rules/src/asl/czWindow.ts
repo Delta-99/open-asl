@@ -28,9 +28,12 @@ export const CZ_WINDOW = 'asl.cz.window';
  * - `checks`: how many Morale Level 7 checks a Dummy stack makes (A12.14 "the owner declares how many DRs");
  * - `paatc`: a "?" stack entered by an enemy vehicle reveals itself or takes the combined PAATC (A12.41);
  * - `wa`: a "?" stack claimed over for Wall Advantage shows a non-Dummy unit or forfeits WA (B9.324);
- * - `interdict`: "?" stacks forfeit their "?" in the RtPh to Interdict or force a re-route (A10.533).
+ * - `interdict`: "?" stacks forfeit their "?" in the RtPh to Interdict or force a re-route (A10.533);
+ * - `searchCasualty`: the DEFENDER "may make one Casualty dr" after a Search or a Mopping Up (A12.154). It opens on a
+ *   public condition (every Mopping Up; a Search that showed an entitlement, or a card's Booby Trap capability), so its
+ *   pause never tells that a hidden minefield or an unseen unit entitles it.
  */
-export type CzWindowKind = 'strip' | 'deny' | 'checks' | 'paatc' | 'wa' | 'interdict';
+export type CzWindowKind = 'strip' | 'deny' | 'checks' | 'paatc' | 'wa' | 'interdict' | 'searchCasualty';
 
 /** An answer: `yes` for the two-way windows, `n` for checks, `units` (hidden units) for deny, `locs` ("?" stacks) for interdict. */
 export interface CzChoice {
@@ -72,7 +75,12 @@ export interface CzOrders {
   showWa?: boolean;
   /** "Unmask to Interdict". */
   interdict?: boolean;
+  /** "Roll for Search casualties": side-wide, kept under the key `CZ_SIDE_KEY` (A12.154). */
+  searchCasualty?: boolean;
 }
+
+/** The key of the standing orders that belong to the whole side rather than to one stack or unit. */
+export const CZ_SIDE_KEY = '*';
 
 /** The two modes a seat may play windows in. */
 export type CzMode = 'auto' | 'ask';
@@ -84,9 +92,10 @@ export interface CzPrefs {
 /**
  * Defaults: a "?" stack strips (the watcher keeps its "?" afterwards, a momentary showing); a hidden unit does not give up
  * HIP for it unless told to; no HIP is given up to deny gain; a "?" stack takes the PAATC rather than reveal itself;
- * it shows a unit to keep WA; it keeps its "?" in the RtPh. A Dummy stack rolls as its height less one.
+ * it shows a unit to keep WA; it keeps its "?" in the RtPh; it rolls for Search casualties. A Dummy stack rolls as its height
+ * less one.
  */
-export const CZ_ORDER_DEFAULTS = { strip: true, stripHidden: false, deny: false, revealPaatc: false, showWa: true, interdict: false } as const;
+export const CZ_ORDER_DEFAULTS = { strip: true, stripHidden: false, deny: false, revealPaatc: false, showWa: true, interdict: false, searchCasualty: true } as const;
 
 /**
  * Ask a window of `owner` (or take its answer, when the resolution is being resolved again with it). Returns the choice.
@@ -151,6 +160,8 @@ export function czStandingChoice(d: Decision, prefs: CzPrefs | undefined, keysOf
       return { yes: orderOf(prefs, stackKeys, 'revealPaatc') ?? CZ_ORDER_DEFAULTS.revealPaatc };
     case 'wa':
       return { yes: orderOf(prefs, stackKeys, 'showWa') ?? CZ_ORDER_DEFAULTS.showWa };
+    case 'searchCasualty':
+      return { yes: orderOf(prefs, [CZ_SIDE_KEY], 'searchCasualty') ?? CZ_ORDER_DEFAULTS.searchCasualty };
   }
 }
 

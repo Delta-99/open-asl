@@ -1,3 +1,4 @@
+import { CounterPortrait } from '../game/CounterPortrait';
 import type { DragEvent } from 'react';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
 import { defOf } from '@asl/rules';
@@ -68,7 +69,7 @@ export function SetupTray({ env, title, hint, todo, groups, pending, picked, onP
         }}
         onClick={() => !readOnly && onPick(picked === p.id ? null : p.id)}
       >
-        {img ? <img src={img} alt={pieceLabel(env, p)} draggable={false} /> : <span className="noimg">{defOf(env, p).kind}</span>}
+        {img ? <CounterPortrait env={env} piece={p} src={img} size={52} alt={pieceLabel(env, p)} /> : <span className="noimg">{defOf(env, p).kind}</span>}
         {pending[p.id] && readOnly && <span className="tray-hex static">{pending[p.id]}</span>}
         {pending[p.id] && !readOnly && (
           <span

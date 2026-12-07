@@ -1,9 +1,10 @@
+import { prepareRecording, restoreLocalRecording } from '../match/recordingRuntime';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { RuleError, type Action, type Engine, type GameState, type LoggedEvent } from '@asl/engine';
-import { newSk1Game } from '@asl/content';
+import { newSk1Game, decodeRecordedAction } from '@asl/content';
 import type { ScenarioDef } from '@asl/rules';
-import { COL, type MatchActionDoc } from '@asl/platform';
+import { COL, type MatchActionDoc, type MatchDoc } from '@asl/platform';
 import { api, db, errorOf } from '../firebase';
 import { recordError } from '../diagnostics/errorLog';
 import { useOnlineExtras } from './onlineExtras';
@@ -11,6 +12,7 @@ import type { OnlineSession } from './onlineSession';
 
 /** A position reached by replaying a prefix of the recording. */
 interface Position {
+  engine?: Engine;
   count: number;
   state: GameState;
   log: LoggedEvent[];
@@ -37,14 +39,14 @@ const isPrefix = (a: string[], b: string[]) => a.length <= b.length && a.every((
  * applies orders optimistically while they are sent; a refused order puts the board back to the recorded position.
  * Kept until the last such live match ends, then deleted.
  */
-export function useOnlineGameLegacy(matchId: string, scenario: ScenarioDef, seed: string, mySide: string | null): OnlineSession {
+export function useOnlineGameLegacy(matchId: string, scenario: ScenarioDef, seed: string, mySide: string | null, match?: MatchDoc): OnlineSession {
   const game = useMemo(() => newSk1Game(scenario, seed), [scenario, seed]);
-  const engine = game.engine;
   const start = useMemo((): Position => ({ count: 0, state: game.state, log: [...game.events], jsons: [] }), [game]);
 
   /** The last position confirmed by the recording. */
   const server = useRef<Position>(start);
   const [shown, setShown] = useState<Position>(start);
+  const engine = shown.engine ?? game.engine;
   const [ready, setReady] = useState(false);
   const [replayError, setReplayError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -64,15 +66,23 @@ export function useOnlineGameLegacy(matchId: string, scenario: ScenarioDef, seed
     setReady(false);
     setReplayError(null);
     const q = query(collection(doc(db, COL.matches, matchId), COL.actions), orderBy('seq'));
-    return onSnapshot(
+    let snapshotGeneration = 0;
+    const stop = onSnapshot(
       q,
-      (snap) => {
+      async (snap) => {
+        const token = ++snapshotGeneration;
         const jsons = snap.docs.map((d) => (d.data() as MatchActionDoc).json);
         // Extend the last confirmed position when the recording still begins with it; otherwise start over.
         const base = isPrefix(server.current.jsons, jsons) ? server.current : start;
         let pos: Position;
         try {
-          pos = advance(engine, base, jsons.slice(base.count));
+          if (match?.recording) {
+            const actions = snap.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc));
+            const runtimeId = await prepareRecording(match, actions, true);
+            const restored = restoreLocalRecording(match, actions, runtimeId);
+            pos = { count: actions.length, state: restored.state, log: restored.events, engine: restored.engine, jsons };
+          } else pos = advance(game.engine, base, jsons.slice(base.count));
+          if (token !== snapshotGeneration) return;
         } catch (e) {
           setReplayError(`The recorded game does not replay under the current rules: ${(e as Error).message}`);
           return;
@@ -85,7 +95,8 @@ export function useOnlineGameLegacy(matchId: string, scenario: ScenarioDef, seed
       },
       (e) => setLoadError(e.message),
     );
-  }, [matchId, engine, start]);
+    return () => { snapshotGeneration++; stop(); };
+  }, [matchId, game.engine, start, match?.recording?.initialRuntimeId, match?.recording?.scenarioJson]);
 
   const withSide = useCallback(
     (a: Omit<Action, 'side' | 'decisionId'>, s: GameState): Action | null => {
@@ -122,7 +133,7 @@ export function useOnlineGameLegacy(matchId: string, scenario: ScenarioDef, seed
         return `Engine error: ${(e as Error).message}`;
       }
       const seq = shown.count + 1;
-      setShown({ count: seq, state: t.state, log: [...shown.log, ...t.events], jsons: [...shown.jsons, JSON.stringify(full)] });
+      setShown({ engine, count: seq, state: t.state, log: [...shown.log, ...t.events], jsons: [...shown.jsons, JSON.stringify(full)] });
       setSendError(null);
       setOutstanding((n) => n + 1);
       inFlight.current++;
