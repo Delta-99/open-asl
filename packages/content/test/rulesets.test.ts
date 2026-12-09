@@ -45,6 +45,21 @@ const SK_RULESETS: Record<string, [string, string]> = {
   'jay-example-8': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
   'jay-example-9': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
   'jay-example-10': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-11': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-12': ['asl-sk1', 'af7a1c416c2b4230f894542767c32bac022cd6408676e917241e25572662d181'],
+  'jay-example-13': ['asl-sk2', '88e728d93a4650f91bfb4085a727a1604c0ec27e57de4d0af63c1e08c260fed7'],
+  'jay-example-14': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-15': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-16': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-17': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-18': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-19': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-20': ['asl-sk3', '5a79bcc18934aa6288ee25a483ad9614510a9e12eaeda2dd945abed77ca97e07'],
+  'jay-example-21': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-22': ['asl-sk3', '947521cd47691d604c72681b18ec70ecb2037ee28946ebce3760ceb25b88aaa5'],
+  'jay-example-23': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-24': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
+  'jay-example-25': ['asl-sk3', '31c6b1cc3a0e388b7199e55139fbb4dfa2ae1aa578b6d203835a052d580f35fb'],
 };
 
 describe('rulesets', () => {
