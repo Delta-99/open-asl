@@ -147,6 +147,10 @@ pnpm dev
 cloud functions, starts the Firebase emulators and starts the web app. Leave it running. When you see the
 web app's address and the emulators report *All emulators ready*, it is up.
 
+No Firebase project, environment file or runtime archive setup is needed. Local builds verify and use the
+rules runtimes shipped in the repository; they do not require rebuilding an identical release artifact
+on your machine. Deployment separately checks that the rules source matches the approved runtime.
+
 Open a **second terminal** in the same folder and create an account for yourself (use any address; nothing is
 sent):
 

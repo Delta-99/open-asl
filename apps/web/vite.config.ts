@@ -97,7 +97,7 @@ export default defineConfig({
   plugins: [react(), localAssets(), artPages(), {
     name: 'recording-runtimes',
     configResolved(config) {
-      if (config.command === 'build') execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/runtime/check.mjs', import.meta.url))], { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: 'inherit' });
+      if (config.command === 'build') execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/runtime/check.mjs', import.meta.url)), '--artifacts-only'], { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: 'inherit' });
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
