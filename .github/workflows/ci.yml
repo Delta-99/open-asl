@@ -19,7 +19,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node scripts/runtime/check.mjs
+      # Source-to-runtime agreement is a deployment gate; contributions can change rules before a release.
+      - run: node scripts/runtime/check.mjs --artifacts-only
       - run: pnpm exec tsc --noEmit -p scripts/runtime/tsconfig.json
       - run: pnpm typecheck
       - run: pnpm exec vitest run --exclude '**/test/randomPlay/**'

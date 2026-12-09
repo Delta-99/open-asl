@@ -4,7 +4,7 @@
 import { build, context } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-if (!process.argv.includes('--watch')) execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/runtime/check.mjs', import.meta.url))], { cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'inherit' });
+execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/runtime/check.mjs', import.meta.url)), '--artifacts-only'], { cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'inherit' });
 import { cp, mkdir } from 'node:fs/promises';
 /** The recording runtimes go beside the bundle (functions/lib/runtimes), where the deployed functions load them from. */
 const copyRuntimes = async () => {

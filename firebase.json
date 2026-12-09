@@ -12,6 +12,7 @@
         "build.mjs"
       ],
       "predeploy": [
+        "node scripts/runtime/check.mjs",
         "pnpm --filter @asl/functions build"
       ]
     }
@@ -27,6 +28,9 @@
     "rules": "storage.rules"
   },
   "hosting": {
+    "predeploy": [
+      "node scripts/runtime/check.mjs"
+    ],
     "public": "apps/web/dist",
     "ignore": [
       "firebase.json",

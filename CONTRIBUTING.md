@@ -21,6 +21,13 @@ follows. Please read it before opening a pull request.
 Follow the [getting started guide](docs/getting-started.md). In short: Node 22+, pnpm 10, Java 21+, then
 `pnpm install` and `pnpm dev`.
 
+Normal builds check the integrity of the shipped rules runtimes without rebuilding them. Rules unit tests
+exercise your edited source; versioned games and replays use `runtime-archive/`. To exercise a rules change
+in a versioned game, follow the release steps in [`scripts/runtime/archive.mjs`](scripts/runtime/archive.mjs)
+to add a runtime and review its migrations. Existing artifacts must be retained unchanged.
+`node scripts/runtime/check.mjs` checks source agreement as well as artifact integrity and is required
+before deployment; cloning and running the app does not require this release step.
+
 ## The rules for every contribution
 
 ### 1. No copyrighted commercial material
