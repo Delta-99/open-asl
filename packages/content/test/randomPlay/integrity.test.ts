@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { GameState } from '@asl/engine';
 import { integrityOf, type IntegrityCheckEvent, type IntegrityLossEvent, type IntegrityRegainEvent } from '@asl/rules';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { isMgOption, isSpray, turnBoundaryCheck, isSearchOption } from '../randomPlayChecks';
+import { isMgOption, isSpray, turnBoundaryCheck, isSearchOption, isCz58Option } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
+import { withoutSnipers } from '../snipers';
 
 /** Weighted random play of Battlefield Integrity (ASLRB A16): the tally, the checks and their cases, ELR drops, regains. */
 
@@ -28,7 +29,7 @@ describe('Battlefield Integrity in random play (ASLRB A16.1, A16.11, A16.12, A16
       const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
       const failures: string[] = [];
       const weigh = weightedPicker((a, _legal, state) => {
-        if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
+        if (isSearchOption(a) || isSpray(a) || isMgOption(a) || isCz58Option(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
         if (a.type === 'integrity.regain') return 10;
         if (a.type === 'hob.harden') return 20;
         if (a.type === 'cc.declare') return (a['attacks'] as unknown[]).length ? 15 : 1;
@@ -65,7 +66,7 @@ describe('Battlefield Integrity in random play (ASLRB A16.1, A16.11, A16.12, A16
         ...Array.from({ length: extraRuns }, (_, i): [number, string] => [900 + i, `bi-${900 + i}`]),
       ];
       for (const [n, seed, fixture, los] of runs) {
-        const scenario = scenarioById('asl-testbed-integrity')!;
+        const scenario = withoutSnipers(scenarioById('asl-testbed-integrity')!);
         const check = turnBoundaryCheck(`T14 run ${n}${fixture ? ` ${fixture}` : ''}`);
         // Per action: the tally moves by the BPV tallied less every base subtracted (A16.1); the fixture's own actions,
         // played before the first step, are not seen, so the first step only records where the tally stands.

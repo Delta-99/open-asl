@@ -256,7 +256,7 @@ export const aslSnapShotModule: RuleModule = {
       apply: (v) => v - 1,
     });
     // Who has made a Snap Shot at this crossing (one each, A8.15); forgotten when the stack's move is over.
-    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos']) {
+    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos', 'sk1.fire.noDr']) {
       r.on<{ attack: { parts: PieceId[]; snap?: [HexId, HexId] } }>({
         id: `asl.snap.record.${event}`,
         event,

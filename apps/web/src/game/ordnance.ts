@@ -17,6 +17,7 @@ import {
   gun,
   hexOf,
   hexOfLoc,
+  locOf,
   humanize,
   ordnanceDirectorIllegal,
   personnelAt,
@@ -42,6 +43,17 @@ function latwRemoval(d: { type: string; b?: number; latw?: { x?: number } }): st
   if (d.latw?.x !== undefined) return `X${d.latw.x}: removed on an original TH DR ≥ ${d.latw.x}`;
   if (d.type === 'PF') return 'one shot';
   return `B${d.b ?? 12}: malfunctions on an original TH DR ≥ ${d.b ?? 12}`;
+}
+
+/**
+ * The ammunition an unannounced shot fires, as the engine reads it (`shotContext`): AP on the Vehicle Target Type where the
+ * weapon has it, else its default (HE where it has unlimited HE).
+ */
+export function shotAmmo(env: QueryEnv, gunId: PieceId, targetType: TargetType, ammo?: AmmoKind): AmmoKind | null {
+  const g = env.state.pieces[gunId];
+  const d = g ? shotWeaponOf(env, g) : null;
+  if (!g || !d) return null;
+  return ammo ?? (targetType === 'VTT' && d.ammo.ap && !d.latw ? 'AP' : defaultAmmo(env, g, d));
 }
 
 /** The hex a Gun stands in (its manning unit's when held). */
@@ -171,9 +183,13 @@ export function shotOptions(env: QueryEnv, gunId: PieceId, mode: FireMode): Shot
   // A vehicle's Main Armament may be barred outright (CE with an RST/1MT turret, Shock, Stun, disabled ...): every option says why.
   const at = hexOf(env.state, g);
   const maWhy: string | null = d.vehicle && at ? env.query('ordnance.maIllegal', { shot: { weapon: gunId, target: at, targetType: 'ITT' }, mode, side: g.side }, null) : null;
-  // The Vehicle Target Type needs an enemy vehicle the side can see.
+  // The Vehicle Target Type needs an enemy vehicle the side can see, or (full ASL) an enemy 5/8" "?" stack, which may hold one
+  // (C3.31 "even if HIP/concealed"; A12.2): the rules then say at which target it may be declared.
   const noVehicle = Object.values(env.state.pieces).some(
-    (p) => p.side !== g.side && p.loc.kind === 'hex' && vehicle(env, p) && p.tags['wreck'] !== true && env.query('piece.visibleTo', { piece: p.id, viewer: g.side }, true),
+    (p) =>
+      p.side !== g.side &&
+      p.loc.kind === 'hex' &&
+      ((vehicle(env, p) && p.tags['wreck'] !== true && env.query('piece.visibleTo', { piece: p.id, viewer: g.side }, true)) || (p.loc.kind === 'hex' && env.query('ordnance.vttStack', { target: locOf(env.state, p)!, side: g.side }, null) !== null)),
   )
     ? null
     : 'No enemy vehicle in sight to aim at';

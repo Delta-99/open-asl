@@ -62,7 +62,9 @@ export interface Session {
    * Online full ASL: the open window's fixed deadline (ms) and the seat's early answer, held on the server until it closes
    * (ASLRB A12.1 footnote 18). Absent in a local game, where a window is answered at once.
    */
-  czWindow?: { dueAt: number | null; held: CzChoice | null; answer(choice: CzChoice): Promise<void> };
+  czWindow?: { dueAt: number | null; held: CzChoice | null; timeUp?: boolean; answer(choice: CzChoice): Promise<void> };
+  /** Online full ASL: the open window's fixed deadline (ms), for every screen (a spectator's too), to count it down. */
+  windowDueAt?: number | null;
   /** The colour this browser's own pings are drawn in, when it is not the seat's (a commentator's). */
   pingColor?: number;
 }

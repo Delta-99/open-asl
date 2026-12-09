@@ -1,6 +1,6 @@
 import type { Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { byId, hexOf, isVehicleDef, defOf, otherSide, statics, swHeldBy } from '../common/pieces';
-import type { IftResult } from '../common/statics';
+import { UNKNOWN_DEF_ID, type IftResult } from '../common/statics';
 import { hexOfLoc, locOf } from '../common/location';
 import { FP, attackFp, iftColumn, type ApplyResultFn, type FireAttackCtx, type FireMode } from '../sk1/fire';
 import { hasLos } from '../sk1/known';
@@ -58,10 +58,21 @@ export const ceDrmApplies = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId
  * the Area Target Type's Shock/Immobilization/destruction.
  */
 
+/**
+ * Whether the move under way is `v`'s: the moving vehicle itself, or, in a view that shows the mover only as a "?" (full ASL, a
+ * 5/8" stand-in, ASLRB A12.2), that stand-in where the move stands.
+ */
+function movesNow(env: QueryEnv, v: Piece): boolean {
+  const ms = moveState(env);
+  if (!ms) return false;
+  if (ms.units[0] === v.id) return true;
+  return v.defId === UNKNOWN_DEF_ID && !!ms.vehicle && !!ms.hex && locOf(env.state, v) === ms.hex && !env.state.pieces[ms.units[0] ?? ''];
+}
+
 /** MP a vehicle has spent in the LOS of `firerHex` this move: its current trail, or the one its last move left (SK4 case 24). */
 export function mpInLosOf(env: QueryEnv, v: Piece, firerHex: HexId, blind = false): number {
   const ms = moveState(env);
-  const trail: { hex: HexId; mp: number }[] = ms && ms.units[0] === v.id ? (ms.trail ?? []) : JSON.parse((v.tags[T3.mpTrail] as string | undefined) ?? '[]');
+  const trail: { hex: HexId; mp: number }[] = ms && movesNow(env, v) ? (ms.trail ?? []) : JSON.parse((v.tags[T3.mpTrail] as string | undefined) ?? '[]');
   // A preview before the shot is declared may not trace the LOS (ASLRB A6.11): it counts every MP spent on the map.
   return trail.filter((t) => statics(env).map.hex(t.hex) && (blind || hasLos(env, firerHex, t.hex))).reduce((n, t) => n + t.mp, 0);
 }
@@ -164,7 +175,7 @@ const DEFENSIVE_FIRST_FIRE: FireMode[] = ['first', 'subsequentFirst', 'fpf'];
 function continuousMpInLos(env: QueryEnv, sc: ShotCtx, v: Piece): number | null {
   if (!DEFENSIVE_FIRST_FIRE.includes(sc.mode)) return null;
   const ms = moveState(env);
-  const moving = !!ms && ms.units[0] === v.id;
+  const moving = !!ms && movesNow(env, v);
   const trail: { hex: HexId; mp: number }[] = moving ? (ms.trail ?? []) : JSON.parse((v.tags[T3.mpTrail] as string | undefined) ?? '[]');
   const seen = (hex: HexId) => !!statics(env).map.hex(hex) && (!!sc.losBlind || hasLos(env, sc.hex, hex));
   const origin = moving && !sc.losBlind ? ms.vehicle?.origin : undefined;
@@ -297,8 +308,8 @@ export const vehicleFireModule: RuleModule = {
     });
 
     // ---------------------------------------------------------------- To Hit cases
-    const th = (id: string, ref: string, label: string | ((sc: ShotCtx, env: QueryEnv) => string), when: (sc: ShotCtx, env: QueryEnv) => boolean, drm: (sc: ShotCtx, env: QueryEnv) => number) =>
-      r.contribute({ id: `sk3.th.${id}`, query: 'ordnance.thDrm', ref, label, when, apply: (v, sc, env) => v + drm(sc, env) });
+    const th = (id: string, ref: string, label: string | ((sc: ShotCtx, env: QueryEnv) => string), when: (sc: ShotCtx, env: QueryEnv) => boolean, drm: (sc: ShotCtx, env: QueryEnv) => number, secret?: (sc: ShotCtx, env: QueryEnv) => boolean) =>
+      r.contribute({ id: `sk3.th.${id}`, query: 'ordnance.thDrm', ref, label, when, ...(secret ? { secret } : {}), apply: (v, sc, env) => v + drm(sc, env) });
     th('withinHex', 'case 10', (sc, env) => `+${woodsBuildingOrRubble(env, sc.hex) ? 4 : 2} fire within the hex`, (sc) => sc.range === 0, (sc, env) => (woodsBuildingOrRubble(env, sc.hex) ? 4 : 2));
     th('bu', 'case 13', '+1 Buttoned Up', (sc, env) => !!firerVehicleOf(sc, env) && !isCe(firerVehicleOf(sc, env)!), () => 1);
     th('stun', 'case 15', (sc, env) => `+1 ${stunWord(firerVehicleOf(sc, env)!, 'Stun')}`, (sc, env) => firerVehicleOf(sc, env)?.tags[T3.stun] === 'plus1', () => 1);
@@ -314,7 +325,8 @@ export const vehicleFireModule: RuleModule = {
       when: ({ sc }, env) => firerNonStopped(sc, env),
       apply: (v, { dice }) => v + Math.min(dice[0], dice[1]),
     });
-    th('vehicleSize', 'case 22', (sc, env) => `${vehicleSizeDrm(sc, env) > 0 ? '+' : ''}${vehicleSizeDrm(sc, env)} vehicle target size`, (sc, env) => sc.shot.targetType === 'VTT' && vehicleSizeDrm(sc, env) !== 0, vehicleSizeDrm);
+    // Full ASL: a concealed vehicle's size is a secret contribution, shown only when it decides the shot (ASLRB A12.2).
+    th('vehicleSize', 'case 22', (sc, env) => `${vehicleSizeDrm(sc, env) > 0 ? '+' : ''}${vehicleSizeDrm(sc, env)} vehicle target size`, (sc, env) => sc.shot.targetType === 'VTT' && vehicleSizeDrm(sc, env) !== 0, vehicleSizeDrm, (sc, env) => env.query('ordnance.thSecret', { sc, drm: 'targetSize' }, false));
     r.suppress<'ordnance.thDrm'>({ id: 'sk3.th.suppress.gun-size-on-vtt', query: 'ordnance.thDrm', target: 'sk2.th.targetSize', when: (sc) => sc.shot.targetType === 'VTT' });
     th(
       'movingVehicle',

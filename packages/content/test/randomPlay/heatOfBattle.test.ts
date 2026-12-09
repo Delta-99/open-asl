@@ -7,8 +7,9 @@ import {
   scenarioById,
   weightedPicker,
 } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption, isCz58Option } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
+import { withoutSnipers } from '../snipers';
 
 /** Weighted random play of Heat of Battle: heroes, Battle Hardening, berserk units and their charge, surrender, wounds. */
 
@@ -48,6 +49,7 @@ describe('Heat of Battle in random play (ASLRB A15.1, A15.21, A15.3, A15.4, A15.
           isSearchOption(a) ||
           isSpray(a) ||
           isMgOption(a) ||
+          isCz58Option(a) ||
           a.type === 'fire.opportunity' ||
           a.type === 'rout.volBreak'
         )
@@ -120,7 +122,7 @@ describe('Heat of Battle in random play (ASLRB A15.1, A15.21, A15.3, A15.4, A15.
         ]),
       ];
       for (const [n, seed, fixture] of runs) {
-        const scenario = scenarioById('asl-testbed-hob')!;
+        const scenario = withoutSnipers(scenarioById('asl-testbed-hob')!);
         const check = turnBoundaryCheck(`T13 run ${n}${fixture ? ` ${fixture}` : ''}`);
         // A run that breaks is recorded and the others still played, so the counts are printed with the failures.
         let played: ReturnType<typeof playRandom>;

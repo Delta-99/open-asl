@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState } from '@asl/engine';
-import { CZ_DEF_ID, OFFBOARD_SETUP_DECISION, entryCz, obCz, redactState } from '@asl/rules';
+import { CZ5_DEF_ID, CZ_DEF_ID, OFFBOARD_SETUP_DECISION, entryCz, obCz, placementHexes, redactState } from '@asl/rules';
 import { ASL_TESTBED_CONCEALMENT_SCENARIO, newSk1Game } from '../src';
 import { slow } from '../../../testing/slow';
 
@@ -85,6 +85,29 @@ describe('A12.11 OB "?" Dummies entering with reinforcements', () => {
     const onMap = czIds.filter((id) => s.pieces[id]?.loc.kind === 'hex');
     expect(onMap.length === 2 || onMap.length === 0).toBe(true);
     if (onMap.length) expect(Object.values(redactState(engine, s, 'ru').pieces).some((p) => p.id.startsWith('?:ge:') && p.tags['counters'] === 2)).toBe(true);
+  }, slow(120_000));
+
+  it('A12.2: the entering OB "?" may be a 5/8" Dummy stack claiming a vehicle, alone at its offboard hex; the Russian sees one 5/8" stand-in', () => {
+    const { engine, s: s0 } = toEntrySetup();
+    const d = engine.currentDecision(s0)!;
+    const base = engine.legalActions(s0, 'ge').find((a) => a.type === 'setup.offboard')! as Action & { placements: Record<string, string> };
+    const used = new Set(Object.values(base.placements));
+    const env = engine.env(s0);
+    const free = placementHexes(env, s0.pieces[Object.keys(base.placements)[0]!]!).filter((h) => !used.has(h)).sort()[0]!;
+    const where = Object.values(base.placements)[0]!;
+    // The default puts the OB "?" in a Dummy stack of its own: left out here, they are the 5/8" stack's.
+    const { dummies: _dflt, ...plain } = base as Action & { dummies?: unknown };
+    void _dflt;
+    const with58 = (h: string, d58: Record<string, unknown>) => ({ ...plain, dummies58: { [h]: d58 }, decisionId: d.id }) as Action;
+    expect(engine.validate(s0, with58(free, { n: 2, claim: 'gun', ca: 0 }))).toMatch(/claims to be a vehicle/);
+    expect(engine.validate(s0, with58(where, { n: 2, claim: 'vehicle', ca: 0 }))).toMatch(/takes no other "\?" and no unit beneath it/);
+    expect(engine.validate(s0, with58(free, { n: 3, claim: 'vehicle', ca: 0 }))).toMatch(/bring 2 OB "\?"/);
+    const s = engine.submit(s0, with58(free, { n: 2, claim: 'vehicle', ca: 0 })).state;
+    const cz = Object.values(s.pieces).filter((p) => p.defId === CZ5_DEF_ID && p.side === 'ge' && p.loc.kind === 'offboard');
+    expect(cz.map((p) => p.tags)).toEqual([{ czClaim: 'vehicle', czCa: 0 }, { czClaim: 'vehicle', czCa: 0 }]);
+    const standIn = Object.values(redactState(engine, s, 'ru').pieces).find((p) => p.id === `?:ge:${free}`);
+    expect(standIn?.tags).toMatchObject({ big: true, counters: 2 });
+    expect(JSON.stringify(standIn)).not.toMatch(/czClaim/);
   }, slow(120_000));
 
   it('Dummies that have not entered by the end of the APh are removed', () => {

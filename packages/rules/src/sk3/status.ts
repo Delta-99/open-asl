@@ -60,6 +60,21 @@ export const vehicle = (env: QueryEnv, p: Piece): VehicleDef | null => {
   return isVehicleDef(d) ? d : null;
 };
 
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * The vehicle type a piece that is no vehicle moves as, or null: full ASL, a 5/8" Dummy stack moving as the vehicle it
+     * claims (ASLRB A12.11; Q&A [K33] to A9.8 & A12.11). Null in the Starter Kit.
+     */
+    'vehicle.movesAs': { ctx: { piece: PieceId }; value: VehicleDef | null };
+    /** The VCA of a moving piece that carries none of its own (full ASL: a 5/8" Dummy stack's Covered Arc, ASLRB A12.11); 0 otherwise. */
+    'vehicle.moverVca': { ctx: { piece: PieceId }; value: number };
+  }
+}
+
+/** The vehicle type whose MP, costs and Covered Arc rules a moving piece follows: its own, or the one it moves as (`'vehicle.movesAs'`). */
+export const moverDef = (env: QueryEnv, p: Piece): VehicleDef | null => vehicle(env, p) ?? env.query('vehicle.movesAs', { piece: p.id }, null);
+
 /**
  * The vehicle's smoke dispenser at the scenario date, with its usage number then (SK4 7.5), or undefined when it has
  * none yet: "sD becomes available in 1944—as signified by the superscript '4+'" (SK4 Japanese Vehicle Notes).
@@ -103,6 +118,8 @@ export const stunLabel = (p: Piece, word: 'Stun' | 'Stunned' = 'Stunned') => (ha
 /** The hull turn a vehicle made this phase to fire a bow weapon, kept on it (SK4 7.8; `sk3.vehicleFire`, `sk3.vehicleMg`). */
 export const BOW_TURN = { phase: 'vcaTurnPhase', spines: 'vcaTurnSpines', paid: 'vcaTurnPaid' } as const;
 export const vcaOf = (p: Piece): number => (p.tags[T3.vca] as number | undefined) ?? 0;
+/** The VCA of the piece that moves as a vehicle (`moverDef`): its own, or what `'vehicle.moverVca'` gives one that has none. */
+export const moverVca = (env: QueryEnv, p: Piece): number => (p.tags[T3.vca] as number | undefined) ?? env.query('vehicle.moverVca', { piece: p.id }, 0);
 /** The turret's Covered Arc: SK2's `ca` tag for a turreted vehicle, the VCA otherwise. */
 export const tcaOf = (env: QueryEnv, p: Piece): number => (vehicle(env, p)?.turret === 'NT' ? vcaOf(p) : ((p.tags[T2.ca] as number | undefined) ?? vcaOf(p)));
 /** A vehicle whose crew can act: not a wreck, not Shocked, not Stunned this turn. */

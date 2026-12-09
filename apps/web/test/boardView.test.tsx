@@ -353,3 +353,31 @@ describe('independent objective and Control visibility', () => {
     expect(pixi.inits).toBe(1);
   });
 });
+
+describe('a handle on the map is not the hex beneath it', () => {
+  it('pointing at a handle hovers no hex (no stack card opens under it); clicking it runs the handle alone', async () => {
+    const { playableBounds } = await import('../src/board/crop');
+    const { hexPixel, GEO } = await import('@asl/rules');
+    const hovered: (string | null)[] = [];
+    const clicked: string[] = [];
+    const onClick = vi.fn();
+    const control = { id: 'h', hex: 'yN5', angle: 0, dist: 0.75, glyph: '✓', tag: 'JOIN CHECK', tone: 'hull' as const, onClick };
+    await mount({ overlay: { controls: [control] }, onHexHover: (h) => hovered.push(h), onHexClick: (h) => clicked.push(h) });
+    const canvas = pixi.apps.at(-1)!.canvas as unknown as HTMLCanvasElement;
+    // The handle stands three quarters of a hex height above the hex centre, in view space (the map at scale 1, no pan).
+    const b = playableBounds(placements);
+    const c = hexPixel(statics.map.hex('yN5')!.cube);
+    const at = { clientX: c.x - (b.x0 - 72), clientY: c.y - (b.y0 - 72) - 0.75 * GEO.px.hexHeight };
+    const fire = (type: string, p: { clientX: number; clientY: number }) => act(() => void canvas.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, button: 0, ...p }), { pointerId: 1, pointerType: 'mouse' })));
+    // The hex centre itself is hovered as usual.
+    fire('pointermove', { clientX: at.clientX, clientY: c.y - (b.y0 - 72) });
+    expect(hovered.at(-1)).toBe('yN5');
+    fire('pointermove', at);
+    expect(canvas.style.cursor).toBe('pointer');
+    expect(hovered.at(-1)).toBeNull();
+    fire('pointerdown', at);
+    fire('pointerup', at);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(clicked).toEqual([]);
+  });
+});

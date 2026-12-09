@@ -1,4 +1,4 @@
-import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, QueryResult, RuleModule, SideId } from '@asl/engine';
 import { byId, defOf, hexOf, isPersonnelDef, isVehicleDef, otherSide, personnelAt, statics, swHeldBy } from '../common/pieces';
 import { hexOfLoc, locExists, locOf, type LocId } from '../common/location';
 import { capturedUseExempt, targetThDrm } from '../sk1/forceRules';
@@ -65,6 +65,7 @@ import { AMMO_NAME, AMMO_OUT, ammoColumn, ammoKinds, ammoOut, ammoStatus, defaul
 import { caChangeDrm, inCoveredArc, mountLabel, nearestSpine, spineChange } from './arc';
 import { emplacementThDrm, revealGun } from './guns';
 import { T2, caTurnedIllegal, coveredArc, isHidden, isMgOrdnance, ACQ_CLEAR, acqCandidates, acquisitionOf, ordnanceHeldBy, ordnanceOf, shotWeaponOf } from './status';
+import { drNeeded, noteOriginalDr } from '../common/dice';
 
 /*
  * Ordnance (SK4 3.2.4, 6.0–6.12): a Gun must secure a hit on the To Hit Chart before its effect
@@ -196,15 +197,33 @@ declare module '@asl/engine' {
      */
     'ordnance.caseK': { ctx: { sc: ShotCtx; targets: PieceId[] }; value: { present: boolean; units: PieceId[] } };
     /**
+     * Whether a To Hit DRM that depends on what the target is (`drm`: 'targetSize', 'emplacement') is a secret contribution
+     * of the shot, applied and shown only when it decides the hit or the Critical Hit: full ASL against a concealed or hidden
+     * Gun (ASLRB A12.2, A12.11). Never in the Starter Kit.
+     */
+    'ordnance.thSecret': { ctx: { sc: ShotCtx; drm: string }; value: boolean };
+    /**
      * The vehicles in Location `target` a Vehicle Target Type shot by `side` names one by one (`OrdnanceShot.targetUnit`):
      * none in the Starter Kit (a side has one vehicle per hex at the end of the MPh, SK4 3.3.2, so the shot takes the
      * enemy vehicle there); full ASL each of several enemy vehicles in one Location (ASLRB A5.2).
      */
     'ordnance.vttTargets': { ctx: { target: LocId; side: SideId }; value: PieceId[] };
+    /**
+     * What a Vehicle Target Type shot by `side` aims at in Location `target` where it finds no enemy vehicle: full ASL, an enemy
+     * 5/8" "?" stack (its top "?", or its stand-in in a redacted view), which may be a concealed vehicle (ASLRB C3.31 "even if
+     * HIP/concealed"; A12.2, A12.11). Null in the Starter Kit.
+     */
+    'ordnance.vttStack': { ctx: { target: LocId; side: SideId }; value: PieceId | null };
     /** Whether the shot uses the red To Hit numbers. */
     'ordnance.redTh': { ctx: ShotCtx; value: boolean };
     /** Effective ROF for the shot. */
     'ordnance.rof': { ctx: ShotCtx; value: number };
+    /** Whether the shot takes Air Bursts (SK4 1.1.1: a Mortar's fire into woods; 8.2.1 jungle), unless a counter note bars them. */
+    'ordnance.airBurst': { ctx: ShotCtx; value: boolean };
+    /** Why the shot's ammunition may not be fired at this range (a counter note's limits), or null. */
+    'ordnance.ammoRangeIllegal': { ctx: ShotCtx; value: string | null };
+    /** Whether the Smoke or WP the shot places is Dispersed (SK4 6.2: fired in the DFPh or as Defensive First Fire). */
+    'ordnance.smokeDispersed': { ctx: ShotCtx; value: boolean };
     /** Effective breakdown number for the shot (original TH DR ≥ it malfunctions the Gun). */
     'ordnance.breakdown': { ctx: ShotCtx; value: number };
     /** Added to the final To Hit DR besides the DRM (SK3 case 16: the lower die again for Motion/Non-Stopped fire). */
@@ -251,7 +270,14 @@ export const OP = {
   pause: 'sk2.ordnance.pause',
   /** (ctx, action, decision) => void: resolves an ordnance action that was held back, each module its own action types. */
   resume: 'sk2.ordnance.resume',
+  /**
+   * (ctx, sc, full, outcome) => QueryResult<number>, once the To Hit DR is rolled and before the secret part of the DRM is
+   * disclosed: the shot's full To Hit DRM as it is to be disclosed (`outcome(drm)` tells what a DRM would make of the roll).
+   * The Starter Kit returns it unchanged; full ASL settles a concealed AFV's secret Hindrance there (ASLRB D9.4).
+   */
+  secretDecided: 'sk2.ordnance.secretDecided',
 } as const;
+export type OrdnanceSecretDecidedFn = (ctx: Ctx, sc: ShotCtx, full: QueryResult<number>, outcome: (drm: number) => string) => QueryResult<number>;
 export type OrdnancePauseFn = (ctx: Ctx, action: Action, decision: Decision) => boolean;
 export type OrdnanceResumeFn = (ctx: Ctx, action: Action, decision: Decision) => void;
 export type ResolveHitFn = (ctx: Ctx, sc: ShotCtx, hit: HitInfo, targets: PieceId[], results: Record<PieceId, IftResult>) => number[];
@@ -286,7 +312,7 @@ export function shotContext(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
   const spines = shot.ca !== undefined ? spineChange(coveredArc(g), shot.ca) : 0;
   const los = env.query('los.trace', { from: loc, to: shot.target }, { clear: true, hindrance: 0, parts: [] });
   const manner = env.state.pieces[firer];
-  const targetVehicle = shot.targetType === 'VTT' ? (shot.targetUnit ?? enemyVehicleAt(env, shot.target, side, opts.moving)?.id) : undefined;
+  const targetVehicle = shot.targetType === 'VTT' ? (shot.targetUnit ?? vttTargetAt(env, shot.target, side, opts.moving)) : undefined;
   return {
     shot,
     side,
@@ -312,6 +338,11 @@ export function shotContext(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
     ...(def.vehicle ? { firerVehicle: g.id } : def.maMg ? { firerVehicle: firer } : {}),
     ...(targetVehicle ? { targetVehicle } : {}),
   };
+}
+
+/** What a Vehicle Target Type shot aims at in a Location: the enemy vehicle there, or what `'ordnance.vttStack'` names. */
+export function vttTargetAt(env: QueryEnv, target: LocId, side: SideId, moving?: PieceId[]): PieceId | undefined {
+  return enemyVehicleAt(env, target, side, moving)?.id ?? env.query('ordnance.vttStack', { target, side }, null) ?? undefined;
 }
 
 /** The one enemy vehicle (not a wreck) in a hex, if any (SK4 3.3.2: a side has one vehicle per hex). */
@@ -583,9 +614,13 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
   if (shot.targetType === 'VTT') {
     // The Vehicle Target Type is fired at one enemy vehicle that is not a wreck (SK4 3.2.4); never by a Mortar.
     const tv = sc.targetVehicle ? env.state.pieces[sc.targetVehicle] : undefined;
-    if (!tv || locOf(env.state, tv) !== shot.target || tv.side === side || defOf(env, tv).kind !== 'vehicle') return 'No enemy vehicle there to aim at';
-    if (tv.tags['wreck']) return 'That vehicle is a wreck';
-    if (!env.query('piece.visibleTo', { piece: tv.id, viewer: side }, true)) return 'No target there';
+    // Full ASL: at a 5/8" "?" stack the shot is declared whatever is beneath it (C3.31 "even if HIP/concealed"; A12.11, A12.2).
+    const atStack = !!tv && locOf(env.state, tv) === shot.target && env.query('ordnance.vttStack', { target: shot.target, side }, null) !== null && (tv.id === env.query('ordnance.vttStack', { target: shot.target, side }, null) || !env.query('piece.visibleTo', { piece: tv.id, viewer: side }, true));
+    if (!atStack) {
+      if (!tv || locOf(env.state, tv) !== shot.target || tv.side === side || defOf(env, tv).kind !== 'vehicle') return 'No enemy vehicle there to aim at';
+      if (tv.tags['wreck']) return 'That vehicle is a wreck';
+      if (!env.query('piece.visibleTo', { piece: tv.id, viewer: side }, true)) return env.query('concealment.fullAsl', {}, false) ? 'No enemy vehicle there to aim at' : 'No target there';
+    }
     // Defensive First Fire attacks only the moving unit, never a vehicle that sits in its hex (SK4 3.3.3, ASLRB A8.1).
     if (moving && !moving.includes(tv.id)) return 'Defensive First Fire may attack only the moving unit: that vehicle is not moving';
     if (def.type === 'MTR') return 'A Mortar cannot use the Vehicle Target Type';
@@ -748,7 +783,7 @@ function sideFiredNonSmoke(env: QueryEnv, g: Piece): boolean {
 
 /** The ammunition check of a shot: `ammoUseIllegal`, and HEAT only at Infantry in a building or at a Gun. */
 function ammoIllegal(env: QueryEnv, g: Piece, sc: ShotCtx, mode: FireMode, side: SideId): string | null {
-  const why = ammoUseIllegal(env, g, sc.def, sc.ammo, sc.shot.targetType, mode);
+  const why = ammoUseIllegal(env, g, sc.def, sc.ammo, sc.shot.targetType, mode) ?? env.query('ordnance.ammoRangeIllegal', sc, null);
   if (why) return why;
   if (sc.ammo === 'HEAT' && sc.shot.targetType !== 'VTT' && !isBuildingHex(env, hexOfLoc(sc.shot.target)) && !enemyGunAt(env, sc.shot.target, side) && !env.query('ordnance.heatTarget', { target: sc.shot.target, side }, false)) return 'HEAT may only be fired at Infantry in a building or at a Gun (or at a vehicle)';
   // SK4 8.2.1: "HEAT cannot be used against Infantry in a hut."
@@ -782,9 +817,9 @@ function placeOrdnanceResidual(ctx: Ctx, target: HexId, column: number, outsideP
  * counters already there: there is no limit on SMOKE counters in a hex, and their DRM add up to at most
  * +3 (ASLRB A24.2), each dispersing on its own side's schedule.
  */
-function placeOrdnanceSmoke(ctx: Ctx, hex: HexId, ammo: AmmoKind, mode: FireMode, side: SideId) {
+function placeOrdnanceSmoke(ctx: Ctx, sc: ShotCtx, hex: HexId, ammo: AmmoKind, side: SideId) {
   const kind = ammo === 'WP' ? 'wp' : 'smoke';
-  const dispersed = mode !== 'prep';
+  const dispersed = ctx.query('ordnance.smokeDispersed', sc, false);
   const m = ctx.state.hexMarkers[hex];
   for (const e of smoke58Markers(hex, m, [...smoke58Counters(m), { kind, dispersed, side }])) ctx.emit('hex.marker', e);
   ctx.emit('sk2.smoke.placed', { hex, kind, dispersed, side });
@@ -798,7 +833,7 @@ function wpEffect(ctx: Ctx, sc: ShotCtx, targets: PieceId[], ch: boolean) {
   const units = targets.filter((u) => ctx.state.pieces[u]?.loc.kind === 'hex');
   if (units.length === 0) return;
   const tem = ctx.query('hex.tem', { hex: sc.target }, 0);
-  const airBurst = sc.def.type === 'MTR' && !!terrainOf(ctx, sc.target).airBursts;
+  const airBurst = ctx.query('ordnance.airBurst', sc, false);
   const mod = airBurst ? 1 : ch ? Math.max(0, tem) : -tem;
   ctx.emit('sk2.ordnance.wp', { weapon: sc.weapon, target: sc.target, units, mod, ch, airBurst });
   ctx.proc<CheckGroupFn>(MP.checkGroup)(ctx, units, { kind: 'MC', mod, reason: ch ? 'WP Critical Hit NMC' : 'WP NMC' });
@@ -822,7 +857,10 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
     // still outside the CA, so there is no shot.
     if (coveredArc(pieceOf(ctx, g.id)) !== shot.ca) return nothing;
   }
-  if (isHidden(g)) revealGun(ctx, g.id, 'fire');
+  // A hidden Gun's shot gives it away (SK4 6.4): before the To Hit DR, unless the ruleset keeps it hidden or waits for the
+  // Depletion Number (full ASL, A12.34 EXC, C8.9).
+  const hipShot = isHidden(g) ? ctx.query('ordnance.hipShot', { gun: g.id, special: shot.targetType !== 'IFE' && !!specialAmmoOf(sc.def, sc.ammo) }, 'reveal') : null;
+  if (hipShot === 'reveal') revealGun(ctx, g.id, 'fire');
 
   // IFE: on the IFT like a MG, through the ordinary fire procedure.
   if (shot.targetType === 'IFE') {
@@ -834,7 +872,9 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
       hit: out.column !== null,
       ch: false,
       th: null,
-      dr: out.dr,
+      // Always made: an IFE attack may malfunction the Gun on an Original 12 (its inherent B#, ASLRB C2.28), a game result
+      // (A14.1).
+      dr: out.dr!,
       drm: 0,
       rofKept: out.rofKept.includes(g.id),
       malfunctioned: out.malfunctioned.includes(g.id),
@@ -851,23 +891,30 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
 
   // The To Hit roll.
   const thn = toHitNumber(ctx, sc)!;
-  const fullDrmRes = ctx.explain('ordnance.thDrm', sc, 0);
+  let fullDrmRes = ctx.explain('ordnance.thDrm', sc, 0);
   const roll = ctx.roll(`To Hit ${shot.target}`);
+  noteOriginalDr(ctx, roll, 'TH', side);
   const [white, colored] = roll.dice as [number, number];
   const original = roll.total;
   // SK3 case 16 adds the lower die again for a Motion/Non-Stopped firer.
   const extra = ctx.query('ordnance.thExtra', { sc, dice: [white, colored] }, 0);
-  // A secret part of the DRM (an unrevealed fortified building's +1) is applied, and told of, only when it decides
-  // the hit or the Critical Hit; otherwise the shot is resolved with the visible DRM, which gives the same outcome.
+  // A secret part of the DRM (an unrevealed fortified building's +1; full ASL: a concealed Gun's Target Size and Emplacement
+  // TEM, A12.2) is applied, and told of, only when it decides the hit or the Critical Hit, the concealed units' own Case K
+  // number included where one is reported (A12.13); otherwise the shot is resolved with the visible DRM, which gives the
+  // same outcome.
+  const kPresent = !blind && shot.targetType === 'ITT' && ctx.query('ordnance.caseK', { sc, targets: [] }, { present: false, units: [] }).present;
   const hitWith = (drm: number) => {
     const f = original + drm + extra;
     const h = f <= thn.th;
-    return { hit: h, ch: h && thn.ch > 0 && (shot.targetType === 'ATT' || shot.targetType === 'VTT' || sc.def.latw ? original === 2 : f <= thn.ch) };
+    const c = h && thn.ch > 0 && (shot.targetType === 'ATT' || shot.targetType === 'VTT' || sc.def.latw ? original === 2 : f <= thn.ch);
+    const k = kPresent && h && f + 2 <= thn.th;
+    return { hit: h, ch: c, k, kCh: k && c && (sc.def.latw ? true : f + 2 <= thn.ch) };
   };
+  fullDrmRes = ctx.proc<OrdnanceSecretDecidedFn>(OP.secretDecided)(ctx, sc, fullDrmRes, (v) => JSON.stringify(hitWith(v)));
   const shownRes = withoutSecrets(fullDrmRes);
   const full = hitWith(fullDrmRes.value);
   const shown = hitWith(shownRes.value);
-  const drmRes = full.hit === shown.hit && full.ch === shown.ch ? shownRes : fullDrmRes;
+  const drmRes = full.hit === shown.hit && full.ch === shown.ch && full.k === shown.k && full.kCh === shown.kCh ? shownRes : fullDrmRes;
   const drm = drmRes.value;
   const final = original + drm + extra;
   const ammo = sc.ammo;
@@ -905,6 +952,8 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
   const kHit = hit && final + 2 <= thn.th;
   const kCh = kHit && ch && (sc.def.latw ? true : final + 2 <= thn.ch);
   const hitTargets = caseK.units.length && !kHit ? targets.filter((u) => !caseK.units.includes(u)) : targets;
+  // C8.9: a Gun that never had the Special Ammunition has not fired, so it stays hidden; otherwise it is revealed now.
+  if (hipShot === 'afterAmmo' && depletion !== 'never' && isHidden(pieceOf(ctx, g.id))) revealGun(ctx, g.id, 'fire');
   if (blind) ctx.emit('sk2.ordnance.noLos', { weapon: g.id, firer: sc.firer, from: sc.hex, target: shot.target, blockedBy: blind, dr: [white, colored], ammo, ...(depletion === 'never' ? { noAmmo: true } : {}) });
   else ctx.emit('sk2.ordnance.shot', {
     weapon: g.id,
@@ -967,7 +1016,7 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: { movi
   let rofResidual: number | undefined;
   if (usedColumns.length && (mode === 'first' || mode === 'subsequentFirst' || mode === 'fpf') && !malfunctioned && !removed && !shot.intensive && leavesResidual(ammo) && sc.def.type !== 'PF') {
     const column = Math.max(...usedColumns);
-    const airBurst = sc.def.type === 'MTR' && !!terrainOf(ctx, shot.target).airBursts;
+    const airBurst = ctx.query('ordnance.airBurst', sc, false);
     const bonus = ctx.query('fire.residualBonus', { target: shot.target, ordnance: { ammo, airBurst } }, 0);
     if (!rofKept) placeOrdnanceResidual(ctx, shot.target, iftColumn(ctx, column) ?? column, outsideDrm(drmRes, OUTSIDE_TH), bonus);
     else rofResidual = residualFpLeft(ctx, iftColumn(ctx, column) ?? column, outsideDrm(drmRes, OUTSIDE_TH), bonus);
@@ -1051,12 +1100,12 @@ function resolveHitBase(ctx: Ctx, sc: ShotCtx, h: HitInfo, targets: PieceId[], r
   const { hit, ch, mode } = h;
   if (!hit || shot.targetType === 'VTT') return [];
   if (isSmokeAmmo(ammo)) {
-    placeOrdnanceSmoke(ctx, hexOfLoc(shot.target), ammo, mode, side);
+    placeOrdnanceSmoke(ctx, sc, hexOfLoc(shot.target), ammo, side);
     if (ammo === 'WP') wpEffect(ctx, sc, targets, ch);
     return [];
   }
   // Air Bursts (SK4 1.1.1): Mortar fire into woods (PTO: jungle, 8.2.1) takes -1 instead of the TEM.
-  const airBurst = sc.def.type === 'MTR' && !!terrainOf(ctx, shot.target).airBursts;
+  const airBurst = ctx.query('ordnance.airBurst', sc, false);
   // A Critical Hit's special provisions apply to one randomly determined target (6.1); the rest
   // take a normal hit with the same IFT DR.
   // Units whose To Hit number missed the Critical Hit (A12.13, Case K) take the normal hit; the CH goes to one of the rest.
@@ -1106,7 +1155,26 @@ function resolveHitBase(ctx: Ctx, sc: ShotCtx, h: HitInfo, targets: PieceId[], r
     return [{ grp, column, attack, iftDrmRes, desperate }];
   });
   if (!planned.length) return [];
+  // Full ASL: no IFT DR where, on what the firer may know, it can yield no game result but a SAN (ASLRB A14.1; Q&A [K33] to
+  // C3.71 & C11.4: "No IFT DR if there is nothing else to affect"). The hit stands: its Residual FP, Acquisition and DM.
+  const he = ammo === 'HE' || ammo === 'HEAT';
+  if (!drNeeded(ctx, { kind: 'IFT', by: side, target: shot.target, fire: { mode, attacks: planned.map((x) => ({ attack: x.attack, column: x.column })), he } })) {
+    for (const { grp, column, iftDrmRes, desperate } of planned) {
+      const shown = withoutSecrets(iftDrmRes);
+      ctx.emit('sk1.fire.noDr', {
+        attack: { mode, target: grp.loc, parts: [sc.weapon] },
+        from: [sc.hex],
+        fp: column,
+        column: iftColumn(ctx, column),
+        drm: shown.value,
+        explain: [{ id: 'sk2.ordnance.hit', label: `${grp.ch ? 'Critical Hit' : 'Hit'} (${shot.targetType}${ammo !== 'HE' ? `, ${AMMO_NAME[ammo]}` : ''}): ${column} column` }, ...drmNotes(shown)],
+      });
+      if (desperate.length) ctx.emit('sk1.fire.dm', { units: desperate });
+    }
+    return planned.map((p) => p.column);
+  }
   const ift = ctx.roll(`${ch ? 'Critical Hit' : 'Hit'} on ${shot.target}`);
+  noteOriginalDr(ctx, ift, 'IFT', side);
   for (const { grp, column, attack, iftDrmRes: fullIftRes, desperate } of planned) {
     // A secret part of the IFT DRM (a fortified building's reversed +1 on a Critical Hit) is disclosed only when it
     // changes a result, or whether a broken target became DM (`discloseDrm`, as for small arms).
@@ -1170,7 +1238,7 @@ export function simpleShots(env: QueryEnv, side: SideId, targets: HexId[], mode:
     for (const t of targets) {
       const th = map.hex(hexOfLoc(t));
       if (!th) continue;
-      const vehicleThere = !!enemyVehicleAt(env, t, side);
+      const vehicleThere = !!vttTargetAt(env, t, side);
       if (t === hex && !vehicleThere) continue;
       // A Light Mortar has no Covered Arc: every hex is covered.
       const covered = !!def.light || inCoveredArc(map.hex(hex)!.cube, coveredArc(g), th.cube);
@@ -1253,6 +1321,7 @@ export const ordnanceModule: RuleModule = {
 
     r.procedure<OrdnanceFireFn>(OP.fire, () => (ctx, shot, mode, opts) => fireOrdnance(ctx, shot, mode, opts));
     r.procedure<OrdnancePauseFn>(OP.pause, () => () => false);
+    r.procedure<OrdnanceSecretDecidedFn>(OP.secretDecided, () => (_ctx, _sc, full) => full);
     r.procedure<OrdnanceResumeFn>(OP.resume, (next) => (ctx, a, d) => {
       if (a.type === 'fire.ordnance') resolveFire(ctx, a as OrdnanceAction);
       else if (a.type === 'defFire.ordnance') resolveDefFire(ctx, a as OrdnanceAction);
@@ -1302,8 +1371,9 @@ export const ordnanceModule: RuleModule = {
     });
 
     // ---------------------------------------------------------------- To Hit DRM (chart cases)
-    const th = (id: string, ref: string, label: string | ((sc: ShotCtx, env: QueryEnv) => string), when: (sc: ShotCtx, env: QueryEnv) => boolean, drm: (sc: ShotCtx, env: QueryEnv) => number) =>
-      r.contribute({ id: `sk2.th.${id}`, query: 'ordnance.thDrm', ref, label, when, apply: (v, sc, env) => v + drm(sc, env) });
+    const th = (id: string, ref: string, label: string | ((sc: ShotCtx, env: QueryEnv) => string), when: (sc: ShotCtx, env: QueryEnv) => boolean, drm: (sc: ShotCtx, env: QueryEnv) => number, secret?: (sc: ShotCtx, env: QueryEnv) => boolean) =>
+      r.contribute({ id: `sk2.th.${id}`, query: 'ordnance.thDrm', ref, label, when, ...(secret ? { secret } : {}), apply: (v, sc, env) => v + drm(sc, env) });
+    const thSecret = (drm: string) => (sc: ShotCtx, env: QueryEnv) => env.query('ordnance.thSecret', { sc, drm }, false);
     // Case B is for ordnance "not using Opportunity Fire" (ASLRB C5.2, A7.25), Case C3 for LATW fired "without" it (C5.34, C13.1).
     th('afph', 'case 1', (sc, env) => `+${afphDrm(sc, env)} fire in the AFPh`, (sc, env) => sc.mode === 'advancing' && !isLatw(sc.def) && !(sc.firerVehicle && pieceOf(env, sc.firerVehicle).tags[T.moved]) && !opportunityFirer(env, sc.weapon), afphDrm);
     // S27 SSR 4: +1 To Hit against the units of listed forces on listed turns.
@@ -1332,7 +1402,7 @@ export const ordnanceModule: RuleModule = {
     th('intensive', 'case 9', '+2 Intensive Fire', (sc) => !!sc.shot.intensive, () => 2);
     th('backblast', 'SK4 4.4.3', '+2 firing from a building (no Backblast)', (sc, env) => !sc.shot.backblast && shotBackblast(env, sc) === 'choice', () => 2);
     th('tem', 'case 17', (sc, env) => `+${env.query('hex.tem', { hex: sc.target }, 0)} TEM (${terrainOf(env, sc.target).name})`, (sc, env) => temOnToHit(sc) && env.query('hex.tem', { hex: sc.target }, 0) !== 0 && !onWoodsRoad(env, woodsRoadMover(env, sc), [sc.loc ?? sc.hex], sc.target, !!sc.losBlind), (sc, env) => env.query('hex.tem', { hex: sc.target }, 0));
-    th('emplacement', 'SK4 6.3', (sc, env) => `+${emplacementThDrm(env, sc.target, sc.side)} Emplacement TEM`, (sc, env) => sc.shot.targetType === 'ITT' && emplacementThDrm(env, sc.target, sc.side) > 0, (sc, env) => emplacementThDrm(env, sc.target, sc.side));
+    th('emplacement', 'SK4 6.3', (sc, env) => `+${emplacementThDrm(env, sc.target, sc.side)} Emplacement TEM`, (sc, env) => sc.shot.targetType === 'ITT' && emplacementThDrm(env, sc.target, sc.side) > 0, (sc, env) => emplacementThDrm(env, sc.target, sc.side), thSecret('emplacement'));
     // Case 18 in two parts: the Hindrance outside the target hex lowers Residual FP (`OUTSIDE_TH`); the target hex's own
     // Smoke does not (SK1 3.3.1, ASLRB A8.26).
     th('hindrance', 'case 18', (sc) => `+${splitHindrance(sc.hindrance, sc.targetHindrance).outside} LOS Hindrance`, (sc) => splitHindrance(sc.hindrance, sc.targetHindrance).outside > 0, (sc) => splitHindrance(sc.hindrance, sc.targetHindrance).outside);
@@ -1341,7 +1411,7 @@ export const ordnanceModule: RuleModule = {
     th('ffmo', 'case 19', '-1 FFMO', (sc, env) => !!sc.movingInfo && !sc.movingInfo.pinned && sc.hindrance === 0 && (env.query('hex.openGround', { hex: sc.target }, false) || onRoadInTheOpen(env, sc.movingInfo, [sc.loc ?? sc.hex], sc.target, !!sc.losBlind)) && !hazardousMover(sc), () => -1);
     th('acquired', 'case 20', (sc, env) => `-${acquisition(sc, env)} Acquired Target`, (sc, env) => acquisition(sc, env) > 0, (sc, env) => -acquisition(sc, env));
     th('hazardous', 'case 21', '-2 target using Hazardous Movement', (sc) => hazardousMover(sc), () => -2);
-    th('targetSize', 'case 22', (sc, env) => `${targetSizeDrm(sc, env) > 0 ? '+' : ''}${targetSizeDrm(sc, env)} target size`, (sc, env) => targetSizeDrm(sc, env) !== 0, targetSizeDrm);
+    th('targetSize', 'case 22', (sc, env) => `${targetSizeDrm(sc, env) > 0 ? '+' : ''}${targetSizeDrm(sc, env)} target size`, (sc, env) => targetSizeDrm(sc, env) !== 0, targetSizeDrm, thSecret('targetSize'));
 
     function afphDrm(sc: ShotCtx, env: QueryEnv): number {
       return woodsBuildingOrRubble(env, sc.hex) ? 3 : 2;
@@ -1376,6 +1446,20 @@ export const ordnanceModule: RuleModule = {
         if (sc.spines > 0 && sc.def.mount === 'NT' && sc.def.type !== 'MTR') rof -= 1;
         return Math.max(0, rof);
       },
+    });
+    // Air Bursts (SK4 1.1.1): a Mortar's fire into woods (PTO: jungle, 8.2.1).
+    r.contribute({
+      id: 'sk2.ordnance.airBurst.base',
+      query: 'ordnance.airBurst',
+      layer: 0,
+      apply: (_v, sc, env) => sc.def.type === 'MTR' && !!terrainOf(env, sc.target).airBursts,
+    });
+    // Smoke/WP fired in the PFPh is full; otherwise Dispersed (SK4 6.2).
+    r.contribute({
+      id: 'sk2.ordnance.smokeDispersed.base',
+      query: 'ordnance.smokeDispersed',
+      layer: 0,
+      apply: (_v, sc) => sc.mode !== 'prep',
     });
     r.contribute({
       id: 'sk2.ordnance.breakdown.base',

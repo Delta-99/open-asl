@@ -1,5 +1,5 @@
 import type { Action, Decision, Engine, GameEvent, GameState, HexId, PieceId, SideId } from '@asl/engine';
-import { bestGoodOrderLeadership, byId, sideToward, statics, type FortPlacement } from '@asl/rules';
+import { CZ_WINDOW, defOf, hexOfLoc, SNIPER_CHOICE_DECISION, SNIPER_PLACE_DECISION, SNIPER_REPOSITION_DECISION, bestGoodOrderLeadership, byId, moveState, nearestSpine, sideToward, sniperPinned, sniperPlacement, statics, type FortPlacement } from '@asl/rules';
 
 /*
  * DEV FIXTURES: named positions to start a play test from (development builds only).
@@ -44,8 +44,35 @@ const legalNow = (f: FixtureBuilder, type: string) => f.engine.legalActions(f.st
 
 /** Answers that decline or end a decision, in the order the fixture runner tries them. */
 // A surrender is taken and a capture choice made with the first answer listed (ASLRB A20.21, A20.22); an escape is not tried.
-// Battle Hardening is accepted, as when its owner's time runs out (ASLRB A15.3).
-const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'cc.announced', 'cc.stay', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'escape.done', 'surrender.accept', 'capture.choose', 'prisoners.chooseGuard', 'prisoners.rearmAs', 'hob.harden', 'integrity.regain', 'wa.done', 'endPhase'];
+// Battle Hardening is accepted, as when its owner's time runs out (ASLRB A15.3). A Sniper counter goes in the first hex its
+// placement allows (ASLRB A14.2).
+const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'cc.announced', 'cc.stay', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'escape.done', 'surrender.accept', 'capture.choose', 'prisoners.chooseGuard', 'prisoners.rearmAs', 'hob.harden', 'integrity.regain', 'wa.done', 'sniper.place', 'endPhase'];
+
+type Step = Omit<Action, 'side' | 'decisionId'> & Record<string, unknown>;
+
+/** The answer that declines or ends the decision pending in `state` (`FixtureBuilder.pass`, and the look-ahead below). */
+function passAction(engine: Engine, state: GameState): Step {
+  const d = engine.currentDecision(state);
+  if (!d) throw new Error(`Fixture: no decision pending (phase ${state.phase})`);
+  // A window about a "?" or hidden unit (full ASL, A12.1 footnote 18) takes the engine's own standing order.
+  if (d.kind === 'asl.cz.window') return { type: 'cz.window', choice: (d.data as { fallback: unknown }).fallback };
+  // A Sniper target choice (full ASL, A14.2, A14.21) takes what a timeout takes: Random Selection when offered, else the first.
+  if (d.kind === 'asl.sniperChoice') {
+    const choices = (d.data as { choices: string[] }).choices;
+    return { type: 'sniper.choose', choice: choices.includes('random') ? 'random' : choices[0]! };
+  }
+  const legal = engine.legalActions(state, d.owner);
+  const cc = legal.find((a) => a.type === 'cc.declare' && Array.isArray(a['attacks']) && (a['attacks'] as unknown[]).length === 0);
+  // A unit bound to Withdraw from Melee (ASLRB A11.2, A11.16) goes to the first Location it may.
+  // A full ASL berserk stack must charge before anything else of its side moves (ASLRB A15.43): it takes the first
+  // route step offered until it may stop. A Sniper counter repositioned after a forfeit (A14.2) goes to the first hex
+  // its placement allows.
+  const pick =
+    PASSES.map((t) => legal.find((a) => a.type === t)).find(Boolean) ?? cc ?? legal.find((a) => a.type === 'cc.withdraw') ?? legal.find((a) => a.type === 'move.start' || a.type === 'move.step') ?? legal.find((a) => a.type === 'rout.designate') ?? legal.find((a) => a.type === 'rout.step') ?? legal.find((a) => a.type === 'tpbf.fire' || a.type === 'setup.offboard') ?? legal.find((a) => a.type === 'cc.chooseHex') ?? legal.find((a) => a.type === 'sniper.reposition');
+  if (!pick) throw new Error(`Fixture: no way to pass the ${d.kind} decision of ${d.owner} in ${state.phase} (legal: ${[...new Set(legal.map((a) => a.type))].join(', ')})`);
+  const { side: _s, decisionId: _d, ...rest } = pick;
+  return rest as Step;
+}
 
 /** Builds a fixture by submitting actions to an engine, collecting them in order. */
 export class FixtureBuilder {
@@ -77,26 +104,18 @@ export class FixtureBuilder {
 
   /** Decline or end the current decision. */
   pass(): void {
-    const d = this.decision;
-    // A window about a "?" or hidden unit (full ASL, A12.1 footnote 18) takes the engine's own standing order.
-    if (d.kind === 'asl.cz.window') return this.act({ type: 'cz.window', choice: (d.data as { fallback: unknown }).fallback });
-    const legal = this.engine.legalActions(this.state, d.owner);
-    const cc = legal.find((a) => a.type === 'cc.declare' && Array.isArray(a['attacks']) && (a['attacks'] as unknown[]).length === 0);
-    // A unit bound to Withdraw from Melee (ASLRB A11.2, A11.16) goes to the first Location it may.
-    // A full ASL berserk stack must charge before anything else of its side moves (ASLRB A15.43): it takes the first
-    // route step offered until it may stop.
-    const pick =
-      PASSES.map((t) => legal.find((a) => a.type === t)).find(Boolean) ?? cc ?? legal.find((a) => a.type === 'cc.withdraw') ?? legal.find((a) => a.type === 'move.start' || a.type === 'move.step') ?? legal.find((a) => a.type === 'rout.designate') ?? legal.find((a) => a.type === 'rout.step') ?? legal.find((a) => a.type === 'tpbf.fire' || a.type === 'setup.offboard');
-    if (!pick) throw new Error(`Fixture: no way to pass the ${d.kind} decision of ${d.owner} in ${this.state.phase} (legal: ${[...new Set(legal.map((a) => a.type))].join(', ')})`);
-    const { side: _s, decisionId: _d, ...rest } = pick;
-    this.act(rest as Omit<Action, 'side' | 'decisionId'>);
+    this.act(passAction(this.engine, this.state));
   }
 
-  /** Pass every decision of `side` on top of the stack (the other side's interrupts during a move, say). */
+  /**
+   * Pass every decision of the other side on top of the stack (its interrupts during a move, say), and any window about a
+   * "?" (full ASL; its owner's own included: a window a moving "?" stack opens takes the standing order, A12.34, A12.14),
+   * and any Sniper target choice (A14.2).
+   */
   settle(side: SideId): void {
     for (let guard = 0; guard < 200 && !this.state.result; guard++) {
       const d = this.engine.currentDecision(this.state);
-      if (!d || d.owner === side) return;
+      if (!d || (d.owner === side && d.kind !== 'asl.cz.window' && d.kind !== 'asl.sniperChoice')) return;
       this.pass();
     }
   }
@@ -158,12 +177,30 @@ export class FixtureBuilder {
     const all = { ...base.placements, ...placements };
     const open = extra['noCz'] === 'all' ? { noCz: Object.keys(all).filter((id) => !this.state.pieces[id]?.defId.startsWith('asl.')).sort() } : {};
     this.act({ ...base, placements: all, sw: { ...(base.sw ?? {}), ...sw }, ...extra, ...open });
+    if (!this.holdSnipers) this.placeSnipers();
+  }
+
+  /**
+   * Full ASL: once the last setup is done, each side's Sniper counter goes in the first hex its placement allows (ASLRB
+   * A14.2, DEFENDER first), as the engine's default placement puts units, so a fixture starts from the first RPh. Set
+   * `holdSnipers` to stop at the placement decisions instead.
+   */
+  holdSnipers = false;
+  placeSnipers(): void {
+    for (let guard = 0; guard < 4 && !this.state.result; guard++) {
+      const d = this.engine.currentDecision(this.state);
+      if (d?.kind !== SNIPER_PLACE_DECISION) return;
+      const hex = sniperPlacement(this.engine.env(this.state), d.owner).hexes[0];
+      if (!hex) throw new Error(`Fixture: no hex for the ${d.owner} Sniper counter`);
+      this.act({ type: 'sniper.place', hex });
+    }
   }
 
   /** Move `units` as one stack through `path` (adjacent hexes), the other side declining all fire, then end the move. */
   move(units: PieceId[], path: HexId[]): void {
     const side = this.state.pieces[units[0]!]!.side;
     this.act({ type: 'move.start', units });
+    this.settle(side);
     for (const to of path) {
       this.act({ type: 'move.step', to });
       this.settle(side);
@@ -450,7 +487,7 @@ function pillboxSetup(f: FixtureBuilder, forts: FortPlacement[], ru: Record<stri
  * Drive `vehicle` (of the side moving) along `path` (adjacent hexes) and stop there, the other side declining all fire;
  * the hull turns first, to the first hexspine that lets the next step be taken, wherever a step needs it.
  */
-function drive(f: FixtureBuilder, vehicle: PieceId, path: HexId[], end = true): void {
+export function drive(f: FixtureBuilder, vehicle: PieceId, path: HexId[], end = true): void {
   const side = f.state.pieces[vehicle]!.side;
   f.act({ type: 'vmove.start', vehicle });
   f.settle(side);
@@ -465,9 +502,9 @@ function drive(f: FixtureBuilder, vehicle: PieceId, path: HexId[], end = true): 
         const d = f.decision;
         let turned = f.engine.submit(f.state, { type: 'vmove.turn', vca: v, side: d.owner, decisionId: d.id } as Action).state;
         // The other side passes its First Fire chance at the turn, as `settle` will.
-        for (let guard = 0; guard < 20 && f.engine.currentDecision(turned) && f.engine.currentDecision(turned)!.owner !== side; guard++) {
+        for (let guard = 0; guard < 20 && f.engine.currentDecision(turned) && (f.engine.currentDecision(turned)!.owner !== side || f.engine.currentDecision(turned)!.kind === 'asl.cz.window'); guard++) {
           const od = f.engine.currentDecision(turned)!;
-          const pass = f.engine.legalActions(turned, od.owner).find((a) => PASSES.includes(a.type));
+          const pass = od.kind === 'asl.cz.window' ? { type: 'cz.window', choice: (od.data as { fallback: unknown }).fallback } : f.engine.legalActions(turned, od.owner).find((a) => PASSES.includes(a.type));
           if (!pass) break;
           turned = f.engine.submit(turned, { ...pass, side: od.owner, decisionId: od.id } as Action).state;
         }
@@ -509,12 +546,12 @@ function vehicleForts(f: FixtureBuilder, opts: { hiddenTrench?: boolean; wire?: 
  * trench or foxhole; the Germans as in the test bed (the PzKpfw IVF2 in T6, the PSW 234/1 in U7, the 4-6-8 with the
  * Mortar in T4) with `ge` moving some.
  */
-function vehicleSetup(f: FixtureBuilder, forts: FortPlacement[], ru: Record<string, string> = {}, ge: Record<string, string> = {}, opts: { beneath?: string[]; gunCa?: number } = {}) {
+function vehicleSetup(f: FixtureBuilder, forts: FortPlacement[], ru: Record<string, string> = {}, ge: Record<string, string> = {}, opts: { beneath?: string[]; gunCa?: number; noCz?: string[] } = {}) {
   const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
   f.fortify(TESTBED_FORTIFIED);
   f.fortPlace(forts);
   const ruAt: Record<string, string> = { 'ru.L91': 'uK4', 'ru.458#1': 'uK4', 'ru.447#1': 'uK5', 'ru.458#2': 'uI4', 'ru.447#2': 'uM5', 'ru.447#3': 'uN7', 'ru.527': 'uP3', 'ru.426#1': 'uM8', 'ru.L70': 'uH5', 'ru.426#2': 'uH5', 'ru.T34M41': 'uM10', 'ru.228c': 'uL7', ...ru };
-  f.setup('ru', Object.fromEntries(Object.entries(ruAt).map(([k, hex]) => [id('ru', k), hex])), {}, { ...(opts.beneath?.length ? { beneath: opts.beneath.map((k) => id('ru', k)) } : {}), guns: { [f.sw('ru', 'ru.AT45L')]: { ca: opts.gunCa ?? 0 } } });
+  f.setup('ru', Object.fromEntries(Object.entries(ruAt).map(([k, hex]) => [id('ru', k), hex])), {}, { ...(opts.beneath?.length ? { beneath: opts.beneath.map((k) => id('ru', k)) } : {}), ...(opts.noCz?.length ? { noCz: opts.noCz.map((k) => id('ru', k)) } : {}), guns: { [f.sw('ru', 'ru.AT45L')]: { ca: opts.gunCa ?? 0 } } });
   const geAt: Record<string, string> = { 'ge.L92': 'uT3', 'ge.838': 'uT3', 'ge.548': 'uT3', 'ge.467#1': 'uU4', 'ge.467#2': 'uT4', 'ge.467#3': 'uS5', 'ge.L80': 'uS5', 'ge.447#1': 'uS5', 'ge.447#2': 'uV4', 'ge.pzivf2': 'uT6', 'ge.psw2341': 'uU7', 'ge.468': 'uT4', ...ge };
   f.setup('ge', Object.fromEntries(Object.entries(geAt).map(([k, hex]) => [id('ge', k), hex])));
 }
@@ -558,6 +595,17 @@ function deploySetup(f: FixtureBuilder, opts: { hs?: [string, string]; l70?: str
 }
 
 export const DEV_FIXTURES: DevFixture[] = [
+  {
+    id: 'sniper-place',
+    scenarioId: 'asl-testbed',
+    title: 'Snipers: placing the counters before play (A14.2)',
+    description:
+      'Both sides have set up on the test bed (SAN 7 each). The Russian, the DEFENDER, places his Sniper counter first: the green hexes are the unoccupied ones within six hexes of six enemy-occupied hexes (enemy "?" count; a hidden unit does not). Point at one to see its six-hex reach, click it, then press PLACE SNIPER. The German places his next, and the first Rally Phase begins.',
+    build(f) {
+      f.holdSnipers = true;
+      testbedSetup(f, TESTBED_FORTIFIED);
+    },
+  },
   {
     id: 'kindling',
     scenarioId: 'asl-testbed',
@@ -1303,9 +1351,9 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-vehicles',
     title: 'Vehicles: a tank beneath a hidden trench',
     description:
-      'German Turn 1 Movement Phase on the vehicle test bed. The T-34 M41 set up beneath a hidden trench in the L10 woods: the German seat sees the tank in L10 and no trench, no position, no Hull Down (ASLRB A12.33). Walk the 4-6-7 and the 8-0 in U4 through U5 and U6 to U7: within 16 hexes of the woods with a LOS to them (past the roadblock), they reveal the trench (A12.33), and from then on German shots see the HD status. (A first Direct Fire ordnance shot at the tank from beyond 16 hexes would reveal it too.)',
+      'German Turn 1 Movement Phase on the vehicle test bed. The T-34 M41 set up beneath a hidden trench in the L10 woods, declining the "?" it could take out of every German LOS (ASLRB A12.12 "may"): the German seat sees the tank in L10 and no trench, no position, no Hull Down (ASLRB A12.33). Walk the 4-6-7 and the 8-0 in U4 through U5 and U6 to U7: within 16 hexes of the woods with a LOS to them (past the roadblock), they reveal the trench (A12.33), and from then on German shots see the HD status. (A first Direct Fire ordnance shot at the tank from beyond 16 hexes would reveal it too.)',
     build(f) {
-      vehicleSetup(f, vehicleForts(f, { hiddenTrench: true }), { 'ru.T34M41': 'uL10' }, { 'ge.pzivf2': 'uT3', 'ge.psw2341': 'uU3', 'ge.467#3': 'uU4', 'ge.L80': 'uU4', 'ge.447#1': 'uV4' }, { beneath: ['ru.T34M41'] });
+      vehicleSetup(f, vehicleForts(f, { hiddenTrench: true }), { 'ru.T34M41': 'uL10' }, { 'ge.pzivf2': 'uT3', 'ge.psw2341': 'uU3', 'ge.467#3': 'uU4', 'ge.L80': 'uU4', 'ge.447#1': 'uV4' }, { beneath: ['ru.T34M41'], noCz: ['ru.T34M41'] });
       f.until('MPh', { turn: 1, attacker: 'ge' });
     },
   },
@@ -2705,13 +2753,14 @@ DEV_FIXTURES.push(
  * T14 (Battlefield Integrity) setups: every unit placed, the defaults far apart, the ones named in `ru`/`ge` ("def#n")
  * where named. The firing line: Russian stacks in the open on P6, P8, P9 and P10, German stacks three hexes off on S6–S10.
  */
-function biSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}) {
+function biSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, t34Known = false) {
   const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
   const place = (side: SideId, moved: Record<string, string>, dflt: Record<string, string>) => Object.fromEntries(Object.entries({ ...dflt, ...moved }).map(([k, hex]) => [id(side, k), hex]));
-  // The Gun sets up in the open, not hidden (A12.34 would want Concealment Terrain).
+  // The Gun sets up in the open, not hidden (A12.34 would want Concealment Terrain). `t34Known`: the T-34 declines the non-OB
+  // "?" it could take out of every German LOS (A12.12 "may"; a vehicle may be concealed, A12.2), so it is Known.
   const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.place') as { guns?: Record<PieceId, { ca: number; hip?: boolean }> } | undefined;
   const guns = Object.fromEntries(Object.entries(dflt?.guns ?? {}).map(([k, v]) => [k, { ...v, hip: false }]));
-  f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.L70': 'uC4', 'ru.L61': 'uD3', 'ru.447#1': 'uP6', 'ru.447#2': 'uP6', 'ru.458#1': 'uP8', 'ru.458#2': 'uP8', 'ru.426#1': 'uP9', 'ru.426#2': 'uP9', 'ru.426#3': 'uP9', 'ru.527#1': 'uP10', 'ru.447#3': 'uP10', 'ru.527#2': 'uC5', 'ru.447#4': 'uD4', 'ru.228c': 'uD6', 'ru.T34M41': 'uC6' }), {}, { guns });
+  f.setup('ru', place('ru', ru, { 'ru.L91': 'uC3', 'ru.L70': 'uC4', 'ru.L61': 'uD3', 'ru.447#1': 'uP6', 'ru.447#2': 'uP6', 'ru.458#1': 'uP8', 'ru.458#2': 'uP8', 'ru.426#1': 'uP9', 'ru.426#2': 'uP9', 'ru.426#3': 'uP9', 'ru.527#1': 'uP10', 'ru.447#3': 'uP10', 'ru.527#2': 'uC5', 'ru.447#4': 'uD4', 'ru.228c': 'uD6', 'ru.T34M41': 'uC6' }), {}, { guns, ...(t34Known ? { noCz: [id('ru', 'ru.T34M41')] } : {}) });
   f.setup('ge', place('ge', ge, { 'ge.467#1': 'uS6', 'ge.467#2': 'uS7', 'ge.L92': 'uS7', 'ge.838': 'uS8', 'ge.548': 'uS8', 'ge.467#3': 'uS9', 'ge.447#1': 'uS9', 'ge.447#2': 'uS10', 'ge.447#3': 'uS10', 'ge.467#4': 'uGG5', 'ge.447#4': 'uGG6', 'ge.L80': 'uGG3', 'ge.psw2341': 'uGG8' }));
 }
 
@@ -2795,7 +2844,7 @@ DEV_FIXTURES.push(
     description:
       'German Turn 1 Prep Fire Phase. Russian stacks stand in the open on P6, P8, P9 and P10, German stacks three hexes off on hexrow S. The Germans fire one unit or SW at a time until a Russian loss brings the Casualty Tally to the Integrity Base (9 of the bracket [82]: A16.1) and the Russians must check at once (the dice decide when). The log gives the tally and the check: +1 per Integrity Base Loss (A), -1 for the 9-1 (C), -1 for the Unopposed T-34 (D: the PSW\'s 20L cannot hurt it), so the ELR (3, in the HUD) drops only on a Final DR ≥ 12 (A16.2). The HUD\'s BI cell shows the tally against the base.',
     build(f) {
-      biSetup(f);
+      biSetup(f, {}, {}, true);
       f.until('PFPh', { turn: 1, attacker: 'ge' });
       biPrepFire(f, 'ge', (evs) => checks(evs).length > 0);
     },
@@ -2875,7 +2924,7 @@ DEV_FIXTURES.push(
     description:
       'German Turn 1 Prep Fire Phase. The Russian T-34 M41 in C6 is Known, Mobile and functioning, and the best German AFV/Gun on the map, the PSW 234/1\'s 20L (AP TK# 6 at 12 hexes), leaves a Final TK# of 0 against its side AF 6: it is Unopposed Armor, -1 to every Russian Integrity Check (D) and +1 to every German one (B); the HUD\'s BI cell tooltip lists the cases. From Turn 2 the PzKpfw IVF2\'s 75L (17 - 6 = 11) opposes it once it is on the map.',
     build(f) {
-      biSetup(f);
+      biSetup(f, {}, {}, true);
       f.until('PFPh', { turn: 1, attacker: 'ge' });
     },
   },
@@ -3152,6 +3201,551 @@ DEV_FIXTURES.push(
           if (f.state.pieces[r]?.tags['concealed']) f.act({ type: 'conceal.drop', units: [r] });
         },
       );
+    },
+  },
+);
+
+/**
+ * T17 setups (ASLRB A12.2, A12.11, A12.3, A12.34): every unit placed by name, the Russians not named on hexrow C (then D),
+ * the Germans not named on hexrow GG (then FF), 17 or more hexes from the Russians named and out of their LOS where a
+ * fixture says so. Units decline the non-OB "?" unless `concealed` names them; `vca` faces vehicles; `guns` gives each Gun
+ * (by "def#n") its Covered Arc and HIP.
+ */
+export interface T17Setup {
+  ru?: Record<string, string>;
+  ge?: Record<string, string>;
+  /** Russian units ("def#n") beneath an OB "?"; `big`: their Locations whose "?" is 5/8". */
+  concealed?: string[];
+  big?: string[];
+  dummies58?: Record<string, { n: number; claim: 'vehicle' | 'gun'; ca: number }>;
+  hidden?: string[];
+  vca?: Record<string, number>;
+  guns?: Record<string, { ca: number; hip?: boolean }>;
+  /** German units ("def#n") beneath an OB "?". */
+  geConcealed?: string[];
+}
+const RU_T17: [string, number][] = [['ru.L91', 1], ['ru.L80', 1], ['ru.458', 1], ['ru.458', 2], ['ru.447', 1], ['ru.447', 2], ['ru.447', 3], ['ru.447', 4], ['ru.426', 1], ['ru.426', 2], ['ru.228c', 1], ['ru.228c', 2], ['ru.T34M41', 1]];
+const GE_T17: [string, number][] = [['ge.L92', 1], ['ge.L81', 1], ['ge.838', 1], ['ge.467', 1], ['ge.467', 2], ['ge.467', 3], ['ge.447', 1], ['ge.447', 2], ['ge.447', 3], ['ge.psw2341', 1], ['ge.pzivf2', 1], ['ge.228c', 1]];
+export function t17Setup(f: FixtureBuilder, o: T17Setup = {}) {
+  const ru = o.ru ?? {};
+  let c = 1;
+  const ruAt: Record<PieceId, HexId> = {};
+  for (const [def, n] of RU_T17) {
+    ruAt[f.unit('ru', def, n)] = ru[key(def, n)] ?? (c <= 10 ? `uC${c}` : `uD${c - 10}`);
+    if (!ru[key(def, n)]) c++;
+  }
+  const concealed = (o.concealed ?? []).map((k) => byKey(f, 'ru', k));
+  const hidden = (o.hidden ?? []).map((k) => byKey(f, 'ru', k));
+  const open = Object.keys(ruAt).filter((id) => !concealed.includes(id) && !hidden.includes(id)).sort();
+  const guns = (side: SideId, spec: Record<string, { ca: number; hip?: boolean }>, defs: string[]) =>
+    Object.fromEntries(defs.map((d) => { const s = spec[d] ?? { ca: 0 }; return [byKey(f, side, d), { ca: s.ca, ...(s.hip ? { hip: true } : {}) }]; }));
+  const vehicles = (side: SideId, defs: string[]) => Object.fromEntries(defs.map((d) => [byKey(f, side, d), { vca: o.vca?.[d] ?? 0 }]));
+  f.setup('ru', ruAt, {}, {
+    concealed,
+    dummies: {},
+    ...(o.big?.length ? { big: o.big } : {}),
+    ...(o.dummies58 ? { dummies58: o.dummies58 } : {}),
+    ...(hidden.length ? { hidden } : {}),
+    noCz: open,
+    guns: guns('ru', o.guns ?? {}, ['ru.AT45L#1', 'ru.AT45L#2']),
+    vehicles: vehicles('ru', ['ru.T34M41#1']),
+  });
+  const ge = o.ge ?? {};
+  let g = 1;
+  const geAt: Record<PieceId, HexId> = {};
+  for (const [def, n] of GE_T17) {
+    geAt[f.unit('ge', def, n)] = ge[key(def, n)] ?? (g <= 10 ? `uGG${g}` : `uFF${g - 10}`);
+    if (!ge[key(def, n)]) g++;
+  }
+  const geConcealed = (o.geConcealed ?? []).map((k) => byKey(f, 'ge', k));
+  f.setup('ge', geAt, {}, { concealed: geConcealed, dummies: {}, noCz: Object.keys(geAt).filter((id) => !geConcealed.includes(id)).sort(), guns: guns('ge', o.guns ?? {}, ['ge.AT50L#1']), vehicles: vehicles('ge', ['ge.pzivf2#1', 'ge.psw2341#1']) });
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'cz58-setup',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'Setting up 5/8" "?" and a T-34 beneath one (A12.2, A12.11)',
+    description: 'The Russian setup, before anything is placed: the tray holds 8 OB "?". Any of them may be 5/8": "Make this \'?\' 5/8"" over a stack, "Add a 5/8" Dummy stack" as a vehicle or an Emplaced Gun, faced on the map. The T-34 may take an OB "?" in red terrain, an orchard-road hex (J5-J8, K8, M6, N5, O5, P4) counting for it (A12.2), or set up HIP there with one squad (SSR 1); either Gun may hide by A12.34.',
+    build() {},
+  },
+  {
+    id: 'cz58-move',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'A concealed T-34 and the vehicle row (A12.2, A12.121)',
+    description: 'Russian Turn 1 MPh. The T-34 waits beneath its 5/8" "?" in the L10 woods; the German 4-6-7 in X5 sees L10 at 12 hexes, the one in CC10 sees the K8 orchard-road at 18. In the woods a LOS alone costs nothing; starting it (1 MP) costs the "?" in that Good Order LOS at any range (Case B), a TCA change only within 16 hexes (Case D); on the K8 orchard-road it would be in Open Ground to a LOS along the road (Case H).',
+    build(f) {
+      t17Setup(f, { ru: { 'ru.T34M41#1': 'uL10' }, concealed: ['ru.T34M41#1'], ge: { 'ge.467#1': 'uX5', 'ge.467#2': 'uCC10' }, vca: { 'ru.T34M41#1': 4 } });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'cz58-dummy',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'A 5/8" Dummy stack claiming a vehicle beside the road (A12.11)',
+    description: 'Russian Turn 1 MPh. A 5/8" Dummy stack of two "?" claiming a vehicle stands in the N4 building beside the road; the German seat sees a 5/8" "?" with a Covered Arc, as it would a concealed vehicle. Its wheel offers "Moves as a T-34 M41": it drives with that type\'s MP, costs and VCA, the German reading only the MP spent, and is removed wherever a T-34 would lose its "?" (A12.11). The PzKpfw IVF2 waits beneath its "?" in the T4 woods, seeing N4 and the road: a concealed watcher costs no "?" (A12.14), so it may fire Defensive First Fire at the stack as it starts (a moving vehicle, Case J); the Known 4-6-7 in S2 sees O5 and N5 but not N4 or O4, so spending MP there removes the stack (Case B). It faces O4, which the PzKpfw sees and the 4-6-7 does not: there the PzKpfw\'s Defensive First Fire reads the moving target (Case J). With the PzKpfw\'s "Unmask to strip" order On (the default), its "?" unmasks as the stack starts and the stack is removed at once (A12.14): set it Off, or answer No in "Ask each time", to see the shot.',
+    build(f) {
+      const map = statics(f.engine.env(f.state)).map;
+      t17Setup(f, { dummies58: { uN4: { n: 2, claim: 'vehicle', ca: nearestSpine(map.hex('uN4')!.cube, 0, map.hex('uO4')!.cube) ?? 3 } }, ge: { 'ge.pzivf2#1': 'uT4', 'ge.467#1': 'uS2' }, geConcealed: ['ge.pzivf2#1'], vca: { 'ge.pzivf2#1': nearestSpine(map.hex('uT4')!.cube, 0, map.hex('uN4')!.cube) ?? 4 } });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'cz58-fire',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'Fire at a concealed Gun of Small Target Size (A12.2)',
+    description: 'German Turn 1 PFPh. A Known Russian 4-4-7 and, beneath a 5/8" "?", the 2-2-8 crew with its 45L AT Gun (Small Target Size) share the K7 building; the PzKpfw IVF2 in S4, 8 hexes off with a LOS, may fire at them. The Target Size and Emplacement DRM of the concealed Gun are secret: shown only if they turn a miss into a hit or back (A12.2, A12.11), and a Small Target turning a hit into a miss keeps the "?".',
+    build(f) {
+      const map = statics(f.engine.env(f.state)).map;
+      t17Setup(f, { ru: { 'ru.447#1': 'uK7', 'ru.228c#1': 'uK7' }, concealed: ['ru.228c#1'], ge: { 'ge.pzivf2#1': 'uS4' }, vca: { 'ge.pzivf2#1': nearestSpine(map.hex('uS4')!.cube, 0, map.hex('uK7')!.cube) ?? 3 }, guns: { 'ru.AT45L#1': { ca: 0 } } });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'hip-vehicle-entry',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'A vehicle beside a hidden squad\'s Location (A12.41)',
+    description: 'German Turn 1 MPh. The Russian 4-5-8 is hidden in the orchard of P4 (Concealment Terrain in August); the PzKpfw IVF2 has driven from S5 to Q5 and may go on. Entering P4 (an orchard-road, not a woods-road) opens the PAATC window to the Russians whether or not a hidden unit is there, as the card lets them hide in P4: a hidden squad reveals itself or takes the PAATC; passed, it stays hidden (A12.41, A12.3; Q&A [K33-ML] to A12.41).',
+    build(f) {
+      t17Setup(f, { ru: { 'ru.458#2': 'uP4' }, hidden: ['ru.458#2'], ge: { 'ge.pzivf2#1': 'uS5' }, vca: { 'ge.pzivf2#1': 4 } });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      drive(f, f.unit('ge', 'ge.pzivf2'), ['uR5', 'uQ5'], false);
+    },
+  },
+  {
+    id: 'hip-gun-open',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'A Gun hidden out of Concealment Terrain (A12.34)',
+    description: 'German Turn 1 MPh. The second 45L AT Gun and its crew set up hidden in the Open Ground of E3, out of every German LOS (A12.34 allows it there only so). The German 4-6-7 in W2 steps to V1: 17 hexes off with a LOS, the Gun and crew go beneath a 5/8" "?" at once, at any range.',
+    build(f) {
+      t17Setup(f, { ru: { 'ru.228c#2': 'uE3' }, ge: { 'ge.467#1': 'uW2' }, guns: { 'ru.AT45L#2': { ca: 0, hip: true } } });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'hip-acts',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'A hidden squad fires at 18 hexes (A12.31, A12.14)',
+    description: 'Russian Turn 1 PFPh. The Russian 4-5-8 with its MMG and the 9-1 are hidden in the J0 woods; a German 4-6-7 stands in AA10, 18 hexes off with a LOS. The 9-1 directing the MMG beyond 16 hexes (A9.4), firing places both beneath a "?" first (A12.31), and at 18 hexes the Concealment Table lets them keep it (A12.14: an activity costs it within 16 hexes only).',
+    build(f) {
+      t17Setup(f, { ru: { 'ru.458#1': 'uJ0', 'ru.L91#1': 'uJ0' }, hidden: ['ru.458#1', 'ru.L91#1'], ge: { 'ge.467#1': 'uAA10' } });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'street-hidden',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'Street Fighting from a hidden squad\'s building (A11.8, A12.3)',
+    description: 'German Turn 1 MPh. A Russian 4-4-7 is hidden in the M7 building beside the M8 road; the PzKpfw IVF2 drives along the road from S8 to P8. Entering N8 or M8 opens the Street Fighting offer to the Russians whether or not a hidden unit is there (A12.1 footnote 18): the card lets them hide in M7.',
+    build(f) {
+      t17Setup(f, { ru: { 'ru.447#2': 'uM7' }, hidden: ['ru.447#2'], ge: { 'ge.pzivf2#1': 'uS8' }, vca: { 'ge.pzivf2#1': 3 } });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      drive(f, f.unit('ge', 'ge.pzivf2'), ['uR7', 'uQ8', 'uP8'], false);
+    },
+  },
+  {
+    id: 'cz58-force',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'Forcing out a hidden T-34 on a road and a hidden Gun in the open (A12.14, A12.2, A12.34)',
+    description:
+      'Both sides set up; the first Rally Phase begins. The T-34 hides on the P4 orchard-road and the second 45L AT Gun with its crew in the Open Ground of O6, out of the LOS of every German Good Order unit in the open. Two German 4-6-7s wait beneath their "?" in the V10 and T3 woods: V10 sees O6, T3 sees P4 along the road. The force-out window opens to the Germans at the start of the first RPh (A12.34 "e.g., at the start of the first RPh"), as their "?" stacks see Locations where the card lets the Russians hide a vehicle on a road or a Gun out of Concealment Terrain, whether one is there or not: unmasked, a real unit seeing the hidden unit is shown momentarily and forces it out (the T-34 revealed, on the road in Open Ground to a LOS along it, A12.2; the Gun beneath a "?", A12.34).',
+    build(f) {
+      t17Setup(f, { ru: { 'ru.T34M41#1': 'uP4', 'ru.228c#2': 'uO6' }, hidden: ['ru.T34M41#1'], vca: { 'ru.T34M41#1': 1 }, guns: { 'ru.AT45L#2': { ca: 1, hip: true } }, ge: { 'ge.467#1': 'uV10', 'ge.467#2': 'uT3' }, geConcealed: ['ge.467#1', 'ge.467#2'] });
+    },
+  },
+  {
+    id: 'cz58-hinder',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'Fire through a 5/8" "?" that may be an AFV (D9.4)',
+    description:
+      'German Turn 1 PFPh. A 5/8" Dummy stack claiming a vehicle stands in the P3 orchard, between the German 4-6-7s and 4-4-7 in S5 and the Known Russian 4-4-7 in N3, all at ground level. An AFV there would be a +1 Hindrance to the shot (D9.4): the German is told nothing of it unless it would change the result, and then a real AFV is shown, while a Dummy stack, which cannot show, is removed and the attack resolved without it (A12.11).',
+    build(f) {
+      t17Setup(f, { ru: { 'ru.447#1': 'uN3' }, dummies58: { uP3: { n: 2, claim: 'vehicle', ca: 1 } }, ge: { 'ge.467#1': 'uS5', 'ge.467#2': 'uS5', 'ge.447#1': 'uS5' } });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'hip-rout',
+    scenarioId: 'asl-testbed-concealment-vehicles',
+    title: 'A broken unit beside a hidden squad in the RtPh (A10.533, A12.32)',
+    description:
+      'German Turn 1 Rout Phase, the German rout step. The German 4-6-7 walked to Q5, beside the P4 orchard where the Russian 4-5-8 hides, and broke voluntarily in the LOS and Normal Range of the Known Russian 4-4-7 in N4 (A10.41). The Interdict window is open to the Russians, as the card lets them hide in P4 whether a unit is there or not: unmasked now, the 4-5-8 comes out beneath a "?" and forfeits it (A12.32, A10.533), Known and ADJACENT to the 4-6-7, which must rout away, subject to its Interdiction; kept hidden, it may wait for the rout to end in its LOS, when the window opens again, and the German must then rout on if it can, or Surrender or be eliminated for Failure to Rout (Q&A to A10.5 & A12.3).',
+    build(f) {
+      t17Setup(f, { ru: { 'ru.458#2': 'uP4', 'ru.447#1': 'uN4' }, hidden: ['ru.458#2'], ge: { 'ge.467#1': 'uS5' } });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const g = f.unit('ge', 'ge.467', 1);
+      f.move([g], ['uR5', 'uQ5']);
+      f.until('RtPh', { turn: 1, attacker: 'ge' });
+      f.act({ type: 'rout.volBreak', unit: g });
+      // The step ends by itself once no unit is left to break.
+      if (legalNow(f, 'rout.volBreakDone')) f.act({ type: 'rout.volBreakDone' });
+    },
+  },
+);
+
+/* ----------------------------------------------------------------------------- Snipers (full ASL A14) */
+
+/** A decision of a Sniper sequence (ASLRB A14.2-A14.4): its windows, the target choices and the repositioning. */
+const isSniperDecision = (d: Decision | undefined): boolean =>
+  !!d && (d.kind === SNIPER_CHOICE_DECISION || d.kind === SNIPER_REPOSITION_DECISION || (d.kind === CZ_WINDOW && String(d.data?.['window'] ?? '').startsWith('sniper')));
+const windowOf = (d: Decision | undefined): string | undefined => (d?.kind === CZ_WINDOW ? String(d.data?.['window'] ?? '') : undefined);
+
+/** What the look-ahead stops at: a position after an action (`events`: that action's). */
+type SniperWant = (engine: Engine, state: GameState, events: GameEvent[]) => boolean;
+
+/**
+ * The answers looked at for a decision of a Sniper sequence: both to the forfeit window (attacking first), every target
+ * choice, no Check or the Check by every eligible unit, the reveal window's standing order, the first hex to reposition to.
+ */
+function sniperAnswers(engine: Engine, state: GameState, d: Decision): Step[] {
+  if (d.kind === SNIPER_CHOICE_DECISION) return ((d.data?.['choices'] as string[] | undefined) ?? []).slice(0, 4).map((choice) => ({ type: 'sniper.choose', choice }));
+  if (d.kind === SNIPER_REPOSITION_DECISION) return [passAction(engine, state)];
+  const w = windowOf(d);
+  if (w === 'sniperForfeit') return [{ type: 'cz.window', choice: { yes: false } }, { type: 'cz.window', choice: { yes: true } }];
+  if (w === 'sniperCheck') {
+    // No Check, every eligible unit, then each other set of them (the set decides the DRM, A14.4).
+    const units = (d.data?.['units'] as string[] | undefined) ?? [];
+    const subsets = engine.legalActions(state, d.owner).map((a) => ((a as unknown as { choice: { units: string[] } }).choice.units ?? []));
+    const key = (u: string[]) => [...u].sort().join(',');
+    const rest = subsets.filter((u) => u.length && key(u) !== key(units));
+    return [{ type: 'cz.window', choice: { units: [] } }, ...(units.length ? [{ type: 'cz.window', choice: { units } }] : []), ...rest.map((u) => ({ type: 'cz.window', choice: { units: u } }))];
+  }
+  return [passAction(engine, state)];
+}
+
+/** The decisions a fire's aftermath is followed through: anything but the next order of a side (a phase or a First Fire call). */
+const quiet = (d: Decision | undefined) => !d || d.kind === 'phase' || d.kind === 'firstFire';
+
+/**
+ * Look ahead from `state` along `first` and the Sniper sequence it may call for, trying each answer `sniperAnswers` lists, and
+ * passing any other decision of the aftermath, until `want` holds after an action: the actions to there, or null. Nothing
+ * is submitted for real; the dice are the game's own (the state carries them), so a position the rules reach is reached.
+ */
+function sniperLookAhead(engine: Engine, state: GameState, first: Step, want: SniperWant, budget: { n: number }): Step[] | null {
+  const go = (s: GameState, step: Step, path: Step[], depth: number): Step[] | null => {
+    if (budget.n-- <= 0 || depth > 16) return null;
+    const d = engine.currentDecision(s);
+    if (!d) return null;
+    const full = { ...step, side: d.owner, decisionId: d.id } as Action;
+    if (engine.validate(s, full)) return null;
+    const t = engine.submit(s, full);
+    const p = [...path, step];
+    if (want(engine, t.state, t.events)) return p;
+    if (t.state.result) return null;
+    const nd = engine.currentDecision(t.state);
+    // Only an attack whose Sniper dr is effective (or a sequence already under way) is worth following further.
+    if (isSniperDecision(nd)) {
+      for (const a of sniperAnswers(engine, t.state, nd!)) {
+        const r = go(t.state, a, p, depth + 1);
+        if (r) return r;
+      }
+      return null;
+    }
+    if (quiet(nd)) return null;
+    return go(t.state, passAction(engine, t.state), p, depth + 1);
+  };
+  return go(state, first, [], 0);
+}
+
+/** Where every unit of `side` on the map stands (a held SW: its holder's hex). */
+function hexOfPiece(state: GameState, id: PieceId): HexId | null {
+  const p = state.pieces[id];
+  if (!p) return null;
+  if (p.loc.kind === 'hex') return p.loc.hex;
+  return p.loc.kind === 'held' ? hexOfPiece(state, p.loc.by) : null;
+}
+
+/**
+ * The fire orders open to the side whose decision is pending, one per unit or SW alone, at the nearest enemy-occupied hex it
+ * may fire at: a fire phase's `fire`, or Defensive First Fire (`defFire`) at the moving stack. At most `max`.
+ */
+function fireOrders(f: { engine: Engine; state: GameState }, max: number): Step[] {
+  const d = f.engine.currentDecision(f.state);
+  if (!d || f.state.result) return [];
+  const ms = moveState(f.engine.env(f.state));
+  const type = d.kind === 'firstFire' ? 'defFire' : d.kind === 'phase' && ['PFPh', 'DFPh', 'AFPh'].includes(f.state.phase) ? 'fire' : null;
+  if (!type) return [];
+  const map = statics(f.engine.env(f.state)).map;
+  const side = d.owner;
+  const mine = Object.values(f.state.pieces).filter((p) => p.side === side && (p.loc.kind === 'hex' || p.loc.kind === 'held')).sort(byId);
+  const enemyHexes = [...new Set(Object.values(f.state.pieces).filter((p) => p.side !== side && p.loc.kind === 'hex').map((p) => (p.loc as { hex: HexId }).hex))];
+  const out: Step[] = [];
+  for (const p of mine) {
+    const decl = p.loc.kind === 'hex' ? { units: [p.id], sw: [] as PieceId[] } : { units: [] as PieceId[], sw: [p.id] };
+    const from = hexOfPiece(f.state, p.id);
+    if (!from) continue;
+    const targets = type === 'defFire' ? (ms?.hex ? [ms.hex] : []) : enemyHexes.sort((a, b) => map.distance(from, a) - map.distance(from, b) || (a < b ? -1 : 1));
+    const target = targets.find((t) => !f.engine.validate(f.state, { type, decl: { ...decl, target: t }, side, decisionId: d.id } as Action));
+    if (!target) continue;
+    out.push({ type, decl: { ...decl, target } });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** In the MPh, the mover's next step: start the next stack of `side` that may move, step toward the enemy, or end the move. */
+function moveOrder(f: FixtureBuilder): Step | null {
+  const d = f.engine.currentDecision(f.state);
+  if (!d || d.kind !== 'phase' || f.state.phase !== 'MPh') return null;
+  const legal = f.engine.legalActions(f.state, d.owner);
+  const ms = moveState(f.engine.env(f.state));
+  if (!ms?.hex) {
+    const start = legal.find((a) => a.type === 'move.start' && (a['units'] as string[] | undefined)?.length);
+    if (!start) return null;
+    const { side: _s, decisionId: _d, ...rest } = start;
+    return rest as Step;
+  }
+  const map = statics(f.engine.env(f.state)).map;
+  const enemy = Object.values(f.state.pieces).filter((p) => p.side !== d.owner && p.loc.kind === 'hex').map((p) => (p.loc as { hex: HexId }).hex);
+  const near = (h: HexId) => Math.min(...enemy.map((e) => map.distance(hexOfLoc(h), e)));
+  const here = near(ms.hex as HexId);
+  const step = legal.filter((a) => a.type === 'move.step' && typeof a['to'] === 'string' && near(a['to'] as HexId) < here && near(a['to'] as HexId) > 0).sort((a, b) => near(a['to'] as HexId) - near(b['to'] as HexId))[0];
+  if (step) return { type: 'move.step', to: step['to'] };
+  return legal.some((a) => a.type === 'move.end') ? { type: 'move.end' } : null;
+}
+
+/**
+ * Play the game on with ordinary orders until a Sniper sequence `want` accepts comes up, and stop there (ASLRB A14.1-A14.4):
+ * each side fires in its fire phases, one unit or SW at a time at the nearest enemy, and in the MPh (`moves`) the mover's
+ * stacks step toward the enemy while the DEFENDER's units fire at them. Before each order the rules are run ahead on the
+ * game's own dice for each order open and each answer of the Sniper sequence it calls for; the first that reaches `want` is
+ * played. Otherwise one order is played (attacking with an effective dr, no Sniper Check) and the search goes on, for at most
+ * `turns` Game Turns. False when the dice never gave it.
+ */
+/**
+ * The orders (and Sniper answers) from `state` to a position `want` accepts: each order looked ahead at, and with `deep`
+ * each order played first (its Sniper sequence answered by default) and every order after it looked ahead at too, which
+ * meets the same dice at other rolls. Null when none does.
+ */
+function seekFrom(engine: Engine, state: GameState, orders: Step[], want: SniperWant, budget: { n: number }, deep: boolean): Step[] | null {
+  for (const order of orders) {
+    const path = sniperLookAhead(engine, state, order, want, budget);
+    if (path) return path;
+  }
+  if (!deep) return null;
+  for (const first of orders) {
+    // The first order played to its end, a Sniper sequence it calls for answered as `seekSniper` answers one.
+    const steps: Step[] = [];
+    let s = state;
+    let step: Step | null = first;
+    for (let guard = 0; step && guard < 30 && budget.n-- > 0; guard++) {
+      const d = engine.currentDecision(s)!;
+      const full = { ...step, side: d.owner, decisionId: d.id } as Action;
+      if (engine.validate(s, full)) break;
+      const t = engine.submit(s, full);
+      s = t.state;
+      steps.push(step);
+      if (want(engine, s, t.events)) return steps;
+      const nd = engine.currentDecision(s);
+      if (s.result || !nd || quiet(nd)) break;
+      step = windowOf(nd) === 'sniperForfeit' ? { type: 'cz.window', choice: { yes: false } } : passAction(engine, s);
+    }
+    if (!steps.length || s.result) continue;
+    for (const order of fireOrders({ engine, state: s }, 6)) {
+      const path = sniperLookAhead(engine, s, order, want, budget);
+      if (path) return [...steps, ...path];
+    }
+  }
+  return null;
+}
+
+function seekSniper(f: FixtureBuilder, want: SniperWant, o: { turns?: number; moves?: boolean; firePhases?: boolean; deep?: boolean } = {}): boolean {
+  const lastTurn = f.state.turn + (o.turns ?? 3);
+  const budget = { n: o.deep ? 60000 : 20000 };
+  for (let guard = 0; guard < 4000 && !f.state.result && f.state.turn <= lastTurn; guard++) {
+    const d = f.engine.currentDecision(f.state);
+    if (!d) return false;
+    if (isSniperDecision(d)) {
+      // A sequence a played order called for and `want` did not ask for: its default answers.
+      const w = windowOf(d);
+      f.act(w === 'sniperForfeit' ? { type: 'cz.window', choice: { yes: false } } : passAction(f.engine, f.state));
+      continue;
+    }
+    const firing = d.kind === 'firstFire' ? o.moves : o.firePhases !== false;
+    const orders = firing ? fireOrders(f, 6) : [];
+    const path = seekFrom(f.engine, f.state, orders, want, budget, o.deep ?? false);
+    if (path) {
+      for (const step of path) f.act(step);
+      return true;
+    }
+    if (orders.length) {
+      // The order played is the last listed (a SW alone, when there is one): the fewer casualties, the longer the game lasts.
+      f.act(orders[orders.length - 1]!);
+      continue;
+    }
+    const move = o.moves ? moveOrder(f) : null;
+    if (move) {
+      f.act(move);
+      continue;
+    }
+    f.pass();
+  }
+  return false;
+}
+
+/** A Sniper Check has just been made with `result` (ASLRB A14.4). */
+const checkGives = (result: 'pinned' | 'eliminated'): SniperWant => (_engine, _state, events) => events.some((e) => e.type === 'asl.sniper.check' && (e.payload as { result: string }).result === result);
+
+/**
+ * Seek a Sniper Check with `result`, and stop at its window when the Check by every eligible unit gives it (the player makes
+ * it there), else just after the Check the look-ahead found (a set of the units: its result is shown).
+ */
+function seekCheck(f: FixtureBuilder, result: 'pinned' | 'eliminated'): boolean {
+  const want = checkGives(result);
+  const allUnits: SniperWant = (engine, state) => {
+    const d = engine.currentDecision(state);
+    const units = windowOf(d) === 'sniperCheck' ? ((d!.data?.['units'] as string[] | undefined) ?? []) : [];
+    if (!units.length) return false;
+    const t = engine.submit(state, { type: 'cz.window', choice: { units }, side: d!.owner, decisionId: d!.id } as Action);
+    return want(engine, t.state, t.events);
+  };
+  return seekSniper(f, (engine, state, events) => allUnits(engine, state, events) || want(engine, state, events), { turns: 5, deep: true });
+}
+/** The pending decision is the Sniper player's target choice of this step (ASLRB A14.2, A14.21). */
+const choiceStep = (step: 'hex' | 'location' | 'pick' | 'tie'): SniperWant => (engine, state) => {
+  const d = engine.currentDecision(state);
+  return d?.kind === SNIPER_CHOICE_DECISION && d.data?.['step'] === step;
+};
+/** The pending decision is an effective Sniper dr's forfeit window (ASLRB A14.2), in `phase` when given. */
+const forfeitOpen = (phase?: string): SniperWant => (engine, state) => windowOf(engine.currentDecision(state)) === 'sniperForfeit' && (!phase || state.phase === phase);
+
+/** A Sniper fixture starts from the test bed as set up, the German Turn 1 PFPh (the Snipers placed, A14.2). */
+function sniperStart(f: FixtureBuilder) {
+  testbedSetup(f, TESTBED_FORTIFIED);
+  f.until('PFPh', { turn: 1, attacker: 'ge' });
+}
+/**
+ * The T13 firing line (Russian stacks in the open on hexrow P, German stacks beside them on Q), the German Turn 1 PFPh: the
+ * German fire brings many Russian MCs, whose DR of 7 calls for the German Sniper against Russians that have neither fired
+ * nor moved, so a Sniper Check is often theirs to make (A14.1, A14.4).
+ */
+function sniperLineStart(f: FixtureBuilder) {
+  hobLineSetup(f);
+  f.until('PFPh', { turn: 1, attacker: 'ge' });
+}
+/** The DEFENDER's Sniper in the first hex its placement allows, the German's in the one closest to `hex` (A14.2). */
+function placeSniperNear(f: FixtureBuilder, hex: HexId) {
+  for (let guard = 0; guard < 4; guard++) {
+    const d = f.engine.currentDecision(f.state);
+    if (d?.kind !== SNIPER_PLACE_DECISION) return;
+    const env = f.engine.env(f.state);
+    const map = statics(env).map;
+    const hexes = sniperPlacement(env, d.owner).hexes;
+    const to = d.owner === 'ge' ? [...hexes].sort((a, b) => map.distance(a, hex) - map.distance(b, hex) || (a < b ? -1 : 1))[0] : hexes[0];
+    if (!to) throw new Error(`Fixture: no hex for the ${d.owner} Sniper counter`);
+    f.act({ type: 'sniper.place', hex: to });
+  }
+}
+const SNIPER_DICE = 'The dice are the game\'s own: the script plays ordinary orders, running the rules ahead on those dice for each order open and each answer of the Sniper sequence it calls for, until they give this. If they never do within the turns searched, the fixture says so: load it into a new match (other dice).';
+const sought = (f: FixtureBuilder, ok: boolean, what: string) => {
+  if (!ok) throw new Error(`Fixture: the dice gave no ${what} within the turns searched (stopped in ${f.state.phase} of Turn ${f.state.turn}${f.state.result ? ', the game over' : ''})`);
+};
+
+DEV_FIXTURES.push(
+  {
+    id: 'sniper-forfeit-ask',
+    scenarioId: 'asl-testbed',
+    title: 'Snipers: the forfeit window, asked (A14.2)',
+    description:
+      `Set the windows to "Ask each time" (Settings) before loading. Fire goes on until a DR of 7 calls for a Sniper and its dr is effective (1 or 2): the Sniper's owner sees the dr on the Sniper card, then the ATTACK and FORFEIT · MOVE THE SNIPER handles at the counter. FORFEIT puts the green hexes of its placement on the map to reposition it; ATTACK goes on to the Random Location DR. ${SNIPER_DICE}`,
+    build(f) {
+      sniperStart(f);
+      sought(f, seekSniper(f, forfeitOpen()), 'effective Sniper dr');
+    },
+  },
+  {
+    id: 'sniper-check-pin',
+    scenarioId: 'asl-testbed-hob',
+    title: 'Snipers: a Sniper Check that pins the Sniper (A14.4, A14.31)',
+    description:
+      `The T13 firing line (Russians in the open on hexrow P, Germans beside them on Q): the fire goes on until a Sniper Check will roll a Final DR of 3. When every eligible unit making it does, the fixture stops at the Check window: JOIN CHECK on every unit, then SNIPER CHECK · DRM. Otherwise it stops just after the Check the units that roll the 3 made. Either way the Sniper is pinned (its counter turns to its red-on-white face, the HUD marks it PINNED, the card and the log say SNIPER PINNED) and the units become TI. ${SNIPER_DICE}`,
+    build(f) {
+      sniperLineStart(f);
+      sought(f, seekCheck(f, 'pinned'), 'Sniper Check that pins');
+    },
+  },
+  {
+    id: 'sniper-check-kill',
+    scenarioId: 'asl-testbed-hob',
+    title: 'Snipers: a Sniper Check that eliminates the Sniper (A14.4)',
+    description:
+      `As sniper-check-pin (the same firing line), for a Final DR of 2 or less: stopped at the window when every eligible unit making the Check rolls it (JOIN CHECK on every unit, then SNIPER CHECK · DRM), else just after the Check that did. The Sniper is eliminated and its side's SAN goes down by one (the HUD shows it). ${SNIPER_DICE}`,
+    build(f) {
+      sniperLineStart(f);
+      sought(f, seekCheck(f, 'eliminated'), 'Sniper Check that eliminates');
+    },
+  },
+  {
+    id: 'sniper-pinned',
+    scenarioId: 'asl-testbed-hob',
+    title: 'Snipers: a pinned Sniper may not forfeit (A14.31)',
+    description:
+      `On the firing line of sniper-check-pin, fire goes on until a side's Sniper is pinned in that side's own Player Turn, with the decision back to that side. Right-click its Sniper counter: "Sniper orders…" shows "Forfeit an effective dr to reposition" greyed, with the reason (a pinned Sniper forfeits every further attack and repositioning that Player Turn). The HUD marks it PINNED; it is unpinned as the next Player Turn begins. ${SNIPER_DICE}`,
+    build(f) {
+      sniperLineStart(f);
+      const pinnedOwn: SniperWant = (engine, state) => {
+        const d = engine.currentDecision(state);
+        return !!d && d.kind === 'phase' && d.owner === state.attacker && sniperPinned(engine.env(state), state.attacker);
+      };
+      sought(f, seekSniper(f, pinnedOwn, { turns: 5, deep: true }), 'Sniper pinned in its own Player Turn');
+    },
+  },
+  {
+    id: 'sniper-step-location',
+    scenarioId: 'asl-testbed',
+    title: 'Snipers: the Sniper player chooses the Location (A14.2)',
+    description: `Russian squads stand on both levels of the K4 and K5 buildings. Fire goes on until a Sniper's target hex holds eligible targets in more than one Location (a building's ground level and an upper level): its owner chooses the Location, a handle on each. ${SNIPER_DICE}`,
+    build(f) {
+      // The 9-1's building holds a squad upstairs too (K4 ground and level 1): a Sniper attack there asks which Location.
+      f.holdSnipers = true;
+      testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.447#1': 'uK4:1', 'ru.447#2': 'uK5', 'ru.426#1': 'uK5:1' });
+      placeSniperNear(f, 'uK4');
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+      sought(f, seekSniper(f, choiceStep('location'), { turns: 5, deep: true }), 'choice of Location');
+    },
+  },
+  {
+    id: 'sniper-step-hex',
+    scenarioId: 'asl-testbed',
+    title: 'Snipers: the Sniper player chooses among equidistant hexes (A14.21)',
+    description: `Fire goes on until a Sniper's target hex holds no target and two or more hexes closest to it tie at the lowest TEM: its owner chooses one, lit green on the map. ${SNIPER_DICE}`,
+    build(f) {
+      sniperStart(f);
+      sought(f, seekSniper(f, choiceStep('hex'), { turns: 5, deep: true }), 'choice among equidistant hexes');
+    },
+  },
+  {
+    id: 'sniper-step-pick',
+    scenarioId: 'asl-testbed',
+    title: 'Snipers: the Sniper may choose the enemy Sniper counter (A14.2, A14.31)',
+    description: `The Russian Sniper counter is placed beside a Russian squad, which moves into its hex in the Russian Turn 1 MPh. Fire goes on until a German Sniper attack comes to that hex: the German may choose the enemy Sniper (A14.31: its counter is part of every Location in its hex), or Random Selection among the units. ${SNIPER_DICE}`,
+    build(f) {
+      // The Russian Sniper counter beside a Russian unit, which moves into its hex in the Russian Turn 1 MPh: the counter is
+      // "part of every Location in the hex it occupies" (A14.31), so a German Sniper attack there may choose it or the unit.
+      f.holdSnipers = true;
+      testbedSetup(f, TESTBED_FORTIFIED);
+      const env = f.engine.env(f.state);
+      const map = statics(env).map;
+      const ru = Object.values(f.state.pieces).filter((p) => p.side === 'ru' && p.loc.kind === 'hex' && defOf(env, p).kind === 'squad').sort(byId);
+      const hexes = sniperPlacement(env, 'ru').hexes;
+      const pair = ru.flatMap((p) => hexes.filter((h) => map.distance(h, (p.loc as { hex: HexId }).hex) === 1).map((h) => ({ p, h })))[0];
+      if (!pair) throw new Error('Fixture: no Russian Sniper hex beside a Russian squad');
+      f.act({ type: 'sniper.place', hex: pair.h });
+      placeSniperNear(f, pair.h);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      f.move([pair.p.id], [pair.h]);
+      sought(f, seekSniper(f, choiceStep('pick'), { turns: 5, deep: true }), 'choice of the enemy Sniper');
+    },
+  },
+  {
+    id: 'sniper-mph',
+    scenarioId: 'asl-testbed',
+    title: 'Snipers: a Sniper attack called for in the MPh (A14.1)',
+    description: `The Germans move toward the Russians, stack by stack, and the Russians fire at them as they move, until a DR of 7 in the MPh (a Defensive First Fire DR, or a check it causes) calls for a Sniper whose dr is effective. The forfeit window is open; the attack that follows may hit the moving stack, which then moves no further if broken or pinned. ${SNIPER_DICE}`,
+    build(f) {
+      testbedSetup(f, TESTBED_FORTIFIED);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      sought(f, seekSniper(f, forfeitOpen('MPh'), { turns: 5, moves: true, firePhases: false }), 'effective Sniper dr in the MPh');
     },
   },
 );

@@ -8,6 +8,8 @@ import { casualties } from '../sk1/scenario';
 import { isKnownTo } from '../sk1/known';
 import { P as MP, type CasualtyFn, type FailMcFn } from '../sk1/morale';
 import { T, isBroken, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
+import { dropConcealment } from '../sk4/concealment';
+import { isConcealed } from '../sk4/status';
 
 /**
  * Prisoners (ASLRB A20): the prisoner piece, its Guard, the Unarmed unit, and the Victory Condition value of a capture.
@@ -255,6 +257,10 @@ export function capture(ctx: Ctx, unit: PieceId, guard: PieceId, how: CapturedEv
   const from = (p.tags[WAS_DEF] as string | undefined) ?? p.defId;
   const to = unarmedDefFor(ctx, p);
   const keep: Piece['tags'] = smc(ctx, p) && p.tags[T.wounds] !== undefined ? { [T.wounds]: p.tags[T.wounds]! } : {};
+  // A concealed unit that "becomes ... captured" loses its "?" (A12.121 Case A): its captor, in its Location or beside it,
+  // has it in hand, and a prisoner shares only its Guard's "?" (Q&A to A12.121 & A20.5). The loss goes first, so its stack
+  // is made whole before the prisoner leaves it.
+  if (isConcealed(p) && p.loc.kind === 'hex') dropConcealment(ctx, [unit], 'captured');
   ctx.emit(CAPTURED_EVENT, { unit, guard, from, to, how, ...(why ? { why } : {}), at, tags: keep } satisfies CapturedEvent);
   // A unit captured again (recaptured) was released before: its CVP go back to the captor.
   ledger(ctx, pieceOf(ctx, unit), 'captured', vp, why === 'mopUp' ? 'surrendered (Mopping Up, ASLRB A12.153)' : how === 'surrender' ? 'surrendered (ASLRB A20.21)' : 'captured (ASLRB A20.22)', from);

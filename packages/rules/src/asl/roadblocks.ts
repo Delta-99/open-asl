@@ -13,6 +13,7 @@ import { fortCounters, removeFortification, revealFortification, roadblockExtens
 import { ammoColumn } from '../sk2/ammo';
 import { OP, shotContext, toHitNumber, type ResolveHitFn, type ShotCtx } from '../sk2/ordnance';
 import { acrossObstacle, hasWa, hasWaOver } from './wallAdvantage';
+import { drNeeded, noteOriginalDr } from '../common/dice';
 
 /*
  * Roadblocks in play (ASLRB B29.2–B29.5; full ASL only: neither Starter Kit rulebook has them).
@@ -444,7 +445,7 @@ export const aslRoadblocksModule: RuleModule = {
   requires: ['asl.fortifications', 'asl.wallAdvantage', 'asl.los', 'sk1.movement', 'sk1.fire'],
   install(r) {
     r.contribute({ id: 'asl.roadblock.los', query: 'los.hexsides', ref: 'ASLRB B29.2', apply: (v, _c, env) => [...v, ...roadblockObstacles(env)] });
-    r.event<{ roadblock: string; a: HexId; b: HexId; indirect: boolean; th?: number | null; final?: number; hit: boolean; column?: number; dr?: number; iftFinal?: number; kia: boolean }>({ type: 'asl.roadblock.he', apply() {} });
+    r.event<{ roadblock: string; a: HexId; b: HexId; indirect: boolean; th?: number | null; final?: number; hit: boolean; column?: number; dr?: number; iftFinal?: number; kia: boolean; noDr?: true }>({ type: 'asl.roadblock.he', apply() {} });
     r.event<{ units: PieceId[]; final: number; th: number }>({ type: 'asl.roadblock.thMissed', apply() {} });
 
     // ---------------------------------------------------------------- TEM
@@ -740,7 +741,16 @@ export const aslRoadblocksModule: RuleModule = {
           ctx.emit('asl.roadblock.he', { roadblock: c.id, a: o.a, b: o.b, indirect, ...(indirect ? {} : { th: thn?.th ?? null, final }), hit: false, kia: false });
           continue;
         }
-        if (dr === undefined) dr = ctx.roll(`IFT vs roadblock ${o.a}–${o.b} (ASLRB B29.5)`).total;
+        // No DR where even an Original 2 cannot be a KIA: it could yield no game result but a SAN (ASLRB A14.1).
+        if (dr === undefined && !drNeeded(ctx, { kind: 'IFT', by: sc.side, target: sc.target, yields: statics(ctx).tables.ift(column, 2 + (indirect ? 2 : 0)).kind === 'KIA' })) {
+          ctx.emit('asl.roadblock.he', { roadblock: c.id, a: o.a, b: o.b, indirect, ...(indirect ? {} : { th: thn?.th ?? null, final }), hit: true, column, kia: false, noDr: true });
+          continue;
+        }
+        if (dr === undefined) {
+          const roll = ctx.roll(`IFT vs roadblock ${o.a}–${o.b} (ASLRB B29.5)`);
+          noteOriginalDr(ctx, roll, 'IFT', sc.side);
+          dr = roll.total;
+        }
         const iftFinal = dr + (indirect ? 2 : 0);
         const kia = statics(ctx).tables.ift(column, iftFinal).kind === 'KIA';
         ctx.emit('asl.roadblock.he', { roadblock: c.id, a: o.a, b: o.b, indirect, ...(indirect ? {} : { th: thn?.th ?? null, final }), hit: true, column, dr, iftFinal, kia });

@@ -1,7 +1,7 @@
 import { CounterPortrait } from '../game/CounterPortrait';
 import type { DragEvent } from 'react';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
-import { defOf } from '@asl/rules';
+import { defOf, humanize } from '@asl/rules';
 import { counterImage } from '../game/assets';
 import { pieceLabel } from '../game/describe';
 import { DRAG_TYPE } from '../board/BoardView';
@@ -59,7 +59,7 @@ export function SetupTray({ env, title, hint, todo, groups, pending, picked, onP
       <button
         key={p.id}
         className={`tray-counter ${picked === p.id ? 'picked' : ''} ${pending[p.id] ? 'placed' : ''}`}
-        title={`${pieceLabel(env, p)}${p.tags['malf'] === true ? ' (malfunctioned)' : ''}${pending[p.id] ? ` — in ${pending[p.id]}${extra ? ` ${extra}` : ''}${readOnly ? '' : '; drag to move, or click the hex label to take back'}` : readOnly ? ' — not placed yet' : ''}`}
+        title={`${pieceLabel(env, p)}${p.tags['malf'] === true ? ' (malfunctioned)' : ''}${pending[p.id] ? ` — in ${humanize(env, pending[p.id]!)}${extra ? ` ${extra}` : ''}${readOnly ? '' : '; drag to move, or click the hex label to take back'}` : readOnly ? ' — not placed yet' : ''}`}
         draggable={!readOnly}
         onDragStart={(e) => {
           if (readOnly) return;
@@ -70,7 +70,7 @@ export function SetupTray({ env, title, hint, todo, groups, pending, picked, onP
         onClick={() => !readOnly && onPick(picked === p.id ? null : p.id)}
       >
         {img ? <CounterPortrait env={env} piece={p} src={img} size={52} alt={pieceLabel(env, p)} /> : <span className="noimg">{defOf(env, p).kind}</span>}
-        {pending[p.id] && readOnly && <span className="tray-hex static">{pending[p.id]}</span>}
+        {pending[p.id] && readOnly && <span className="tray-hex static">{humanize(env, pending[p.id]!)}</span>}
         {pending[p.id] && !readOnly && (
           <span
             className="tray-hex"
@@ -81,7 +81,7 @@ export function SetupTray({ env, title, hint, todo, groups, pending, picked, onP
               onUnplace(p.id);
             }}
           >
-            {pending[p.id]} ×
+            {humanize(env, pending[p.id]!)} ×
           </span>
         )}
       </button>

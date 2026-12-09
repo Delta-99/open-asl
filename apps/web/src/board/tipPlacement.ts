@@ -58,3 +58,29 @@ export function clearTip(want: TipBox, other: number, width: number, top: number
   const placed = best ?? { x, y };
   return { edge: want.left ? placed.x + width : placed.x, left: want.left, top: placed.y, ...(!best ? { crowded: true } : {}) };
 }
+
+/** A rectangle on the map (view space): a handle, its tag, or a badge. */
+export interface PlaceBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/**
+ * Where a hex badge's pill (its centre `x`, `w` × `h`) stands so that it covers none of `boxes` (the handles drawn about
+ * the hex and their tags): the first of `spots` (centre ys, in the order wanted) clear of them all; if none is, the
+ * first one pushed on, away from the hex centre `cy`, past every box it would lie on.
+ */
+export function badgeSpot(x: number, w: number, h: number, spots: number[], cy: number, boxes: PlaceBox[], gap: number): number {
+  const hits = (y: number) => boxes.filter((b) => b.x1 > x - w / 2 && b.x0 < x + w / 2 && b.y1 > y - h / 2 && b.y0 < y + h / 2);
+  const clear = spots.find((y) => !hits(y).length);
+  if (clear !== undefined) return clear;
+  let y = spots[0]!;
+  for (let n = 0; n <= boxes.length; n++) {
+    const hit = hits(y);
+    if (!hit.length) break;
+    y = y <= cy ? Math.min(...hit.map((b) => b.y0)) - gap - h / 2 : Math.max(...hit.map((b) => b.y1)) + gap + h / 2;
+  }
+  return y;
+}

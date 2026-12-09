@@ -9,6 +9,8 @@ import {
 import {
   HexGridMap,
   SK4_TERRAIN,
+  CZ5_DEF,
+  CZ5_DEF_ID,
   UNKNOWN_DEF,
   UNKNOWN_DEF_ID,
   piecesModule,
@@ -91,6 +93,7 @@ export const COUNTERS: Record<string, CounterDef> = {
   'ja.L8p1': { id: 'ja.L8p1', nationality: 'ja', kind: 'leader', morale: 8, brokenMorale: 8, leadership: 1, selfRally: true, noBrokenSide: true },
   'ja.LMG': { id: 'ja.LMG', nationality: 'ja', kind: 'sw', type: 'LMG', fp: 2, range: 6, pp: 1, rof: 1, b: 11, repair: 1, removeOnRepair6: true },
   'ja.MMG': { id: 'ja.MMG', nationality: 'ja', kind: 'sw', type: 'MMG', fp: 4, range: 11, pp: 3, rof: 2, b: 11, repair: 2, removeOnRepair6: true },
+  'ja.MTR': { id: 'ja.MTR', nationality: 'ja', kind: 'sw', type: 'MTR', ordnance: { caliber: 50, barrel: '*', minRange: 1, maxRange: 16, specialAmmo: [{ kind: 'SMOKE', steps: [{ n: 7 }] }, { kind: 'WP', steps: [{ n: 6 }] }] }, fp: 0, range: 16, pp: 4, rof: 2, repair: 1, removeOnRepair6: true },
   'ja.ATR': { id: 'ja.ATR', nationality: 'ja', kind: 'sw', type: 'ATR', fp: 1, range: 12, pp: 5, rof: 2, repair: 1, removeOnRepair6: true },
   'am.768': { id: 'am.768', nationality: 'am', kind: 'squad', quality: 'E', fp: 7, range: 6, morale: 8, brokenMorale: 8, selfRally: false, assaultFire: true, smoke: 3, elrExempt: true, reducesTo: 'am.348h' },
   'am.348h': { id: 'am.348h', nationality: 'am', kind: 'hs', quality: 'E', fp: 3, range: 4, morale: 8, brokenMorale: 7, selfRally: false, assaultFire: false, elrExempt: true },
@@ -160,6 +163,8 @@ export const COUNTERS: Record<string, CounterDef> = {
   'ge.otv.cmg': { id: 'ge.otv.cmg', nationality: 'ge', kind: 'sw', type: 'CMG', fp: 5, range: 12, pp: 0, fixed: true, b: 12, repair: 1 },
   // The "?" a redacted view puts over a concealed stack (SK4 8.3), as the content package registers it.
   [UNKNOWN_DEF_ID]: { ...UNKNOWN_DEF },
+  // The 5/8" "?" of full ASL (ASLRB A12.2), as the content package registers it beside the 1/2" one.
+  [CZ5_DEF_ID]: { ...CZ5_DEF },
 };
 
 /** TEST FIXTURE IFT matching every data point in the SK1 rulebook examples. Not the real chart. */

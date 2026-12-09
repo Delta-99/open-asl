@@ -297,16 +297,19 @@ describe('Snap Shot (ASLRB A8.15)', () => {
       s = act(engine, s, { type: 'move.step', to: 'uR4' }).state;
       expect(engine.legalActions(s, 'ge').some((a) => a.type === 'defFire' && (a['decl'] as { snap?: unknown }).snap)).toBe(true);
       const r = act(engine, s, { type: 'defFire', decl: { units: ['g'], sw: [], target: 'uR4', snap: ['uR4', 'uQ4'] } });
-      expect(attackOf(r.events)!.attack.snap).toEqual(['uR4', 'uQ4']);
-      expect(labels(r.events).some((l) => /FFNAM|FFMO/.test(l))).toBe(false);
-      return r.events.find((e) => e.type === 'sk1.fire.result')!.payload as { unit: string; result: { kind: string }; explain: { id: string }[] };
+      return r.events;
     };
-    const ce = shoot(true);
+    const ceEvents = shoot(true);
+    expect(attackOf(ceEvents)!.attack.snap).toEqual(['uR4', 'uQ4']);
+    expect(labels(ceEvents).some((l) => /FFNAM|FFMO/.test(l))).toBe(false);
+    const ce = ceEvents.find((e) => e.type === 'sk1.fire.result')!.payload as { unit: string; result: { kind: string }; explain: { id: string }[] };
     expect(ce.unit).toBe('t34');
     expect(ce.explain.map((x) => x.id)).toContain('sk3.drm.ce');
+    // A Buttoned Up AFV is unharmed by the squad's fire whatever it rolls, so no DR is made (A14.1); the shot is still made.
     const bu = shoot(false);
-    expect(bu.result.kind).toBe('none');
-    expect(bu.explain.map((x) => x.id)).toContain('sk3.bu');
+    expect(bu.some((e) => e.type === 'dice.rolled')).toBe(false);
+    expect(bu.some((e) => e.type === 'sk1.fire.result')).toBe(false);
+    expect((bu.find((e) => e.type === 'sk1.fire.noDr')!.payload as { attack: { snap?: unknown } }).attack.snap).toEqual(['uR4', 'uQ4']);
   });
 
   it('rubble in the hex left modifies the shot when the LOF crosses it on the way to the hexside (A8.15, B24.3)', () => {

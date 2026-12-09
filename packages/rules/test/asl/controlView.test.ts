@@ -76,10 +76,11 @@ describe('A26.15 the Control view, further', () => {
         { id: 'g1', def: 'ge.467', side: 'ge', hex: 'zM8' },
       ],
     });
-    // The building is German to begin with (declared and true alike).
+    // The building is German to begin with (declared, known to each side and true alike).
+    const ge = { hexes: { zK5: 'ge' }, buildings: { K5: 'ge' } };
     const held = engine.applyEvents(state, [
-      { type: 'sk1.control', payload: { state: { hexes: { zK5: 'ge' }, buildings: { K5: 'ge' } } } },
-      { type: 'asl.control.declared', payload: { state: { hexes: { zK5: 'ge' }, buildings: { K5: 'ge' } } } },
+      { type: 'sk1.control', payload: { state: ge } },
+      { type: 'asl.control.declared', payload: { state: ge, known: { ge, ru: ge } } },
     ]);
     let s = act(engine, held, { type: 'move.start', units: ['r1'] }).state;
     s = act(engine, s, { type: 'move.step', to: 'zK5' }).state;

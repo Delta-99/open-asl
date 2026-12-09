@@ -5,6 +5,7 @@ import { isHidden } from '../sk2/status';
 import { T, isBroken, isGoodOrder, mmc, setTags, smc } from '../sk1/status';
 import { dropConcealment } from './concealment';
 import { isConcealed } from './status';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * A card's once-per-game dr (S64 SSR 2 and 3). From Game Turn `fromTurn` ("after Game Turn 1" is
@@ -140,6 +141,7 @@ function nmcConcealment(ctx: Ctx, q: OnceDrParams, side: SideId) {
     const morale = ctx.query('unit.morale', { unit: p.id }, mmc(ctx, p)!.morale);
     const drm = ctx.query('mc.drm', { unit: p.id, kind: 'MC', reason: `${ruleName(q)} NMC` }, 0);
     const roll = ctx.roll(`${ruleName(q)}: NMC for ${p.id}`);
+    noteOriginalDr(ctx, roll, 'MC', p.side, p.id);
     const final = roll.total + drm;
     const failed = final > morale;
     const lost = failed && isConcealed(p);

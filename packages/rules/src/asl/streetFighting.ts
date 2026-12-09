@@ -13,6 +13,8 @@ import { minefieldAt, wireAt } from './fortifications';
 import { mineAttack } from './mines';
 import { isBuildingLoc } from './rubble';
 import { wireArrive } from './wire';
+import { hiddenSpotAmong } from './concealment';
+import { isHidden } from '../sk2/status';
 
 /**
  * Street Fighting (ASLRB A11.8, D7.211).
@@ -190,11 +192,20 @@ export const aslStreetFightingModule: RuleModule = {
         done();
       },
     });
+    // The offer counts no hidden unit in full ASL (`move.firstFireCountsHidden`): it opens where a building qualifying for
+    // the vehicle's road hex is one the card could let the DEFENDER hide a unit in, whether one is there or not (ASLRB A12.3,
+    // A12.1 footnote 18).
     r.contribute({
       id: 'asl.street.firstFire',
       query: 'move.firstFireAvailable',
       ref: 'ASLRB A11.8, D7.211',
-      apply: (v, { side }, env) => v || streetReactors(env, side).length > 0,
+      apply(v, { side }, env) {
+        if (v) return v;
+        const hiddenToo = env.query('move.firstFireCountsHidden', {}, true);
+        if (streetReactors(env, side).some((id) => hiddenToo || !isHidden(pieceOf(env, id)))) return true;
+        const ms = moveState(env);
+        return !hiddenToo && !!ms?.vehicle && !!ms.hex && hiddenSpotAmong(env, side, streetBuildings(env, hexOfLoc(ms.hex)));
+      },
     });
   },
 };

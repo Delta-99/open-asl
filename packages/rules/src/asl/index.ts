@@ -69,6 +69,11 @@ import { aslHeroesModule } from './heroes';
 import { aslBerserkModule } from './berserk';
 import { aslChargeModule } from './charge';
 import { aslWoundsModule } from './wounds';
+import { aslSniperModule } from './sniper';
+import { aslSniperTargetModule } from './sniperTarget';
+import { aslSniperResolveModule } from './sniperResolve';
+import { aslSniperCheckModule } from './sniperCheck';
+import { aslDrNeededModule } from './drNeeded';
 
 export { BYPASS_CZ, aslBypassModule, bypassable, bypassCorners, plan as bypassPlan, type BypassCzFn } from './bypass';
 export { aslFieldPromotionModule } from './fieldPromotion';
@@ -141,9 +146,17 @@ export * from './berserk';
 export * from './charge';
 export * from './fullView';
 export * from './wounds';
+export * from './sniper';
+export * from './sniperTarget';
+export * from './sniperResolve';
+export * from './sniperCheck';
+export * from './sniperTiming';
+export * from './drNeeded';
 export * from './integrity';
 export * from './controlView';
 export * from './concealment';
+export { HIDDEN_ACTS, HIDDEN_LOSSES, aslHipFullModule, comeOutIllegal, comeOutUnits, gunHipIllegal, type ComeOutAction } from './hipFull';
+export { aslCz58Module, movesAsIllegal, type CzMovesAsAction } from './cz58';
 export * from './search';
 export * from './mopUp';
 export * from './czWindow';
@@ -174,6 +187,8 @@ import { aslInspectionModule } from './inspection';
 import { aslConcealmentModule, aslCzDetectModule } from './concealment';
 import { aslSearchModule } from './search';
 import { aslMopUpModule } from './mopUp';
+import { aslHipFullModule } from './hipFull';
+import { aslCz58Module } from './cz58';
 import { czWindowModule } from './czWindow';
 import { concealmentModule } from '../sk4/concealment';
 
@@ -181,6 +196,6 @@ import { concealmentModule } from '../sk4/concealment';
  * Concealment in full ASL (A12): the Starter Kit's module with the full ASL one over it. A full ASL ruleset installs them
  * after the core (`rulesetFor`); a test of another rule may leave them out.
  */
-export const aslConcealmentModules: RuleModule[] = [concealmentModule, czWindowModule, aslConcealmentModule, aslSearchModule, aslMopUpModule];
+export const aslConcealmentModules: RuleModule[] = [concealmentModule, czWindowModule, aslConcealmentModule, aslSearchModule, aslMopUpModule, aslHipFullModule, aslCz58Module];
 
-export const aslCoreModules: RuleModule[] = [aslFreshIdModule, aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslCzDetectModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFollowUpModule, aslSprayingFireModule, aslMgDirectionModule, aslMgVehiclesModule, aslSwSelfDestructionModule, aslDismantledModule, aslFieldOfFireModule, aslFireLanesModule, aslCoweringModule, aslFpfModule, aslEncirclementModule, aslLeaderLossModule, aslDesperationMoraleModule, aslDisruptionModule, aslPrisonersModule, aslSurrenderModule, aslVolBreakModule, aslRoutModule, aslFanaticModule, aslAmmoShortageModule, aslStealthModule, aslCloseCombatModule, aslWithdrawalModule, aslStreetFightingModule, aslCaptureModule, aslGuardsModule, aslEscapeModule, aslHeatOfBattleModule, aslHeroesModule, aslBerserkModule, aslChargeModule, aslWoundsModule, aslControlViewModule, aslInspectionModule];
+export const aslCoreModules: RuleModule[] = [aslFreshIdModule, aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslCzDetectModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFollowUpModule, aslSprayingFireModule, aslMgDirectionModule, aslMgVehiclesModule, aslSwSelfDestructionModule, aslDismantledModule, aslFieldOfFireModule, aslFireLanesModule, aslCoweringModule, aslFpfModule, aslEncirclementModule, aslLeaderLossModule, aslDesperationMoraleModule, aslDisruptionModule, aslPrisonersModule, aslSurrenderModule, aslVolBreakModule, aslRoutModule, aslFanaticModule, aslAmmoShortageModule, aslStealthModule, aslCloseCombatModule, aslWithdrawalModule, aslStreetFightingModule, aslCaptureModule, aslGuardsModule, aslEscapeModule, aslHeatOfBattleModule, aslHeroesModule, aslBerserkModule, aslChargeModule, aslWoundsModule, aslSniperModule, aslSniperTargetModule, aslSniperResolveModule, aslSniperCheckModule, aslDrNeededModule, aslControlViewModule, aslInspectionModule];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sk2CoreModules, sk3CoreModules } from '@asl/rules';
+import { CZ5_DEF, CZ5_DEF_ID, CZ_CA, CZ_CLAIM, CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, piecesModule, redactState, sk1CoreModules, sk2CoreModules, sk3CoreModules, turnModule } from '@asl/rules';
 import { GE_VS_BR, RU_VS_GE, act, makeEngine, type PieceSpec } from '../../../packages/rules/test/fixtures';
 import { directedShotOptions, shotOptions } from '../src/game/ordnance';
 
@@ -26,6 +26,25 @@ describe('vehicle Main Armament fire options', () => {
     for (const o of noTank.filter((o) => o.type === 'VTT')) expect(o.hint).toMatch(/No enemy vehicle/);
     const tank = options([t34(), { id: 'pziv', def: 'ge.pzivf2', side: 'ge', hex: 'yM5', tags: { vca: 3, ca: 3 } }]);
     expect(tank.find((o) => o.type === 'VTT')?.available).toBe(true);
+  });
+});
+
+describe('full ASL: the Vehicle Target Type at a 5/8" "?" stack (C3.31, A12.2, A12.11)', () => {
+  it('offered with no vehicle in sight when an enemy 5/8" stack stands on the map, read from the firing side\'s view', () => {
+    const q5 = (id: string): PieceSpec => ({ id, def: CZ5_DEF_ID, side: 'ge', hex: 'yM5', tags: { [CZ_CLAIM]: 'vehicle', [CZ_CA]: 3 } });
+    const { engine, state } = makeEngine({
+      pieces: [t34(), q5('d1'), q5('d2'), { id: 'far', def: 'ge.467', side: 'ge', hex: 'yA1' }],
+      scenario: { ...RU_VS_GE, firstSide: 'ge', date: '20 August 1942', month: 8 } as never,
+      modules: [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules, ...aslConcealmentModules],
+      counters: { [CZ_DEF_ID]: CZ_DEF, [CZ5_DEF_ID]: CZ5_DEF },
+      // In woods: out of Concealment Terrain a stack claiming a vehicle would lose its "?" in the T-34's LOS (Case H).
+      terrain: { yM5: { terrain: 'woods' } },
+      startPhase: 'DFPh',
+    });
+    const view = redactState(engine, state, 'ru');
+    const vtt = shotOptions(engine.env(view), 't34', 'final').filter((o) => o.type === 'VTT');
+    expect(vtt.length).toBeGreaterThan(0);
+    expect(vtt.some((o) => o.available)).toBe(true);
   });
 });
 

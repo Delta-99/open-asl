@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepEqual, type Action, type GameState, type LoggedEvent } from '@asl/engine';
+import { type Action, type GameState, type LoggedEvent, sameView } from '@asl/engine';
 import { entrenchers, fortCounters, fortificationView, moveState, parseLabor, redactState, type FortRecord } from '@asl/rules';
 import { ASL_TESTBED_SCENARIO, FixtureBuilder, fixtureActions, newGame } from '../src';
 
@@ -188,7 +188,7 @@ describe('What the other seat sees', () => {
         const redact = (x: GameState) => redactState(f.engine, x, viewer);
         const stream = f.engine.redactTransition(viewer, redact, f.state, t.events as LoggedEvent[]);
         const snapshot = redact(t.state);
-        expect(deepEqual(f.engine.applyEvents(views.get(viewer)!, stream), snapshot), `${viewer}: fold after ${a.type}`).toBe(true);
+        expect(sameView(f.engine.applyEvents(views.get(viewer)!, stream), snapshot), `${viewer}: fold after ${a.type}`).toBe(true);
         const json = JSON.stringify(stream) + JSON.stringify(snapshot);
         expect(json, `${viewer} sees the counter`).not.toContain(`"${fox.id}"`);
         expect(stream.some((e) => e.type === 'asl.entrench.move'), `${viewer} sees a move beneath`).toBe(false);

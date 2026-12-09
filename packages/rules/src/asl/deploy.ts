@@ -6,8 +6,8 @@ import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { RP, type RphActedFn, type RphActionKind } from '../sk1/rally';
 import { DEPLOYED_FROM, mergeHalfSquads, splitSquad, type DeployQuota } from '../sk1/setupDeploy';
 import { T, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc, squadEquivalents } from '../sk1/status';
-import { revealUnit } from '../sk2/hip';
-import { isHidden } from '../sk2/status';
+import { hiddenActs } from '../sk2/hip';
+import { concealmentActive, dropConcealment } from '../sk4/concealment';
 import { WA_TAG } from './wallAdvantage';
 import { laborTag, parseLabor } from './labor';
 
@@ -367,9 +367,12 @@ export const aslDeployModule: RuleModule = {
       },
       resolve(ctx, a, d) {
         const side = rallySide(ctx, d);
-        // A hidden squad and its leader are placed on the board to Deploy (Q&A to A1.31 & A12.3).
-        for (const id of [a.unit, a.leader]) if (isHidden(pieceOf(ctx, id))) revealUnit(ctx, id, 'deploy');
+        // A hidden squad and its leader are placed on the board to Deploy (Q&A [K33] to A1.31, A12.3 & A12.32), beneath a "?"
+        // (A12.31, a voluntary act); the attempt and the leader's modifier are "?"-loss activities in a Good Order enemy's LOS
+        // within 16 hexes (A12.141), pass or fail.
+        for (const id of [a.unit, a.leader]) hiddenActs(ctx, id, 'deploy');
         const p = pieceOf(ctx, a.unit);
+        if (concealmentActive(ctx) && p.loc.kind === 'hex') dropConcealment(ctx, [a.unit, a.leader], 'deploy', [locOf(ctx.state, p)!]);
         const m = mmc(ctx, p)!;
         const morale = ctx.query('unit.morale', { unit: a.unit }, m.morale);
         const drm = ctx.query('unit.leadership', { unit: a.leader, for: a.unit }, smc(ctx, pieceOf(ctx, a.leader))!.leadership);
@@ -415,7 +418,9 @@ export const aslDeployModule: RuleModule = {
       validate: (env, a, d) => recombineIllegal(env, rallySide(env, d), a.units, a.leader ?? null) ?? (a.leader ? null : 'Name the leader who permits the Recombination (A1.32)'),
       resolve(ctx, a, d) {
         const side = rallySide(ctx, d);
-        for (const id of [...a.units, a.leader]) if (isHidden(pieceOf(ctx, id))) revealUnit(ctx, id, 'recombine');
+        // Hidden HS and leader beneath a "?" to Recombine, the act then judged as any other (A12.31, A12.141).
+        for (const id of [...a.units, a.leader]) hiddenActs(ctx, id, 'recombine');
+        if (concealmentActive(ctx)) dropConcealment(ctx, [...a.units, a.leader], 'recombine', [locOf(ctx.state, pieceOf(ctx, a.units[0]!))!]);
         const [keep, gone] = [...a.units].sort() as [PieceId, PieceId];
         const k = pieceOf(ctx, keep);
         const g = pieceOf(ctx, gone);

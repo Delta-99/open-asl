@@ -10,6 +10,16 @@ export interface RuntimeManifest {
   migrations: { from: string; to: string; id: string; kind: string }[];
 }
 
+/**
+ * The runtime a new or continued game runs on while no rules release has been activated. In production that is the
+ * baseline, the rules every game began under before releases were recorded. On the local emulators nothing was ever
+ * released, so the baseline would hold every game to those first rules while the screen offers the current ones (an
+ * action the screen offers would be refused as unknown): there the newest archived runtime is used.
+ */
+export function unreleasedRuntimeId(manifest: Pick<RuntimeManifest, 'currentId' | 'baselineId'>, emulators: boolean): string {
+  return emulators ? manifest.currentId : manifest.baselineId;
+}
+
 export function recordingLoader(manifest: RuntimeManifest, load: (id: string) => Promise<Omit<RecordingRuntime, 'id'>>) {
   const registry = new RecordingRegistry();
   const pending = new Map<string, Promise<void>>();

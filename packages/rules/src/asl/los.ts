@@ -7,6 +7,7 @@ import { grainInSeason, terrainOf, type LosTrace } from '../sk1/terrain';
 import { heightOf } from '../sk2/elevation';
 import { orchardsInSeason } from '../sk2/ssr';
 import { rubbledHeights } from './rubble';
+import { hexName } from '../labels';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
@@ -85,9 +86,11 @@ export const aslLosModule: RuleModule = {
 function blockedBy(env: QueryEnv, res: LosResult): string {
   const o = res.obstacle;
   if (!o) return res.crest ? 'higher ground (Crest Line)' : 'terrain obstacle';
-  if (o.hexside) return `the ${o.terrain} on ${o.hexside[0]}–${o.hexside[1]} (ASLRB ${o.terrain === 'roadblock' ? 'B29.2' : 'B9.2'})`;
+  // Hexes as players name them (no board letter on a map of one board).
+  const hx = (h: string) => hexName(env, h);
+  if (o.hexside) return `the ${o.terrain} on ${hx(o.hexside[0])}–${hx(o.hexside[1])} (ASLRB ${o.terrain === 'roadblock' ? 'B29.2' : 'B9.2'})`;
   const h = statics(env).map.hex(o.hex);
   const name = o.terrain === 'hill' ? 'higher ground' : h?.obstacleHeight === 1.5 ? 'Two Story House' : (statics(env).terrain[o.terrain]?.name ?? o.terrain);
-  if (o.blind) return o.terrain === 'hill' ? `a Blind Hex behind the Crest Line in ${o.hex} (ASLRB B10.23)` : `a Blind Hex behind the ${name} in ${o.hex} (ASLRB A6.4)`;
-  return o.terrain === 'hill' ? `higher ground in ${o.hex} (Crest Line)` : `${name} in ${o.hex}`;
+  if (o.blind) return o.terrain === 'hill' ? `a Blind Hex behind the Crest Line in ${hx(o.hex)} (ASLRB B10.23)` : `a Blind Hex behind the ${name} in ${hx(o.hex)} (ASLRB A6.4)`;
+  return o.terrain === 'hill' ? `higher ground in ${hx(o.hex)} (Crest Line)` : `${name} in ${hx(o.hex)}`;
 }

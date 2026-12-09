@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, LoggedEvent } from '@asl/engine';
-import { CZ_DEF_ID, accessibleHexes, fortCounters, fortifiedState, locKey, moveState, statics } from '@asl/rules';
+import { isCz, accessibleHexes, fortCounters, fortifiedState, locKey, moveState, statics } from '@asl/rules';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isCz58Option } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /**
@@ -32,7 +32,7 @@ describe('Searching and Mopping Up in random play (ASLRB A12.152-A12.154)', () =
     };
     const buildingHex = (engine: Engine, state: GameState, to: string) => !!statics(engine.env(state)).map.hex(to.split(':')[0]!)?.buildingId;
     const weigh = weightedPicker((a: Action, _legal: Action[], state: GameState, engine: Engine) => {
-      if (isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
+      if (isSpray(a) || isMgOption(a) || isCz58Option(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
       if (a.type === 'conceal.drop') return 0.05;
       if (a.type === 'cz.window' || a.type === 'cz.strip') return 5;
       if (a.type === 'mopUp.guard') return 1;
@@ -78,7 +78,7 @@ describe('Searching and Mopping Up in random play (ASLRB A12.152-A12.154)', () =
         if (p.loc.kind !== 'hex') continue;
         const k = `${p.side}|${locKey(p.loc)}`;
         const e = byStack.get(k) ?? { cz: 0, real: 0 };
-        if (p.defId === CZ_DEF_ID) e.cz++;
+        if (isCz(p)) e.cz++;
         else if (p.tags['concealed'] === true && p.tags['hip'] !== true && !p.defId.includes('LMG') && !p.defId.includes('MMG') && !p.defId.includes('HMG') && !p.defId.includes('AT')) e.real++;
         byStack.set(k, e);
       }
@@ -90,7 +90,7 @@ describe('Searching and Mopping Up in random play (ASLRB A12.152-A12.154)', () =
       ...[213, 214].map((n): [number, string] => [n, 'search-basic']),
       ...[215, 216, 226, 227].map((n): [number, string] => [n, 'search-hidden']),
       ...[217, 218, 228, 229].map((n): [number, string] => [n, 'search-mines']),
-      ...[219, 220].map((n): [number, string] => [n, 'search-fortified']),
+      ...[219, 220, 234].map((n): [number, string] => [n, 'search-fortified']),
       ...[221, 222, 230, 231].map((n): [number, string] => [n, 'mopup']),
       ...[223, 224, 232, 233].map((n): [number, string] => [n, 'mopup-hidden']),
       [225, 'mopup-barred'],

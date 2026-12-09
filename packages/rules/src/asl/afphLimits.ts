@@ -1,5 +1,5 @@
 import type { PieceId, RuleModule } from '@asl/engine';
-import { byId, swHeldBy } from '../common/pieces';
+import { byId, defOf, isVehicleDef, swHeldBy } from '../common/pieces';
 import { MOVE_SPENT, type MoveSpentFn } from '../sk1/movement';
 import { setTags } from '../sk1/status';
 
@@ -30,6 +30,10 @@ export const aslAfphLimitsModule: RuleModule = {
     r.procedure<MoveSpentFn>(MOVE_SPENT, (next) => (ctx, units, exempt) => {
       next?.(ctx, units, exempt);
       for (const u of [...units].sort()) {
+        // A vehicle's MGs are part of the vehicle, not weapons it possesses: A4.41 limits "non-vehicular" weapons (and a
+        // concealed vehicle's MGs tagged on each MP would count them to the other side).
+        const holder = ctx.state.pieces[u];
+        if (holder && isVehicleDef(defOf(ctx, holder))) continue;
         for (const s of swHeldBy(ctx.state, u).sort(byId)) if (!exempt.includes(s.id) && s.tags[MF_HELD] === undefined) setTags(ctx, s.id, { [MF_HELD]: true });
       }
     });

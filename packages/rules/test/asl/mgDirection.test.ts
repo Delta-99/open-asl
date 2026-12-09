@@ -61,6 +61,12 @@ describe('Mandatory Fire Direction (ASLRB A9.4)', () => {
     expect(mgLongTargets(env2, buildAttack(env2, { units: [], sw: ['hmg'], target: 'uS5', directors: ['L'] }, 'prep', 'ru'))).toEqual(['g1', 'g2', 'g3']);
   });
 
+  it('a berserk unit is attacked at full FP: "unless they are broken/berserk/overstacked" (A9.4, A15.4)', () => {
+    const { engine, state } = game(russians([{ id: 'g1', def: 'ge.467', side: 'ge', hex: 'uS5', tags: { berserk: true } }, { id: 'g2', def: 'ge.467', side: 'ge', hex: 'uS5' }]));
+    const env = engine.env(state);
+    expect(mgLongTargets(env, buildAttack(env, { units: [], sw: ['hmg'], target: 'uS5', directors: ['L'] }, 'prep', 'ru'))).toEqual(['g2']);
+  });
+
   it('the contents of a pillbox are not treated as concealed (B30.7; Q&A [K33] to A9.4 & B30.7)', () => {
     const { engine, state } = game(russians([{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uS5' }]));
     const s: GameState = { ...state, pieces: { ...state.pieces, g: { ...state.pieces['g']!, loc: { kind: 'hex', hex: 'uS5', sub: 'pb' } } } };

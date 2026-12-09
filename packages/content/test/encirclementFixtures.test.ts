@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameEvent, GameState } from '@asl/engine';
 import { encirclementState, isEncircled, redactState } from '@asl/rules';
 import { ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_SCENARIO, fixtureActions, newGame } from '../src';
+import { withoutSnipers } from './snipers';
 
 /*
  * The dev fixtures of Encirclement, Cowering and FPF (ASLRB A7.7, A7.72, A7.9, A25.45, A8.31, A7.353), each played as its
@@ -9,7 +10,7 @@ import { ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_SCENARIO, fixtureActions, new
  */
 
 function load(id: string, sc = ASL_TESTBED_SCENARIO) {
-  const g = newGame(sc, 'fixture-test');
+  const g = newGame(withoutSnipers(sc), 'fixture-test');
   let state = g.state;
   for (const a of fixtureActions(g.engine, g.state, id)) state = g.engine.submit(state, a).state;
   return { engine: g.engine, state };

@@ -70,9 +70,9 @@ export const entryAfterFireModule: RuleModule = {
         setTags(ctx, w.id, { entryTurn: turn });
       }
     };
-    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos'])
+    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos', 'sk1.fire.noDr'])
       r.on<{ attack: { parts: PieceId[] } }>({
-        id: `ssr.entry-after-fire.${event === 'sk1.fire.attack' ? 'attack' : 'noLos'}`,
+        id: `ssr.entry-after-fire.${event === 'sk1.fire.attack' ? 'attack' : event === 'sk1.fire.noLos' ? 'noLos' : 'noDr'}`,
         event,
         handler: (ctx, ev) => fired(ctx, [...ev.payload.attack.parts].sort()[0]),
       });

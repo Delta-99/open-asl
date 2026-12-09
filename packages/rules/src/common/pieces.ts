@@ -11,6 +11,7 @@ import type {
 } from '@asl/engine';
 import type { CounterDef, GunDef, MmcDef, SmcDef, Statics, SwDef, VehicleDef } from './statics';
 import { isAt, locKey, locationAt, type LocId } from './location';
+import { installDrOriginal } from './dice';
 
 export const statics = (env: { statics: unknown }) => env.statics as Statics;
 
@@ -132,6 +133,8 @@ export interface PieceEvents {
 export const piecesModule: RuleModule = {
   id: 'common.pieces',
   install(r) {
+    // Every ruleset has the shared `dr.original` procedure (a no-op until a rule such as A14.1 wraps it).
+    installDrOriginal(r);
     r.event<PieceEvents['piece.created']>({
       type: 'piece.created',
       apply(d, p) {

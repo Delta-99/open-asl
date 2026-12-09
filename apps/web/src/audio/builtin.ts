@@ -22,6 +22,8 @@ export interface BuiltinEntry {
 
 export const BUILTIN: Partial<Record<SfxName, BuiltinEntry>> = {
   'fire.rifle': { files: all('rifle_volley_1', 'rifle_volley_2', 'rifle_volley_3'), gain: 0.85 },
+  // The Sniper's shot is the ordinary small arms (a manifest may give it a recording of its own).
+  'sniper.shot': { files: all('rifle_volley_1', 'rifle_volley_2', 'rifle_volley_3'), gain: 0.7 },
   'fire.pistol': { files: all('pistol_1', 'pistol_2'), gain: 0.7 },
   'fire.lmg': { files: all('lmg_1', 'lmg_2'), gain: 0.85 },
   'fire.mmg': { files: all('mmg_1', 'mmg_2', 'mmg_3'), gain: 0.9 },

@@ -2,6 +2,7 @@ import type { Ctx, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/eng
 import { byId, statics } from '../common/pieces';
 import { P as MP, type UnitFn } from './morale';
 import { T, drmNotes, isBroken, isPinned, setTags, smc, type DrmNote } from './status';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * A leader relieved of command by SSR (LMA5 SSR 4: "At each American RPh, from the second turn, the American 6+1
@@ -140,6 +141,7 @@ export const leaderReliefModule: RuleModule = {
           const morale = ctx.query('unit.morale', { unit: p.id }, smc(ctx, p)!.morale);
           const extra = ctx.explain('mc.drm', { unit: p.id, kind: 'MC', reason }, 0);
           const roll = ctx.roll(`${reason}: MC for ${p.id}`);
+          noteOriginalDr(ctx, roll, 'MC', p.side, p.id);
           const final = roll.total + extra.value;
           const explain: DrmNote[] = drmNotes(extra);
           const outcome = final >= morale ? 'pinned' : 'passed';

@@ -5,7 +5,12 @@ import { locOf, type LocId } from '../common/location';
 import { P as MP, eliminate, type CasualtyFn, type FailMcFn, type FlushFn, type UnitFn } from '../sk1/morale';
 import { T, pieceOf, setTags, smc } from '../sk1/status';
 import { DISRUPTED } from './disruption';
+import { revealUnit } from '../sk2/hip';
+import { isHidden } from '../sk2/status';
+import { dropConcealment } from '../sk4/concealment';
+import { isConcealed } from '../sk4/status';
 import { BERSERK, HOB_EFFECT, hobExempt, isBerserk, type HobEffectFn } from './heatOfBattle';
+import { noteOriginalDr } from '../common/dice';
 
 /**
  * Berserk status (ASLRB A15.4, A15.41, A15.42, A15.46, A.7).
@@ -21,7 +26,9 @@ import { BERSERK, HOB_EFFECT, hobExempt, isBerserk, type HobEffectFn } from './h
  * - A15.42: "a base Morale Level of 10"; a failed MC is Casualty Reduction ("never breaks"; units "which cannot be broken"
  *   suffer Casualty Reduction instead, A7.301; an Original 12 twice, Q&A to A15.42); no PAATC, LLMC/LLTC, Cowering (A7.9) or
  *   pin [EXC: PF/ATMM checks, Minimum Move, Wounds]; "never has its Morale Level lowered by any cause and automatically
- *   loses any CX, TI, Concealment or pinned status" (a hidden unit is revealed); "never receives the leadership benefit of a
+ *   loses any CX, TI, Concealment or pinned status"; the Concealment Table, which "always takes precedence over the body of
+ *   the rules" (A12.121), costs the "?" (or HIP, A12.3) of a unit that "becomes ... berserk" only in the LOS of a Good Order
+ *   enemy ground unit, at any range (Cases A, E; A12.14), so out of every such LOS it keeps it (Case F has no berserk); "never receives the leadership benefit of a
  *   friendly leader even if this deprives Good Order units of such benefits"; not in Good Order (A.7), so no Control, no
  *   surrender to it, no Deploy, Recovery or Clearance; no ELR Replacement (A19.131 "unless berserk").
  * - A15.46: it "loses its berserk status and returns to Good Order whenever it (or the group it attacks with) eliminates all
@@ -52,11 +59,19 @@ interface TcQueue {
 
 const queue = (env: QueryEnv): TcQueue['tcs'] => (env.state.ext[TC_EXT] as TcQueue | undefined)?.tcs ?? [];
 
-/** A15.4: `unit` goes berserk (rallied; CX, TI, concealment, HIP and pin lost). */
+/**
+ * A15.4: `unit` goes berserk (rallied; CX, TI and pin lost). Its "?" or HIP comes off in the LOS of a Good Order enemy ground
+ * unit at any range (A12.121 Cases A, E, A12.14, A12.3); out of every such LOS it is kept (Case F).
+ */
 export function goBerserk(ctx: Ctx, unit: PieceId, why: string) {
   const p = pieceOf(ctx, unit);
-  setTags(ctx, unit, { [BERSERK]: true, [T.broken]: null, [T.dm]: null, [DISRUPTED]: null, [T.pinned]: null, [T.cx]: null, ti: null, hip: null, concealed: null });
+  setTags(ctx, unit, { [BERSERK]: true, [T.broken]: null, [T.dm]: null, [DISRUPTED]: null, [T.pinned]: null, [T.cx]: null, ti: null });
   ctx.emit(BERSERK_EVENT, { unit, why } satisfies BerserkEvent);
+  const at = locOf(ctx.state, p);
+  if (at && p.loc.kind === 'hex') {
+    if (isHidden(pieceOf(ctx, unit)) && ctx.query('concealment.lossSeen', { hexes: [at], side: p.side, reason: 'berserk' }, false)) revealUnit(ctx, unit, 'berserk');
+    if (isConcealed(pieceOf(ctx, unit))) dropConcealment(ctx, [unit], 'berserk', [at]);
+  }
   if (smc(ctx, p)) {
     const loc = locOf(ctx.state, p);
     if (loc) ctx.emit('asl.berserk.queued', { tcs: [...queue(ctx), { leader: unit, loc }] });
@@ -100,6 +115,7 @@ function berserkTcs(ctx: Ctx) {
         const drm = drmOf();
         const m = morale(pieceOf(ctx, u.id));
         const roll = ctx.roll(`Berserk TC for ${u.id}`);
+        noteOriginalDr(ctx, roll, 'TC', u.side, u.id);
         const final = roll.total + drm;
         const passed = final <= m;
         ctx.emit(BERSERK_TC_EVENT, { unit: u.id, leader: first.leader, dr: roll.total, drm, final, morale: m, passed } satisfies BerserkTcEvent);

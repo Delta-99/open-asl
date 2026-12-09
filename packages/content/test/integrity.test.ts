@@ -3,6 +3,7 @@ import type { GameState } from '@asl/engine';
 import { BATTLEFIELD_INTEGRITY_MODULE, INTEGRITY_REGAIN_DECISION, battlefieldIntegrityIllegal, bestGoodOrderLeadership, checkCases, redactState, regainCases, startingSquadEquivalents, unopposedArmor, type IntegrityCheckEvent, type ScenarioDef } from '@asl/rules';
 import { slow } from '../../../testing/slow';
 import { ALL_SCENARIOS, ASL_SCENARIOS, COUNTERS, applyBalance, fixtureActions, fixturesFor, newGame, balanceSidesOf, optionOff, optionalRuleOn, optionalRulesOf, rulesetFor, scenarioById, staticsFor } from '../src';
+import { withoutSnipers } from './snipers';
 
 /*
  * Battlefield Integrity's data (ASLRB A16, A1.4): every MMC of the full ASL counter set has a BPV, each card's bracket is
@@ -94,7 +95,7 @@ describe('Q4: what the other seat learns of a check (A12.3)', () => {
 
 describe('the T14 fixtures (each from a seed whose dice bring it where it stops)', () => {
   const build = (fixture: string, seed: string) => {
-    const g = newGame(t14(), seed);
+    const g = newGame(withoutSnipers(t14()), seed);
     let s = g.state;
     const events: { type: string; payload: unknown }[] = [];
     for (const a of fixtureActions(g.engine, s, fixture)) {

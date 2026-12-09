@@ -35,6 +35,16 @@ export interface ShotOutlook {
   ift?: { fp: number; ch: number | null };
   /** What else the shot attacks (ASLRB B29.5: a roadblock, with the original DR that hits it). */
   also?: string[];
+  /**
+   * Full ASL: the Vehicle Target Type at a concealed target (a 5/8" "?" stack, real or Dummy; ASLRB C3.31, A12.2, A12.11):
+   * what is beneath is not the firer's to know, so no To Kill is read; a real vehicle, a Gun and a Dummy read alike.
+   */
+  concealedTarget?: true;
+  /**
+   * Full ASL: a "?" stands beside Known units in the target Location (ASLRB A12.13, A12.121 EX): the units beneath it are
+   * hit only on an original DR at most this (Case K's +2, C6.2).
+   */
+  caseKHitOn?: number;
 }
 
 export function shotOutlook(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side: SideId, moving?: PieceId[]): ShotOutlook {
@@ -53,8 +63,12 @@ export function shotOutlook(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
     const drm = withoutSecrets(env.explain('ordnance.thDrm', sc, 0));
     // Case 16 shows as an extra on the dice: with a 1 and a 1 the extra is the lower die, 1.
     const nonStopped = env.query('ordnance.thExtra', { sc, dice: [1, 1] as [number, number] }, 0) > 0;
-    const tv = sc.targetVehicle ? env.state.pieces[sc.targetVehicle] : undefined;
+    const tv0 = sc.targetVehicle ? env.state.pieces[sc.targetVehicle] : undefined;
+    // A vehicle the firing side cannot see (concealed, beneath a 5/8" "?") or a "?" standing in for one: nothing of it is read.
+    const unseen = shot.targetType === 'VTT' && !!tv0 && env.query('concealment.fullAsl', {}, false) && (!vehicle(env, tv0) || !env.query('piece.visibleTo', { piece: tv0.id, viewer: side }, true));
+    const tv = unseen ? undefined : tv0;
     const tvd = tv ? vehicle(env, tv) : null;
+    const caseK = env.query('ordnance.caseK', { sc, targets: [] }, { present: false, units: [] });
     const tkn = tvd ? toKillNumbers(env, sc) : null;
     const also = env.query('ordnance.alsoAttacks', sc, []);
     const fp = (shot.targetType === 'ITT' || shot.targetType === 'ATT') && !isSmokeAmmo(sc.ammo) ? ammoColumn(env, sc.def, sc.ammo, shot.targetType, false) : null;
@@ -71,6 +85,8 @@ export function shotOutlook(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
       ...(also.length ? { also } : {}),
       ...(fp !== null ? { ift: { fp, ch: ammoColumn(env, sc.def, sc.ammo, shot.targetType as 'ITT' | 'ATT', true) } } : {}),
       ...(shot.targetType === 'VTT' ? { tk: tvd && tkn ? { target: tvd.name, tk: tkn.tk, hull: tkn.hull, turret: tkn.turret, turretType: tvd.turret } : null } : {}),
+      ...(unseen ? { concealedTarget: true as const } : {}),
+      ...(caseK.present && thn ? { caseKHitOn: thn.th - drm.value - 2 } : {}),
     };
   } catch (e) {
     return { ...none, illegal: illegal ?? (e as Error).message };

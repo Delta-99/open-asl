@@ -2,6 +2,7 @@ import type { Action, Ctx, Piece, PieceId, QueryEnv, RuleModule, SideId } from '
 import { byId, statics } from '../common/pieces';
 import { drmNotes, isCx, isGoodOrder, isPinned, pieceOf, smc, type DrmNote } from './status';
 import { P as MP, type UnitFn } from './morale';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * Exhausted troops (S68 SSR 2 and 3), as three general rules:
@@ -147,6 +148,7 @@ function takePtc(ctx: Ctx, q: LeaderPtcParams) {
   const morale = ctx.query('unit.morale', { unit: p.id }, d.morale);
   const extra = ctx.explain('mc.drm', { unit: p.id, kind: 'PTC', reason: rule }, 0);
   const roll = ctx.roll(`${rule}: 1PTC for ${p.id}`);
+  noteOriginalDr(ctx, roll, 'TC', p.side, p.id);
   const drm = q.drm + extra.value;
   const final = roll.total + drm;
   const pinned = final > morale;

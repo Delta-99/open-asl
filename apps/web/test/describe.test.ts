@@ -859,6 +859,74 @@ describe('concealment in the log (SK4 8.3)', () => {
     }
     expect(lines('ru').filter((t) => /M5/.test(t))).toHaveLength(1);
   });
+
+  it('the owner reads why a hidden unit came out beneath a "?" (ASLRB A12.31) and why the act then cost it (A12.14)', () => {
+    const { engine, state } = makeEngine({
+      scenario: RU_VS_GE,
+      extra: [...sk2CoreModules, ...sk3CoreModules, concealmentModule, hiddenUnitsModule],
+      pieces: [{ id: 'c', def: 'ru.447', side: 'ru', hex: 'yK5', tags: { concealed: true } }],
+    });
+    const events = [
+      { seq: 1, type: 'sk4.concealment.gained', payload: { units: ['c'], hex: 'yK5', side: 'ru', reason: 'comeOut' } },
+      { seq: 2, type: 'sk4.concealment.gained', payload: { units: ['c'], hex: 'yK5', side: 'ru', reason: 'hipAct' } },
+      { seq: 3, type: 'sk4.concealment.lost', payload: { units: ['c'], hex: 'yK5', side: 'ru', reason: 'opportunity' } },
+    ];
+    const lines = describeEvents(engine.env(state), events, 'ru').map((l) => l.text);
+    expect(lines[0]).toMatch(/came out beneath a "\?" \(ASLRB A12\.31\)/);
+    expect(lines[1]).toMatch(/beneath a "\?" to act \(ASLRB A12\.31, A12\.14\)/);
+    expect(lines[2]).toMatch(/designated an Opportunity Firer in a Good Order enemy's LOS \(ASLRB A12\.14\)/);
+  });
+
+  it('a hidden squad Reduced other than by an attack: placed on the board concealed, then the Reduction costs it (ASLRB A12.14)', () => {
+    const { engine, state } = makeEngine({
+      scenario: RU_VS_GE,
+      extra: [...sk2CoreModules, ...sk3CoreModules, concealmentModule, hiddenUnitsModule],
+      pieces: [{ id: 'c', def: 'ru.447', side: 'ru', hex: 'yK5', tags: { concealed: true } }],
+    });
+    const lines = describeEvents(engine.env(state), [{ seq: 1, type: 'sk4.concealment.lost', payload: { units: ['c'], hex: 'yK5', side: 'ru', reason: 'reduced' } }] as never, 'ru').map((l) => l.text);
+    expect(lines[0]).toMatch(/suffered Casualty Reduction \(ASLRB A12\.14\)/);
+  });
+  it('every cause of the vehicle row reads with its Case (ASLRB A12.2, A12.121)', () => {
+    const { engine, state } = makeEngine({
+      scenario: RU_VS_GE,
+      extra: [...sk2CoreModules, ...sk3CoreModules, concealmentModule, hiddenUnitsModule],
+      pieces: [{ id: 'c', def: 'ru.447', side: 'ru', hex: 'yK5', tags: { concealed: true } }],
+    });
+    const reasons: [string, RegExp][] = [
+      ['caseH', /out of Concealment Terrain in a Good Order enemy's LOS \(ASLRB A12\.2, Case H\)/],
+      ['motion', /in Motion in a Good Order enemy's LOS \(ASLRB A12\.2, Case B\)/],
+      ['vehicleHit', /hit by ordnance .*Case A\)/],
+      ['immobilized', /Immobilized by A-T mines .*Case A\)/],
+      ['smokeDispenser', /fired its Smoke Dispenser .*Case B\)/],
+      ['wreck', /a wreck has no crew \(ASLRB A12\.1\)/],
+      ['pushed', /pushed its Gun .*Case A\)/],
+    ];
+    for (const [reason, re] of reasons) {
+      const lines = describeEvents(engine.env(state), [{ seq: 1, type: 'sk4.concealment.lost', payload: { units: ['c'], hex: 'yK5', side: 'ru', reason } }] as never, 'ru').map((l) => l.text);
+      expect(lines[0], reason).toMatch(re);
+    }
+  });
+  it('a hidden unit revealed by an entering vehicle\'s PAATC, voluntarily or by failing it, reads with A12.41', () => {
+    const { engine, state } = makeEngine({
+      scenario: RU_VS_GE,
+      extra: [...sk2CoreModules, ...sk3CoreModules, concealmentModule, hiddenUnitsModule],
+      pieces: [{ id: 'c', def: 'ru.447', side: 'ru', hex: 'yK5' }],
+    });
+    const reasons: [string, RegExp][] = [
+      ['voluntary', /revealed rather than take the PAATC .*\(ASLRB A12\.41, A12\.3\)/],
+      ['paatc', /failed the PAATC .*pinned \(ASLRB A12\.41, A12\.3\)/],
+    ];
+    for (const [reason, re] of reasons) {
+      const lines = describeEvents(engine.env(state), [{ seq: 1, type: 'sk2.hip.unitRevealed', payload: { unit: 'c', hex: 'yK5', reason } }] as never, 'ru').map((l) => l.text);
+      expect(lines[0], reason).toMatch(re);
+    }
+  });
+  it('a router made to rout on by an enemy unit made Known as its rout ended reads with A10.533 and A12.32', () => {
+    const { engine, state } = makeEngine({ scenario: RU_VS_GE, extra: [...sk2CoreModules, ...sk3CoreModules, concealmentModule, hiddenUnitsModule], pieces: [{ id: 'c', def: 'ru.447', side: 'ru', hex: 'yK5' }] });
+    const ev = { seq: 1, type: 'sk1.rout.state', payload: { state: { side: 'ru', mustRout: [], done: [] }, reopened: { unit: 'c', loc: 'yK5' } } };
+    const lines = describeEvents(engine.env(state), [ev] as never, 'ge').map((l) => l.text);
+    expect(lines).toEqual([expect.stringMatching(/must rout on with the MF it has left \(ASLRB A10\.533, A12\.32, A10\.51\)/)]);
+  });
 });
 
 describe('ROF lost to a Final Fire counter', () => {

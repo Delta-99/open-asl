@@ -408,16 +408,18 @@ export const aslEncirclementModule: RuleModule = {
         if (first) chainAttack(ctx, first.side, a.spray ?? [a.target]);
       },
     });
-    r.on<{ attack: { mode: string; target: LocId; parts: PieceId[]; spray?: LocId[] } }>({
-      id: 'asl.encircle.noLos',
-      event: 'sk1.fire.noLos',
-      handler(ctx, ev) {
-        const a = ev.payload.attack;
-        if (!CHAIN_MODES.has(a.mode)) return;
-        const first = a.parts.map((id) => ctx.state.pieces[id]).find((p) => p);
-        if (first) chainAttack(ctx, first.side, a.spray ?? [a.target]);
-      },
-    });
+    for (const event of ['sk1.fire.noLos', 'sk1.fire.noDr']) {
+      r.on<{ attack: { mode: string; target: LocId; parts: PieceId[]; spray?: LocId[] } }>({
+        id: event === 'sk1.fire.noLos' ? 'asl.encircle.noLos' : 'asl.encircle.noDr',
+        event,
+        handler(ctx, ev) {
+          const a = ev.payload.attack;
+          if (!CHAIN_MODES.has(a.mode)) return;
+          const first = a.parts.map((id) => ctx.state.pieces[id]).find((p) => p);
+          if (first) chainAttack(ctx, first.side, a.spray ?? [a.target]);
+        },
+      });
+    }
     r.on<{ weapon: PieceId; firer: PieceId; mode: string; target: LocId; targetType: string; outcome: string; range: number; targets: PieceId[]; targetUnit?: PieceId }>({
       id: 'asl.encircle.ordnance',
       event: 'sk2.ordnance.shot',

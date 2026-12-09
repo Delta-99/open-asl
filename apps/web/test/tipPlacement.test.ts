@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clearTip } from '../src/board/tipPlacement';
+import { badgeSpot, clearTip, type PlaceBox } from '../src/board/tipPlacement';
 
 /** A hint card 100 wide between y 80 and 120, beside a hovered dot at x 200. */
 const hovered = { x: 200, y: 100, r: 10 };
@@ -56,4 +56,48 @@ it('keeps a phone-sized card readable without covering a centred group of corner
 it('bounds the card when a very short pane has no space clear of every dot', () => {
   const box = clearTip({ edge: 35, left: true }, 65, 90, 0, 40, [{ x: 50, y: 20, r: 20 }], 5, 0, 100, 0, 40);
   expect(box).toEqual({ edge: 90, left: true, top: 0, crowded: true });
+});
+
+describe('a hex badge keeps clear of the handles about its hex and their tags', () => {
+  // A hex 100 high centred at the origin; handles 75 out on the top arc, each a 28 box with a 60 × 14 tag beyond it.
+  const handles = (angles: number[]): PlaceBox[] =>
+    angles.flatMap((deg) => {
+      const a = (deg * Math.PI) / 180;
+      const x = Math.sin(a) * 75;
+      const y = -Math.cos(a) * 75;
+      const lx = x + Math.sin(a) * 50;
+      const ly = y - Math.cos(a) * 25;
+      return [{ x0: x - 14, y0: y - 14, x1: x + 14, y1: y + 14 }, { x0: lx - 30, y0: ly - 7, x1: lx + 30, y1: ly + 7 }];
+    });
+  const ABOVE = -63;
+  const BELOW = 63;
+  const covers = (y: number, boxes: PlaceBox[]) => boxes.some((b) => b.x1 > -90 && b.x0 < 90 && b.y1 > y - 10 && b.y0 < y + 10);
+
+  it('above its hex when no handle is there', () => {
+    expect(badgeSpot(0, 180, 20, [ABOVE, BELOW], 0, [], 3)).toBe(ABOVE);
+    expect(badgeSpot(0, 180, 20, [ABOVE, BELOW], 0, handles([180]), 3)).toBe(ABOVE);
+  });
+
+  it('a window\'s three choices on the top arc (JOIN CHECK, JOIN CHECK, SNIPER CHECK): under the hex, none covered', () => {
+    const boxes = handles([-60, 0, 60]);
+    expect(covers(ABOVE, boxes)).toBe(true);
+    const y = badgeSpot(0, 180, 20, [ABOVE, BELOW], 0, boxes, 3);
+    expect(y).toBe(BELOW);
+    expect(covers(y, boxes)).toBe(false);
+  });
+
+  it('two choices whose tags reach over the hex top (ATTACK, FORFEIT): their tags stay in view', () => {
+    const boxes = handles([-60, 60]);
+    expect(covers(badgeSpot(0, 180, 20, [ABOVE, BELOW], 0, boxes, 3), boxes)).toBe(false);
+  });
+
+  it('handles all round: it steps out past them, on its side of the hex', () => {
+    const boxes = handles([0, 60, 120, 180, 240, 300]);
+    const up = badgeSpot(0, 180, 20, [ABOVE, BELOW], 0, boxes, 3);
+    expect(up).toBeLessThan(ABOVE);
+    expect(covers(up, boxes)).toBe(false);
+    const down = badgeSpot(0, 180, 20, [BELOW, ABOVE], 0, boxes, 3);
+    expect(down).toBeGreaterThan(BELOW);
+    expect(covers(down, boxes)).toBe(false);
+  });
 });

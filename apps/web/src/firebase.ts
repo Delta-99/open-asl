@@ -7,6 +7,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { getStorage } from 'firebase/storage';
 import { getDatabase } from 'firebase/database';
 import type { CallableName, Callables } from '@asl/platform';
+import { unreleasedRuntimeId } from '@asl/content';
 import { connectSameOriginStorageEmulator } from './storageEmulator';
 
 /**
@@ -60,7 +61,7 @@ const SLOW_CALLS: Partial<Record<CallableName, number>> = { completeHotseatMatch
 /** Hosting is published before activation; the bundled currentId may be ahead of the server. */
 export async function activeRuntimeId(): Promise<string> {
   const release = (await getDocFromServer(doc(db, 'releases', 'rules'))).data();
-  const id = release?.runtimeId ?? runtimeManifest.baselineId;
+  const id = release?.runtimeId ?? unreleasedRuntimeId(runtimeManifest, usingEmulators);
   if (!runtimeManifest.runtimeIds.includes(id)) {
     return loadGameUpdate();
   }

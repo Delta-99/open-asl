@@ -31,6 +31,7 @@ import {
 import { expenditureKey, moveState } from './moveState';
 import { redactUnitLists } from './known';
 import { splitHindrance, targetHexHindrance, terrainOf, type LosPoint, type LosTrace, type TargetHindrance } from './terrain';
+import { drNeeded, noteOriginalDr } from '../common/dice';
 
 /** `bounding`: Bounding First Fire by a vehicle in its own MPh (SK4 3.3.2.2). */
 export type FireMode = 'prep' | 'first' | 'subsequentFirst' | 'fpf' | 'final' | 'advancing' | 'bounding';
@@ -238,6 +239,12 @@ declare module '@asl/engine' {
     /** The targets of this attack it may affect only as Area Fire (concealed units, SK4 8.3.2), resolved apart with `vsConcealed`. */
     'fire.areaTargets': { ctx: { attack: FireAttackCtx }; value: PieceId[] };
     /**
+     * The Area Fire targets an attack's report names (`sk1.fire.attack`'s `area`): by default `targets`, its area targets.
+     * Full ASL tells it on what every viewer may know, so a "?" stack's report reads alike whatever is beneath it and a
+     * hidden unit is never named (ASLRB A12.13 EX: "the owner ... must make these calculations mentally").
+     */
+    'fire.areaShown': { ctx: { attack: FireAttackCtx; targets: PieceId[] }; value: PieceId[] };
+    /**
      * Whether an unbroken, unconcealed Infantry `unit` is attacked at full FP by a SW MG beyond 16 hexes all the same. False in
      * the Starter Kit (SK1/SK4 4.1 "vs unbroken Infantry"); full ASL adds berserk and overstacked units (A9.4) and the contents
      * of a pillbox (B30.7).
@@ -270,20 +277,15 @@ declare module '@asl/engine' {
     /** Column shift when the attack cowers (0 = cannot cower). */
     'fire.cowerShift': { ctx: { attack: FireAttackCtx }; value: number };
     /**
-     * Whether a unit's full SW capability negates its own FP in the attacks where the SW-use forfeit is otherwise lifted (SFF,
-     * FPF, Final Fire vs an adjacent hex). False in the Starter Kit (SK1 4.0: the unit fires its own FP with the SW there);
-     * full ASL: true (ASLRB A7.353 "use of full SW/Gun capability during such attacks can negate inherent FP").
-     */
-    'fire.swNegatesOwnFp': { ctx: { mode: FireMode }; value: boolean };
-    /**
      * Whether the candidate declarations (`simpleDeclarations`) leave `unit`'s own FP out while `held` of its SW fire on the IFT
      * in the attack: the default is the Starter Kit's verdict (a HS or crew firing a SW, a squad firing two, SK1 4.0). Full
      * ASL: a hero who uses a SW in the phase forfeits his inherent FP (ASLRB A15.23).
      */
     'fire.swForfeitsOwnFp': { ctx: { unit: PieceId; held: number; mode: FireMode }; value: boolean };
     /**
-     * Why a FPF declaration may not stand for `holder`, a unit using FPF in it; the default is the Starter Kit's verdict ("must
-     * use all its FP and useable MG", SK1 3.3.1). Full ASL: its usable MG/IFE up to its capability (ASLRB A8.31, A7.353).
+     * Why a FPF declaration may not stand for `holder`, a unit using FPF in it ("must use all its FP and useable MG", SK1
+     * 3.3.1): the default fires its usable MG/IFE up to its capability, and its own FP where they leave it any (ASLRB A8.31,
+     * A7.353; `fpfCapabilityIllegal`).
      */
     'fire.fpfIllegal': { ctx: { decl: FireDeclaration; holder: PieceId; side: SideId }; value: string | null };
     /** Whether a squad has Assault Fire capability (its counter's underlined FP; SSRs may grant it). */
@@ -386,13 +388,30 @@ export const FP = {
    * A19.131).
    */
   fireResolved: 'sk1.fire.resolved',
+  /**
+   * (ctx, attack, column, dieTotal, full) => QueryResult<number>, once the IFT DR is rolled and before the secret part of the
+   * DRM is disclosed (`discloseDrm`): the attack's full DRM as it is to be disclosed. The Starter Kit returns it unchanged;
+   * full ASL settles a concealed AFV's secret Hindrance there (ASLRB D9.4: "the owner must show that it is not a Dummy stack").
+   */
+  secretDecided: 'sk1.fire.secretDecided',
+  /**
+   * (ctx, attack, full, forces) => QueryResult<number>, before the IFT DR, where `forces(full)` says the secret part decides
+   * whether a broken target becomes DM and so is applied in full whatever the DR: the full DRM as it is to be used. The
+   * Starter Kit returns it unchanged.
+   */
+  secretForced: 'sk1.fire.secretForced',
 } as const;
+export type FireSecretForcedFn = (ctx: Ctx, attack: FireAttackCtx, full: QueryResult<number>, forces: (r: QueryResult<number>) => boolean) => QueryResult<number>;
+export type FireSecretDecidedFn = (ctx: Ctx, attack: FireAttackCtx, column: number | null, dieTotal: number, full: QueryResult<number>) => QueryResult<number>;
 
-/** A fire declaration just resolved (`FP.fireResolved`): every part declared, the mode and the Original DR. */
+/**
+ * A fire declaration just resolved (`FP.fireResolved`): every part declared, the mode and the Original DR; null when no DR
+ * was made, the attack able to yield no game result other than a SAN (full ASL, ASLRB A14.1).
+ */
 export interface FireResolvedInfo {
   attack: FireAttackCtx;
   mode: FireMode;
-  dr: [number, number];
+  dr: [number, number] | null;
 }
 export type FireResolvedFn = (ctx: Ctx, info: FireResolvedInfo) => void;
 
@@ -449,7 +468,8 @@ export type BeforeApplyFn = (ctx: Ctx, info: BeforeApplyInfo) => boolean;
 
 export interface FireOutcome {
   column: number | null;
-  dr: [number, number];
+  /** The Original DR; null when none was made (full ASL: an attack that could yield no game result but a SAN, ASLRB A14.1). */
+  dr: [number, number] | null;
   cowered: boolean;
   results: Record<PieceId, IftResult>;
   rofKept: PieceId[];
@@ -966,13 +986,26 @@ export const fireModule: RuleModule = {
       dr?: [number, number];
       cowered?: boolean;
     }>({ type: 'sk1.fire.noLos', apply() {} });
+    /**
+     * An attack whose DR was not made, since on what the firer may know it could yield no game result other than a SAN
+     * (full ASL, ASLRB A14.1): the firers have fired (markers, Residual FP), and nothing in the Location was affected. Its
+     * FP, column and DRM are those the firer is shown.
+     */
+    r.event<{
+      attack: { mode: FireMode; target: HexId; parts: PieceId[]; directors?: PieceId[] };
+      from: HexId[];
+      fp: number;
+      column: number | null;
+      drm: number;
+      explain: { label?: string; id: string }[];
+    }>({ type: 'sk1.fire.noDr', apply() {} });
     // `drm` and `explain`: the unit's own modifiers to the attack's final DR (e.g. -1 vs a FT possessor).
     // `critical`: a Critical Hit destroyed this Gun crew outright (SK4 6.1), whatever the IFT DR.
     r.event<{ unit: PieceId; result: IftResult; finalDr: number; drm?: number; explain?: DrmNote[]; critical?: boolean }>({ type: 'sk1.fire.result', apply() {} });
     /** Broken targets placed under DM because the attack could have inflicted a NMC (SK1 3.2.1), whatever it rolled. */
     r.event<{ units: PieceId[] }>({ type: 'sk1.fire.dm', apply() {} });
     // An attack on a "?" names the units under it (its Area Fire targets): the firer sees the attack, the "?" in their place.
-    r.redact({ id: 'sk1.fire.redact', events: ['sk1.fire.attack', 'sk1.fire.dm'], redactEvent: redactUnitLists });
+    r.redact({ id: 'sk1.fire.redact', events: ['sk1.fire.attack', 'sk1.fire.noDr', 'sk1.fire.dm'], redactEvent: redactUnitLists });
     /**
      * Rate of Fire outcome for every SW with a ROF in the attack (SK1 1.2.4): kept when the colored dr
      * is within the ROF, otherwise lost and the reason why. A SW that kept ROF stays unmarked and may fire again.
@@ -1423,15 +1456,14 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     if (m?.kind === 'squad' && list.length + destroyed > 2) return 'A squad may use at most two SW per phase';
     if (list.filter((id) => isFt(env, id)).length > 1) return 'A unit may not use two FT';
     if (list.some((id) => isDc(env, id))) return 'DC attack in the AFPh only via DC placement';
-    // The forfeit is lifted for SFF, FPF and Final Fire vs an adjacent hex (SK1 4.0), where the unit fires its own FP
-    // with the SW: in FPF it must (SK1 3.3.1 "must use all its FP and useable MG").
-    const hAt = hexOf(env.state, h);
-    // Full ASL: within that attack the SW's full capability still negates the own FP (ASLRB A7.353).
-    const lifted = (mode === 'subsequentFirst' || mode === 'fpf' || (mode === 'final' && !!hAt && statics(env).map.distance(hAt, targetHex) === 1)) && !env.query('fire.swNegatesOwnFp', { mode }, false);
-    if (!lifted && m?.kind === 'squad' && list.length + destroyed === 2 && decl.units.includes(holder)) {
+    // The forfeit's exception for SFF, FPF and Final Fire vs an adjacent hex (SK1 4.0) gives back the unit's own FP for
+    // those attacks whatever it fired before, but not within an attack that uses its full SW capability: "use of full
+    // SW/Gun capability during such attacks can negate inherent FP in the normal manner" (ASLRB A7.353). A HS that used
+    // its LMG in First Fire "can use its LMG or its inherent FP in Subsequent First Fire" (official Q&A to A7.353 & A8.31).
+    if (m?.kind === 'squad' && list.length + destroyed === 2 && decl.units.includes(holder)) {
       return 'A squad firing two SW forfeits its own FP';
     }
-    if (!lifted && (m?.kind === 'hs' || m?.kind === 'crew') && decl.units.includes(holder)) return `A ${m.kind === 'hs' ? 'half-squad' : 'crew'} firing a weapon forfeits its own FP`;
+    if ((m?.kind === 'hs' || m?.kind === 'crew') && decl.units.includes(holder)) return `A ${m.kind === 'hs' ? 'half-squad' : 'crew'} firing a weapon forfeits its own FP`;
     // The same forfeit the other way round: a unit that already used its own FP (its fire marker; a SW firing
     // alone leaves none on its holder) may no longer pay for the SW with it, but for SFF, FPF or Final Fire vs an
     // adjacent hex as above. A squad may still fire one SW in a separate attack (SK1 3.2).
@@ -1728,6 +1760,8 @@ function resolveFire(
     // Nothing can be attacked, but the DR is made: breakdown, ROF and cowering (for the markers).
     const cowerShift = ctx.query('fire.cowerShift', { attack: whole }, 0);
     const roll = ctx.roll(`Fire attack on ${decl.target}${decl.spray !== undefined ? ` and ${decl.spray}` : ''} (no LOS)`);
+    // Made though it can attack nothing (ASLRB A14.1 EXC, A6.11): an IFT DR like any other.
+    noteOriginalDr(ctx, roll, 'IFT', whole.side);
     const [white, colored] = roll.dice as [number, number];
     const cowered = white === colored && cowerShift > 0;
     blindEvents.forEach((e, i) => noLosEvent(e, i === 0 ? { dr: [white, colored], cowered } : {}));
@@ -1758,27 +1792,58 @@ function resolveFire(
   // of, and only then shown in the event, when it makes a difference (`discloseDrm`).
   const per = sightedAttacks.map((attack) => {
     const fp = attackFp(ctx, attack);
-    const fullDrm = ctx.explain('fire.drm', { attack }, 0);
     let secretMatters = false;
     // A broken target not under DM becomes DM if the attack could possibly inflict a NMC, Cowering included (SK1 3.2.1).
     const couldNmc = (drm: number) => couldInflictNmc(ctx, fp, drm, cowerShift);
     const dmCandidates = attack.targets.filter((u) => isBroken(pieceOf(ctx, u)) && !hasDm(pieceOf(ctx, u)));
+    // Where the secret part decides the DM, it is applied in full whatever the DR (`secretMatters`): a rule settles first
+    // what that would apply (full ASL: a Dummy stack's claimed AFV Hindrance, ASLRB D9.4).
+    const fullDrm = ctx.proc<FireSecretForcedFn>(FP.secretForced)(ctx, attack, ctx.explain('fire.drm', { attack }, 0), (r) => dmCandidates.length > 0 && couldNmc(r.value) !== couldNmc(withoutSecrets(r).value));
     const desperate = couldNmc(fullDrm.value) ? dmCandidates : [];
     for (const u of desperate) setTags(ctx, u, { [T.dm]: true });
     if (dmCandidates.length > 0 && couldNmc(fullDrm.value) !== couldNmc(withoutSecrets(fullDrm).value)) secretMatters = true;
     return { attack, fp, fullDrm, secretMatters, desperate };
   });
 
+  // Full ASL: "Any such DR that can yield no game result other than a SAN is not made" (ASLRB A14.1), judged on what the
+  // firer's side may know (`dr.needed`). The attack is still made: its firers have fired, it leaves its Residual FP, and the
+  // DR-free effects (DM above) stand. Never in the Starter Kit, which has no Sniper.
+  if (!drNeeded(ctx, { kind: 'IFT', by: whole.side, target: decl.target, fire: { mode, attacks: sightedAttacks.map((attack) => ({ attack })), whole } })) {
+    const shown = per.map(({ attack, fp, fullDrm, desperate }) => {
+      const drmRes = withoutSecrets(fullDrm);
+      const column = iftColumn(ctx, fp);
+      ctx.emit('sk1.fire.noDr', {
+        attack: attackOf(attack, attack.parts, attack.directors),
+        from: [...new Set(attack.parts.map((p) => partLoc(ctx, p)))].sort(),
+        fp,
+        column,
+        drm: drmRes.value,
+        explain: drmNotes(drmRes),
+      });
+      if (desperate.length) ctx.emit('sk1.fire.dm', { units: desperate });
+      return { attack, column, drmRes };
+    });
+    const { residualFp } = leaveResidual(ctx, decl, mode, shown, [], [], 0);
+    markFirers(ctx, whole, mode, false, [], null);
+    ctx.proc<FireResolvedFn>(FP.fireResolved)(ctx, { attack: whole, mode, dr: null });
+    recordFireLog(ctx, decl, opts, sightedAttacks);
+    const head = shown.find((r) => r.attack.target === decl.target);
+    return { column: head?.column ?? null, dr: null, cowered: false, results: {}, rofKept: [], malfunctioned: [], residualFp };
+  }
+
   // One Original DR for every Location (ASLRB A9.5: "both attacks use the same Original IFT resolution DR").
   const roll = ctx.roll(`${mode === 'fpf' ? 'FPF attack' : 'Fire attack'} on ${decl.target}${decl.spray !== undefined ? ` and ${decl.spray}` : ''}`);
+  noteOriginalDr(ctx, roll, 'IFT', whole.side);
   const [white, colored] = roll.dice as [number, number];
   const cowered = white === colored && cowerShift > 0;
   const resolved = per.map(({ attack, fp, fullDrm, secretMatters, desperate }) => {
     const column = iftColumn(ctx, fp, cowered ? cowerShift : 0);
-    const drmRes = discloseDrm(ctx, attack, column, roll.total, fullDrm, secretMatters);
+    const decided = ctx.proc<FireSecretDecidedFn>(FP.secretDecided)(ctx, attack, column, roll.total, fullDrm);
+    const drmRes = discloseDrm(ctx, attack, column, roll.total, decided, secretMatters);
     const drm = drmRes.value;
     // Targets it may attack only as Area Fire (concealed units) are resolved apart at a lower FP: said with the attack.
-    const areaTargets = column === null ? [] : ctx.query('fire.areaTargets', { attack }, [] as PieceId[]);
+    const areaFound = column === null ? [] : ctx.query('fire.areaTargets', { attack }, [] as PieceId[]);
+    const areaTargets = column === null ? [] : ctx.query('fire.areaShown', { attack, targets: areaFound }, areaFound);
     const vsArea = { ...attack, vsConcealed: true };
     const longTargets = column === null ? [] : mgLongTargets(ctx, attack);
     const vsLong = { ...attack, vsMgLong: true };
@@ -1807,41 +1872,7 @@ function resolveFire(
   const cowerers = cowered ? ctx.proc<CowerMarkedFn>(FP.cowerMarked)(ctx, cowerOn) : null;
   const { malfunctioned, removed, rofKept } = breakdownAndRof(ctx, whole, mode, roll.total, colored, cowered, cowerers);
 
-  // Residual FP (Defensive First Fire / SFF / FPF only), in each Location attacked (ASLRB A8.24: "in each of the affected
-  // Locations when using Spraying Fire—even where no enemy unit is present"). A weapon that kept ROF leaves none unless its
-  // owner chooses not to retain the ROF (SK1 3.3.1): the amount it would leave is reported for that choice.
-  let residualFp = 0;
-  const choosers = new Set<PieceId>();
-  const leftBy: { target: LocId; left: (keeping: PieceId[]) => number }[] = [];
-  for (const { attack, column, drmRes } of resolved) {
-    if (!((mode === 'first' || mode === 'subsequentFirst' || mode === 'fpf') && column !== null && ctx.query('fire.leavesResidual', { attack }, true))) continue;
-    // An ATR leaves no Residual FP (SK4 4.4.4).
-    const atrs = attack.parts.filter((p) => p.kind === 'sw' && isAtr(ctx, p.piece)).map((p) => p.piece);
-    // `sk1.drm.hindrance` is the Hindrance outside the target hex only; the target hex's own Smoke (`sk1.drm.target-smoke`)
-    // leaves the Residual FP alone (SK1 3.3.1, ASLRB A8.26).
-    const outside = outsideDrm(drmRes, ctx.query('fire.residualOutside', { attack }, ['sk1.drm.hindrance', 'sk1.drm.cx', 'sk1.drm.leadership']));
-    const bonus = ctx.query('fire.residualBonus', { target: attack.target, attack }, 0);
-    const columnFor = (keeping: PieceId[]) => iftColumn(ctx, attackFp(ctx, attack, [...malfunctioned, ...removed, ...keeping, ...atrs]), cowered ? cowerShift : 0);
-    const left = (keeping: PieceId[]) => {
-      const col = columnFor(keeping);
-      return col === null ? 0 : residualFpLeft(ctx, col, outside, bonus);
-    };
-    const here = left(rofKept);
-    if (attack.target === decl.target) residualFp = here;
-    const existing = (ctx.state.hexMarkers[attack.target]?.['residualFp'] as number | undefined) ?? 0;
-    if (here > existing) ctx.emit('hex.marker', { hex: attack.target, key: 'residualFp', value: here, residual: { column: columnFor(rofKept)!, outside, bonus } });
-    for (const id of rofKept) if (!atrs.includes(id)) choosers.add(id);
-    leftBy.push({ target: attack.target, left });
-  }
-  let rofResidual: FireOutcome['rofResidual'];
-  if (choosers.size) {
-    const first = leftBy.find((l) => l.target === decl.target);
-    const second = leftBy.find((l) => l.target !== decl.target);
-    rofResidual = subsets([...choosers]).map((sws) => {
-      const keeping = rofKept.filter((id) => !sws.includes(id));
-      return { sws, residual: first ? first.left(keeping) : 0, ...(second ? { also: { hex: second.target, residual: second.left(keeping) } } : {}) };
-    });
-  }
+  const { residualFp, rofResidual } = leaveResidual(ctx, decl, mode, resolved, [...malfunctioned, ...removed], rofKept, cowered ? cowerShift : 0);
 
   // Results, Location by Location.
   const results: Record<PieceId, IftResult> = {};
@@ -1873,12 +1904,71 @@ function resolveFire(
 
   ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
 
-  // Log firing hexes for the same-hex FG rule and leader direction: a Spraying Fire attack is an attack on each of its
-  // Locations (Q&A to A7.55 & A9.52).
+  recordFireLog(ctx, decl, opts, resolved.map((r) => r.attack));
+
+  const head = resolved.find((r) => r.attack.target === decl.target);
+  return { column: head?.column ?? null, dr: [white, colored], cowered, results, rofKept, malfunctioned, residualFp, ...(rofResidual ? { rofResidual } : {}) };
+}
+
+/**
+ * Residual FP (Defensive First Fire / SFF / FPF only), in each Location attacked (ASLRB A8.24: "in each of the affected
+ * Locations when using Spraying Fire—even where no enemy unit is present"). A weapon that kept ROF leaves none unless its
+ * owner chooses not to retain the ROF (SK1 3.3.1): the amount it would leave is reported for that choice. `dropped`: the
+ * weapons that broke down; `shift`: the columns a cowering DR shifted.
+ */
+function leaveResidual(
+  ctx: Ctx,
+  decl: FireDeclaration,
+  mode: FireMode,
+  resolved: { attack: FireAttackCtx; column: number | null; drmRes: QueryResult<number> }[],
+  dropped: PieceId[],
+  rofKept: PieceId[],
+  shift: number,
+): { residualFp: number; rofResidual?: FireOutcome['rofResidual'] } {
+  let residualFp = 0;
+  const choosers = new Set<PieceId>();
+  const leftBy: { target: LocId; left: (keeping: PieceId[]) => number }[] = [];
+  for (const { attack, column, drmRes } of resolved) {
+    if (!((mode === 'first' || mode === 'subsequentFirst' || mode === 'fpf') && column !== null && ctx.query('fire.leavesResidual', { attack }, true))) continue;
+    // An ATR leaves no Residual FP (SK4 4.4.4).
+    const atrs = attack.parts.filter((p) => p.kind === 'sw' && isAtr(ctx, p.piece)).map((p) => p.piece);
+    // `sk1.drm.hindrance` is the Hindrance outside the target hex only; the target hex's own Smoke (`sk1.drm.target-smoke`)
+    // leaves the Residual FP alone (SK1 3.3.1, ASLRB A8.26).
+    const outside = outsideDrm(drmRes, ctx.query('fire.residualOutside', { attack }, ['sk1.drm.hindrance', 'sk1.drm.cx', 'sk1.drm.leadership']));
+    const bonus = ctx.query('fire.residualBonus', { target: attack.target, attack }, 0);
+    const columnFor = (keeping: PieceId[]) => iftColumn(ctx, attackFp(ctx, attack, [...dropped, ...keeping, ...atrs]), shift);
+    const left = (keeping: PieceId[]) => {
+      const col = columnFor(keeping);
+      return col === null ? 0 : residualFpLeft(ctx, col, outside, bonus);
+    };
+    const here = left(rofKept);
+    if (attack.target === decl.target) residualFp = here;
+    const existing = (ctx.state.hexMarkers[attack.target]?.['residualFp'] as number | undefined) ?? 0;
+    if (here > existing) ctx.emit('hex.marker', { hex: attack.target, key: 'residualFp', value: here, residual: { column: columnFor(rofKept)!, outside, bonus } });
+    for (const id of rofKept) if (!atrs.includes(id)) choosers.add(id);
+    leftBy.push({ target: attack.target, left });
+  }
+  let rofResidual: FireOutcome['rofResidual'];
+  if (choosers.size) {
+    const first = leftBy.find((l) => l.target === decl.target);
+    const second = leftBy.find((l) => l.target !== decl.target);
+    rofResidual = subsets([...choosers]).map((sws) => {
+      const keeping = rofKept.filter((id) => !sws.includes(id));
+      return { sws, residual: first ? first.left(keeping) : 0, ...(second ? { also: { hex: second.target, residual: second.left(keeping) } } : {}) };
+    });
+  }
+  return { residualFp, ...(rofResidual ? { rofResidual } : {}) };
+}
+
+/**
+ * Log firing hexes for the same-hex FG rule and leader direction: a Spraying Fire attack is an attack on each of its
+ * Locations (Q&A to A7.55 & A9.52). `sighted`: the attacks made on a Location some firer sees.
+ */
+function recordFireLog(ctx: Ctx, decl: FireDeclaration, opts: { moving?: PieceId[] }, sighted: FireAttackCtx[]) {
   const log = fireLog(ctx);
   const pairs = { ...log.pairs };
   const exp = opts.moving ? expenditureKey(ctx) : undefined;
-  const sightedParts = resolved.flatMap((r) => r.attack.parts);
+  const sightedParts = sighted.flatMap((a) => a.parts);
   for (const target of [decl.target, ...(decl.spray !== undefined ? [decl.spray] : [])]) {
     const aim = fgTarget({ target, ...(target === decl.target && decl.snap ? { snap: decl.snap } : {}) });
     // Against a moving stack each attack adds its pieces again, so the log counts how often each fired on the expenditure.
@@ -1888,11 +1978,8 @@ function resolveFire(
     }
   }
   const directed = { ...log.directed };
-  for (const d of [...new Set(resolved.flatMap((r) => r.attack.directors ?? []))]) directed[d] = [...new Set([...(directed[d] ?? []), ...sightedParts.map((p) => p.firer)])];
+  for (const d of [...new Set(sighted.flatMap((a) => a.directors ?? []))]) directed[d] = [...new Set([...(directed[d] ?? []), ...sightedParts.map((p) => p.firer)])];
   ctx.emit('sk1.fireLog', { log: { pairs, directed } });
-
-  const head = resolved.find((r) => r.attack.target === decl.target);
-  return { column: head?.column ?? null, dr: [white, colored], cowered, results, rofKept, malfunctioned, residualFp, ...(rofResidual ? { rofResidual } : {}) };
 }
 
 /** Every non-empty subset of `ids` (sorted within), smallest first. */
@@ -2285,6 +2372,8 @@ export const fireResultModule: RuleModule = {
     r.procedure<CowerMarkedFn>(FP.cowerMarked, () => () => null);
     r.procedure<FpfCasualtyFn>(FP.fpfCasualty, () => (_ctx, users) => users);
     r.procedure<FireResolvedFn>(FP.fireResolved, () => () => {});
+    r.procedure<FireSecretDecidedFn>(FP.secretDecided, () => (_ctx, _attack, _column, _dieTotal, full) => full);
+    r.procedure<FireSecretForcedFn>(FP.secretForced, () => (_ctx, _attack, full) => full);
   },
 };
 
@@ -2325,10 +2414,8 @@ export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[]
       // A HS or crew firing a SW, or a squad firing two, forfeits its own FP (SK1 4.0): leave it out
       // rather than make the whole attack illegal (or a HS holding an LMG is
       // never offered Defensive First Fire).
+      // In SFF and FPF too: the SW's full capability negates the own FP within that attack (ASLRB A7.353).
       const forfeits = (id: PieceId) => {
-        // Not in SFF or FPF, where the forfeit is lifted (SK1 4.0) and a unit using FPF fires all its FP and MG (3.3.1); in full
-        // ASL the SW's full capability still negates it there (ASLRB A7.353).
-        if ((mode === 'subsequentFirst' || mode === 'fpf') && !env.query('fire.swNegatesOwnFp', { mode }, false)) return false;
         const held = iftSw.filter((s) => { const l = pieceOf(env, s).loc; return l.kind === 'held' && l.by === id; }).length;
         const kind = mmc(env, pieceOf(env, id))?.kind;
         return env.query('fire.swForfeitsOwnFp', { unit: id, held, mode }, held > 0 && (kind === 'hs' || kind === 'crew' || (kind === 'squad' && held > 1)));
@@ -2359,9 +2446,10 @@ export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[]
       // A weapon whose arc misses the target that may turn to fire at it: offered with its turn (a vehicle's MGs).
       const missing = sws.filter((id) => !iftSw.includes(id));
       if (missing.length) variants.push(...env.query('fire.turnVariants', { sw: missing, target: t, mode, side }, []));
-      // Full ASL: a squad with more usable MG than it may fire uses any two of them as SFF or FPF (ASLRB A8.3, A8.31, A7.353);
-      // and the units whose SW would negate their own FP also fire it with as many SW as leave it (a squad one, others none).
-      if ((mode === 'fpf' || mode === 'subsequentFirst') && env.query('fire.swNegatesOwnFp', { mode }, false)) {
+      // A squad with more usable MG than it may fire uses any two of them as SFF or FPF (ASLRB A8.3, A8.31, A7.353); and the
+      // units whose SW would negate their own FP also fire it with as many SW as leave it (a squad one, others none): a HS
+      // "can use its LMG or its inherent FP in Subsequent First Fire" (official Q&A to A7.353 & A8.31).
+      if (mode === 'fpf' || mode === 'subsequentFirst') {
         const own = units.filter((id) => iftSw.length === 0 || reaches(id));
         if (own.some((id) => !base.units.includes(id))) {
           const keep = new Set<PieceId>();

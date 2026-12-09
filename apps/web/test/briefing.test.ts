@@ -34,6 +34,10 @@ describe('setup in words', () => {
 });
 
 describe('counter notes', () => {
+  it('the Type 89 knee mortar lists its short-range limits beside its printed ROF (SK4 Japanese Ordnance Notes)', () => {
+    expect(counterNotes(COUNTERS['ja.MTR']!)).toEqual(expect.arrayContaining(['ROF 2', 'HE at 1–2 hexes: ROF 1, no Air Burst', 'WP only at 1–5 hexes: ROF 1, Dispersed, no Air Burst', 'Smoke only at 3–10 hexes']));
+    expect(counterNotes(COUNTERS['ge.MTR']!).join(' ')).not.toMatch(/Air Burst/);
+  });
   it('Backblast is a BAZ or PSK note only: a PIAT fires from inside a building with no penalty (SK4 4.4.3)', () => {
     for (const id of ['am.BAZ43', 'ge.PSK']) expect(counterNotes(COUNTERS[id]!)).toContain('Backblast from inside a building: +2 To Hit or a 1 FP attack on the hex');
     const piat = counterNotes(COUNTERS['br.PIAT']!);

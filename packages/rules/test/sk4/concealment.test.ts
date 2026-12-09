@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepEqual, type Action, type Ctx, type Decision, type Engine, type GameState, type LoggedEvent, type RuleModule } from '@asl/engine';
+import { type Action, type Ctx, type Decision, type Engine, type GameState, type LoggedEvent, type RuleModule, sameView } from '@asl/engine';
 import { CONCEAL_RTPH_DECISION, FP, P as MP, SETUP_PLACED, UNKNOWN_DEF, UNKNOWN_DEF_ID, concealmentModule, hiddenUnitsModule, hexOf, isKnownTo, statics, isVisibleTo, moveState, playerTurnLeftovers, redactState, sk2CoreModules, sk3CoreModules, type CasualtyFn, type FireDeclaration, type FireMode, type ResolveFireFn, type SetupAction, type SetupPlacedFn, type UnitFn } from '../../src';
 import { RU_VS_GE, act, makeEngine, type PieceSpec } from '../fixtures';
 
@@ -150,7 +150,7 @@ describe('Concealment (SK4 8.3.2): a "?" may be fired at', () => {
       expect(stream.some((e) => e.type === 'dice.rolled')).toBe(true);
       const json = JSON.stringify(stream);
       for (const id of ['"a"', '"b"', '"h"']) expect(json).not.toContain(id);
-      expect(deepEqual(engine.applyEvents(redactState(engine, s, 'ge'), stream), redactState(engine, t.state, 'ge'))).toBe(true);
+      expect(sameView(engine.applyEvents(redactState(engine, s, 'ge'), stream), redactState(engine, t.state, 'ge'))).toBe(true);
       // The owner of the "?" sees its own units by name.
       const own = engine.redactTransition('ru', (x) => redactState(engine, x, 'ru'), s, t.events.map((e, k) => ({ ...e, seq: s.seq + k + 1 })) as LoggedEvent[]).find((e) => e.type === type)!;
       expect(list(own.payload as Record<string, unknown>)).toEqual(expect.arrayContaining(['a', 'b']));

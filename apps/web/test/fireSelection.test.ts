@@ -3,7 +3,7 @@ import type { Action, Engine, GameState, Piece, PieceId } from '@asl/engine';
 import { ALL_SCENARIOS, DEMO_VEHICLES_SCENARIO, newGame, newSk1Game } from '@asl/content';
 import { defOf } from '@asl/rules';
 import { act, makeEngine } from '../../../packages/rules/test/fixtures';
-import { aimsAt, beyondRange, fireLeaders, fireSelectable, leaderSwBarred, swCarriers, withinRange } from '../src/game/fireSelection';
+import { aimsAt, beyondRange, fireLeaders, fireSelectable, firstFireLeftOut, leaderSwBarred, rofRepeat, swCarriers, withinRange } from '../src/game/fireSelection';
 import { slow } from '../../../testing/slow';
 
 /** The click selection the game screen makes on `side`'s stack in `hex` (GameScreen selectableAt, fire phases). */
@@ -79,6 +79,31 @@ describe('fire selection (what a click on an own stack picks up)', () => {
     expect(fireLeaders(engine.env(t.state), [t.state.pieces['aL']!], own, own).map((l) => l.id)).toEqual(['aL']);
     const t2 = act(engine, t.state, { type: 'fire', decl: { units: [], sw: ['hMMG'], target: 'yN5', directors: ['aL'] } });
     expect(t2.state.pieces['hMMG']!.tags['fire']).toBe('prep');
+  });
+
+  it('a squad whose MG alone was directed and kept ROF: the whole stack is a new attack, the MG alone is offered under the leader (SK4 1.2.3)', () => {
+    // The leader directs the squad's MMG alone; the squad fires one SW at no cost to its own FP (SK1 4.0), so the click
+    // picks up the squad and the MG. Together they are a new Fire Group, which he may not direct again; the MG's ROF shot
+    // alone he may.
+    const { engine, state } = makeEngine({
+      pieces: [...pieces, { id: 'aL', def: 'am.L91', side: 'am', hex: 'yP5' }],
+      terrain: opts.terrain,
+      dice: [2, 1, 6, 6, 3, 4, 6, 6],
+      startPhase: 'PFPh',
+    }) as { engine: Engine; state: GameState };
+    const t = act(engine, state, { type: 'fire', decl: { units: [], sw: ['aMMG'], target: 'yN5', directors: ['aL'] } });
+    expect(t.state.pieces['aMMG']!.tags['rofFired']).toBe('prep');
+    expect(t.state.pieces['aL']!.tags['fire']).toBe('prep');
+    const env = engine.env(t.state);
+    const own = selection(engine, t.state, 'am', 'yP5');
+    expect(own).toEqual(['a1', 'aMMG']);
+    expect(fireLeaders(env, [t.state.pieces['aL']!], own, own)).toEqual([]);
+    expect(rofRepeat(env, own)).toEqual(['aMMG']);
+    expect(fireLeaders(env, [t.state.pieces['aL']!], ['aMMG'], own).map((l) => l.id)).toEqual(['aL']);
+    const t2 = act(engine, t.state, { type: 'fire', decl: { units: [], sw: ['aMMG'], target: 'yN5', directors: ['aL'] } });
+    expect(t2.events.find((e) => e.type === 'sk1.fire.attack')!.payload).toMatchObject({ explain: expect.arrayContaining([expect.objectContaining({ id: 'sk1.drm.leadership' })]) });
+    // The MG alone is already the ROF shot: nothing extra to offer.
+    expect(rofRepeat(env, ['aMMG'])).toBeNull();
   });
 
   it('a marked leader is not offered for a shot that is not a kept-ROF weapon firing alone', () => {
@@ -311,3 +336,35 @@ describe('the Fire entry for a leader\'s SW after he directed (SK1 4.0, ASLRB A9
     expect(leaderSwBarred(engine.env(s), ['mmg'], 'final')).toBeNull();
   });
 });
+
+describe('the DFPh: a squad marked First Fire whose MG kept its ROF (SK1 3.4; ASLRB A9.21)', () => {
+  // The American squad fired with its MMG in Defensive First Fire and is marked First Fire; the MMG kept ROF, so it is
+  // unmarked in the DFPh. A German squad two hexes away (not adjacent), another adjacent.
+  const pieces = [
+    { id: 'a1', def: 'am.747', side: 'am', hex: 'yP5', tags: { fire: 'first', firedSw: true, firedSwAs: 'first' } },
+    { id: 'aMMG', def: 'am.MMG', side: 'am', heldBy: 'a1' },
+    { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yN5' },
+    { id: 'g2', def: 'ge.467', side: 'ge', hex: 'yP6' },
+  ];
+  const start = () => makeEngine({ pieces, dice: [3, 4, 6, 6, 6, 6, 6, 6], startPhase: 'DFPh', scenario: { firstSide: 'ge' } }) as { engine: Engine; state: GameState };
+
+  it('the stack picked up whole fires its MG alone at a hex beyond adjacency; the squad is left out with the reason', () => {
+    const { engine, state } = start();
+    expect(engine.currentDecision(state)!.owner).toBe('am');
+    const env = engine.env(state);
+    const units = selection(engine, state, 'am', 'yP5');
+    expect(units).toEqual(['a1', 'aMMG']);
+    const illegal = (d: { units: PieceId[]; sw: PieceId[]; target: string }) => env.query('fire.illegal', { decl: d, mode: 'final', side: 'am' }, null) as string | null;
+    const far = { units: ['a1'], sw: ['aMMG'], target: 'yN5' };
+    expect(illegal(far)).toMatch(/adjacent/);
+    const out = firstFireLeftOut(env, far, illegal);
+    expect(out.ids).toEqual(['a1']);
+    expect(out.why).toMatch(/adjacent/);
+    // Adjacent, the whole stack fires: nothing is left out.
+    expect(firstFireLeftOut(env, { ...far, target: 'yP6' }, illegal).ids).toEqual([]);
+    const t = act(engine, state, { type: 'fire', decl: { units: [], sw: ['aMMG'], target: 'yN5' } });
+    expect(t.events.some((e) => e.type === 'sk1.fire.attack')).toBe(true);
+    expect(t.state.pieces['aMMG']!.tags['fire']).toBe('final');
+  });
+});
+

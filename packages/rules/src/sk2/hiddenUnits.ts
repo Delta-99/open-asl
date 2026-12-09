@@ -3,7 +3,7 @@ import { byId, defOf, isVehicleDef, statics, swHeldBy } from '../common/pieces';
 import { SETUP_PLACED, type SetupAction, type SetupPlacedFn } from '../sk1/scenario';
 import { gun, mmc, pieceOf, setTags, smc, squadEquivalents } from '../sk1/status';
 import { hasFeature } from '../sk1/terrain';
-import { revealUnit, seenInOpen } from './hip';
+import { hiddenActs, revealUnit, seenInOpen } from './hip';
 import { T2, isHidden } from './status';
 
 /*
@@ -155,16 +155,19 @@ export const hiddenUnitsModule: RuleModule = {
 
     const revealFirer = (ctx: Ctx, id: PieceId) => {
       const w = ctx.state.pieces[id];
+      // A Gun still hidden after its own shot kept its hidden status, and its crew with it (full ASL, A12.34, A12.2); the
+      // Starter Kit reveals the Gun before the shot.
+      if (w && gun(ctx, w) && isHidden(w)) return;
       const firer = w && w.loc.kind === 'held' ? w.loc.by : id;
       const u = ctx.state.pieces[firer];
-      if (u && isHidden(u) && hideableUnit(ctx, u)) revealUnit(ctx, u.id, 'fire');
+      if (u && isHidden(u) && hideableUnit(ctx, u)) hiddenActs(ctx, u.id, 'fire');
       // A vehicle's MA shot reveals the vehicle as a Gun would be (sk2/guns.ts); its MGs come out with it.
       else if (u && isVehicleDef(defOf(ctx, u))) for (const m of swHeldBy(ctx.state, u.id)) if (isHidden(m)) setTags(ctx, m.id, { [T2.hip]: null });
     };
-    // An attack with no LOS has still been fired (ASLRB A6.11).
-    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos'])
+    // An attack with no LOS has still been fired (ASLRB A6.11), as has one whose DR was not made (A14.1).
+    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos', 'sk1.fire.noDr'])
       r.on<{ attack: { parts: PieceId[]; directors?: PieceId[] } }>({
-        id: event === 'sk1.fire.attack' ? 'ssr.hidden-units.fired' : 'ssr.hidden-units.fired-noLos',
+        id: event === 'sk1.fire.attack' ? 'ssr.hidden-units.fired' : event === 'sk1.fire.noLos' ? 'ssr.hidden-units.fired-noLos' : 'ssr.hidden-units.fired-noDr',
         event,
         handler(ctx, ev) {
           for (const id of [...ev.payload.attack.parts, ...(ev.payload.attack.directors ?? [])].sort()) revealFirer(ctx, id);
@@ -192,14 +195,15 @@ export const hiddenUnitsModule: RuleModule = {
       }
     };
     for (const event of ['piece.moved', 'piece.tagged', 'turn.phaseStarted']) r.on({ id: `ssr.hidden-units.sweep.${event}`, event, handler: (ctx) => sweep(ctx) });
-    // A hidden vehicle that starts, stops, turns its hull or turret or attempts Motion is revealed (A12.32).
+    // A hidden vehicle that starts, stops, turns its hull or turret or attempts Motion is revealed (A12.32), or placed beneath
+    // a "?" where a ruleset says so (full ASL, `HIP_ACT`).
     r.on<{ vehicle: PieceId }>({
       id: 'ssr.hidden-units.vehicle-moved',
       event: 'sk3.vehicle.move',
       handler(ctx, ev) {
         if (ctx.state.phase === 'setup') return;
         const v = ctx.state.pieces[ev.payload.vehicle];
-        if (v && isHidden(v)) revealUnit(ctx, v.id, 'moved');
+        if (v && isHidden(v)) hiddenActs(ctx, v.id, 'moved');
       },
     });
   },

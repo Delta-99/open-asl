@@ -384,7 +384,9 @@ export function buildAar(scenario: ScenarioDef, seed: string, actions: Action[],
           else closeShot();
           break;
         }
-        case 'sk1.fire.noLos': {
+        case 'sk1.fire.noLos':
+        // Full ASL: an attack made without a DR, none able to have a result (ASLRB A14.1); Residual FP has no firer.
+        case 'sk1.fire.noDr': {
           const firer = (p['attack']?.parts as string[] | undefined)?.[0];
           openShot(firer ? pre.pieces[firer]?.side : undefined);
           break;

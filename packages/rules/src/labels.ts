@@ -75,10 +75,13 @@ export function leaderName(env: { statics: unknown }, p: Piece | undefined): str
 
 /** The same recognition name before a game exists, for a counter in the briefing's OB. */
 export function scenarioLeaderName(sc: ScenarioDef, pieceId: string): string | undefined {
-  for (const [fi, force] of sc.forces.entries()) {
-    const ui = force.units.findIndex((u) => u.def === 'am.L81' && u.count > 0);
-    if (ui < 0) continue;
-    return pieceId === forcePieceIds(force.side, fi, ui, 'am.L81', 1)[0] ? 'Sgt Ulen' : undefined;
+  for (const [defId, name] of [['am.L81', 'Sgt Ulen'], ['am.L91', 'Stewart']] as const) {
+    for (const [fi, force] of sc.forces.entries()) {
+      const ui = force.units.findIndex((u) => u.def === defId && u.count > 0);
+      if (ui < 0) continue;
+      if (pieceId === forcePieceIds(force.side, fi, ui, defId, 1)[0]) return name;
+      break; // Only the first original slot for each recognition name.
+    }
   }
   return undefined;
 }

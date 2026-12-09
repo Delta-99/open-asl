@@ -80,7 +80,9 @@ export function GunComposer({ gunLabel, mannedBy, targetType, ammo, depletion, i
             </div>
           ))}
           {preview.caChange > 0 && <div className="muted">The Gun turns {preview.caChange} hexspine{preview.caChange === 1 ? '' : 's'} to bear first</div>}
-          {targetType === 'VTT' && preview.tk === null && !preview.illegal && <div className="error">No enemy vehicle there to aim at</div>}
+          {preview.caseKHitOn !== undefined && <div className="muted">The units beneath the "?" are hit only on a DR ≤ {preview.caseKHitOn}: Case K +2 (ASLRB A12.13, C6.2)</div>}
+          {preview.concealedTarget && <div className="muted">A concealed target: what is beneath the "?" shows only when a hit is resolved (ASLRB C3.31, A12.2)</div>}
+          {targetType === 'VTT' && preview.tk === null && !preview.concealedTarget && !preview.illegal && <div className="error">No enemy vehicle there to aim at</div>}
           {preview.tk && (
             <div className="tk">
               <div>

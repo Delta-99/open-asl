@@ -363,11 +363,16 @@ export const vehicleCcModule: RuleModule = {
       },
     });
 
-    // Infantry sharing the moving vehicle's hex get their Defensive First Fire chance (Reaction Fire or TPBF).
+    // Infantry sharing the moving vehicle's hex get their Defensive First Fire chance (Reaction Fire or TPBF). Full ASL counts
+    // no hidden unit here (`move.firstFireCountsHidden`): its offer opens on a public condition (ASLRB A12.3, A12.1).
     r.contribute({
       id: 'sk3.move.firstFire.reaction',
       query: 'move.firstFireAvailable',
-      apply: (v, { hex, side }, env) => v || personnelAt(env, hex, side).some((p) => !reactionFireIllegal(env, p.id, side)),
+      apply(v, { hex, side }, env) {
+        if (v) return v;
+        const hiddenToo = env.query('move.firstFireCountsHidden', {}, true);
+        return personnelAt(env, hex, side).some((p) => (hiddenToo || p.tags['hip'] !== true) && !reactionFireIllegal(env, p.id, side));
+      },
     });
 
     // ---------------------------------------------------------------- fire in and out of a hex shared with the enemy

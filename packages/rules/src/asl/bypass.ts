@@ -17,6 +17,7 @@ import { inPlay, smokeIn, terrainOf } from '../sk1/terrain';
 import { entryHexside, heightOf, levelOf } from '../sk2/elevation';
 import { hiddenGunsAt, hiddenUnitsAt, revealHex } from '../sk2/hip';
 import { ceDrmApplies } from '../sk3/vehicleFire';
+import { hexName } from '../labels';
 
 
 declare module '@asl/engine' {
@@ -535,7 +536,7 @@ export const aslBypassModule: RuleModule = {
         if (!v.clear || !everyone.every((u) => targets.has(u))) return v;
         const bypassed = new Set([...targets.values()].flat());
         if (sidesCrossed(env, fromHex, hex).some((k) => bypassed.has(k))) return v;
-        return { clear: false, hindrance: 0, parts: [], blockedBy: `the obstacle in ${hex}: a LOS to the hex centre must cross a hexside the stack bypassed (ASLRB A4.34)` };
+        return { clear: false, hindrance: 0, parts: [], blockedBy: `the obstacle in ${hexName(env, hex)}: a LOS to the hex centre must cross a hexside the stack bypassed (ASLRB A4.34)` };
       },
     });
     r.contribute({

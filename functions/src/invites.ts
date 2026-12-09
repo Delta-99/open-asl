@@ -1,7 +1,7 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import { COL, RANDOM_SIDE, inviteId, type Competition, type InviteDoc, type MatchDoc, type MatchVisibility } from '@asl/platform';
-import { db, now } from './lib/app';
+import { REPLAYS, db, now } from './lib/app';
 import { requireMember, requireString } from './lib/auth';
 import { drawSide, otherSide, prepareScenario, requireRuleset, requireSideChoice } from './lib/scenarios';
 import { readUser, requireAvailable, requireFree } from './lib/users';
@@ -55,7 +55,7 @@ export const sendInvite = onCall(async (req) => {
 });
 
 /** Accept (recipient), decline (recipient) or cancel (sender) a pending invite. Accepting creates the match. */
-export const respondToInvite = onCall(async (req) => {
+export const respondToInvite = onCall(REPLAYS, async (req) => {
   const auth = requireMember(req);
   const { uid } = auth;
   const ref = inviteRef(requireString(req.data?.inviteId, 'inviteId'));

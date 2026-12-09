@@ -18,3 +18,16 @@ export const isConcealed = (p: Piece) => p.tags[T4.concealed] === true;
 
 /** The concealed pieces of `side` in a Location (units and the Guns they man). */
 export const concealedAt = (env: QueryEnv, loc: LocId, side: SideId): Piece[] => unitsAt(env, loc, side).filter(isConcealed);
+
+/**
+ * The movement markers a concealed stack's "?" shows the other side: `moved` once every unit under it has finished its
+ * move this MPh, `advanced` once every one has advanced this APh. The opponent watched the "?" move (SK4 8.3 hides what
+ * the counters are, not where they went), so the board may draw a finished "?" dimmed like any other finished stack.
+ */
+export function standInDoneTags(stack: Piece[]): Record<string, true> {
+  if (!stack.length) return {};
+  return {
+    ...(stack.every((q) => q.tags['moved'] === true) ? { moved: true as const } : {}),
+    ...(stack.every((q) => q.tags['advanced'] === true) ? { advanced: true as const } : {}),
+  };
+}

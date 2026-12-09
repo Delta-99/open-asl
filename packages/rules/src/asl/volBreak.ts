@@ -7,7 +7,7 @@ import { P as MP, type FlushFn, type UnitFn } from '../sk1/morale';
 import { ROUT_START_SIDE, routFinishable, routRequirement, type RoutStartSideFn } from '../sk1/rout';
 import { rtphSurrender } from './surrender';
 import { T, gun, inMelee, isBroken, isMalf, mmc, pieceOf, smc, sw } from '../sk1/status';
-import { revealUnit } from '../sk2/hip';
+import { hiddenActs, revealUnit } from '../sk2/hip';
 import { isHidden } from '../sk2/status';
 import { adjacent } from './disruption';
 import { blazeAt, cannotBreak } from './fire';
@@ -136,10 +136,14 @@ function volBreakIllegalNow(env: QueryEnv, unit: PieceId): string | null {
   return null;
 }
 
-/** The units of `side` that may break voluntarily now. */
+/**
+ * The units of `side` that may break voluntarily now. A hidden unit may: it is first placed beneath a "?", which the break
+ * then costs it (Q&A [K33] to A12.14 & A12.3: a hidden MMC may "voluntarily break ... in order to rout with a still
+ * concealed/hidden leader"; A12.31, A12.14).
+ */
 export function volBreakers(env: QueryEnv, side: SideId): PieceId[] {
   return Object.values(env.state.pieces)
-    .filter((p) => p.side === side && p.loc.kind === 'hex' && isPersonnel(env, p) && !isBroken(p) && !isHidden(p))
+    .filter((p) => p.side === side && p.loc.kind === 'hex' && isPersonnel(env, p) && !isBroken(p))
     .sort(byId)
     .filter((p) => volBreakIllegal(env, p.id) === null)
     .map((p) => p.id);
@@ -151,8 +155,24 @@ export const volBreakStep = (env: QueryEnv): VolBreakState | undefined => {
   return st && !st.done && env.state.phase === 'RtPh' ? st : undefined;
 };
 
+/** The step's units as the decision shows them: hidden ones are found by its owner's `legal()`, never named in it. */
 function ask(ctx: Ctx, side: SideId, units: PieceId[]) {
-  ctx.pushDecision({ kind: VOL_BREAK_DECISION, owner: side, deadlineClass: 'interrupt', data: { units } });
+  ctx.pushDecision({ kind: VOL_BREAK_DECISION, owner: side, deadlineClass: 'interrupt', data: { units: units.filter((u) => !isHidden(ctx.state.pieces[u]!)) } });
+}
+
+/**
+ * Whether the step is open to `side` on what the other side can see (A12.1 footnote 18): a unit it sees that may break, or a
+ * public condition where a "?" or a hidden unit could be (`rout.volBreakOpens`); never on a hidden unit itself.
+ */
+const stepOpens = (env: QueryEnv, side: SideId, units: PieceId[]): boolean => units.some((u) => !isHidden(env.state.pieces[u]!)) || env.query('rout.volBreakOpens', { side }, false);
+
+/**
+ * Whether the side's Voluntary Break step is still to come before its routs (A10.41: "at the start of the RtPh", before any
+ * unit routs): `ROUT_START_SIDE` will open it, and run again when it is over.
+ */
+export function volBreakStepPending(env: QueryEnv, side: SideId): boolean {
+  const st = volState(env);
+  return !(st && st.side === side && st.done) && stepOpens(env, side, volBreakers(env, side));
 }
 
 /** The side's step is over: its routs begin (the rest of its rout step), and its end if nothing is left to rout. */
@@ -184,7 +204,7 @@ export const aslVolBreakModule: RuleModule = {
       const st = volState(ctx);
       if (!(st && st.side === side && st.done)) {
         const units = volBreakers(ctx, side);
-        if (units.length || ctx.query('rout.volBreakOpens', { side }, false)) {
+        if (stepOpens(ctx, side, units)) {
           ctx.emit('asl.volBreak.state', { state: { side, done: false } satisfies VolBreakState });
           ask(ctx, side, units);
           return;
@@ -217,11 +237,12 @@ export const aslVolBreakModule: RuleModule = {
         const en = volBreakEnabler(ctx, p)!;
         ctx.emit(VOL_BREAK_EVENT, { unit: a.unit, by: en.by.id, clause: en.clause, ...(en.hidden ? { revealed: true as const } : {}) } satisfies VolBreakEvent);
         if (en.hidden) revealUnit(ctx, en.by.id, 'Voluntary Break ADJACENT (ASLRB A10.41)');
+        hiddenActs(ctx, a.unit, 'volBreak');
         ctx.proc<UnitFn>(MP.breakUnit)(ctx, a.unit, 'broke voluntarily (ASLRB A10.41)');
         ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
         ctx.popDecision(d.id);
         const units = volBreakers(ctx, d.owner);
-        if (units.length) ask(ctx, d.owner, units);
+        if (stepOpens(ctx, d.owner, units)) ask(ctx, d.owner, units);
         else finish(ctx, d.owner);
       },
     });

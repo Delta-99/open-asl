@@ -12,10 +12,10 @@ import { OFFBOARD_SETUP_DECISION, SETUP_PLACED, type SetupAction, type SetupPlac
 import { gun, isBroken, isGoodOrder, mmc, pieceOf, setTags, smc, sw } from '../sk1/status';
 import { isWoodsRoad, terrainOf } from '../sk1/terrain';
 import { REVEAL_GUN } from '../sk2/guns';
-import { revealHex } from '../sk2/hip';
+import { hiddenActs, revealHex } from '../sk2/hip';
 import { isEmplaced, isHidden } from '../sk2/status';
 import { PTO_TERRAIN_MODULE } from './pto';
-import { T4, concealedAt, isConcealed } from './status';
+import { T4, concealedAt, isConcealed, standInDoneTags } from './status';
 
 export const CONCEALMENT_MODULE = 'concealment';
 /** The RtPh offer to a side with concealed units in LOS of an enemy broken unit: drop the "?" now, or keep it (SK4 8.3.4). */
@@ -44,7 +44,17 @@ declare module '@asl/engine' {
      * Whether a "?" lost for `reason` comes off in the LOS of a Good Order enemy of `side` to one of `hexes`: by default
      * any such LOS (SK4 8.3); full ASL limits it by range per the Concealment Table (A12.121, A12.14).
      */
-    'concealment.lossSeen': { ctx: { hexes: HexId[]; side: SideId; reason: string }; value: boolean };
+    'concealment.lossSeen': { ctx: { hexes: HexId[]; side: SideId; reason: string; units?: PieceId[] }; value: boolean };
+    /**
+     * Whether a "?" stack of `side` stands in a Location apart from its concealed units: full ASL's "?" counters, a Dummy
+     * stack included (ASLRB A12.11). None in the Starter Kit, whose "?" is the concealed units' own.
+     */
+    'concealment.stackAt': { ctx: { loc: LocId; side: SideId }; value: boolean };
+    /**
+     * The row of the Concealment Table a unit's "?" is judged on: 'infantry' by default (SK4 8.3 has one rule for all); full
+     * ASL: 'gun' for Infantry manning an Emplaced Gun, 'vehicle' for a vehicle or Infantry manning an unemplaced Gun (A12.121).
+     */
+    'concealment.row': { ctx: { unit: PieceId }; value: 'infantry' | 'gun' | 'vehicle' };
   }
 }
 
@@ -54,6 +64,11 @@ export const concealmentActive = (env: QueryEnv) => env.query('concealment.activ
 const skOnly = (env: QueryEnv) => !env.query('concealment.fullAsl', {}, false);
 
 const isInfantry = (env: QueryEnv, p: Piece) => !!mmc(env, p) || !!smc(env, p);
+/**
+ * A unit that may hold a "?": Infantry (SK4 8.3), and in full ASL a vehicle too (ASLRB A12.2: "The rules of concealment
+ * apply equally to vehicles (and their PRC)"); a wreck has no crew and drops it (`dropConcealment`), never gains one.
+ */
+const concealable = (env: QueryEnv, p: Piece, gaining = false) => isInfantry(env, p) || (!skOnly(env) && isVehicleDef(defOf(env, p)) && !(gaining && p.tags['wreck'] === true));
 const stateOf = (env: QueryEnv): ConcealmentState => (env.state.ext[EXT] as ConcealmentState | undefined) ?? { obUsed: {} };
 
 /**
@@ -83,13 +98,30 @@ export type UnseenLossFn = (ctx: Ctx, units: PieceId[], reason: string, hexes: H
 
 /** Full ASL: an Emplaced Gun's shot and its "?" (ASLRB A12.121 Case G): `units` are its firer and any director. */
 export const CZ_CASE_G = 'sk4.concealment.caseG';
-export type CaseGFn = (ctx: Ctx, units: PieceId[], dr: [number, number]) => void;
+export type CaseGFn = (ctx: Ctx, units: PieceId[], dr: [number, number], range?: number) => void;
 
 /** The "?" comes off these units (and the Guns they man). `ifSeen`: only when a Good Order enemy has a LOS to one of those hexes. */
 export function dropConcealment(ctx: Ctx, units: PieceId[], reason: string, ifSeen?: HexId[]) {
-  const dropping = [...new Set(units)].map((u) => ctx.state.pieces[u]).filter((p): p is Piece => !!p && isConcealed(p) && isInfantry(ctx, p));
+  // Full ASL: a hidden unit making a "?"-loss activity is first placed beneath a "?" where the ruleset says so (ASLRB
+  // A12.31, A12.32; Q&A [K33] to A12.14 & A12.3), then the Table decides as for any concealed unit. Otherwise it stays hidden.
+  if (!skOnly(ctx)) for (const id of [...new Set(units)].sort()) hiddenActs(ctx, id, reason, 'stay');
+  const dropping = [...new Set(units)].map((u) => ctx.state.pieces[u]).filter((p): p is Piece => !!p && isConcealed(p) && concealable(ctx, p));
   if (dropping.length === 0) return;
-  if (ifSeen && !ctx.query('concealment.lossSeen', { hexes: ifSeen, side: dropping[0]!.side, reason }, ifSeen.some((h) => enemyLosTo(ctx, h, dropping[0]!.side, 'goodOrder').length > 0))) {
+  // Full ASL: the Table's rows judge the same activity by different ranges (A12.121: a vehicle's or unemplaced Gun's
+  // firing or moving costs it at any range in a Good Order LOS, an Infantry unit's within 16 hexes), so each row is judged
+  // on its own.
+  if (ifSeen && !skOnly(ctx)) {
+    const rows = new Map<string, PieceId[]>();
+    for (const p of dropping) {
+      const row = ctx.query('concealment.row', { unit: p.id }, 'infantry');
+      rows.set(row, [...(rows.get(row) ?? []), p.id]);
+    }
+    if (rows.size > 1) {
+      for (const ids of rows.values()) dropConcealment(ctx, ids, reason, ifSeen);
+      return;
+    }
+  }
+  if (ifSeen && !ctx.query('concealment.lossSeen', { hexes: ifSeen, side: dropping[0]!.side, reason, units: dropping.map((p) => p.id) }, ifSeen.some((h) => enemyLosTo(ctx, h, dropping[0]!.side, 'goodOrder').length > 0))) {
     // Full ASL: no unconcealed Good Order enemy sees it, but a concealed or hidden one may choose to (A12.14).
     if (!skOnly(ctx)) ctx.proc<UnseenLossFn>(CZ_UNSEEN_LOSS)(ctx, dropping.map((p) => p.id), reason, ifSeen);
     return;
@@ -105,7 +137,7 @@ export function dropConcealment(ctx: Ctx, units: PieceId[], reason: string, ifSe
 
 /** The "?" goes on these units and the Guns they man. */
 export function gainConcealment(ctx: Ctx, units: PieceId[], reason: string) {
-  const gaining = [...new Set(units)].map((u) => ctx.state.pieces[u]).filter((p): p is Piece => !!p && !isConcealed(p) && isInfantry(ctx, p));
+  const gaining = [...new Set(units)].map((u) => ctx.state.pieces[u]).filter((p): p is Piece => !!p && !isConcealed(p) && concealable(ctx, p, true));
   if (gaining.length === 0) return;
   const byHex = new Map<string, PieceId[]>();
   for (const p of gaining) {
@@ -197,7 +229,7 @@ export const concealmentModule: RuleModule = {
         const held = (q: Piece) => swHeldBy(env.state, q.id).filter((w) => !isHidden(w));
         const big = stack.some((q) => held(q).some((w) => gun(env, w)));
         const counters = stack.reduce((n, q) => n + 1 + held(q).length, 0);
-        return { id: `?:${p.side}:${at}`, defId: UNKNOWN_DEF_ID, side: p.side, loc: p.loc, tags: { [T4.concealed]: true, counters, ...(big ? { big: true } : {}) } };
+        return { id: `?:${p.side}:${at}`, defId: UNKNOWN_DEF_ID, side: p.side, loc: p.loc, tags: { [T4.concealed]: true, counters, ...(big ? { big: true } : {}), ...standInDoneTags(stack) } };
       },
     });
     r.contribute({
@@ -308,17 +340,30 @@ export const concealmentModule: RuleModule = {
       // Only a shot on a To Hit Table keeps a HIP Emplaced Gun's "?" on a low colored dr (8.3.3): an IFT attack by its
       // crew or its IFE was revealed as any other fire (ASLRB A12.34), so the mark its reveal left comes off.
       for (const u of units) for (const id of withGun(ctx, u)) if (ctx.state.pieces[id]?.tags[T4.hipFired] === true) setTags(ctx, id, { [T4.hipFired]: null });
-      dropConcealment(ctx, units, 'fire', hexesOf(ctx, units));
+      // Full ASL: an Emplaced Gun's IFE is the Table's Case G, "uses IFE", which costs its manning Infantry the "?" at any
+      // range in a Good Order enemy's LOS (ASLRB A12.121); its director's is lost as for any fire.
+      const ife = skOnly(ctx) ? [] : [...new Set(parts.filter((id) => { const g = ctx.state.pieces[id]; return !!g && !!gun(ctx, g) && isEmplaced(g); }).map((id) => firerOf(ctx, id)))];
+      if (ife.length) dropConcealment(ctx, ife, 'ife', hexesOf(ctx, ife));
+      const rest = units.filter((u) => !ife.includes(u));
+      if (rest.length) dropConcealment(ctx, rest, 'fire', hexesOf(ctx, rest));
     };
-    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos'])
+    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos', 'sk1.fire.noDr'])
       r.on<{ attack: { parts: PieceId[]; directors?: PieceId[] } }>({ id: `sk4.concealment.${event}`, event, handler: (ctx, ev) => firedHandler(ctx, ev.payload.attack.parts, ev.payload.attack.directors ?? []) });
     for (const event of ['sk2.ordnance.shot', 'sk2.ordnance.noLos'])
-      r.on<{ weapon: PieceId; firer: PieceId; director?: PieceId; dr: [number, number] }>({
+      r.on<{ weapon: PieceId; firer: PieceId; director?: PieceId; dr: [number, number]; range?: number; outcome?: string; noAmmo?: boolean }>({
         id: `sk4.concealment.${event}`,
         event,
         handler(ctx, ev) {
           if (!concealmentActive(ctx)) return;
           const g = ctx.state.pieces[ev.payload.weapon];
+          // Full ASL: a Gun that never had the Special Ammunition "is considered not to have fired yet for any purpose" (C8.9),
+          // so neither it nor its director loses a "?" (A12.34 EXC); and a hidden Gun still hidden after its shot kept its
+          // HIP (A12.34 EXC: no Good Order enemy ground unit had a LOS to it), its director losing his "?" as for any fire.
+          if (!skOnly(ctx) && (ev.payload.outcome === 'noAmmo' || ev.payload.noAmmo)) return;
+          if (!skOnly(ctx) && g && gun(ctx, g) && isHidden(g)) {
+            if (ev.payload.director !== undefined) dropConcealment(ctx, [ev.payload.director], 'fire', hexesOf(ctx, [ev.payload.director]));
+            return;
+          }
           // A HIP Emplaced Gun placed on board concealed by its shot keeps the "?" unless the colored dr is 5 or 6 (8.3.3).
           if (g?.tags[T4.hipFired] === true) {
             setTags(ctx, g.id, { [T4.hipFired]: null });
@@ -329,7 +374,7 @@ export const concealmentModule: RuleModule = {
           }
           const units = [ev.payload.firer, ...(ev.payload.director !== undefined ? [ev.payload.director] : [])];
           // Full ASL: an Emplaced Gun's shot is the Table's Case G (ASLRB A12.121), the ruleset's to judge.
-          if (!skOnly(ctx) && g && isEmplaced(g)) return ctx.proc<CaseGFn>(CZ_CASE_G)(ctx, units, ev.payload.dr);
+          if (!skOnly(ctx) && g && isEmplaced(g)) return ctx.proc<CaseGFn>(CZ_CASE_G)(ctx, units, ev.payload.dr, ev.payload.range);
           dropConcealment(ctx, units, 'fire', hexesOf(ctx, units));
         },
       });
@@ -361,6 +406,9 @@ export const concealmentModule: RuleModule = {
         const g = ctx.state.pieces[ev.payload.gun];
         const manner = g && g.loc.kind === 'held' ? g.loc.by : null;
         if (manner) dropConcealment(ctx, [manner], 'ca', hexesOf(ctx, [manner]));
+        // Full ASL: a vehicle turning its Main Armament changes its TCA (C3.2: a vehicle's CA is its MA's), Case D (ASLRB
+        // A12.2 "even to change its CA"); a turn undone because the shot never happened (C8.9) is no change.
+        else if (g && !skOnly(ctx) && isVehicleDef(defOf(ctx, g)) && ev.payload.reason !== 'noAmmo') dropConcealment(ctx, [g.id], 'ca', hexesOf(ctx, [g.id]));
       },
     });
     // Transferring or recovering a SW/Gun: the new possessor (the giver's loss is deferred: the event names only the receiver).
@@ -378,7 +426,8 @@ export const concealmentModule: RuleModule = {
       id: 'sk4.concealment.deploy',
       event: 'piece.replaced',
       handler(ctx, ev) {
-        if (!concealmentActive(ctx) || ctx.state.phase === 'setup' || (ev.payload.reason !== 'deploy' && ev.payload.reason !== 'recombine')) return;
+        // Full ASL judges the attempt itself, before its NTC (asl/deploy.ts; A12.141 "attempts to ... Deploy, Recombine").
+        if (!concealmentActive(ctx) || !skOnly(ctx) || ctx.state.phase === 'setup' || (ev.payload.reason !== 'deploy' && ev.payload.reason !== 'recombine')) return;
         dropConcealment(ctx, [ev.payload.id], ev.payload.reason, hexesOf(ctx, [ev.payload.id]));
       },
     });
@@ -489,7 +538,7 @@ export const concealmentModule: RuleModule = {
       legal(env, d) {
         if (!concealmentActive(env)) return [];
         const byHex = new Map<string, PieceId[]>();
-        for (const p of Object.values(env.state.pieces).filter((q) => q.side === d.owner && isConcealed(q) && isInfantry(env, q) && q.loc.kind === 'hex').sort(byId)) {
+        for (const p of Object.values(env.state.pieces).filter((q) => q.side === d.owner && isConcealed(q) && concealable(env, q) && q.loc.kind === 'hex').sort(byId)) {
           const loc = locOf(env.state, p)!;
           byHex.set(loc, [...(byHex.get(loc) ?? []), p.id]);
         }
@@ -634,7 +683,11 @@ export const concealmentModule: RuleModule = {
       // B30.7: a "?" in a pillbox does not halve an attack on it (full ASL; the Starter Kit has no pillbox).
       const inPillbox = (u: PieceId) => !skOnly(env) && env.state.pieces[u]?.loc.kind === 'hex' && (env.state.pieces[u]!.loc as { sub?: string }).sub === 'pb';
       const dcVs = attack.parts.some((p) => p.kind === 'sw' && env.state.pieces[p.piece]?.tags[T4.dcVsConcealed] === true);
-      return attack.targets.filter((u) => !inPillbox(u) && (dcVs || (isConcealed(pieceOf(env, u)) && !isVisibleTo(env, pieceOf(env, u), attack.side))));
+      // Full ASL: "Hidden Status is considered the equal of concealment" (ASLRB A12.3), so a hidden unit is attacked as Area
+      // Fire as a concealed one is (A12.13, A7.23: each firer's FP halved, with its EXCs above); the Starter Kit halves an
+      // attack on a hidden unit by its own reading (SK4 6.4, `sk2.hip`).
+      const hiddenToo = !skOnly(env);
+      return attack.targets.filter((u) => !inPillbox(u) && (dcVs || ((isConcealed(pieceOf(env, u)) || (hiddenToo && isHidden(pieceOf(env, u)))) && !isVisibleTo(env, pieceOf(env, u), attack.side))));
     };
     r.contribute({ id: 'sk4.concealment.area-targets', query: 'fire.areaTargets', ref: 'SK4 8.3.2', apply: (v, { attack }, env) => (v.length ? v : concealedTargets(env, attack)) });
     r.contribute({
@@ -662,7 +715,7 @@ export const concealmentModule: RuleModule = {
       label: '+2 concealed target',
       // C6.2 EXC: no Case K against a pillbox occupant (B30.7; Starter Kit Locations never are one).
       // Full ASL: Case K applies to a moving target too (C6.2 names no exception for Motion or movement).
-      when: (sc, env) => concealmentActive(env) && (!sc.moving || !skOnly(env)) && !String(sc.target).endsWith(':pb') && knownEnemyAt(env, sc.target, sc.side).length === 0 && concealedAt(env, sc.target, otherSide(env.state, sc.side)).length > 0,
+      when: (sc, env) => concealmentActive(env) && (!sc.moving || !skOnly(env)) && !String(sc.target).endsWith(':pb') && knownEnemyAt(env, sc.target, sc.side).length === 0 && (concealedAt(env, sc.target, otherSide(env.state, sc.side)).length > 0 || env.query('concealment.stackAt', { loc: sc.target, side: otherSide(env.state, sc.side)! }, false)),
       apply: (v) => v + 2,
     });
     // HIP's "+2 at a hex with no known enemy" and this one never stack: a concealed stack is visible, so HIP's does not fire.
@@ -674,7 +727,10 @@ export const concealmentModule: RuleModule = {
       const emplaced = !!g && isEmplaced(g);
       // A Gun placed on board under a "?" gets the "?" before its HIP comes off: a view built event by event must
       // never show the real counter in between, so the crew and Gun go from hidden straight to concealed.
-      const conceals = concealmentActive(ctx) && !!manner && !!ctx.state.pieces[manner] && (reason === 'seen' || reason === 'advanced' || (reason === 'fire' && emplaced));
+      // Full ASL: a hidden Gun its crew moves or pushes is first placed beneath a "?" too (A12.32: "If a hidden unit is to
+      // move/advance it must first be placed on the mapboard beneath a '?'"; A12.2: the Gun and its manning Infantry together).
+      const moved = !skOnly(ctx) && (reason === 'moved' || reason === 'manhandle');
+      const conceals = concealmentActive(ctx) && !!manner && !!ctx.state.pieces[manner] && (reason === 'seen' || reason === 'advanced' || (reason === 'fire' && emplaced) || moved);
       if (conceals) gainConcealment(ctx, [manner!], 'hip');
       next?.(ctx, gunId, reason);
       if (conceals && reason === 'fire') setTags(ctx, gunId, { [T4.hipFired]: true });

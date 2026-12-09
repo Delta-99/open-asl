@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Engine, applyPatch, buildRuleset, deepEqual, diffStates, idPattern, mentionsAny, seedRng, type Action, type GameEvent, type GameState, type RuleModule } from '../src';
+import { Engine, applyPatch, buildRuleset, deepEqual, diffStates, emptyPatch, idPattern, mentionsAny, sameView, seedRng, type Action, type GameEvent, type GameState, type RuleModule, type ViewPatch } from '../src';
 import { produce } from 'immer';
 
 /**
@@ -101,13 +101,15 @@ const act = (state: GameState, events: GameEvent[], roll = false) => {
 function checkViewer(viewer: string | null, before: GameState, t: { state: GameState; events: GameEvent[] }) {
   const redact = redactFor(viewer);
   const redacted = engine.redactTransition(viewer, redact, before, t.events as never);
-  expect(redacted.length).toBe(t.events.length);
-  redacted.forEach((ev, i) => expect(ev.seq).toBe((t.events[i] as unknown as { seq: number }).seq));
-  // Folding the redacted events over the redacted start gives the redacted end, at every prefix.
-  let view = redact(before);
-  for (let i = 0; i < redacted.length; i++) {
-    view = engine.applyEvents(view, [redacted[i]!]);
-    expect(deepEqual(view, redact(engine.applyEvents(before, t.events.slice(0, i + 1))))).toBe(true);
+  // Each redacted event stands for a real one, in order; an event that changes nothing the viewer sees is not sent.
+  const seqs = (t.events as unknown as { seq: number }[]).map((e) => e.seq);
+  const at = redacted.map((ev) => seqs.indexOf(ev.seq));
+  expect(at.every((k, i) => k >= 0 && (i === 0 || k > at[i - 1]!))).toBe(true);
+  expect(redacted.some((ev) => ev.type === 'view.patch' && emptyPatch(ev.payload as ViewPatch))).toBe(false);
+  // Folding the redacted events over the redacted start gives the redacted end, at every prefix (but for `seq`).
+  for (let i = 0; i <= t.events.length; i++) {
+    const sent = redacted.filter((ev) => seqs.indexOf(ev.seq) < i);
+    expect(sameView(engine.applyEvents(redact(before), sent), redact(engine.applyEvents(before, t.events.slice(0, i))))).toBe(true);
   }
   return redacted;
 }
@@ -167,13 +169,11 @@ describe('redactTransition', () => {
     );
     const forB = checkViewer('B', s0, t);
     const types = forB.map((e) => e.type);
-    expect(types).toEqual(['dice.rolled', 'toy.tag', 'view.patch', 'view.patch', 'view.patch', 'toy.marker', 'decision.popped', 'decision.pushed']);
+    expect(types).toEqual(['dice.rolled', 'toy.tag', 'toy.marker', 'decision.popped', 'decision.pushed']);
     expect((forB[0]!.payload as { rng?: unknown }).rng).toBeUndefined();
     expect((forB[0]!.payload as { dice: number[] }).dice).toHaveLength(2);
-    // The hidden piece's events and A's new secret value became empty patches: nothing B may see changed.
-    expect(forB[2]!.payload).toEqual({});
-    expect(forB[3]!.payload).toEqual({});
-    expect(forB[4]!.payload).toEqual({});
+    // The hidden piece's events and A's new secret value change nothing B may see: B is sent nothing for them, so the
+    // number of B's events does not count them.
     expect(JSON.stringify(forB)).not.toContain('"a2"');
     expect(JSON.stringify(forB)).not.toContain('"value":9');
 
@@ -181,10 +181,11 @@ describe('redactTransition', () => {
     expect(forA.map((e) => e.type)).toEqual(['dice.rolled', 'toy.tag', 'toy.tag', 'toy.move', 'toy.secret', 'toy.marker', 'decision.popped', 'decision.pushed']);
 
     const forSpectator = checkViewer(null, s0, t);
-    expect(forSpectator.filter((e) => e.type === 'view.patch')).toHaveLength(3);
+    expect(forSpectator.filter((e) => e.type === 'view.patch')).toHaveLength(0);
+    expect(forSpectator.map((e) => e.type)).toEqual(types);
   });
 
-  it('shows a secret roll to its side only: everyone else gets an empty patch, with no dice', () => {
+  it('shows a secret roll to its side only: everyone else is sent nothing for it, no dice', () => {
     const s0 = start();
     const d = engine.currentDecision(s0)!;
     const t = engine.submit(s0, { type: 'act', side: d.owner, decisionId: d.id, events: [], secretRoll: 'A' } as Action);
@@ -194,7 +195,8 @@ describe('redactTransition', () => {
     expect((forA[0]!.payload as { rng?: unknown }).rng).toBeUndefined();
     for (const viewer of ['B', null]) {
       const forOther = checkViewer(viewer, s0, t);
-      expect(forOther[0]).toMatchObject({ type: 'view.patch', payload: {} });
+      expect(forOther.length).toBe(forA.length - 1);
+      expect(forOther.some((e) => e.type === 'view.patch')).toBe(false);
       expect(JSON.stringify(forOther)).not.toContain('toy secret');
       expect(forOther.some((e) => e.type === 'dice.rolled')).toBe(false);
     }
@@ -256,13 +258,15 @@ describe('redactTransition', () => {
     const t = act(s0, [{ type: 'toy.place', payload: { id: 'a3', side: 'A', hex: 'h9' } }, { type: 'toy.marker', payload: { hex: 'h1', smoke: 1 } }, { type: 'toy.tag', payload: { id: 'a3', key: 'hidden', value: true } }], true);
     const redact = redactFor('B');
     const seen = engine.redactTransition('B', redact, s0, t.events as never);
-    expect(seen.length).toBe(t.events.length);
-    seen.forEach((ev, i) => expect(ev.seq).toBe((t.events[i] as unknown as { seq: number }).seq));
+    const seqs = (t.events as unknown as { seq: number }[]).map((e) => e.seq);
+    expect(seen.every((ev, i) => seqs.includes(ev.seq) && (i === 0 || ev.seq > seen[i - 1]!.seq))).toBe(true);
     expect(JSON.stringify(seen)).not.toMatch(/a3|h9/);
     expect(seen[0]).toMatchObject({ type: 'dice.rolled' });
     expect((seen[0]!.payload as { rng?: unknown }).rng).toBeUndefined();
-    expect(seen.slice(1, -1).every((e) => e.type === 'view.patch' && deepEqual(e.payload, {}))).toBe(true);
-    expect(deepEqual(engine.applyEvents(redact(s0), seen), redact(t.state))).toBe(true);
+    // The dice, then the outcome as one patch: nothing for the steps in between.
+    expect(seen.slice(1, -1).every((e) => e.type !== 'view.patch')).toBe(true);
+    expect(seen.filter((e) => e.type === 'view.patch')).toHaveLength(1);
+    expect(sameView(engine.applyEvents(redact(s0), seen), redact(t.state))).toBe(true);
     // Its own side sees it all, event by event.
     expect(checkViewer('A', s0, t).map((e) => e.type)).toContain('toy.place');
     // A piece seen where it stood, then hidden, shows nothing new: the stream stays event by event.

@@ -21,7 +21,8 @@ import type { NoCowerParams } from '../sk2/ssr';
  * - "If a leader fires/uses a SW ... the SW is exempt from Cowering" (A9.12): a SW whose firer is a SMC is never selected
  *   and keeps its ROF by the colored dr.
  * - A Fanatic unit is immune (A10.8; `asl/fanatic.ts`).
- * Not in play: berserk, heroes (A15.24), Finns, Canister, Aircraft, the Sniper, the Chinese (G18.3).
+ * Not in play: berserk, heroes (A15.24), Finns, Canister, Aircraft, the Chinese (G18.3). A Sniper attack has no FP to cower (A14.3,
+ * `asl/sniperResolve.ts`).
  */
 
 /** Whether Cowering can affect a firing MMC (ASLRB A7.9, A25.45, A1.123; a card's no-cower SSR). */

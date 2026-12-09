@@ -27,6 +27,8 @@ export function counterNotes(d: CounterDef): string[] {
     const n = [`${o.caliber}mm${o.barrel ? ` (${o.barrel})` : ''} Light Mortar`, `range ${o.minRange}–${o.maxRange}`, `${d.pp} PP`];
     if (d.rof) n.push(`ROF ${d.rof}`);
     for (const s of o.specialAmmo ?? []) n.push(specialAmmoNote(s));
+    // The Type 89 knee mortar's counter note (SK4 Japanese Ordnance Notes).
+    if (d.nationality === 'ja' && o.caliber === 50) n.push('HE at 1–2 hexes: ROF 1, no Air Burst', 'WP only at 1–5 hexes: ROF 1, Dispersed, no Air Burst', 'Smoke only at 3–10 hexes');
     n.push(`breakdown B${d.b ?? 12}`);
     if (d.repair !== undefined) n.push(`repair on a dr of ${d.repair === 1 ? '1' : `≤ ${d.repair}`}`);
     if (d.removeOnRepair6) n.push('removed on a repair dr of 6');

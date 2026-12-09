@@ -49,7 +49,7 @@ describe('B23.25: LOS into a building Location may not enter its hex across a he
     const los = losOf([], { terrain: house(true) });
     const r = los('uK2', 'uK5:1');
     expect(r.clear).toBe(false);
-    expect(r.blockedBy).toMatch(/enters uK5 across a hexside within the building depiction \(ASLRB B23.25\)/);
+    expect(r.blockedBy).toMatch(/enters K5 across a hexside within the building depiction \(ASLRB B23.25\)/);
     expect(los('uK5:1', 'uK2').clear).toBe(false);
     expect(los('uK4:1', 'uK5:1').clear).toBe(true);
     expect(losOf([], { terrain: house(false) })('uK2', 'uK5:1').clear).toBe(true);
@@ -62,7 +62,7 @@ describe('LOS between Location heights (ASLRB A6.2, B10.22, B23.2)', () => {
     expect(los('uK5:1', 'uK9:1').clear).toBe(true);
     const low = los('uK5:1', 'uK8');
     expect(low.clear).toBe(false);
-    expect(low.blockedBy).toBe('Woods in uK7');
+    expect(low.blockedBy).toBe('Woods in K7');
     expect(los('uK5', 'uK9:1').clear).toBe(false);
   });
 
@@ -70,7 +70,7 @@ describe('LOS between Location heights (ASLRB A6.2, B10.22, B23.2)', () => {
     const los = losOf();
     const r = los('uK2', 'uK9:1');
     expect(r.clear).toBe(false);
-    expect(r.blockedBy).toBe('Two Story House in uK4');
+    expect(r.blockedBy).toBe('Two Story House in K4');
   });
 
   it('a level 1 hill hex and level 1 of a house see each other; ground-level brush between hinders neither (B12.2)', () => {
@@ -86,7 +86,7 @@ describe('LOS between Location heights (ASLRB A6.2, B10.22, B23.2)', () => {
     const los = losOf([], { terrain: hillHouse });
     const blind = los('uK1:1', 'uK6');
     expect(blind.clear).toBe(false);
-    expect(blind.blockedBy).toBe('a Blind Hex behind the Two Story House in uK5 (ASLRB A6.4)');
+    expect(blind.blockedBy).toBe('a Blind Hex behind the Two Story House in K5 (ASLRB A6.4)');
     // Level 1 of K9, behind the woods in K7, is at the full-level height of both obstacles: seen (A6.4).
     expect(los('uK1:1', 'uK9:1').clear).toBe(true);
     // The ground of the hill house sees nothing past the K4–K5 house (height 1 < 1½).
@@ -120,7 +120,7 @@ describe('Units trace LOS from their own Location (ASLRB A6.1)', () => {
     const t = act(engine, state, { type: 'test.fire', decl: { units: ['r'], sw: [], target: 'uK8' }, mode: 'prep' });
     const noLos = t.events.find((e) => e.type === 'sk1.fire.noLos');
     expect((noLos?.payload as Record<string, unknown>)['from']).toEqual(['uK5:1']);
-    expect((noLos?.payload as Record<string, unknown>)['blockedBy']).toEqual(['Woods in uK7']);
+    expect((noLos?.payload as Record<string, unknown>)['blockedBy']).toEqual(['Woods in K7']);
   });
 
   it('Interdiction from level 1: ground-level brush between does not hinder it, so it interdicts (A10.53, A6.7)', () => {

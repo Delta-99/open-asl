@@ -84,3 +84,65 @@ export function drawPlacementArt(ctx: CanvasRenderingContext2D, img: HTMLImageEl
   }
   ctx.restore();
 }
+
+/**
+ * A polygon (flat x, y list) clipped to a rectangle (Sutherland–Hodgman): a half hex at the map's edge is drawn as the half
+ * on the board, not as a whole hexagon past the art. Empty when nothing of it is inside.
+ */
+export function clipPolygonToRect(poly: number[], r: Rect): number[] {
+  let pts: [number, number][] = [];
+  for (let i = 0; i + 1 < poly.length; i += 2) pts.push([poly[i]!, poly[i + 1]!]);
+  const edges: [(p: [number, number]) => boolean, (a: [number, number], b: [number, number]) => [number, number]][] = [
+    [(p) => p[0] >= r.x0, (a, b) => [r.x0, a[1] + ((b[1] - a[1]) * (r.x0 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[0] <= r.x1, (a, b) => [r.x1, a[1] + ((b[1] - a[1]) * (r.x1 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[1] >= r.y0, (a, b) => [a[0] + ((b[0] - a[0]) * (r.y0 - a[1])) / (b[1] - a[1]), r.y0]],
+    [(p) => p[1] <= r.y1, (a, b) => [a[0] + ((b[0] - a[0]) * (r.y1 - a[1])) / (b[1] - a[1]), r.y1]],
+  ];
+  for (const [inside, cross] of edges) {
+    const out: [number, number][] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const cur = pts[i]!;
+      const prev = pts[(i + pts.length - 1) % pts.length]!;
+      if (inside(cur)) {
+        if (!inside(prev)) out.push(cross(prev, cur));
+        out.push(cur);
+      } else if (inside(prev)) out.push(cross(prev, cur));
+    }
+    pts = out;
+    if (!pts.length) return [];
+  }
+  return pts.flat();
+}
+
+/**
+ * The map's playable area in view coordinates when it is one rectangle (boards butted edge to edge), else null: what an
+ * edge hex's highlight is clipped to. `toView` maps map pixels to the view (the board's rotation).
+ */
+export function mapClipRect(placements: CropPlacement[], toView: (x: number, y: number) => { x: number; y: number }): Rect | null {
+  const { width: W, height: H } = GEO.px;
+  const rects = placements.map((p) => {
+    const r = playableRect(p);
+    const a = toView(p.x * W + r.x0, p.y * H + r.y0);
+    const b = toView(p.x * W + r.x1, p.y * H + r.y1);
+    return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
+  });
+  if (!rects.length) return null;
+  const box = { x0: Math.min(...rects.map((r) => r.x0)), x1: Math.max(...rects.map((r) => r.x1)), y0: Math.min(...rects.map((r) => r.y0)), y1: Math.max(...rects.map((r) => r.y1)) };
+  const area = (r: Rect) => (r.x1 - r.x0) * (r.y1 - r.y0);
+  return Math.abs(rects.reduce((a, r) => a + area(r), 0) - area(box)) <= area(box) * 0.01 ? box : null;
+}
+
+/**
+ * How far along the segment from `a` to `b` (0..1) it stays inside the rectangle, starting from `a` (Liang–Barsky): a line
+ * drawn out from a hex on the map stops at the map's edge. 0 when `a` itself is outside.
+ */
+export function segmentInRect(a: { x: number; y: number }, b: { x: number; y: number }, r: Rect): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let t1 = 1;
+  for (const [p, q] of [[-dx, a.x - r.x0], [dx, r.x1 - a.x], [-dy, a.y - r.y0], [dy, r.y1 - a.y]] as [number, number][]) {
+    if (q < 0) return 0;
+    if (p > 0) t1 = Math.min(t1, q / p);
+  }
+  return Math.max(0, t1);
+}

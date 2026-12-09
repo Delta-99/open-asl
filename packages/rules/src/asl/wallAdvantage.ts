@@ -56,7 +56,7 @@ export const hasWa = (env: QueryEnv, p: Piece | undefined): boolean => !!p && ty
 export const hasWaOver = (env: QueryEnv, p: Piece, o: HexsideObstacle): boolean => hasWa(env, p) && wallSidesOf(env, p).some((x) => x.id === o.id);
 
 /** A "?" counter: a Dummy stack may claim WA as a concealed unit may (B9.324). */
-const isCzPiece = (p: Piece) => p.defId === 'asl.cz';
+const isCzPiece = (p: Piece) => p.defId === 'asl.cz' || p.defId === 'asl.cz5';
 /** A unit whose WA the other side cannot see: concealed, or a "?" (B9.324: contested when claimed against, not refused). */
 const unseen = (p: Piece) => isCzPiece(p) || p.tags['concealed'] === true;
 

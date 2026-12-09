@@ -1,5 +1,6 @@
 export * from './common/statics';
 export * from './common/pieces';
+export * from './common/dice';
 export * from './common/location';
 export * from './common/turn';
 export * from './common/map';

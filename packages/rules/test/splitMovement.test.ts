@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Engine, GameState } from '@asl/engine';
+import { sameView, type Engine, type GameState } from '@asl/engine';
 import { moveState, redactState, statics } from '../src';
 import { act, makeEngine, RU_VS_GE } from './fixtures';
 
@@ -103,7 +103,7 @@ describe('a stack finishes moving separately (SK1 3.3, ASLRB A4.2; #366–368)',
     for (const viewer of ['ru', 'ge', null]) {
       const view = (state: GameState) => redactState(engine, state, viewer);
       const events = engine.redactTransition(viewer, view, s, split.events);
-      expect(engine.applyEvents(view(s), events)).toEqual(view(split.state));
+      expect(sameView(engine.applyEvents(view(s), events), view(split.state))).toBe(true);
     }
     s = JSON.parse(JSON.stringify(split.state));
     s = act(engine, s, { type: 'move.end' }).state;

@@ -2,6 +2,7 @@ import { cubeEquals, type Action, type Ctx, type HexId, type Piece, type PieceId
 import { byId, hexOf, statics, swHeldBy, vehiclesInHex } from '../common/pieces';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { hexOfLoc } from '../common/location';
+import type { VehicleDef } from '../common/statics';
 import {
   MOVE_ENTER,
   MOVE_ENTERED,
@@ -20,7 +21,7 @@ import { SPINES, arcNeighbours, inCoveredArc, spineChange } from '../sk2/arc';
 import { levelOf } from '../sk2/elevation';
 import { T2 } from '../sk2/status';
 import { OP, simpleShots, type OrdnanceFireFn, type OrdnancePauseFn, type OrdnanceResumeFn, type OrdnanceShot } from '../sk2/ordnance';
-import { T3, crewCanAct, inMotion, isBogged, isCe, isImmobile, isMobile, isWreck, smokeDispenser, stunWord, tcaOf, vcaOf, vehicle } from './status';
+import { T3, crewCanAct, inMotion, isBogged, isCe, isImmobile, isMobile, isWreck, moverDef, moverVca, smokeDispenser, stunWord, tcaOf, vcaOf, vehicle } from './status';
 import { applyVehicleEffect } from './vehicleStatus';
 import { installRecall } from './recall';
 
@@ -112,7 +113,7 @@ export const closeTerrain = (env: QueryEnv, hex: HexId | null) => !!hex && !!sta
  * woods), +1 into Smoke. `Infinity` where the vehicle cannot go.
  */
 export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to: HexId, opts: { viaRoad: boolean; all?: boolean; remaining?: number; fresh?: boolean } = { viaRoad: false }): number {
-  const d = vehicle(env, p)!;
+  const d = moverDef(env, p)!;
   const map = statics(env).map;
   if (map.offboardHex(to) && !map.hex(to)) return d.tracked ? 1 : 3;
   const t = terrainOf(env, to).id;
@@ -202,7 +203,7 @@ function vehicleStepCost(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveSt
 /** Why the moving vehicle may not step into `to` (SK4 3.3.2, 1.1.1). */
 function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId, declared?: number): string | null {
   const p = pieceOf(env, ms.units[0]!);
-  const d = vehicle(env, p)!;
+  const d = moverDef(env, p)!;
   const v = ms.vehicle;
   if (!v.started) return v.stopped ? 'The vehicle is stopped: start it first (1 MP)' : 'The vehicle has not started';
   if (isBogged(p)) return 'A bogged vehicle may not leave its hex';
@@ -211,7 +212,7 @@ function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMov
   const toHex = map.hex(to);
   if (at && toHex) {
     // A vehicle moves within its VCA (SK4 3.3.2): into one of the two hexes its front points between.
-    const front = arcNeighbours(at.cube, vcaOf(p));
+    const front = arcNeighbours(at.cube, moverVca(env, p));
     if (!front.some((c) => cubeEquals(c, toHex.cube))) return map.hex(at.id) ? 'A vehicle moves within its Vehicle Covered Arc: turn first' : 'A vehicle enters within its Vehicle Covered Arc: turn first';
   }
   if (map.hex(to)) {
@@ -326,10 +327,10 @@ function wreckIllegal(env: QueryEnv, id: PieceId): string | null {
   return null;
 }
 
-/** Why a vehicle cannot start moving now (SK4 3.3.2, 7.6, 7.10). */
-export function vehicleCannotStart(env: QueryEnv, id: PieceId): string | null {
+/** Why a vehicle cannot start moving now (SK4 3.3.2, 7.6, 7.10); `as`: the vehicle type it would move as (`moverDef`). */
+export function vehicleCannotStart(env: QueryEnv, id: PieceId, as?: VehicleDef): string | null {
   const p = env.state.pieces[id];
-  const d = p && vehicle(env, p);
+  const d = p && (as ?? moverDef(env, p));
   if (!p || !d) return 'Not a vehicle';
   if (p.side !== env.state.attacker) return 'Not your vehicle';
   if (env.state.phase !== 'MPh') return 'Not the Movement Phase';
@@ -368,6 +369,94 @@ export function entrySpent(env: QueryEnv, p: Piece, mp: number): number {
 
 /** The expenditure a defender may fire at: Residual FP and Defensive First Fire follow it. */
 const exposed = (ctx: Ctx) => moveInternals.afterMfExpenditure(ctx);
+
+/**
+ * Start (or restart) `id` moving (SK4 3.3.2): the move opened on its first start, the start MP or the carry-on in Motion, a
+ * Bog removal attempt (7.6), Mechanical Reliability (Russian Vehicle Note M); `vmove.start`'s resolution.
+ */
+export function startVehicle(ctx: Ctx, id: PieceId, opts: { def?: VehicleDef; czAs?: string } = {}) {
+  const p = pieceOf(ctx, id);
+  const d = opts.def ?? moverDef(ctx, p)!;
+  let ms = moveState(ctx) as (MoveState & { vehicle: VehicleMoveState }) | undefined;
+  if (!ms) {
+    const motion = inMotion(p);
+    ms = {
+      units: [p.id],
+      started: [p.id],
+      hex: p.loc.kind === 'hex' ? p.loc.hex : null,
+      off: p.loc.kind === 'offboard' ? (p.loc.hex ?? null) : null,
+      allowance: { [p.id]: opts.def ? d.mp : ctx.query('unit.mf', { unit: p.id, stack: [p.id], doubleTime: false }, d.mp) },
+      spent: { [p.id]: entrySpent(ctx, p, d.mp) },
+      doubleTime: false,
+      assault: false,
+      hexesEntered: 0,
+      roadOnly: false,
+      viaRoad: false,
+      mfHere: 0,
+      firedHere: {},
+      residualDrmHere: null,
+      smokeTried: false,
+      leaderBonus: [],
+      from: null,
+      trail: [],
+      vehicle: { started: motion, stopped: !motion, sinceTurret: 0, origin: p.loc.kind === 'hex' ? p.loc.hex : null },
+      ...(opts.czAs ? { czAs: opts.czAs } : {}),
+    };
+    ctx.emit('sk1.move.state', { state: ms });
+    if (motion) {
+      // Already in Motion: no start MP, it simply goes on (SK4 3.3.2).
+      ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: 'start', mp: 0, hex: ms.hex });
+      moveInternals.reAskMover(ctx);
+      return;
+    }
+  }
+  // A Bogged vehicle spends its start MP trying to free itself (SK4 7.6).
+  if (isBogged(p)) {
+    const roll = ctx.roll(`Bog removal for ${p.id}`);
+    const [white, colored] = roll.dice as [number, number];
+    const mired = p.tags[T3.bog] === 'mired';
+    const c = colored + (mired ? 1 : 0);
+    let mp = colored * white * (d.tracked ? 1 : 2);
+    const left = remaining(ms);
+    if (c <= 4) {
+      setTags(ctx, p.id, { [T3.bog]: null });
+      mp = Math.min(mp, left);
+      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'freed', mp });
+      spendVehicle(ctx, ms, mp, { started: true, stopped: false, startMp: mp });
+    } else if (c === 5) {
+      setTags(ctx, p.id, { [T3.bog]: 'mired' });
+      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'mired', mp: 0 });
+      ctx.emit('sk1.move.state', { state: { ...ms, halted: true } });
+    } else {
+      setTags(ctx, p.id, { [T3.bog]: null, [T3.immob]: true });
+      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'immobilized', mp: 0 });
+      ctx.emit('sk1.move.state', { state: { ...ms, halted: true } });
+    }
+    exposed(ctx);
+    return;
+  }
+  // The start MP, in the hex it stands in (not yet a moving target), then Mechanical Reliability (SK4 3.3.2).
+  const restart = ms.hexesEntered > 0 || ms.spent[p.id]! > entrySpent(ctx, p, d.mp);
+  spendVehicle(ctx, ms, 1, { started: true, stopped: false, freeStop: false, startMp: 1 });
+  ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: restart ? 'restart' : 'start', mp: 1, hex: ms.hex });
+  if (d.redMp) {
+    const roll = ctx.roll(`Mechanical Reliability for ${p.id}`);
+    const cur = moveState(ctx) as MoveState & { vehicle: VehicleMoveState };
+    if (roll.total === 12) {
+      setTags(ctx, p.id, { [T3.immob]: true, [T3.motion]: null });
+      ctx.emit('sk3.vehicle.reliability', { vehicle: p.id, dr: roll.dice as [number, number], result: 'immobilized' });
+      ctx.emit('sk1.move.state', { state: { ...cur, halted: true, vehicle: { ...cur.vehicle, stopped: true, started: false } } });
+    } else if (roll.total === 11 && d.stallOn11) {
+      // Russian Vehicle Note M: a stall; a second DR is the Delay MP wasted (the stop MP among them).
+      const wasted = ctx.roll(`Stall: MP wasted by ${p.id}`).total;
+      const spend = Math.min(wasted, remaining(cur));
+      setTags(ctx, p.id, { [T3.stalled]: true });
+      ctx.emit('sk3.vehicle.reliability', { vehicle: p.id, dr: roll.dice as [number, number], result: 'stall', wasted });
+      spendVehicle(ctx, cur, spend, { started: false, stopped: true }, remaining(cur) - spend <= 0 ? { halted: true } : {});
+    } else ctx.emit('sk3.vehicle.reliability', { vehicle: p.id, dr: roll.dice as [number, number], result: 'ok' });
+  }
+  exposed(ctx);
+}
 
 export const vehicleMoveModule: RuleModule = {
   id: 'sk3.vehicleMove',
@@ -426,7 +515,7 @@ export const vehicleMoveModule: RuleModule = {
       id: 'sk3.move.cost.vehicle',
       query: 'move.cost',
       layer: 5,
-      when: ({ unit }, env) => !!vehicle(env, pieceOf(env, unit)),
+      when: ({ unit }, env) => !!moverDef(env, pieceOf(env, unit)),
       apply: (_v, { unit, from, off, to, viaRoad }, env) => vehicleEntryCost(env, pieceOf(env, unit), from ?? off ?? null, to, { viaRoad }),
     });
     r.contribute({
@@ -515,88 +604,7 @@ export const vehicleMoveModule: RuleModule = {
           .map((p) => ({ type: 'vmove.start', vehicle: p.id }));
       },
       validate: (env, a) => env.query('vehicle.cannotStart', { vehicle: a.vehicle }, null),
-      resolve(ctx, a) {
-        const p = pieceOf(ctx, a.vehicle);
-        const d = vehicle(ctx, p)!;
-        let ms = moveState(ctx) as (MoveState & { vehicle: VehicleMoveState }) | undefined;
-        if (!ms) {
-          const motion = inMotion(p);
-          ms = {
-            units: [p.id],
-            started: [p.id],
-            hex: p.loc.kind === 'hex' ? p.loc.hex : null,
-            off: p.loc.kind === 'offboard' ? (p.loc.hex ?? null) : null,
-            allowance: { [p.id]: ctx.query('unit.mf', { unit: p.id, stack: [p.id], doubleTime: false }, d.mp) },
-            spent: { [p.id]: entrySpent(ctx, p, d.mp) },
-            doubleTime: false,
-            assault: false,
-            hexesEntered: 0,
-            roadOnly: false,
-            viaRoad: false,
-            mfHere: 0,
-            firedHere: {},
-            residualDrmHere: null,
-            smokeTried: false,
-            leaderBonus: [],
-            from: null,
-            trail: [],
-            vehicle: { started: motion, stopped: !motion, sinceTurret: 0, origin: p.loc.kind === 'hex' ? p.loc.hex : null },
-          };
-          ctx.emit('sk1.move.state', { state: ms });
-          if (motion) {
-            // Already in Motion: no start MP, it simply goes on (SK4 3.3.2).
-            ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: 'start', mp: 0, hex: ms.hex });
-            moveInternals.reAskMover(ctx);
-            return;
-          }
-        }
-        // A Bogged vehicle spends its start MP trying to free itself (SK4 7.6).
-        if (isBogged(p)) {
-          const roll = ctx.roll(`Bog removal for ${p.id}`);
-          const [white, colored] = roll.dice as [number, number];
-          const mired = p.tags[T3.bog] === 'mired';
-          const c = colored + (mired ? 1 : 0);
-          let mp = colored * white * (d.tracked ? 1 : 2);
-          const left = remaining(ms);
-          if (c <= 4) {
-            setTags(ctx, p.id, { [T3.bog]: null });
-            mp = Math.min(mp, left);
-            ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'freed', mp });
-            spendVehicle(ctx, ms, mp, { started: true, stopped: false, startMp: mp });
-          } else if (c === 5) {
-            setTags(ctx, p.id, { [T3.bog]: 'mired' });
-            ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'mired', mp: 0 });
-            ctx.emit('sk1.move.state', { state: { ...ms, halted: true } });
-          } else {
-            setTags(ctx, p.id, { [T3.bog]: null, [T3.immob]: true });
-            ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'immobilized', mp: 0 });
-            ctx.emit('sk1.move.state', { state: { ...ms, halted: true } });
-          }
-          exposed(ctx);
-          return;
-        }
-        // The start MP, in the hex it stands in (not yet a moving target), then Mechanical Reliability (SK4 3.3.2).
-        const restart = ms.hexesEntered > 0 || ms.spent[p.id]! > entrySpent(ctx, p, d.mp);
-        spendVehicle(ctx, ms, 1, { started: true, stopped: false, freeStop: false, startMp: 1 });
-        ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: restart ? 'restart' : 'start', mp: 1, hex: ms.hex });
-        if (d.redMp) {
-          const roll = ctx.roll(`Mechanical Reliability for ${p.id}`);
-          const cur = moveState(ctx) as MoveState & { vehicle: VehicleMoveState };
-          if (roll.total === 12) {
-            setTags(ctx, p.id, { [T3.immob]: true, [T3.motion]: null });
-            ctx.emit('sk3.vehicle.reliability', { vehicle: p.id, dr: roll.dice as [number, number], result: 'immobilized' });
-            ctx.emit('sk1.move.state', { state: { ...cur, halted: true, vehicle: { ...cur.vehicle, stopped: true, started: false } } });
-          } else if (roll.total === 11 && d.stallOn11) {
-            // Russian Vehicle Note M: a stall; a second DR is the Delay MP wasted (the stop MP among them).
-            const wasted = ctx.roll(`Stall: MP wasted by ${p.id}`).total;
-            const spend = Math.min(wasted, remaining(cur));
-            setTags(ctx, p.id, { [T3.stalled]: true });
-            ctx.emit('sk3.vehicle.reliability', { vehicle: p.id, dr: roll.dice as [number, number], result: 'stall', wasted });
-            spendVehicle(ctx, cur, spend, { started: false, stopped: true }, remaining(cur) - spend <= 0 ? { halted: true } : {});
-          } else ctx.emit('sk3.vehicle.reliability', { vehicle: p.id, dr: roll.dice as [number, number], result: 'ok' });
-        }
-        exposed(ctx);
-      },
+      resolve: (ctx, a) => startVehicle(ctx, a.vehicle),
     });
 
     // ---------------------------------------------------------------- stop, Delay
@@ -669,13 +677,13 @@ export const vehicleMoveModule: RuleModule = {
       },
       resolve(ctx, a) {
         const m = movingVehicle(ctx)!;
-        const from = vcaOf(m.p);
+        const from = moverVca(ctx, m.p);
         const close = closeTerrain(ctx, m.ms.hex);
         // In woods or a building each hexspine risks Bog, and the turn stops where the vehicle bogs (SK4 7.6, D8.2).
         const bogRisk = !!m.ms.hex && ctx.query('vehicle.bogIn', { vehicle: m.p.id, hex: m.ms.hex, turn: true }, close);
         const turn = bogRisk && m.ms.hex ? turnRiskingBog(ctx, m.p, m.ms.hex, a.vca) : { vca: a.vca, tried: spineChange(from, a.vca), bogged: false };
         const cost = turn.tried * (close ? 2 : 1);
-        const d = vehicle(ctx, m.p)!;
+        const d = moverDef(ctx, m.p)!;
         const delta = ((turn.vca - from) % 6 + 6) % 6;
         const newTca = d.turret === 'NT' ? turn.vca : (tcaOf(ctx, m.p) + delta) % 6;
         if (turn.vca !== from) setTags(ctx, m.p.id, { [T3.vca]: turn.vca, [T2.ca]: newTca });
@@ -847,8 +855,8 @@ export const vehicleMoveModule: RuleModule = {
       legal(env) {
         const m = movingVehicle(env);
         if (!m || !m.ms.hex) return [];
-        const d = vehicle(env, m.p)!;
-        const disp = smokeDispenser(env, d);
+        const d = vehicle(env, m.p);
+        const disp = d && smokeDispenser(env, d);
         if (!disp) return [];
         if (disp.kind !== 'sM') return smokeIllegal(env, m.p.id, m.p.side, undefined, false) ? [] : [{ type: 'vmove.smoke' as const }];
         // A Smoke Mortar's target: any hex 1 to 3 hexes away (SK4 7.5), as validation accepts. The vehicle's own
@@ -1143,7 +1151,7 @@ function turnIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState 
   if (!ms.vehicle.started) return 'Start the vehicle first (1 MP)';
   if (ms.halted) return 'The vehicle has come to a halt';
   if (isBogged(p)) return 'A bogged vehicle may not change its VCA';
-  const spines = spineChange(vcaOf(p), vca);
+  const spines = spineChange(moverVca(env, p), vca);
   if (spines === 0) return 'The vehicle already faces that way';
   const cost = vehicleTurnCost(env, ms.hex, spines);
   if (cost > remaining(ms)) return `Turning ${spines} hexspine${spines > 1 ? 's' : ''} costs ${cost} MP (${remaining(ms)} left)`;
@@ -1151,7 +1159,7 @@ function turnIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState 
 }
 
 function turretIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, p: Piece, tca: number | null): string | null {
-  const d = vehicle(env, p)!;
+  const d = moverDef(env, p)!;
   if (d.turret === 'NT') return 'The vehicle has no turret';
   if (!crewCanAct(p)) return 'The crew cannot act';
   if (tca !== null && (!Number.isInteger(tca) || tca < 0 || tca >= SPINES)) return 'A Turret Covered Arc is a hexspine 0-5';

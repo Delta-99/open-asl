@@ -78,6 +78,19 @@ export function swCarriers(env: QueryEnv, ids: Iterable<PieceId>): PieceId[] {
 }
 
 /**
+ * The units of a defender's declaration marked First Fire that keep it from being legal (`illegal` judges a declaration
+ * as the phase does), with that reason: left out when what remains (another unit, or the weapon that kept ROF) may fire.
+ * In the MPh they may fire again only as Subsequent First Fire, in the DFPh only at an adjacent hex (SK1 3.3.1, 3.4).
+ */
+export function firstFireLeftOut<D extends { units: PieceId[]; sw: PieceId[] }>(env: QueryEnv, decl: D, illegal: (d: D) => string | null): { ids: PieceId[]; why: string | null } {
+  const why = illegal(decl);
+  if (!why) return { ids: [], why: null };
+  const ids = decl.units.filter((u) => env.state.pieces[u] && fireMarker(env.state.pieces[u]!) === 'first');
+  const rest = { ...decl, units: decl.units.filter((u) => !ids.includes(u)) };
+  return ids.length && rest.units.length + rest.sw.length > 0 && !illegal(rest) ? { ids, why } : { ids: [], why: null };
+}
+
+/**
  * The units in a fire declaration that cannot reach its target: beyond twice their printed range, the limit of Long
  * Range Fire (SK1 3.2). They take no part in the attack, but the SW they hold may still fire at it on its own range
  * (SK1 4.0: a squad fires one SW at no cost to its own FP), so a stack picked up whole fires those weapons alone.
@@ -108,6 +121,18 @@ export function withinRange<D extends { units: PieceId[]; target: HexId }>(env: 
  * attack" (ASLRB A7.53; SK1 1.2.1 "to direct ROF"), though his Prep Fire marker leaves him unselectable. Whether each
  * one may direct is the rules' call (`directorIllegal`), shown on the entry.
  */
+/**
+ * The weapons of a "Fire" selection that kept their ROF, when the selection holds more than them (their holder's own FP,
+ * another unit): fired alone they are the ROF shot a leader who directed them may direct again (SK4 1.2.3 "to direct ROF
+ * ... attacks"; `isRofShot`), which the selection as a whole is not. Null when there are none, or when they are all of it.
+ */
+export function rofRepeat(env: QueryEnv, units: PieceId[]): PieceId[] | null {
+  const sws = units.filter((id) => env.state.pieces[id] && defOf(env, env.state.pieces[id]!).kind === 'sw' && env.state.pieces[id]!.tags['rofFired'] !== undefined);
+  if (!sws.length) return null;
+  const carriers = swCarriers(env, units);
+  return isRofShot(env, { units: [], sw: units.filter((id) => !carriers.includes(id)) }) ? null : sws;
+}
+
 export function fireLeaders(env: QueryEnv, leaders: Piece[], units: PieceId[], own: PieceId[]): Piece[] {
   const sws = units.filter((id) => env.state.pieces[id] && defOf(env, env.state.pieces[id]!).kind === 'sw');
   const carriers = swCarriers(env, units);

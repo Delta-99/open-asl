@@ -69,6 +69,19 @@ export function diffStates(a: GameState, b: GameState): ViewPatch {
   return patch;
 }
 
+/** Whether a patch changes nothing (`diffStates` of two equal views). */
+export function emptyPatch(p: ViewPatch): boolean {
+  return Object.keys(p).length === 0;
+}
+
+/**
+ * Whether two views show the same position. `seq` is left out: a redacted stream sends no event for what changes nothing
+ * its viewer may see (`Engine.redactTransition`), so a view folded from it counts fewer events than the real state.
+ */
+export function sameView(a: GameState, b: GameState): boolean {
+  return deepEqual({ ...a, seq: 0 }, { ...b, seq: 0 });
+}
+
 export function applyPatch(d: Draft<GameState>, p: ViewPatch): void {
   if (p.turn !== undefined) d.turn = p.turn;
   if (p.phase !== undefined) d.phase = p.phase;

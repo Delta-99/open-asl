@@ -382,3 +382,133 @@ describe('suspending a resolution for a choice (ctx.suspend, ctx.answer)', () =>
     expect(t.state.ext['volley']).toEqual({ total: 6 + 2 + 2, asked: 1 });
   });
 });
+
+describe('after-action hooks (RuleBuilder.afterAction)', () => {
+  type Seen = { hook: string; shots: number; decisions: number }[];
+  const seen = (s: { ext: Record<string, unknown> }) => (s.ext['after'] as Seen | undefined) ?? [];
+  /** Two hooks, registered late-first, each recording what it saw; a trigger on every shot, part of the action's effects. */
+  const hooks: RuleModule = {
+    id: 'toy.after',
+    install(r) {
+      r.event<{ hook: string; shots: number; decisions: number }>({
+        type: 'toy.after',
+        apply(d, p) {
+          d.ext['after'] = [...((d.ext['after'] as Seen | undefined) ?? []), p];
+        },
+      });
+      r.event<Record<string, never>>({ type: 'toy.echo', apply(d) { d.ext['echo'] = ((d.ext['echo'] as number | undefined) ?? 0) + 1; } });
+      r.on({ id: 'toy.echoShot', event: 'toy.shot', handler: (ctx) => ctx.emit('toy.echo', {}) });
+      const record = (hook: string) => (ctx: Parameters<NonNullable<Parameters<typeof r.afterAction>[0]['run']>>[0]) => {
+        const shots = (ctx.state.ext['toy'] as { shots: number[] } | undefined)?.shots.length ?? 0;
+        ctx.emit('toy.after', { hook, shots, decisions: ctx.state.decisions.length });
+      };
+      r.afterAction({ id: 'toy.late', priority: 10, run: record('late') });
+      r.afterAction({ id: 'toy.early', priority: -10, run: record('early') });
+    },
+  };
+
+  it('runs every hook once per resolved action, in priority order, after all of its effects', () => {
+    const engine = engineFor([toyCore, hooks], [3, 4]);
+    const state = start(engine);
+    // createGame is no action: no hook ran.
+    expect(seen(state)).toEqual([]);
+    const t = engine.submit(state, { type: 'shoot', target: 'h1', side: 'ger', decisionId: state.decisions[0]!.id });
+    // The shot, its trigger and the next decision all came first; then the hooks, lowest priority first.
+    expect(t.events.map((e) => e.type)).toEqual(['dice.rolled', 'toy.shot', 'toy.echo', 'decision.popped', 'toy.turn', 'decision.pushed', 'toy.after', 'toy.after']);
+    expect(seen(t.state)).toEqual([
+      { hook: 'early', shots: 1, decisions: 1 },
+      { hook: 'late', shots: 1, decisions: 1 },
+    ]);
+    const t2 = engine.submit(t.state, { type: 'pass', side: 'rus', decisionId: t.state.decisions[0]!.id });
+    expect(seen(t2.state).map((x) => x.hook)).toEqual(['early', 'late', 'early', 'late']);
+  });
+
+  it('a disabled hook is gone', () => {
+    const off: RuleModule = { id: 'toy.off', install: (r) => r.disable('toy.late') };
+    const engine = engineFor([toyCore, hooks, off], [3, 4]);
+    const state = start(engine);
+    const t = engine.submit(state, { type: 'pass', side: 'ger', decisionId: state.decisions[0]!.id });
+    expect(seen(t.state).map((x) => x.hook)).toEqual(['early']);
+  });
+
+  it('is not run once the game has ended', () => {
+    const engine = engineFor([toyCore, hooks]);
+    let state = start(engine);
+    for (let i = 0; i < 6; i++) state = engine.submit(state, { type: 'pass', side: state.decisions[0]!.owner, decisionId: state.decisions[0]!.id }).state;
+    expect(state.result).not.toBeNull();
+    // Five actions left the game going (two hooks each); the sixth ended it.
+    expect(seen(state)).toHaveLength(10);
+  });
+
+  /** A hook that, after a shot of 7 or more, asks the other side to "confirm" it, and records the answer. */
+  const asking: RuleModule = {
+    id: 'toy.ask',
+    install(r) {
+      r.event<{ shot: number; ok: boolean }>({ type: 'toy.confirmed', apply(d, p) { d.ext['confirmed'] = p; } });
+      r.event<Record<string, never>>({ type: 'toy.hookRan', apply(d) { d.ext['hookRuns'] = ((d.ext['hookRuns'] as number | undefined) ?? 0) + 1; } });
+      r.action<Action & { ok: boolean }>({
+        type: 'confirm',
+        decisionKinds: ['confirm'],
+        legal: () => [{ type: 'confirm', ok: true }, { type: 'confirm', ok: false }],
+        resolve: () => {
+          throw new Error('answered through the suspended resolution');
+        },
+      });
+      r.afterAction({
+        id: 'toy.confirm',
+        run(ctx) {
+          ctx.emit('toy.hookRan', {});
+          const shots = (ctx.state.ext['toy'] as { shots: number[] } | undefined)?.shots ?? [];
+          const last = shots[shots.length - 1];
+          if (last === undefined || last < 7 || ctx.state.ext['confirmed']) return;
+          const a = (ctx.answer() ?? ctx.suspend({ kind: 'confirm', owner: 'rus', deadlineClass: 'interrupt' })) as Action & { ok: boolean };
+          ctx.emit('toy.confirmed', { shot: last, ok: a.ok });
+        },
+      });
+    },
+  };
+
+  it('a hook may suspend the action: once answered, the action resolves again with the same dice and the hook gets the answer', () => {
+    const engine = engineFor([toyCore, asking], [5, 6]);
+    const state = start(engine);
+    let t = engine.submit(state, { type: 'shoot', target: 'h1', side: 'ger', decisionId: state.decisions[0]!.id });
+    // Nothing of the action is kept while the question waits.
+    expect(engine.currentDecision(t.state)).toMatchObject({ kind: 'confirm', owner: 'rus' });
+    expect(t.events.some((e) => e.type === 'dice.rolled' || e.type === 'toy.shot' || e.type === 'toy.hookRan')).toBe(false);
+    t = engine.submit(t.state, { type: 'confirm', ok: false, side: 'rus', decisionId: engine.currentDecision(t.state)!.id });
+    expect(t.events.filter((e) => e.type === 'dice.rolled').map((e) => (e.payload as { dice: number[] }).dice)).toEqual([[5, 6]]);
+    expect(t.state.ext['toy']).toEqual({ shots: [11] });
+    expect(t.state.ext['confirmed']).toEqual({ shot: 11, ok: false });
+    expect(t.state.ext['hookRuns']).toBe(1);
+    // The turn passed as the shot's own resolution says.
+    expect(engine.currentDecision(t.state)).toMatchObject({ kind: 'main', owner: 'rus' });
+  });
+
+  it('is not run for a resolution that suspends; it runs once the resumed resolution completes', () => {
+    const volley: RuleModule = {
+      id: 'toy.volley2',
+      install(r) {
+        r.action<Action>({
+          type: 'volley',
+          decisionKinds: ['main'],
+          resolve(ctx) {
+            const v = ctx.roll('volley', 1).total;
+            if (v === 6) ctx.answer() ?? ctx.suspend({ kind: 'confirm', owner: 'rus', deadlineClass: 'interrupt' });
+            ctx.emit('toy.shot', { by: 'ger', total: v });
+            ctx.popDecision();
+            ctx.pushDecision({ kind: 'main', owner: 'rus', deadlineClass: 'turn' });
+          },
+        });
+      },
+    };
+    const engine = engineFor([toyCore, asking, volley], [6]);
+    const state = start(engine);
+    let t = engine.submit(state, { type: 'volley', side: 'ger', decisionId: state.decisions[0]!.id });
+    expect(engine.currentDecision(t.state)).toMatchObject({ kind: 'confirm' });
+    expect(t.state.ext['hookRuns']).toBeUndefined();
+    t = engine.submit(t.state, { type: 'confirm', ok: true, side: 'rus', decisionId: engine.currentDecision(t.state)!.id });
+    expect(t.state.ext['hookRuns']).toBe(1);
+    // The shot was a 6: no question from the hook.
+    expect(t.state.ext['confirmed']).toBeUndefined();
+  });
+});

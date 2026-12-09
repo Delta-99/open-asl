@@ -60,6 +60,8 @@ const MARKERS = [
   'ja/jaqmark=qmark-ja', 'MS/Banzai',
   // Full ASL concealment (ASLRB A12.1): the owner's own-view mark on his concealed units ("obscured to me").
   'ge/geqmarkme=qmarkme-ge', 'ru/ruqmarkme=qmarkme-ru', 'am/amqmarkme=qmarkme-am', 'br/brqmarkme=qmarkme-br', 'it/itqmarkme=qmarkme-it', 'al/alqmarkme=qmarkme-al', 'ja/jaqmarkme=qmarkme-ja',
+  // Full ASL: the 5/8" "?" of a stack holding a vehicle or Gun, and of a 5/8" Dummy stack (ASLRB A12.2, A12.11).
+  'ge/geqmark58=qmark58-ge', 'ru/ruqmark58=qmark58-ru', 'am/amqmark58=qmark58-am', 'br/brqmark58=qmark58-br', 'it/itqmark58=qmark58-it', 'al/alqmark58=qmark58-al', 'ja/jaqmark58=qmark58-ja',
   // Full ASL: the Level counters an upper building level's units sit on (ASLRB B23.421).
   'ML/Lev1', 'ML/Lev2',
   // Full ASL Fire and rubble (ASLRB B25, B24): Flame and Blaze, rubble, the Wind Direction counter in its six directions and
@@ -81,6 +83,10 @@ const MARKERS = [
   'MS/Motion', 'MS/Bog', 'MS/Mired', 'MS/Immob', 'MS/Shock', 'MS/UK', 'MS/stun=Stun', 'MS/StunB=StunPlus1', 'MS/STUNR', 'MS/STUNRB=Recall',
   'MS/LowAmmo', 'MS/acq1tr', 'MS/acq2tr', 'MS/FireBnd', 'MS/MalfMA', 'MS/DisMA', 'MS/MalfBMG', 'MS/MalfCMG', 'MS/MalfAAMG', 'MS/MalfRMG',
   'MS/DisBMG', 'MS/DisCMG', 'MS/DisAAMG', 'MS/DisRMG',
+  // Full ASL Snipers (ASLRB A14.2, A14.31): each army's Sniper counter (numbered 1-6 around its hexsides, its own Directional
+  // Aid), the pinned red-on-white face, and the SAN counters (VASL has no SAN 1: a SAN below 2 removes the Sniper, A14.1).
+  'ge/geSniper=sniper-ge', 'ru/ruSniper=sniper-ru', 'am/amSniper=sniper-am', 'br/brSniper=sniper-br', 'it/itSniper=sniper-it', 'al/alSniper=sniper-al', 'ja/jaSniper=sniper-ja', 'MS/SniperBS',
+  'ML/SAN0', 'ML/SAN2', 'ML/SAN3', 'ML/SAN4', 'ML/SAN5', 'ML/SAN6', 'ML/SAN7',
   'ge/geCE3=turret-ce-ge', 'ge/geBU3=turret-bu-ge', 'ru/ruCE3=turret-ce-ru', 'ru/ruBU3=turret-bu-ru', 'ge/geCEnt=ce-ge', 'ge/geBUnt=bu-ge', 'ru/ruCEnt=ce-ru', 'ru/ruBUnt=bu-ru',
 ];
 
