@@ -2,7 +2,7 @@ import type { GameState, LoggedEvent } from '@asl/engine';
 import { VIEW_RNG } from '../sk1/known';
 import { isHidden } from '../sk2/status';
 import { isConcealed } from '../sk4/status';
-import { CZ_DEF_ID } from './concealment';
+import { isCz } from './concealment';
 
 /**
  * The full (omniscient) view of a live online match, as a server serves it to an audience that is not at the table
@@ -26,7 +26,7 @@ export function secretsInPlay(state: GameState): HeldBy | null {
   let hidden = false;
   for (const p of Object.values(state.pieces)) {
     if (p.loc.kind === 'eliminated') continue;
-    if (p.defId === CZ_DEF_ID || isConcealed(p)) return 'concealment';
+    if (isCz(p) || isConcealed(p)) return 'concealment';
     if (isHidden(p)) hidden = true;
   }
   return hidden ? 'hidden' : null;

@@ -67,6 +67,29 @@ export function turnBoundaryCheck(id: string) {
     expect(state.ext['asl.mopUp'], `${id}: a Mopping Up record outlived its PFPh`).toBeUndefined();
     expect(state.ext['asl.search.pending'], `${id}: a Search Casualty dr outlived its action`).toBeUndefined();
     expect(state.decisions.filter((d) => ['searchHexes', 'mopUpGuard', 'searchCasualtyStep', 'mopUpCasualtyStep'].includes(d.kind)), `${id}: a Search or Mopping Up decision outlived its action`).toEqual([]);
+    // Snipers (ASLRB A14.1, A14.2): each side's Sniper record lasts the scenario, placed before play (no placement decision
+    // is left by a Player Turn's start), its SAN between 1 and 7 (an eliminated Sniper lowers it, A14.4; below 2 the counter
+    // is removed and the side's Sniper with it, A14.1), its counter on a hex or removed (a repositioned counter stays where it
+    // was moved), and no Sniper still pinned (A14.31: only "during that Player Turn").
+    // The Sniper attacks called for (A14.1) are all made by the end of the action that called them (or of the Sniper player's
+    // choices of their target), so none is queued, and no forfeit window or repositioning (A14.2) is open.
+    expect(state.decisions.filter((d) => d.kind === 'asl.sniperPlace'), `${id}: a Sniper placement outlived the setup`).toEqual([]);
+    expect(state.decisions.filter((d) => d.kind === 'asl.sniperReposition' || (d.kind === 'asl.cz.window' && d.data?.['window'] === 'sniperForfeit')), `${id}: a Sniper forfeit or repositioning outlived its action`).toEqual([]);
+    expect((state.ext['asl.sniper'] as { pending?: unknown[] } | undefined)?.pending, `${id}: a Sniper attack is still queued`).toBeUndefined();
+    // The target sequence of an attack (A14.2, A14.21) ends with the attack: no choice, reveal window or record left over.
+    expect(state.decisions.filter((d) => d.kind === 'asl.sniperChoice' || (d.kind === 'asl.cz.window' && d.data?.['window'] === 'sniperReveal')), `${id}: a Sniper target choice outlived its attack`).toEqual([]);
+    expect((state.ext['asl.sniper'] as { current?: unknown } | undefined)?.current, `${id}: a Sniper target sequence outlived its attack`).toBeUndefined();
+    // A window or repositioning open in an attack (A14.2, A14.21, A14.4) is answered within it: the record's `awaiting` with it.
+    expect((state.ext['asl.sniper'] as { awaiting?: unknown } | undefined)?.awaiting, `${id}: a Sniper window outlived its attack`).toBeUndefined();
+    // The Sniper Check (A14.4) is made, or not, as its attack ends: no window left open. Its participants' TI is checked with
+    // every other `playerTurn` tag (A4.8: off at the end of the CCPh).
+    expect(state.decisions.filter((d) => d.kind === 'asl.cz.window' && d.data?.['window'] === 'sniperCheck'), `${id}: a Sniper Check window outlived its attack`).toEqual([]);
+    for (const [side, r] of Object.entries((state.ext['asl.sniper'] as { sides: Record<string, { san: number; hex: string | null; pinned?: boolean }> } | undefined)?.sides ?? {})) {
+      expect(r.san >= 1 && r.san <= 7, `${id}: the ${side} Sniper record holds SAN ${r.san}`).toBe(true);
+      expect(r.hex === null || typeof r.hex === 'string', `${id}: the ${side} Sniper counter is nowhere`).toBe(true);
+      if (r.san < 2) expect(r.hex, `${id}: the ${side} Sniper counter is still on the map at SAN ${r.san}`).toBeNull();
+      expect(r.pinned, `${id}: the ${side} Sniper is still pinned as a Player Turn begins`).toBeUndefined();
+    }
     // A Disrupted unit is a broken one (ASLRB A19.12): rallied, it is no longer Disrupted.
     for (const p of Object.values(state.pieces)) if (p.tags['disrupted'] === true) expect(p.tags['broken'], `${id}: ${p.id} Disrupted but not broken`).toBe(true);
     // The chain of attacks toward an Encirclement belongs to one fire phase (ASLRB A7.7 "consecutively").
@@ -147,7 +170,14 @@ export const isSearchOption = (a: Action) => a.type === 'move.search' || a.type 
  * Voluntary Break (A10.41) keep playing as they did: they never designate, spray, lay a lane, malfunction, dismantle or break a
  * unit voluntarily.
  */
-export const withoutOpp = (weigh: Parameters<typeof weightedPicker>[0]) => weightedPicker((a, legal, state, engine) => (a.type === 'fire.opportunity' || a.type === 'rout.volBreak' || isSpray(a) || isMgOption(a) || isSearchOption(a) ? 0 : weigh(a, legal, state, engine)));
+/**
+ * The concealment choices of full ASL that the runs of other features leave out, so that they play as they did before
+ * these were listed: a hidden unit coming out beneath a "?" (A12.31), a 5/8" Dummy stack moving as a vehicle (A12.11), the
+ * setup's OB "?" taken 5/8" (A12.2). The concealed vehicles' run weighs them.
+ */
+export const isCz58Option = (a: Action) => a.type === 'hip.comeOut' || a.type === 'cz.movesAs' || (a.type.startsWith('setup.') && (a['big'] !== undefined || a['dummies58'] !== undefined));
+
+export const withoutOpp = (weigh: Parameters<typeof weightedPicker>[0]) => weightedPicker((a, legal, state, engine) => (a.type === 'fire.opportunity' || a.type === 'rout.volBreak' || isSpray(a) || isMgOption(a) || isSearchOption(a) || isCz58Option(a) ? 0 : weigh(a, legal, state, engine)));
 
 /**
  * Whether `a` overstacks a Location (full ASL A5.1, A5.2): an Infantry step, advance or rout step that pays the A5.11 MF,

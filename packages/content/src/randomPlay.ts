@@ -32,6 +32,8 @@ export function weightedPicker(weigh: (a: Action, legal: Action[], state: GameSt
     const w = legal.map((a) => weigh(a, legal, state, engine));
     let r = rand() * w.reduce((x, y) => x + y, 0);
     for (let i = 0; i < legal.length; i++) if ((r -= w[i]!) <= 0 && w[i]! > 0) return legal[i]!;
+    // Rounding left the draw past the end: the last choice with a weight (one weighed at zero is never taken).
+    for (let i = legal.length - 1; i >= 0; i--) if (w[i]! > 0) return legal[i]!;
     return legal[legal.length - 1]!;
   };
 }

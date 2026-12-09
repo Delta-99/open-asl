@@ -251,7 +251,11 @@ export function redactState(engine: Engine, state: GameState, viewer: SideId | n
   let ext: Record<string, unknown> = { ...state.ext };
   let decisions = state.decisions;
   for (const r of engine.ruleset.redactors) {
-    if (r.ext && r.redactExt && ext[r.ext] !== undefined) ext[r.ext] = r.redactExt(ext[r.ext], viewer, env);
+    if (r.ext && r.redactExt && ext[r.ext] !== undefined) {
+      const slice = r.redactExt(ext[r.ext], viewer, env);
+      if (slice === undefined) delete ext[r.ext];
+      else ext[r.ext] = slice;
+    }
     if (r.redactDecision) decisions = decisions.map((d) => r.redactDecision!(d, viewer, env));
   }
   if (hidden.size > 0) {

@@ -11,7 +11,9 @@ import { T2 } from '../sk2/status';
  *   the attacker was Known before (the shared rule already DMs a broken unit sharing its Location with a Known enemy).
  * - "automatically under DM whenever a Known armed enemy unit is ADJACENT to it": a hidden unit revealed ADJACENT (A12.3)
  *   becomes Known without moving, so the check runs on a reveal too.
- * Not in play: a Sniper's DM (A14), WP (A24.3), a non-Smoke FFE (C1); the RtPh-start Open Ground clause is A10.5's.
+ * A Sniper's DM ("An effective Sniper attack causes DM to all broken enemy units in the same Location") is the Sniper
+ * resolution's (`asl/sniperResolve.ts`, A14.3).
+ * Not in play: WP (A24.3), a non-Smoke FFE (C1); the RtPh-start Open Ground clause is A10.5's.
  */
 export const aslDesperationMoraleModule: RuleModule = {
   id: 'asl.dm',

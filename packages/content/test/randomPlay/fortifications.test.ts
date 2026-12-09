@@ -3,6 +3,7 @@ import { moveState, sideToward, statics } from '@asl/rules';
 import { mulberry, playRandom, scenarioById } from '../../src';
 import { turnBoundaryCheck, withoutOpp, overstacks } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
+import { withoutSnipers } from '../snipers';
 
 /** Weighted random play of the fortification, Fire and minefield test beds; every Player Turn boundary is checked clean. */
 
@@ -298,7 +299,8 @@ describe('fortifications, minefields and Fire in weighted random play', () => {
   }, slow(240_000));
 
   it('asl-testbed-pillbox: weighted random play goes into and out of the pillbox, fires at it and routs into it, and every Player Turn boundary is clean', () => {
-    const scenario = scenarioById('asl-testbed-pillbox')!;
+    // The seeds were chosen for their courses; the Sniper rules (A14) are kept out so their drs do not change them.
+    const scenario = withoutSnipers(scenarioById('asl-testbed-pillbox')!);
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     // The pillbox in P6 facing east, open; stacks steered toward it, into and out of it, fire at it and routs into it.

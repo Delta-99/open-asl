@@ -243,7 +243,7 @@ export const offboardArtilleryModule: RuleModule = {
     r.event<{ side: SideId; label: string; rule: string; hex: HexId; observer: PieceId }>({ type: 'ssr.oba.noLos', apply() {} });
 
     // The PFPh's "start" ends with the side's first shot (or a shot that found no LOS).
-    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos'])
+    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos', 'sk1.fire.noDr'])
       r.on({
         id: `ssr.oba.window.${event}`,
         event,

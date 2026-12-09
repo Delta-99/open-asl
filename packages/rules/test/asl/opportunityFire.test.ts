@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepEqual, type Action, type Engine, type GameEvent, type GameState, type LoggedEvent, type RuleModule } from '@asl/engine';
+import { type Action, type Engine, type GameEvent, type GameState, type LoggedEvent, type RuleModule, sameView } from '@asl/engine';
 import { aslCoreModules, caChangeIllegal, piecesModule, redactState, turnModule, type HexTerrainSpec, type ScenarioDef } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
@@ -299,7 +299,7 @@ describe('A7.25, A12.14, A12.3: a hidden unit designated', () => {
     for (const viewer of VIEWERS) {
       const redact = (x: GameState) => redactState(engine, x, viewer);
       const stream = engine.redactTransition(viewer, redact, state, t.events as LoggedEvent[]);
-      expect(deepEqual(engine.applyEvents(redact(state), stream), redact(t.state)), `${viewer}`).toBe(true);
+      expect(sameView(engine.applyEvents(redact(state), stream), redact(t.state)), `${viewer}`).toBe(true);
       streams[String(viewer)] = JSON.stringify(stream);
     }
     return { engine, state: t.state, streams };

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Decision, GameState, HexId, LoggedEvent, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { defOf, moveState, type IftResult, type Statics, isVisibleTo, hexOfLoc } from '@asl/rules';
+import { CC_OUTCOME_MS, CZ_WINDOW, DICE_BEAT_MS, DICE_REVEAL_MS, PHASE_EVENTS, SNIPER_CHOICE_DECISION, ccRollOrPromotion, isCcRoll, rollBeatMs, SNIPER_REPOSITION_DECISION, czWindowData, defOf, moveState, type IftResult, type Statics, isVisibleTo, hexOfLoc } from '@asl/rules';
 import { playSfx } from '../audio/engine';
 import type { SfxName, SfxParams } from '../audio/sfx';
 import { mgSound, ordnanceSound, vehicleMoveSound } from '../audio/weapons';
 import { counterImage } from '../game/assets';
-import { NATION, defLabel, entryRoll, hexNamer, humanize, pieceLabel, sideNameOf } from '../game/describe';
+import { NATION, defLabel, entryRoll, gunRofLossText, hexNamer, pieceLabel, rofLossText, rollLabel, sideNameOf } from '../game/describe';
 import type { FxLevel } from './settings';
+import { SniperTimeline, isSniperRoll, type SniperBeat, type SniperCard, type SniperFx, type SniperLine } from './sniperBeats';
 
 /* ----------------------------------------------------------------------------- types */
 
@@ -64,6 +65,13 @@ export interface DiceToast {
   tone: 'neutral' | 'good' | 'bad';
   /** How long (ms) the toast stays before fading. */
   hold: number;
+  /**
+   * Full ASL: the roll equalled the enemy SAN (ASLRB A14.1). The toast is marked as the SAN (the crosshair on its dice, the
+   * strip, the Sniper side's border) and carries the Sniper card its beats fill.
+   */
+  sniper?: SniperCard;
+  /** Kept up while its Sniper sequence plays: it fades only once the card is complete. */
+  held?: boolean;
 }
 
 /**
@@ -72,19 +80,18 @@ export interface DiceToast {
  */
 /**
  * `beat`: time between two rolls; `reveal`: from a roll appearing to its results showing on the
- * board (the dice have landed and the first result text is up); `quiet`: the slot of a beat
- * without dice (footsteps, a "no LOS" tracer), short so movement stays responsive.
+ * board (the dice have landed and the first result text is up). A beat without dice (footsteps, a "no LOS" tracer)
+ * takes no time of its own: it plays with what follows it, so movement stays responsive. The lengths are the shared
+ * ones (`presentationMs`), by which the server starts a window's fixed wait once the window has been shown.
  */
-/** A Close Combat roll's beat is this many beats long: its outcome stays up before the other side's roll lands. */
-const CC_BEAT = 1.75;
-const PACE: Record<FxLevel, { beat: number; hold: number; reveal: number; quiet: number }> = {
-  full: { beat: 1600, hold: 7000, reveal: 450, quiet: 500 },
-  fast: { beat: 800, hold: 4200, reveal: 250, quiet: 250 },
-  off: { beat: 0, hold: 0, reveal: 0, quiet: 0 },
+const PACE: Record<FxLevel, { beat: number; hold: number; reveal: number }> = {
+  full: { beat: DICE_BEAT_MS.full, hold: 7000, reveal: DICE_REVEAL_MS.full },
+  fast: { beat: DICE_BEAT_MS.fast, hold: 4200, reveal: DICE_REVEAL_MS.fast },
+  off: { beat: 0, hold: 0, reveal: 0 },
 };
-/** Events that move the game to another phase or turn (or end it): they wait until the roll before them has played out. */
-const PHASE_EVENTS = new Set(['turn.phaseEnded', 'turn.phaseStarted', 'turn.playerTurn', 'game.ended']);
 const MAX_TOASTS = 3;
+/** Effects off: how long a Sniper's toast and its card stay up once its sequence has ended (ms). */
+const SNIPER_OFF_HOLD = 6000;
 /** Rolls kept for the dice log the player can pull back up. */
 export const DICE_LOG_LIMIT = 200;
 
@@ -96,7 +103,9 @@ export type BoardFx =
   | { id: number; kind: 'burst'; hex: HexId; color: number; delay: number }
   /** A player pointing a spot out: rings close in on it in their colour. `at` is the exact map point, else the hex centre. */
   | { id: number; kind: 'ping'; hex: HexId; color: number; at?: { x: number; y: number } }
-  | { id: number; kind: 'face'; piece: PieceId; change: 'broken' | 'rallied' | 'reduced' | 'malf' | 'repaired' | 'eliminated' | 'wrecked'; delay: number };
+  | { id: number; kind: 'face'; piece: PieceId; change: 'broken' | 'rallied' | 'reduced' | 'malf' | 'repaired' | 'eliminated' | 'wrecked'; delay: number }
+  /** Full ASL Sniper (ASLRB A14.2): the counter lifted and glowing for its sequence, the Random Location DR's line, a target ring. */
+  | ({ id: number } & Exclude<SniperFx, { kind: 'text' }>);
 
 export interface GameFx {
   wheel: WheelCue | null;
@@ -119,6 +128,15 @@ export interface PresentationControl {
   state: GameState;
   reveal(seq: number): void;
   flush(): void;
+}
+
+/** One step of a Sniper card as a beat plays it: the card goes live, takes a line, or is complete (its toast then fades after `hold`). */
+interface SniperStep {
+  card: SniperCard;
+  line?: SniperLine;
+  live?: boolean;
+  done?: boolean;
+  hold: number;
 }
 
 /* ----------------------------------------------------------------------------- helpers */
@@ -171,11 +189,18 @@ const away = () => typeof document !== 'undefined' && document.hidden;
  * `seek`: a replay's jump counter (Session.seek). When it changes, the position jumped to is taken as it stands: no
  * wheel, callout, dice or board effect for what was jumped over, and whatever was still playing is dropped.
  */
-/** A CC roll, or part of a Field Promotion made on one (its dr, the new leader, his MMC and his stacking on it, SK1 5.3). */
-function ccRollOrPromotion(e: { type: string; payload: unknown }): boolean {
-  const p = e.payload as { label?: unknown; tags?: Record<string, unknown> };
-  if (e.type === 'dice.rolled') return /^CC \S+ in |^Leader Creation for |MMC the new leader defends with/.test(String(p.label ?? ''));
-  return e.type === 'piece.created' || e.type === 'sk1.leaderCreation' || (e.type === 'piece.tagged' && !!p.tags && 'stackedOn' in p.tags);
+
+/**
+ * A roll's texts and sounds brought closer together so they all show within its beat (the last at least 600 ms before
+ * the beat ends): the beat keeps its shared length (`presentationMs`).
+ */
+function fitDelays(b: { fx: BoardFx[]; sounds: { delay: number }[] }, length: number) {
+  const last = Math.max(0, ...b.fx.map((f) => ('delay' in f ? f.delay : 0)), ...b.sounds.map((s) => s.delay));
+  const room = Math.max(0, length - 600);
+  if (last <= room) return;
+  const k = room / last;
+  for (const f of b.fx) if ('delay' in f) (f as { delay: number }).delay = Math.round(f.delay * k);
+  for (const s of b.sounds) s.delay = Math.round(s.delay * k);
 }
 
 export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision | undefined, level: FxLevel, viewer: SideId | null, present: PresentationControl, seek = 0): GameFx {
@@ -192,6 +217,16 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
   /** Toasts scheduled but not shown yet (a skip sends them to the dice log). */
   const unshown = useRef<DiceToast[]>([]);
   const queueEnd = useRef(0);
+  /** The Sniper sequences (ASLRB A14), followed across batches: one paused for a Sniper choice goes on in the next. */
+  const sniperTl = useRef(new SniperTimeline());
+  /** Sniper card steps built but not played yet (a skip plays them all at once), and the toast that carries each card. */
+  const sniperPending = useRef<SniperStep[]>([]);
+  const sniperToasts = useRef(new Map<number, DiceToast>());
+  const sniperReset = () => {
+    sniperTl.current.reset();
+    sniperPending.current = [];
+    sniperToasts.current.clear();
+  };
   useEffect(
     () => () => {
       timers.current.forEach(clearTimeout);
@@ -209,6 +244,38 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
   const holdsFace = (piece: PieceId) => {
     const h = faceHolds.current.get(piece);
     return !!h && h.n > 0 && performance.now() < h.until;
+  };
+
+  /** The toasts kept up: a Sniper's while its sequence plays (up to MAX_TOASTS of them), and the last MAX_TOASTS others. */
+  const keepToasts = (list: DiceToast[]) => {
+    const held = list.filter((t) => t.held).slice(-MAX_TOASTS);
+    const rest = list.filter((t) => !t.held).slice(-MAX_TOASTS);
+    return list.filter((t) => held.includes(t) || rest.includes(t));
+  };
+  /** The toasts and the dice log drawn again: a Sniper card has a new line. */
+  const redrawToasts = () => {
+    setToasts((t) => [...t]);
+    setHistory((h) => [...h]);
+  };
+  /** A Sniper card's sequence ended: its toast fades after the usual hold. */
+  const releaseSniper = (card: SniperCard, hold: number) => {
+    const t = sniperToasts.current.get(card.id);
+    if (!t) return;
+    sniperToasts.current.delete(card.id);
+    t.held = false;
+    t.hold = hold;
+    timers.current.push(window.setTimeout(() => setToasts((x) => x.filter((y) => y.id !== t.id)), hold + 400));
+  };
+  /** One step of a Sniper card played: the card goes live, takes its line, or is complete. */
+  const playSniperStep = (step: SniperStep) => {
+    sniperPending.current = sniperPending.current.filter((x) => x !== step);
+    if (step.live) step.card.live = true;
+    if (step.line) step.card.lines.push(step.line);
+    if (step.done) {
+      step.card.done = true;
+      step.card.live = false;
+      releaseSniper(step.card, step.hold);
+    }
   };
 
   // --- phase wheel: driven by state transitions, not events, so skipped phases collapse into one cue.
@@ -307,6 +374,12 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
     else if (decision.kind === 'ccAnnounce') c = { side: decision.owner, title: name, text: `Announce Withdrawals (A11.2) · ${at}` };
     else if (decision.kind === 'ccWithdraw') c = { side: decision.owner, title: name, text: decision.data?.['reason'] === 'infiltration' ? `Infiltration (A11.22) · ${at}` : `Withdraw from Close Combat · ${at}` };
     else if (defenderRally && theirs) c = { side: decision.owner, title: name, text: 'Rally Phase · their rallies' };
+    // Full ASL: the Sniper player's choices pause the Sniper's beats (ASLRB A14.2, A14.21).
+    else if (decision.kind === SNIPER_REPOSITION_DECISION && theirs) c = { side: decision.owner, title: `${name} Sniper`, text: 'Repositions the Sniper counter (A14.2)' };
+    else if (decision.kind === SNIPER_CHOICE_DECISION && theirs) {
+      const step = (shownState.ext['asl.sniper'] as { current?: { step?: string } } | undefined)?.current?.step;
+      c = { side: decision.owner, title: `${name} Sniper`, text: step === 'hex' ? 'Chooses among the equidistant hexes (A14.21)' : step === 'location' ? 'Chooses the Location (A14.2)' : step === 'pick' ? 'Chooses the target or Random Selection (A14.2)' : 'Chooses which tied target takes the dr (A14.2)' };
+    } else if (decision.kind === CZ_WINDOW && theirs && czWindowData(decision).window === 'sniperCheck') c = { side: decision.owner, title: name, text: 'May make a Sniper Check (A14.4)' };
     else if (decision.kind === 'firstFire' || defenderRally) playSfx('callout');
     if (c) {
       const id = nextId.current++;
@@ -333,6 +406,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
       scheduled.current.forEach(clearTimeout);
       scheduled.current = [];
       unshown.current = [];
+      sniperReset();
       faceHolds.current.clear();
       queueEnd.current = 0;
       setToasts([]);
@@ -341,13 +415,17 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
       return;
     }
     if (last < seen.current) {
-      // Whatever was still to be revealed belonged to the undone action.
+      // Whatever was still to be revealed belonged to the undone action, and so do the toasts still up (a Sniper's is held
+      // until its sequence ends, which it now never does): they go, so the action played again shows only its own.
       seen.current = last;
       scheduled.current.forEach(clearTimeout);
       scheduled.current = [];
       unshown.current = [];
+      sniperReset();
       faceHolds.current.clear();
       queueEnd.current = 0;
+      setToasts([]);
+      setBoardFx([]);
       return;
     }
     const fresh = log.filter((e) => e.seq > seen.current);
@@ -381,12 +459,19 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
       splitSeq?: number;
       /** A side's Close Combat roll: its outcome is held a while before the other side rolls. */
       cc?: boolean;
+      /**
+       * A beat's own length (ms) whatever it holds: a Sniper beat's, its kind's alone (ASLRB A14; `SNIPER_BEAT_MS`); the
+       * outcomes of simultaneous CC rolls (`CC_OUTCOME_MS`); a secret roll's toast, none (its side alone sees it).
+       */
+      fixed?: number;
+      /** The Sniper card step it plays. */
+      sniper?: SniperStep;
     }
     const beats: Beat[] = [];
     let beat: Beat = { toast: null, fx: [], sounds: [], endSeq: 0 };
     const closeBeat = (endSeq: number) => {
       beat.endSeq = endSeq;
-      if (beat.toast || beat.fx.length || beat.sounds.length) beats.push(beat);
+      if (beat.toast || beat.fx.length || beat.sounds.length || beat.fixed !== undefined) beats.push(beat);
       else if (beat.splitSeq !== undefined && beats.length) beats[beats.length - 1]!.splitSeq ??= beat.splitSeq;
       beat = { toast: null, fx: [], sounds: [], endSeq: 0 };
     };
@@ -538,26 +623,78 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
     // is applied (SK1 3.8), so both sides' dice land before either outcome. The outcomes start a beat of their own, so
     // the last dice (or the new leader) are seen before anything they lead to.
     let ccRolls = 0;
+    // Full ASL Snipers (ASLRB A14): each step of a sequence is a beat of its own, of its kind's length, filling a line of
+    // the Sniper card on the toast of the DR that called it. The result beat stays open for the attack's effects.
+    let openSniper: Beat | null = null;
+    const sniperFx = (f: SniperFx): BoardFx => (f.kind === 'text' ? { id: nextId.current++, kind: 'text', hex: f.hex, ...(f.piece ? { piece: f.piece } : {}), text: f.text, color: f.color, delay: f.delay, big: !!f.big } : { id: nextId.current++, ...f });
+    const pushSniper = (b: SniperBeat, endSeq: number, before: number) => {
+      // The Sniper's dice are on its card: nothing it does is noted on the toast of the roll before it.
+      lastToast = null;
+      if (b.closes && openSniper) {
+        const o = openSniper;
+        openSniper = null;
+        if (b.line) o.sniper!.line = b.line;
+        for (const f of b.fx) if (!(f.kind === 'text' && f.piece && o.fx.some((x) => x.kind === 'text' && x.piece === f.piece && x.text === f.text))) o.fx.push(sniperFx(f));
+        if (beat === o) closeBeat(endSeq);
+        return;
+      }
+      closeBeat(before);
+      const step: SniperStep = { card: b.card, ...(b.line ? { line: b.line } : {}), ...(b.live ? { live: true } : {}), ...(b.done ? { done: true } : {}), hold: level === 'off' ? SNIPER_OFF_HOLD : pace.hold };
+      sniperPending.current.push(step);
+      const nb: Beat = { toast: null, fx: b.fx.map(sniperFx), sounds: b.sounds.map((x) => ({ ...x })), endSeq, fixed: b.length, sniper: step };
+      if (b.open) {
+        beat = nb;
+        openSniper = nb;
+        delay = 350;
+      } else beats.push(nb);
+    };
+    /** An attack called for (A14.1): its card on the toast of the DR that called it, which is marked as the SAN. */
+    const attachSniper = (card: SniperCard, seq: number, fresh: boolean) => {
+      let t = lastToast;
+      if (!t || t.sniper || fresh) {
+        closeBeat(seq - 1);
+        t = { id: nextId.current++, label: 'Sniper attack', dice: [], firers: [], units: [], results: [], tone: 'neutral', hold: pace.hold };
+        beat.toast = t;
+        lastToast = t;
+        // The card of a sequence this screen joined midway comes up with its next step: no roll's beat of its own (the
+        // screens that saw the start have played it; `presentationMs` counts none).
+        if (fresh) beat.fixed = 0;
+      }
+      t.sniper = card;
+      t.held = true;
+      sniperToasts.current.set(card.id, t);
+    };
     for (const e of fresh) {
       const p = e.payload as Record<string, unknown>;
       if (ccRolls && !ccRollOrPromotion(e)) {
-        if (ccRolls > 1) closeBeat(e.seq - 1);
+        // Every roll has landed: the outcomes are a beat of their own, of a fixed length.
+        if (ccRolls > 1) {
+          closeBeat(e.seq - 1);
+          beat.fixed = CC_OUTCOME_MS[level];
+        }
         ccRolls = 0;
       }
       if (PHASE_EVENTS.has(e.type) && beat.splitSeq === undefined) beat.splitSeq = e.seq - 1;
+      const sn = sniperTl.current.feed(env, e, level, labelOf);
+      if (sn.card) attachSniper(sn.card, e.seq, !!sn.fresh);
+      sn.beats.forEach((b, k) => pushSniper(b, k === sn.beats.length - 1 ? e.seq : e.seq - 1, e.seq - 1));
       switch (e.type) {
         case 'dice.rolled': {
           // A secret roll (ASLRB B28.47's Secret dr) is shown only to its side: no dice, no sound for the other.
           if (p['secret'] !== undefined && p['secret'] !== viewer) break;
+          // A Sniper's own dice are shown on its card (ASLRB A14.2, A14.4), never as toasts.
+          if (isSniperRoll(String(p['label'] ?? ''))) break;
           closeBeat(e.seq - 1);
           delay = 300;
           desperate.clear();
           snd('dice.roll', 0);
           const dice = p['dice'] as number[];
-          lastToast = { id: nextId.current++, label: humanize(env, p['label'] as string), dice, firers: [], units: [], results: [], tone: 'neutral', hold: pace.hold };
+          lastToast = { id: nextId.current++, label: rollLabel(env, p['label'] as string), dice, firers: [], units: [], results: [], tone: 'neutral', hold: pace.hold };
           beat.toast = lastToast;
+          // A secret roll its side alone sees takes no time: every screen plays the same beats (`presentationMs`).
+          if (p['secret'] !== undefined) beat.fixed = 0;
           // Simultaneous CC rolls every DR before any result: each result goes back to its own side's roll.
-          const cc = /^CC (\S+) in /.exec(p['label'] as string);
+          const cc = isCcRoll(p['label'] as string) ? /^CC (\S+) in /.exec(p['label'] as string) : null;
           if (cc) {
             ccToasts[cc[1]!] = lastToast;
             beat.cc = true;
@@ -605,7 +742,8 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           const lost = p['lost'] as { sw: PieceId; why: string }[];
           const notes = [
             ...(kept.length ? [`${kept.map((id) => chip(id).label).join(', ')} keeps ROF`] : []),
-            ...lost.filter((l) => l.why !== 'exceeded').map((l) => `${chip(l.sw).label} loses ROF (${l.why === 'final' ? 'Final Fire' : l.why})`),
+            // Said as the log says it (a phase id or a reason code is never shown).
+            ...lost.filter((l) => l.why !== 'exceeded').map((l) => `${chip(l.sw).label} loses ROF: ${rofLossText(l.why)}`),
           ];
           if (notes.length) lastToast.detail = `${lastToast.detail ?? ''} · ${notes.join(' · ')}`;
           break;
@@ -622,6 +760,17 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           for (const h of from) fx.push({ id: nextId.current++, kind: 'text', hex: h, text: 'NO LOS', color: 0xff6a6a, delay: 350, big: true });
           for (const w of weaponSounds((p['attack'] as { parts: PieceId[] }).parts)) snd(w.name, 0, w.params);
           snd('hit.none', 400);
+          delay = 450;
+          break;
+        }
+        case 'sk1.fire.noDr': {
+          // Full ASL: no DR made, the attack able to have no result there (ASLRB A14.1); the log line says why.
+          const target = (p['attack'] as { target: HexId }).target;
+          const from = (p['from'] as HexId[]).filter((h) => h !== target);
+          const parts = (p['attack'] as { parts: PieceId[] }).parts;
+          if (from.length) fx.push({ id: nextId.current++, kind: 'tracer', from, to: target, color: 0xa8b098, ...sideOf(parts) });
+          fx.push({ id: nextId.current++, kind: 'text', hex: target, text: 'NO DR: NO EFFECT POSSIBLE', color: 0xa8b098, delay: from.length ? 350 : 0 });
+          for (const w of weaponSounds(parts)) snd(w.name, 0, w.params);
           delay = 450;
           break;
         }
@@ -1096,7 +1245,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           const kept = p['kept'] as boolean;
           const why = p['why'] as string | null;
           if (kept) lastToast.detail = `${lastToast.detail ?? ''} · keeps ROF`;
-          else if (why && why !== 'exceeded') lastToast.detail = `${lastToast.detail ?? ''} · loses ROF (${why})`;
+          else if (why && why !== 'exceeded') lastToast.detail = `${lastToast.detail ?? ''} · loses ROF: ${gunRofLossText(why)}`;
           break;
         }
         case 'sk2.acquired': {
@@ -1346,17 +1495,29 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
         case 'sk2.hip.unitRevealed':
           unitText(p['unit'] as PieceId, 'REVEALED', 0xffe066, true, 'ui.flip');
           break;
+        // A card's sniper (a Starter Kit SSR): its shot is heard on a dr of 1 or 2, as the full ASL Sniper's is (presentation only).
+        case 'ssr.sniper.attack':
+          if ((p['dr'] as number) <= 2) snd('sniper.shot', 300, { nation: (env.statics as Statics).scenario.sides.find((x) => x.side === p['side'])?.nationality ?? '' });
+          break;
         case 'game.ended':
           snd('game.end', 0);
           break;
       }
     }
+    // A Sniper sequence not waiting on a Sniper choice has ended with this batch.
+    const ended = sniperTl.current.endBatch(env, level);
+    if (ended) pushSniper(ended, last, last);
     closeBeat(last);
     // Effects off, or the tab in the background: nothing plays, but the rolls still go to the dice log (players keep it
     // open to see them all).
     if (!enabled || away()) {
+      for (const b of beats) if (b.sniper) playSniperStep(b.sniper);
       const rolls = beats.flatMap((b) => (b.toast ? [b.toast] : []));
       if (rolls.length) setHistory((h) => [...h, ...rolls].slice(-DICE_LOG_LIMIT));
+      // Effects off (in view): a Sniper's toast and its card are shown at once, filled, without motion (ASLRB A14.1-A14.4);
+      // held while its sequence waits on a choice, else fading after their hold.
+      const sniperRolls = enabled || away() ? [] : rolls.filter((t) => t.sniper);
+      if (sniperRolls.length) setToasts((t) => keepToasts([...t, ...sniperRolls]));
       faceHolds.current.clear();
       reveal(last);
       return;
@@ -1366,18 +1527,24 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
     let revealedAt = time;
     for (const b of beats) {
       const start = time;
-      // A beat with dice lasts until the next roll, and at least until its last text has shown.
-      const lastDelay = Math.max(0, ...b.fx.map((f) => ('delay' in f ? f.delay : 0)), ...b.sounds.map((s) => s.delay));
-      const length = b.toast ? Math.max(b.cc ? pace.beat * CC_BEAT : pace.beat, lastDelay + 600) : Math.min(pace.beat, Math.max(pace.quiet, lastDelay + 300));
+      // Every beat is of the shared length of its kind (`presentationMs`): a roll's until the next roll may land, with its
+      // texts and sounds brought closer together where they would run past it; a beat without dice none of its own.
+      const length = b.fixed !== undefined ? b.fixed : b.toast ? rollBeatMs(level, !!b.cc) : 0;
+      if (b.toast && b.fixed === undefined) fitDelays(b, length);
       const resultsAt = start + (b.toast ? pace.reveal : 0);
       if (b.toast) unshown.current.push(b.toast);
       const show = () => {
         if (b.toast) {
           const toast = b.toast;
           unshown.current = unshown.current.filter((x) => x !== toast);
-          setToasts((t) => [...t, toast].slice(-MAX_TOASTS));
+          setToasts((t) => keepToasts([...t, toast]));
           setHistory((h) => [...h, toast].slice(-DICE_LOG_LIMIT));
-          timers.current.push(window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== toast.id)), pace.hold + 400));
+          // A Sniper's SAN toast stays up until its card is complete (it is released then).
+          if (!toast.held) timers.current.push(window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== toast.id)), pace.hold + 400));
+        }
+        if (b.sniper) {
+          playSniperStep(b.sniper);
+          redrawToasts();
         }
         if (b.fx.length) {
           setBoardFx((f) => [...f.slice(-40), ...b.fx]);
@@ -1395,10 +1562,13 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
         // The rolls of the old phase show their results; the new phase waits for the beat to end.
         at(resultsAt, () => reveal(b.splitSeq!));
         at(start + length, () => reveal(b.endSeq));
-        revealedAt = start + length;
+        if (length > 0) revealedAt = start + length;
       } else {
         at(resultsAt, () => reveal(b.endSeq));
-        revealedAt = resultsAt;
+        // A Sniper step is shown for its whole length before what follows it: the choice or window it leads to comes once
+        // its beat has played (ASLRB A14.2-A14.4; the server's `presentationMs` counts the same lengths). A beat of no
+        // length (a sequence's end, footsteps) moves nothing on.
+        if (length > 0) revealedAt = b.fixed !== undefined ? start + length : resultsAt;
       }
       time = start + length;
     }
@@ -1413,6 +1583,12 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
     scheduled.current = [];
     if (unshown.current.length) setHistory((h) => [...h, ...unshown.current].slice(-DICE_LOG_LIMIT));
     unshown.current = [];
+    // The Sniper cards take every line still to come; a sequence that has ended settles its counter.
+    const steps = [...sniperPending.current];
+    for (const st of steps) playSniperStep(st);
+    const settled = [...new Set(steps.filter((st) => st.done).map((st) => st.card.side))];
+    if (settled.length) setBoardFx((f) => [...f.slice(-40), ...settled.map((side): BoardFx => ({ id: nextId.current++, kind: 'sniperLift', side, on: false, color: 0, delay: 0 }))]);
+    if (steps.length) redrawToasts();
     faceHolds.current.clear();
     queueEnd.current = 0;
     presentRef.current.flush();

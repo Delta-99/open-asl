@@ -61,9 +61,11 @@ describe('T5 Street Fighting fixtures', () => {
     expect(s.pieces[r]!.loc).toMatchObject({ hex: 'uP5' });
     const d = engine.currentDecision(s)!;
     let t = engine.submit(s, { type: 'move.step', to: 'uP4', side: d.owner, decisionId: d.id }).state;
-    for (let i = 0; i < 5 && engine.currentDecision(t)?.kind === 'firstFire' && !engine.legalActions(t, 'ru').some((a) => a.type === 'reactionFire.street'); i++) {
+    // A concealment window the entry opens on its public condition (A12.41, A12.14) is answered with its standing order first.
+    for (let i = 0; i < 8 && ['firstFire', 'asl.cz.window'].includes(engine.currentDecision(t)?.kind ?? '') && !engine.legalActions(t, 'ru').some((a) => a.type === 'reactionFire.street'); i++) {
       const dd = engine.currentDecision(t)!;
-      t = engine.submit(t, { type: 'defPass', side: dd.owner, decisionId: dd.id }).state;
+      const answer = dd.kind === 'asl.cz.window' ? { type: 'cz.window', choice: (dd.data as { fallback: unknown }).fallback } : { type: 'defPass' };
+      t = engine.submit(t, { ...answer, side: dd.owner, decisionId: dd.id } as never).state;
     }
     expect(engine.legalActions(t, 'ru')).toContainEqual(expect.objectContaining({ type: 'reactionFire.street', unit: r }));
   }, 60_000);

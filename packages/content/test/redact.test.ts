@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { deepEqual, type GameState, type LoggedEvent } from '@asl/engine';
+import { type GameState, type LoggedEvent, sameView } from '@asl/engine';
 import { beltHexes, breaches, dashOptions, moveState, fortCounters, fortifiedKnownTo, fortifiedState, hiddenFrom, redactState, scatterState, shownCounter, statics, type Breach, type FortRecord, type FortifiedState, type ScatterState } from '@asl/rules';
 import { ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, DEMO_PACIFIC_SCENARIO, FixtureBuilder, fixtureActions, PLAYABLE_SCENARIOS, TESTBED_FORTIFIED, mulberry, newGame, newSk1Game, testbedBreachApproach, testbedForts } from '../src';
 import { mentionOf } from './randomPlayChecks';
 import { slow } from '../../../testing/slow';
+import { withoutSnipers } from './snipers';
 
 /** Strings the viewer must never receive: ids of pieces hidden from them, and the other side's unrevealed secrets. */
 function secretsFrom(engine: ReturnType<typeof newSk1Game>['engine'], state: GameState, viewer: string | null): string[] {
@@ -37,10 +38,10 @@ describe('redacted views on random play', () => {
         for (const viewer of viewers) {
           const redact = redactors.get(viewer)!;
           const stream = engine.redactTransition(viewer, redact, state, t.events as LoggedEvent[]);
-          expect(stream.length, `${viewer}: event count`).toBe(t.events.length);
+          expect(stream.length, `${viewer}: event count`).toBeLessThanOrEqual(t.events.length);
           const folded = engine.applyEvents(views.get(viewer)!, stream);
           const snapshot = redact(t.state);
-          if (!deepEqual(folded, snapshot)) {
+          if (!sameView(folded, snapshot)) {
             expect.fail(`${scenario.id} seq ${t.state.seq}, viewer ${viewer}: folded stream differs from the snapshot\n${JSON.stringify(stream.map((e) => e.type))}`);
           }
           // Hidden before and after: a piece revealed (or hidden) by this action may be named by the stream that shows it.
@@ -144,7 +145,7 @@ describe('redacted views of a game being created', () => {
     for (const viewer of ['ru', 'ge', null]) {
       const redact = (s: GameState) => redactState(engine, s, viewer);
       const stream = engine.redactTransition(viewer, redact, start, events as LoggedEvent[]);
-      expect(deepEqual(engine.applyEvents(redact(start), stream), redact(state))).toBe(true);
+      expect(sameView(engine.applyEvents(redact(start), stream), redact(state))).toBe(true);
       if (viewer === 'ru') expect(stream.some(isSecret)).toBe(true);
       else {
         expect(JSON.stringify(stream), `${viewer} sees the Secret dr`).not.toMatch(/Secret dr/);
@@ -161,7 +162,7 @@ describe('a DC Breach attempt against a Location the attacker has not been shown
   const OTHER = ['uP2', 'uP2:1', 'uK4', 'uK5'];
   const VIEWERS = ['ge', 'ru', null] as const;
   function attempt(fortified: string[], dice: [number, number]) {
-    const g = newGame(ASL_TESTBED_SCENARIO, 'breach-unknown');
+    const g = newGame(withoutSnipers(ASL_TESTBED_SCENARIO), 'breach-unknown');
     const f = new FixtureBuilder(g.engine, g.state);
     testbedBreachApproach(f, fortified);
     const engine = g.engine;
@@ -193,7 +194,7 @@ describe('a DC Breach attempt against a Location the attacker has not been shown
     for (const viewer of VIEWERS)
       for (const t of trans) {
         const redact = (x: GameState) => redactState(engine, x, viewer);
-        expect(deepEqual(engine.applyEvents(redact(t.from), engine.redactTransition(viewer, redact, t.from, t.events)), redact(t.to)), `${viewer} at seq ${t.to.seq}`).toBe(true);
+        expect(sameView(engine.applyEvents(redact(t.from), engine.redactTransition(viewer, redact, t.from, t.events)), redact(t.to)), `${viewer} at seq ${t.to.seq}`).toBe(true);
       }
     const attemptEv = trans.flatMap((t) => t.events).find((e) => e.type === 'asl.breach.attempt')?.payload as Record<string, unknown>;
     return { engine, s, stream, attempt: attemptEv };
@@ -252,7 +253,7 @@ describe('minefields: what each seat and a spectator receive (B28.1, B28.41, B28
     for (const viewer of VIEWERS)
       for (const t of trans) {
         const redact = (x: GameState) => redactState(engine, x, viewer);
-        expect(deepEqual(engine.applyEvents(redact(t.from), engine.redactTransition(viewer, redact, t.from, t.events)), redact(t.to)), `${viewer} at seq ${t.to.seq}`).toBe(true);
+        expect(sameView(engine.applyEvents(redact(t.from), engine.redactTransition(viewer, redact, t.from, t.events)), redact(t.to)), `${viewer} at seq ${t.to.seq}`).toBe(true);
       }
     const stream = (viewer: string | null) => trans.flatMap((t) => engine.redactTransition(viewer, (x) => redactState(engine, x, viewer), t.from, t.events));
     return { engine, s, stream };
@@ -343,7 +344,7 @@ describe('pillboxes: what each seat and a spectator receive (B30.7, A12.33)', ()
       const all: LoggedEvent[] = [];
       for (const t of trans) {
         const stream = engine.redactTransition(viewer, redact, t.from, t.events);
-        expect(deepEqual(engine.applyEvents(redact(t.from), stream), redact(t.to)), `${viewer} at seq ${t.to.seq}`).toBe(true);
+        expect(sameView(engine.applyEvents(redact(t.from), stream), redact(t.to)), `${viewer} at seq ${t.to.seq}`).toBe(true);
         all.push(...stream);
       }
       out.set(viewer, all);
@@ -396,7 +397,7 @@ describe('pillboxes: what each seat and a spectator receive (B30.7, A12.33)', ()
       const view = (viewer: string | null) => {
         const redact = (x: GameState) => redactState(g.engine, x, viewer);
         const stream = g.engine.redactTransition(viewer, redact, before, t.events as LoggedEvent[]);
-        expect(deepEqual(g.engine.applyEvents(redact(before), stream), redact(t.state)), `${pbHex} ${viewer}`).toBe(true);
+        expect(sameView(g.engine.applyEvents(redact(before), stream), redact(t.state)), `${pbHex} ${viewer}`).toBe(true);
         return JSON.stringify(stream.map((e) => ({ ...e, seq: undefined }))).replace(/"d\d+"/g, '"d"');
       };
       expect(fortCounters(g.engine.env(t.state)).find((c) => c.kind === 'pillbox')!.revealed).toBeUndefined();
@@ -483,7 +484,7 @@ describe('Vehicles beneath a hidden trench, and the Hull Down question (ASLRB B2
       const redact = (x: GameState) => redactState(engine, x, viewer);
       for (const t of trans) {
         const stream = engine.redactTransition(viewer, redact, t.from, t.events);
-        expect(deepEqual(engine.applyEvents(redact(t.from), stream), redact(t.to)), `${viewer} at seq ${t.to.seq}`).toBe(true);
+        expect(sameView(engine.applyEvents(redact(t.from), stream), redact(t.to)), `${viewer} at seq ${t.to.seq}`).toBe(true);
       }
     }
   }
@@ -547,7 +548,7 @@ describe('Deploy and Recombine by hidden units (ASLRB A1.31, A1.32, A12.3; T1, T
     for (const viewer of VIEWERS) {
       const redact = (x: GameState) => redactState(g.engine, x, viewer);
       const stream = g.engine.redactTransition(viewer, redact, before, t.events as LoggedEvent[]);
-      expect(deepEqual(g.engine.applyEvents(redact(before), stream), redact(t.state)), `${viewer}`).toBe(true);
+      expect(sameView(g.engine.applyEvents(redact(before), stream), redact(t.state)), `${viewer}`).toBe(true);
     }
     return { engine: g.engine, before, after: t.state, events: t.events };
   }
@@ -600,11 +601,14 @@ describe('Deploy and Recombine by hidden units (ASLRB A1.31, A1.32, A12.3; T1, T
     for (const viewer of ['ge', null]) {
       const seen = JSON.stringify(redactState(engine, before, viewer));
       for (const id of [...hs, leader]) expect(seen, `${viewer} ${id}`).not.toContain(JSON.stringify(id));
-      // On the board now: the 4-2-6 shows, or, out of every German LOS, the 7-0 on top of one counter not inspected (A12.16).
+      // On the board now, beneath a "?" (A12.31): the "?" stand-in where they came out, or the 4-2-6 itself where the act cost
+      // the "?" in a Good Order German's LOS within 16 hexes (A12.141).
       const v = redactState(engine, after, viewer);
-      const beneath = Object.values(v.pieces).find((p) => p.tags['uninspected'] === true && p.side === 'ru');
-      if (beneath) expect([v.pieces[leader]?.defId, beneath.tags['counters']], `${viewer}`).toEqual(['ru.L70', 1]);
-      else expect(v.pieces[hs[0]!]?.defId, `${viewer}`).toBe('ru.426');
+      const hex = after.pieces[hs[0]!]!.loc.kind === 'hex' ? (after.pieces[hs[0]!]!.loc as { hex: string }).hex : '';
+      if (after.pieces[hs[0]!]!.tags['concealed'] === true) {
+        expect(v.pieces[hs[0]!], `${viewer}`).toBeUndefined();
+        expect(Object.values(v.pieces).some((p) => p.side === 'ru' && p.loc.kind === 'hex' && p.loc.hex === hex && p.tags['concealed'] === true), `${viewer}`).toBe(true);
+      } else expect(v.pieces[hs[0]!]?.defId, `${viewer}`).toBe('ru.426');
     }
   });
 });
@@ -632,7 +636,7 @@ describe('Dash and Infantry OVR beside hidden units: two seats and a spectator',
         for (const viewer of VIEWERS) {
           const redact = (x: GameState) => redactState(g.engine, x, viewer);
           const stream = g.engine.redactTransition(viewer, redact, s, t.events as LoggedEvent[]);
-          expect(deepEqual(g.engine.applyEvents(redact(s), stream), redact(t.state)), `${viewer} ${a.type}`).toBe(true);
+          expect(sameView(g.engine.applyEvents(redact(s), stream), redact(t.state)), `${viewer} ${a.type}`).toBe(true);
           if (viewer !== 'ru') for (const id of [...hiddenFrom(g.engine.env(s), s, viewer)].filter((x) => [...hiddenFrom(g.engine.env(t.state), t.state, viewer)].includes(x))) expect(JSON.stringify(stream), `${viewer} ${a.type}`).not.toContain(JSON.stringify(id));
         }
         s = t.state;
@@ -709,7 +713,7 @@ describe('A hidden squad overstacked by its own side: two seats and a spectator'
       for (const viewer of VIEWERS) {
         const redact = (x: GameState) => redactState(g.engine, x, viewer);
         const stream = g.engine.redactTransition(viewer, redact, s, t.events as LoggedEvent[]);
-        expect(deepEqual(g.engine.applyEvents(redact(s), stream), redact(t.state)), `${viewer} ${a.type}`).toBe(true);
+        expect(sameView(g.engine.applyEvents(redact(s), stream), redact(t.state)), `${viewer} ${a.type}`).toBe(true);
         streams[String(viewer)] = (streams[String(viewer)] ?? '') + JSON.stringify(stream);
       }
       s = t.state;

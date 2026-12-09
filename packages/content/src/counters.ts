@@ -1,4 +1,4 @@
-import { CZ_DEF, CZ_DEF_ID, UNKNOWN_DEF, UNKNOWN_DEF_ID, vehicleMgDefs, type CounterDef, type GunDef, type MmcDef, type SmcDef } from '@asl/rules';
+import { CZ_DEF, CZ_DEF_ID, CZ5_DEF, CZ5_DEF_ID, UNKNOWN_DEF, UNKNOWN_DEF_ID, vehicleMgDefs, type CounterDef, type GunDef, type MmcDef, type SmcDef } from '@asl/rules';
 import generated from './generated/counters.json';
 import assets from './generated/assets.json';
 
@@ -167,7 +167,7 @@ export const BATTLE_HARDENING: Record<string, string> = {
  */
 export const aslExtraCounters = (base: Record<string, CounterDef> = {}): Record<string, CounterDef> => {
   // The "?" counter (A12.1): a piece of its own in full ASL, Dummies included.
-  const out: Record<string, CounterDef> = { ...UNARMED_COUNTERS, ...HERO_COUNTERS, [CZ_DEF_ID]: { ...CZ_DEF } };
+  const out: Record<string, CounterDef> = { ...UNARMED_COUNTERS, ...HERO_COUNTERS, [CZ_DEF_ID]: { ...CZ_DEF }, [CZ5_DEF_ID]: { ...CZ5_DEF } };
   // The SS BPV, from the National Capabilities Chart's SS row (6-5-8 15, 3-4-8 7): A16 tallies them (A1.4).
   for (const [id, bpv] of [['ge.658.s', 15], ['ge.348h.s', 7]] as const) out[id] = { ...(COUNTERS[id] as MmcDef), quality: 'E', bpv };
   for (const n of HERO_NATIONS) out[`${n}.L103`] = { ...(COUNTERS[`${n}.L103`] as SmcDef), elrReplacement: `${n}.L102` };

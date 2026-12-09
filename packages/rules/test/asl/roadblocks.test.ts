@@ -86,7 +86,7 @@ describe('LOS (B29.2, B9.2, A6.21, B9.6)', () => {
     const s = place(engine, state, 'ru', [roadblock(engine, state)]);
     const env = engine.env(s);
     const t = env.query('los.trace', { from: 'uN3', to: 'uN8' }, { clear: true, hindrance: 0, parts: [] });
-    expect(t).toMatchObject({ clear: false, blockedBy: expect.stringMatching(/roadblock on uN5–uN6.*B29.2/) });
+    expect(t).toMatchObject({ clear: false, blockedBy: expect.stringMatching(/roadblock on N5–N6.*B29.2/) });
     expect(env.query('los.trace', { from: 'uN8', to: 'uN3' }, { clear: true, hindrance: 0, parts: [] }).clear).toBe(false);
     // From the level-one hill: a Half-Level obstacle never blocks a LOS to or from a higher level (A6.21).
     expect(env.query('los.trace', { from: 'uN1', to: 'uN8' }, { clear: true, hindrance: 0, parts: [] }).clear).toBe(true);

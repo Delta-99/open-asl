@@ -1302,6 +1302,7 @@ export const routModule: RuleModule = {
     r.procedure<RoutStartSideFn>(ROUT_START_SIDE, () => (ctx, side) => startSide(ctx, side));
     r.procedure<RoutEnterFn>(ROUT_ENTER, () => () => true);
     r.procedure<RoutEnteredFn>(ROUT_ENTERED, () => () => {});
+    r.procedure<RoutEndingFn>(ROUT_ENDING, () => () => false);
     r.procedure<RoutEndHereFn>(ROUT_END_HERE, () => (ctx, unit) => {
       const act = routState(ctx)?.active;
       if (act?.unit !== unit) return;
@@ -1309,7 +1310,7 @@ export const routModule: RuleModule = {
       reAsk(ctx);
     });
     r.procedure<RoutFailureFn>(ROUT_FAILURE, () => (ctx, unit, reason) => eliminate(ctx, unit, reason));
-    r.event<{ state: RoutState | null; step?: RoutStep; designated?: RoutDesignation }>({
+    r.event<{ state: RoutState | null; step?: RoutStep; designated?: RoutDesignation; reopened?: RoutReopened }>({
       type: 'sk1.rout.state',
       apply(d, p) {
         if (p.state) d.ext[ROUT] = p.state;
@@ -1533,8 +1534,7 @@ export function routInPlace(ctx: Ctx, unit: PieceId, opts: { cost: number; end: 
   }
   if (over) {
     const why = opts.failure?.(ctx) ?? null;
-    finishRout(ctx, act, true);
-    if (why && ctx.state.pieces[unit]?.loc.kind === 'hex') {
+    if (!finishRout(ctx, act, true) && why && ctx.state.pieces[unit]?.loc.kind === 'hex') {
       failToRout(ctx, unit, why);
       ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
     }
@@ -1646,6 +1646,17 @@ function reAsk(ctx: Ctx) {
  */
 export const ROUT_START_SIDE = 'sk1.rout.startSide';
 export type RoutStartSideFn = (ctx: Ctx, side: SideId) => void;
+/**
+ * Procedure run as a rout ends, before its end is judged (full ASL, ASLRB A10.533, A12.32): (ctx, unit) → whether an enemy
+ * unit was made Known then, so that the unit may have to rout on (Q&A [K33] to A10.5 & A12.3). The Starter Kit answers false.
+ */
+export const ROUT_ENDING = 'sk1.rout.ending';
+export type RoutEndingFn = (ctx: Ctx, unit: PieceId) => boolean;
+/** A rout gone on after it had ended (full ASL; `ROUT_ENDING`): the unit and where it stood, for the log. */
+export interface RoutReopened {
+  unit: PieceId;
+  loc: LocId;
+}
 /** Procedure that ends the rout under way of `unit` where it stands (full ASL, ASLRB B28.413); never called in the Starter Kit. */
 export const ROUT_END_HERE = 'sk1.rout.endHere';
 export type RoutEndHereFn = (ctx: Ctx, unit: PieceId) => void;
@@ -1822,9 +1833,21 @@ function refigureCause(env: QueryEnv, v: RoutView, before: LocId[], beside: bool
   return known.find((e) => !was.has(enemyNode(env, e)) && routLos(env, v.at, enemyNode(env, e)))?.id ?? null;
 }
 
-/** The rout is over: the unit is done, its leaders are spent as escorts, and ending beside the enemy is fatal. */
-function finishRout(ctx: Ctx, act: ActiveRout, alive: boolean) {
+/**
+ * The rout is over: the unit is done, its leaders are spent as escorts, and ending beside the enemy is fatal. Full ASL: first
+ * the enemy may make a concealed or hidden unit Known (`ROUT_ENDING`); a unit that now may not end there routs on if it can
+ * (Q&A [K33] to A10.5 & A12.3), and true is returned with the rout under way again. `reopen` false: a whole-path rout of an
+ * older recording, which keeps its rout to itself.
+ */
+function finishRout(ctx: Ctx, act: ActiveRout, alive: boolean, reopen = true): boolean {
   ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
+  if (reopen && alive && ctx.state.pieces[act.unit]?.loc.kind === 'hex' && ctx.proc<RoutEndingFn>(ROUT_ENDING)(ctx, act.unit)) {
+    const again = routOnAfterReveal(ctx, act);
+    if (again) {
+      ctx.emit('sk1.rout.state', { state: { ...routState(ctx)!, active: again }, reopened: { unit: act.unit, loc: nodeOf(ctx, pieceOf(ctx, act.unit))! } });
+      return true;
+    }
+  }
   const st = routState(ctx)!;
   const { active: _active, ...rest } = st;
   void _active;
@@ -1840,6 +1863,34 @@ function finishRout(ctx: Ctx, act: ActiveRout, alive: boolean) {
       enlistBroken(ctx);
     }
   }
+  return false;
+}
+
+/**
+ * Full ASL: the rout that had ended, gone on again because an enemy unit made Known as it ended now stands ADJACENT to it
+ * (Q&A [K33] to A10.5 & A12.3: "It must rout further if it can; otherwise, it must Surrender or be eliminated for Failure to
+ * Rout"). It can when it is still broken and unpinned (A10.53: a pinned unit "may not rout further during that RtPh") and a
+ * legal end is in reach with the MF it has left; its destination is re-figured from where it stands (A10.51 "If a newly-Known
+ * enemy unit prevents this, a new destination is re-figured from that point"). Null: it cannot, or need not.
+ */
+function routOnAfterReveal(ctx: Ctx, act: ActiveRout): ActiveRout | null {
+  const p = ctx.state.pieces[act.unit];
+  if (!p || p.loc.kind !== 'hex' || !isBroken(p) || isPinned(p)) return null;
+  const at = nodeOf(ctx, p)!;
+  if (!endsBesideEnemy(ctx, p.side, at)) return null;
+  const r = refigure(ctx, { ...activeView(ctx, act), reached: false });
+  if (reachableEnds(ctx, r.undesignated ? { ...r, undesignated: false } : r, true).size === 0) return null;
+  const { dest: _d, way: _w, diverted: _v, ...base } = act;
+  void _d, _w, _v;
+  return {
+    ...base,
+    reached: false,
+    seen: [...r.seen].sort(),
+    destinations: [...r.plan.destinations].sort(),
+    sheltered: r.plan.sheltered,
+    ...(r.designates ? { refigured: at } : {}),
+    ...(r.designates && r.dest ? { dest: r.dest, destinations: [r.dest], ...(r.way ? { way: [...r.way].sort() } : {}) } : {}),
+  };
 }
 
 /** A whole rout in one action (older recordings): the steps one after another, then the end. */
@@ -1854,7 +1905,7 @@ function executeRout(ctx: Ctx, a: RoutAction & { type: 'rout' }) {
     alive = r.alive;
     if (r.over) break;
   }
-  finishRout(ctx, act, alive);
+  finishRout(ctx, act, alive, false);
 }
 
 /** Interdiction NMC: failure means Casualty Reduction (not breaking again); pin stops the rout. */

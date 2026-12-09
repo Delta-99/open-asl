@@ -12,6 +12,21 @@ export type DeadlineClass = 'turn' | 'interrupt' | 'window';
  */
 export const WINDOW_SECONDS = 5;
 
+/**
+ * A window's allowance for the screens' delivery (ms): its fixed wait is put back by this much past the moment every
+ * screen at Full has shown it (the server's presentation clock), the same for every window and every side, so it tells
+ * no one anything. A screen receives an action some time after the server commits it (the listener's delivery, reading
+ * the position, drawing the board): on a normal connection under 1.5 s, so the owner of a window sees its choice for at
+ * least `WINDOW_SECONDS` before the deadline. The countdown shown runs to the deadline itself.
+ */
+export const WINDOW_LATENCY_MS = 1500;
+
+/**
+ * Time to spare after a window's deadline before it may be closed: an answer the server received by the deadline is
+ * stored before the window is played, so a close never overtakes it.
+ */
+export const WINDOW_CLOSE_GRACE_MS = 1500;
+
 export interface PaceDef {
   id: Pace;
   name: string;

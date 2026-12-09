@@ -3,6 +3,7 @@ import { ASL_TESTBED_SCENARIO, BPV, COUNTERS, DEV_FIXTURES, SK1_COUNTER_IDS, SK2
 import type { Action } from '@asl/engine';
 import { hasWa, hullDownToFirer, breachIllegal, ccHexes, controlState, fortificationView, mineTbThrough, redactState, routRequirement, shotContext, trailBreaksAt, fortifiableBuildings, fortifiableLocations, fortifiedKnownTo, fortifiedState, fortifyIllegal, moveState, ordnanceWeaponIllegal } from '@asl/rules';
 import { slow } from '../../../testing/slow';
+import { withoutSnipers } from './snipers';
 
 /** A fresh test bed game with a fixture's actions applied, as the dev UI does. */
 function load(id: string) {
@@ -95,7 +96,7 @@ describe('BPV (A./G. National Capabilities Chart)', () => {
 
 describe('Dev fixtures', () => {
   it('lists the test bed fixtures', () => {
-    expect(fixturesFor('asl-testbed').map((f) => f.id)).toEqual(['kindling', 'start', 'melee', 'building-assault', 'two-story-house', 'los-heights', 'orchard-road', 'bypass', 'fortified-breach', 'breach-unknown', 'fortified-hidden', 'fort-setup', 'fort-owner', 'fort-placed', 'entrench', 'foxhole-fight', 'trench-move', 'foxhole-hidden', 'snap-shot', 'mines-walk', 'mines-leave', 'mines-own', 'mines-advance', 'mines-clear', 'mines-hip', 'pb-hidden', 'deploy-setup', 'deploy-rph', 'deploy-ru', 'afph-recover', 'overstack-hidden', 'overstack-hidden-unseen', 'opp-fire', 'opp-fire-ft', 'opp-fire-fg', 'opp-fire-hidden', 'opp-fire-hidden-unseen', 'follow-up-left', 'follow-up-assault', 'follow-up-lapse', 'spray-prep', 'spray-long', 'spray-afph', 'spray-dff', 'spray-mixed', 'spray-final', 'spray-levels', 'fire-lane', 'fire-lane-alt', 'fire-lane-two-mg', 'fire-lane-cancel', 'field-of-fire', 'mg-long-range', 'two-smc-mg', 'dm-mmg', 'sw-malfunction', 'encircle-fire', 'encircle-vertex', 'encircle-move', 'encircle-upper', 'cower-select', 'fpf-two-mg', 'rout-levels', 'rout-designate', 'rout-refigure', 'rout-trigger']);
+    expect(fixturesFor('asl-testbed').map((f) => f.id)).toEqual(['sniper-place', 'kindling', 'start', 'melee', 'building-assault', 'two-story-house', 'los-heights', 'orchard-road', 'bypass', 'fortified-breach', 'breach-unknown', 'fortified-hidden', 'fort-setup', 'fort-owner', 'fort-placed', 'entrench', 'foxhole-fight', 'trench-move', 'foxhole-hidden', 'snap-shot', 'mines-walk', 'mines-leave', 'mines-own', 'mines-advance', 'mines-clear', 'mines-hip', 'pb-hidden', 'deploy-setup', 'deploy-rph', 'deploy-ru', 'afph-recover', 'overstack-hidden', 'overstack-hidden-unseen', 'opp-fire', 'opp-fire-ft', 'opp-fire-fg', 'opp-fire-hidden', 'opp-fire-hidden-unseen', 'follow-up-left', 'follow-up-assault', 'follow-up-lapse', 'spray-prep', 'spray-long', 'spray-afph', 'spray-dff', 'spray-mixed', 'spray-final', 'spray-levels', 'fire-lane', 'fire-lane-alt', 'fire-lane-two-mg', 'fire-lane-cancel', 'field-of-fire', 'mg-long-range', 'two-smc-mg', 'dm-mmg', 'sw-malfunction', 'encircle-fire', 'encircle-vertex', 'encircle-move', 'encircle-upper', 'cower-select', 'fpf-two-mg', 'rout-levels', 'rout-designate', 'rout-refigure', 'rout-trigger', 'sniper-forfeit-ask', 'sniper-step-location', 'sniper-step-hex', 'sniper-step-pick', 'sniper-mph']);
     expect(fixturesFor('asl-testbed-british').map((f) => f.id)).toEqual(['cower-british', 'fpf-hs']);
     expect(fixturesFor('asl-testbed-morale').map((f) => f.id)).toEqual(['vol-break', 'disrupted', 'underscored', 'fanatic', 'ammo-shortage', 'ammo-lane']);
     expect(fixturesFor('asl-testbed-cc').map((f) => f.id)).toEqual(['cc-withdraw', 'cc-broken-melee', 'cc-ambush']);
@@ -202,8 +203,8 @@ describe('Dev fixtures', () => {
     expect(los('uM5:1', 'uP2:1').clear).toBe(true);
     expect(los('uK5', 'uP2:1').clear).toBe(false);
     expect(los('uM5', 'uP2:1').clear).toBe(false);
-    expect(los('uI4', 'uP2:1').blockedBy).toBe('Two Story House in uM3');
-    expect(los('uH5', 'uP2:1').blockedBy).toBe('Two Story House in uI5');
+    expect(los('uI4', 'uP2:1').blockedBy).toBe('Two Story House in M3');
+    expect(los('uH5', 'uP2:1').blockedBy).toBe('Two Story House in I5');
   });
 
   it('orchard-road: the German stack in Q4 may take the P4 road or its orchard; L6 sees down the road, M7 level 1 down K8-J8', () => {
@@ -259,9 +260,11 @@ describe('Dev fixtures', () => {
 
 describe('dev fixtures on other scenarios', () => {
   /** A fresh game of the fixture's own scenario with its actions applied. */
-  const loadOn = (id: string) => {
+  /** `snipers: false` for a test whose dice must not reach a Sniper dr (its subject is another rule). */
+  const loadOn = (id: string, snipers = true) => {
     const fx = DEV_FIXTURES.find((f) => f.id === id)!;
-    const g = newGame(scenarioById(fx.scenarioId)!, 'fixture-test');
+    const sc = scenarioById(fx.scenarioId)!;
+    const g = newGame(snipers ? sc : withoutSnipers(sc), 'fixture-test');
     let state = g.state;
     for (const a of fixtureActions(g.engine, g.state, id)) state = g.engine.submit(state, a).state;
     return { engine: g.engine, state };
@@ -304,9 +307,11 @@ describe('dev fixtures on other scenarios', () => {
 
 describe('minefield fixtures (B28, B24.74)', () => {
   const NINE = ['ge.L92', 'ge.838', 'ge.548'];
-  const loadOn = (id: string) => {
+  /** `snipers: false` for a test whose dice must not reach a Sniper dr (its subject is another rule). */
+  const loadOn = (id: string, snipers = true) => {
     const fx = DEV_FIXTURES.find((f) => f.id === id)!;
-    const g = newGame(scenarioById(fx.scenarioId)!, 'fixture-test');
+    const sc = scenarioById(fx.scenarioId)!;
+    const g = newGame(snipers ? sc : withoutSnipers(sc), 'fixture-test');
     let state = g.state;
     for (const a of fixtureActions(g.engine, g.state, id)) state = g.engine.submit(state, a).state;
     return { engine: g.engine, state, env: g.engine.env(state) };
@@ -406,9 +411,11 @@ describe('minefield fixtures (B28, B24.74)', () => {
 });
 
 describe('pillbox fixtures (ASLRB B30)', () => {
-  const loadOn = (id: string) => {
+  /** `snipers: false` for a test whose dice must not reach a Sniper dr (its subject is another rule). */
+  const loadOn = (id: string, snipers = true) => {
     const fx = DEV_FIXTURES.find((f) => f.id === id)!;
-    const g = newGame(scenarioById(fx.scenarioId)!, 'fixture-test');
+    const sc = scenarioById(fx.scenarioId)!;
+    const g = newGame(snipers ? sc : withoutSnipers(sc), 'fixture-test');
     let state = g.state;
     for (const a of fixtureActions(g.engine, g.state, id)) state = g.engine.submit(state, a).state;
     return { engine: g.engine, state, env: g.engine.env(state) };
@@ -528,9 +535,11 @@ describe('pillbox fixtures (ASLRB B30)', () => {
 });
 
 describe('vehicle and fortification fixtures (ASLRB B27.43, B27.52, B9.36, C10.3, B26.43)', () => {
-  const loadOn = (id: string) => {
+  /** `snipers: false` for a test whose dice must not reach a Sniper dr (its subject is another rule). */
+  const loadOn = (id: string, snipers = true) => {
     const fx = DEV_FIXTURES.find((f) => f.id === id)!;
-    const g = newGame(scenarioById(fx.scenarioId)!, 'fixture-test');
+    const sc = scenarioById(fx.scenarioId)!;
+    const g = newGame(snipers ? sc : withoutSnipers(sc), 'fixture-test');
     let state = g.state;
     for (const a of fixtureActions(g.engine, g.state, id)) state = g.engine.submit(state, a).state;
     return { engine: g.engine, state, env: g.engine.env(state) };
@@ -616,7 +625,7 @@ describe('vehicle and fortification fixtures (ASLRB B27.43, B27.52, B9.36, C10.3
   });
 
   it('mortar-armor: the Mortar\'s Area Target Type shot at O6 targets the 4-4-7 and the stopped CE T-34; the IVF2\'s Infantry Target Type shot targets the squad and the CE crew', () => {
-    const { engine, state } = loadOn('mortar-armor');
+    const { engine, state } = loadOn('mortar-armor', false);
     expect([state.phase, state.turn, state.attacker]).toEqual(['PFPh', 2, 'ge']);
     const t34 = unitAt(state, 'ru.T34M41');
     const sq = unitAt(state, 'ru.447', 3);

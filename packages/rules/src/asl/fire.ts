@@ -17,6 +17,7 @@ import { heightOf } from '../sk2/elevation';
 import { T2 } from '../sk2/status';
 import { FP, type AttackResolvedFn, type AttackResolvedInfo } from '../sk1/fire';
 import { downwind, ecDrm, gustDir, noWindHex, windAt, windDirectionDrm, windOf } from './wind';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * Fire in full ASL (ASLRB B25, with B24.6, B24.7, B24.72, B24.721, B24.8 for Flame clearance and A26.16 for Control).
@@ -707,6 +708,7 @@ export const aslFireModule: RuleModule = {
           if (!smc(ctx, p)) continue;
           const target = ctx.query('unit.morale', { unit: id }, defOf(ctx, p).kind === 'leader' ? (smc(ctx, p)?.morale ?? 0) : 0);
           const roll = ctx.roll(`Kindling NTC for ${id}`);
+          noteOriginalDr(ctx, roll, 'TC', p.side, id);
           const ok = roll.total <= target;
           ctx.emit('asl.fire.ntc', { loc: a.loc, unit: id, dr: roll.dice as [number, number], target, passed: ok });
           if (ok) passed.add(id);

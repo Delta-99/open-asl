@@ -177,6 +177,8 @@ export interface Deadline {
   side: string;
   /** Action count the deadline was set at; a claim is only valid against the same position. */
   seq: number;
+  /** A window played at once under its owner's standing order (it hides nothing): no screen announces or counts it down. */
+  atOnce?: true;
 }
 
 export interface MatchResult {
@@ -244,6 +246,11 @@ export interface MatchDoc {
   pace?: Pace;
   /** Online matches: the clock on the pending decision; null when the match is over or no seat is filled. */
   deadline?: Deadline | null;
+  /**
+   * Online matches: the presentation clock, when every screen playing at Full has shown the actions committed so far (ms
+   * since the epoch). A window's fixed wait begins once it has been shown.
+   */
+  playbackEnd?: number;
   /**
    * A scheduled session's start time. Its table opens a quarter of an hour early, but no clock runs before the
    * start: every deadline counts from this time while it is still to come.

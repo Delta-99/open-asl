@@ -9,6 +9,7 @@ import { firstFireTargets, moveLoc, moveState } from '../sk1/moveState';
 import { drmNotes, fireMarker, isBroken, isGoodOrder, isMalf, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { isCe } from '../sk3/status';
 import { heightOf } from '../sk2/elevation';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * Fire Lanes (ASLRB A9.22, A9.221, A9.222, A9.223; the A9.22 FIRE LANES chart; A7.55, A7.81, A7.9, A8.21, A8.221, A4.63).
@@ -266,6 +267,8 @@ function laneAttack(ctx: Ctx, laneId: string, loc: LocId, units: PieceId[], snap
   const drm = drmRes.value;
   if (!snap && attack.targets.every((u) => lane.hit[`${loc}|${u}`] !== undefined && lane.hit[`${loc}|${u}`]! <= drm)) return;
   const roll = ctx.roll(`Fire Lane ${lane.id} ${at.fp} FP in ${loc}${snap ? ' (Snap Shot)' : ''}`);
+  // The Fire Lane's owner makes its Residual FP attack (ASLRB A9.22, A14.1).
+  noteOriginalDr(ctx, roll, 'IFT', lane.side);
   const column = iftColumn(ctx, at.fp);
   ctx.emit('sk1.fire.attack', {
     attack: { mode: 'first', target: loc, parts: [], ...(snap ? { snap } : {}) },

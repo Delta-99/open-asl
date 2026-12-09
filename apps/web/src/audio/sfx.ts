@@ -358,6 +358,31 @@ function steps(c: BaseAudioContext, out: AudioNode, t: number, n: number, gap: n
   }
 }
 
+/** A squad's small arms: what its nation carried. More squads, more men firing for longer. */
+const smallArms: Sfx = (c, out, t, p) => {
+  const n = squads(p);
+  switch (nation(p)) {
+    case 'am':
+      // M1 Garands, semi-automatic, with the squad's BAR working in short bursts.
+      semi(c, out, t, ROUND.rifle, 2 + n, 1.1 + n * 0.15);
+      auto(c, out, t + rnd(0.15, 0.4), ROUND.mg, 500, burstsOf(n > 1 ? 2 : 1, 4, 7), 0.8);
+      if (Math.random() < 0.6) ping(c, out, t + rnd(0.7, 1.2));
+      break;
+    case 'ge':
+      // Kar98k bolt actions, and often an MP40.
+      bolt(c, out, t, ROUND.rifle, 3 + n, 1.4 + n * 0.15);
+      if (Math.random() < 0.7) auto(c, out, t + rnd(0.1, 0.5), ROUND.smg, 520, burstsOf(1, 5, 8), 0.8);
+      break;
+    case 'ru':
+      // Mosin-Nagants and the PPSh, which empties its drum very fast.
+      bolt(c, out, t, ROUND.rifle, 2 + n, 1.3 + n * 0.15);
+      auto(c, out, t + rnd(0.05, 0.4), ROUND.smg, 900, burstsOf(n > 1 ? 2 : 1, 8, 14), 0.85);
+      break;
+    default:
+      bolt(c, out, t, ROUND.rifle, 3 + n, 1.4 + n * 0.15);
+  }
+};
+
 /* ----------------------------------------------------------------------------- the effects */
 
 export const SFX = {
@@ -425,29 +450,7 @@ export const SFX = {
 
   /* --- weapons --- */
   /** A squad's small arms: what its nation carried. More squads, more men firing for longer. */
-  'fire.rifle': (c, out, t, p) => {
-    const n = squads(p);
-    switch (nation(p)) {
-      case 'am':
-        // M1 Garands, semi-automatic, with the squad's BAR working in short bursts.
-        semi(c, out, t, ROUND.rifle, 2 + n, 1.1 + n * 0.15);
-        auto(c, out, t + rnd(0.15, 0.4), ROUND.mg, 500, burstsOf(n > 1 ? 2 : 1, 4, 7), 0.8);
-        if (Math.random() < 0.6) ping(c, out, t + rnd(0.7, 1.2));
-        break;
-      case 'ge':
-        // Kar98k bolt actions, and often an MP40.
-        bolt(c, out, t, ROUND.rifle, 3 + n, 1.4 + n * 0.15);
-        if (Math.random() < 0.7) auto(c, out, t + rnd(0.1, 0.5), ROUND.smg, 520, burstsOf(1, 5, 8), 0.8);
-        break;
-      case 'ru':
-        // Mosin-Nagants and the PPSh, which empties its drum very fast.
-        bolt(c, out, t, ROUND.rifle, 2 + n, 1.3 + n * 0.15);
-        auto(c, out, t + rnd(0.05, 0.4), ROUND.smg, 900, burstsOf(n > 1 ? 2 : 1, 8, 14), 0.85);
-        break;
-      default:
-        bolt(c, out, t, ROUND.rifle, 3 + n, 1.4 + n * 0.15);
-    }
-  },
+  'fire.rifle': (c, out, t, p) => smallArms(c, out, t, p),
   /** A lone leader: a pistol, a few shots. */
   'fire.pistol': (c, out, t, p) => {
     const r = nation(p) === 'am' ? ROUND.pistol : ROUND.smg;
@@ -710,6 +713,24 @@ export const SFX = {
     shot(c, out, t + 0.42, ROUND.smg);
     shot(c, out, t + 0.55, ROUND.smg);
     shot(c, out, t + 0.74, ROUND.pistol);
+  },
+
+  /* --- the Sniper (ASLRB A14) --- */
+  /**
+   * A Sniper attack is called for (A14.1): a low swell, a heartbeat's two thumps under a filtered noise that rises and
+   * opens, about 1.2 s. A musical cue, unlike any weapon.
+   */
+  'sniper.san': (c, out, t) => {
+    for (const at of [0, 0.24, 0.78, 1.0]) tone(c, out, t + at, { freq: 62, freqEnd: 38, dur: 0.2, gain: at < 0.5 ? 0.34 : 0.42, attack: 0.006 });
+    burst(c, out, t + 0.05, { type: 'lowpass', freq: 180, freqEnd: 1500, q: 3, dur: 1.15, gain: 0.12, attack: 0.9 });
+    tone(c, out, t + 0.1, { freq: 55, freqEnd: 82, type: 'sawtooth', lowpass: 420, dur: 1.05, gain: 0.05, attack: 0.8 });
+  },
+  /** The Sniper's shot on an effective dr (A14.3): the ordinary small arms of his side. */
+  'sniper.shot': (c, out, t, p) => smallArms(c, out, t, { ...p, intensity: p.intensity ?? 0.5 }),
+  /** A Sniper dr of 3 to 6: no attack (A14.2). A soft exhale, the tension let go. */
+  'sniper.miss': (c, out, t) => {
+    burst(c, out, t, { type: 'bandpass', freq: 900, freqEnd: 420, q: 0.7, dur: 0.6, gain: 0.07, attack: 0.18 });
+    burst(c, out, t + 0.05, { type: 'lowpass', freq: 600, freqEnd: 240, dur: 0.55, gain: 0.05, attack: 0.2 });
   },
 
   /* --- announcements --- */

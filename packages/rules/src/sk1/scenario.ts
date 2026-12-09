@@ -28,6 +28,11 @@ declare module '@asl/engine' {
     'vp.casualty': { ctx: { unit: PieceId }; value: number };
     /** Extra fields a default (AI/test) setup action carries, e.g. Gun Covered Arcs. */
     'setup.defaults': { ctx: { side: SideId; todo: PieceId[]; placements: Record<PieceId, HexId> }; value: Record<string, unknown> };
+    /**
+     * Other legal setups beside the default one (`action`), for random play: a ruleset's own setup choices (full ASL: 5/8"
+     * "?", A12.2). The default stays the first offer, the one the computer opponent builds on. None by default.
+     */
+    'setup.variants': { ctx: { side: SideId; todo: PieceId[]; action: SetupAction }; value: SetupAction[] };
     /** Why a setup action's extra fields are illegal (after placements and SW assignments passed), or null. */
     'setup.illegal': { ctx: { side: SideId; todo: PieceId[]; action: SetupAction }; value: string | null };
     /**
@@ -184,6 +189,11 @@ function shownControl(env: QueryEnv, c: ControlState, viewer: SideId | null): Co
     out = rest;
   }
   return out;
+}
+
+/** Whether a Control record holds no Control at all. */
+export function controlEmpty(c: ControlState): boolean {
+  return !Object.keys(c.hexes).length && !Object.keys(c.buildings).length && !Object.keys(c.afv ?? {}).length && !Object.keys(c.locations ?? {}).length;
 }
 
 /** Recorded Control as `viewer` may see it: a ruleset's own view (`control.view`, full ASL A26.15), else `shownControl`. */
@@ -1104,7 +1114,12 @@ export const scenarioModule: RuleModule = {
     r.redact({
       id: 'sk1.control.redact',
       ext: CONTROL,
-      redactExt: (slice, viewer, env) => controlShownTo(env, slice as ControlState, viewer),
+      // Full ASL: Control the viewer is shown none of is no slice in his view, as before any Control was recorded, so a
+      // lone hidden unit's Control shows nothing by the slice's presence (A26.15, A12.1 footnote 18).
+      redactExt: (slice, viewer, env) => {
+        const shown = controlShownTo(env, slice as ControlState, viewer);
+        return controlEmpty(shown) && env.query('concealment.fullAsl', {}, false) ? undefined : shown;
+      },
       events: ['sk1.control'],
       redactEvent: (ev, viewer, env) => ({ ...ev, payload: { state: controlShownTo(env, (ev.payload as { state: ControlState }).state, viewer) } }),
       // Full ASL: Control taken by a unit the viewer cannot see changes nothing in his view, so the event is not his either
@@ -1265,7 +1280,9 @@ export const scenarioModule: RuleModule = {
         const todo = piecesToPlace(env, d);
         const placements = defaultPlacement(env, d.owner, todo);
         if (!placements) return [];
-        return [{ type: 'setup.place', placements, ...env.query('setup.defaults', { side: d.owner, todo: todo.map((p) => p.id), placements }, {}) }];
+        const ids = todo.map((p) => p.id);
+        const base: SetupAction = { type: 'setup.place', placements, ...env.query('setup.defaults', { side: d.owner, todo: ids, placements }, {}) } as SetupAction;
+        return [base, ...env.query('setup.variants', { side: d.owner, todo: ids, action: base }, [])];
       },
       validate(env, a, d) {
         const todo = piecesToPlace(env, d);
@@ -1348,7 +1365,10 @@ export const scenarioModule: RuleModule = {
         // Only the weapons moved off their card carrier (one a leader could not carry in) are named.
         const sw = Object.fromEntries(Object.entries(defaultSwAssignment(env, todo, {})).filter(([w, h]) => { const l = pieceOf(env, w).loc; return l.kind !== 'held' || l.by !== h; }));
         const placements = defaultPlacement(env, d.owner, todo, {}, sw);
-        return placements ? [{ type: 'setup.offboard', placements, ...(Object.keys(sw).length ? { sw } : {}), ...env.query('setup.defaults', { side: d.owner, todo: todo.map((p) => p.id), placements }, {}) }] : [];
+        if (!placements) return [];
+        const ids = todo.map((p) => p.id);
+        const base: SetupAction = { type: 'setup.offboard', placements, ...(Object.keys(sw).length ? { sw } : {}), ...env.query('setup.defaults', { side: d.owner, todo: ids, placements }, {}) } as SetupAction;
+        return [base, ...env.query('setup.variants', { side: d.owner, todo: ids, action: base }, [])];
       },
       validate(env, a, d) {
         const todo = dueOffboard(env, d.owner);
@@ -1649,6 +1669,10 @@ export function nextControl(ctx: QueryEnv, prev: ControlState, counts: (p: Piece
   // only once the MPh is over and they are in the obstacle (A4.32, A4.33).
   const ms = moveState(ctx);
   const bypassing = ms?.bypass ? new Set([...ms.units, ...Object.keys(ms.stoppedBypass ?? {})]) : null;
+  // A hex in Close Combat keeps its Control until the CC there is over: simultaneous attacks are applied one after the
+  // other (SK1 3.8), and a side wiped out first must not hand Control to units the other attack is about to eliminate.
+  // The CC counter coming off re-evaluates it on whoever is left (a `hex.marker` event).
+  const inCc = (h: HexId) => !!ctx.state.hexMarkers[h]?.['cc'];
   for (const p of Object.values(ctx.state.pieces)) {
     if (p.loc.kind !== 'hex' || !(mmc(ctx, p) || smc(ctx, p)) || !counts(p)) continue;
     const h = p.loc.hex;
@@ -1664,7 +1688,7 @@ export function nextControl(ctx: QueryEnv, prev: ControlState, counts: (p: Piece
     }
   }
   for (const [h, sides] of goodMmc) {
-    if (sides.size === 1 && (bySide.get(h)?.size ?? 0) === 1) setHex(h, [...sides][0]!);
+    if (sides.size === 1 && (bySide.get(h)?.size ?? 0) === 1 && !inCc(h)) setHex(h, [...sides][0]!);
   }
   // An AFV Controls the hex it presently occupies if no Good Order enemy unit is there; Control reverts
   // to its former condition when the AFV leaves (SK4 Definitions). Infantry Control above outranks it.
@@ -1676,7 +1700,7 @@ export function nextControl(ctx: QueryEnv, prev: ControlState, counts: (p: Piece
   }
   const infantryHeld = (h: HexId) => (goodMmc.get(h)?.size ?? 0) === 1 && (bySide.get(h)?.size ?? 0) === 1;
   for (const [h, sides] of vehicleSides) {
-    if (sides.size !== 1) continue;
+    if (sides.size !== 1 || inCc(h)) continue;
     const side = [...sides][0]!;
     const goodEnemy = [...(goodMmc.get(h) ?? [])].some((x) => x !== side) || personnelAt(ctx, h).some((p) => p.side !== side && smc(ctx, p) && isGoodOrder(ctx, p) && counts(p));
     if (goodEnemy || infantryHeld(h)) continue;
@@ -1684,7 +1708,10 @@ export function nextControl(ctx: QueryEnv, prev: ControlState, counts: (p: Piece
     setHex(h, side);
   }
   for (const [h, former] of Object.entries(prev.afv ?? {})) {
-    if (afv[h] !== undefined) continue;
+    if (afv[h] !== undefined || inCc(h as HexId)) {
+      if (afv[h] === undefined) afv[h] = former;
+      continue;
+    }
     // The AFV has gone (or Infantry took over): back to what it was, unless Infantry hold it now.
     if (infantryHeld(h as HexId)) continue;
     setHex(h as HexId, former ?? undefined);
@@ -1692,13 +1719,14 @@ export function nextControl(ctx: QueryEnv, prev: ControlState, counts: (p: Piece
   if (Object.keys(afv).length) next.afv = afv;
   // Buildings: controlled by a side with a Good Order MMC inside and no enemy units anywhere inside.
   for (const [b, hexes] of buildingHexes(map)) {
+    if (hexes.some(inCc)) continue;
     const occupants = new Set(hexes.flatMap((h) => [...(bySide.get(h) ?? [])]));
     const good = new Set(hexes.flatMap((h) => [...(goodInBuilding.get(h) ?? [])]));
     if (good.size === 1 && occupants.size === 1) next.buildings[b] = [...good][0]!;
   }
   // Upper-level Locations: a Good Order MMC there with no enemy unit in the Location (A26.11).
   const locations = { ...(prev.locations ?? {}) };
-  for (const [loc, sides] of upperGood) if (sides.size === 1 && (upperSides.get(loc)?.size ?? 0) === 1) locations[loc] = [...sides][0]!;
+  for (const [loc, sides] of upperGood) if (sides.size === 1 && (upperSides.get(loc)?.size ?? 0) === 1 && !inCc(hexOfLoc(loc))) locations[loc] = [...sides][0]!;
   if (Object.keys(locations).length) next.locations = locations;
   // Rules beyond the Starter Kit's may amend what the units' positions gave (full ASL: Control forfeited by Fire,
   // ASLRB A26.16; a building reduced to rubble, B24.1). The default leaves it as it is.

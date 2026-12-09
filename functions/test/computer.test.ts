@@ -9,6 +9,17 @@ describe('the computer opponent', () => {
     expect(infantryOnly(byId('sk-s28'))).toBe(false);
     expect(infantryOnly(byId('sk-s7'))).toBe(true);
   });
+
+  it('is offered no Full ASL scenario, so it is never asked a Full ASL decision (the Sniper\'s, A14.2, A14.4)', async () => {
+    const { COMPUTER_OPPONENTS } = await import('@asl/platform');
+    const { rulesetOf } = await import('../src/lib/scenarios');
+    // `createMatch` refuses a computer seat outside the Starter Kit as well (functions/src/matches.ts).
+    for (const id of Object.keys(COMPUTER_OPPONENTS)) {
+      const sc = ALL_SCENARIOS.find((s) => s.id === id);
+      expect(sc, id).toBeDefined();
+      expect(rulesetOf(sc!), id).toBe('starter-kit');
+    }
+  });
 });
 
 describe('Full ASL', () => {

@@ -10,7 +10,7 @@ import type { ShotCtx } from '../sk2/ordnance';
 import { gun } from '../sk1/status';
 import type { IftResult } from '../common/statics';
 import { sw } from '../sk1/status';
-import { T2, ordnanceOf } from '../sk2/status';
+import { T2, isHidden, ordnanceOf } from '../sk2/status';
 import { revealUnit } from '../sk2/hip';
 import { hasLos, knownEnemyAt } from '../sk1/known';
 import { smokeIn, terrainOf } from '../sk1/terrain';
@@ -686,7 +686,7 @@ export const aslPillboxesModule: RuleModule = {
       if (!isPillboxLoc(decl.target) || opts?.moving) return out;
       const pb = pillboxAt(ctx, hexOfLoc(decl.target));
       const side = ctx.state.pieces[decl.units[0] ?? decl.sw[0]!]?.side;
-      if (!pb || !side || out.column === null || pillboxKnownToSide(ctx, pb.hex, side)) return out;
+      if (!pb || !side || out.column === null || out.dr === null || pillboxKnownToSide(ctx, pb.hex, side)) return out;
       unseenPillboxResults(ctx, pb, decl, mode, out.column, out.dr[0] + out.dr[1]);
       return out;
     });
@@ -919,11 +919,13 @@ export const aslPillboxesModule: RuleModule = {
     const fromWithin = (ctx: Ctx, ids: PieceId[]) => {
       for (const id of [...ids].sort()) {
         const p = ctx.state.pieces[id];
+        // A Gun still hidden after its shot kept its HIP, out of every Good Order enemy LOS (A12.34): no enemy saw it fire.
+        if (p && gun(ctx, p) && isHidden(p)) continue;
         const pb = p ? pillboxHolding(ctx, p) : null;
         if (pb) pillboxContentsRevealed(ctx, pb, 'attack');
       }
     };
-    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos'])
+    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos', 'sk1.fire.noDr'])
       r.on<{ attack: { parts: PieceId[] } }>({ id: `asl.pb.known.${event}`, event, handler: (ctx, ev) => fromWithin(ctx, ev.payload.attack.parts) });
     for (const event of ['sk2.ordnance.shot', 'sk2.ordnance.noLos'])
       r.on<{ weapon: PieceId }>({ id: `asl.pb.known.${event}`, event, handler: (ctx, ev) => fromWithin(ctx, [ev.payload.weapon]) });

@@ -3,7 +3,7 @@ import { byId, defOf, hexOf, isFixedWeapon, isVehicleDef, otherSide, personnelAt
 import { AP, type PaatcFn } from './advance';
 import { knownEnemyAt, knownEnemyUnits, visibleEnemyAt } from './known';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
-import { FP, areaFireColumn, attackFp, buildAttack, directorsOf, firerLos, discloseDrm, iftColumn, simpleDeclarations, type FireAttackCtx, type FireDeclaration, type FireMode, type ResolveFireFn, type ApplyResultFn, weaponRange } from './fire';
+import { FP, areaFireColumn, attackFp, buildAttack, directorsOf, firerLos, discloseDrm, iftColumn, simpleDeclarations, withoutSecrets, type FireAttackCtx, type FireDeclaration, type FireMode, type ResolveFireFn, type ApplyResultFn, weaponRange } from './fire';
 import { P as MP, type FlushFn, type UnitFn } from './morale';
 import {
   T,
@@ -13,6 +13,7 @@ import {
   isCx,
   isDismantled,
   isGoodOrder,
+  isMalf,
   isPinned,
   mmc,
   pieceOf,
@@ -29,6 +30,7 @@ import {
 import { MOVE, firstFireTargets, moveLoc, moveState } from './moveState';
 import { LEVEL_CHANGE_MF, adjacentFor, adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locKey, locOf, locationAt, parseLoc, type LocId, type SubLoc } from '../common/location';
 import { inPlay, isOrchardRoad, isRoadHex, isWoodsRoad, smokeDrm, smokeGrenades, smokeIn, terrainOf } from './terrain';
+import { drNeeded, noteOriginalDr } from '../common/dice';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
@@ -158,6 +160,11 @@ declare module '@asl/engine' {
 import { recoverDrm } from './rally';
 
 export interface MoveState {
+  /**
+   * Full ASL: the vehicle type a 5/8" Dummy stack moves as (ASLRB A12.11; Q&A [K33] to A9.8 & A12.11): its owner's, never
+   * in another side's view. Never set in the Starter Kit.
+   */
+  czAs?: string;
   /**
    * Full ASL: the stack is units declaring a Hazardous Movement task where they stand (Flame Clearance in the MPh, ASLRB
    * B24.72, A4.62): the DEFENDER's First Fire at them takes the -2 and neither FFNAM nor FFMO. Never set in the Starter Kit.
@@ -2130,8 +2137,23 @@ function residualAttack(ctx: Ctx) {
   // Once per location, unless later MF expenditure makes the DRM worse for the mover.
   if (ms.residualDrmHere !== null && fullDrm.value >= ms.residualDrmHere) return;
   ctx.emit('sk1.move.state', { state: { ...ms, residualDrmHere: fullDrm.value } });
-  const roll = ctx.roll(`Residual FP ${fp} in ${ms.hex}`);
   const column = iftColumn(ctx, fp);
+  // Full ASL: no DR where, on what the side that left it may know, it can yield no game result but a SAN (ASLRB A14.1).
+  if (column !== null && !drNeeded(ctx, { kind: 'IFT', by: attack.side, target: here, fire: { mode: 'first', attacks: [{ attack, column }] } })) {
+    const shown = withoutSecrets(fullDrm);
+    ctx.emit('sk1.fire.noDr', {
+      attack: { mode: 'first', target: here, parts: [] },
+      from: [],
+      fp,
+      column,
+      drm: shown.value,
+      explain: [{ id: 'sk1.residual', label: `Residual FP ${fp} (${terrainOf(ctx, ms.hex).name})` }, ...drmNotes(shown)],
+    });
+    return;
+  }
+  const roll = ctx.roll(`Residual FP ${fp} in ${ms.hex}`);
+  // Residual FP attacks for the side that left it (ASLRB A8.2, A14.1).
+  noteOriginalDr(ctx, roll, 'IFT', attack.side);
   // A secret DRM (a fortified building the mover's own side holds) is told of only when it matters.
   const drmRes = discloseDrm(ctx, attack, column, roll.total, fullDrm);
   const drm = drmRes.value;
@@ -2187,14 +2209,79 @@ export function shotRefusal(env: QueryEnv, ms: MoveState, id: PieceId): string |
 
 /** Mode implied by the firers' markers (any Final → FPF, any First → SFF). */
 export function firstFireMode(env: QueryEnv, decl: FireDeclaration): FireMode {
-  const marks = [...decl.units, ...decl.sw].map((id) => fireMarker(pieceOf(env, id)));
+  // A HS or crew firing its weapon is that unit firing (SK1 4.0: it fires one Weapon or its own FP), so the weapon
+  // fires again with the unit's marker: a HS marked First Fire firing its unfired LMG is using Subsequent First Fire,
+  // where the SW-use forfeit is lifted (SK1 4.0; ASLRB A7.353 "regardless of how they were used during First Fire").
+  // A squad's one SW costs it nothing (SK1 4.0): it keeps its own marker.
+  const holderMark = (id: PieceId) => {
+    const at = pieceOf(env, id).loc;
+    if (at.kind !== 'held') return undefined;
+    const kind = mmc(env, pieceOf(env, at.by))?.kind;
+    return kind === 'hs' || kind === 'crew' ? fireMarker(pieceOf(env, at.by)) : undefined;
+  };
+  const marks = [...decl.units.map((id) => fireMarker(pieceOf(env, id))), ...decl.sw.flatMap((id) => [fireMarker(pieceOf(env, id)), holderMark(id)])];
   if (marks.includes('final')) return 'fpf';
   if (marks.includes('first')) return 'subsequentFirst';
   return 'first';
 }
 
-/** An Infantry machine gun (SK1 4.1): the weapons a unit using FPF must fire with its own FP. */
-const isMgPiece = (env: QueryEnv, p: Piece) => ['LMG', 'MMG', 'HMG'].includes(sw(env, p)?.type ?? '');
+/** The SW a unit may fire in one phase: a squad two, any other unit one (SK1 4.0; ASLRB A7.351, A7.352, A9.12). */
+const swCapability = (env: QueryEnv, holder: PieceId): number => (mmc(env, pieceOf(env, holder))?.kind === 'squad' ? 2 : 1);
+
+/** An Infantry MG of a unit, or a Gun with IFE it mans (SK1 3.3.1 "useable MG"; ASLRB A8.31 "MG/IFE"). */
+const isMgOrIfe = (env: QueryEnv, id: PieceId): boolean => {
+  const p = pieceOf(env, id);
+  if (['LMG', 'MMG', 'HMG'].includes(sw(env, p)?.type ?? '')) return true;
+  return !!gun(env, p)?.ife;
+};
+
+/** The MG/IFE `holder` could fire at the moving stack now, alone, in `mode` (SK1 3.3.1 "useable"; ASLRB A8.31, A8.3). */
+export function usableMgIfe(env: QueryEnv, holder: PieceId, target: FireDeclaration['target'], mode: FireMode, side: SideId): PieceId[] {
+  const ms = moveState(env);
+  const moving = ms ? firstFireTargets(env, ms) : undefined;
+  return swHeldBy(env.state, holder)
+    .filter((w) => isMgOrIfe(env, w.id) && !isMalf(w) && !w.tags['mgDisabled'] && (!ms || shotsLeft(env, ms, w.id) > 0))
+    .filter((w) => !env.query('fire.illegal', { decl: { units: [], sw: [w.id], target }, mode, side, ...(moving ? { moving } : {}) }, null))
+    .map((w) => w.id)
+    .sort();
+}
+
+/** Whether `holder` could add its own FP to an attack at `target` now (SK1 3.3.1; ASLRB A8.3, A8.31). */
+function ownFpUsable(env: QueryEnv, holder: PieceId, target: FireDeclaration['target'], mode: FireMode, side: SideId): boolean {
+  const p = pieceOf(env, holder);
+  if (!mmc(env, p) || isBroken(p)) return false;
+  const ms = moveState(env);
+  if (ms && shotsLeft(env, ms, holder) <= 0) return false;
+  const moving = ms ? firstFireTargets(env, ms) : undefined;
+  return !env.query('fire.illegal', { decl: { units: [holder], sw: [], target }, mode, side, ...(moving ? { moving } : {}) }, null);
+}
+
+/**
+ * Why a FPF declaration does not fire all of `holder`'s FP and useable MG (SK1 3.3.1), or null. "All" is up to the unit's
+ * capability, which the SW's use limits (SK1 4.0; ASLRB A8.31 "up to the unit's normal operation capabilities; 7.35-.353"):
+ * a squad fires up to two of its usable MG/IFE, and its own FP beside one or none; a HS or crew fires its one and not its
+ * own FP, "for FPF, it must use its LMG and cannot use its inherent FP" (official Q&A to A7.353 & A8.31). A crew manning
+ * a Gun with IFE fires the IFE, alone (ASLRB C2.29); one whose Gun has none fires its own FP.
+ */
+export function fpfCapabilityIllegal(env: QueryEnv, decl: FireDeclaration, holder: PieceId, side: SideId): string | null {
+  const usable = usableMgIfe(env, holder, decl.target, 'fpf', side);
+  const fired = usable.filter((id) => decl.sw.includes(id));
+  const need = Math.min(swCapability(env, holder), usable.length);
+  const mine = swHeldBy(env.state, holder).map((w) => w.id).filter((id) => decl.sw.includes(id)).length;
+  if (fired.length < need) {
+    const left = usable.filter((id) => !decl.sw.includes(id));
+    return need < usable.length
+      ? `${holder} is using FPF: it must fire ${need} of its usable MG/IFE (${usable.join(', ')}) (SK1 3.3.1, 4.0; ASLRB A8.31, A7.353)`
+      : `${holder} is using FPF: it must fire its usable MG/IFE (${left.join(', ')} missing) (SK1 3.3.1; ASLRB A8.31)`;
+  }
+  // Its own FP too when the weapons leave it any (a squad firing one SW; any unit firing none).
+  const p = pieceOf(env, holder);
+  const ownLeft = !!mmc(env, p) && (mmc(env, p)!.kind === 'squad' ? mine < 2 : mine === 0);
+  if (ownLeft && !decl.units.includes(holder) && !smc(env, p) && ownFpUsable(env, holder, decl.target, 'fpf', side)) {
+    return `${holder} is using FPF: it must fire all its FP${mine ? ' with its MG' : ''} (SK1 3.3.1; ASLRB A8.31)`;
+  }
+  return null;
+}
 
 export function firstFireIllegal(env: QueryEnv, ms: MoveState, decl: FireDeclaration, side: SideId): string | null {
   if (!ms.hex) return 'Moving units are offboard';
@@ -2208,11 +2295,11 @@ export function firstFireIllegal(env: QueryEnv, ms: MoveState, decl: FireDeclara
     const why = shotRefusal(env, ms, id);
     if (why) return why;
   }
-  // "A unit using FPF must use all its FP and useable MG" (SK1 3.3.1): its own FP and its MG in one attack, never split
-  // into separate FPF attacks on the same MF (SK1 4.1: a squad's own FP and its MG at the same target form a FG). A unit
-  // is using FPF when it, or a SW of its own firing with it, is marked Final Fire, as for the FPF NMC.
+  // "A unit using FPF must use all its FP and useable MG" (SK1 3.3.1): in one attack, never split into separate FPF attacks
+  // on the same MF (SK1 4.1: a squad's own FP and its MG at the same target form a FG), and up to its capability
+  // (`fpfCapabilityIllegal`). A unit is using FPF when it, or a SW of its own firing with it, is marked Final Fire, as for
+  // the FPF NMC.
   if (mode === 'fpf') {
-    const fresh = (id: PieceId) => shotsLeft(env, ms, id) > 0;
     const holders = new Set<PieceId>(decl.units);
     for (const id of decl.sw) {
       const at = pieceOf(env, id).loc;
@@ -2224,13 +2311,7 @@ export function firstFireIllegal(env: QueryEnv, ms: MoveState, decl: FireDeclara
       const own = swHeldBy(env.state, h);
       const using = fireMarker(unit) === 'final' || own.some((s) => decl.sw.includes(s.id) && fireMarker(s) === 'final');
       if (!using) continue;
-      // A Gun's IFE may form no FG (SK4 6.8; ASLRB C2.29): it fires FPF alone, its crew's own FP in an attack of its own.
-      const ife = decl.sw.some((s) => own.some((o) => o.id === s) && !!gun(env, pieceOf(env, s)));
-      const missing = [
-        ...(mmc(env, unit) && !isBroken(unit) && fresh(h) && !ife && !decl.units.includes(h) ? [h] : []),
-        ...own.filter((s) => isMgPiece(env, s) && !s.tags[T.malf] && !s.tags['mgDisabled'] && fresh(s.id) && !decl.sw.includes(s.id)).map((s) => s.id),
-      ];
-      const why = env.query('fire.fpfIllegal', { decl, holder: h, side }, missing.length ? `${h} is using FPF: it must fire all its FP and usable MG in one attack (${missing.join(', ')} missing)` : null);
+      const why = env.query('fire.fpfIllegal', { decl, holder: h, side }, fpfCapabilityIllegal(env, decl, h, side));
       if (why) return why;
     }
   }

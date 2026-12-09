@@ -9,6 +9,8 @@ import { activeRout } from '../sk1/rout';
 import { isGoodOrder, mmc, pieceOf, smc, squadEquivalents } from '../sk1/status';
 import { revealUnit } from '../sk2/hip';
 import { isHidden } from '../sk2/status';
+import { dropConcealment } from '../sk4/concealment';
+import { isConcealed } from '../sk4/status';
 import { terrainOf } from '../sk1/terrain';
 
 /*
@@ -300,6 +302,10 @@ export const aslOverstackingModule: RuleModule = {
     // (A12.14); hidden units are treated as concealed for it (A12.3; its Q&A lists overstacking among the involuntary losses
     // of hidden status). Out of such LOS the unit stays hidden, until such a unit comes to see it (Q&A to A12.14: units that
     // overstacked out of LOS lose concealment when enemy units later advance into LOS). Looked for after every move.
+    // A concealed unit likewise loses its "?" (Cases A, E), judged by the Table's own watchers (`concealment.lossSeen`: a
+    // Good Order enemy ground unit, not itself concealed or hidden). Being overstacked is a standing condition looked for
+    // after every move, so there is no one moment for a concealed watcher's Strip choice (A12.14): only an unconcealed one
+    // costs the "?" here.
     const sweep = (ctx: Ctx) => {
       if (ctx.state.phase === 'setup') return;
       const hidden = Object.values(ctx.state.pieces).filter((p) => p.loc.kind === 'hex' && isHidden(p) && !!(mmc(ctx, p) || smc(ctx, p))).sort(byId);
@@ -308,6 +314,20 @@ export const aslOverstackingModule: RuleModule = {
         const loc = locOf(ctx.state, p)!;
         if (overstackBy(ctx, loc, p.side).personnel === 0 || !seenByGoodOrder(ctx, loc, p.side)) continue;
         revealUnit(ctx, p.id, 'overstacked');
+      }
+      const concealed = new Map<string, { loc: LocId; side: SideId; units: PieceId[] }>();
+      for (const p of Object.values(ctx.state.pieces).sort(byId)) {
+        if (p.loc.kind !== 'hex' || !isConcealed(p) || isHidden(p) || !(mmc(ctx, p) || smc(ctx, p))) continue;
+        const loc = locOf(ctx.state, p)!;
+        const k = `${p.side}|${loc}`;
+        const g = concealed.get(k) ?? { loc, side: p.side, units: [] };
+        g.units.push(p.id);
+        concealed.set(k, g);
+      }
+      for (const g of concealed.values()) {
+        if (overstackBy(ctx, g.loc, g.side).personnel === 0) continue;
+        if (!ctx.query('concealment.lossSeen', { hexes: [g.loc], side: g.side, reason: 'overstacked' }, false)) continue;
+        dropConcealment(ctx, g.units, 'overstacked');
       }
     };
     for (const event of ['piece.moved', 'piece.created']) r.on({ id: `asl.overstack.reveal.${event}`, event, handler: (ctx) => sweep(ctx) });

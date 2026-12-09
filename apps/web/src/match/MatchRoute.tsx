@@ -1,12 +1,12 @@
 import { refreshStaleGame } from '../diagnostics/gameRecovery';
 import { prepareRecording } from './recordingRuntime';
 import { decodeRecordedAction } from '@asl/content';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { collection, doc, getDocsFromServer, onSnapshot, orderBy, query } from 'firebase/firestore';
 import type { Action } from '@asl/engine';
 import type { CzChoice, ScenarioDef } from '@asl/rules';
-import { COL, COMPUTER_AVAILABLE, COMPUTER_NAME, formatLeft, officialProgressFrom, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
+import { COL, COMPUTER_AVAILABLE, COMPUTER_NAME, WINDOW_CLOSE_GRACE_MS, officialProgressFrom, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
 import { Splash } from '../auth/RequireMember';
 import { api, db, errorOf } from '../firebase';
@@ -21,6 +21,7 @@ import { WaitingRoom } from './WaitingRoom';
 import { aarPath } from '../aar/links';
 import type { AarCue } from '../fx/Overlays';
 import { useUndoRequest } from './useUndoRequest';
+import { useWindowAnswer } from './useWindowAnswer';
 import { useDevFixture } from './useDevFixture';
 import { type HotseatLock, usePersistedGame } from './usePersistedGame';
 import { BOT_VERSION, type ComputerSpeed, useComputerOpponent } from '../ai';
@@ -28,6 +29,7 @@ import type { Session } from '../game/session';
 import { ChatDock } from '../chat/ChatDock';
 import { SUPPORT_NAME } from '../siteConfig';
 import { SsSettings } from '../superSpectator/SsSettings';
+import { boardShown, playBar, type ShownReport } from './matchBar';
 
 type Loaded = { match: MatchDoc; scenario: ScenarioDef; actions: Action[]; runtimeId?: string };
 
@@ -369,32 +371,31 @@ function LegacyMatch({ matchId, match, scenario, mySide, seat }: { matchId: stri
 
 /**
  * Full ASL windows (ASLRB A12.1 footnote 18): either seat asks the server to close the open window once its fixed time is
- * up (the first call plays the answer, the other finds the position moved on); the owner's early answer goes to the
- * server and is held there until then.
+ * up and the close's grace has passed (the first call plays the answer, the other finds the position moved on); the
+ * owner's early answer goes to the server and is held there until then. An answer the server receives after the deadline
+ * is refused: the seat is told its time was up.
  */
 function useWindowClose(matchId: string, match: MatchDoc, session: OnlineSession, mySide: string | null, now: number) {
   const deadline = match.status === 'active' && match.deadline && match.deadline.seq === session.actionCount && match.deadline.class === 'window' ? match.deadline : null;
-  const dueAt = toDate(deadline?.at)?.getTime() ?? null;
-  const [held, setHeld] = useState<{ seq: number; choice: CzChoice } | null>(null);
+  const closeAt = toDate(deadline?.at)?.getTime() ?? null;
+  // A window played at once under its owner's standing order is never counted down (it is closed already, or about to be).
+  const dueAt = deadline?.atOnce ? null : closeAt;
+  const seq = session.actionCount;
+  const send = useCallback((s: number, choice: CzChoice) => api('answerWindow', { matchId, seq: s, choice }).then(() => undefined), [matchId]);
+  const answers = useWindowAnswer(seq, send, windowErrorCode);
   const asked = useRef<number | null>(null);
   useEffect(() => {
-    if (!deadline || !mySide || dueAt === null || now < dueAt || asked.current === deadline.seq) return;
+    if (!deadline || !mySide || closeAt === null || now < closeAt + WINDOW_CLOSE_GRACE_MS || asked.current === deadline.seq) return;
     asked.current = deadline.seq;
     void api('closeWindow', { matchId }).catch(() => {
       // The other seat closed it first, or the clocks disagree by a moment: let the next tick try again.
       if (asked.current === deadline.seq) setTimeout(() => (asked.current = null), 1500);
     });
-  }, [deadline, mySide, dueAt, now, matchId]);
-  const seq = session.actionCount;
-  return {
-    dueAt,
-    held: held && held.seq === seq ? held.choice : null,
-    answer: async (choice: CzChoice) => {
-      setHeld({ seq, choice });
-      await api('answerWindow', { matchId, seq, choice }).catch(() => setHeld(null));
-    },
-  };
+  }, [deadline, mySide, closeAt, now, matchId]);
+  return { dueAt, held: answers.held, timeUp: answers.timeUp, answer: answers.answer };
 }
+
+const windowErrorCode = (e: unknown) => errorOf(e).code;
 
 function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchId: string; match: MatchDoc; scenario: ScenarioDef; mySide: string | null; session: OnlineSession }) {
   const { user } = useMember();
@@ -403,9 +404,14 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
   const [concedeError, setConcedeError] = useState<string | null>(null);
   const [claiming, setClaiming] = useState<'ask' | 'busy' | null>(null);
   const [claimError, setClaimError] = useState<string | null>(null);
-  const now = useNow(match.status === 'active' ? 1000 : 60_000);
+  // A window's few seconds tick as finely as its badge on the map does, so the two read alike.
+  const now = useNow(match.status === 'active' ? (match.deadline?.class === 'window' ? 250 : 1000) : 60_000, match.status === 'active' && match.deadline?.class === 'window' ? (toDate(match.deadline.at)?.getTime() ?? null) : null);
   const undo = useUndoRequest(matchId, match, session, Object.entries(match.seats).find(([side]) => side !== mySide)?.[1]?.displayName ?? 'Your opponent');
   const win = useWindowClose(matchId, match, session, mySide, now);
+  // What the board shows (it may still be revealing results): the bar follows it, never the latest position ahead of it.
+  const [report, setReport] = useState<ShownReport | null>(null);
+  const onShown = useCallback((x: ShownReport) => setReport((y) => (y && y.resolving === x.resolving && y.owner === x.owner && y.seq === x.seq ? y : x)), []);
+  const shown = boardShown(report, session.state.seq);
 
   if (session.loadError) return <Gate title="Match unavailable" text={session.loadError} />;
   if (session.replayError && match.recording) return <Gate title="Saved game unavailable" text={`${session.replayError} Your recording is preserved. Reload to try again.`} />;
@@ -416,25 +422,24 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
 
   const sideName = (s: string | null | undefined) => (s ? (scenario.sides.find((x) => x.side === s)?.name ?? s) : '');
   const opponent = Object.entries(match.seats).find(([side]) => side !== mySide)?.[1];
-  const toMove = session.state.result ? null : session.engine.currentDecision(session.state)?.owner;
+  const latest = session.state.result ? undefined : session.engine.currentDecision(session.state);
+  // Whose move the bar shows: the board's, while it still reveals results.
+  const toMove = shown.resolving ? shown.owner : (latest?.owner ?? null);
   // The clock belongs to the recorded position; while an optimistic order is in flight it is stale, so it is hidden.
-  const deadline = match.status === 'active' && match.deadline && match.deadline.seq === session.actionCount ? match.deadline : null;
+  // A window played at once under its owner's standing order is not announced: the bar goes on as while results play.
+  const atOnce = !!match.deadline?.atOnce;
+  const deadline = match.status === 'active' && match.deadline && match.deadline.seq === session.actionCount && !atOnce ? match.deadline : null;
   const dueAt = toDate(deadline?.at)?.getTime();
   const left = dueAt === undefined ? null : dueAt - now;
   const expired = left !== null && left <= 0;
   const windowOpen = deadline?.class === 'window';
-  const clock = left === null ? '' : windowOpen ? ` · ${Math.max(0, Math.ceil(left / 1000))}s` : expired ? ' · out of time' : ` · ${formatLeft(left)}`;
   const status = session.state.result
     ? match.result
       ? `Scored${match.result.eloDelta ? ` · ±${match.result.eloDelta} Elo` : ''}`
       : 'Scoring…'
     : session.sending
       ? 'Sending your orders…'
-      : windowOpen
-        ? `A fixed wait for a choice about "?"${clock}`
-        : toMove === mySide
-        ? `Your move${clock}`
-        : `Waiting for ${match.seats[toMove ?? '']?.displayName ?? sideName(toMove)}${clock}`;
+      : playBar({ resolving: shown.resolving || atOnce, shownOwner: shown.owner, mySide, decision: latest, left, window: windowOpen, seatName: (s) => match.seats[s]?.displayName ?? sideName(s), sideName });
   const officialConcession = reachedOfficialProgress(match.summary, scenario);
 
   const claim = async (outcome: 'pass' | 'forfeit') => {
@@ -462,7 +467,7 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
 
   return (
     <>
-      <GameScreen scenario={scenario} players={seatNames(match)} session={mySide && match.status === 'active' ? { ...session, canUndo: undo.canUndo, askUndo: undo.askUndo, czWindow: win } : session} matchId={matchId} onQuit={() => navigate('/app')} aside={mySide ? <ChatDock variant="rail" channelId={matchId} title="Table chat" storageKey="asl.matchChat" /> : undefined} aar={aarCue(matchId, match, match.status === 'complete' && !!match.result)} awards={myAwards(match, user.uid)} settingsExtra={mySide ? undefined : <SsSettings matchId={matchId} match={match} on={false} />} />
+      <GameScreen scenario={scenario} players={seatNames(match)} session={mySide && match.status === 'active' ? { ...session, canUndo: undo.canUndo, askUndo: undo.askUndo, czWindow: win, windowDueAt: win.dueAt } : { ...session, windowDueAt: win.dueAt }} onShown={onShown} matchId={matchId} onQuit={() => navigate('/app')} aside={mySide ? <ChatDock variant="rail" channelId={matchId} title="Table chat" storageKey="asl.matchChat" /> : undefined} aar={aarCue(matchId, match, match.status === 'complete' && !!match.result)} awards={myAwards(match, user.uid)} settingsExtra={mySide ? undefined : <SsSettings matchId={matchId} match={match} on={false} />} />
       <div className={`online-strip ${toMove && toMove === mySide && !session.sending ? 'mine' : ''}`}>
         {mySide ? (
           <span>
@@ -471,7 +476,7 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
         ) : (
           <span>Watching</span>
         )}
-        <span className={`status ${expired ? 'expired' : left !== null && left < 60_000 ? 'urgent' : ''}`}>{status}</span>
+        <span className={`status ${shown.resolving ? '' : expired ? 'expired' : left !== null && left < 60_000 ? 'urgent' : ''}`}>{status}</span>
         {session.state.result && match.result && (match.visibility ?? 'public') === 'public' && (
           <Link className="btn ghost small" to={aarPath(matchId)}>
             After action report

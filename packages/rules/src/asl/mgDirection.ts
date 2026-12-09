@@ -4,12 +4,14 @@ import { finalFireMarker, fireMarker, pieceOf, smc } from '../sk1/status';
 import { isSwMg } from '../sk1/fire';
 import { isPillboxLoc } from './fortifications';
 import { overstackBy } from './overstacking';
+import { isBerserk } from './heatOfBattle';
 
 /*
  * Mandatory Fire Direction (ASLRB A9.4), on top of the Starter Kit's own 4.1 text, which the shared code follows
  * (`sk1/fire.ts`: a SW MG beyond 16 hexes fires only directed by a leader in its Location, and its attack treats unbroken
  * Infantry as Area Fire, `mgLongTargets`; a CMG and IFE excepted, "SW MG"). Full ASL adds the units still attacked at full FP:
- * - "unless they are broken/berserk/overstacked" (A9.4): an overstacked unit (A5.1, Known to the firer; berserk is not in play);
+ * - "unless they are broken/berserk/overstacked" (A9.4): a berserk unit (A15.4) and an overstacked one (A5.1, Known to the
+ *   firer);
  * - the contents of a pillbox: "'?'/HIP in a pillbox neither halves the FP of, nor adds a TH DRM to, an attack on it/its
  *   contents" (B30.7; Q&A [K33] to A9.4 & B30.7: 12 FP of MG beyond 16 hexes at a pillbox is 6 FP, Long Range only).
  * "Treat those Infantry as concealed": a unit already attacked as concealed is not halved twice (`mgLongTargets`).
@@ -23,7 +25,7 @@ import { overstackBy } from './overstacking';
 export const aslMgDirectionModule: RuleModule = {
   id: 'asl.mgDirection',
   ref: 'ASLRB A9.3, A9.4, B30.7',
-  summary: 'Mandatory Fire Direction (overstacked units and pillbox contents not treated as concealed beyond 16 hexes); no Sustained Fire by a lone SMC.',
+  summary: 'Mandatory Fire Direction (berserk and overstacked units and pillbox contents not treated as concealed beyond 16 hexes); no Sustained Fire by a lone SMC.',
   requires: ['sk1.fire', 'asl.overstacking'],
   install(r) {
     r.contribute({
@@ -53,6 +55,7 @@ export const aslMgDirectionModule: RuleModule = {
         return !!loc && overstackBy(env, loc, pieceOf(env, unit).side, attack.side).personnel > 0;
       },
     });
+    r.contribute({ id: 'asl.mgLong.berserk', query: 'fire.mgLongFull', ref: 'ASLRB A9.4', apply: (v, { unit }, env) => v || isBerserk(pieceOf(env, unit)) });
     r.contribute({
       id: 'asl.mgLong.pillbox',
       query: 'fire.mgLongFull',

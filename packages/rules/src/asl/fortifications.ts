@@ -589,7 +589,7 @@ export function seenByEnemy(env: QueryEnv, c: FortRecord): boolean {
     });
 }
 
-export function revealFortification(ctx: Ctx, id: string, reason: 'los' | 'tem' | 'concealment' | 'entry' | 'attempt' | 'attack' | 'search' | 'grown' | 'rout') {
+export function revealFortification(ctx: Ctx, id: string, reason: 'los' | 'tem' | 'concealment' | 'entry' | 'attempt' | 'attack' | 'search' | 'grown' | 'rout' | 'sniper') {
   const c = fortCounters(ctx).find((x) => x.id === id);
   if (!c || !c.hidden || c.revealed) return;
   ctx.emit('asl.fort.revealed', { counter: { ...c, revealed: true }, reason });
@@ -819,6 +819,21 @@ export const aslFortificationsModule: RuleModule = {
       handler(ctx, ev) {
         if (!ev.payload.hex) return;
         for (const c of fortificationsAt(ctx, ev.payload.hex)) if (c.hidden && !c.revealed && c.kind !== 'mines') revealFortification(ctx, c.id, 'concealment');
+      },
+    });
+    // A unit therein losing its "?" (a hidden unit acting comes out beneath a "?" first, A12.31, and the act may cost it):
+    // the Fortification it is in (beneath the entrenchment or Wire, in the pillbox) is revealed with it.
+    r.on<{ units: PieceId[]; side: SideId }>({
+      id: 'asl.fort.reveal.czLost',
+      event: 'sk4.concealment.lost',
+      handler(ctx, ev) {
+        for (const id of [...ev.payload.units].sort()) {
+          const p = ctx.state.pieces[id];
+          if (!p || p.loc.kind !== 'hex') continue;
+          const loc = p.loc;
+          const therein = (k: FortKind) => (k === 'pillbox' ? loc.sub === 'pb' : k === 'wire' ? !!loc.pos?.wire : k === 'foxhole' || k === 'trench' || k === 'ditch' ? loc.pos?.ent === k : false);
+          for (const c of fortificationsAt(ctx, loc.hex)) if (c.side === p.side && c.hidden && !c.revealed && c.kind !== 'mines' && therein(c.kind)) revealFortification(ctx, c.id, 'concealment');
+        }
       },
     });
     r.on<{ gun: PieceId; hex: HexId | null }>({

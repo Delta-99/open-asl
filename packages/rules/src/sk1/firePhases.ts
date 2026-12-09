@@ -6,6 +6,7 @@ import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { FP, discloseDrm, fireTargetsAt, iftColumn, simpleDeclarations, type ApplyResultFn, type AttackResolvedFn, type BeforeApplyFn, type FireAttackCtx, type FireDeclaration, type FireMode, type ResolveFireFn } from './fire';
 import { P as MP, type FlushFn } from './morale';
 import { T, actionIllegal, drmNotes, fireMarker, firedMarker, gun, inMelee, isGoodOrder, mmc, pieceOf, setTags, smc, sw } from './status';
+import { noteOriginalDr } from '../common/dice';
 
 export type FireAction = Action & { decl: FireDeclaration };
 
@@ -284,6 +285,8 @@ export function resolveDcBase(ctx: Ctx, dc: Piece) {
   const extraRes = ctx.explain('dc.drm', { target: hex, dc: dc.id }, 0);
   const fullDrm = { value: ctx.query('hex.tem', { hex }, 0) + (dc.tags['dcCx'] ? 1 : 0) + extraRes.value, trace: extraRes.trace };
   const roll = ctx.roll(`DC attack on ${hex}`);
+  // The player who placed the DC makes its attack (ASLRB A23.3, A14.1).
+  noteOriginalDr(ctx, roll, 'IFT', ctx.state.pieces[placer]?.side ?? attack.side);
   const column = iftColumn(ctx, d.fp);
   const drmRes = discloseDrm(ctx, attack, roll.total < x ? column : null, roll.total, fullDrm);
   const drm = drmRes.value;

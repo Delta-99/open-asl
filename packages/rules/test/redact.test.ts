@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepEqual, type GameState, type LoggedEvent } from '@asl/engine';
+import { deepEqual, type GameState, type LoggedEvent, sameView } from '@asl/engine';
 import { FORTIFIED_MODULE, UNKNOWN_DEF_ID, VIEW_RNG, fortifiedModule, redactState, sk2CoreModules, type FortifiedState } from '../src';
 import { GE_VS_BR, act, makeEngine } from './fixtures';
 
@@ -70,7 +70,7 @@ describe('redactState', () => {
       expect(events.map((e) => e.type)).toEqual(t.events.map((e) => e.type));
       const designation = events.find((e) => e.type === 'sk1.fortified')!;
       expect((designation.payload as { state: FortifiedState }).state.buildings).toEqual([]);
-      expect(deepEqual(engine.applyEvents(redact(s0), events), redact(t.state))).toBe(true);
+      expect(sameView(engine.applyEvents(redact(s0), events), redact(t.state))).toBe(true);
     }
     // The owner's stream is the real one, minus nothing.
     const own = engine.redactTransition('ge', (s) => redactState(engine, s, 'ge'), s0, t.events as LoggedEvent[]);

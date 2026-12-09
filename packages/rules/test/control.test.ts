@@ -77,6 +77,37 @@ describe('Control through Close Combat', () => {
   });
 });
 
+describe('Control through simultaneous Close Combat elimination', () => {
+  it('both sides wiped out in the same CC: the hex and its building stay with the side that held them', () => {
+    // SK1 3.8: CC is simultaneous. Ambush drs of 2 and 3 (no Ambush); the American DR of 3 kills at 3:2 (Kill 6), the
+    // German DR of 3 kills at 1:2 (Kill 4). The results are applied one after the other, but the German squad, the
+    // first to go, must not leave the Americans holding the building for the moment before they die too.
+    const { engine, state } = makeEngine({
+      startPhase: 'APh',
+      dice: [2, 3, 1, 2, 1, 2],
+      terrain: { yO5: { terrain: 'building-stone', buildingId: 'O5' }, yO6: { terrain: 'building-stone', buildingId: 'O5' } },
+      pieces: [
+        { id: 'a1', def: 'am.747', side: 'am', hex: 'yN5' },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yO5' },
+      ],
+    });
+    expect(controlState(engine.env(state)).buildings['O5']).toBe('ge');
+    let s = submit(engine, state, { type: 'advance', units: ['a1'], to: 'yO5' }).state;
+    s = submit(engine, s, { type: 'endPhase' }).state;
+    expect(s.phase).toBe('CCPh');
+    for (let guard = 0; guard < 20 && s.phase === 'CCPh'; guard++) {
+      const d = engine.currentDecision(s)!;
+      const legal = engine.legalActions(s, d.owner);
+      s = engine.submit(s, legal.find((a) => ((a as { attacks?: unknown[] }).attacks?.length ?? 0) > 0) ?? legal[0]!).state;
+    }
+    expect(s.pieces['a1']!.loc.kind).toBe('eliminated');
+    expect(s.pieces['g1']!.loc.kind).toBe('eliminated');
+    expect(s.hexMarkers['yO5']?.['cc']).toBeUndefined();
+    expect(controlledHexes(engine.env(s))['yO5']).toBe('ge');
+    expect(controlState(engine.env(s)).buildings['O5']).toBe('ge');
+  });
+});
+
 describe('Control through a continuing Melee', () => {
   it('a Melee kill in a later CCPh hands the hex over once the Melee counter comes off', () => {
     // Turn 1 American CCPh: both DRs of 12 miss, so the hex goes to Melee. German turn 1 CCPh:

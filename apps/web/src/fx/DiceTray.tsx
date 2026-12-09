@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { type DiceToast, type ToastUnit } from './useGameFx';
+import type { SniperCard } from './sniperBeats';
 import { StunCase } from '../game/StunCase';
 
 const PIPS: Record<number, number[]> = {
@@ -18,10 +19,10 @@ const PIPS: Record<number, number[]> = {
 export const displayDice = (dice: number[]): { value: number; colored: boolean }[] =>
   dice.length > 1 ? [{ value: dice[1]!, colored: true }, { value: dice[0]!, colored: false }, ...dice.slice(2).map((value) => ({ value, colored: false }))] : dice.map((value) => ({ value, colored: false }));
 
-export function Die({ value, colored }: { value: number; colored?: boolean }) {
+export function Die({ value, colored, mini }: { value: number; colored?: boolean; mini?: boolean }) {
   const on = new Set(PIPS[value] ?? []);
   return (
-    <div className={`die ${colored ? 'colored' : ''}`} aria-label={String(value)}>
+    <div className={`die ${colored ? 'colored' : ''} ${mini ? 'mini' : ''}`} aria-label={String(value)}>
       {Array.from({ length: 9 }, (_, i) => (
         <span key={i} className={`pip ${on.has(i) ? '' : 'off'}`} />
       ))}
@@ -29,11 +30,14 @@ export function Die({ value, colored }: { value: number; colored?: boolean }) {
   );
 }
 
-/** Recent dice rolls, newest at the bottom, each tumbling in and fading out on its own. */
-export function DiceTray({ toasts }: { toasts: DiceToast[] }) {
+/**
+ * Recent dice rolls, newest at the bottom, each tumbling in and fading out on its own. `dock`: the side of the board pane it
+ * stands on (it moves aside from a Sniper sequence playing under it, `chooseTrayDock`).
+ */
+export function DiceTray({ toasts, dock = 'left', trayRef }: { toasts: DiceToast[]; dock?: 'left' | 'right'; trayRef?: { current: HTMLDivElement | null } }) {
   if (toasts.length === 0) return null;
   return (
-    <div className="dice-tray">
+    <div className={`dice-tray${dock === 'right' ? ' dock-right' : ''}`} ref={(el) => { if (trayRef) trayRef.current = el; }}>
       {toasts.map((t) => (
         <ToastCard key={t.id} toast={t} />
       ))}
@@ -96,17 +100,26 @@ export function DiceLog({ toasts, limit, onClose }: { toasts: DiceToast[]; limit
 /** One roll: the dice, what was rolled for, who was involved and how it came out. `still`: no entrance or fade. */
 function ToastCard({ toast: t, still }: { toast: DiceToast; still?: boolean }) {
   const total = t.dice.reduce((a, b) => a + b, 0);
+  const sn = t.sniper;
+  const style = { ...(still ? {} : { ['--hold' as string]: `${t.hold}ms` }), ...(sn ? { ['--sniper' as string]: sn.color } : {}) };
   return (
-    <div className={`dice-toast ${t.tone} ${still ? 'still' : ''}`} style={still ? undefined : { ['--hold' as string]: `${t.hold}ms` }}>
-      <div className="dice">
+    <div className={`dice-toast ${t.tone} ${still ? 'still' : ''} ${sn ? 'san' : ''} ${t.held && !still ? 'held' : ''}`} style={style}>
+      {sn && (
+        <div className="san-strip" title="The roll equalled the enemy Sniper Activation Number: a Sniper attack is called for (ASLRB A14.1)">
+          ◎ SAN {sn.san} · {sn.title}
+        </div>
+      )}
+      <div className={`dice ${sn ? 'san-dice' : ''}`}>
         {displayDice(t.dice).map((d, i) => (
           <Die key={i} value={d.value} colored={d.colored} />
         ))}
+        {/* ASLRB A14.1: the crosshair on the dice that called the Sniper, pulsing twice as they land and as the Sniper acts. */}
+        {sn && <span key={sn.live ? 'live' : 'idle'} className="reticle" aria-hidden="true" />}
       </div>
       <div>
         <div className="dt-label">{t.label}</div>
         <div className="dt-total">
-          {total}
+          {t.dice.length || !sn ? total : `SAN ${sn.san}`}
           {t.detail && <small>{t.detail}</small>}
         </div>
         {(t.firers.length > 0 || t.units.length > 0) && (
@@ -126,6 +139,33 @@ function ToastCard({ toast: t, still }: { toast: DiceToast; still?: boolean }) {
           </div>
         ))}
       </div>
+      {sn && sn.lines.length > 0 && <SniperCardView card={sn} />}
+    </div>
+  );
+}
+
+/**
+ * The Sniper card (ASLRB A14.2–A14.4): one line per beat of the sequence the roll called for, in the rule's order (the dr,
+ * a forfeit, the direction and distance, the target, the result, the Check). The dice log keeps it.
+ */
+export function SniperCardView({ card }: { card: SniperCard }) {
+  return (
+    <div className={`sniper-card ${card.done ? 'done' : ''}`} role="group" aria-label={`${card.title}, SAN ${card.san}`}>
+      <div className="sc-head">
+        <span>◎ {card.title}</span>
+        <span>SAN {card.san}</span>
+      </div>
+      {card.lines.map((l, i) => (
+        <div key={i} className={`sc-line ${l.tone}`}>
+          <span className="sc-label">{l.label}</span>
+          <span className="sc-dice">
+            {(l.dice ?? []).map((d, k) => (
+              <Die key={k} value={d.value} colored={d.colored} mini />
+            ))}
+          </span>
+          <span className="sc-text">{l.text}</span>
+        </div>
+      ))}
     </div>
   );
 }

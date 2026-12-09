@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { recordingLoader } from '../src/runtimeLoader';
+import { recordingLoader, unreleasedRuntimeId } from '../src/runtimeLoader';
 import { decodeRecordedAction, storedRecording } from '../src/storedRecording';
 import type { RecordingRuntime } from '../src/recording';
 const a = 'a'.repeat(64), b = 'b'.repeat(64);
@@ -9,6 +9,11 @@ const header = { format: 1 as const, initialRuntimeId: a, scenarioJson: '{}' };
 const doc = (runtimeId?: string, migrationId?: string) => ({ json: JSON.stringify({ type: 'move', side: 'a', decisionId: 'd', __recording: { runtimeId: 'forged' } }), runtimeId, migrationId });
 
 describe('runtime loading and stored recordings', () => {
+  it('runs games on the baseline until a release, except on the local emulators, which run the newest runtime', () => {
+    expect(unreleasedRuntimeId(manifest, false)).toBe(a);
+    expect(unreleasedRuntimeId(manifest, true)).toBe(b);
+  });
+
   it('loads an allowlisted runtime once for concurrent readers', async () => {
     const load = vi.fn(async () => ({ create }));
     const loader = recordingLoader(manifest, load);

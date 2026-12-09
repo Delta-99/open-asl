@@ -2,13 +2,15 @@ import type { Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId
 import { byId, defOf, isMmcDef, personnelAt, statics } from '../common/pieces';
 import { locOf } from '../common/location';
 import { PHASE_DONE, type PhaseDoneFn } from '../common/turn';
-import type { MmcDef } from '../common/statics';
+import type { GunDef, MmcDef } from '../common/statics';
+import type { ShotCtx } from '../sk2/ordnance';
 import { ccStateOf } from '../sk1/closeCombat';
 import { P as MP, applyElr, eliminate, elrReplacement, type CasualtyFn, type CheckUnitFn, type FailMcFn, type FlushFn, type UnitFn } from '../sk1/morale';
 import { RP, attemptRally, type RallyFailedFn } from '../sk1/rally';
 import { T, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, sideSetup, smc, sw } from '../sk1/status';
 import { drmNotes } from '../sk1/status';
 import type { HiddenUnitsParams } from '../sk2/hiddenUnits';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * The Japanese (SK4 8.1). Squads and crews have no broken side: a failed MC Step Reduces them (Full → Reduced →
@@ -28,6 +30,9 @@ import type { HiddenUnitsParams } from '../sk2/hiddenUnits';
 export const JAPANESE_MODULE = 'sk4.japanese';
 const HTH = 'hth';
 const MG_TYPES = new Set(['MMG', 'HMG', 'ATR']);
+
+/** The Type 89 Heavy Grenade Launcher: the Japanese 50mm Light Mortar ("knee mortar"). */
+const isType89 = (def: GunDef) => def.type === 'MTR' && def.caliber === 50 && def.nationality === 'ja';
 
 export const isJapanese = (env: QueryEnv, p: Piece) => defOf(env, p).nationality === 'ja';
 const jaInfantry = (env: QueryEnv, p: Piece) => isJapanese(env, p) && !!(mmc(env, p) || smc(env, p));
@@ -149,6 +154,7 @@ export const japaneseModule: RuleModule = {
       const morale = ctx.query('unit.morale', { unit }, l.morale);
       const extraRes = ctx.explain('mc.drm', { unit, kind: opts.kind, reason: opts.reason }, 0);
       const roll = ctx.roll(`${opts.reason}: ${opts.kind} for ${unit}`);
+      noteOriginalDr(ctx, roll, 'MC', p.side, unit);
       const final = roll.total + opts.mod + (opts.leaderDrm ?? 0) + extraRes.value;
       const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
       const explain = [
@@ -283,6 +289,43 @@ export const japaneseModule: RuleModule = {
       ref: 'SK4 8.1.8.2',
       when: (sc, env) => (sc.def.type === 'ATR' || sc.def.type === 'MG') && jaSquadUser(env, sc.weapon, sc.firer),
       apply: (v) => Math.max(0, v - 1),
+    });
+
+    // ---------------------------------------------------------------- Type 89 knee mortar (SK4 Japanese Ordnance Notes)
+    // HE at ≤ 2 hexes: ROF 1 for that shot, no Air Bursts. WP only at 1–5 hexes: ROF 1, Dispersed even in the PFPh, no
+    // Air Bursts. Smoke only at 3–10 hexes. The note is the counter's, so it binds whoever fires it.
+    const type89Short = (sc: ShotCtx) => isType89(sc.def) && ((sc.ammo === 'HE' && sc.range <= 2) || sc.ammo === 'WP');
+    r.contribute({
+      id: 'sk4.ja.type89-rof',
+      query: 'ordnance.rof',
+      ref: 'SK4 Japanese Ordnance Notes',
+      when: (sc) => type89Short(sc),
+      apply: (v) => Math.min(v, 1),
+    });
+    r.contribute({
+      id: 'sk4.ja.type89-air-burst',
+      query: 'ordnance.airBurst',
+      ref: 'SK4 Japanese Ordnance Notes',
+      when: (sc) => type89Short(sc),
+      apply: () => false,
+    });
+    r.contribute({
+      id: 'sk4.ja.type89-wp-dispersed',
+      query: 'ordnance.smokeDispersed',
+      ref: 'SK4 Japanese Ordnance Notes',
+      when: (sc) => isType89(sc.def) && sc.ammo === 'WP',
+      apply: () => true,
+    });
+    r.contribute({
+      id: 'sk4.ja.type89-ammo-range',
+      query: 'ordnance.ammoRangeIllegal',
+      ref: 'SK4 Japanese Ordnance Notes',
+      apply: (v, sc) => {
+        if (v || !isType89(sc.def)) return v;
+        if (sc.ammo === 'WP' && sc.range > 5) return 'The Type 89 fires WP only at 1–5 hexes';
+        if (sc.ammo === 'SMOKE' && (sc.range < 3 || sc.range > 10)) return 'The Type 89 fires Smoke only at 3–10 hexes';
+        return null;
+      },
     });
 
     // ---------------------------------------------------------------- 8.1.8.3 morale

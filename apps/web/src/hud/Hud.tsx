@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { SideId } from '@asl/engine';
 import type { ScenarioDef, Weather } from '@asl/rules';
 import { NATION } from '../game/describe';
+import { sanTitle } from '../game/sniper';
 import type { FxLevel } from '../fx/settings';
 import { DiceIcon } from '../ui/DiceIcon';
 import { MapDisplayMenu } from './MapDisplayMenu';
@@ -69,6 +70,10 @@ interface Props {
   noQuarter?: Record<string, { image: string | null; tip: string }>;
   /** Full ASL: each side's current ELR where it differs from the card's (ASLRB A16.2, A20.4), by nationality. */
   elrNow?: Record<string, Record<string, number>>;
+  /** Full ASL: each side's SAN now (ASLRB A14.1, A14.4), when it differs from the card's. */
+  sanNow?: Record<string, number | undefined>;
+  /** Full ASL: each side's Sniper pinned this Player Turn (ASLRB A14.31), or its counter removed (A14.1). */
+  sniperMarks?: Record<string, { pinned: boolean; removed: boolean }>;
   /** Full ASL: each side's Battlefield Integrity cell (ASLRB A16): tally / base and losses, with its tooltip. */
   integrity?: Record<string, { text: string; tip: string } | null>;
   /** The step can be finished by the acting player (end the phase, confirm the setup): a button, besides the wheel. */
@@ -162,15 +167,10 @@ function TallyChip({ t, side, onClick }: { t: SideTally; side: string; onClick()
  * Each side's ELR and SAN, the two numbers a player checks at a glance all game: a small two-row
  * table beside the side chips, one row per side in its colour, so the chips keep room for the
  * tallies. A side whose card prints an ELR per nationality (S9: Americans 5, British 3) shows the
- * others after its own. The Starter Kit has no snipers, so the SAN reads N/A unless the scenario prints one.
+ * others after its own. The Starter Kit has no snipers, so the SAN reads N/A unless the scenario prints one; in full ASL the
+ * cell shows the SAN now (ASLRB A14.1, A14.4), the card's struck through beside it once reduced.
  */
-/** The SAN cell's tooltip: a scenario that prints a SAN (the Full ASL test bed) shows it, though no sniper rolls yet. */
-const sanTitle = (san: number | undefined) =>
-  san === undefined
-    ? 'Sniper Activation Number: the Starter Kit has no snipers, so there is none to roll against'
-    : `Sniper Activation Number ${san} (ASLRB A14.1): the full ASL sniper rules are not in play yet`;
-
-function Ratings({ sc, sideName, elrNow = {}, integrity = {}, onLedger }: { sc: ScenarioDef; sideName(s: SideId): string; elrNow?: Record<string, Record<string, number>>; integrity?: Record<string, { text: string; tip: string } | null>; onLedger?(side: SideId): void }) {
+function Ratings({ sc, sideName, elrNow = {}, sanNow = {}, sniperMarks = {}, integrity = {}, onLedger }: { sc: ScenarioDef; sideName(s: SideId): string; elrNow?: Record<string, Record<string, number>>; sanNow?: Record<string, number | undefined>; sniperMarks?: Record<string, { pinned: boolean; removed: boolean }>; integrity?: Record<string, { text: string; tip: string } | null>; onLedger?(side: SideId): void }) {
   const name = (n: string) => sc.nationalityNames?.[n] ?? NATION[n] ?? n;
   // Full ASL Battlefield Integrity (ASLRB A16): a BI cell per side that has it; a side without it gets an empty one.
   const withBi = sc.sides.some((s) => integrity[s.side]);
@@ -205,11 +205,16 @@ function Ratings({ sc, sideName, elrNow = {}, integrity = {}, onLedger }: { sc: 
                 </span>
               ))}
             </span>
-            <span className="k" title={sanTitle(s.san)}>
+            <span className="k" title={sanTitle(s.san, sanNow[s.side], sc.ruleset === 'full-asl')}>
               SAN
             </span>
-            <span className={`v ${s.san === undefined ? 'na' : ''}`} title={sanTitle(s.san)}>
-              {s.san ?? 'N/A'}
+            <span className={`v ${s.san === undefined ? 'na' : ''}`} title={sanTitle(s.san, sanNow[s.side], sc.ruleset === 'full-asl')}>
+              {s.san === undefined ? 'N/A' : shown(s.san, sanNow[s.side])}
+              {sniperMarks[s.side]?.pinned && (
+                <span className="san-pinned" title={`${sideName(s.side)} Sniper pinned: it forfeits every further attack and repositioning this Player Turn (ASLRB A14.31)`}>
+                  PINNED
+                </span>
+              )}
             </span>
             {withBi && (
               <>
@@ -240,7 +245,7 @@ export function northWords(north: number): string {
   return n === 0 ? 'North is up' : n === 90 ? 'North is to the right' : n === 180 ? 'North is down' : n === 270 ? 'North is to the left' : `North is ${n}° clockwise from up`;
 }
 
-export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, objectivesHidden, onToggleObjectives, controlMarkersHidden, onToggleControlMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, integrity }: Props) {
+export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, objectivesHidden, onToggleObjectives, controlMarkersHidden, onToggleControlMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, sanNow, sniperMarks, integrity }: Props) {
   const [code, ...rest] = scenario.title.split(' ');
   const defender = scenario.sides.find((s) => s.side !== attacker)?.side ?? attacker;
   const attackerNat = scenario.sides.find((s) => s.side === attacker)?.nationality ?? attacker;
@@ -332,7 +337,7 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
             </span>
           ))}
         </div>
-        <Ratings sc={scenario} sideName={sideName} elrNow={elrNow} integrity={integrity} onLedger={onTally} />
+        <Ratings sc={scenario} sideName={sideName} elrNow={elrNow} sanNow={sanNow} {...(sniperMarks ? { sniperMarks } : {})} integrity={integrity} onLedger={onTally} />
         <WeatherChip weather={weather} windAngle={windAngle} aslWind={aslWind} />
         <div className={`phase-strip side-${attacker}`} style={{ ['--def-side' as string]: `var(--${defender})` }}>
           {setup ? (

@@ -69,10 +69,13 @@ describe('A8.31 with A7.353: every usable MG/IFE up to the unit\'s capability; f
     expect(offered(engine, s)).toContainEqual(expect.objectContaining({ units: [], sw: ['lmg'] }));
   });
 
-  it('the Starter Kit keeps "all its FP and useable MG" in one attack (SK1 3.3.1, 4.0)', () => {
+  it('the Starter Kit reads "all its FP and useable MG" the same way: the HS fires its LMG, not its own FP (SK1 3.3.1, 4.0)', () => {
     const { engine, s } = moved(hs, { asl: false });
-    expect(valid(engine, s, ['gh'], ['lmg'])).toBeNull();
-    expect(valid(engine, s, [], ['lmg'])).toMatch(/must fire all its FP and usable MG/);
+    expect(valid(engine, s, [], ['lmg'])).toBeNull();
+    expect(valid(engine, s, ['gh'], ['lmg'])).toMatch(/half-squad firing a weapon forfeits its own FP/);
+    expect(valid(engine, s, ['gh'], [])).toMatch(/must fire its usable MG\/IFE \(lmg missing\)/);
+    expect(offered(engine, s)).toContainEqual(expect.objectContaining({ units: [], sw: ['lmg'] }));
+    expect(offered(engine, s)).not.toContainEqual(expect.objectContaining({ units: ['gh'] }));
   });
 
   it('a squad with one MG fires it with its own FP (A7.351: one SW at no cost)', () => {

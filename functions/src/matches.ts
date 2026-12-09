@@ -6,7 +6,7 @@ import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import type { ScenarioDef } from '@asl/rules';
 import { COL, COMPUTER_NAME, COMPUTER_OPPONENTS, COMPUTER_UID, RANDOM_SIDE, XP, countsForBeta, officialProgressFrom, eloUpdate, reachedOfficialProgress, recordEarlyQuit, type AarPlayer, type Competition, type MatchActionDoc, type MatchAwards, type MatchDoc, type MatchResult, type MatchVisibility, type Seat, type UserDoc } from '@asl/platform';
 import { firstDeadline, requirePace } from './lib/clock';
-import { db, FieldValue, now, stamp } from './lib/app';
+import { REPLAYS, db, FieldValue, now, stamp } from './lib/app';
 import { requireMember, requireString } from './lib/auth';
 import { drawSide, otherSide, prepareMatchScenario, prepareScenario, replay, requireRuleset, requireSideChoice, rulesetOf, summaryOf } from './lib/scenarios';
 import { balanceSidesOf, hiddenPossible, decodeRecordedAction } from '@asl/content';
@@ -75,7 +75,7 @@ function matchVisibility(mode: 'hotseat' | 'online' | 'computer', competition: C
  * createMatch: hotseat games start at once and belong to their owner. An online game with an
  * open seat waits in the lobby; posting one occupies the poster's single vs-human slot.
  */
-export const createMatch = onCall(async (req) => {
+export const createMatch = onCall(REPLAYS, async (req) => {
   const auth = requireMember(req);
   const { uid } = auth;
   const mode = req.data?.mode;
@@ -128,7 +128,7 @@ export const createMatch = onCall(async (req) => {
 });
 
 /** Take the empty seat of an open online match. */
-export const joinOpenMatch = onCall(async (req) => {
+export const joinOpenMatch = onCall(REPLAYS, async (req) => {
   const auth = requireMember(req);
   const { uid } = auth;
   const ref = matchRef(requireString(req.data?.matchId, 'matchId'));
@@ -204,7 +204,7 @@ export function hasReachedOfficialThreshold(match: MatchDoc, scenario: ScenarioD
  * it instead: no result, no rating change, no abandonment counted against anyone. The server
  * checks the recording itself, so the reason cannot be used to dodge a concession.
  */
-export const leaveMatch = onCall(async (req) => {
+export const leaveMatch = onCall(REPLAYS, async (req) => {
   const { uid } = requireMember(req);
   const ref = matchRef(requireString(req.data?.matchId, 'matchId'));
   const rulesetReason = req.data?.reason === 'ruleset';

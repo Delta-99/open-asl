@@ -712,8 +712,9 @@ export interface ScenarioDef {
   ec?: Ec;
   firstSide: SideId;
   /**
-   * `san`: the side's Sniper Activation Number (ASLRB A14.1), as the card prints it. Data only until the full ASL
-   * sniper rules arrive; the SK sniper is the `sniper-attack` SSR.
+   * `san`: the side's Sniper Activation Number (ASLRB A14.1), as the card prints it, never more than 7. In full ASL a SAN
+   * of 2 or more gives the side a Sniper (A14.01, `asl/sniper.ts`); the Starter Kit has none (a card's sniper is the
+   * `sniper-attack` SSR).
    */
   sides: (SideSetup & { name: string; setupFirst?: boolean; san?: number })[];
   /** How the card names a nationality's units when it differs from the counter set's name, e.g. { al: 'Greek' }. */

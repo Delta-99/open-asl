@@ -48,12 +48,18 @@ export function hiddenUnitsAt(env: QueryEnv, hex: HexId, side: SideId): Piece[] 
     .sort(byId);
 }
 
-/** Whether an enemy of `side` is in `hex`, or a Good Order enemy MMC/SMC within 16 hexes has a LOS to it (SK4 6.4). */
+/**
+ * Whether an enemy of `side` is in `hex`, or a Good Order enemy MMC/SMC within 16 hexes has a LOS to it (SK4 6.4). Full
+ * ASL (`concealment.fullAsl`): a vehicle with an inherent crew is a Good Order enemy ground unit too (ASLRB A12.1, A12.34;
+ * a wreck has no crew), unless itself hidden.
+ */
 export function seenInOpen(ctx: Ctx, hex: HexId, side: SideId): boolean {
   const map = statics(ctx).map;
   const enemy = otherSide(ctx.state, side);
+  const vehiclesWatch = ctx.query('concealment.fullAsl', {}, false);
+  const watcher = (e: Piece) => (mmc(ctx, e) || smc(ctx, e) ? isGoodOrder(ctx, e) : vehiclesWatch && isVehicleDef(defOf(ctx, e)) && e.tags['wreck'] !== true && !isHidden(e));
   return personnelAt(ctx, hex, enemy).length > 0 || Object.values(ctx.state.pieces).some((e) => {
-    if (e.side !== enemy || e.loc.kind !== 'hex' || !(mmc(ctx, e) || smc(ctx, e)) || !isGoodOrder(ctx, e)) return false;
+    if (e.side !== enemy || e.loc.kind !== 'hex' || !watcher(e)) return false;
     return map.distance(e.loc.hex, hex) <= 16 && hasLos(ctx, e.loc.hex, hex);
   });
 }
@@ -76,6 +82,26 @@ export function revealUnit(ctx: Ctx, unit: PieceId, reason: string) {
 }
 
 /**
+ * A hidden unit acting (ASLRB A12.31 errata "or if placed on board voluntarily"; Q&A [K33] to A12.14 & A12.3: to act it must
+ * not be hidden, and a voluntary forfeiture places it beneath a "?"): the procedure answers whether a ruleset placed `unit`
+ * beneath a "?" for the act `reason`. The Starter Kit places none (SK4 6.4 reveals a hidden unit that fires), so its answer
+ * is false and `hiddenActs` reveals the unit as before.
+ */
+export const HIP_ACT = 'sk2.hip.act';
+export type HipActFn = (ctx: Ctx, unit: PieceId, reason: string) => boolean;
+
+/**
+ * `unit`, if hidden, acts (`reason`): beneath a "?" where the ruleset places it so (`HIP_ACT`), otherwise revealed, or left
+ * hidden when `otherwise` is 'stay' (a caller for whom the act is not a reveal at all).
+ */
+export function hiddenActs(ctx: Ctx, unit: PieceId, reason: string, otherwise: 'reveal' | 'stay' = 'reveal'): void {
+  const u = ctx.state.pieces[unit];
+  if (!u || !isHidden(u)) return;
+  if (ctx.proc<HipActFn>(HIP_ACT)(ctx, unit, reason)) return;
+  if (otherwise === 'reveal') revealUnit(ctx, unit, reason);
+}
+
+/**
  * Reveal everything hidden in a hex from `side`: Guns first (with their crews), then any other hidden units. `loc`: only
  * what is in that one Location of the hex (full ASL, e.g. A12.151 "all concealment in that Location is lost").
  */
@@ -92,6 +118,21 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** Whether an attack on a hidden unit is Area Fire (half FP; SK4 6.4, ASLRB A12.3): yes, unless a rule says otherwise (full ASL: B30.7, in a pillbox). */
     'hip.areaFire': { ctx: { attack: FireAttackCtx; unit: PieceId }; value: boolean };
+    /**
+     * Whether a hidden Gun at `loc` must come out now because the enemy sees it: null leaves it to SK4 6.4 (Open Ground within
+     * 16 hexes of a Good Order enemy MMC/SMC). Full ASL answers by A12.34.
+     */
+    'hip.gunSeen': { ctx: { gun: PieceId; loc: LocId; side: SideId }; value: boolean | null };
+    /**
+     * What a hidden Gun's own shot does to its hidden status: 'reveal' before the To Hit DR (SK4 6.4), 'keep' it hidden, or
+     * 'afterAmmo': revealed only once the Special Ammunition's Depletion Number shows it fired (full ASL, A12.34 with C8.9).
+     */
+    'ordnance.hipShot': { ctx: { gun: PieceId; special: boolean }; value: 'reveal' | 'keep' | 'afterAmmo' };
+    /**
+     * Whether a vehicle entering a Location holding hidden enemy units reveals them (and is turned back by a hidden Gun):
+     * true by the Starter Kit cards (S23 SSR 1; SK4 6.4). Full ASL answers false and applies A12.4 and A12.41 instead.
+     */
+    'hip.vehicleEntryReveals': { ctx: Record<string, never>; value: boolean };
   }
 }
 
@@ -104,6 +145,8 @@ export const hipModule: RuleModule = {
     r.event<{ gun: PieceId; crew: PieceId | null; hex: HexId | null; reason: string }>({ type: 'sk2.hip.revealed', apply() {} });
     r.event<{ units: PieceId[]; hex: HexId; gun: PieceId | null }>({ type: 'sk2.hip.bounce', apply() {} });
     r.event<{ unit: PieceId; hex: HexId | null; reason: string }>({ type: 'sk2.hip.unitRevealed', apply() {} });
+    // No unit is placed beneath a "?" to act unless a ruleset says so (full ASL, A12.31).
+    r.procedure<HipActFn>(HIP_ACT, () => () => false);
 
     // ---------------------------------------------------------------- what the other side sees
     r.contribute({
@@ -171,9 +214,11 @@ export const hipModule: RuleModule = {
       if (ctx.state.phase === 'setup') return;
       for (const g of Object.values(ctx.state.pieces).filter((p) => gun(ctx, p) && isHidden(p)).sort(byId)) {
         const hex = hexOf(ctx.state, g);
+        if (!hex) continue;
+        const loc = locOf(ctx.state, g) ?? hex;
         // Open Ground by its Location (a Starter Kit hex is one; full ASL: a pillbox is Concealment Terrain, B30.7).
-        if (!hex || !ctx.query('hex.openGround', { hex: locOf(ctx.state, g) ?? hex }, false)) continue;
-        if (seenInOpen(ctx, hex, g.side)) reveal(ctx, g.id, 'seen');
+        const seen = ctx.query('hip.gunSeen', { gun: g.id, loc, side: g.side }, null) ?? (ctx.query('hex.openGround', { hex: loc }, false) && seenInOpen(ctx, hex, g.side));
+        if (seen) reveal(ctx, g.id, 'seen');
       }
     };
     for (const event of ['piece.moved', 'piece.tagged', 'turn.phaseStarted']) r.on({ id: `sk2.hip.sweep.${event}`, event, handler: (ctx) => sweep(ctx) });
@@ -200,19 +245,22 @@ export const hipModule: RuleModule = {
     // concealed unit that fires in the LOS of a Good Order enemy ground unit loses it (A12.121 Concealment Table), a
     // Gun firing its IFE so is always revealed (A12.34), and a Gun and its manning Infantry share their status (A12.2).
     // The shot's own target sees it, so any IFT attack by the crew, the Gun or a SW the crew holds reveals both.
-    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos'])
+    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos', 'sk1.fire.noDr'])
       r.on<{ attack: { parts: PieceId[]; directors?: PieceId[] } }>({
-        id: event === 'sk1.fire.attack' ? 'sk2.hip.fired' : 'sk2.hip.fired-noLos',
+        id: event === 'sk1.fire.attack' ? 'sk2.hip.fired' : event === 'sk1.fire.noLos' ? 'sk2.hip.fired-noLos' : 'sk2.hip.fired-noDr',
         event,
         handler(ctx, ev) {
           for (const id of [...ev.payload.attack.parts, ...(ev.payload.attack.directors ?? [])].sort()) {
             const p = ctx.state.pieces[id];
             if (!p) continue;
+            // A Gun whose own IFE kept it hidden (full ASL, A12.34: no Good Order enemy ground unit sees it) keeps its crew
+            // hidden with it (A12.2). The Starter Kit has revealed the Gun before its IFE resolves.
+            if (gun(ctx, p) && isHidden(p) && ctx.query('ordnance.hipShot', { gun: p.id, special: false }, 'reveal') === 'keep') continue;
             const firer = p.loc.kind === 'held' ? ctx.state.pieces[p.loc.by] : p;
             for (const x of [p, firer]) {
               if (!x || !isHidden(x)) continue;
               if (gun(ctx, x)) reveal(ctx, x.id, 'fire');
-              else if (mmc(ctx, x) || smc(ctx, x)) revealUnit(ctx, x.id, 'fire');
+              else if (mmc(ctx, x) || smc(ctx, x)) hiddenActs(ctx, x.id, 'fire');
             }
           }
         },
@@ -231,7 +279,8 @@ export const hipModule: RuleModule = {
       const hex = hexOfLoc(to);
       const guns = hiddenGunsAt(ctx, hex, ctx.state.attacker).filter(here);
       const units = guns.length ? [] : hiddenUnitsAt(ctx, hex, ctx.state.attacker).filter(here);
-      if (guns.length === 0 && units.length === 0) {
+      // A vehicle's entry is the ruleset's to judge where it says so (full ASL: A12.4, A12.41).
+      if ((guns.length === 0 && units.length === 0) || (ms.vehicle && !ctx.query('hip.vehicleEntryReveals', {}, true))) {
         next?.(ctx, ms, to, cost, woods, extra);
         return;
       }

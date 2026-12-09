@@ -332,7 +332,9 @@ describe('A7.72 and Blazes; hidden units Encircled by fire (A12.3)', () => {
   });
 
   it('units the encircling side cannot see: the record and its event are not shown to it', () => {
-    const { engine, state } = game([{ ...russian, tags: { hip: true } }, ge('g1', 'uT2'), ge('g2', 'uT4')], { dice: [6, 5, 6, 5] });
+    // The card lets the Russian hide in T3 (A12.3), so a hidden unit may be there for all the German knows: the DRs are made (A14.1).
+    const hip: Partial<ScenarioDef> = { ...GE_RU, forces: [{ id: 'ru', side: 'ru', units: [], setup: { kind: 'area', description: 'test', hexes: ['uT3'] } }], ssr: [{ module: 'hidden-units', params: { side: 'ru', quota: 1 }, text: 'HIP' }] } as Partial<ScenarioDef>;
+    const { engine, state } = game([{ ...russian, tags: { hip: true } }, ge('g1', 'uT2'), ge('g2', 'uT4')], { dice: [6, 5, 6, 5], scenario: hip });
     const one = act(engine, state, fire(['g1']));
     const two = act(engine, one.state, fire(['g2']));
     expect(two.events.some((e) => e.type === 'asl.encircled')).toBe(true);

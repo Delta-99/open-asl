@@ -80,6 +80,9 @@ describe('T13 Heat of Battle test bed', () => {
       'hob-heroic',
       'hob-carry',
       'hob-surrender',
+      'sniper-check-pin',
+      'sniper-check-kill',
+      'sniper-pinned',
     ]);
   });
 });

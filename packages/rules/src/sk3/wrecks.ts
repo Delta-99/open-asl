@@ -18,6 +18,11 @@ declare module '@asl/engine' {
     'vehicle.isTerrain': { ctx: { vehicle: PieceId }; value: boolean };
     /** Whether a vehicle that is terrain gives Infantry in its hex the +1 TEM (full ASL D9.3: not an entrenched AFV, B27.52); its Hindrance is apart. */
     'vehicle.givesCover': { ctx: { vehicle: PieceId }; value: boolean };
+    /**
+     * Whether a vehicle's (or wreck's) Hindrance is part of every LOS traced through its hex: yes in the Starter Kit; full ASL,
+     * a concealed or hidden AFV's Hindrance is a secret of the attack it would change instead (ASLRB D9.4).
+     */
+    'vehicle.hindersOpenly': { ctx: { vehicle: PieceId }; value: boolean };
   }
 }
 
@@ -57,9 +62,10 @@ export const wrecksModule: RuleModule = {
         const seenByBoth = (hex: string) => map.los(from, hex).clear && map.los(to, hex).clear;
         const parts = [...v.parts];
         for (const step of steps) {
-          const hex = step.find((h) => vehicleHexes.has(h) && (map.hex(h)?.elevation ?? 0) === lo && coverAt(env, h).length && seenByBoth(h));
+          const open = (h: string) => coverAt(env, h).filter((x) => env.query('vehicle.hindersOpenly', { vehicle: x.id }, true));
+          const hex = step.find((h) => vehicleHexes.has(h) && (map.hex(h)?.elevation ?? 0) === lo && open(h).length && seenByBoth(h));
           if (!hex) continue;
-          parts.push({ label: `+1 ${coverAt(env, hex).some(isWreck) ? 'wreck' : 'vehicle'} hindrance`, hex, drm: 1 });
+          parts.push({ label: `+1 ${open(hex).some(isWreck) ? 'wreck' : 'vehicle'} hindrance`, hex, drm: 1 });
         }
         return parts.length === v.parts.length ? v : { ...v, parts, hindrance: parts.reduce((a, p) => a + p.drm, 0) };
       },

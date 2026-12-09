@@ -53,3 +53,25 @@ describe('the firers on a To Hit toast', () => {
     expect(toast!.firers.map((u) => u.id)).toEqual(['t34']);
   });
 });
+
+describe('a lost ROF on the dice toast reads as the log says it (SK1 1.2.4, 3.2)', () => {
+  it('the Advancing Fire Phase and Final Fire are named, never as their ids; a Gun\'s likewise', () => {
+    const { engine, state } = makeEngine({ pieces: [{ id: 'sq', def: 'ge.467', side: 'ge', hex: 'yM6' }], scenario: RU_VS_GE, startPhase: 'AFPh' });
+    const created = engine.createGame({ scenarioId: 'test', sides: state.sides, attacker: state.attacker, seed: 'test' });
+    reactAct(() => root!.render(createElement(Screen, { engine, state, log: created.events })));
+    const s = state.seq;
+    const events = [
+      { seq: s + 1, type: 'dice.rolled', payload: { label: 'Fire attack on yN7', dice: [5, 5] } },
+      { seq: s + 2, type: 'sk1.fire.rof', payload: { kept: [], lost: [{ sw: 'sq', why: 'afph' }, { sw: 'sq', why: 'final' }] } },
+      { seq: s + 3, type: 'dice.rolled', payload: { label: 'To Hit', dice: [5, 5] } },
+      { seq: s + 4, type: 'sk2.ordnance.rof', payload: { kept: false, why: 'intensive' } },
+    ] as unknown as LoggedEvent[];
+    reactAct(() => root!.render(createElement(Screen, { engine, state: { ...state, seq: s + 4 }, log: [...created.events, ...events] })));
+    reactAct(() => vi.advanceTimersByTime(5000));
+    const details = seen!.history.map((t) => t.detail ?? '').join(' | ');
+    expect(details).toContain('loses ROF: no Rate of Fire in the Advancing Fire Phase');
+    expect(details).toContain('loses ROF: it or its manning unit is marked Final Fire');
+    expect(details).toContain('loses ROF: Intensive Fire never retains ROF');
+    expect(details).not.toMatch(/\((afph|final|intensive)\)/);
+  });
+});

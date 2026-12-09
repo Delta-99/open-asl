@@ -1,12 +1,14 @@
 import { leaderNamePlacement } from '../game/leaderNameArt';
+import { handleLook } from './handleLook';
 import { useEffect, useRef, useState } from 'react';
 import { berserkMarker, heroicMarker, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Application, Assets, Color, Container, Graphics, Rectangle, Sprite, Text, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import { cubeDistance, cubeNeighbors, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
 import { GEO, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, ordnanceOf, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey } from '@asl/rules';
-import { CAVE_GONE, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
-import { playableBounds, playableRect, printedRect, type CropPlacement } from './crop';
+import { CAVE_GONE, CZ5_DEF_ID, CZ_CA, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
+import { clipPolygonToRect, mapClipRect, playableBounds, playableRect, printedRect, segmentInRect, type CropPlacement } from './crop';
 import { assetUrl, boardImage, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
+import { qmarkArt } from '../game/cz58Entries';
 import { identColor } from './ident';
 import { useTurretArtwork } from '../settings/turretArtwork';
 import { useHexRoom } from '../settings/hexRoom';
@@ -15,6 +17,7 @@ import { WRECK_PREFIX, wreckTexture } from './wreckArt';
 import type { BoardFx } from '../fx/useGameFx';
 import type { WeatherFxKind } from '../game/weatherView';
 import { smoke58Chits } from '../game/smoke';
+import { sniperCounters } from '../game/sniper';
 import { releaseCaptureSource, setCaptureSource } from './capture';
 import { personnelStack } from './stacking';
 import { uninspectedChip, uninspectedTops } from './uninspected';
@@ -22,7 +25,7 @@ import { isUninspectedStandIn } from '../game/lastSeen';
 import { drawInk, drawStroke, type InkStroke } from './ink';
 import { ART_ATTEMPT_MS, loadArt } from './boardArt';
 import { drawLaneRibbon, laneChips, laneCounterMarker, laneGeometry, type LaneDrawing } from './fireLaneArt';
-import { clearTip, type TipDot } from './tipPlacement';
+import { badgeSpot, clearTip, type PlaceBox, type TipDot } from './tipPlacement';
 import { mgFieldsOfFire } from '../game/mgRules';
 import { recordError } from '../diagnostics/errorLog';
 
@@ -169,6 +172,8 @@ export interface BoardOverlay {
 export interface HexBadge {
   hex: HexId;
   text: string;
+  /** Stand under the hex rather than above it (where the words of a result rise from the counters). */
+  below?: boolean;
   /** Map pixels to stand above instead of the hex (a stack on a hex corner, in Bypass). */
   at?: { x: number; y: number };
 }
@@ -283,6 +288,9 @@ interface Props {
   heat?: { hex: HexId; color: number }[] | null;
   /** While set (the phase banner covers the board), a Fire Lane that goes away waits, drawn, and fades once it clears. */
   holdFades?: boolean;
+  /** Set to a hex's centre in page pixels (null off the map), so overlays can keep clear of what the board shows there. */
+  /** A hex's centre in page pixels, or a point `dx`, `dy` map pixels from it (a word drawn over the hex). */
+  hexToClient?: { current: ((id: HexId, dx?: number, dy?: number) => { x: number; y: number } | null) | null };
 }
 
 /* ----------------------------------------------------------------------------- weather */
@@ -384,7 +392,14 @@ const LANE_FADE_MS = 1800;
 const LANE_FADE_WAIT = 400;
 /** Input on the board pane that can change the picture (a pan, a zoom, a hover drawing arcs or a handle). */
 const WAKE_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerleave', 'wheel', 'dragover', 'drop'] as const;
-const sizeOf = (d: { kind: string }) => (d.kind === 'gun' || d.kind === 'vehicle' ? GUN : COUNTER);
+const sizeOf = (d: { kind: string; big?: boolean }, big = false) => (d.kind === 'gun' || d.kind === 'vehicle' || (d.kind === 'unknown' && (d.big || big)) ? GUN : COUNTER);
+/** A "?" counter or stand-in: the 1/2" or 5/8" "?" of its army. */
+const isQmark = (p: Piece) => p.defId === UNKNOWN_DEF_ID || p.defId === CZ_DEF_ID || p.defId === CZ5_DEF_ID;
+/**
+ * Full ASL: a 5/8" "?" (ASLRB A12.2): an own 5/8" "?" piece, or an enemy stand-in its rules mark 5/8". (The Starter Kit's own
+ * stand-in keeps its 1/2" art.)
+ */
+export const bigQmark = (p: Piece, fullAsl: boolean) => qmarkArt(p, fullAsl) === 'qmark58';
 /** Tint for counters that are done for the phase: clearly darker, still readable. */
 const SPENT_TINT = 0x6e6e6e;
 /** A broken unit's frame, so even the edge of it showing under the rest of a stack reads as broken. */
@@ -453,13 +468,13 @@ const floatY = (l: FloatText, now: number) => l.base - FLOAT_RISE * Math.min(1, 
  * The image a piece shows: its back when broken (units) or malfunctioned (weapons); a wreck shows the vehicle of its
  * wreck side alone, cut out of the chit with a white rim (`wreckTexture`).
  */
-const faceOf = (p: Piece, nationality?: string) => {
+const faceOf = (p: Piece, nationality?: string, big = false) => {
   if (p.tags['wreck'] === true) {
     const back = counterImage(p.defId, true);
     return back ? `${WRECK_PREFIX}${back}` : null;
   }
   // An enemy's concealed stack (SK4 8.3): the "?" counter of its army is all there is to see.
-  if (p.defId === UNKNOWN_DEF_ID || p.defId === CZ_DEF_ID) return nationality ? markerImage(`qmark-${nationality}`) : null;
+  if (isQmark(p)) return nationality ? markerImage(`${big || p.defId === CZ5_DEF_ID ? 'qmark58' : 'qmark'}-${nationality}`) : null;
   // Full ASL: a prisoner shows VASL's prisoner face, the back of its white Unarmed counter, or the POW leader (ASLRB A20.5).
   if (p.loc.kind === 'guarded' || p.tags['prisoner'] === true) return p.defId.startsWith('x.') ? counterImage(p.defId, true) : markerImage('PrisL');
   // Full ASL: a wounded hero is his counter's back, 1-3-8 (ASLRB A17.1).
@@ -748,6 +763,15 @@ function drawCoveredArcs(g: Graphics, s: GameState, statics: Statics, hexOf: (id
   const wedge = (h: MapHex, spine: number, nat: string, dashed: boolean) => drawWedge(g, statics, t, h, spine, nat, dashed, reach);
   for (const p of Object.values(s.pieces)) {
     if (p.loc.kind === 'eliminated') continue;
+    // Full ASL: a 5/8" "?" stack shows the Covered Arc it was placed with (Q&A to A2.9, A12.3 & C3.2): the enemy's stand-in,
+    // or one's own 5/8" Dummy stack (a real Gun or vehicle beneath one's own "?" shows its own).
+    if (typeof p.tags[CZ_CA] === 'number' && p.loc.kind === 'hex' && (p.defId === CZ5_DEF_ID || p.defId === UNKNOWN_DEF_ID)) {
+      const h = hexOf(p.loc.hex);
+      const nat = statics.scenario.sides.find((x) => x.side === p.side)?.nationality ?? '?';
+      // An own 5/8" Dummy stack that turned as the vehicle it moves as faces its VCA (ASLRB A12.11).
+      if (h && shown(p, p.loc.hex)) wedge(h, (typeof p.tags['vca'] === 'number' && p.defId === CZ5_DEF_ID ? p.tags['vca'] : p.tags[CZ_CA]) as number, nat, false);
+      continue;
+    }
     const veh = vehicleDef(env as never, p);
     if (!veh && !gunDef(env as never, p)) continue;
     if (veh && isWreck(p)) continue;
@@ -1159,7 +1183,7 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string, own
   // SK4 8.3: the owner's concealed units wear their "?" (the enemy sees a bare "?" stand-in instead). It goes on first,
   // directly on the unit, so its status markers (Pin, CX, TI, fire markers...) sit on top of it and stay in view.
   // Full ASL draws each "?" as a counter of its own; the units beneath wear VASL's small own-view mark (`qmarkme`).
-  if (t['concealed'] && nationality && p.defId !== UNKNOWN_DEF_ID && p.defId !== CZ_DEF_ID) m.push(ownMark ? `qmarkme-${nationality}` : `qmark-${nationality}`);
+  if (t['concealed'] && nationality && !isQmark(p)) m.push(ownMark ? `qmarkme-${nationality}` : `qmark-${nationality}`);
   if (t['pinned']) m.push('pin');
   // Full ASL: VASL's Berserk counter, drawn on the unit as a Pin counter is (ASLRB A15.4).
   const berserk = berserkMarker(p);
@@ -1248,6 +1272,7 @@ export function BoardView({
   checkLos = null,
   heat = null,
   holdFades = false,
+  hexToClient: hexToClientRef,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   /** Arrow shown at the pane's edge, pointing at the map, whenever the map is (nearly) out of view. */
@@ -1277,6 +1302,10 @@ export function BoardView({
   const slides = useRef(new Map<string, { box: Container; anim: Anim }>());
   /** Last drawn view position of each piece's counter (for movement tweens and elimination ghosts). */
   const lastPos = useRef(new Map<string, { x: number; y: number; url: string | null }>());
+  /** The Sniper counters as last drawn, by side (full ASL A14.2): a Sniper sequence's lift follows them. */
+  const sniperBoxes = useRef(new Map<string, { box: Container; size: number; tex: Texture }>());
+  /** The Sniper counters lifted for their sequence, by side: `off` once it settles. */
+  const sniperLifts = useRef(new Map<string, { off: number | null }>());
   /** Effects already played, by id: ids are handed out when a beat is built, not in the order beats play (a ping can jump the queue). */
   const playedFx = useRef(new Set<number>());
   const animateRef = useRef(animate);
@@ -1560,6 +1589,8 @@ export function BoardView({
     if (!L) return;
     L.controls.removeChildren().forEach((ch) => ch.destroy({ children: true }));
     controlHits.current = [];
+    /** The view-space boxes of the handles drawn and their tags: no badge goes over them. */
+    const handleBoxes: PlaceBox[] = [];
     const scale = world.current?.scale.x ?? 1;
     const R = GEO.px.hexWidth * (2 / 3);
     const controls = latest.current.overlay.controls ?? [];
@@ -1687,10 +1718,11 @@ export function BoardView({
       const tone = c.tone === 'hull' ? UI.text : UI.brass;
       const line = c.disabled ? UI.line : hot ? UI.brassHi : tone;
       const face = c.active ? tone : hot ? UI.faceHi : UI.face;
-      const alpha = c.disabled ? 0.45 : 1;
+      const look = handleLook(!!c.disabled);
+      const alpha = look.ink;
       if (c.tone === 'hull') g.roundRect(x - r, y - r, 2 * r, 2 * r, 3.5 * k);
       else g.circle(x, y, r);
-      g.fill({ color: face, alpha: c.disabled ? 0.6 : 0.94 }).stroke({ color: line, width: (hot ? 2 : 1.4) * k, alpha });
+      g.fill({ color: face, alpha: look.face }).stroke({ color: line, width: (hot ? 2 : 1.4) * k, alpha: look.line });
       const ink = c.active ? UI.ink : hot ? UI.brassHi : tone;
       if (c.glyph === '↻' || c.glyph === '↺') {
         // A turning arrow: three quarters of a circle from the top, round to the side, with a small filled
@@ -1722,12 +1754,13 @@ export function BoardView({
       const off = r + 3 * k + (lw / 2) * Math.abs(ux) + (lh / 2) * Math.abs(uy);
       label.position.set(x + ux * off, y + uy * off);
       label.alpha = alpha;
-      const lbg = new Graphics().roundRect(label.x - lw / 2, label.y - lh / 2, lw, lh, 2.5 * k).fill({ color: 0x0a0c0a, alpha: c.disabled ? 0.5 : 0.82 });
+      const lbg = new Graphics().roundRect(label.x - lw / 2, label.y - lh / 2, lw, lh, 2.5 * k).fill({ color: 0x0a0c0a, alpha: look.labelBg });
       L.controls.addChild(lbg, label);
       const left = (((c.angle ?? 0) % 360) + 360) % 360 > 180;
       if (hot && c.hint) tips.push(controlTip(c.hint, left ? label.x - lw / 2 : label.x + lw / 2, y, left, k));
       const rr = r + 3 * k;
       controlHits.current.push({ c, hit: (vx, vy) => (vx - x) ** 2 + (vy - y) ** 2 <= rr ** 2 || (Math.abs(vx - label.x) <= lw / 2 && Math.abs(vy - label.y) <= lh / 2) });
+      handleBoxes.push({ x0: x - rr, y0: y - rr, x1: x + rr, y1: y + rr }, { x0: label.x - lw / 2, y0: label.y - lh / 2, x1: label.x + lw / 2, y1: label.y + lh / 2 });
     }
     // Badges: a pill just above the hex, styled like the handle labels (dark face, brass edge, condensed caps).
     // Zoomed out it keeps its screen size and steps up to clear the counter; zoomed in it sits on a fixed spot.
@@ -1758,7 +1791,10 @@ export function BoardView({
         mask += hidden ? '1' : '0';
       }
       const blocked = !b.at && (hidden || laneCounters.some((c) => Math.abs(c.x - o.x) < pw / 2 + 18 && Math.abs(c.y - above) < ph / 2 + 18));
-      const y = b.at ? o.y + (COUNTER / 2 / hexRoomRef.current) * Math.max(1, 1 / scale) + ph / 2 + 6 * k : blocked ? o.y + (GEO.px.hexHeight / 2) * Math.max(1, 1 / scale) + ph / 2 + 3 * k : above;
+      const below = o.y + (GEO.px.hexHeight / 2) * Math.max(1, 1 / scale) + ph / 2 + 3 * k;
+      // A pill never covers a handle drawn about its hex, nor the handle's tag: it takes the other side of the hex, or
+      // steps out past them.
+      const y = b.at ? o.y + (COUNTER / 2 / hexRoomRef.current) * Math.max(1, 1 / scale) + ph / 2 + 6 * k : badgeSpot(o.x, pw, ph, blocked ? [below] : b.below ? [below, above] : [above, below], o.y, handleBoxes, 3 * k);
       t.position.set(o.x, y);
       const bg = new Graphics().roundRect(o.x - pw / 2, y - ph / 2, pw, ph, 3 * k).fill({ color: 0x0a0c0a, alpha: 0.92 }).stroke({ color: UI.lineHi, width: 1 * k });
       bg.rect(o.x - pw / 2, y - ph / 2, 3 * k, ph).fill({ color: UI.brass });
@@ -2008,6 +2044,14 @@ export function BoardView({
 
       uninstall = installInteraction(app, w);
       setCaptureSource(app);
+      if (hexToClientRef)
+        hexToClientRef.current = (id: HexId, dx = 0, dy = 0) => {
+          const h = anyHex(id);
+          if (!h || destroyed) return null;
+          const v = center(h);
+          const rect = app.canvas.getBoundingClientRect();
+          return { x: rect.left + w.x + (v.x + dx) * w.scale.x, y: rect.top + w.y + (v.y + dy) * w.scale.y };
+        };
 
       // Dev only: hex centre in page pixels, so a DevTools-protocol driver can click hexes
       // when recording the app (screenshots, trailers).
@@ -2240,7 +2284,7 @@ export function BoardView({
     }
     const pc = latest.current.state.pieces[piece];
     if (!sprite || !pc) return;
-    const url = faceOf(pc, pc.defId === UNKNOWN_DEF_ID || pc.defId === CZ_DEF_ID ? statics.scenario.sides.find((x) => x.side === pc.side)?.nationality : undefined);
+    const url = faceOf(pc, isQmark(pc) ? statics.scenario.sides.find((x) => x.side === pc.side)?.nationality : undefined, bigQmark(pc, statics.scenario.ruleset === 'full-asl'));
     const to = texture(url);
     if (!to) return;
     const bad = change !== 'rallied' && change !== 'repaired';
@@ -2280,12 +2324,201 @@ export function BoardView({
     });
   }
 
+  /** Where a side's Sniper counter is drawn now: its centre and size in view space, and its art. */
+  function sniperAt(side: string): { x: number; y: number; size: number; tex: Texture } | null {
+    const d = sniperBoxes.current.get(side);
+    if (!d || d.box.destroyed) return null;
+    const k = d.box.scale.x || 1;
+    return { x: d.box.x + (d.size * k) / 2, y: d.box.y + (d.size * k) / 2, size: d.size * k, tex: d.tex };
+  }
+
+  /**
+   * Full ASL Sniper, lift and glow: the counter rises (scaled up over a deeper shadow) and glows softly for its whole
+   * sequence, opened by a flash and a pulse as it rises; it follows the counter as it moves, and settles when `on` is false.
+   * Drawn over the counter in the effects layer, never in place of it.
+   */
+  function sniperLift(side: string, on: boolean, color: number) {
+    const L = layers.current;
+    if (!L) return;
+    const cur = sniperLifts.current.get(side);
+    if (!on) {
+      if (cur && cur.off === null) cur.off = performance.now();
+      return;
+    }
+    if (cur && cur.off === null) return;
+    const lift = { off: null as number | null };
+    sniperLifts.current.set(side, lift);
+    const drawn = sniperBoxes.current.get(side);
+    if (drawn && !drawn.box.destroyed) drawn.box.alpha = 0;
+    const box = new Container();
+    const shadow = new Graphics();
+    const glow = new Graphics();
+    const sprite = new Sprite();
+    sprite.anchor.set(0.5);
+    const flash = new Graphics();
+    box.addChild(glow, shadow, sprite, flash);
+    L.fx.addChild(box);
+    let pos: { x: number; y: number } | null = null;
+    let last = performance.now();
+    const born = last;
+    const RISE = 260;
+    const SETTLE = 320;
+    // A safety: a sequence whose end never arrives (a jump, a lost connection) settles on its own.
+    const MAX = 90_000;
+    const anim: Anim = {
+      start: born,
+      dur: MAX,
+      step() {
+        const now = performance.now();
+        const at = sniperAt(side);
+        if (!at) {
+          // Not drawn (a pile shown bare, or the counter removed, A14.1): nothing to lift; settled, it ends.
+          box.visible = false;
+          if (lift.off !== null) anim.dur = Math.max(1, now - born);
+          return;
+        }
+        box.visible = true;
+        // The counter slides to a new hex: the lifted counter glides there.
+        if (!pos) pos = { x: at.x, y: at.y };
+        const k = Math.min(1, (now - last) / 140);
+        last = now;
+        pos.x += (at.x - pos.x) * k;
+        pos.y += (at.y - pos.y) * k;
+        const settling = lift.off !== null ? Math.min(1, (now - lift.off) / SETTLE) : 0;
+        const up = Math.min(1, (now - born) / RISE) * (1 - settling);
+        const s = at.size * (1 + 0.22 * up);
+        box.position.set(pos.x, pos.y - 7 * up);
+        sprite.texture = at.tex;
+        sprite.width = s;
+        sprite.height = s;
+        shadow.clear();
+        shadow.roundRect(-s / 2 + 4 + 6 * up, -s / 2 + 6 + 9 * up, s, s, 5).fill({ color: 0x000000, alpha: 0.35 + 0.25 * up });
+        const breathe = 0.5 + 0.5 * Math.sin((now - born) / 380);
+        glow.clear();
+        for (const [w, a] of [[18, 0.12], [10, 0.22], [4, 0.5]] as const) glow.roundRect(-s / 2 - w / 2, -s / 2 - w / 2, s + w, s + w, 6 + w / 2).stroke({ color, width: w, alpha: a * up * (0.6 + 0.4 * breathe) });
+        // The flash and the pulse as it rises.
+        const ft = (now - born) / 650;
+        flash.clear();
+        if (ft < 1) {
+          flash.roundRect(-s / 2, -s / 2, s, s, 5).fill({ color: 0xffffff, alpha: 0.75 * (1 - ft) ** 2 });
+          flash.circle(0, 0, s * (0.6 + 0.9 * ft)).stroke({ color, width: 3 * (1 - ft) + 1, alpha: 1 - ft });
+        }
+        // Settled: the animation ends on the next frame.
+        if (settling >= 1) anim.dur = Math.max(1, now - born);
+      },
+      end: () => {
+        if (sniperLifts.current.get(side) === lift) {
+          sniperLifts.current.delete(side);
+          const d = sniperBoxes.current.get(side);
+          if (d && !d.box.destroyed) d.box.alpha = 1;
+        }
+        box.destroy({ children: true });
+      },
+    };
+    pushAnim(anim);
+  }
+
+  /** The Random Location DR on the board (C1.31): a dashed line from the counter's numbered hexside along the hex grain. */
+  function sniperLine(f: Extract<BoardFx, { kind: 'sniperLine' }>) {
+    const L = layers.current;
+    const from = fxPos(f.from);
+    if (!L || !from) return;
+    // The hexes' centres; one off the map goes on along the grain (the step of the hexes before it, or the opposite way).
+    const pts: { x: number; y: number }[] = [];
+    let step: { x: number; y: number } | null = null;
+    const known = f.path.map((h) => (h ? fxPos(h) : null));
+    const first = known.findIndex((p) => !!p);
+    if (first >= 0) step = { x: (known[first]!.x - from.x) / (first + 1), y: (known[first]!.y - from.y) / (first + 1) };
+    for (let k = 0; k < f.path.length; k++) {
+      const p = known[k];
+      if (p) pts.push(p);
+      else if (step) pts.push({ x: (pts[k - 1] ?? from).x + step.x, y: (pts[k - 1] ?? from).y + step.y });
+    }
+    if (!pts.length || !step) return;
+    const far = pts[pts.length - 1]!;
+    // A line running off the map (C1.321: a target hex off the map) stops at its edge, as the highlights do.
+    const clip = mapClipRect(placements, (x, y) => xf.current.toView(x, y));
+    const inside = clip ? segmentInRect(from, far, clip) : 1;
+    const end = { x: from.x + (far.x - from.x) * inside, y: from.y + (far.y - from.y) * inside };
+    const full = Math.hypot(far.x - from.x, far.y - from.y);
+    const len = full * inside;
+    if (!(len > 0)) return;
+    const g = new Graphics();
+    L.fx.addChild(g);
+    const ux = (far.x - from.x) / full;
+    const uy = (far.y - from.y) / full;
+    // The hexside the coloured dr names: a bar across the counter's edge that way.
+    const edge = { x: from.x + step.x / 2, y: from.y + step.y / 2 };
+    const half = Math.hypot(step.x, step.y) * 0.3;
+    pushAnim({
+      start: performance.now(),
+      dur: f.ring ? 2600 : 1500,
+      step(t) {
+        g.clear();
+        const reach = Math.min(1, t * (f.ring ? 3 : 2.2));
+        const fade = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+        g.moveTo(edge.x - uy * half, edge.y + ux * half).lineTo(edge.x + uy * half, edge.y - ux * half).stroke({ color: 0xffffff, width: 5, alpha: 0.9 * fade });
+        g.moveTo(edge.x - uy * half, edge.y + ux * half).lineTo(edge.x + uy * half, edge.y - ux * half).stroke({ color: f.color, width: 3, alpha: fade });
+        const dash = 10;
+        for (let d = 0; d < len * reach; d += dash * 2) {
+          const a = d;
+          const b = Math.min(len * reach, d + dash);
+          g.moveTo(from.x + ux * a, from.y + uy * a).lineTo(from.x + ux * b, from.y + uy * b).stroke({ color: 0x000000, width: 5, alpha: 0.4 * fade });
+          g.moveTo(from.x + ux * a, from.y + uy * a).lineTo(from.x + ux * b, from.y + uy * b).stroke({ color: f.color, width: 2.5, alpha: fade });
+        }
+        if (f.ring && reach >= 1) {
+          const r = 26 + 6 * Math.sin(t * 14);
+          g.circle(end.x, end.y, r).stroke({ color: 0x000000, width: 5, alpha: 0.4 * fade });
+          g.circle(end.x, end.y, r).stroke({ color: f.color, width: 3, alpha: fade });
+        }
+      },
+      end: () => g.destroy(),
+    });
+  }
+
+  /** The Sniper's target: a reticle closing on the counter (or the hex), in the Sniper side's colour. */
+  function sniperRing(hex: HexId, piece: string | undefined, color: number) {
+    const L = layers.current;
+    const at = fxPos(piece ? undefined : hex, piece) ?? fxPos(hex);
+    if (!L || !at) return;
+    const g = new Graphics();
+    L.fx.addChild(g);
+    pushAnim({
+      start: performance.now(),
+      dur: 1800,
+      step(t) {
+        g.clear();
+        const e = easeOut(Math.min(1, t * 2.2));
+        const fade = t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25;
+        const r = 54 - 26 * e;
+        g.circle(at.x, at.y, r).stroke({ color: 0x000000, width: 5, alpha: 0.4 * fade });
+        g.circle(at.x, at.y, r).stroke({ color, width: 2.5, alpha: fade });
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          g.moveTo(at.x + dx * (r - 8), at.y + dy * (r - 8)).lineTo(at.x + dx * (r + 8), at.y + dy * (r + 8)).stroke({ color, width: 2.5, alpha: fade });
+        }
+      },
+      end: () => g.destroy(),
+    });
+  }
+
   function playFx(f: BoardFx) {
     const L = layers.current;
     if (!L) return;
     stats.current.fxPlayed++;
     stats.current.fx[f.kind] = (stats.current.fx[f.kind] ?? 0) + 1;
     const now = performance.now();
+    if (f.kind === 'sniperLift') {
+      sniperLift(f.side, f.on, f.color);
+      return;
+    }
+    if (f.kind === 'sniperLine') {
+      later(f.delay, () => sniperLine(f));
+      return;
+    }
+    if (f.kind === 'sniperRing') {
+      later(f.delay, () => sniperRing(f.hex, f.piece, f.color));
+      return;
+    }
     if (f.kind === 'tracer') {
       const to = fxPos(f.to);
       if (!to) return;
@@ -2843,7 +3076,9 @@ export function BoardView({
         drawControls();
         drawArcs();
       }
-      cb.current.onHexHover?.(hov, { x: e.clientX - rect.left, y: e.clientY - rect.top }, !!(drag?.moved && drag.piece));
+      // A handle stands over the map, not in the hex beneath it: while the pointer is on one, no hex is hovered, so the
+      // hex's stack card neither opens under the pointer nor covers the other handles.
+      cb.current.onHexHover?.(ctl ? null : hov, { x: e.clientX - rect.left, y: e.clientY - rect.top }, !!(drag?.moved && drag.piece));
     });
     canvas.addEventListener('lostpointercapture', (e) => {
       // After a release the drag is already over; capture lost mid-drag (the page took the pointer) ends it.
@@ -3049,7 +3284,7 @@ export function BoardView({
     if (token !== redrawToken.current) return;
     for (const p of Object.values(s.pieces)) {
       if (p.loc.kind === 'eliminated') continue;
-      urls.push(counterImage(p.defId, false), counterImage(p.defId, true), faceOf(p, natOf(p)));
+      urls.push(counterImage(p.defId, false), counterImage(p.defId, true), faceOf(p, natOf(p), bigQmark(p, fullAslCz)));
       const vehicle = vehicleDef(env as QueryEnv, p);
       if (showTurretArt && vehicle && vehicle.turret !== 'NT' && !isWreck(p)) urls.push(turretMarker(p));
       const split = splitTurret(p.defId);
@@ -3057,27 +3292,34 @@ export function BoardView({
       for (const m of markersOf(p)) urls.push(markerImage(m));
     }
     for (const m of ['Smk12', 'Smk2', 'Smk2gr', 'Smk3', 'WP1', 'WP2', 'CC', 'Melee', 'RFP01', 'RFP02', 'RFP04', 'RFP06', 'RFP08', 'RFP12', 'acq1wh', 'acq2wh', 'Lev1', 'Lev2', 'Cave', 'CaveOG', 'Blaze', 'Flame', 'Rubble', 'TI', 'Labor1', 'Labor2', 'Encircled', 'UpperEncircled', 'Disrupted', 'Fanatic', 'Berserk', 'Heroic', 'HeroicB']) urls.push(markerImage(m));
+    for (const c of sniperCounters(s, statics.scenario.sides)) urls.push(markerImage(c.art));
     for (const lane of o.fireLanes ?? []) urls.push(markerImage(laneCounterMarker(lane) ?? `RFP${String(Math.min(12, lane.fp)).padStart(2, '0')}`));
     for (const f of fortifications) urls.push(markerImage(f.marker));
     if (o.declaredFire) for (const m of new Set(o.declaredFire.units.values())) urls.push(markerImage(m));
     await preload(urls);
     if (token !== redrawToken.current) return;
 
-    // Highlights.
+    // Highlights. A map hex's is drawn only on the map: a half hex at its edge is lit as the half on the board.
     L.highlights.clear();
+    const mapClip = mapClipRect(placements, (x, y) => xf.current.toView(x, y));
+    const litPoly = (hex: HexId, h: MapHex): number[] => {
+      const c = hexCenter(h, placements);
+      const poly = hexPolygon(c.x, c.y, xf.current);
+      return mapClip && statics.map.hex(hexOfLoc(hex)) ? clipPolygonToRect(poly, mapClip) : poly;
+    };
     for (const [hex, color] of o.highlights ?? []) {
       const h = anyHex(hex);
       if (!h) continue;
-      const c = hexCenter(h, placements);
-      const poly = hexPolygon(c.x, c.y, xf.current);
+      const poly = litPoly(hex, h);
+      if (poly.length < 6) continue;
       L.highlights.poly(poly).fill({ color, alpha: 0.26 }).stroke({ color, width: 5, alpha: 0.25 });
       L.highlights.poly(poly).stroke({ color, width: 2, alpha: 0.95 });
     }
     for (const { hex, color } of o.outlines ?? []) {
       const h = anyHex(hex);
       if (!h) continue;
-      const c = hexCenter(h, placements);
-      const poly = hexPolygon(c.x, c.y, xf.current);
+      const poly = litPoly(hex, h);
+      if (poly.length < 6) continue;
       // A dashed ring, a little inside the hex edge so a highlight's own ring stays visible.
       const n = poly.length / 2;
       const cx = poly.filter((_, i) => i % 2 === 0).reduce((a, b) => a + b, 0) / n;
@@ -3220,7 +3462,12 @@ export function BoardView({
     for (const loc of Object.keys(encircled.fire ?? {})) encByLoc.set(loc, [...(encByLoc.get(loc) ?? []), 'Encircled']);
     for (const loc of Object.keys(encircled.upper ?? {})) encByLoc.set(loc, [...(encByLoc.get(loc) ?? []), 'UpperEncircled']);
     for (const loc of encByLoc.keys()) if (loc.includes(':')) leveledHexes.add(hexOfLoc(loc));
-    const order = [...new Set([...byHex.keys(), ...markedHexes, ...laneEnds.keys(), ...acquired.keys(), ...fireByLoc.keys(), ...encByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort();
+    // Sniper counters (full ASL A14.2): VASL's counter of the side's army, on top of its hex's ground pile like a marker (it
+    // is no unit, A14.01, and is "part of every Location in the hex", A14.31).
+    const sniperByHex = new Map<string, { side: string; art: string }[]>();
+    for (const c of sniperCounters(s, statics.scenario.sides)) sniperByHex.set(c.hex, [...(sniperByHex.get(c.hex) ?? []), { side: c.side, art: c.art }]);
+    const sniperDrawn = new Map<string, { box: Container; size: number; tex: Texture }>();
+    const order = [...new Set([...byHex.keys(), ...markedHexes, ...sniperByHex.keys(), ...laneEnds.keys(), ...acquired.keys(), ...fireByLoc.keys(), ...encByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort();
     for (const key of order) {
       const onSide = key.endsWith(SNAP_PILE);
       const onCorner = key.endsWith(BYPASS_PILE) || onSide;
@@ -3299,7 +3546,7 @@ export function BoardView({
       // An enemy's "?" sits on as many blank counters as it hides (`blankUnder`): each takes its step in the pile.
       const blankUnder = (p: Piece) => (defOf(env, p).kind === 'unknown' ? ((p.tags['counters'] as number | undefined) ?? 0) : 0);
       // A stack this seat may not inspect (full ASL A12.16): its stand-in is only the blank counters beneath the top one.
-      const offsets = stackOffsets([...(chit ? [COUNTER] : []), ...stack.flatMap((p) => [...Array<number>(blankUnder(p)).fill(COUNTER), ...(isUninspectedStandIn(p) ? [] : [sizeOf(defOf(env, p))])]), ...Array<number>(8).fill(COUNTER)]);
+      const offsets = stackOffsets([...(chit ? [COUNTER] : []), ...stack.flatMap((p) => [...Array<number>(blankUnder(p)).fill(COUNTER), ...(isUninspectedStandIn(p) ? [] : [sizeOf(defOf(env, p), bigQmark(p, fullAslCz))])]), ...Array<number>(8).fill(COUNTER)]);
       // The Level counter shows a little more of itself than a counter in a pile does, so it reads at a glance.
       if (chit) for (const o of offsets.slice(1)) Object.assign(o, { x: o.x + LEVEL_PEEK, y: o.y - LEVEL_PEEK });
       let i = 0;
@@ -3353,7 +3600,7 @@ export function BoardView({
         }
         drawnUnits++;
         const d = defOf(env, p);
-        const size = sizeOf(d);
+        const size = sizeOf(d, bigQmark(p, fullAslCz));
         // The enemy's "?" stack (SK4 8.3): the counters under it show as a pile of blank counters, as at the table, where
         // the stack's height shows but not what is in it.
         for (let k = 0; k < blankUnder(p); k++) {
@@ -3368,7 +3615,7 @@ export function BoardView({
         if (isUninspectedStandIn(p)) continue;
         const was = prev.get(p.id);
         // A face change that is about to be animated keeps the old face until its effect plays.
-        const newUrl = faceOf(p, natOf(p));
+        const newUrl = faceOf(p, natOf(p), bigQmark(p, fullAslCz));
         const url = doAnim && was && was.url !== newUrl && cb.current.holdFace?.(p.id) ? was.url : newUrl;
         const tex = texture(url);
         const { x, y } = pin(c.x - size / 2 + offsets[i]!.x, c.y - size / 2 + offsets[i]!.y);
@@ -3426,7 +3673,9 @@ export function BoardView({
         const recognition = leaderName(env, p);
         if (recognition) {
           const placement = leaderNamePlacement(url === counterImage(p.defId, true));
-          const name = new Text({ text: recognition, style: { fontFamily: 'Arial', fontSize: size * placement.fontSize, fontWeight: 'bold', fill: 0x111111 } });
+          // Counter text survives zoom without a redraw. Rasterize for the maximum 4x counter
+          // scale (hex-room scaling cancels out) and the screen's pixel density.
+          const name = new Text({ text: recognition, resolution: 4 * (window.devicePixelRatio || 1), style: { fontFamily: 'Arial', fontSize: size * placement.fontSize, fontWeight: 'bold', fill: 0x111111 } });
           name.anchor.set(0.5);
           name.rotation = -Math.PI / 2;
           name.position.set(size * placement.x, size * placement.y);
@@ -3661,6 +3910,23 @@ export function BoardView({
         L.pieces.addChild(chit);
         i++;
       }
+      // The Sniper counter last, on top of everything in the hex (a 5/8" counter).
+      for (const { side, art } of bare || onCorner ? [] : sniperByHex.get(hex) ?? []) {
+        const st = texture(markerImage(art));
+        if (!st) continue;
+        const sz = 45;
+        const off = offsets[Math.min(i, offsets.length - 1)]!;
+        const box = new Container();
+        box.position.set(c.x - sz / 2 + off.x, c.y - sz / 2 + off.y);
+        box.addChild(new Graphics().roundRect(2, 3, sz, sz, 4).fill({ color: 0x000000, alpha: 0.45 }));
+        box.addChild(counterSprite(st, sz));
+        L.pieces.addChild(box);
+        // Where it is drawn: a Sniper sequence lifts it (its overlay follows the counter as it moves).
+        sniperDrawn.set(side, { box, size: sz, tex: st });
+        // Lifted: the overlay stands in for it until it settles.
+        if (sniperLifts.current.has(side)) box.alpha = 0;
+        i++;
+      }
       // The hex's height: a taller stack stands over its shorter neighbours, which it overlaps as it steps up-right.
       for (const ch of L.pieces.children.slice(first)) {
         ch.zIndex = i;
@@ -3670,6 +3936,7 @@ export function BoardView({
       }
     }
 
+    sniperBoxes.current = sniperDrawn;
     // Counters that vanished since the last draw: eliminated ones burn away where they stood,
     // or stay on the board until the effect that burns them plays with their dice.
     for (const [id, was] of prev) {
@@ -3685,7 +3952,7 @@ export function BoardView({
         // Over every stack, as it was drawn last before stacks were sorted by height.
         box.zIndex = Number.MAX_SAFE_INTEGER;
         L.pieces.addChild(box);
-        const size = pc ? sizeOf(defOf({ statics }, pc)) : COUNTER;
+        const size = pc ? sizeOf(defOf({ statics }, pc), bigQmark(pc, statics.scenario.ruleset === 'full-asl')) : COUNTER;
         box.addChild(new Graphics().roundRect(2, 3, size, size, 4).fill({ color: 0x000000, alpha: 0.45 }));
         const sp = counterSprite(tex, size);
         box.addChild(sp);

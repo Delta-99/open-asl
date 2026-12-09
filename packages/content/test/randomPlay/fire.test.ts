@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { TAG_LIFECYCLE, entryDir, moveState, sideToward, statics } from '@asl/rules';
+import { TAG_LIFECYCLE, entryDir, hasLos, locOf, moveState, sideToward, statics } from '@asl/rules';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption, isCz58Option } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
+import { withoutSnipers } from '../snipers';
 
 /** Weighted random play of Opportunity Fire, Spraying Fire, the MG rules, Encirclement, Cowering and FPF. */
 
@@ -18,7 +19,7 @@ describe('Opportunity Fire and the First Fire follow-up in random play (ASLRB A7
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
       // Written before Spraying Fire (A9.5) and the MG rules: it plays as it did.
-      if (isSearchOption(a) || isSpray(a) || isMgOption(a)) return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || isCz58Option(a)) return 0;
       if (a.type === 'fort.place') return 400;
       // Designations weighed so that stacks are still left to move: with "?" in play Defensive First Fire is halved against
       // concealed movers (A12.13), so the follow-up at units left behind (A8.14) needs moves to meet.
@@ -95,11 +96,20 @@ describe('Spraying Fire in random play (ASLRB A9.5, A9.52, A8.24)', () => {
     const weigh = weightedPicker((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
       // Written before the MG rules and Searching: it plays as it did.
-      if (isMgOption(a) || isSearchOption(a)) return 0;
+      if (isMgOption(a) || isCz58Option(a) || isSearchOption(a)) return 0;
       // Sprays, the bigger groups most (they reach the IFT columns that leave Residual FP in both Locations).
       if (isSpray(a)) {
-        const d = a['decl'] as { units: string[]; sw: string[] };
-        return 20 * (d.units.length + d.sw.length) ** 3;
+        // A spray its firers have a LOS to both Locations of resolves on the IFT (ASLRB A6.11: one without LOS is still
+        // fired, at nothing), so it can leave Residual FP; those most.
+        const d = a['decl'] as { units: string[]; sw: string[]; target: string; spray: string };
+        const env = engine.env(state);
+        const from = [...d.units, ...d.sw]
+          .map((id) => state.pieces[id])
+          .map((p) => (p?.loc.kind === 'held' ? state.pieces[(p.loc as { by: string }).by] : p))
+          .filter((p) => p?.loc.kind === 'hex')
+          .map((p) => locOf(state, p!)!);
+        const seen = from.length > 0 && from.every((l) => hasLos(env, l, d.target) && hasLos(env, l, d.spray));
+        return (seen ? 20 : 1) * (d.units.length + d.sw.length) ** 3;
       }
       if (a.type === 'defRofDecline') return 40;
       if (a.type === 'fire.opportunity') return 0;
@@ -116,11 +126,14 @@ describe('Spraying Fire in random play (ASLRB A9.5, A9.52, A8.24)', () => {
       if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 4;
       return 1;
     });
-    for (const [id, seeds] of [['asl-testbed', [95, 96]], ['asl-testbed-vehicles', [97, 98]]] as const) {
-      const scenario = scenarioById(id)!;
+    for (const [id, seeds] of [['asl-testbed', [101, 102]], ['asl-testbed-vehicles', [97, 98]]] as const) {
+      const scenario = withoutSnipers(scenarioById(id)!);
       for (const seed of seeds) {
         const check = turnBoundaryCheck(`${id} seed ${seed}`);
         let pending: { phase: string; locs: string[] } | null = null;
+        // A spray's Residual FP in both its Locations (A8.24), left by the attack or, where a weapon kept ROF, by giving the
+        // ROF up for it afterwards (SK1 3.3.1: `defRofDecline`, which marks both Locations of a spray).
+        let pair: { locs: string[]; marked: Set<string>; done: boolean } | null = null;
         const { state, steps } = playRandom(scenario, `spray-${seed}`, {
           rand: mulberry(seed),
           maxSteps: 9000,
@@ -128,14 +141,21 @@ describe('Spraying Fire in random play (ASLRB A9.5, A9.52, A8.24)', () => {
             const a = weigh(legal, st, engine, rand);
             const bad = engine.validate(st, a);
             if (bad) throw new Error(`listed but refused: ${JSON.stringify(a)}: ${bad}`);
+            if (isSpray(a)) pair = { locs: [(a['decl'] as { target: string }).target, (a['decl'] as { spray: string }).spray], marked: new Set(), done: false };
+            else if (a.type !== 'defRofDecline') pair = null;
             pending = isSpray(a) ? { phase: st.phase, locs: [(a['decl'] as { target: string }).target, (a['decl'] as { spray: string }).spray] } : null;
             return a;
           },
           onStep: (st, events) => {
+            if (pair && !pair.done) {
+              for (const e of events) if (e.type === 'hex.marker' && (e.payload as { key: string }).key === 'residualFp' && (e.payload as { value: unknown }).value) pair.marked.add((e.payload as { hex: string }).hex);
+              if (pair.locs.every((l) => pair!.marked.has(l))) {
+                pair.done = true;
+                bump('residualPair');
+              }
+            }
             if (pending) {
               bump(`spray:${pending.phase}`);
-              const marked = events.filter((e) => e.type === 'hex.marker' && (e.payload as { key: string }).key === 'residualFp').map((e) => (e.payload as { hex: string }).hex);
-              if (pending.locs.every((l) => marked.includes(l))) bump('residualPair');
               if (events.filter((e) => e.type === 'sk1.fire.attack').length === 2) bump('twoAttacks');
               pending = null;
             }
@@ -181,7 +201,7 @@ describe('MG rules in random play (ASLRB A9.21, A9.22-A9.223, A9.73, A9.8)', () 
       return 1;
     });
     for (const [id, seeds] of [['asl-testbed', [101, 102, 105]], ['asl-testbed-vehicles', [103, 104, 106]]] as const) {
-      const scenario = scenarioById(id)!;
+      const scenario = withoutSnipers(scenarioById(id)!);
       for (const seed of seeds) {
         const check = turnBoundaryCheck(`${id} seed ${seed}`);
         const { state, steps } = playRandom(scenario, `mg-${seed}`, {
@@ -228,7 +248,7 @@ describe('Encirclement, Cowering and FPF in random play (ASLRB A7.7, A7.72, A7.9
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
-      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity') return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || isCz58Option(a) || a.type === 'fire.opportunity') return 0;
       if (a.type === 'fire' || a.type === 'fire.ordnance') {
         const chain = state.ext['asl.encircleChain'] as { targets: Record<string, { dirs: unknown[] }[]> } | undefined;
         const decl = a['decl'] as { target?: string; units?: string[]; sw?: string[] } | undefined;

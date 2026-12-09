@@ -117,6 +117,15 @@ describe('A12.16 Right of Inspection', () => {
     expect(inspectionCounters.traces - before).toBe(0);
   });
 
+  it('a memo carried across states follows the top counter coming out from beneath an entrenchment: the stand-in stands with it', () => {
+    const { engine, state } = bed([G('g1', 'zK2')]);
+    const memo = viewMemo();
+    const beneath = { ...state, pieces: { ...state.pieces, L1: { ...state.pieces['L1']!, loc: { kind: 'hex' as const, hex: 'zK5', pos: { ent: 'foxhole' as const } } } } };
+    expect(redactState(engine, beneath, 'ge', memo)).toEqual(redactState(engine, beneath, 'ge'));
+    const onTop = { ...beneath, seq: beneath.seq + 1, pieces: { ...beneath.pieces, L1: { ...beneath.pieces['L1']!, loc: { kind: 'hex' as const, hex: 'zK5' } } } };
+    expect(redactState(engine, onTop, 'ge', memo)).toEqual(redactState(engine, onTop, 'ge'));
+  });
+
   it('the Starter Kit has no Right of Inspection: its views are unchanged', () => {
     const sk = makeEngine({ board: 'z', scenario: SIDES, modules: [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules], startPhase: 'PFPh', terrain: WOODS, pieces: [...RUSSIANS, G('g1', 'zK2')] });
     expect(sk.engine.pipeline.has('piece.inspectableBy')).toBe(false);

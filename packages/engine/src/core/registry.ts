@@ -78,6 +78,29 @@ export interface AutoResolverDef {
   resolve(env: QueryEnv, decision: Decision, reason: 'auto' | 'timeout'): Omit<Action, 'side' | 'decisionId'> | null;
 }
 
+/**
+ * Runs once an action has been resolved: after its `resolve` (and every event, trigger and replacement it caused) has
+ * returned, before the invariants are checked and before any automatic decision that follows. For work a rule must do
+ * "after all the effects" of whatever an action did (ASLRB A14.1: a Sniper attack after the effects of the DR that
+ * activated it), whichever action that was.
+ *
+ * The contract:
+ * - Every hook runs once per resolved action (a player's, an automatic one, a timeout's), in `priority` order (lowest
+ *   first), each seeing the state the previous left. A hook drains its own work: it is not run again for what it emits.
+ * - Not run for an action whose resolution suspended (`ctx.suspend`): nothing of it is kept, so nothing is after it. It
+ *   runs once the resumed resolution completes.
+ * - Not run once the game has ended, nor for `createGame` (no action).
+ * - A hook uses the same `ctx` as the action: it may emit, roll, push decisions and suspend. A suspension inside a hook
+ *   suspends the whole action as `ctx.suspend` says: once answered, the action is resolved again from the same state with
+ *   the same dice, and the hook's `ctx.answer()` gives the answer at the same point (after every answer the action's own
+ *   resolution took).
+ */
+export interface AfterActionDef {
+  id: string;
+  priority?: number;
+  run(ctx: Ctx): void;
+}
+
 export interface SetupHookDef {
   id: string;
   priority?: number;
@@ -94,7 +117,11 @@ export interface RedactorDef {
   id: string;
   /** The `ext` slice this redactor owns. */
   ext?: string;
-  /** The slice as `viewer` may see it (the owner sees it whole). */
+  /**
+   * The slice as `viewer` may see it (the owner sees it whole). `undefined`: the view holds no such slice, as before the
+   * slice was first written (a slice that shows the viewer nothing must not show by its mere presence that something out
+   * of his sight began it).
+   */
   redactExt?(slice: unknown, viewer: SideId | null, env: QueryEnv): unknown;
   /** Event types whose payload must be rewritten for other viewers. */
   events?: string[];
@@ -137,6 +164,8 @@ export interface RuleBuilder {
   invariant(def: InvariantDef): void;
   autoResolver(def: AutoResolverDef): void;
   setup(def: SetupHookDef): void;
+  /** Register a hook run after every resolved action (see `AfterActionDef`). */
+  afterAction(def: AfterActionDef): void;
   redact(def: RedactorDef): void;
   /** Remove anything previously registered with this id (action type, contribution, trigger, ...). */
   disable(id: string): void;
@@ -156,6 +185,8 @@ export interface Ruleset {
   invariants: InvariantDef[];
   autoResolvers: Map<string, AutoResolverDef[]>;
   setupHooks: SetupHookDef[];
+  /** In run order (`priority`, lowest first). */
+  afterActions: AfterActionDef[];
   procedures: Map<string, ProcedureFn>;
   redactors: RedactorDef[];
 }
@@ -170,6 +201,7 @@ export function buildRuleset(id: string, modules: RuleModule[]): Ruleset {
   let invariants: InvariantDef[] = [];
   let autoResolvers: AutoResolverDef[] = [];
   let setupHooks: SetupHookDef[] = [];
+  let afterActions: AfterActionDef[] = [];
   let redactors: RedactorDef[] = [];
   const installed = new Set<string>();
   const procedures = new Map<string, ProcedureFn>();
@@ -234,6 +266,10 @@ export function buildRuleset(id: string, modules: RuleModule[]): Ruleset {
         claim(def.id, mod.id, 'setup');
         setupHooks.push(def);
       },
+      afterAction(def) {
+        claim(def.id, mod.id, 'afterAction');
+        afterActions.push(def);
+      },
       redact(def) {
         claim(def.id, mod.id, 'redactor');
         redactors.push(def);
@@ -256,6 +292,7 @@ export function buildRuleset(id: string, modules: RuleModule[]): Ruleset {
         invariants = drop(invariants, (i) => i.id);
         autoResolvers = drop(autoResolvers, (a) => a.id);
         setupHooks = drop(setupHooks, (s) => s.id);
+        afterActions = drop(afterActions, (a) => a.id);
         redactors = drop(redactors, (r) => r.id);
         if (!found) throw new Error(`Module "${mod.id}" tried to disable unknown id "${itemId}"`);
         for (const key of [...owner.keys()]) {
@@ -291,6 +328,7 @@ export function buildRuleset(id: string, modules: RuleModule[]): Ruleset {
     invariants,
     autoResolvers: group(autoResolvers, (a) => a.decisionKind),
     setupHooks: [...setupHooks].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0)),
+    afterActions: [...afterActions].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0)),
     procedures,
     redactors,
   };

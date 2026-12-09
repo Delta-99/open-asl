@@ -159,6 +159,10 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   vcaTurnPaid: 'playerTurn',
   // SK4 (sk4/status T4)
   concealed: 'lasting',
+  /** Full ASL (asl/concealment): a 5/8" Dummy stack's claim, vehicle or Emplaced Gun (ASLRB A12.11), on its "?" pieces from setup; gone with them. */
+  czClaim: 'lasting',
+  /** Full ASL (asl/concealment): the Covered Arc a 5/8" Dummy stack was placed with (Q&A to A2.9, A12.3 & C3.2), on its "?" pieces; gone with them. */
+  czCa: 'lasting',
   /** Full ASL (asl/inspection): the unit its owner put on top of its stack (ASLRB A12.16); the stack's highest number is its top counter. */
   onTop: 'lasting',
   dcVsConcealed: 'playerTurn',

@@ -27,14 +27,17 @@ export function oppEntries(env: QueryEnv, owner: string, here: Piece[], check: (
   const mine = here.filter((p) => p.side === owner && p.loc.kind === 'hex' && defOf(env, p).kind !== 'sw' && defOf(env, p).kind !== 'gun').sort((a, b) => (a.id < b.id ? -1 : 1));
   const out: OppEntry[] = [];
   const ok: PieceId[] = [];
-  for (const p of mine) {
+  // Two units of one name in a hex are told apart by their place in the stack's list.
+  const names = mine.map((p) => unitName(env, p));
+  const nth = (k: number) => (names.filter((n) => n === names[k]).length > 1 ? ` (${names.slice(0, k + 1).filter((n) => n === names[k]).length} of ${names.filter((n) => n === names[k]).length})` : '');
+  for (const [k, p] of mine.entries()) {
     // A unit already designated shows on its counter; it needs no entry.
     if (fireMarker(p) === 'opp') continue;
     const why = check({ type: 'fire.opportunity', units: [p.id] });
     if (!why) ok.push(p.id);
     // Vehicles show their refusal (ASLRB D3.3), Infantry every reason; nothing else is listed.
     const vehicle = isVehicleDef(defOf(env, p));
-    out.push({ label: `Opportunity Fire (A7.25): ${unitName(env, p)}`, units: [p.id], disabled: !!why, hint: why ?? ENABLED_HINT + (vehicle ? '' : weaponsNote(env, p)) });
+    out.push({ label: `Opportunity Fire (A7.25): ${unitName(env, p)}${nth(k)}`, units: [p.id], disabled: !!why, hint: why ?? ENABLED_HINT + (vehicle ? '' : weaponsNote(env, p)) });
   }
   if (ok.length > 1) out.unshift({ label: 'Opportunity Fire (A7.25): all here that may', units: ok, disabled: false, hint: ENABLED_HINT });
   return out;

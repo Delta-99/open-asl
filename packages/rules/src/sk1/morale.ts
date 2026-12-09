@@ -20,6 +20,7 @@ import {
 } from './status';
 import { adjacentToKnownEnemy } from './known';
 import { firstFireTargets, moveState } from './moveState';
+import { noteOriginalDr } from '../common/dice';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
@@ -304,6 +305,8 @@ export const moraleModule: RuleModule = {
       const extraRes = ctx.explain('mc.drm', { unit, kind: opts.kind, reason: opts.reason }, 0);
       const extra = extraRes.value;
       const roll = ctx.roll(`${opts.reason}: ${opts.kind} for ${unit}`);
+      // A PTC (an LLTC among them) is a Task Check (ASLRB A14.1).
+      noteOriginalDr(ctx, roll, opts.kind === 'MC' ? 'MC' : 'TC', p.side, unit);
       rolled(roll.total);
       const final = roll.total + opts.mod + (opts.leaderDrm ?? 0) + extra;
       const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;

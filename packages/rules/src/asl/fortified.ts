@@ -15,6 +15,7 @@ import { drmNotes, gun, isGoodOrder, isPinned, mmc, pieceOf, setTags, squadEquiv
 import { revealHex } from '../sk2/hip';
 import { T4 } from '../sk4/status';
 import { hasWa } from './wallAdvantage';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * Fortified Building Locations in full ASL (ASLRB B23.9), beyond the shared designation and +1 TEM of
@@ -57,8 +58,8 @@ import { hasWa } from './wallAdvantage';
  *   enter (A12.151 "e.g., a Fortified Building Location containing an enemy squad"), and the Location is revealed.
  * - Elsewhere: B23.94 (a Flame in a fortified Location, -1 DRM) is in `asl/fire.ts`; B24.3/B24.5 (the rubble of a
  *   fortified building has no fortification) in `asl/rubble.ts`.
- * - The reveal by Searching and Mopping Up (A12.152, A12.153) is in `asl/search.ts` and `asl/mopUp.ts`; not here: the
- *   reveal by Snipers (A14.21) and a berserk unit's charge (A15.43).
+ * - The reveal by Searching and Mopping Up (A12.152, A12.153) is in `asl/search.ts` and `asl/mopUp.ts`, the owner's reveal
+ *   for a Sniper's Alternate Target (A14.21) in `asl/sniperTarget.ts`; not here: a berserk unit's charge (A15.43).
  */
 
 declare module '@asl/engine' {
@@ -501,6 +502,8 @@ function resolveBreachDc(ctx: Ctx, dc: { id: PieceId; loc: { kind: string }; tag
   const shownExtra = withoutSecrets(extraRes);
   const wallDrm = known ? full.value : tem + cx + shownExtra.value + 1;
   const roll = ctx.roll(`Breach attempt on ${loc}`);
+  // The DC's IFT attack, made by the player who placed it (ASLRB B23.9221, A14.1).
+  noteOriginalDr(ctx, roll, 'IFT', ctx.state.pieces[placer]?.side ?? side);
   const column = iftColumn(ctx, d.fp);
   const detonated = roll.total < x && column !== null;
   const wall = detonated ? statics(ctx).tables.ift(column!, roll.total + wallDrm) : null;

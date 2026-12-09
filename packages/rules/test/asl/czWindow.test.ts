@@ -119,12 +119,16 @@ describe('A12.14 the Strip window: a concealed watcher may forfeit its "?" momen
 });
 
 describe('A12.14 the Strip window\'s public condition with a card that lets the Russian hide units (A12.3)', () => {
-  /** A concealed German fires at a broken Russian (so no Good Order Russian sees it); the card hides Russians set up in `area`. */
+  /**
+   * A concealed German fires at a broken Russian (so no Good Order Russian sees it); the card hides Russians set up in `area`,
+   * which is woods: the card names no terrain, so HIP is limited to Concealment Terrain (A12.3).
+   */
   const run = (area: string[], hidden: boolean) => {
     const g = makeEngine({
       board: 'z',
       scenario: { ...sides('ge'), forces: [{ id: 'ru', side: 'ru', units: [], setup: { kind: 'area', description: 'test', hexes: area } }], ssr: [{ module: 'hidden-units', params: { side: 'ru', quota: 1 }, text: 'HIP' }] },
       modules: ASL,
+      terrain: Object.fromEntries(area.map((h) => [h, { terrain: 'woods' }])),
       startPhase: 'PFPh',
       counters: { [CZ_DEF_ID]: CZ_DEF },
       dice: [6, 6, 6, 6],

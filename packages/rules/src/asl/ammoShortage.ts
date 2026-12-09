@@ -83,7 +83,7 @@ export const aslAmmoShortageModule: RuleModule = {
 
     r.procedure<FireResolvedFn>(FP.fireResolved, (next) => (ctx, info) => {
       next?.(ctx, info);
-      if (info.dr[0] + info.dr[1] !== 12 || !ammoShortage(ctx, info.attack.side)) return;
+      if (!info.dr || info.dr[0] + info.dr[1] !== 12 || !ammoShortage(ctx, info.attack.side)) return;
       const among = [...new Set(info.attack.parts.filter((q) => q.kind === 'inherent').map((q) => q.firer))]
         .filter((id) => ctx.state.pieces[id]?.loc.kind === 'hex' && !!mmc(ctx, pieceOf(ctx, id)))
         .sort();

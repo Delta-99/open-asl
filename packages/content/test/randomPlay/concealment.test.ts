@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { GameState, LoggedEvent } from '@asl/engine';
-import { CZ_DEF_ID, isConcealed, locKey, moveState, mmc, smc, statics, type HexsideObstacle, type Statics } from '@asl/rules';
+import { isCz, isConcealed, locKey, moveState, mmc, smc, statics, type HexsideObstacle, type Statics } from '@asl/rules';
 import { mulberry, playRandom, scenarioById, weightedPicker } from '../../src';
-import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption } from '../randomPlayChecks';
+import { withoutSnipers } from '../snipers';
+import { turnBoundaryCheck, isSpray, isMgOption, isSearchOption, isCz58Option } from '../randomPlayChecks';
 import { slow } from '../../../../testing/slow';
 
 /**
@@ -15,7 +16,7 @@ describe('Concealment in random play (ASLRB A12)', () => {
   it('T15: weighted random play moves Dummies, detects, fires at "?" and keeps the "?" arithmetic whole', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
-    const enemyCzLocs = (state: GameState) => new Set(Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex' && (p.defId === CZ_DEF_ID || isConcealed(p))).map((p) => locKey(p.loc as never)));
+    const enemyCzLocs = (state: GameState) => new Set(Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex' && (isCz(p) || isConcealed(p))).map((p) => locKey(p.loc as never)));
     /** Hexes across a wall hexside (a roadblock) from an enemy "?" Location: entering one claims WA against it (B9.324). */
     const besideWall = (state: GameState, engine: Parameters<Parameters<typeof weightedPicker>[0]>[3]) => {
       const cz = enemyCzLocs(state);
@@ -27,7 +28,7 @@ describe('Concealment in random play (ASLRB A12)', () => {
       return out;
     };
     const weigh = weightedPicker((a, _legal, state, engine) => {
-      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
+      if (isSearchOption(a) || isSpray(a) || isMgOption(a) || isCz58Option(a) || a.type === 'fire.opportunity' || a.type === 'rout.volBreak') return 0;
       if (a.type === 'conceal.drop') return 0.05;
       // Every window answered both ways (A12.1 footnote 18): the choices weigh alike.
       if (a.type === 'cz.window' || a.type === 'cz.strip') return 5;
@@ -38,7 +39,7 @@ describe('Concealment in random play (ASLRB A12)', () => {
         const at = state.pieces[units[0]!]?.loc;
         const map = statics(engine.env(state)).map;
         const next = at?.kind === 'hex' && [...enemyCzLocs(state), ...besideWall(state, engine)].some((l) => !l.includes(':') && map.distance(at.hex, l) === 1);
-        return next ? 3000 : units.some((u) => state.pieces[u]?.defId === CZ_DEF_ID) ? 40 : 6;
+        return next ? 3000 : units.some((u) => isCz(state.pieces[u])) ? 40 : 6;
       }
       if (a.type === 'move.step') {
         const ms = moveState(engine.env(state));
@@ -66,11 +67,11 @@ describe('Concealment in random play (ASLRB A12)', () => {
       const byStack = new Map<string, { cz: number; real: number }>();
       for (const p of Object.values(state.pieces)) {
         // A "?" is on the map, or waits offboard with an entering force in its turn of entry (A12.11).
-        if (p.defId === CZ_DEF_ID && p.loc.kind !== 'hex' && p.loc.kind !== 'eliminated' && !(p.loc.kind === 'offboard' && p.loc.hex && state.attacker === p.side)) throw new Error(`${where}: a "?" off the map: ${p.id}`);
+        if (isCz(p) && p.loc.kind !== 'hex' && p.loc.kind !== 'eliminated' && !(p.loc.kind === 'offboard' && p.loc.hex && state.attacker === p.side)) throw new Error(`${where}: a "?" off the map: ${p.id}`);
         if (p.loc.kind !== 'hex') continue;
         const k = `${p.side}|${locKey(p.loc)}`;
         const e = byStack.get(k) ?? { cz: 0, real: 0 };
-        if (p.defId === CZ_DEF_ID) e.cz++;
+        if (isCz(p)) e.cz++;
         else if (isConcealed(p) && p.tags['hip'] !== true) e.real++;
         byStack.set(k, e);
       }
@@ -79,11 +80,12 @@ describe('Concealment in random play (ASLRB A12)', () => {
         expect(e.real > 0 && e.cz === 0, `${where}: concealed units with no "?" at ${k}`).toBe(false);
       }
     };
-    const runs: [number, string?][] = [[151], [152], [153, 'cz-detect'], [154, 'cz-detect'], [155, 'cz-dummy-move'], [156, 'cz-detect'], [157, 'cz-dummy-move'], [158, 'cz-detect'], [159, 'cz-vehicle'], [160, 'cz-cc'], [161, 'cz-vehicle'], [162, 'cz-vehicle'], [163, 'cz-cc'], [164, 'cz-checks'], [165, 'cz-checks'], [168, 'cz-checks'], [169, 'cz-checks'], [170, 'cz-checks'], [171, 'cz-checks'], [166, 'cz-wa'], [167, 'cz-wa'], [172, 'cz-wa'], [173, 'cz-wa'], [174, 'cz-wa'], [175, 'cz-detect'], [176, 'cz-detect']];
+    const runs: [number, string?][] = [[151], [152], [153, 'cz-detect'], [154, 'cz-detect'], [155, 'cz-dummy-move'], [156, 'cz-detect'], [157, 'cz-dummy-move'], [158, 'cz-detect'], [159, 'cz-vehicle'], [160, 'cz-cc'], [161, 'cz-vehicle'], [162, 'cz-vehicle'], [163, 'cz-cc'], [164, 'cz-checks'], [165, 'cz-checks'], [168, 'cz-checks'], [169, 'cz-checks'], [170, 'cz-checks'], [171, 'cz-checks'], [166, 'cz-wa'], [167, 'cz-wa'], [172, 'cz-wa'], [173, 'cz-wa'], [174, 'cz-wa'], [175, 'cz-detect'], [176, 'cz-detect'], [177, 'cz-checks'], [178, 'cz-checks'], [179, 'cz-checks']];
     for (const [seed, fixture] of runs) {
       const id = 'asl-testbed-concealment';
       const check = turnBoundaryCheck(`${id} seed ${seed}${fixture ? ` ${fixture}` : ''}`);
-      const { state, steps, engine } = playRandom(scenarioById(id)!, fixture ? 'fixture-test' : `cz-${seed}`, {
+      // The counts below were tuned with no Sniper in play: their dice must not reach Sniper drs (A14.01).
+      const { state, steps, engine } = playRandom(withoutSnipers(scenarioById(id)!), fixture ? 'fixture-test' : `cz-${seed}`, {
         rand: mulberry(seed),
         maxSteps: 9000,
         ...(fixture ? { fixture } : {}),

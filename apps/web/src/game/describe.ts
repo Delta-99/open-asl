@@ -1,5 +1,5 @@
 import type { GameState, LoggedEvent, QueryEnv, SideId } from '@asl/engine';
-import { CZ_DEF_ID, buildingHexes, OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities } from '@asl/rules';
+import { isCz, buildingHexes, OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities } from '@asl/rules';
 import { oppDesignatedText } from './opportunityFire';
 import { sprayText } from './sprayingFire';
 import { strayHitText } from './overstacking';
@@ -31,6 +31,13 @@ const ROF_LOSS: Record<string, string> = {
   afph: 'no Rate of Fire in the Advancing Fire Phase',
   final: 'it or its manning unit is marked Final Fire by Subsequent First Fire or FPF, so it may not fire again (SK4 1.2.4.1)',
 };
+
+/** Why a SW did not keep its ROF, as the log and the dice toast say it (`sk1.fire.rof`'s `why`). */
+export const rofLossText = (why: string): string => ROF_LOSS[why] ?? why;
+
+/** Why a Gun did not keep its ROF (`sk2.ordnance.rof`'s `why`), as the log and the toast say it. */
+const GUN_ROF_LOSS: Record<string, string> = { intensive: 'Intensive Fire never retains ROF', malfunction: 'the Gun malfunctioned', pinned: 'a pinned crew\'s Gun cannot retain ROF', afph: 'no Rate of Fire in the Advancing Fire Phase', area: 'fire on the Area Target Type uses up all of a Gun\'s ROF (it may still Intensive Fire)' };
+export const gunRofLossText = (why: string): string => GUN_ROF_LOSS[why] ?? why;
 
 export interface LogLine {
   seq: number;
@@ -102,6 +109,25 @@ export function entryRoll(label: string, dr: number): { force: string; need: str
   return { force: m[1]!, need: `${m[2]} ${n}`, enters: m[2] === '<' ? dr < n : dr <= n };
 }
 
+/** The rules' own name for a Sniper attack's effects (A14.3), as a cause in a roll's label. */
+const SNIPER_CAUSE = /^Sniper \(ASLRB ([^)]+)\)$/;
+
+/** A wound's cause as the log and a roll's toast name it (A17.11): a Sniper attack with its rules, else the cause humanized. */
+function woundCause(env: QueryEnv, cause: string): string {
+  const sniper = SNIPER_CAUSE.exec(cause);
+  return sniper ? `Sniper attack, A${sniper[1]!.replace(/^A/, '')}, A17.11` : humanize(env, cause);
+}
+
+/**
+ * A roll as its toast names it: a wound's severity dr by its cause (A17.11, "Wound severity (Sniper attack, A14.3, A17.11)"),
+ * a Sniper attack's other rolls by its rule, anything else with its pieces and hexes named for people.
+ */
+export function rollLabel(env: QueryEnv, label: string): string {
+  const wound = /^(.+): wound severity$/.exec(label);
+  if (wound) return `Wound severity (${woundCause(env, wound[1]!)})`;
+  return humanize(env, label.replace(/^Sniper \(ASLRB ([^)]+)\)/, 'Sniper attack ($1)'));
+}
+
 /** What the log calls each kind of fire attack. */
 const FIRE_MODE_NAME: Record<string, string> = {
   prep: 'Prep Fire',
@@ -134,6 +160,11 @@ const noteLabels = (xs: unknown) => ((xs as { label?: string }[] | undefined) ??
 export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: SideId | null = null): LogLine[] {
   // Hexes as players name them: with their board letter on a map of several boards.
   const hexLabel = hexNamer(env);
+  const sniperLoc = (loc: string) => `${hexLabel(hexOfLoc(loc))}${levelOfLoc(loc) ? ` level ${levelOfLoc(loc)}` : ''}`;
+  const sniperSide = (side: unknown) => statics(env).scenario.sides.find((x) => x.side === side)?.name ?? String(side);
+  /** A Sniper target by its public token (ASLRB A14.2, A14.23): a unit, a "?" stack or one of its units by number, the enemy Sniper (named by its side). */
+  const sniperTarget = (t: string, attacker?: unknown): string =>
+    t === 'sniper' ? `the ${statics(env).scenario.sides.find((x) => attacker !== undefined && x.side !== attacker)?.name ?? 'enemy'} Sniper` : t === 'cz' ? 'the "?" stack' : t.startsWith('cz:') ? `concealed unit ${t.slice(3)}` : t.startsWith('u:') ? `unseen unit ${t.slice(2)}` : env.state.pieces[t] ? pieceLabel(env, env.state.pieces[t]!) : t;
   // "?" counters taken off as part of a Dummy removal the log tells as one line (asl.cz.dummyRemoved, its cause given).
   const dummyCovered = new Set<number>();
   events.forEach((e, i) => {
@@ -307,6 +338,19 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
     }
     return null;
   };
+  /**
+   * What a Sniper attack did to the enemy Sniper counter (A14.31, A14.4), told just after the attack's result, its cause: the
+   * rules record the counter's elimination or pin before the result line.
+   */
+  let afterSniperResult: LogLine[] = [];
+  /** Whether the Sniper event after event `i` is an attack's result (the one that did what event `i` records). */
+  const resultFollows = (i: number): boolean => {
+    for (let j = i + 1; j < events.length; j++) {
+      const t = events[j]!.type;
+      if (t.startsWith('asl.sniper.')) return t === 'asl.sniper.result';
+    }
+    return false;
+  };
   for (const [i, e] of events.entries()) {
     at = i;
     const p = e.payload as Record<string, unknown>;
@@ -383,6 +427,22 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         });
         break;
       }
+      case 'sk1.fire.noDr': {
+        // Full ASL: an attack whose DR could yield no game result other than a SAN is resolved without one (ASLRB A14.1).
+        const a = p['attack'] as { target: string; parts: string[]; mode?: string; at?: Record<string, [string, string]>; snap?: [string, string]; spray?: string[] };
+        const kind = a.parts.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP';
+        const from = (p['from'] as string[] | undefined) ?? [];
+        const drm = p['drm'] as number;
+        const mods = noteLabels(p['explain']);
+        out.push({
+          seq: e.seq,
+          kind: 'fire',
+          text: `${kind}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''}${sprayText(a.spray, hexLabel)} on ${hexLabel(a.target)}: ${p['fp']} FP → ${p['column'] ?? 'no'} column, DRM ${drm >= 0 ? '+' : ''}${drm}: no DR made, as even its best roll could have no result there (ASLRB A14.1)`,
+          ...(mods.length ? { detail: `DRM: ${mods.join(', ')}` } : {}),
+          ...(from.length && from.some((h) => h !== a.target) ? { los: { from: from.filter((h) => h !== a.target), to: a.target, ...(a.at ? { at: a.at } : {}), ...(a.snap ? { snap: a.snap } : {}) } } : {}),
+        });
+        break;
+      }
       case 'sk1.fire.result': {
         // A concealed unit the viewer cannot see is its "?" (what the attack did, not what it hit, SK4 8.3); a hidden one is not mentioned.
         if (hiddenFrom(p['unit'] as string)) {
@@ -421,7 +481,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           out.push({ seq: e.seq, kind: 'fire', text: `  ${name(k.sw)} keeps ROF (colored dr ${colored} ≤ ${k.rof}): it may fire again this phase` });
         }
         for (const l of p['lost'] as { sw: string; rof: number; why: string }[]) {
-          out.push({ seq: e.seq, kind: 'fire', text: `  ${name(l.sw)} loses ROF: ${l.why === 'exceeded' ? `colored dr ${colored} > ${l.rof}` : (ROF_LOSS[l.why] ?? l.why)}` });
+          out.push({ seq: e.seq, kind: 'fire', text: `  ${name(l.sw)} loses ROF: ${l.why === 'exceeded' ? `colored dr ${colored} > ${l.rof}` : rofLossText(l.why)}` });
         }
         break;
       }
@@ -508,7 +568,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'piece.eliminated': {
         const pc = env.state.pieces[p['id'] as string];
         // A full ASL "?" counter coming off (A12.11): the stack's "?" or a Dummy, never a unit.
-        if (pc?.defId === CZ_DEF_ID) {
+        if (pc && isCz(pc)) {
           if (dummyCovered.has(e.seq)) break;
           const czWhy: Record<string, string> = { lost: 'it went with the last unit beneath it', lone: 'a "?" may not stand alone (A12.1 footnote 18)', combined: 'two concealed stacks combined (A12.11)', detected: 'a Dummy found by Detection (A12.15)', moved: 'a Dummy moved in the open of a Good Order enemy (A12.11)', open: 'a Dummy in Open Ground in enemy LOS (A12.11)', attacked: 'a Dummy stack attacked (A12.14)', checks: 'a Dummy stack failed its Morale Level 7 check (A12.14)', shown: 'a Dummy stack could not show a real unit (A12.15)' };
           out.push({ seq: e.seq, kind: 'info', text: `  ? A "?" removed${pc.loc.kind === 'hex' ? '' : ''} (${czWhy[p['reason'] as string] ?? p['reason']})` });
@@ -725,7 +785,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const eff = p['effect'] as string;
         const text =
           k === 'ap'
-            ? `  ✹ Minefield in ${where}${p['factors'] ? ` (${p['factors']} A-P factors)` : ''} attacks ${v}: DR ${drText(p['dr'] as number[])}, ${eff === 'immobilized' ? 'a KIA: Immobilized' : 'no KIA: no effect on an AFV'} (ASLRB B28.42)`
+            ? p['noDr']
+              ? `  ✹ Minefield in ${where}: no DR vs ${v}: its A-P factors can make no KIA, no effect on an AFV (ASLRB B28.42, A14.1)`
+              : `  ✹ Minefield in ${where}${p['factors'] ? ` (${p['factors']} A-P factors)` : ''} attacks ${v}: DR ${drText(p['dr'] as number[])}, ${eff === 'immobilized' ? 'a KIA: Immobilized' : 'no KIA: no effect on an AFV'} (ASLRB B28.42)`
             : k === 'atDr'
               ? `  ✹ A-T mine dr for ${v} in ${where}: ${(p['dr'] as number[])[0]}${eff === 'attack' ? ` ≤ ${p['factors']} A-T factors: an attack` : ': no attack'} (ASLRB B28.51)`
               : `  ✹ A-T mine attack on ${v}: DR ${drText(p['dr'] as number[])}${p['drm'] ? ` +${p['drm']} Aerial AF` : ''} on the 36+ column: ${eff === 'immobilized' ? 'Immobilized' : eff === 'burningWreck' ? 'a Burning Wreck' : 'eliminated'} (ASLRB B28.52)`;
@@ -798,7 +860,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.roadblock.he': {
         const where = `${hexLabel(p['a'] as string)}–${hexLabel(p['b'] as string)}`;
         const th = p['indirect'] ? 'the hit' : `To Hit vs the roadblock: Final ${p['final']} vs ${p['th']}`;
-        out.push({ seq: e.seq, kind: 'check', text: `  ▥ roadblock ${where}: ${th}${p['hit'] ? `, IFT DR ${p['dr']}${p['indirect'] ? ' +2' : ''}: ${p['kia'] ? 'KIA, removed' : 'no KIA'}` : ', missed'} (ASLRB B29.5)` });
+        out.push({ seq: e.seq, kind: 'check', text: `  ▥ roadblock ${where}: ${th}${!p['hit'] ? ', missed' : p['noDr'] ? `, no IFT DR: no KIA possible on the ${p['column']} column (ASLRB A14.1)` : `, IFT DR ${p['dr']}${p['indirect'] ? ' +2' : ''}: ${p['kia'] ? 'KIA, removed' : 'no KIA'}`} (ASLRB B29.5)` });
         break;
       }
       case 'asl.wire.drop':
@@ -1016,6 +1078,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         // Full ASL: a destination designated (ASLRB A10.51).
         const des = p['designated'] as { unit: string; to: string } | undefined;
         if (des && !hiddenFrom(des.unit)) out.push({ seq: e.seq, kind: 'info', text: `Rout: ${name(des.unit)} designates ${hexLabel(des.to)} as its destination (ASLRB A10.51)` });
+        // Full ASL: an enemy unit made Known as the rout ended stands ADJACENT to it (Q&A to A10.5 & A12.3).
+        const again = p['reopened'] as { unit: string; loc: string } | undefined;
+        if (again) out.push({ seq: e.seq, kind: 'info', text: `Rout: ${name(again.unit)} may not end its rout in ${hexLabel(again.loc)} beside an enemy unit made Known there: it must rout on with the MF it has left (ASLRB A10.533, A12.32, A10.51)` });
         break;
       }
       case 'asl.volBreak': {
@@ -1253,6 +1318,133 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.encircle.shown':
         out.push({ seq: e.seq, kind: 'info', text: `${hexLabel(p['loc'] as string)} is Encircled (A7.7): the Morale drop decided a check there` });
         break;
+      // Full ASL Snipers (ASLRB A14.2): a counter placed before play.
+      case 'asl.sniper.placed': {
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        out.push({ seq: e.seq, kind: 'info', text: `${side} Sniper counter placed in ${hexLabel(p['hex'] as string)} (SAN ${p['san']}, A14.2)` });
+        break;
+      }
+      // A DR equal to the enemy SAN calls for a Sniper attack (A14.1); its dr (A14.2); a forfeit and the move (A14.2).
+      case 'asl.sniper.activated': {
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        out.push({ seq: e.seq, kind: 'info', text: `SAN ${p['total']}: a ${side} Sniper attack is called for (A14.1)` });
+        break;
+      }
+      case 'asl.sniper.dr': {
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        out.push({ seq: e.seq, kind: 'info', text: `${side} Sniper dr ${p['dr']}: ${p['effective'] ? 'effective' : 'no effect'} (A14.2)` });
+        break;
+      }
+      case 'asl.sniper.forfeit': {
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        out.push({ seq: e.seq, kind: 'info', text: `${side} Sniper forfeits the dr ${p['dr']} attack to reposition (A14.2)` });
+        break;
+      }
+      case 'asl.sniper.moved': {
+        const side = statics(env).scenario.sides.find((x) => x.side === p['side'])?.name ?? String(p['side']);
+        const how = p['reposition'] ? 'repositioned' : p['alternate'] ? 'moved on to the closest hex with a target' : 'moved';
+        out.push({ seq: e.seq, kind: 'info', text: `${side} Sniper counter ${how} from ${hexLabel(p['from'] as string)} to ${hexLabel(p['to'] as string)} (${p['alternate'] ? 'A14.21' : 'A14.2'})` });
+        break;
+      }
+      // The target (A14.2, A14.21, A14.22, A14.23): the Random Location DR, the comparison, the choices, Random Selection.
+      case 'asl.sniper.located': {
+        const side = sniperSide(p['side']);
+        const [white, coloured] = p['dr'] as [number, number];
+        const to = p['to'] ? hexLabel(p['to'] as string) : 'off the map: no target there';
+        out.push({ seq: e.seq, kind: 'info', text: `${side} Sniper Random Location DR ${coloured} (coloured: hexside ${p['hexside']}) + ${white} (white: ${white} hex${white === 1 ? '' : 'es'}) from ${hexLabel(p['from'] as string)} → ${to} (A14.2, C1.31)` });
+        break;
+      }
+      case 'asl.sniper.noEligible':
+        out.push({ seq: e.seq, kind: 'info', text: `  The "?" stack in ${sniperLoc(p['loc'] as string)} holds no eligible Sniper target (A14.22, A14.23)` });
+        break;
+      case 'asl.sniper.compared': {
+        const tem = p['tem'] as Record<string, number>;
+        out.push({ seq: e.seq, kind: 'info', text: `  Equidistant hexes, lowest in-hex TEM/SMOKE DRM: ${Object.entries(tem).map(([l, v]) => `${sniperLoc(l)} +${v}`).join(', ')} → ${(p['lowest'] as string[]).map(sniperLoc).join(' or ')} (A14.21)` });
+        break;
+      }
+      case 'asl.sniper.declared': {
+        const n = p['n'] as number;
+        out.push({ seq: e.seq, kind: 'info', text: `  The "?" stack in ${sniperLoc(p['loc'] as string)} holds ${n === 0 ? 'no unit: a Dummy stack, eliminated' : `${n} eligible target${n === 1 ? '' : 's'}`} (A14.23)` });
+        break;
+      }
+      case 'asl.sniper.selection': {
+        const rolls = (p['rolls'] as { target: string; dr: number }[]).map((r) => `${sniperTarget(r.target, p['side'])} ${r.dr}`).join(', ');
+        out.push({ seq: e.seq, kind: 'info', text: `  Random Selection: ${rolls} → ${(p['chosen'] as string[]).map((t) => sniperTarget(t, p['side'])).join(' and ')} (A.9, A14.2)` });
+        break;
+      }
+      case 'asl.sniper.target': {
+        const t = p['targets'] as string[];
+        out.push({ seq: e.seq, kind: 'info', text: `${sniperSide(p['side'])} Sniper attacks ${t.map((x) => sniperTarget(x, p['side'])).join(', then ')} in ${sniperLoc(p['loc'] as string)}${t.length > 1 ? ' (the others each with a new Sniper dr)' : ''} (A14.2)` });
+        break;
+      }
+      case 'asl.sniper.tieDr':
+        out.push({ seq: e.seq, kind: 'info', text: `  New Sniper dr ${p['dr']} vs ${sniperTarget(p['target'] as string, p['side'])}: ${p['effective'] ? 'effective' : 'no effect'} (A14.2)` });
+        break;
+      case 'asl.sniper.noTarget':
+        out.push({ seq: e.seq, kind: 'info', text: `${sniperSide(p['side'])} Sniper finds no eligible target on the map (A14.21)` });
+        break;
+      // The result (A14.3, A14.31): told by the target's public token; a concealed target that kept its "?" shows nothing.
+      case 'asl.sniper.result': {
+        // Named as it was when hit (its `def` then); the owner of a target kept unseen reads its true result (`own`, his alone).
+        const own = p['own'] as { unit: string; def: string; effect: string } | undefined;
+        const unit = own?.unit ?? (p['unit'] as string | undefined);
+        const def = own?.def ?? (p['def'] as string | undefined);
+        const what = unit && env.state.pieces[unit] ? pieceLabel(env, def && statics(env).counters[def] ? { ...env.state.pieces[unit]!, defId: def } : env.state.pieces[unit]!) : sniperTarget(p['target'] as string, p['side']);
+        const effect: Record<string, string> = {
+          eliminated: 'eliminated',
+          wounded: 'wounded (A17.1)',
+          broken: 'broken, DM (A10.62)',
+          reduced: 'Casualty Reduced',
+          pinned: 'pinned',
+          stun: 'its CE crew Stunned (D5.34)',
+          STUN: 'its CE crew STUNned and Recalled (D5.34)',
+          none: 'no further effect',
+          dummy: 'a Dummy stack, eliminated',
+          dummies: 'Dummies, eliminated',
+          unseen: 'no visible effect: it keeps its "?" (A12.121)',
+        };
+        const told = own ? `${effect[own.effect] ?? own.effect}${p['effect'] === 'unseen' ? '; it keeps its "?", the enemy sees no effect (A12.121)' : ''}` : (effect[p['effect'] as string] ?? String(p['effect']));
+        // One citation group: the result's own rule joins A14.3 ("wounded (A14.3, A17.1)").
+        const cited = /^(.*) \(([^()]*)\)$/.exec(told);
+        const result = cited ? `${cited[1]} (A14.3, ${cited[2]})` : `${told} (A14.3)`;
+        out.push({ seq: e.seq, kind: 'info', text: `${sniperSide(p['side'])} Sniper attack (dr ${p['dr']}) on ${what} in ${sniperLoc(p['loc'] as string)}: ${result}` });
+        out.push(...afterSniperResult);
+        afterSniperResult = [];
+        break;
+      }
+      // The Sniper Check (A14.4): the participants the Sniper side sees, the DR, and the DRM when it sees them all; the side
+      // that made it is told all of its own (`own`, its view alone).
+      case 'asl.sniper.check': {
+        const own = p['own'] as { units: string[]; drm: number; final: number } | undefined;
+        const units = (own?.units ?? (p['units'] as string[])).map((u) => (env.state.pieces[u] ? pieceLabel(env, env.state.pieces[u]!) : u));
+        const drm = own?.drm ?? (p['drm'] as number | undefined);
+        const dr = drm !== undefined ? `DR ${p['dr']} ${drm < 0 ? '-' : '+'} ${Math.abs(drm)} = ${own?.final ?? p['final']}` : `DR ${p['dr']}`;
+        const result = p['result'] === 'eliminated' ? 'the Sniper is eliminated' : p['result'] === 'pinned' ? 'the Sniper is pinned' : 'no effect';
+        out.push({ seq: e.seq, kind: 'info', text: `${sniperSide(p['by'])} Sniper Check in ${sniperLoc(p['loc'] as string)}${units.length ? ` by ${units.join(', ')} (now TI)` : ''}: ${dr}: ${result} (A14.4)` });
+        break;
+      }
+      case 'asl.sniper.pinned': {
+        const line: LogLine = { seq: e.seq, kind: 'info', text: `${sniperSide(p['side'])} Sniper pinned by the ${sniperSide(p['by'])} ${p['how'] === 'check' ? 'Sniper Check (A14.4)' : 'Sniper (A14.31)'}: no further attack or repositioning this Player Turn` };
+        if (p['how'] === 'attack' && resultFollows(i)) afterSniperResult.push({ ...line, text: `  ${line.text}` });
+        else out.push(line);
+        break;
+      }
+      case 'asl.sniper.unpinned':
+        out.push({ seq: e.seq, kind: 'info', text: `${sniperSide(p['side'])} Sniper is no longer pinned (A14.31)` });
+        break;
+      case 'asl.sniper.pinnedForfeit':
+        out.push({ seq: e.seq, kind: 'info', text: `SAN ${p['total']}: the ${sniperSide(p['side'])} Sniper is pinned and forfeits the attack (A14.31)` });
+        break;
+      case 'asl.sniper.eliminated': {
+        const san = p['san'] as number;
+        const line: LogLine = { seq: e.seq, kind: 'info', text: `${sniperSide(p['side'])} Sniper eliminated by the ${sniperSide(p['by'])} ${p['how'] === 'check' ? 'Sniper Check' : 'Sniper'}: SAN now ${san}${san < 2 ? ', the counter is removed: no further Sniper attacks (A14.4, A14.1)' : ' (A14.4)'}` };
+        if (p['how'] === 'attack' && resultFollows(i)) afterSniperResult.push({ ...line, text: `  ${line.text}` });
+        else out.push(line);
+        break;
+      }
+      case 'asl.sniper.dropped':
+        out.push({ seq: e.seq, kind: 'info', text: `SAN ${p['total']}: the ${sniperSide(p['side'])} Sniper counter is removed, so the attack called for is not made (A14.1)` });
+        break;
       // Full ASL MG rules (ASLRB A9.22-A9.223, A9.61, A9.73, A9.8).
       case 'asl.fireLane.placed': {
         const lane = p['lane'] as { id: string; mg: string; grain: string; end: string; locs: { loc: string; fp: number }[]; path: string[] };
@@ -1397,7 +1589,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           out.push({ seq: e.seq, kind: 'info', text: `  ▣ Pillbox in ${hexLabel(c.hex)}: ${p['reason'] === 'smoke' ? 'SMOKE placed' : 'an attack made'} from within makes its contents Known to the enemy within 16 hexes with a LOS to it (ASLRB B30.7)` });
           break;
         }
-        const how = { los: 'a Good Order enemy unit in LOS', tem: 'its TEM being claimed', concealment: 'a unit in it losing concealment', entry: 'a unit entering it', attempt: 'an enemy move it bars', attack: 'its attack', search: 'a Search', grown: 'a new foxhole dug there replacing its counter (ASLRB B27.12)', rout: 'a routing unit going beneath it, out of reach of Interdiction (ASLRB B27.41)', strength: (p['counter'] as FortRecord).hidden ? 'a minefield attack whose result had to be verified: its strength is shown (ASLRB B28.41)' : 'its strength being shown (ASLRB B28.41, B28.53)', mineAttack: 'its attack on a unit entering or leaving: a Known Minefield counter, strength down (ASLRB B28.1, B28.48)', dummyFound: 'a unit entering it: an unmined hex of the belt, marked with a Dummy (ASLRB B28.47)' }[p['reason'] as string] ?? String(p['reason']);
+        const how = { los: 'a Good Order enemy unit in LOS', tem: 'its TEM being claimed', concealment: 'a unit in it losing concealment', entry: 'a unit entering it', attempt: 'an enemy move it bars', attack: 'its attack', search: 'a Search', grown: 'a new foxhole dug there replacing its counter (ASLRB B27.12)', rout: 'a routing unit going beneath it, out of reach of Interdiction (ASLRB B27.41)', sniper: 'its owner, for an enemy Sniper\'s Alternate Target (ASLRB A14.21)', strength: (p['counter'] as FortRecord).hidden ? 'a minefield attack whose result had to be verified: its strength is shown (ASLRB B28.41)' : 'its strength being shown (ASLRB B28.41, B28.53)', mineAttack: 'its attack on a unit entering or leaving: a Known Minefield counter, strength down (ASLRB B28.1, B28.48)', dummyFound: 'a unit entering it: an unmined hex of the belt, marked with a Dummy (ASLRB B28.47)' }[p['reason'] as string] ?? String(p['reason']);
         out.push({ seq: e.seq, kind: 'info', text: `  ▣ ${fortKindName(c)} in ${hexLabel(c.hex)} revealed by ${how} (ASLRB A12.33)` });
         break;
       }
@@ -1412,7 +1604,8 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const loc = p['loc'] as string | undefined;
         const what = loc ? `${hexLabel(hexOfLoc(loc))}${levelOfLoc(loc) ? ` level ${levelOfLoc(loc)}` : ''} is a Fortified Building Location` : `Building ${hexLabel(p['hex'] as string)} is fortified`;
         const how = p['reason'] === 'fire' ? 'fire on' : p['reason'] === 'attempt' ? 'a unit trying to enter' : 'a unit entering';
-        out.push({ seq: e.seq, kind: 'info', text: `  ▣ ${what} (+1 TEM): revealed by ${how} ${hexLabel(p['hex'] as string)}` });
+        if (p['reason'] === 'sniper') out.push({ seq: e.seq, kind: 'info', text: `  ▣ ${what} (+1 TEM): revealed by its owner for an enemy Sniper's Alternate Target (ASLRB A14.21)` });
+        else out.push({ seq: e.seq, kind: 'info', text: `  ▣ ${what} (+1 TEM): revealed by ${how} ${hexLabel(p['hex'] as string)}` });
         break;
       }
       case 'sk1.cc.state': {
@@ -1559,6 +1752,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           out.push({ seq: e.seq, kind: 'info', text: `  ${grenades[1]}: dr ${dr} (needs ≤ ${need}) → ${dr <= need ? 'Smoke placed' : 'no Smoke'}` });
           break;
         }
+        // A wound's severity dr (A17.11; SK1 3.2.1): named for the attack that caused the wound, a Sniper's with its rules.
+        const wound = /^(.+): wound severity$/.exec(label);
+        if (wound) {
+          const cause = SNIPER_CAUSE.test(wound[1]!) ? `a ${woundCause(env, wound[1]!)}` : woundCause(env, wound[1]!);
+          out.push({ seq: e.seq, kind: 'info', text: `  Wound severity dr ${(p['dice'] as number[]).join(', ')} (${cause})` });
+          break;
+        }
         // Leader Creation has its own line with the outcome.
         if (/Smoke|Recover|Repair|Ambush|wound/i.test(label)) {
           const dice = p['dice'] as number[];
@@ -1641,13 +1841,12 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'sk2.ordnance.rof': {
         const kept = p['kept'] as boolean;
         const why = p['why'] as string | null;
-        const ROF_WHY: Record<string, string> = { intensive: 'Intensive Fire never retains ROF', malfunction: 'the Gun malfunctioned', pinned: 'a pinned crew\'s Gun cannot retain ROF', afph: 'no Rate of Fire in the Advancing Fire Phase', area: 'fire on the Area Target Type uses up all of a Gun\'s ROF (it may still Intensive Fire)' };
         // A Defensive First Fire hit leaves Residual FP, but not from a Weapon that uses Intensive Fire or
         // malfunctions (SK4 3.3.5): said here, since no counter appears.
         let shot: Record<string, unknown> | undefined;
         for (let j = i - 1; j >= 0 && !shot; j--) if (events[j]!.type === 'sk2.ordnance.shot' && (events[j]!.payload as { weapon: string }).weapon === p['weapon']) shot = events[j]!.payload as Record<string, unknown>;
         const noResidual = (why === 'intensive' || why === 'malfunction') && shot && ['first', 'subsequentFirst', 'fpf'].includes(shot['mode'] as string) && (shot['outcome'] === 'hit' || shot['outcome'] === 'ch');
-        out.push({ seq: e.seq, kind: 'fire', text: `  ${name(p['weapon'] as string)} ${kept ? `keeps ROF (colored dr ${p['colored']} ≤ ${p['rof']}): it may fire again this phase` : `loses ROF${why === 'exceeded' ? `: colored dr ${p['colored']} > ${p['rof']}` : why ? `: ${ROF_WHY[why] ?? why}` : ''}`}${noResidual ? `; no Residual FP (${why === 'intensive' ? 'Intensive Fire' : 'a malfunctioned Weapon'} leaves none)` : ''}` });
+        out.push({ seq: e.seq, kind: 'fire', text: `  ${name(p['weapon'] as string)} ${kept ? `keeps ROF (colored dr ${p['colored']} ≤ ${p['rof']}): it may fire again this phase` : `loses ROF${why === 'exceeded' ? `: colored dr ${p['colored']} > ${p['rof']}` : why ? `: ${gunRofLossText(why)}` : ''}`}${noResidual ? `; no Residual FP (${why === 'intensive' ? 'Intensive Fire' : 'a malfunctioned Weapon'} leaves none)` : ''}` });
         break;
       }
       case 'sk2.acquired': {
@@ -2023,7 +2222,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({ seq: e.seq, kind: 'info', text: `  ⚔ Hand-to-Hand Close Combat in ${hexLabel(p['hex'] as string)} (SK4 8.1.8.4): kill numbers two higher, -1 for each Japanese attack` });
         break;
       case 'sk4.concealment.gained': {
-        const why: Record<string, string> = { setup: 'an OB concealment counter', 'setup-unseen': 'no enemy unit can see it', reinforcement: 'entering reinforcements set up concealed', endOfTurn: 'out of every unbroken enemy\'s LOS in Concealment Terrain at the end of the Player Turn', hip: 'a hidden unit placed on the board concealed' };
+        const why: Record<string, string> = { setup: 'an OB concealment counter', 'setup-unseen': 'no enemy unit can see it', reinforcement: 'entering reinforcements set up concealed', endOfTurn: 'out of every unbroken enemy\'s LOS in Concealment Terrain at the end of the Player Turn', hip: 'a hidden unit placed on the board concealed', hipAct: 'a hidden unit placed on the board beneath a "?" to act (ASLRB A12.31, A12.14)', comeOut: 'a hidden unit came out beneath a "?" (ASLRB A12.31)' };
         // The enemy reads only of the "?" counter going down: the units under it are its secret (SK4 8.3.2).
         const seen = (p['units'] as string[]).filter((u) => !hiddenFrom(u));
         // Units still hidden (SK2 HIP) show no "?" either: the reader learns nothing of them, nor of their hex (ASLRB A12.3).
@@ -2033,8 +2232,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'sk4.concealment.lost': {
-        const why: Record<string, string> = { detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex', searched: 'in a Location successfully Searched (ASLRB A12.152, Case A/F)', search: 'Searched in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mopUp: 'declared Mopping Up in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)' };
-        out.push({ seq: e.seq, kind: 'info', text: `  ? Concealment lost: ${(p['units'] as string[]).map(name).join(', ')}${p['hex'] ? ` in ${hexLabel(p['hex'] as string)}` : ''} (${why[p['reason'] as string] ?? p['reason']})` });
+        const why: Record<string, string> = { ccReaction: 'attacked by CC Reaction Fire in a Good Order enemy\'s LOS (ASLRB A12.141, D7.21)', sniper: 'attacked by a Sniper dr in a Good Order enemy\'s LOS (ASLRB A12.121, Case A/E; A14.3)', detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s or vehicle\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', reduced: 'suffered Casualty Reduction (ASLRB A12.14)', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex', searched: 'in a Location successfully Searched (ASLRB A12.152, Case A/F)', search: 'Searched in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mopUp: 'declared Mopping Up in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', berserk: 'went berserk in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', overstacked: 'overstacked in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', captured: 'captured (ASLRB A12.121, Case A)', ife: 'its Gun used IFE in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', range0: 'its Gun fired at a range of zero in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', opportunity: 'designated an Opportunity Firer in a Good Order enemy\'s LOS (ASLRB A12.14)', tc: 'took a Task Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', lltc: 'took a Leader Loss check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', entrench: 'attempted to entrench in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', kindle: 'attempted to set a Fire in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', pf: 'took a PF check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', clearance: 'made a Clearance attempt in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', sniperCheck: 'made a Sniper Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C; A14.4)', caseH: 'out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.2, Case H)', motion: 'in Motion in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', vehicleHit: 'a vehicle hit by ordnance in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', immobilized: 'Immobilized by A-T mines in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', smokeDispenser: 'fired its Smoke Dispenser in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', wreck: 'wrecked: a wreck has no crew (ASLRB A12.1)', pushed: 'pushed its Gun in a Good Order enemy\'s LOS (ASLRB A12.121, Case A)' };
+        // A vehicle's "?" goes for MP spent in a Good Order enemy's LOS, at any range (the Concealment Table's vehicle row,
+        // Case B; ASLRB A12.2): it has no Assault Movement.
+        const units = p['units'] as string[];
+        const vehicles = env.query('concealment.fullAsl', {}, false) && units.length > 0 && units.every((u) => env.state.pieces[u] && defOf(env, env.state.pieces[u]!).kind === 'vehicle');
+        const reason = vehicles && p['reason'] === 'moved' ? 'spent MP in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)' : (why[p['reason'] as string] ?? p['reason']);
+        out.push({ seq: e.seq, kind: 'info', text: `  ? Concealment lost: ${units.map(name).join(', ')}${p['hex'] ? ` in ${hexLabel(p['hex'] as string)}` : ''} (${reason})` });
         break;
       }
       case 'asl.cz.dummyRemoved': {
@@ -2055,14 +2259,24 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           voluntary: 'its owner removed it (ASLRB A12.14)',
           paatc: 'failed its PAATC (ASLRB A12.41)',
           cc: 'Dummies are removed before CC designation (ASLRB A11.19)',
+          vehicleMoved: 'spent MP, as the vehicle it claims, in a Good Order enemy\'s LOS (ASLRB A12.11, A12.2, Case B)',
+          caseH: 'claiming a vehicle, out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.11, A12.2, Case H)',
+          motion: 'claiming a vehicle in Motion, in a Good Order enemy\'s LOS (ASLRB A12.11, A12.2, Case B)',
+          strip: 'a concealed enemy unit was shown to force it (ASLRB A12.14)',
+          hit: 'a 5/8" Dummy stack hit by ordnance (Q&A to ASLRB A12.11 & D4.2)',
+          hindrance: 'its AFV Hindrance would have changed an attack, and it could show no AFV (ASLRB D9.4)',
         };
         const n = p['n'] as number | undefined;
         const what = p['beneath'] ? `${n ?? 'the'} Dummy "?" beneath the "?" over real units` : `${n ? `${n} ` : ''}Dummy "?"${n === 1 ? '' : ' (a Dummy stack)'}`;
         out.push({ seq: e.seq, kind: 'info', text: `  ? ${hexLabel(p['loc'] as string)}: ${what} removed: ${why[p['reason'] as string] ?? p['reason']}` });
         break;
       }
+      case 'asl.cz.noVehicle': {
+        out.push({ seq: e.seq, kind: 'info', text: `  ? The hit on the 5/8" "?" in ${hexLabel(p['loc'] as string)} strikes no vehicle: none is there (ASLRB C3.31)` });
+        break;
+      }
       case 'asl.cz.shown': {
-        const why: Record<string, string> = { strip: 'to strip an enemy "?" (ASLRB A12.14)', wa: 'to keep Wall Advantage (ASLRB B9.324)', mines: 'to a minefield it enters (ASLRB A12.11)', cc: 'its Strength Factor in Close Combat (ASLRB A11.19)' };
+        const why: Record<string, string> = { strip: 'to strip an enemy "?" (ASLRB A12.14)', wa: 'to keep Wall Advantage (ASLRB B9.324)', mines: 'to a minefield it enters (ASLRB A12.11)', cc: 'its Strength Factor in Close Combat (ASLRB A11.19)', forceOut: 'to force an enemy hidden Gun or concealed vehicle out (ASLRB A12.14, A12.34, A12.2)', paatc: 'a vehicle entering a concealed enemy\'s Location, before the PAATC it calls for (ASLRB A12.41, A12.15)', hindrance: 'its AFV Hindrance changes an attack: no Dummy stack (ASLRB D9.4)' };
         out.push({ seq: e.seq, kind: 'info', text: `  ? A "?" in ${hexLabel(p['loc'] as string)} shows a ${dl(p['def'] as string)} and keeps its "?" (${p['reason'] ? (why[p['reason'] as string] ?? String(p['reason'])) : 'a non-Dummy unit demanded, ASLRB A12.15'})` });
         break;
       }
@@ -2143,12 +2357,45 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       case 'sk2.hip.revealed':
       case 'sk2.hip.unitRevealed': {
-        const why: Record<string, string> = { fire: 'it fired', ca: 'it changed its Covered Arc', moved: 'it moved', seen: 'a Good Order enemy within 16 hexes has a LOS to it in Open Ground', entered: 'an enemy unit tried to enter its hex', hit: 'an attack affected it', advanced: 'an enemy unit advanced into its hex', manhandle: 'it was manhandled' };
+        const why: Record<string, string> = { fire: 'it fired', ca: 'it changed its Covered Arc', moved: 'it moved', seen: 'a Good Order enemy within 16 hexes has a LOS to it in Open Ground', entered: 'an enemy unit tried to enter its hex', hit: 'an attack affected it', advanced: 'an enemy unit advanced into its hex', manhandle: 'it was manhandled', berserk: 'it went berserk in a Good Order enemy\'s LOS (ASLRB A12.14, A12.3)', overstacked: 'it is overstacked in a Good Order enemy\'s LOS (ASLRB A12.14, A12.3)', voluntary: 'revealed rather than take the PAATC an enemy vehicle entering its Location calls for (ASLRB A12.41, A12.3)', paatc: 'failed the PAATC an enemy vehicle entering its Location calls for, and is pinned (ASLRB A12.41, A12.3)', search: 'found by a Search (ASLRB A12.152)', caseH: 'on the road out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.2, A12.3, Case H)' };
         const who = (e.type === 'sk2.hip.revealed' ? p['gun'] : p['unit']) as string;
+        if (p['reason'] === 'seen' && env.query('concealment.fullAsl', {}, false)) {
+          // Full ASL: out of Concealment Terrain a hidden Gun "must be placed onboard under a '?' as soon as a Good Order enemy
+          // ground unit has a LOS to it", at any range (ASLRB A12.34). The other side sees a "?" placed, never what is beneath.
+          const pc = env.state.pieces[who];
+          const masked = !!pc && pc.side !== viewer && (hiddenFrom(who) || pc.tags['concealed'] === true);
+          out.push({ seq: e.seq, kind: 'info', text: masked ? `  ▣ A "?" is placed in ${hexLabel(p['hex'] as string)}: a hidden unit there out of Concealment Terrain is in a Good Order enemy ground unit's LOS (ASLRB A12.34)` : `  ▣ Hidden ${name(who)} in ${hexLabel(p['hex'] as string)} goes beneath a "?": out of Concealment Terrain, it is in a Good Order enemy ground unit's LOS (ASLRB A12.34)` });
+          break;
+        }
         out.push({ seq: e.seq, kind: 'info', text: `  ▣ Hidden ${name(who)} revealed in ${hexLabel(p['hex'] as string)}: ${why[p['reason'] as string] ?? p['reason']}` });
         break;
       }
     }
+  }
+  // A Sniper attack called for by a DR (ASLRB A14.1), or forfeited by a pinned Sniper (A14.31), is told after the line of the
+  // DR that called it and its results: the activation is noted as the DR is rolled, before the attack it belongs to is told.
+  const SAN_EVENTS = new Set(['asl.sniper.activated', 'asl.sniper.pinnedForfeit']);
+  const typeAt = new Map(events.map((e) => [e.seq, e.type]));
+  const isSan = (l: LogLine) => l.kind === 'info' && !l.text.startsWith(' ') && SAN_EVENTS.has(String(typeAt.get(l.seq)));
+  // The entry's later rolls may call for attacks too (a LLMC DR after a MC DR): every SAN line of the entry goes after all of
+  // it, in the order called, so none of the entry's lines reads as a SAN line's own.
+  for (let i = 0; i < out.length; i++) {
+    if (!isSan(out[i]!)) continue;
+    let j = i + 1;
+    while (j < out.length && isSan(out[j]!)) j++;
+    // The roll that called it is the last before it. Its line is either above (the rest of its entry, indented, follows) or
+    // the next top-level line (told by an event after the roll): the SAN line goes after that entry.
+    const sanSeq = out[i]!.seq;
+    const rollSeq = Math.max(0, ...events.filter((e) => e.type === 'dice.rolled' && e.seq < sanSeq).map((e) => e.seq));
+    const above = i > 0 && out[i - 1]!.seq >= rollSeq && out[i - 1]!.seq < sanSeq;
+    let k = j;
+    if (!above && k < out.length && !out[k]!.text.startsWith(' ') && out[k]!.kind !== 'phase' && !String(typeAt.get(out[k]!.seq)).startsWith('asl.sniper.')) k++;
+    while (k < out.length && (out[k]!.text.startsWith(' ') || isSan(out[k]!))) k++;
+    if (k > j) {
+      const span = out.slice(i, k);
+      out.splice(i, k - i, ...span.filter((l) => !isSan(l)), ...span.filter(isSan));
+    }
+    i = k - 1;
   }
   // Each line's emblem: the unit it is about, else its side; a result, ROF or Residual FP line without one is its shot's.
   const bySeq = new Map(events.map((e) => [e.seq, e]));

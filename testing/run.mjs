@@ -22,6 +22,7 @@ export const SLOW = [
   '**/test/commercial/scenarios.test.ts',
   'packages/content/test/scenarios.test.ts',
   'packages/content/test/fixtures.test.ts',
+  'packages/content/test/sniperFixtures.test.ts',
   'packages/content/test/encirclementFixtures.test.ts',
   'packages/content/test/sprayingFireFixtures.test.ts',
   'functions/test/windowModes.test.ts',

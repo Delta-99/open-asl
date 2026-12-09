@@ -1,4 +1,5 @@
 import type { Ctx, PieceId, RuleModule } from '@asl/engine';
+import { noteOriginalDr } from '../common/dice';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
@@ -58,6 +59,7 @@ export function paatc(ctx: Ctx, unit: PieceId, vehicle: PieceId, reason: 'advanc
   const morale = ctx.query('unit.morale', { unit }, m.morale);
   const { drm, explain } = paatcDrm(ctx, unit);
   const roll = ctx.roll(`PAATC ${unit} vs ${vehicle}`);
+  noteOriginalDr(ctx, roll, 'TC', p.side, unit);
   const passed = roll.total + drm <= morale;
   ctx.emit('sk3.paatc', { unit, vehicle, reason, dr: roll.dice as [number, number], drm, explain, morale, passed });
   if (passed) setTags(ctx, unit, { [PAATC_PASSED + vehicle]: true });

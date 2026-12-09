@@ -2,7 +2,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { Timestamp } from 'firebase-admin/firestore';
 import { BOOKING_LEAD_MS, COL, RANDOM_SIDE, hasBookableStart, type Competition, type GameListingDoc, type MatchDoc, type MatchVisibility, type PublicProfileDoc, type UserDoc } from '@asl/platform';
-import { db, now } from './lib/app';
+import { REPLAYS, db, now } from './lib/app';
 import { requireMember, requireString } from './lib/auth';
 import { firstDeadline } from './lib/clock';
 import { drawSide, otherSide, prepareScenario, requireRuleset, requireSideChoice } from './lib/scenarios';
@@ -158,7 +158,7 @@ export const withdrawGameListing = onCall(async (req) => {
   return { status };
 });
 
-export const startScheduledGame = onCall(async (req) => {
+export const startScheduledGame = onCall(REPLAYS, async (req) => {
   const { uid } = requireMember(req);
   const id = requireString(req.data?.listingId, 'listingId');
   const listingDocument = listingRef(id);

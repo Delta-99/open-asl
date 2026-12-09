@@ -19,12 +19,17 @@ import { T4 } from '../sk4/status';
  * not declared), and a building a concealed Russian stack takes still reads as it did before. Victory Conditions are
  * judged on the truth (A26.15 "until game end"). A spectator sees the declared Control.
  *
- * Residual (recorded in the concealment brief): a side that took Control with a concealed unit (not declared) and then
- * lost it to a concealed enemy (not declared either) is shown the declared Control, not its own former Control.
+ * What a side knows of Control is kept with its own history too (`known`, per side): built from all its own units and the
+ * enemy units it sees, never from the truth. So each seat's view moves only on what that seat may know: a hidden enemy unit
+ * that denies the side Control (an AFV entering a Location where a hidden Good Order MMC stays hidden after its PAATC, A12.41)
+ * changes the truth, and nothing in that side's view or event stream. A Location verified (a unit revealed in it, a Search,
+ * a Mopping Up) is set to the truth in every side's record, as in the declared one.
  */
 
 const DECLARED = 'asl.control.declared';
+const KNOWN = 'asl.control.known';
 const NONE: ControlState = { hexes: {}, buildings: {} };
+type Known = Record<SideId, ControlState>;
 
 /** Whether a unit takes part in declared Control: one both sides see, not hidden, not beneath a "?" (A26.15). */
 function declaredUnit(env: QueryEnv, p: Piece): boolean {
@@ -39,18 +44,59 @@ function buildingOf(env: QueryEnv, h: HexId): string | null {
 }
 
 const declaredOf = (env: QueryEnv): ControlState => (env.state.ext[DECLARED] as ControlState | undefined) ?? NONE;
+const knownAll = (env: QueryEnv): Known | undefined => env.state.ext[KNOWN] as Known | undefined;
 
-function updateDeclared(ctx: Ctx) {
-  const { next, changed } = nextControl(ctx, declaredOf(ctx), (p) => declaredUnit(ctx, p));
-  if (changed || ctx.state.ext[DECLARED] === undefined) ctx.emit('asl.control.declared', { state: next });
+/**
+ * Control as `side` knows it (its record), or, where no record was kept yet, as it was read before records were kept: the
+ * truth where it is the side's, the declared Control elsewhere.
+ */
+function knownOf(env: QueryEnv, side: SideId): ControlState {
+  const k = knownAll(env)?.[side];
+  if (k) return k;
+  const stored = storedControl(env);
+  const declared = declaredOf(env);
+  const pick = <T extends string>(truth: Record<T, SideId> | undefined, decl: Record<T, SideId> | undefined): Record<T, SideId> => {
+    const out = {} as Record<T, SideId>;
+    for (const key of new Set([...Object.keys(truth ?? {}), ...Object.keys(decl ?? {})]) as Set<T>) {
+      const v = truth?.[key] === side ? side : decl?.[key];
+      if (v !== undefined) out[key] = v;
+    }
+    return out;
+  };
+  const out: ControlState = { hexes: pick<HexId>(stored.hexes, declared.hexes), buildings: pick(stored.buildings, declared.buildings) };
+  const afv = { ...(declared.afv ?? {}) };
+  for (const [h, former] of Object.entries(stored.afv ?? {})) if (stored.hexes[h] === side) afv[h] = former;
+  if (Object.keys(afv).length) out.afv = afv;
+  const locations = pick(stored.locations, declared.locations);
+  if (Object.keys(locations).length) out.locations = locations;
+  return out;
 }
 
-/** The declared Control of a unit's hex, building and Location set to the truth: it has been verified (A26.15). */
+/** Declared Control and each side's known Control after the units' present positions act on them; one event for all. */
+function updateDeclared(ctx: Ctx) {
+  const { next, changed } = nextControl(ctx, declaredOf(ctx), (p) => declaredUnit(ctx, p));
+  const known: Known = {};
+  let knownChanged = knownAll(ctx) === undefined;
+  for (const side of ctx.state.sides) {
+    const k = nextControl(ctx, knownOf(ctx, side), (p) => p.side === side || declaredUnit(ctx, p));
+    known[side] = k.next;
+    knownChanged = knownChanged || k.changed;
+  }
+  if (changed || knownChanged || ctx.state.ext[DECLARED] === undefined) ctx.emit('asl.control.declared', { state: next, known });
+}
+
+/** Every side's known Control set to `f` of it (a verification: what is verified is known to all). */
+function verifyKnown(ctx: Ctx, f: (c: ControlState) => ControlState): Known {
+  const out: Known = {};
+  for (const side of ctx.state.sides) out[side] = f(knownOf(ctx, side));
+  return out;
+}
+
+/** The declared and known Control of a unit's hex, building and Location set to the truth: it has been verified (A26.15). */
 function verify(ctx: Ctx, unit: string) {
   const p = ctx.state.pieces[unit];
   if (!p || p.loc.kind !== 'hex') return;
   const truth = storedControl(ctx);
-  const declared = declaredOf(ctx);
   const h = p.loc.hex;
   const building = buildingOf(ctx, h);
   const loc = locKey(p.loc);
@@ -61,10 +107,23 @@ function verify(ctx: Ctx, unit: string) {
     else out[k] = v;
     return out;
   };
-  const next: ControlState = { ...declared, hexes: set(declared.hexes, h, truth.hexes[h])!, buildings: set(declared.buildings, building, building ? truth.buildings[building] : undefined)! };
-  const locations = isGroundLoc(loc) ? declared.locations : set(declared.locations, loc, truth.locations?.[loc]);
-  if (locations && Object.keys(locations).length) next.locations = locations;
-  if (JSON.stringify(next) !== JSON.stringify(declared)) ctx.emit('asl.control.declared', { state: next });
+  const apply = (c: ControlState): ControlState => {
+    const next: ControlState = { ...c, hexes: set(c.hexes, h, truth.hexes[h])!, buildings: set(c.buildings, building, building ? truth.buildings[building] : undefined)! };
+    const locations = isGroundLoc(loc) ? c.locations : set(c.locations, loc, truth.locations?.[loc]);
+    if (locations && Object.keys(locations).length) next.locations = locations;
+    else delete next.locations;
+    return next;
+  };
+  emitVerified(ctx, apply);
+}
+
+/** The declared and known Control after a verification `apply`, emitted when any of it changed. */
+function emitVerified(ctx: Ctx, apply: (c: ControlState) => ControlState) {
+  const declared = declaredOf(ctx);
+  const next = apply(declared);
+  const known = verifyKnown(ctx, apply);
+  const before = knownAll(ctx);
+  if (JSON.stringify(next) !== JSON.stringify(declared) || ctx.state.sides.some((side) => JSON.stringify(known[side]) !== JSON.stringify(before?.[side]))) ctx.emit('asl.control.declared', { state: next, known });
 }
 
 /**
@@ -74,27 +133,30 @@ function verify(ctx: Ctx, unit: string) {
  */
 export function verifyLocations(ctx: Ctx, locs: LocId[]) {
   const truth = storedControl(ctx);
-  const declared = declaredOf(ctx);
   const map = statics(ctx).map;
-  const hexes = { ...declared.hexes };
-  const locations = { ...(declared.locations ?? {}) };
-  const buildings = { ...declared.buildings };
+  const set = new Set(locs);
+  const verifiedBuildings = [...new Set(locs.map((l) => map.hex(hexOfLoc(l))?.buildingId).filter((x): x is string => !!x))].filter((b) => {
+    const all = [...map.hexes()].filter((h) => h.buildingId === b).flatMap((h) => locationsOf(ctx, h.id).filter((l) => !parseLoc(l).sub));
+    return all.every((l) => set.has(l));
+  });
   const put = <T extends string>(rec: Record<T, SideId>, k: T, v: SideId | undefined) => {
     if (v === undefined) delete rec[k];
     else rec[k] = v;
   };
-  const set = new Set(locs);
-  for (const loc of locs) {
-    if (isGroundLoc(loc)) put(hexes, hexOfLoc(loc), truth.hexes[hexOfLoc(loc)]);
-    else if (!parseLoc(loc).sub) put(locations, loc, truth.locations?.[loc]);
-  }
-  for (const b of new Set(locs.map((l) => map.hex(hexOfLoc(l))?.buildingId).filter((x): x is string => !!x))) {
-    const all = [...map.hexes()].filter((h) => h.buildingId === b).flatMap((h) => locationsOf(ctx, h.id).filter((l) => !parseLoc(l).sub));
-    if (all.every((l) => set.has(l))) put(buildings, b, truth.buildings[b]);
-  }
-  const next: ControlState = { ...declared, hexes, buildings, ...(Object.keys(locations).length ? { locations } : {}) };
-  if (!Object.keys(locations).length) delete next.locations;
-  if (JSON.stringify(next) !== JSON.stringify(declared)) ctx.emit('asl.control.declared', { state: next });
+  const apply = (c: ControlState): ControlState => {
+    const hexes = { ...c.hexes };
+    const locations = { ...(c.locations ?? {}) };
+    const buildings = { ...c.buildings };
+    for (const loc of locs) {
+      if (isGroundLoc(loc)) put(hexes, hexOfLoc(loc), truth.hexes[hexOfLoc(loc)]);
+      else if (!parseLoc(loc).sub) put(locations, loc, truth.locations?.[loc]);
+    }
+    for (const b of verifiedBuildings) put(buildings, b, truth.buildings[b]);
+    const next: ControlState = { ...c, hexes, buildings, ...(Object.keys(locations).length ? { locations } : {}) };
+    if (!Object.keys(locations).length) delete next.locations;
+    return next;
+  };
+  emitVerified(ctx, apply);
 }
 
 /**
@@ -112,31 +174,21 @@ export function secureControl(ctx: Ctx, side: SideId, building: string, hexes: H
   };
   const truth = apply(storedControl(ctx));
   if (JSON.stringify(truth) !== JSON.stringify(storedControl(ctx))) ctx.emit('sk1.control', { state: truth });
-  const declared = apply(declaredOf(ctx));
-  if (JSON.stringify(declared) !== JSON.stringify(declaredOf(ctx))) ctx.emit('asl.control.declared', { state: declared });
+  emitVerified(ctx, apply);
 }
 
-/** `stored` (the truth) as `viewer` may see it: the truth where it is the viewer's, the declared Control elsewhere. */
+/**
+ * `stored` (the truth) as `viewer` may see it: the Control the viewer knows (its own units, and the enemy's it sees), and the
+ * declared Control for a spectator. Upper Locations as recorded (a pillbox's Location is added at reading, `control.adjust`).
+ */
 export function controlViewOf(env: QueryEnv, stored: ControlState, viewer: SideId | null): ControlState {
-  const declared = declaredOf(env);
-  if (viewer === null) return declared;
-  const pick = <T extends string>(truth: Record<T, SideId> | undefined, decl: Record<T, SideId> | undefined): Record<T, SideId> => {
-    const out = {} as Record<T, SideId>;
-    for (const k of new Set([...Object.keys(truth ?? {}), ...Object.keys(decl ?? {})]) as Set<T>) {
-      const v = truth?.[k] === viewer ? viewer : decl?.[k];
-      if (v !== undefined) out[k] = v;
-    }
-    return out;
-  };
-  const out: ControlState = { hexes: pick<HexId>(stored.hexes, declared.hexes), buildings: pick(stored.buildings, declared.buildings) };
-  const afv = { ...(declared.afv ?? {}) };
-  for (const [h, former] of Object.entries(stored.afv ?? {})) if (stored.hexes[h] === viewer) afv[h] = former;
-  if (Object.keys(afv).length) out.afv = afv;
-  // Upper Locations as recorded (a pillbox's Location is added at reading, `control.adjust`): the declared Control of
-  // those the truth records.
-  const locations = pick(stored.locations, Object.fromEntries(Object.entries(declared.locations ?? {}).filter(([l]) => l in (stored.locations ?? {}))));
-  if (Object.keys(locations).length) out.locations = locations;
-  return out;
+  const c = viewer === null ? declaredOf(env) : knownOf(env, viewer);
+  // An upper Location the truth no longer records (a pillbox gone, B30.92, B24.121) is not shown either.
+  if (!c.locations) return c;
+  const locations = Object.fromEntries(Object.entries(c.locations).filter(([l]) => l in (stored.locations ?? {})));
+  const { locations: _l, ...rest } = c;
+  void _l;
+  return Object.keys(locations).length ? { ...rest, locations } : rest;
 }
 
 export const aslControlViewModule: RuleModule = {
@@ -145,11 +197,26 @@ export const aslControlViewModule: RuleModule = {
   summary: 'Control by hidden or concealed units is not declared to the other side until game end; Dummies neither gain nor deny it.',
   requires: ['sk1.scenario'],
   install(r) {
-    r.event<{ state: ControlState }>({
+    r.event<{ state: ControlState; known?: Known }>({
       type: 'asl.control.declared',
       apply(d, p) {
         d.ext[DECLARED] = p.state;
+        if (p.known) d.ext[KNOWN] = { ...((d.ext[KNOWN] as Known | undefined) ?? {}), ...p.known };
       },
+    });
+    // Each side's known Control is its own: another seat holds only its own record (A26.15), and an event that changed only
+    // another side's record changes nothing it may see.
+    r.redact({
+      id: 'asl.control.known.redact',
+      ext: KNOWN,
+      redactExt: (slice, viewer) => (viewer !== null && (slice as Known)[viewer] ? { [viewer]: (slice as Known)[viewer] } : {}),
+      events: ['asl.control.declared'],
+      redactEvent: (ev, viewer) => {
+        const p = ev.payload as { state: ControlState; known?: Known };
+        if (!p.known) return ev;
+        return { ...ev, payload: { state: p.state, known: viewer !== null && p.known[viewer] ? { [viewer]: p.known[viewer] } : {} } };
+      },
+      quietWhenUnchanged: () => true,
     });
     r.procedure<ControlUpdatedFn>(CONTROL_UPDATED, (next) => (ctx) => {
       next?.(ctx);

@@ -16,6 +16,7 @@ import { counterTerrainIllegal, entrenchmentAt, fortCounters, fortHiddenAt, remo
 import { isTi, laborTag, parseLabor, tiIllegal } from './labor';
 import { onWire, ownHiddenWire, wireKnownTo } from './wire';
 import { bunkerMove } from './pillboxes';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * Foxholes and trenches in play, and Entrenching (ASLRB B27; full ASL only).
@@ -56,7 +57,7 @@ import { bunkerMove } from './pillboxes';
  *   attempt there with his leadership, taking part (TI, beneath the foxhole) as he does; Labor Status counts (B24.8);
  *   Russian units take -1 (A25.21). Every participant is TI whatever the outcome (A4.8). The EC Chart (B25.5) has no
  *   entry for Entrenching; the +1 in Mud (E3.63), the +2 under Ground Snow (E3.722) and the ban in Extreme Winter
- *   (E3.743) wait for a weather model, as does the Sniper a matching Original DR wakes (A14.2).
+ *   (E3.743) wait for a weather model. Its Original DR may call for a Sniper attack (A14.1, `asl/sniper.ts`).
  * - Falling rubble removes the entrenchment of the hex it lands in (B24.121); its units stand in the rubble.
  */
 
@@ -402,6 +403,7 @@ export const aslEntrenchmentsModule: RuleModule = {
           if (at.director) participants.add(at.director);
           const { drm, explain } = entrenchDrm(ctx, a.loc, at.unit, at.director, joint);
           const roll = ctx.roll(`Entrenching Attempt by ${at.unit}`);
+          noteOriginalDr(ctx, roll, 'Entrenching', pieceOf(ctx, at.unit).side, at.unit);
           const success = roll.total + drm <= 5;
           let capacity: 1 | 2 | 3 | undefined;
           let labor: number | undefined;
@@ -751,6 +753,11 @@ export const aslEntrenchmentsModule: RuleModule = {
         return notes.join(', ');
       },
       when: ({ attack, unit }, env) => !attack.snap && isEntrenched(pieceOf(env, unit)) && !partsFt(env, attack) && !ittAttack(attack) && !hdInstead(env, attack, unit),
+      // A hidden entrenchment's TEM is the firer's secret until claimed (A12.33): what it is shown before then leaves it out.
+      secret: ({ attack, unit }, env) => {
+        const p = env.state.pieces[unit];
+        return p?.loc.kind === 'hex' && !entrenchmentKnownTo(env, p.loc.hex, attack.side);
+      },
       apply(v, { attack, unit }, env) {
         const hex = hexOfLoc(attack.target);
         const tem = env.query('hex.tem', { hex: attack.target }, 0);

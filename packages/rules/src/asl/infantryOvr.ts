@@ -13,6 +13,7 @@ import { isTi } from './labor';
 import { minefieldKnownTo } from './mineTb';
 import { openMandatoryTpbf } from './tpbf';
 import { wireKnownTo } from './wire';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * Infantry Overrun (ASLRB A4.15, A4.151, A4.152, footnote 3; A10.1, A10.2, A10.7, A11.1, A11.12, A11.4, A12.15).
@@ -105,12 +106,20 @@ const ntcLeader = (env: QueryEnv, ms: MoveState): PieceId | undefined =>
   ms.units.filter((u) => !!smc(env, pieceOf(env, u)) && isGoodOrder(env, pieceOf(env, u)) && !isPinned(pieceOf(env, u))).sort((a, b) => leadership(env, a) - leadership(env, b) || (a < b ? -1 : 1))[0];
 const leadership = (env: QueryEnv, l: PieceId, unit?: PieceId) => env.query('unit.leadership', { unit: l, ...(unit ? { for: unit } : {}) }, smc(env, pieceOf(env, l))!.leadership);
 
+/**
+ * The LOS Hindrance DRM of a Location itself: its SMOKE (A24) and, at ground level, a Hindrance terrain (an orchard, brush,
+ * grain in season: B12-B15). Read for the Infantry OVR NTC (A4.15) and the Concealment dr (A12.122).
+ */
+export function locationHindrance(env: QueryEnv, loc: LocId): number {
+  const t = terrainOf(env, loc);
+  return smokeDrm(env, hexOfLoc(loc)) + (isGroundLoc(loc) && t.los === 'hindrance' && (t.id !== 'grain' || grainInSeason(env)) ? 1 : 0);
+}
+
 /** The NTC DRM for entering `to` by Infantry OVR: its TEM and any LOS Hindrance in the Location (A4.15). */
 export function ovrNtcDrm(env: QueryEnv, to: LocId): { drm: number; notes: string[] } {
-  const hex = hexOfLoc(to);
   const tem = env.query('hex.tem', { hex: to }, 0);
   const t = terrainOf(env, to);
-  const hindrance = smokeDrm(env, hex) + (isGroundLoc(to) && t.los === 'hindrance' && (t.id !== 'grain' || grainInSeason(env)) ? 1 : 0);
+  const hindrance = locationHindrance(env, to);
   return { drm: tem + hindrance, notes: [...(tem ? [`${tem > 0 ? '+' : ''}${tem} TEM (${t.name})`] : []), ...(hindrance ? [`+${hindrance} Hindrance in the Location`] : [])] };
 }
 
@@ -215,6 +224,7 @@ export function ovrEnter(ctx: Ctx, ms: MoveState, to: LocId, cost: number, woods
     const p = pieceOf(ctx, unit);
     const morale = ctx.query('unit.morale', { unit }, (mmc(ctx, p) ?? smc(ctx, p))!.morale);
     const r0 = ctx.roll(`Infantry OVR NTC for ${unit}`);
+    noteOriginalDr(ctx, r0, 'TC', p.side, unit);
     return { unit, dr: r0.dice as [number, number], drm: drm + extraDrm, morale, passed: r0.total + drm + extraDrm <= morale };
   };
   const mmcs = ms.units.filter((u) => !!mmc(ctx, pieceOf(ctx, u)));

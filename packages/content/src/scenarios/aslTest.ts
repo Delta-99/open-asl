@@ -38,7 +38,7 @@ export const ASL_TESTBED_SCENARIO: ScenarioDef = {
   ],
   notes: [
     'Development test bed for the Full ASL rules: not a historical scenario, and not balanced. Its forces and rules change as the Chapter A work lands.',
-    'Each side has a SAN for the full ASL sniper rules (A14), which are not in play yet.',
+    'Each side has a SAN of 7 and places its Sniper counter before play, the DEFENDER first (A14.2). A TH, MC, TC, IFT or Entrenching DR of 7 made in a fire phase or the MPh calls for the other side\'s Sniper dr, whose 1 or 2 its owner may forfeit to reposition the counter (A14.1, A14.2), else a Random Location DR from the counter finds the target (A14.2, A14.21) and the dr resolves the attack: a 1 eliminates a SMC or the enemy Sniper, breaks a MMC or STUNs a CE crew; a 2 wounds a SMC, pins a MMC or the enemy Sniper, or Stuns a CE crew; every broken unit there is DM (A14.3, A14.31, A10.62). Then the side attacked may make a Sniper Check with its unpinned Good Order units there that have not fired or moved: they become TI, and a Final DR of 2 or less eliminates the Sniper (its SAN one lower), a 3 pins it (A14.4).',
   ],
   forces: [
     {
@@ -754,5 +754,41 @@ export const ASL_TESTBED_SEARCH_SCENARIO: ScenarioDef = {
   ],
 };
 
+/**
+ * The test bed for concealed vehicles and Guns (full ASL A12.2, A12.11, A12.12, A12.121 vehicle row, A12.3-A12.34): T15's
+ * forces, setup areas, "?" and Victory Conditions, with what the vehicle / unemplaced Gun row of the Concealment Table needs.
+ * The Russians add a T-34 M41 and a second 45L AT Gun with its crew; one squad-equivalent and the T-34 may set up HIP in
+ * Concealment Terrain (A12.3, the full ASL default; a woods-road or orchard-road hex counts for the T-34, A12.2), and either
+ * Gun may set up hidden by A12.34 (out of Concealment Terrain only out of every German LOS). The Germans add a PzKpfw IVF2
+ * (with its Smoke Dispenser) and a 2-2-8 crew with a 50L AT Gun, which loses its Emplacement once pushed (C10.3, C11.2). Any
+ * OB "?" of either side may be 5/8" (A12.2). Board u's woods-road hexes CC4, DD4, EE5 lie in the German setup area, its
+ * orchard-road hexes J5-J8, K8, M6, N5, O5, P4 in the Russian one.
+ */
+export const ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_CONCEALMENT_SCENARIO,
+  id: 'asl-testbed-concealment-vehicles',
+  number: 'T17',
+  title: 'T17 Full ASL Test Bed: Concealed vehicles and Guns',
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Concealed vehicles and Guns (A12.2): 5/8" "?" and 5/8" Dummy stacks, the vehicle row of the Concealment Table (Cases A, B, D, H, J, K), a hidden T-34 and hidden Guns (A12.3, A12.34).',
+  ],
+  forces: ASL_TESTBED_CONCEALMENT_SCENARIO.forces.map((f) =>
+    f.id === 'ru'
+      ? { ...f, units: [...f.units, { def: 'ru.T34M41', count: 1 }, { def: 'ru.228c', count: 1, withSw: ['ru.AT45L'] }] }
+      : f.id === 'ge'
+        ? { ...f, units: [...f.units, { def: 'ge.pzivf2', count: 1 }, { def: 'ge.228c', count: 1, withSw: ['ge.AT50L'] }] }
+        : f,
+  ),
+  ssr: [
+    {
+      module: 'hidden-units',
+      params: { side: 'ru', quota: 1, rule: 'SSR 1' },
+      text: 'One Russian squad (or its equivalent) and the T-34 may set up using HIP in Concealment Terrain (A12.3; a woods-road or orchard-road hex is Concealment Terrain for a vehicle setting up, A12.2). Either Russian Gun may set up hidden per A12.34.',
+    },
+    ...ASL_TESTBED_CONCEALMENT_SCENARIO.ssr.filter((r) => r.module !== 'hidden-units'),
+  ],
+};
+
 /** The scenarios that play under the Full ASL ruleset. */
-export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO];
+export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO, ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO];

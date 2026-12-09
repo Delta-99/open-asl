@@ -1,5 +1,5 @@
 import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
-import { byId, defOf, otherSide, statics } from '../common/pieces';
+import { byId, defOf, isVehicleDef, otherSide, statics } from '../common/pieces';
 import { adjacentLocs, hexOfLoc, locKey, locationsOf, parseLoc, type LocId } from '../common/location';
 import { PHASE_DECISION } from '../common/turn';
 import { inPlaceIllegal, moveInternals, moveState, type MoveState } from '../sk1/movement';
@@ -334,11 +334,12 @@ function searchHex(ctx: Ctx, hex: HexId, side: SideId) {
   const ruledOut: LocId[] = [];
   for (const loc of locationsOf(ctx, hex)) {
     const here = (p: Piece) => p.side === enemy && p.loc.kind === 'hex' && locKey(p.loc) === loc;
-    // Hidden units are placed beneath a "?" (A12.31), then the Table's Case A/F takes it.
-    const hidden = Object.values(ctx.state.pieces).filter((p) => here(p) && isHidden(p) && isInfantry(ctx, p)).sort(byId);
+    // Hidden units, a vehicle among them, are placed beneath a "?" (A12.31; a 5/8" one over a vehicle, A12.2), then the
+    // Table's Case A/F takes it.
+    const hidden = Object.values(ctx.state.pieces).filter((p) => here(p) && isHidden(p) && (isInfantry(ctx, p) || (isVehicleDef(defOf(ctx, p)) && p.tags['wreck'] !== true))).sort(byId);
     for (const p of hidden) found.hidden.push({ def: p.defId, loc });
     if (hidden.length) hiddenBeneathCz(ctx, loc, enemy);
-    // Anything else hidden there (a vehicle, a Gun no unit mans) is revealed outright.
+    // Anything else hidden there (a Gun no unit mans) is revealed outright.
     revealHex(ctx, hex, side, 'search', loc);
     // The Dummies first: then the last real unit's "?" goes with its loss.
     found.dummies += removeDummies(ctx, loc, enemy, 'searched');

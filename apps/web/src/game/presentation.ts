@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Engine, GameState, LoggedEvent } from '@asl/engine';
+import { sniperBeatKinds } from '@asl/rules';
 
 /**
  * What the screen shows of the game: the state as far as the dice have been revealed.
@@ -26,7 +27,8 @@ export interface Presentation {
 /**
  * `instant`: show everything at once (effects off). Otherwise the effects reveal the game as they
  * play (`reveal`); the events before the first roll of an action show at once when nothing else is
- * still playing, so a move or a phase ended without dice never waits.
+ * still playing, so a move or a phase ended without dice never waits. A step of a full ASL Sniper's sequence (ASLRB
+ * A14.2-A14.4) is a beat of its own whether or not it rolls (a Location or a target chosen after the dr): it waits too.
  */
 export function usePresentation(engine: Engine, real: GameState, log: LoggedEvent[], instant = false, seek = 0): Presentation {
   const [target, setTarget] = useState(real.seq);
@@ -45,8 +47,8 @@ export function usePresentation(engine: Engine, real: GameState, log: LoggedEven
   else if (real.seq > auto.current.against) {
     const caughtUp = Math.max(target, auto.current.seq) >= auto.current.against;
     if (caughtUp) {
-      const firstRoll = log.find((e) => e.seq > auto.current.against && e.type === 'dice.rolled');
-      auto.current = { seq: firstRoll ? firstRoll.seq - 1 : real.seq, against: real.seq };
+      const firstBeat = log.find((e) => e.seq > auto.current.against && startsBeat(e));
+      auto.current = { seq: firstBeat ? firstBeat.seq - 1 : real.seq, against: real.seq };
     } else auto.current = { ...auto.current, against: real.seq };
   }
   const shownSeq = instant ? real.seq : Math.min(Math.max(target, auto.current.seq), real.seq);
@@ -69,4 +71,9 @@ export function usePresentation(engine: Engine, real: GameState, log: LoggedEven
   realSeq.current = real.seq;
   const flush = useCallback(() => setTarget((t) => Math.max(t, realSeq.current)), []);
   return { state, log: shownLog, resolving: shownSeq < real.seq, reveal, flush };
+}
+
+/** An event the effects play as a beat of its own: a roll, or a step of a Sniper's sequence (ASLRB A14.2-A14.4). */
+function startsBeat(e: LoggedEvent): boolean {
+  return e.type === 'dice.rolled' || sniperBeatKinds(e).length > 0;
 }

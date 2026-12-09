@@ -7,6 +7,7 @@ import { T, mmc, pieceOf, setTags, sw } from '../sk1/status';
 import { facingOf, hitLocation } from './facing';
 import { T3, isCe, isImmobile, inMotion, isWreck, vehicle } from './status';
 import { applyVehicleEffect, crewTakesResult } from './vehicleStatus';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * Flamethrowers and Demolition Charges against AFVs (SK4 4.2, 4.3):
@@ -112,6 +113,7 @@ function dcVsVehicle(ctx: Ctx, dc: Piece, next: ResolveDcFn) {
     const def = sw(ctx, dc)!;
     const column = iftColumn(ctx, def.fp);
     const crewRoll = ctx.roll(`DC attack on the crew of ${v.id}`);
+    noteOriginalDr(ctx, crewRoll, 'IFT', ctx.state.pieces[dc.tags['dcPlacer'] as PieceId]?.side ?? dc.side);
     const res: IftResult = column === null ? { kind: 'none' } : statics(ctx).tables.ift(column, crewRoll.total + d.ceDrm);
     ctx.emit('sk1.fire.attack', { attack: { mode: 'advancing', target: hex, parts: [dc.id] }, fp: def.fp, column, dr: crewRoll.dice as [number, number], drm: d.ceDrm, cowered: false, explain: [{ id: 'sk3.dc.crew', label: `DC ${def.fp} FP on the CE crew` }, { id: 'sk3.ce', label: `+${d.ceDrm} Crew Exposed` }] });
     ctx.emit('sk1.fire.result', { unit: v.id, result: res, finalDr: crewRoll.total + d.ceDrm });

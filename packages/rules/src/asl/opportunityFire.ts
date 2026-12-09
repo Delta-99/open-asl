@@ -4,7 +4,9 @@ import { hexOfLoc, locOf, type LocId } from '../common/location';
 import { PHASE_DECISION } from '../common/turn';
 import { directorsOf, firedOwnFpThisPhase } from '../sk1/fire';
 import { hasLos } from '../sk1/known';
-import { revealUnit } from '../sk2/hip';
+import { hiddenActs } from '../sk2/hip';
+import { concealmentActive, dropConcealment } from '../sk4/concealment';
+import { isConcealed } from '../sk4/status';
 import { isHidden } from '../sk2/status';
 import { T, actionIllegal, fireMarker, firedMarker, gun, isBroken, isCx, isGoodOrder, mmc, setTags, smc, sw } from '../sk1/status';
 import { isTi } from './labor';
@@ -104,13 +106,19 @@ export function inEnemyView(env: QueryEnv, loc: LocId, side: SideId): boolean {
   });
 }
 
-/** Designate `units`: the counter on each and on its SW and Guns, CX off (A4.51); a hidden unit in enemy view revealed (A12.14). */
+/**
+ * Designate `units`: the counter on each and on its SW and Guns, CX off (A4.51). A hidden unit in enemy view is placed on the
+ * board beneath a "?" (A12.31, a voluntary act), and the designation then costs a "?" in a Good Order enemy's LOS within 16
+ * hexes (A12.14 "is designated as an Opportunity Firer"), as it does any concealed unit's.
+ */
 function designate(ctx: Ctx, units: PieceId[]) {
   const weapons: PieceId[] = [];
   for (const u of [...units].sort()) {
     const at = locOf(ctx.state, ctx.state.pieces[u]!);
-    if (isHidden(ctx.state.pieces[u]!) && at && inEnemyView(ctx, at, ctx.state.pieces[u]!.side)) revealUnit(ctx, u, 'designated an Opportunity Firer in enemy view (ASLRB A7.25, A12.14)');
+    if (isHidden(ctx.state.pieces[u]!) && at && inEnemyView(ctx, at, ctx.state.pieces[u]!.side)) hiddenActs(ctx, u, 'opportunity');
   }
+  const concealed = [...units].sort().filter((u) => isConcealed(ctx.state.pieces[u]!) && !isHidden(ctx.state.pieces[u]!));
+  if (concealed.length && concealmentActive(ctx)) dropConcealment(ctx, concealed, 'opportunity', [...new Set(concealed.map((u) => locOf(ctx.state, ctx.state.pieces[u]!)!))]);
   for (const u of [...units].sort()) {
     const p = ctx.state.pieces[u]!;
     setTags(ctx, u, { [T.fire]: 'opp', [OPP_TAG]: true, ...(isCx(p) ? { [T.cx]: null } : {}) });

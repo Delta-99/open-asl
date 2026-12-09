@@ -96,9 +96,9 @@ export const secretSwModule: RuleModule = {
           if (w) reveal(ctx, w, 'fired');
         },
       });
-    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos'])
+    for (const event of ['sk1.fire.attack', 'sk1.fire.noLos', 'sk1.fire.noDr'])
       r.on<{ attack: { parts: PieceId[] } }>({
-        id: event === 'sk1.fire.attack' ? 'ssr.secret-sw.attack' : 'ssr.secret-sw.attack-noLos',
+        id: event === 'sk1.fire.attack' ? 'ssr.secret-sw.attack' : event === 'sk1.fire.noLos' ? 'ssr.secret-sw.attack-noLos' : 'ssr.secret-sw.attack-noDr',
         event,
         handler(ctx, ev) {
           for (const id of ev.payload.attack.parts) {

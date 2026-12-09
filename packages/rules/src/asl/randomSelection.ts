@@ -8,8 +8,9 @@ import { P as MP, type RandomSelectFn } from '../sk1/morale';
  *
  * The SK text picks exactly that many ("as many targets as the number", "one unit suffers Casualty Reduction",
  * "one MG is malfunctioned"; SK1 3.2.1, 3.8, 4.1), so the shared procedure re-rolls ties. The callers mark the
- * selections where A.9 ties apply (`ties: true`); the others (the MMC a created leader defends with, a sniper
- * target) still pick exactly one.
+ * selections where A.9 ties apply (`ties: true`); the others (the MMC a created leader defends with, a card sniper's
+ * target) still pick exactly one. A full ASL Sniper's target makes its own A.9 selection, ties and all (A14.2,
+ * `asl/sniperTarget.ts`).
  */
 export const aslRandomSelectionModule: RuleModule = {
   id: 'asl.randomSelection',

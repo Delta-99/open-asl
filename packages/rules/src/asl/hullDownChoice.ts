@@ -1,5 +1,9 @@
 import type { Action, Ctx, Decision, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
-import { hexOfLoc } from '../common/location';
+import { hexOfLoc, locOf } from '../common/location';
+import { withoutSecrets } from '../sk1/fire';
+import { vehicle } from '../sk3/status';
+import { vehicleWallTem } from './roadblocks';
+import { hasWaOver } from './wallAdvantage';
 import { pieceOf } from '../sk1/status';
 import { terrainOf } from '../sk1/terrain';
 import { OP, enemyVehicleAt, gunFirstFireMode, shotContext, toHitNumber, type OrdnanceAction, type OrdnancePauseFn, type OrdnanceResumeFn, type OrdnanceShot } from '../sk2/ordnance';
@@ -20,6 +24,12 @@ import { HD_CHOICE_EXT, hullDownLabel, hullDownToFirer, type HdChoiceState, type
  * that makes the vehicle HD is hidden from the firer, no question is put (it would give the trench away; A12.33): the
  * engine applies HD.
  * The choice holds for that one shot: `ext['asl.hd.choice']` is set as the shot resolves and cleared once it has.
+ *
+ * Full ASL, a 5/8" "?" stack (A12.2, A12.11): the question is put on what the board shows, the stack's Location behind a
+ * wall hexside to the firer, whatever is beneath the "?" (a concealed vehicle, a Gun, a 5/8" Dummy stack), so that the pause
+ * tells the firer nothing. Only a real vehicle HD to the firer may answer HD: "May a 5/8 inch Dummy stack claim Hull Down
+ * status behind a wall when being fired on by direct fire ordnance? No" (Q&A [K33] to A12.11 & D4.2). The numbers the question
+ * shows are read without the shot's secret DRM (a concealed target's size, A12.2).
  */
 
 export const HD_CHOICE_DECISION = 'hdChoice';
@@ -61,11 +71,14 @@ export function hdQuestion(env: QueryEnv, a: Action): HdQuestion | null {
   // In Defensive First Fire the vehicle aimed at is the moving one (SK4 3.3.3).
   const ms = a.type.startsWith('defFire.') ? moveState(env) : null;
   const moving = ms?.hex ? firstFireTargets(env, firstFireView(env, ms, target) ?? ms) : undefined;
-  const vehicleId = (d.shot?.targetUnit ?? d.pf?.targetUnit) ?? enemyVehicleAt(env, target, d.side, moving)?.id;
-  if (!vehicleId) return null;
+  const named = (d.shot?.targetUnit ?? d.pf?.targetUnit) ?? enemyVehicleAt(env, target, d.side, moving)?.id;
+  const stack = env.query('ordnance.vttStack', { target, side: d.side }, null);
   const g = d.shot ? env.state.pieces[d.shot.weapon] : undefined;
   const firer = d.shot ? (g?.loc.kind === 'held' ? g.loc.by : d.shot.weapon) : d.pf!.unit;
-  const hd = hullDownToFirer(env, vehicleId, firer, { choice: false });
+  const atStack = !!stack && (!named || !env.query('piece.visibleTo', { piece: named, viewer: d.side }, true));
+  const vehicleId = named ?? stack;
+  if (!vehicleId) return null;
+  const hd = atStack ? stackWallHd(env, stack!, firer) : hullDownToFirer(env, vehicleId, firer, { choice: false });
   if (!hd) return null;
   const hex = hexOfLoc(target);
   const tem = env.query('hex.tem', { hex }, 0);
@@ -85,11 +98,33 @@ export function hdQuestion(env: QueryEnv, a: Action): HdQuestion | null {
     const sc = shotContext(env, d.shot, mode, d.side, view ? { moving: firstFireTargets(env, view), movingInfo: movingInfo(env, view) } : {});
     const th = toHitNumber(env, sc);
     if (th) {
-      needHd = th.th - env.query('ordnance.thDrm', sc, 0);
+      const drm = withoutSecrets(env.explain('ordnance.thDrm', sc, 0));
+      // Read as the target would be with HD, whether the shot now takes the in-hex TEM (Case Q: a 5/8" stack with no real
+      // vehicle HD to the firer beneath it) or not, so the numbers tell nothing of what is beneath.
+      const caseQ = drm.trace.some((t) => t.id === 'sk2.th.tem' && !t.suppressedBy && t.before !== t.after);
+      needHd = th.th - drm.value + (caseQ ? tem : 0);
       needTem = needHd - tem;
     }
   }
   return { vehicle: vehicleId, firer, hd, tem, terrain: terrainOf(env, hex).name, needHd, needTem };
+}
+
+/** HD to the firer of a 5/8" "?" stack's Location, read from the board alone: a wall or roadblock hexside (B9.36). */
+function stackWallHd(env: QueryEnv, top: PieceId, firer: PieceId): HullDown | null {
+  const f = env.state.pieces[firer];
+  const from = f && locOf(env.state, f);
+  if (!from) return null;
+  const wall = vehicleWallTem(env, top, from, (o) => hasWaOver(env, f, o));
+  return wall ? { kind: 'wall', tem: wall.tem, obstacle: wall.o } : null;
+}
+
+/** Why the owner of the stack asked may not answer Hull Down: only a real vehicle HD to the firer may (D4.2; Q&A [K33] to A12.11 & D4.2). */
+function hdRefusal(env: QueryEnv, d: Decision): string | null {
+  const id = d.data?.['vehicle'] as PieceId | undefined;
+  const firer = d.data?.['firer'] as PieceId | undefined;
+  const v = id ? env.state.pieces[id] : undefined;
+  if (!v || !vehicle(env, v)) return v?.tags['czClaim'] !== undefined ? 'A 5/8" Dummy stack may not claim Hull Down (Q&A [K33] to ASLRB A12.11 & D4.2)' : 'Only a vehicle may claim Hull Down (ASLRB D4.2)';
+  return firer && !hullDownToFirer(env, v.id, firer, { choice: false }) ? 'Not Hull Down to the firer (ASLRB D4.2)' : null;
 }
 
 export const aslHullDownChoiceModule: RuleModule = {
@@ -132,11 +167,8 @@ export const aslHullDownChoiceModule: RuleModule = {
     r.action<HdChooseAction>({
       type: 'hd.choose',
       decisionKinds: [HD_CHOICE_DECISION],
-      legal: () => [
-        { type: 'hd.choose', choice: 'hd' },
-        { type: 'hd.choose', choice: 'tem' },
-      ],
-      validate: (_env, a) => (a.choice === 'hd' || a.choice === 'tem' ? null : 'Choose Hull Down or the in-hex TEM'),
+      legal: (env, d) => [...(hdRefusal(env, d) ? [] : [{ type: 'hd.choose' as const, choice: 'hd' as const }]), { type: 'hd.choose' as const, choice: 'tem' as const }],
+      validate: (env, a, d) => (a.choice === 'tem' ? null : a.choice === 'hd' ? hdRefusal(env, d) : 'Choose Hull Down or the in-hex TEM'),
       resolve(ctx, a, d: Decision) {
         const pending = ctx.state.ext[PENDING_EXT] as Pending | undefined;
         ctx.popDecision();
@@ -153,7 +185,7 @@ export const aslHullDownChoiceModule: RuleModule = {
     r.autoResolver({
       id: 'asl.hd.choice.auto',
       decisionKind: HD_CHOICE_DECISION,
-      resolve: (_env, _d, reason) => (reason === 'timeout' ? { type: 'hd.choose', choice: 'hd' } : null),
+      resolve: (env, d, reason) => (reason === 'timeout' ? { type: 'hd.choose', choice: hdRefusal(env, d) ? 'tem' : 'hd' } : null),
     });
   },
 };

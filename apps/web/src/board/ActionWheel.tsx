@@ -287,7 +287,8 @@ function Wheel({ at, title, items, onClose }: Props) {
           onClick={() => (path.length ? setPath((p) => p.slice(0, -1)) : onClose())}
           title={path.length ? 'Back' : 'Close'}
         >
-          <span className="aw-hub-title">{hubLabel}</span>
+          {/* A long label (a submenu's name, "Sniper orders…") wraps onto two smaller lines rather than being cut. */}
+          <span className={`aw-hub-title${hubLabel.length > 8 ? ' long' : ''}`}>{hubLabel}</span>
           <span className="aw-hub-sub">{hubSub}</span>
         </button>
         {why && (
@@ -300,7 +301,7 @@ function Wheel({ at, title, items, onClose }: Props) {
           const disabled = it.kind === 'action' && it.disabled;
           return (
             <button
-              key={`${level.crumbs.join('/')}/${it.label}`}
+              key={`${level.crumbs.join('/')}/${i}/${it.label}`}
               className={`aw-item ${it.kind} ${disabled ? 'disabled' : ''} ${it.kind === 'action' && it.active ? 'active' : ''}`}
               data-x={x}
               data-y={y}

@@ -186,7 +186,7 @@ export function fortifyIllegal(env: QueryEnv, side: SideId, picks: string[] | { 
 }
 
 /** Reveal a fortified Location (by Location, B23.911) or its whole building (a building-wide designation) to the other side. */
-export function revealFortified(ctx: Ctx, loc: HexId | LocId, reason: 'fire' | 'entered' | 'attempt' | 'search' | 'mopUp') {
+export function revealFortified(ctx: Ctx, loc: HexId | LocId, reason: 'fire' | 'entered' | 'attempt' | 'search' | 'mopUp' | 'sniper') {
   const st = fortifiedState(ctx);
   const building = fortifiedBuildingOf(ctx, loc);
   if (!st || !building || fortifiedRevealed(ctx, loc)) return;

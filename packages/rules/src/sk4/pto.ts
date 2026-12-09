@@ -10,6 +10,7 @@ import { isDc, type FireAttackCtx } from '../sk1/fire';
 import type { IftResult } from '../common/statics';
 import { T2 } from '../sk2/status';
 import { T3, isCe, isRecalled, vehicle } from '../sk3/status';
+import { noteOriginalDr } from '../common/dice';
 
 export const PTO_TERRAIN_MODULE = 'pto-terrain';
 
@@ -35,6 +36,7 @@ export function collapseHut(ctx: Ctx, hex: HexId, why: 'kia' | 'afv-entered' | '
   for (const side of ctx.state.sides) {
     for (const u of personnelAt(ctx, hex, side).sort((a, b) => (a.id < b.id ? -1 : 1))) {
       const roll = ctx.roll(`PTC (hut collapses) ${u.id}`, 2);
+      noteOriginalDr(ctx, roll, 'TC', u.side, u.id);
       const pinned = roll.total > 8;
       // A pin nothing can refuse: not through the pin procedure (which skips broken units and the pin-exempt).
       if (pinned) setTags(ctx, u.id, { [T.pinned]: true, [T.pinnedThisTurn]: true });

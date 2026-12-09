@@ -22,6 +22,7 @@ import { clearanceTasks, defaultTbHexsides, tbSidesIllegal, type ClearanceTask }
 import { PARTIAL_EXT, mineClearable, minefieldKnownTo, mineTbThrough, onBoard, partialTbs, partialTbsAt, setPartialTbs, sideOf as sideOfHex, type PartialTb } from './mineTb';
 import { mmc, smc, fireMarker } from '../sk1/status';
 import type { MineEntry } from '../sk1/movement';
+import { drNeeded, noteOriginalDr } from '../common/dice';
 
 /*
  * Minefields in play (ASLRB B28; full ASL only: neither Starter Kit rulebook has minefields).
@@ -135,6 +136,8 @@ export function mineAttack(ctx: Ctx, opts: { hex: HexId; units: PieceId[]; way: 
   const units = opts.units.filter((u) => ctx.state.pieces[u]?.loc.kind === 'hex' && isInfantry(ctx, ctx.state.pieces[u]!)).sort();
   if (!c || !ap || !units.length) return null;
   const roll = ctx.roll(`Minefield attack in ${opts.hex} (ASLRB B28.41)`);
+  // The minefield's owner makes its attack (B28.41, A14.1).
+  noteOriginalDr(ctx, roll, 'IFT', c.side);
   const dr = roll.dice as [number, number];
   const result = statics(ctx).tables.ift(ap, roll.total);
   const shown = result.kind !== 'none';
@@ -638,6 +641,8 @@ export interface MineVehicleEvent {
   effect: 'none' | 'immobilized' | 'wreck' | 'burningWreck' | 'attack';
   /** The factors, when the result had to be verified (B28.41): a KIA, an A-T attack. */
   factors?: number;
+  /** A-P: no DR made, the shown factors unable to make a KIA (ASLRB A14.1). */
+  noDr?: true;
 }
 
 /**
@@ -657,8 +662,15 @@ export function mineVehicle(ctx: Ctx, vid: PieceId, hex: HexId, way: MineWay): b
   const m = c.mines ?? {};
   let stopped = false;
   const ev = (e: Omit<MineVehicleEvent, 'counter' | 'hex' | 'way' | 'vehicle'>) => ctx.emit('asl.mines.vehicle', { counter: c.id, hex, way, vehicle: vid, ...e } satisfies MineVehicleEvent);
-  if (m.ap && !d.unarmored) {
+  // No DR where the A-P factors cannot make a KIA even on a 2 (no DRM, B28.3): it could yield no game result but a SAN
+  // (ASLRB A14.1). Judged on what both sides know: only once the strength is shown (B28.41), so the DR's absence never tells
+  // of it. The minefield is still found (B28.42).
+  if (m.ap && !d.unarmored && m.strengthRevealed && !drNeeded(ctx, { kind: 'IFT', by: c.side, target: hex, yields: statics(ctx).tables.ift(m.ap, 2).kind === 'KIA' })) {
+    revealMines(ctx, c, false);
+    ev({ kind: 'ap', dr: [], effect: 'none', noDr: true });
+  } else if (m.ap && !d.unarmored) {
     const roll = ctx.roll(`Minefield attack on ${vid} in ${hex} (ASLRB B28.42)`);
+    noteOriginalDr(ctx, roll, 'IFT', c.side);
     const res = statics(ctx).tables.ift(m.ap, roll.total);
     const kia = res.kind === 'KIA';
     revealMines(ctx, c, kia);
@@ -685,6 +697,7 @@ export function mineVehicle(ctx: Ctx, vid: PieceId, hex: HexId, way: MineWay): b
         applyVehicleEffect(ctx, vid, 'wreck', 'A-T mines: an unarmored vehicle is eliminated (ASLRB B28.52)');
       } else {
         const roll = ctx.roll(`A-T mine attack on ${vid} (ASLRB B28.52)`);
+        noteOriginalDr(ctx, roll, 'IFT', c.side);
         const drm = aerialAf(Math.min(d.af.hull.front, d.af.hull.side, d.af.hull.rear));
         const res = statics(ctx).tables.ift(36, roll.total + drm);
         const effect: MineVehicleEvent['effect'] = res.kind === 'KIA' ? ((res.n ?? 1) >= 4 ? 'burningWreck' : 'wreck') : 'immobilized';

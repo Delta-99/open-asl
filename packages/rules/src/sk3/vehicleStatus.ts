@@ -7,6 +7,7 @@ import { moveState } from '../sk1/movement';
 import { P as MP, type CheckGroupFn } from '../sk1/morale';
 import { pieceOf, setTags } from '../sk1/status';
 import { T3, isCe, isWreck, vehicle } from './status';
+import { noteOriginalDr } from '../common/dice';
 
 /*
  * What happens to a vehicle (SK4 7.10, 3.2.3, 3.1 g): Shock and Unconfirmed Kill with their Rally
@@ -105,6 +106,7 @@ export function crewTakesResult(ctx: Ctx, vehicleId: PieceId, res: IftResult, re
       return;
     case 'PTC': {
       const roll = ctx.roll(`PTC for the crew of ${vehicleId}`);
+      noteOriginalDr(ctx, roll, 'TC', p.side, vehicleId);
       const passed = roll.total <= d.crewMorale;
       ctx.emit('sk3.vehicle.check', { vehicle: vehicleId, kind: 'PTC', dr: roll.dice as [number, number], morale: d.crewMorale, passed, reason });
       if (!passed) applyVehicleEffect(ctx, vehicleId, 'bu', `${reason}: pinned crew`);
@@ -113,6 +115,7 @@ export function crewTakesResult(ctx: Ctx, vehicleId: PieceId, res: IftResult, re
     case 'NMC':
     case 'MC': {
       const roll = ctx.roll(`${res.n ? `${res.n}MC` : 'NMC'} for the crew of ${vehicleId}`);
+      noteOriginalDr(ctx, roll, 'MC', p.side, vehicleId);
       const final = roll.total + (res.n ?? 0);
       const passed = final <= d.crewMorale;
       ctx.emit('sk3.vehicle.check', { vehicle: vehicleId, kind: 'MC', dr: roll.dice as [number, number], mod: res.n ?? 0, morale: d.crewMorale, passed, reason });
@@ -129,6 +132,7 @@ export function possibleShock(ctx: Ctx, vehicleId: PieceId, reason: string): boo
   const p = pieceOf(ctx, vehicleId);
   const d = vehicle(ctx, p)!;
   const roll = ctx.roll(`Possible Shock: NTC for ${vehicleId}`);
+  noteOriginalDr(ctx, roll, 'TC', p.side, vehicleId);
   const passed = roll.total <= d.crewMorale;
   ctx.emit('sk3.vehicle.check', { vehicle: vehicleId, kind: 'NTC', dr: roll.dice as [number, number], morale: d.crewMorale, passed, reason });
   if (!passed) applyVehicleEffect(ctx, vehicleId, 'shock', reason);

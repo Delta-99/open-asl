@@ -216,10 +216,15 @@ export function pfIllegal(env: QueryEnv, side: SideId, pf: PfShot, mode: FireMod
   }
   if (pf.targetType === 'VTT') {
     const v = pf.targetUnit ? env.state.pieces[pf.targetUnit] : enemyVehicleAt(env, pf.target, side, moving);
-    if (!v || v.side === side || !vehicle(env, v) || hexOf(env.state, v) !== pf.target || v.tags['wreck']) return 'No enemy vehicle there to aim at';
-    if (!env.query('piece.visibleTo', { piece: v.id, viewer: side }, true)) return 'No target there';
+    // Full ASL: at a 5/8" "?" stack the shot is declared whatever is beneath it (ASLRB C3.31 "even if HIP/concealed"; A12.11).
+    const stack = env.query('ordnance.vttStack', { target: pf.target, side }, null);
+    const atStack = !!stack && (!v || !env.query('piece.visibleTo', { piece: v.id, viewer: side }, true));
+    if (!atStack) {
+      if (!v || v.side === side || !vehicle(env, v) || hexOf(env.state, v) !== pf.target || v.tags['wreck']) return 'No enemy vehicle there to aim at';
+      if (!env.query('piece.visibleTo', { piece: v.id, viewer: side }, true)) return env.query('concealment.fullAsl', {}, false) ? 'No enemy vehicle there to aim at' : 'No target there';
+    }
     // Defensive First Fire attacks only the moving unit, never a vehicle that sits in its hex (SK4 3.3.3, ASLRB A8.1).
-    if (moving && !moving.includes(v.id)) return 'Defensive First Fire may attack only the moving unit: that vehicle is not moving';
+    if (moving && !moving.includes(v?.id ?? stack!)) return 'Defensive First Fire may attack only the moving unit: that vehicle is not moving';
     return null;
   }
   if (range === 0) return 'Cannot fire into own hex';

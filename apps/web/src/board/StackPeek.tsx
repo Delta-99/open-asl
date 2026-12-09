@@ -3,9 +3,10 @@ import { guardLine, prisonerLines } from '../game/prisoners';
 import { hobLines, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
-import { CZ_DEF_ID, czAt, locKey, realConcealedAt, bunkerTrenches, controlState, hexName, laborLoc, pillboxLoc, entrenchmentAt, entrenchmentName, haltedUnits, isEntrenched, lastMineAttacks, roadblockObstacles, stunLabel } from '@asl/rules';
+import { isCz, czAt, locKey, realConcealedAt, bunkerTrenches, controlState, hexName, laborLoc, pillboxLoc, entrenchmentAt, entrenchmentName, haltedUnits, isEntrenched, lastMineAttacks, roadblockObstacles, stunLabel } from '@asl/rules';
 import { AMMO_NAME, smokeDispenserLabel, acquisitionsAt, ammoOut, defOf, fireAt, fireMarker, fireNumbers, fortCounters, fortKindName, gunIdent, isWeaponDef, locationsOf, moveState, parseLabor, rubbleAt, shownFireMarker, smokeDrm, smokeGrenades, stackOrder, swHeldBy, terrainOf, windOf, type Statics, type VehicleDef } from '@asl/rules';
 import { counterImage, cxMarker, markerImage } from '../game/assets';
+import { ownCzNote, qmarkArt, standInNote } from '../game/cz58Entries';
 import { fortMarker } from '../panels/FortTray';
 import { identCss } from './ident';
 import { pieceLabel } from '../game/describe';
@@ -352,7 +353,7 @@ function czLabel(env: QueryEnv, p: Piece): string {
   const n = czAt(env, loc, p.side).length;
   const real = realConcealedAt(env, loc, p.side).length;
   const dummies = real ? n - 1 : n;
-  return `"?" ×${n}${dummies ? ` (${dummies} ${dummies === 1 ? 'Dummy' : 'Dummies'})` : ''}${real ? `: over ${real} concealed unit${real === 1 ? '' : 's'}` : ': a Dummy stack'} (A12.11)`;
+  return `"?" ×${n}${dummies ? ` (${dummies} ${dummies === 1 ? 'Dummy' : 'Dummies'})` : ''}${real ? `: over ${real} concealed unit${real === 1 ? '' : 's'}` : ': a Dummy stack'} (A12.11)${ownCzNote(env, loc, p.side)}`;
 }
 
 export function stackIn(env: QueryEnv, hex: HexId): { piece: Piece; held: Piece[] }[] {
@@ -418,14 +419,14 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
     const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true || prisoner || woundedHeroFace(p);
     // An enemy's concealed stack (SK4 8.3.2) is one "?" counter, nothing beneath it to list.
     const nat = d.kind === 'unknown' ? ((env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? d.nationality) : d.nationality;
-    const img = d.kind === 'unknown' ? markerImage(`qmark-${nat}`) : prisoner && d.kind === 'leader' ? markerImage('PrisL') : counterImage(p.defId, flipped);
+    const img = d.kind === 'unknown' ? markerImage(`${qmarkArt(p, (env.statics as Statics).scenario.ruleset === 'full-asl')}-${nat}`) : prisoner && d.kind === 'leader' ? markerImage('PrisL') : counterImage(p.defId, flipped);
     const under = p.tags['counters'];
     const fullAsl = (env.statics as Statics).scenario.ruleset === 'full-asl';
     const st =
-      p.defId === CZ_DEF_ID
+      isCz(p)
         ? [{ label: czLabel(env, p) }]
         : d.kind === 'unknown'
-          ? [{ label: fullAsl ? `concealed part of stack: ${typeof under === 'number' ? `${under} counter${under === 1 ? '' : 's'} high, "?" included` : 'a "?"'}, only counters beneath "?" cannot be inspected (A12.11)` : `concealed part of stack: ${typeof under === 'number' ? `one "?" over ${under} counter${under === 1 ? '' : 's'}` : 'one "?"'}, only counters beneath "?" cannot be inspected (SK4 8.3.2)` }]
+          ? [{ label: fullAsl ? `concealed part of stack: ${typeof under === 'number' ? `${under} counter${under === 1 ? '' : 's'} high, "?" included` : 'a "?"'}, only counters beneath "?" cannot be inspected (A12.11)${standInNote(p)}` : `concealed part of stack: ${typeof under === 'number' ? `one "?" over ${under} counter${under === 1 ? '' : 's'}` : 'one "?"'}, only counters beneath "?" cannot be inspected (SK4 8.3.2)` }]
           : statusOf(env, p);
     const crew = d.kind === 'vehicle' ? crewOf(p) : null;
     if (d.kind === 'vehicle' && p.tags['vca'] !== undefined && !p.tags['wreck']) {

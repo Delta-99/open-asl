@@ -3,6 +3,7 @@ import type { Action, GameEvent, GameState } from '@asl/engine';
 import { INTEGRITY_REGAIN_DECISION, currentElr, integrityOf, type IntegrityCheckEvent } from '@asl/rules';
 import { FixtureBuilder, fixtureActions, newGame, scenarioById } from '../src';
 import { slow } from '../../../testing/slow';
+import { withoutSnipers } from './snipers';
 
 /*
  * Battlefield Integrity across Player Turns (ASLRB A16.2, A16.21, A16.3): an ELR lowered by an Integrity Check stays lowered
@@ -12,7 +13,7 @@ import { slow } from '../../../testing/slow';
  */
 
 const build = (fixture: string, seed: string) => {
-  const g = newGame(scenarioById('asl-testbed-integrity')!, seed);
+  const g = newGame(withoutSnipers(scenarioById('asl-testbed-integrity')!), seed);
   let s = g.state;
   const events: GameEvent[] = [];
   for (const a of fixtureActions(g.engine, s, fixture)) {

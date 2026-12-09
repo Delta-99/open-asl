@@ -327,7 +327,8 @@ describe('Movement Phase', () => {
   });
 
   it('a unit using FPF fires all its FP and usable MG in one attack, never its MG and its own FP apart on one MF (SK1 3.3.1, 4.1)', () => {
-    // A HS marked Final Fire with its LMG, adjacent to the hex the Russian squad enters for one MF.
+    // A squad marked Final Fire with its LMG, adjacent to the hex the Russian squad enters for one MF. (A HS fires its LMG
+    // alone: its full SW capability negates its own FP, ASLRB A7.353; test/asl/fpf.test.ts.)
     const game = (lmg: Record<string, unknown> = {}) =>
       makeEngine({
         board: 'z',
@@ -337,7 +338,7 @@ describe('Movement Phase', () => {
         dice: [5, 6, 5, 6, 5, 6],
         pieces: [
           { id: 'r1', def: 'ru.447', side: 'ru', hex: 'zK3' },
-          { id: 'gh', def: 'ge.247', side: 'ge', hex: 'zK5', tags: { fire: 'final' } },
+          { id: 'gh', def: 'ge.467', side: 'ge', hex: 'zK5', tags: { fire: 'final' } },
           { id: 'gLMG', def: 'ge.LMG', side: 'ge', heldBy: 'gh', tags: { fire: 'final', ...lmg } },
         ],
       });
@@ -348,8 +349,8 @@ describe('Movement Phase', () => {
     const decision = engine.currentDecision(s)!.id;
     const fire = (units: string[], sw: string[]) => ({ type: 'defFire', decl: { units, sw, target: 'zK4' }, side: 'ge', decisionId: decision }) as never;
     // The LMG alone, or the HS's own FP alone: each leaves part of the unit's FP out of its FPF.
-    expect(engine.validate(s, fire([], ['gLMG']))).toMatch(/must fire all its FP and usable MG/);
-    expect(engine.validate(s, fire(['gh'], []))).toMatch(/must fire all its FP and usable MG/);
+    expect(engine.validate(s, fire([], ['gLMG']))).toMatch(/must fire all its FP with its MG/);
+    expect(engine.validate(s, fire(['gh'], []))).toMatch(/must fire its usable MG\/IFE \(gLMG missing\)/);
     // Both together, one attack; then neither may fire again on that one MF.
     expect(engine.validate(s, fire(['gh'], ['gLMG']))).toBeNull();
     const t = act(engine, s, { type: 'defFire', decl: { units: ['gh'], sw: ['gLMG'], target: 'zK4' } });
@@ -360,7 +361,7 @@ describe('Movement Phase', () => {
       expect(engine.validate(t.state, again([], ['gLMG']))).toMatch(/cannot fire again at this location/);
       expect(engine.validate(t.state, again(['gh'], []))).toMatch(/cannot fire again at this location/);
     }
-    // A malfunctioned LMG is no usable MG: the HS's own FP may use FPF alone.
+    // A malfunctioned LMG is no usable MG: the squad's own FP may use FPF alone.
     const broken = game({ malf: true });
     let b = act(broken.engine, broken.state, { type: 'move.start', units: ['r1'] }).state;
     b = act(broken.engine, b, { type: 'move.step', to: 'zK4' }).state;

@@ -1,4 +1,5 @@
 import type { HexId, PieceId, QueryEnv } from '@asl/engine';
+import { gunHipIllegal } from '@asl/rules';
 
 /**
  * The Guns being set up that set up hidden (SK4 6.4): each placed Gun that may use HIP where it stands, unless the
@@ -18,4 +19,16 @@ export function setupHip(env: QueryEnv, guns: PieceId[], hexes: Record<PieceId, 
  */
 export function setupHidden(units: PieceId[], hideable: (id: PieceId) => boolean, flipped: ReadonlySet<PieceId>, byDefault: boolean): PieceId[] {
   return units.filter((id) => hideable(id) && flipped.has(id) !== byDefault).sort();
+}
+
+/**
+ * Whether a placed Gun may set up hidden where it stands, for its setup wheel entry: null if it may; the reason for a greyed
+ * entry (full ASL, ASLRB A12.34: out of Concealment Terrain in the LOS of an enemy unit, or a crew holding a SW as the
+ * setup assigns them); undefined where HIP is not on offer at all (a paved road, a special rule), which shows no entry.
+ */
+export function gunHipRefusal(env: QueryEnv, gun: PieceId, hex: HexId | undefined, assigned: Record<PieceId, PieceId>, fullAsl: boolean): string | null | undefined {
+  if (!hex) return undefined;
+  const why = fullAsl ? gunHipIllegal(env, gun, hex, assigned) : null;
+  if (env.query('hip.allowed', { gun, hex }, false)) return why;
+  return why ?? undefined;
 }

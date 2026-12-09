@@ -7,6 +7,7 @@ import { heightOf } from '../sk2/elevation';
 import { ordnanceOf } from '../sk2/status';
 import { pieceOf, sw } from '../sk1/status';
 import { terrainOf } from '../sk1/terrain';
+import { hexName } from '../labels';
 
 /**
  * Multi-level buildings in full ASL: what an upper building level changes beyond the Location model
@@ -112,7 +113,7 @@ export const aslLevelsModule: RuleModule = {
         if (!v.clear || hexOfLoc(from) === hexOfLoc(to) || adjacentLocs(env, from).includes(to)) return v;
         for (const [end, other] of [[to, from], [from, to]] as const) {
           const k = enteredAcrossBuilding(env, end, other);
-          if (k !== null) return { ...v, clear: false, blockedBy: `the building: the LOS enters ${hexOfLoc(end)} across a hexside within the building depiction (ASLRB B23.25)` };
+          if (k !== null) return { ...v, clear: false, blockedBy: `the building: the LOS enters ${hexName(env, hexOfLoc(end))} across a hexside within the building depiction (ASLRB B23.25)` };
         }
         return v;
       },

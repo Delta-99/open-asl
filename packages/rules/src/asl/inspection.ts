@@ -202,7 +202,8 @@ function stackView(env: QueryEnv, owner: SideId, loc: LocId, viewer: SideId | nu
     const sig = [
       cached(scratch, `watchers:${watcher}`, () => watcherLocs(env, watcher)).join(','),
       cached(scratch, 'fp', () => losFingerprint(env)),
-      members.map((p) => `${p.id}@${p.loc.kind === 'hex' ? locKey(p.loc) : p.loc.kind === 'held' || p.loc.kind === 'guarded' ? p.loc.by : p.loc.kind}${typeof p.tags[ON_TOP] === 'number' ? `^${p.tags[ON_TOP]}` : ''}${p.tags['stackedOn'] ? `/${String(p.tags['stackedOn'])}` : ''}${act.has(p.id) ? '!' : ''}`).join(','),
+      // A position within the Location (beneath an entrenchment or Wire) counts too: the stand-in stands where the top counter does.
+      members.map((p) => `${p.id}@${p.loc.kind === 'hex' ? `${locKey(p.loc)}${p.loc.pos ? JSON.stringify(p.loc.pos) : ''}` : p.loc.kind === 'held' || p.loc.kind === 'guarded' ? p.loc.by : p.loc.kind}${typeof p.tags[ON_TOP] === 'number' ? `^${p.tags[ON_TOP]}` : ''}${p.tags['stackedOn'] ? `/${String(p.tags['stackedOn'])}` : ''}${act.has(p.id) ? '!' : ''}`).join(','),
     ].join('|');
     const key = `${viewer}:${owner}:${loc}`;
     const stacks = (memo.stacks ??= new Map());

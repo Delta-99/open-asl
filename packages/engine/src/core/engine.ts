@@ -14,7 +14,7 @@ import {
   type RngState,
   type SideId,
 } from './types';
-import { applyPatch, deepEqual, diffStates, idPattern, mentionsAny, type ViewPatch } from './view';
+import { applyPatch, deepEqual, diffStates, emptyPatch, idPattern, mentionsAny, type ViewPatch } from './view';
 
 export interface EngineOptions {
   /**
@@ -250,6 +250,11 @@ export class Engine {
         (ctx) => {
           if (susp) ctx.popDecision(decision.id);
           this.ruleset.actions.get(target.type)!.resolve(ctx, target, this.currentDecision(ctx.state)!);
+          // The action's effects are all resolved: the after-action hooks (`AfterActionDef`).
+          for (const hook of this.ruleset.afterActions) {
+            if (ctx.state.result) break;
+            hook.run(ctx);
+          }
         },
         answers,
       );
@@ -307,18 +312,21 @@ export class Engine {
   }
 
   /**
-   * The events of a transition as `viewer` may see them: one per real event, same `seq`. `redact` turns a full
-   * state into that viewer's snapshot (the rules' `redactState`); it must be a pure function of the state. An
-   * event is passed through (a `dice.rolled` without its `rng` unless it is another side's secret roll, or as a module's redactor rewrites it) only when
-   * it names no piece the viewer cannot see and folding it over the previous redacted snapshot gives exactly the
-   * next one; otherwise the viewer gets a `view.patch` with the difference. So for every prefix,
-   * `applyEvents(redact(before), redacted) ≡ redact(after)`.
+   * The events of a transition as `viewer` may see them, each with the `seq` of the real event it stands for. `redact`
+   * turns a full state into that viewer's snapshot (the rules' `redactState`); it must be a pure function of the state.
+   * An event is passed through (a `dice.rolled` without its `rng` unless it is another side's secret roll, or as a
+   * module's redactor rewrites it) only when it names no piece the viewer cannot see and folding it over the previous
+   * redacted snapshot gives exactly the next one; otherwise the viewer gets a `view.patch` with the difference, and
+   * nothing at all when that difference is empty: an event that changes nothing the viewer may see is not sent, so the
+   * number of events a viewer receives never counts what happened out of his sight (A12.1 footnote 18: the opponent is
+   * told only what he "will be able to see"). So for every prefix, `applyEvents(redact(before), redacted)` is
+   * `redact(after)` but for `seq`, which counts the events the viewer received (`sameView`).
    *
    * Except where a step in between would show the viewer a piece the transition ends by hiding from him (`glimpsed`):
    * a unit set up and then marked hidden or concealed by the same action, whose placement would otherwise name it and
    * its hex. Then the viewer sees only the outcome: the transition's dice (as above) and one `view.patch` from the
-   * view before it to the view after it, on its last event; every other event is an empty `view.patch`. Only the
-   * whole transition then folds to `redact(after)`.
+   * view before it to the view after it, on its last event (none when they are the same). Only the whole transition
+   * then folds to `redact(after)`.
    */
   redactTransition(viewer: SideId | null, redact: (state: GameState) => GameState, before: GameState, events: LoggedEvent[]): LoggedEvent[] {
     const fulls: GameState[] = [before];
@@ -351,7 +359,11 @@ export class Engine {
       }
       const { seq: _seq, ...rest } = ev;
       void _seq;
-      out.push(accepted ? { ...rest, ...accepted, seq: ev.seq } : { type: 'view.patch', payload: diffStates(view, nextView), seq: ev.seq });
+      if (accepted) out.push({ ...rest, ...accepted, seq: ev.seq });
+      else {
+        const patch = diffStates(view, nextView);
+        if (!emptyPatch(patch)) out.push({ type: 'view.patch', payload: patch, seq: ev.seq });
+      }
       full = nextFull;
       view = nextView;
     }
@@ -366,16 +378,20 @@ export class Engine {
     });
     const first = views[0]!;
     const last = views[views.length - 1]!;
-    return events.map((ev, k) => {
+    const out: LoggedEvent[] = [];
+    for (const [k, ev] of events.entries()) {
       const { seq: _seq, ...rest } = ev;
       void _seq;
       if (k < events.length - 1 && ev.type === 'dice.rolled') {
         const roll = ev.payload as BuiltinPayloads['dice.rolled'];
         const shown = roll.secret && roll.secret !== viewer ? null : viewRoll(roll, hidden);
-        if (shown && !mentionsAny(shown, hidden)) return { ...rest, payload: shown, seq: ev.seq };
+        if (shown && !mentionsAny(shown, hidden)) out.push({ ...rest, payload: shown, seq: ev.seq });
+      } else if (k === events.length - 1) {
+        const patch = diffStates(first, last);
+        if (!emptyPatch(patch)) out.push({ type: 'view.patch', payload: patch, seq: ev.seq });
       }
-      return { type: 'view.patch', payload: k === events.length - 1 ? diffStates(first, last) : {}, seq: ev.seq };
-    });
+    }
+    return out;
   }
 
   private applyOne(state: GameState, ev: GameEvent): GameState {
