@@ -465,7 +465,7 @@ const setUpBrokenModule: RuleModule = {
           if (s.module !== 'set-up-broken') continue;
           const q = s.params as unknown as SetUpBrokenParams;
           for (const p of Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1)))
-            if (p.side === q.side && p.loc.kind === 'hex' && q.hexes.includes(p.loc.hex) && (mmc(ctx, p) || smc(ctx, p)) && (!q.defs || q.defs.includes(p.defId))) setTags(ctx, p.id, { broken: true, dm: true, ...(q.disrupted ? { disrupted: true } : {}) });
+            if (p.side === q.side && p.loc.kind === 'hex' && q.hexes.includes(p.loc.hex) && (mmc(ctx, p) || smc(ctx, p))) setTags(ctx, p.id, { broken: true, ...(q.noDm ? {} : { dm: true }), ...(q.disrupted ? { disrupted: true } : {}) });
         }
       },
     });
