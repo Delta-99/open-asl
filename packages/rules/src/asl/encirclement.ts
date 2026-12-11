@@ -448,9 +448,10 @@ export const aslEncirclementModule: RuleModule = {
         if (g && FIRE_PHASES.has(ctx.state.phase)) chainAttack(ctx, g.side, [ev.payload.target]);
       },
     });
-    // An IFT attack's entry, judged before its results apply (A7.7: the drop reaches "the attack that sealed" it).
+    // An IFT attack's entry, judged before its results apply (A7.7: the drop reaches "the attack that sealed" it). A Set DC's
+    // detonation is no unit's fire from a direction (A23.71: it explodes in its own Location): no entry.
     r.procedure<ApplyResultFn>(FP.applyResult, (next) => (ctx, attack, column, finalDr, out) => {
-      if (FIRE_PHASES.has(ctx.state.phase) && CHAIN_MODES.has(attack.mode) && !attack.residual && !attack.mine && !attack.ordnance && attack.parts.length && !isPillboxLoc(attack.target)) {
+      if (FIRE_PHASES.has(ctx.state.phase) && CHAIN_MODES.has(attack.mode) && !attack.residual && !attack.mine && !attack.ordnance && !attack.dcSet && attack.parts.length && !isPillboxLoc(attack.target)) {
         const entry = iftEntry(ctx, attack);
         if (entry) addEntry(ctx, attack.side, attack.target, entry);
       }

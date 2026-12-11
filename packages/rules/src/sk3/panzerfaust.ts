@@ -155,6 +155,11 @@ declare module '@asl/engine' {
      * no counter for: HEAT may fire at Infantry receiving a wall/building/rubble/pillbox TEM (ASLRB C8.31). False in the Starter Kit.
      */
     'pf.infantryCover': { ctx: { firer: PieceId; target: LocId; units: PieceId[] }; value: boolean };
+    /**
+     * Why `unit` may not make a PF check now for a reason of another rule, or null: none in the Starter Kit. Full ASL: a unit
+     * that made a MOL Check this phase uses no other SW (ASLRB A22.611, A7.353).
+     */
+    'pf.unitIllegal': { ctx: { unit: PieceId; mode: FireMode; side: SideId }; value: string | null };
   }
 }
 
@@ -171,6 +176,8 @@ export function pfUnitIllegal(env: QueryEnv, side: SideId, unit: PieceId, mode: 
   const d = defOf(env, p);
   if (d.nationality !== 'ge' || !(mmc(env, p) || smc(env, p))) return 'Only German Infantry may fire a Panzerfaust';
   if (!isGoodOrder(env, p)) return 'The unit is not in Good Order';
+  const other = env.query('pf.unitIllegal', { unit, mode, side }, null);
+  if (other) return other;
   // "Units which can still fire (e.g., a leader, crew, or half-squad that has not fired or a squad that can still fire
   // a SW at full strength)", and every PF check is a SW use whether or not it yields a shot (SK4 4.4.2, 4.0).
   const used = swUsedThisPhase(env, p);
@@ -220,8 +227,8 @@ export function pfIllegal(env: QueryEnv, side: SideId, pf: PfShot, mode: FireMod
     const stack = env.query('ordnance.vttStack', { target: pf.target, side }, null);
     const atStack = !!stack && (!v || !env.query('piece.visibleTo', { piece: v.id, viewer: side }, true));
     if (!atStack) {
-      if (!v || v.side === side || !vehicle(env, v) || hexOf(env.state, v) !== pf.target || v.tags['wreck']) return 'No enemy vehicle there to aim at';
-      if (!env.query('piece.visibleTo', { piece: v.id, viewer: side }, true)) return env.query('concealment.fullAsl', {}, false) ? 'No enemy vehicle there to aim at' : 'No target there';
+      // A vehicle the firer cannot see is refused as an empty hex or an unknown id is, so the refusal tells no secret.
+      if (!v || v.side === side || !vehicle(env, v) || hexOf(env.state, v) !== pf.target || v.tags['wreck'] || !env.query('piece.visibleTo', { piece: v.id, viewer: side }, true)) return 'No enemy vehicle there to aim at';
     }
     // Defensive First Fire attacks only the moving unit, never a vehicle that sits in its hex (SK4 3.3.3, ASLRB A8.1).
     if (moving && !moving.includes(v?.id ?? stack!)) return 'Defensive First Fire may attack only the moving unit: that vehicle is not moving';
@@ -230,7 +237,14 @@ export function pfIllegal(env: QueryEnv, side: SideId, pf: PfShot, mode: FireMod
   if (range === 0) return 'Cannot fire into own hex';
   // Infantry in a building must be Known (SK4 8.3: a concealed stack is no Infantry Target Type target).
   const enemy = personnelAt(env, pf.target, otherSide(env.state, side)).filter((u) => env.query('piece.knownTo', { piece: u.id, viewer: side }, true));
-  const gunThere = Object.values(env.state.pieces).some((g) => g.side !== side && gun(env, g) && locOf(env.state, g) === pf.target);
+  // Only a Gun the firer can see makes the hex a PF target: a hidden one tells nothing (SK4 6.4, 4.4.2).
+  const gunThere = Object.values(env.state.pieces).some((g) => g.side !== side && gun(env, g) && locOf(env.state, g) === pf.target && env.query('piece.visibleTo', { piece: g.id, viewer: side }, true));
+  // A unit named as the one hit (SK4 4.4.2: one manning a Gun or SW) must be an enemy unit there the firer can see; any other
+  // id, hidden or unknown, is refused alike.
+  if (pf.targetUnit !== undefined) {
+    const u = env.state.pieces[pf.targetUnit];
+    if (!u || u.side === side || hexOf(env.state, u) !== toHex || !env.query('piece.visibleTo', { piece: u.id, viewer: side }, true)) return 'No such unit in the target hex';
+  }
   if (!gunThere && !(enemy.length && (map.hex(toHex)?.buildingId || env.query('pf.infantryCover', { firer: pf.unit, target: pf.target, units: enemy.map((u) => u.id) }, false)))) return 'A Panzerfaust fires only at a vehicle, a Gun, or Infantry in a building';
   return null;
 }

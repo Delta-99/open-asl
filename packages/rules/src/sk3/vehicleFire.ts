@@ -3,7 +3,7 @@ import { byId, hexOf, isVehicleDef, defOf, otherSide, statics, swHeldBy } from '
 import { UNKNOWN_DEF_ID, type IftResult } from '../common/statics';
 import { hexOfLoc, locOf } from '../common/location';
 import { FP, attackFp, iftColumn, type ApplyResultFn, type FireAttackCtx, type FireMode } from '../sk1/fire';
-import { hasLos } from '../sk1/known';
+import { hasLos, isFireTargetFor } from '../sk1/known';
 import { moveState } from '../sk1/movement';
 import { fireMarker, inMelee, pieceOf, setTags } from '../sk1/status';
 import { terrainOf } from '../sk1/terrain';
@@ -282,7 +282,9 @@ export const vehicleFireModule: RuleModule = {
       ref: 'SK4 3.2.4',
       apply(v, { shot, side }, env) {
         if (v !== null || shot.targetType !== 'ITT') return v;
-        const enemy = Object.values(env.state.pieces).filter((p) => p.side !== side && p.loc.kind === 'hex' && p.loc.hex === shot.target);
+        // Judged on what the firing side may fire at (a "?" beside the AFV counts, SK4 8.3.2): a hidden unit neither allows nor
+        // refuses the shot.
+        const enemy = Object.values(env.state.pieces).filter((p) => p.side !== side && p.loc.kind === 'hex' && p.loc.hex === shot.target && isFireTargetFor(env, p, side));
         if (enemy.length === 0 || !enemy.every((p) => isVehicleDef(defOf(env, p)))) return v;
         return 'Only vehicles are in the target hex: use the Vehicle Target Type (or the Area Target Type)';
       },

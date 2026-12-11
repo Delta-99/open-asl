@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Ctx, RuleModule } from '@asl/engine';
-import { FP, concealmentModule, hiddenUnitsModule, japaneseModule, sk2CoreModules, sk3CoreModules, type FireDeclaration, type FireMode, type ResolveFireFn } from '@asl/rules';
+import { FP, aslCoreModules, concealmentModule, hiddenUnitsModule, japaneseModule, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, turnModule, type FireDeclaration, type FireMode, type ResolveFireFn } from '@asl/rules';
 import { RU_VS_GE, act, makeEngine } from '../../../packages/rules/test/fixtures';
 import { ASL_TESTBED_SCENARIO, DEMO_VEHICLES_SCENARIO, fixtureActions, newGame, PLAYABLE_SCENARIOS } from '@asl/content';
 import type { GameState } from '@asl/engine';
@@ -87,6 +87,81 @@ describe('game log', () => {
     expect(line('STUN', 'fire on the CE crew: the CE crew rolled 12 on its MC')).toMatch(/ is STUNNED and Recalled \(/);
   });
 
+  it('a DC Position DR line: Optimally Positioned on the Aerial AF (ASLRB C7.346, C7.12); 12 or more Area Fire on the others', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'dc', { los: 'grid' });
+    const v = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3')!;
+    const line = (final: number, result: string, aerialAf?: number) =>
+      describeEvents(engine.env(state), [{ seq: 1, type: 'sk3.dcPlacement', payload: { dc: 'x', vehicle: v.id, dr: [2, 2], drm: final - 4, explain: [], final, result, ...(aerialAf !== undefined ? { aerialAf } : {}) } }] as never)[0]!.text;
+    expect(line(4, 'armor', 2)).toMatch(/= 4 → Optimally Positioned: against the Aerial AF 2 \(TK 16, ASLRB C7\.346\)$/);
+    expect(line(7, 'armor')).toMatch(/= 7 → against the armor \(TK 16\)$/);
+    expect(line(12, 'area')).toMatch(/= 12 → Area Fire on the other units in the Location: the AFV is spared$/);
+  });
+
+  it('a Thrown DC: the throw, its two attacks named by Location, and a malfunction (ASLRB A23.6, A23.4)', () => {
+    const modules = [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules];
+    const pieces = [
+      { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM5' },
+      { id: 'dc', def: 'ge.DC', side: 'ge', heldBy: 'g' },
+      { id: 'r', def: 'ru.447', side: 'ru', hex: 'yM6' },
+    ];
+    const run = (dice: number[]) => {
+      const { engine, state } = makeEngine({ scenario: { ...RU_VS_GE, firstSide: 'ge' }, modules, pieces, startPhase: 'PFPh', dice: [...dice, ...Array(20).fill(6)] });
+      const t = act(engine, state, { type: 'fire', decl: { units: [], sw: ['dc'], target: 'yM6', dcThrow: 'g' } });
+      return describeEvents(engine.env(state), t.events as never).map((l) => l.text);
+    };
+    const lines = run([3, 4, 6, 6]);
+    expect(lines.find((l) => l.includes('Throws a DC'))).toMatch(/Throws a DC at .*\(Prep Fire; X# 10\): \+2; then its own Location .*, \+3 \(ASLRB A23\.6\)$/);
+    expect(lines.filter((l) => l.startsWith('Thrown DC ('))).toHaveLength(2);
+    expect(lines.find((l) => l.includes("the Thrower's Location"))).toMatch(/30 FP/);
+    const bad = run([5, 5]);
+    expect(bad.find((l) => l.includes('malfunctions'))).toMatch(/DR 5\+5=10 ≥ X# 10; it is removed without detonating, and nothing is attacked \(ASLRB A23\.4\)$/);
+  });
+
+  it('a Set DC: the act, its dr, the record, its removal and reveal, the detonator record, the "?" lost (ASLRB A23.7, A23.72)', () => {
+    const modules = [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules];
+    const pieces = [
+      { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM5' },
+      { id: 'l', def: 'ge.L81', side: 'ge', hex: 'yM5' },
+      { id: 'dc', def: 'ge.DC', side: 'ge', heldBy: 'g' },
+    ];
+    const { engine, state } = makeEngine({ scenario: { ...RU_VS_GE, firstSide: 'ge' }, modules, pieces, startPhase: 'MPh', dice: [4, ...Array(20).fill(6)] });
+    const t = act(engine, state, { type: 'move.setDc', setter: 'g', dc: 'dc', leader: 'l' });
+    const lines = describeEvents(engine.env(state), t.events as never).map((l) => l.text);
+    expect(lines.find((l) => l.includes('Sets a DC'))).toMatch(/Sets a DC in .*, .* assisting: all of its MF \(6\) as Hazardous Movement \(ASLRB A23\.7, A4\.62\)$/);
+    expect(lines.find((l) => l.includes('Set DC dr'))).toMatch(/Set DC dr 4 -1 \(.*\) vs US# 3: the DC is Set \(ASLRB A23\.7\)$/);
+    expect(lines.find((l) => l.includes('▣ Set DC in'))).toMatch(/▣ Set DC in .*: Set; detonator .* \(ASLRB A23\.7\)$/);
+    const env = engine.env(t.state);
+    const one = (type: string, payload: Record<string, unknown>) => describeEvents(env, [{ seq: 1, type, payload }] as never)[0]?.text ?? '';
+    expect(one('asl.dc.setDr', { dc: 'dc', setter: 'g', loc: 'yM5', set: false, why: 'pinned' })).toMatch(/was pinned before its dr: the DC is not Set \(ASLRB A23\.7\)$/);
+    expect(one('asl.dc.setDr', { dc: 'dc', setter: 'g', loc: 'yM5', set: true })).toMatch(/Set DC dr: the DC is Set/);
+    expect(one('asl.dc.setPlaced', { side: 'ge', ssr: true, records: [{ dc: 'dc', loc: 'yM5', hidden: true, setIn: null }] })).toMatch(/Set before play, hidden \(ASLRB A23\.7\)$/);
+    expect(one('asl.dc.setRemoved', { dc: 'dc', loc: 'yM5', side: 'ge', reason: 'rubble' })).toMatch(/Set DC in .* removed: rubble \(ASLRB A23\.72\)$/);
+    expect(one('asl.dc.setRevealed', { record: { dc: 'dc', loc: 'yM5' }, reason: 'search' })).toMatch(/revealed \(Searching; ASLRB A23\.72\)$/);
+    expect(one('asl.dc.detonator', { dc: 'dc', side: 'ge', detonator: 'g', choose: ['g', 'g2'], reason: 'deployed' })).toMatch(/record which HS keeps the ability/);
+    expect(one('asl.dc.detonator', { dc: 'dc', side: 'ge', detonator: null, reason: 'recombined' })).toMatch(/never transferred/);
+    expect(one('sk4.concealment.lost', { units: ['g'], side: 'ge', reason: 'dcSet' })).toMatch(/Set a DC in a Good Order enemy's LOS \(ASLRB A12\.141, Case C\)/);
+  });
+
+  it('a Set DC detonated: the declaration and its NTC, the attack, a malfunction, Random SW Destruction, a Search, a Clearance (ASLRB A23.7, A23.71, A23.72, A9.74, B24.75)', () => {
+    const modules = [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules];
+    const pieces = [
+      { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM9' },
+      { id: 'dc', def: 'ge.DC', side: 'ge', heldBy: 'g' },
+      { id: 'r', def: 'ru.447', side: 'ru', hex: 'yM5' },
+    ];
+    const { engine, state } = makeEngine({ scenario: { ...RU_VS_GE, firstSide: 'ge' }, modules, pieces, startPhase: 'PFPh', dice: [3, 3, 4, 4, ...Array(20).fill(6)] });
+    const env = engine.env(state);
+    const one = (type: string, payload: Record<string, unknown>) => describeEvents(env, [{ seq: 1, type, payload }] as never)[0]?.text ?? '';
+    expect(one('asl.dc.detonate', { dc: 'dc', loc: 'yM5', side: 'ge', mode: 'prep', detonator: 'g', from: 'yM9', dr: [3, 3], drm: -1, morale: 7, passed: true })).toMatch(/\(M9\) detonates the Set DC in M5 \(Prep Fire\): NTC DR 3\+3=6 -1 vs 7 — passed: it detonates \(ASLRB A23\.7\)$/);
+    expect(one('asl.dc.detonate', { dc: 'dc', loc: 'yM5', side: 'ge', mode: 'first', dr: [5, 5], passed: false })).toMatch(/^its detonator detonates the Set DC in M5 \(.*\): NTC DR 5\+5=10 — failed: no detonation; the attempt was its use of a SW \(ASLRB A23\.7\)$/);
+    expect(one('asl.dc.setMalfunction', { dc: 'dc', loc: 'yM5', dr: [4, 5], enemies: 1, x: 10 })).toMatch(/The Set DC malfunctions: DR \d\+\d=9 \+1 \(enemy Infantry unit there\) ≥ X# 10; it is removed without detonating \(ASLRB A23\.7\)$/);
+    expect(one('asl.dc.setDestruction', { dc: 'dc', loc: 'yM5', side: 'ge', dr: 3, column: 12, result: 'K', destroyed: true })).toMatch(/Random SW Destruction of the Set DC in M5: dr 3 on the 12 column: K, eliminated \(ASLRB A9\.74, A23\.72\)$/);
+    const attack = one('sk1.fire.attack', { attack: { mode: 'prep', target: 'yM5', parts: ['dc'], dcSet: { detonator: 'g' } }, from: ['yM5'], fp: 36, column: 36, dr: [4, 4], drm: -3, cowered: false, explain: [{ id: 'asl.dcSet.drm', label: '-3 Set DC (ASLRB A23.71)' }] });
+    expect(attack).toMatch(/^Set DC detonates in M5: 36 FP → .*, DR 4\+4=8, DRM -3 \(no TEM; ASLRB A23\.71\)$/);
+    expect(one('asl.search.found', { hex: 'yM5', side: 'ru', dummies: 0, units: [], hidden: [], forts: [], fortified: [], setDc: ['yM5'] })).toMatch(/a hidden Set DC revealed \(A23\.72\)/);
+    expect(one('asl.clearance.declared', { task: { kind: 'setDc', loc: 'yM5', units: ['r'] } })).toMatch(/start clearing the Set DC in M5: TI, DR at the end of the CCPh \(ASLRB B24\.75\)$/);
+  });
+
   it('a To Kill line writes the stun the crew ends up with (SK4 7.10)', () => {
     const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'stun', { los: 'grid' });
     const v = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3')!;
@@ -96,6 +171,88 @@ describe('game log', () => {
     expect(tk('STUN')).toMatch(/→ STUN$/);
     // A game recorded before the event carried the outcome reads as it did.
     expect(tk()).toMatch(/→ Stun$/);
+  });
+
+  it('a Flamethrower To Kill DR equal to the Final TK# reads as eliminated, one below as burning (ASLRB C7.5, C7.6)', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'ft', { los: 'grid' });
+    const v = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3')!;
+    const tk = (dr: [number, number]) =>
+      describeEvents(engine.env(state), [{ seq: 1, type: 'sk3.toKill', payload: { weapon: v.id, target: v.id, ammo: 'FT', ch: false, location: 'hull', facing: 'side', af: 0, tk: 8, modifiedTk: 9, finalTk: 9, dr, result: 'kill', explain: [{ id: 'sk3.ft.tk', label: 'FT To Kill 8' }] } }] as never)[0]!.text;
+    expect(tk([4, 5])).toMatch(/→ eliminated \(DR = Final TK#, ASLRB C7\.5\)$/);
+    expect(tk([4, 4])).toMatch(/→ burns$/);
+  });
+
+  it('a full ASL FT To Kill DR names its hit location and facing and its DRM, the Final DR deciding (ASLRB C7.344, C7.21, C3.9)', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'ftasl', { los: 'grid' });
+    const v = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3')!;
+    const line = describeEvents(engine.env(state), [{ seq: 1, type: 'sk3.toKill', payload: { weapon: v.id, target: v.id, ammo: 'FT', ch: false, location: 'turret', facing: 'rear', af: 0, tk: 8, modifiedTk: 8, finalTk: 9, dr: [4, 3], result: 'kill', explain: [{ id: 'sk3.ft.tk', label: 'FT To Kill 8' }, { id: 'asl.ft.caseA', label: '+1 rear Target Facing (ASLRB C7.21)' }], drm: 2, drmExplain: [{ id: 'asl.ft.caseK', label: '+2 concealed target (Case K, ASLRB C7.344)' }] } }] as never)[0]!.text;
+    expect(line).toMatch(/\(turret rear\): TK 9 \(FT To Kill 8, \+1 rear Target Facing \(ASLRB C7\.21\)\), DR .* \+2 = 9 \(\+2 concealed target .*\) → eliminated \(DR = Final TK#, ASLRB C7\.5\)$/);
+  });
+
+  it('a FT at what its side cannot see says what it attacks (Q&A to A22.34)', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'ftunseen', { los: 'grid' });
+    const line = (kind: string) => describeEvents(engine.env(state), [{ seq: 1, type: 'asl.ft.unseen', payload: { ft: 'ft', target: 'yM6', kind } }] as never)[0]!.text;
+    expect(line('hidden')).toMatch(/attacks any hidden vehicle in .*: a To Kill DR whether or not one is there \(\+2 Case K; ASLRB A22\.34, C7\.344\)$/);
+    expect(line('concealed')).toMatch(/predesignates the 5\/8" "\?" in .* as an AFV/);
+  });
+
+  it('the MOL Check, a MOL attack by a HS alone, and the coloured dr say what happened (ASLRB A22.611, A22.6111)', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'mol', { los: 'grid' });
+    const u = Object.values(state.pieces).find((p) => p.loc.kind === 'hex')!.id;
+    const lines = describeEvents(engine.env(state), [
+      { seq: 1, type: 'asl.mol.check', payload: { unit: u, target: 'yM6', mode: 'prep', dr: 2, drm: 1, final: 3, notes: ['+1 vs non-AFV'], passed: true } },
+      { seq: 2, type: 'sk1.fire.attack', payload: { attack: { mode: 'prep', target: 'yM6', parts: [], mol: u }, fp: 4, column: 4, dr: [3, 1], drm: 0, cowered: false, explain: [] } },
+      { seq: 3, type: 'asl.mol.coloured', payload: { thrower: u, target: 'yM6', colored: 6, white: 2, breaks: true, flame: { loc: 'yM7', white: 2, drm: -2, explain: ['EC -2'], placed: false } } },
+      { seq: 4, type: 'asl.fire.flame', payload: { loc: 'yM6', flame: { id: 1 }, source: 'mol' } },
+    ] as never);
+    expect(lines[0]!.text).toMatch(/MOL Check: dr 2 \+1 = 3 \(final 1-3 has a MOL, ASLRB A22\.611\) → MOL: \+4 FP$/);
+    expect(lines[1]!.text).toMatch(/^Prep Fire with a MOL on .*: 4 FP/);
+    expect(lines[1]!.title).not.toMatch(/Residual/);
+    expect(lines[2]!.text).toMatch(/MOL coloured dr 6: .*FP and the MOL voided, .* breaks; no Flame in .* \(white dr 2 -2 = 0: EC -2\) \(ASLRB A22\.6111\)$/);
+    expect(lines).toHaveLength(3);
+  });
+
+  it('a MOL at an AFV and in a Kindling attempt: the check, the To Kill on the attack\'s DR, a negated attempt (ASLRB A22.612, A22.613)', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'molAfv', { los: 'grid' });
+    const u = Object.values(state.pieces).find((p) => p.loc.kind === 'hex')!.id;
+    const v = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3')!.id;
+    const lines = describeEvents(engine.env(state), [
+      { seq: 1, type: 'asl.mol.check', payload: { unit: u, target: 'yM6', mode: 'prep', dr: 3, drm: 0, final: 3, notes: [], passed: true, use: 'afv' } },
+      { seq: 2, type: 'sk3.toKill', payload: { weapon: u, target: v, ammo: 'MOL', ch: false, location: 'hull', facing: 'rear', af: 0, tk: 6, modifiedTk: 7, finalTk: 7, dr: [4, 3], result: 'kill', explain: [{ id: 'asl.mol.tk', label: 'MOL To Kill 6' }, { id: 'asl.mol.caseA', label: '+1 rear Target Facing (ASLRB C7.21)' }] } },
+      { seq: 3, type: 'asl.mol.tkNegated', payload: { thrower: u, target: 'yM6' } },
+      { seq: 4, type: 'asl.mol.check', payload: { unit: u, target: 'yM6', mode: 'prep', dr: 3, drm: 1, final: 4, notes: ['+1 vs non-AFV'], passed: false, use: 'kindle' } },
+      { seq: 5, type: 'asl.mol.check', payload: { unit: u, target: 'yM6', mode: 'prep', dr: 4, drm: 0, final: 4, notes: [], passed: false, use: 'afv' } },
+      { seq: 6, type: 'asl.mol.check', payload: { unit: u, target: 'yM6', mode: 'prep', dr: 2, drm: 2, final: 4, notes: ['+2 SMC'], passed: false, use: 'afv', noAttack: true } },
+    ] as never);
+    expect(lines[0]!.text).toMatch(/MOL Check: dr 3 .*→ MOL: the attack's DR is its To Kill DR vs the AFV \(ASLRB A22\.612\)$/);
+    expect(lines[1]!.text).toMatch(/MOL To Kill .* \(hull rear\), thrown by .*: TK 7 \(MOL To Kill 6, \+1 rear Target Facing \(ASLRB C7\.21\)\), the attack's DR \S+=7 → eliminated \(DR = Final TK#, ASLRB C7\.5\)$/);
+    expect(lines[2]!.text).toMatch(/To Kill attempt is negated, and no Collateral Attack \(ASLRB A22\.612\)$/);
+    expect(lines[3]!.text).toMatch(/MOL Check \(Kindling\): .*no MOL: the attempt goes on with no DRM \(ASLRB A22\.613\)$/);
+    expect(lines[4]!.text).toMatch(/no MOL: the attack, less the MOL's 4 FP, is made on every non-armored unit in the Location \(ASLRB A22\.612\)$/);
+    // A lone SMC that fails has no FP left: no attack is made, and none is told.
+    expect(lines[5]!.text).toMatch(/no MOL and no attack: a HS, crew or SMC that fails may not attack at all \(ASLRB A22\.611\)$/);
+    expect(lines[5]!.text).not.toMatch(/less the MOL/);
+  });
+
+  it('a MOL at a lone AFV: the DR is its To Kill DR, no IFT attack told (ASLRB A22.612)', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'molAlone', { los: 'grid' });
+    const u = Object.values(state.pieces).find((p) => p.loc.kind === 'hex')!.id;
+    const v = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3')!.id;
+    const lines = describeEvents(engine.env(state), [
+      { seq: 1, type: 'asl.mol.noIft', payload: { thrower: u, target: 'yM6', vehicle: v } },
+      { seq: 2, type: 'sk1.fire.attack', payload: { attack: { mode: 'prep', target: 'yM6', parts: [u], mol: u }, from: ['yM7'], fp: 4, column: 4, dr: [3, 3], drm: 0, cowered: false, explain: [] } },
+    ] as never);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.text).toMatch(/^Prep Fire with a MOL at .* in .*: DR 3\+3=6, the To Kill DR; no IFT attack, no other non-armored unit in its Location \(ASLRB A22\.612\)$/);
+    expect(lines[0]!.text).not.toMatch(/FP|column/);
+  });
+
+  it('a FT Long Range attack through an obstructed LOS says so, not "no LOS" (ASLRB A22.32)', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'ftlos', { los: 'grid' });
+    const v = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3')!;
+    const line = describeEvents(engine.env(state), [{ seq: 1, type: 'sk1.fire.noLos', payload: { attack: { mode: 'prep', target: 'yM6', parts: [v.id] }, from: ['yM8'], blockedBy: ['an obstructed LOS: a FT cannot attack at Long Range through it (ASLRB A22.32)'], dr: [2, 3], cowered: false, obstructed: true } }] as never)[0]!.text;
+    expect(line).toMatch(/LOS obstructed: a FT cannot attack at Long Range through it \(ASLRB A22\.32\) — .* fired for nothing \(DR /);
+    expect(line).not.toMatch(/no LOS/);
   });
 
   it('a cowering attack shows the column it came to and the one it cowered to (SK1 3.2)', () => {
@@ -340,6 +497,9 @@ describe('game log', () => {
     expect(lines.filter((l) => /no effect: already pinned/.test(l))).toHaveLength(1);
     // The check event keeps only the total; the dice come from its roll, colored die (2) first.
     expect(lines).toContainEqual(expect.stringMatching(/^PTC German 4-4-7: DR 2\+1=3 → 3 vs 7 — passed$/));
+    // Revealed step by step: up to the last result, before the check arrives, no line says "no effect" yet.
+    const lastResult = t.events.map((e) => e.type).lastIndexOf('sk1.fire.result');
+    for (let k = 1; k <= lastResult + 1; k++) expect(describeEvents(engine.env(t.state), t.events.slice(0, k)).map((l) => l.text).join('\n'), `first ${k}`).not.toMatch(/no effect/);
   });
 
   it('does not call a Crew Exposed crew’s PTC "no effect" when the crew then takes it (SK4 7.7)', () => {

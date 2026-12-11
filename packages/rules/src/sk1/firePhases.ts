@@ -5,7 +5,7 @@ import { isFireTargetFor } from './known';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { FP, discloseDrm, fireTargetsAt, iftColumn, simpleDeclarations, type ApplyResultFn, type AttackResolvedFn, type BeforeApplyFn, type FireAttackCtx, type FireDeclaration, type FireMode, type ResolveFireFn } from './fire';
 import { P as MP, type FlushFn } from './morale';
-import { T, actionIllegal, drmNotes, fireMarker, firedMarker, gun, inMelee, isGoodOrder, mmc, pieceOf, setTags, smc, sw } from './status';
+import { T, actionIllegal, dcUserXPenalty, drmNotes, fireMarker, firedMarker, gun, inMelee, isGoodOrder, mmc, pieceOf, setTags, smc, sw } from './status';
 import { noteOriginalDr } from '../common/dice';
 
 export type FireAction = Action & { decl: FireDeclaration };
@@ -103,7 +103,11 @@ export const FPP = {
   /** (ctx, dc) => void: a placed DC's attack in the AFPh. */
   resolveDc: 'sk1.firePhases.resolveDc',
 } as const;
-export type ResolveDcFn = (ctx: Ctx, dc: Piece) => void;
+/**
+ * `areaFire`: the attack on the Location is Area Fire, its FP halved (a DC Position DR of 12 or more against an AFV there:
+ * ASLRB C7.346 note @; the ASLSK chart's "Area Attack vs non-Armored units only"), with the reason for the log.
+ */
+export type ResolveDcFn = (ctx: Ctx, dc: Piece, opts?: { areaFire?: string }) => void;
 
 /**
  * The Locations a side may fire at (ASLRB A2.8: hex ids at ground level): every one with an enemy unit it may aim at
@@ -126,7 +130,7 @@ export const firePhasesModule: RuleModule = {
   summary: 'Prep Fire, Defensive (Final) Fire and Advancing Fire phases.',
   requires: ['sk1.fire', 'common.turn'],
   install(r) {
-    r.procedure<ResolveDcFn>(FPP.resolveDc, () => (ctx, dc) => resolveDcBase(ctx, dc));
+    r.procedure<ResolveDcFn>(FPP.resolveDc, () => (ctx, dc, opts) => resolveDcBase(ctx, dc, opts));
     /** A vehicle's MA or MG destroyed by its own crew (full ASL, ASLRB A9.73); a possessed SW's destruction is `piece.eliminated`. */
     r.event<{ sw: string; by: string; ma?: true }>({ type: 'sk1.sw.destroyed', apply() {} });
     r.on<{ phase: string }>({
@@ -148,7 +152,9 @@ export const firePhasesModule: RuleModule = {
         const decls = simpleDeclarations(env, side, fireTargets(env, side), mode);
         // Full ASL: Spraying Fire made from them (ASLRB A9.5), each checked like any declaration; none in the Starter Kit.
         const sprays = decls.flatMap((decl) => env.query('fire.sprayOptions', { decl, mode, side }, [] as FireDeclaration[])).filter((decl) => !env.query('fire.illegal', { decl, mode, side }, null));
-        return [...decls, ...sprays].map((decl) => ({ type: 'fire', decl }));
+        // Full ASL: a FT at a possible hidden vehicle (Q&A to A22.34); none in the Starter Kit.
+        const extra = env.query('fire.extraDeclarations', { side, mode }, [] as FireDeclaration[]).filter((decl) => !env.query('fire.illegal', { decl, mode, side }, null));
+        return [...decls, ...sprays, ...extra].map((decl) => ({ type: 'fire', decl }));
       },
       validate(env, a) {
         const mode = PHASE_FIRE_MODE[env.state.phase];
@@ -238,13 +244,14 @@ export const firePhasesModule: RuleModule = {
           case 'CCPh':
             clear(
               (p) =>
-                [T.pinned, T.pinnedThisTurn, T.ownFpForfeit, T.rallyTried, T.rphAction, T.moved, T.advancedInto].some(
+                [T.pinned, T.pinnedThisTurn, T.ownFpForfeit, T.ftDcUsed, T.rallyTried, T.rphAction, T.moved, T.advancedInto].some(
                   (k) => p.tags[k] !== undefined,
                 ),
               {
                 [T.pinned]: null,
                 [T.pinnedThisTurn]: null,
                 [T.ownFpForfeit]: null,
+                [T.ftDcUsed]: null,
                 [T.rallyTried]: null,
                 [T.rphAction]: null,
                 [T.moved]: null,
@@ -267,19 +274,18 @@ function resolvePlacedDcs(ctx: Ctx) {
 }
 
 /** One placed DC's attack on its Location (the vehicle rules wrap this for a DC placed against an AFV). */
-export function resolveDcBase(ctx: Ctx, dc: Piece) {
+export function resolveDcBase(ctx: Ctx, dc: Piece, opts?: { areaFire?: string }) {
   const hex = locKey(dc.loc as Extract<Piece['loc'], { kind: 'hex' }>);
   const placer = dc.tags['dcPlacer'] as string;
   const d = sw(ctx, dc)!;
   // X# as fixed when the DC was placed (non-elite -2, Inexperienced -1, captured -2; SK1 4.0, 4.3, 5.4, 5.5).
-  const placerDef = ctx.state.pieces[placer] ? mmc(ctx, ctx.state.pieces[placer]!) : null;
-  const x = (dc.tags['dcX'] as number | undefined) ?? (d.x ?? 12) - (placerDef && placerDef.quality !== 'E' ? 2 : 0);
+  const x = (dc.tags['dcX'] as number | undefined) ?? (d.x ?? 12) - dcUserXPenalty(ctx, dc.id, placer);
   // Every unit in the Location, as any fire attack there (`fireTargetsAt`; ASLRB A23.1: it explodes in the Location).
   const targets = fireTargetsAt(ctx, hex, ctx.state.attacker)
     .filter((p) => !isVehicleDef(defOf(ctx, p)))
     .map((p) => p.id)
     .sort();
-  const attack: FireAttackCtx = { mode: 'advancing', side: ctx.state.attacker, target: hex, parts: [], targets, hindrance: 0, residual: true };
+  const attack: FireAttackCtx = { mode: 'advancing', side: ctx.state.attacker, target: hex, parts: [], targets, hindrance: 0, residual: true, dc: dc.id };
   // The TEM, the placer's CX and any extra DRM (`dc.drm`). A secret part of the extra (an unrevealed fortified
   // building's +1) is applied, and told of, only when it changes a result (`discloseDrm`, as for small arms).
   const extraRes = ctx.explain('dc.drm', { target: hex, dc: dc.id }, 0);
@@ -287,17 +293,19 @@ export function resolveDcBase(ctx: Ctx, dc: Piece) {
   const roll = ctx.roll(`DC attack on ${hex}`);
   // The player who placed the DC makes its attack (ASLRB A23.3, A14.1).
   noteOriginalDr(ctx, roll, 'IFT', ctx.state.pieces[placer]?.side ?? attack.side);
-  const column = iftColumn(ctx, d.fp);
+  // Area Fire halves it (ASLRB A7.23), and again against the units concealed when it was operably Placed (`FireAttackCtx.dc`).
+  const fp = opts?.areaFire ? d.fp / 2 : d.fp;
+  const column = iftColumn(ctx, fp);
   const drmRes = discloseDrm(ctx, attack, roll.total < x ? column : null, roll.total, fullDrm);
   const drm = drmRes.value;
   ctx.emit('sk1.fire.attack', {
     attack: { mode: 'advancing', target: hex, parts: [dc.id] },
-    fp: d.fp,
+    fp,
     column,
     dr: roll.dice as [number, number],
     drm,
     cowered: false,
-    explain: [{ id: 'sk1.dc', label: `DC ${d.fp} FP` }, ...drmNotes(drmRes)],
+    explain: [{ id: 'sk1.dc', label: `DC ${d.fp} FP` }, ...(opts?.areaFire ? [{ id: 'sk1.dc.area', label: `½ Area Fire: ${fp} FP (${opts.areaFire})` }] : []), ...drmNotes(drmRes)],
   });
   const detonated = roll.total < x && column !== null;
   // Full ASL: a DC's KIA on the Original DR may rubble a building Location first (ASLRB A23.41, B24.11); never by default.

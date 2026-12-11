@@ -617,9 +617,10 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     // Full ASL: at a 5/8" "?" stack the shot is declared whatever is beneath it (C3.31 "even if HIP/concealed"; A12.11, A12.2).
     const atStack = !!tv && locOf(env.state, tv) === shot.target && env.query('ordnance.vttStack', { target: shot.target, side }, null) !== null && (tv.id === env.query('ordnance.vttStack', { target: shot.target, side }, null) || !env.query('piece.visibleTo', { piece: tv.id, viewer: side }, true));
     if (!atStack) {
-      if (!tv || locOf(env.state, tv) !== shot.target || tv.side === side || defOf(env, tv).kind !== 'vehicle') return 'No enemy vehicle there to aim at';
+      // A vehicle the firing side cannot see (hidden, or beneath a "?") is refused as an empty hex or an unknown id is, so the
+      // refusal tells no secret (SK4 3.2.4: a vehicle is aimed at only as a Known unit).
+      if (!tv || locOf(env.state, tv) !== shot.target || tv.side === side || defOf(env, tv).kind !== 'vehicle' || !env.query('piece.visibleTo', { piece: tv.id, viewer: side }, true)) return 'No enemy vehicle there to aim at';
       if (tv.tags['wreck']) return 'That vehicle is a wreck';
-      if (!env.query('piece.visibleTo', { piece: tv.id, viewer: side }, true)) return env.query('concealment.fullAsl', {}, false) ? 'No enemy vehicle there to aim at' : 'No target there';
     }
     // Defensive First Fire attacks only the moving unit, never a vehicle that sits in its hex (SK4 3.3.3, ASLRB A8.1).
     if (moving && !moving.includes(tv.id)) return 'Defensive First Fire may attack only the moving unit: that vehicle is not moving';
@@ -1216,6 +1217,7 @@ function resolveHitBase(ctx: Ctx, sc: ShotCtx, h: HitInfo, targets: PieceId[], r
       originalDr: ift.total,
       heat: ammo === 'HEAT',
       ...(rubbled ? { rubbled: true } : {}),
+      ...(indirect ? { indirect: { column } } : {}),
     });
   }
   return planned.map((p) => p.column);

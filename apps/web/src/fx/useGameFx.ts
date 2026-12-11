@@ -5,6 +5,7 @@ import { playSfx } from '../audio/engine';
 import type { SfxName, SfxParams } from '../audio/sfx';
 import { mgSound, ordnanceSound, vehicleMoveSound } from '../audio/weapons';
 import { counterImage } from '../game/assets';
+import { flameTkDetail } from '../game/molotov';
 import { NATION, defLabel, entryRoll, gunRofLossText, hexNamer, pieceLabel, rofLossText, rollLabel, sideNameOf } from '../game/describe';
 import type { FxLevel } from './settings';
 import { SniperTimeline, isSniperRoll, type SniperBeat, type SniperCard, type SniperFx, type SniperLine } from './sniperBeats';
@@ -72,6 +73,10 @@ export interface DiceToast {
   sniper?: SniperCard;
   /** Kept up while its Sniper sequence plays: it fades only once the card is complete. */
   held?: boolean;
+  /** The coloured die ringed, and why (full ASL: a MOL's coloured dr 1 or 6, ASLRB A22.6111). */
+  ringColored?: string;
+  /** The ring's colour: flame orange by default (a MOL), green when the coloured dr kept a weapon's ROF (ASLRB A9.2, C2.24). */
+  ringTone?: 'rof';
 }
 
 /**
@@ -479,6 +484,16 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
     const sideOf = (ids: PieceId[]) => sideOfIn(state, ids);
     let delay = 0;
     let lastToast: DiceToast | null = null;
+    // Full ASL: the toast of a MOL attack's DR (ASLRB A22.611, A22.612). What that DR does after the IFT results, and after the
+    // Morale Checks they call for (each its own toast), goes back to it: the coloured dr's effects and the To Kill on an AFV.
+    let molToast: DiceToast | null = null;
+    // The AFV a DC's Position DR put on its Aerial AF (full ASL C7.346 ≤ 5): its To Kill is against that, not a hull or turret face.
+    let dcAerial: PieceId | null = null;
+    // A MOL at an AFV with no other non-armored unit in its Location: no IFT attack, the DR its To Kill DR (A22.612).
+    let molNoIft = false;
+    // Full ASL: a FT predesignating what its side cannot see (Q&A to A22.34): heard with its To Kill DR, whatever it finds.
+    let ftUnseen: PieceId | null = null;
+    const ftHeard = new Set<DiceToast>();
     const ccToasts: Record<string, DiceToast> = {};
     /** Broken targets the current attack put under DM (SK1 3.2.1): their result reads "… · DM". */
     const desperate = new Set<PieceId>();
@@ -573,6 +588,19 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
       fx.push({ id: nextId.current++, kind: 'text', piece: unit, ...(hexOfPiece(state, unit) ? { hex: hexOfPiece(state, unit)! } : {}), text, color, delay, big });
       if (sound) snd(sound, delay);
       delay += 420;
+    };
+    /**
+     * A weapon kept its Rate of Fire (ASLRB A9.2, C2.24): easy to miss in a toast's detail, so "ROF" rises over each weapon
+     * that may fire again, a soft chime plays once, and the coloured die that kept it is ringed in green.
+     */
+    const rofKept = (weapons: PieceId[], why: string) => {
+      const shown = weapons.filter((w) => !hiddenFrom(w));
+      if (!shown.length) return;
+      if (lastToast) {
+        lastToast.ringColored = why;
+        lastToast.ringTone = 'rof';
+      }
+      shown.forEach((w, i) => unitText(w, 'ROF', 0x6ee07a, true, i === 0 ? 'rof.kept' : undefined));
     };
     /** What the firing units sound like: their nation's small arms, plus each machine gun / weapon they used. */
     const weaponSounds = (parts: PieceId[]): { name: SfxName; params: SfxParams }[] => {
@@ -691,6 +719,11 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           const dice = p['dice'] as number[];
           lastToast = { id: nextId.current++, label: rollLabel(env, p['label'] as string), dice, firers: [], units: [], results: [], tone: 'neutral', hold: pace.hold };
           beat.toast = lastToast;
+          if (ftUnseen) {
+            for (const w of weaponSounds([ftUnseen])) snd(w.name, 0, w.params);
+            ftHeard.add(lastToast);
+            ftUnseen = null;
+          }
           // A secret roll its side alone sees takes no time: every screen plays the same beats (`presentationMs`).
           if (p['secret'] !== undefined) beat.fixed = 0;
           // Simultaneous CC rolls every DR before any result: each result goes back to its own side's roll.
@@ -715,6 +748,10 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           fx.push({ id: nextId.current++, kind: 'burst', hex: attack.target, color: 0xffa040, delay: 180 });
           const ordnanceHit = attack.parts.length === 1 && ordnanceFired.has(attack.parts[0]!);
           if (!ordnanceHit) for (const w of weaponSounds(attack.parts)) snd(w.name, 0, w.params);
+          // Full ASL: a MOL thrown with the attack (ASLRB A22.611): the bottle bursts on the target.
+          const molThrown = (p['attack'] as { mol?: PieceId }).mol !== undefined;
+          if (molThrown) snd('fire.mol', 150);
+          molToast = molThrown ? lastToast : null;
           // Offboard artillery (an OBA SSR) has no firer on the map: the barrage lands.
           if (!attack.parts.length && ((p['explain'] as { id?: string }[] | undefined) ?? []).some((x) => x.id === 'ssr.oba')) {
             snd('fire.explosion', 0);
@@ -730,15 +767,23 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
             const area = p['area'] as { fp: number; column: number | null } | undefined;
             // A SW MG beyond 16 hexes vs unbroken Infantry: Area Fire too (SK1/SK4 4.1; ASLRB A9.4).
             const mgLong = p['mgLong'] as { fp: number; column: number | null } | undefined;
-            lastToast.detail = `${p['fp']} FP${fpx ? ` (${fpx})` : ''} · ${p['column'] ?? '—'} column${area ? ` · vs concealed, Area Fire: ${area.fp} FP → ${area.column ?? 'no'} column` : ''}${mgLong ? ` · vs Infantry beyond 16 hexes, Area Fire: ${mgLong.fp} FP → ${mgLong.column ?? 'no'} column` : ''} · DRM ${drm >= 0 ? '+' : ''}${drm}${drmx ? ` (${drmx})` : ''}${p['cowered'] ? ' · cowers' : ''}`;
+            lastToast.detail = molThrown && molNoIft ? 'no IFT attack: no other non-armored unit in the AFV\'s Location; the DR is the MOL To Kill DR (ASLRB A22.612)' : `${p['fp']} FP${fpx ? ` (${fpx})` : ''} · ${p['column'] ?? '—'} column${area ? ` · vs concealed, Area Fire: ${area.fp} FP → ${area.column ?? 'no'} column` : ''}${mgLong ? ` · vs Infantry beyond 16 hexes, Area Fire: ${mgLong.fp} FP → ${mgLong.column ?? 'no'} column` : ''} · DRM ${drm >= 0 ? '+' : ''}${drm}${drmx ? ` (${drmx})` : ''}${p['cowered'] ? ' · cowers' : ''}`;
             lastToast.firers = [...new Set(attack.parts)].map(chip);
             lastToast.target = hexLabel(attack.target);
           }
+          molNoIft = false;
           break;
         }
+        case 'asl.mol.noIft':
+          molNoIft = true;
+          break;
+        case 'asl.ft.unseen':
+          ftUnseen = p['ft'] as PieceId;
+          break;
         case 'sk1.fire.rof': {
           if (!lastToast) break;
           const kept = (p['kept'] as { sw: PieceId }[]).map((k) => k.sw);
+          if (kept.length) rofKept(kept, `coloured dr ${p['colored']}: ${kept.map((id) => chip(id).label).join(', ')} keeps ROF (ASLRB A9.2)`);
           const lost = p['lost'] as { sw: PieceId; why: string }[];
           const notes = [
             ...(kept.length ? [`${kept.map((id) => chip(id).label).join(', ')} keeps ROF`] : []),
@@ -757,7 +802,12 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           const target = (p['attack'] as { target: HexId }).target;
           const from = p['from'] as HexId[];
           fx.push({ id: nextId.current++, kind: 'tracer', from, to: target, color: 0xff4040, ...sideOf((p['attack'] as { parts: PieceId[] }).parts) });
-          for (const h of from) fx.push({ id: nextId.current++, kind: 'text', hex: h, text: 'NO LOS', color: 0xff6a6a, delay: 350, big: true });
+          for (const h of from) fx.push({ id: nextId.current++, kind: 'text', hex: h, text: p['obstructed'] ? 'LOS OBSTRUCTED: NO FT LONG RANGE' : 'NO LOS', color: 0xff6a6a, delay: 350, big: true });
+          // The toast says what the board says (ASLRB A22.32), not the roll's "(no LOS)".
+          if (lastToast && p['obstructed']) {
+            lastToast.label = `Fire attack on ${hexLabel(target)}: LOS obstructed: no FT Long Range`;
+            lastToast.results.push('no attack: a FT cannot attack at Long Range through an obstructed LOS; its DR still counts for its X# (ASLRB A22.32)');
+          }
           for (const w of weaponSounds((p['attack'] as { parts: PieceId[] }).parts)) snd(w.name, 0, w.params);
           snd('hit.none', 400);
           delay = 450;
@@ -1078,6 +1128,8 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
             unitText(id, 'ELIMINATED', 0xff3b30, true, 'hit.kia');
             affected(id, 'eliminated', 'bad');
           }
+          // A FT removed on its breakdown DR (SK1 4.2; ASLRB A22.5): on the toast of the DR that removed it, as in the log.
+          if (pc && lastToast && /removed/.test(String(p['reason'] ?? '')) && (defOf(env, pc) as { type?: string }).type === 'FT') lastToast.results.push(`${chip(id).label} removed (breakdown: Original DR ≥ its X#)`);
           break;
         }
         case 'piece.tagged': {
@@ -1244,7 +1296,10 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           if (!lastToast) break;
           const kept = p['kept'] as boolean;
           const why = p['why'] as string | null;
-          if (kept) lastToast.detail = `${lastToast.detail ?? ''} · keeps ROF`;
+          if (kept) {
+            lastToast.detail = `${lastToast.detail ?? ''} · keeps ROF`;
+            rofKept([p['weapon'] as PieceId], `coloured dr ${p['colored']}: keeps ROF (ASLRB C2.24)`);
+          }
           else if (why && why !== 'exceeded') lastToast.detail = `${lastToast.detail ?? ''} · loses ROF: ${gunRofLossText(why)}`;
           break;
         }
@@ -1294,16 +1349,28 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           const target = p['target'] as PieceId;
           const result = p['result'] as string;
           const tk = p['finalTk'] as number | null;
+          const mol = p['ammo'] === 'MOL';
+          const flame = mol || p['ammo'] === 'FT';
+          // A MOL's To Kill DR is its attack's DR (ASLRB A22.612): told on that attack's toast, after the IFT results.
+          if (mol && molToast) lastToast = molToast;
+          // A FT's To Kill attack has no IFT attack before it: the FT is heard here (ASLRB A22.34).
+          if (p['ammo'] === 'FT' && !(lastToast && ftHeard.has(lastToast))) for (const w of weaponSounds([p['weapon'] as PieceId])) snd(w.name, 0, w.params);
+          // A MOL: below the Final TK# a burning wreck, equal eliminated (A22.612).
+          const tkDr = ((p['dr'] as number[] | null) ?? []).reduce((a, b) => a + b, 0);
+          const killText = mol ? (tkDr < (tk ?? 0) ? 'BURNING WRECK' : 'ELIMINATED') : 'DESTROYED';
           if (lastToast) {
-            lastToast.label = `To Kill: ${p['location']} ${p['facing']}`;
-            lastToast.detail = tk === null ? `${p['ammo']} has no To Kill number` : `${p['ammo']}${p['ch'] ? ' Critical Hit ×2' : ''} TK ${p['modifiedTk']} − AF ${p['af']} = Final TK ${tk} · kills below ${tk}`;
+            const aerial = p['ammo'] === 'DC' && dcAerial === target;
+            lastToast.label = `${mol ? 'MOL ' : p['ammo'] === 'FT' ? 'Flamethrower ' : ''}To Kill: ${aerial ? 'Aerial AF' : `${p['location']} ${p['facing']}`}`;
+            lastToast.detail = tk === null ? `${p['ammo']} has no To Kill number` : flame ? flameTkDetail(p) : `${p['ammo']}${p['ch'] ? ' Critical Hit ×2' : ''} TK ${p['modifiedTk']} − ${aerial ? 'Aerial ' : ''}AF ${p['af']} = Final TK ${tk} · kills below ${tk}`;
             lastToast.target = chip(target).label;
             lastToast.results.push(
-              result === 'kill' ? 'DESTROYED' : result === 'immobilized' ? 'IMMOBILIZED' : result === 'shock' ? 'SHOCK' : result === 'stun' ? (p['stunned'] === 'STUN' ? 'STUN' : 'Stun') : result === 'possibleShock' ? (p['shocked'] ? 'Possible Shock: crew fails → SHOCK' : 'Possible Shock: crew holds') : result === 'dud' ? 'dud (12)' : 'no effect',
+              `${flame ? `${chip(target).label}: ` : ''}${result === 'kill' ? killText : result === 'immobilized' ? 'IMMOBILIZED' : result === 'shock' ? 'SHOCK' : result === 'stun' ? (p['stunned'] === 'STUN' ? 'STUN' : 'Stun') : result === 'possibleShock' ? (p['shocked'] ? 'Possible Shock: crew fails → SHOCK' : 'Possible Shock: crew holds') : result === 'dud' ? 'dud (12)' : 'no effect'}`,
             );
             lastToast.tone = result === 'none' || result === 'dud' || (result === 'possibleShock' && !p['shocked']) ? 'neutral' : 'bad';
           }
-          affected(target, result === 'kill' ? 'destroyed' : result === 'none' || result === 'dud' ? undefined : result, result === 'none' || result === 'dud' ? undefined : 'bad');
+          // The AFV's chip under a flame or DC attack's toast: its result is on the line above, not again under the counter.
+          const once = flame || p['ammo'] === 'DC';
+          affected(target, once ? undefined : result === 'kill' ? 'destroyed' : result === 'none' || result === 'dud' ? undefined : result, result === 'none' || result === 'dud' ? undefined : 'bad');
           if (result === 'kill') snd('hit.kia', 0);
           else if (result !== 'none' && result !== 'dud') snd('hit.break', 200);
           break;
@@ -1339,11 +1406,12 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           break;
         }
         case 'sk3.dcPlacement': {
+          dcAerial = p['aerialAf'] !== undefined ? (p['vehicle'] as PieceId) : null;
           if (lastToast) {
             const r = p['result'] as string;
-            lastToast.label = `DC placement vs ${chip(p['vehicle'] as PieceId).label}`;
+            lastToast.label = `${p['thrown'] ? 'Thrown DC: Position DR' : 'DC placement'} vs ${chip(p['vehicle'] as PieceId).label}`;
             lastToast.detail = `DRM ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']} · ${p['final']}`;
-            lastToast.results.push(r === 'armor' ? 'against the armor' : r === 'crew' ? 'on the CE crew only' : 'area attack, the AFV is spared');
+            lastToast.results.push(r === 'armor' ? (p['aerialAf'] !== undefined ? `against the Aerial AF ${p['aerialAf']}` : 'against the armor') : r === 'crew' ? 'on the CE crew only' : 'Area Fire on the others, the AFV is spared');
           }
           break;
         }
@@ -1368,6 +1436,90 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
             lastToast.tone = p['passed'] ? 'good' : 'bad';
             lastToast.units = [chip(p['vehicle'] as PieceId)];
           }
+          break;
+        }
+        // Full ASL Thrown and Set DC (ASLRB A23.4, A23.6, A23.7, A23.71, A9.74): what each roll did, on its toast.
+        case 'asl.dc.throw': {
+          const t = p['target'] as string;
+          unitText(p['thrower'] as string, 'THROWS DC', 0xffa040);
+          fx.push({ id: nextId.current++, kind: 'text', hex: hexOfLoc(t), text: 'DC', color: 0xffa040, delay });
+          break;
+        }
+        case 'asl.dc.malfunction':
+        case 'asl.dc.setMalfunction': {
+          const set = e.type === 'asl.dc.setMalfunction';
+          if (lastToast) {
+            lastToast.results.push(set ? `MALFUNCTION: DR ${(p['dr'] as number[]).reduce((a, b) => a + b, 0)}${p['enemies'] ? ` +${p['enemies']} (enemy units there)` : ''} ≥ X# ${p['x']}; the Set DC is removed, no attack` : `MALFUNCTION: DR ≥ X# ${p['x']}; the DC is removed, no attack`);
+            lastToast.tone = 'bad';
+          }
+          snd('ui.deny', delay);
+          break;
+        }
+        case 'asl.dc.detonate': {
+          if (lastToast) {
+            lastToast.label = `Set DC NTC${p['detonator'] ? ` for ${chip(p['detonator'] as PieceId).label}` : ''}`;
+            if (p['morale'] !== undefined) lastToast.detail = `DR ≤ ${(p['morale'] as number) - ((p['drm'] as number | undefined) ?? 0)} (Morale ${p['morale']}${p['drm'] ? `, ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']}` : ''})`;
+            lastToast.results.push(p['passed'] ? 'passes: the Set DC detonates' : 'fails: no detonation (a SW use all the same)');
+            lastToast.tone = p['passed'] ? 'good' : 'bad';
+          }
+          break;
+        }
+        case 'asl.dc.setDr': {
+          // Its dr is secret when the setter is unseen (ASLRB A12.1): only the toast of that dr takes the result.
+          if (lastToast && p['dr'] !== undefined && /^Set DC dr/.test(lastToast.label)) {
+            lastToast.label = `Set DC dr for ${chip(p['setter'] as PieceId).label}`;
+            lastToast.detail = `dr ≤ US# ${p['us']}${p['drm'] ? ` (${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']} leader)` : ''}`;
+            lastToast.results.push(p['set'] ? 'DC SET' : 'NOT SET: the DC stays with it');
+            lastToast.tone = p['set'] ? 'good' : 'bad';
+          } else if (!p['set'] && p['why']) unitText(p['setter'] as string, 'NOT SET', 0xa8b098);
+          break;
+        }
+        case 'asl.dc.setDestruction': {
+          if (lastToast) {
+            lastToast.results.push(p['destroyed'] ? 'the Set DC is destroyed (Random SW Destruction)' : 'the Set DC survives');
+            if (p['destroyed']) lastToast.tone = 'good';
+          }
+          break;
+        }
+        // Full ASL Molotov Cocktails (ASLRB A22.611, A22.6111, A22.612).
+        case 'asl.mol.check': {
+          const passed = p['passed'] as boolean;
+          unitText(p['unit'] as string, passed ? 'MOL' : 'NO MOL', passed ? 0xffa040 : 0xa8b098, false, passed ? undefined : 'ui.deny');
+          if (lastToast) {
+            const drm = p['drm'] as number;
+            lastToast.label = `MOL Check: ${chip(p['unit'] as PieceId).label}${p['use'] === 'kindle' ? ' (Kindling)' : ''}`;
+            lastToast.detail = `dr ${p['dr']}${drm ? ` ${drm > 0 ? '+' : ''}${drm} (${(p['notes'] as string[]).join(', ')}) = ${p['final']}` : ''} · has a MOL on a final 1-3 (ASLRB A22.611)`;
+            lastToast.results.push(passed ? (p['use'] === 'kindle' ? 'MOL: +2 to the Kindling DR' : p['use'] === 'afv' ? 'MOL: the attack\'s DR is its To Kill DR' : 'MOL: +4 FP') : p['use'] === 'kindle' ? 'no MOL: the attempt goes on with no DRM' : p['noAttack'] ? 'no MOL: no attack' : 'no MOL');
+            lastToast.tone = passed ? 'good' : 'neutral';
+            lastToast.units = [chip(p['unit'] as PieceId)];
+          }
+          break;
+        }
+        case 'asl.mol.coloured': {
+          const thrower = p['thrower'] as PieceId;
+          // The coloured dr is the attack's (A22.6111): its effects go on the attack's toast, not a Morale Check's after it.
+          if (molToast) lastToast = molToast;
+          const flame = p['flame'] as { loc: string; placed: boolean } | null;
+          const breaks = p['colored'] === 6;
+          if (breaks && p['breaks']) unitText(thrower, 'MOL THROWER BREAKS', 0xff8a65, true, 'hit.break');
+          if (flame?.placed) {
+            fx.push({ id: nextId.current++, kind: 'burst', hex: hexOfLoc(flame.loc), color: 0xff6a1a, delay });
+            fx.push({ id: nextId.current++, kind: 'text', hex: hexOfLoc(flame.loc), text: 'FLAME', color: 0xffa040, delay: delay + 150, big: true });
+            snd('fire.mol', delay);
+            delay += 450;
+          }
+          if (lastToast) {
+            const where = flame ? hexLabel(hexOfLoc(flame.loc)) : null;
+            const flameText = flame ? (flame.placed ? `Flame in ${where}` : `no Flame in ${where}`) : 'no Flame (not Burnable)';
+            lastToast.ringColored = breaks ? `coloured dr 6: ${p['breaks'] ? 'the MOL thrower breaks; ' : ''}its FP and the MOL voided; ${flameText} (ASLRB A22.6111)` : `coloured dr 1: ${flameText} (ASLRB A22.6111)`;
+            lastToast.results.push(breaks ? `coloured 6: ${chip(thrower).label} ${p['breaks'] ? 'breaks' : 'is berserk: unaffected'}; its FP and the MOL voided · ${flameText}` : `coloured 1: ${flameText}`);
+            if (breaks) lastToast.tone = 'bad';
+          }
+          break;
+        }
+        case 'asl.mol.tkNegated': {
+          if (molToast) lastToast = molToast;
+          if (lastToast) lastToast.results.push('coloured 6: the MOL To Kill attempt is negated, no Collateral Attack (ASLRB A22.612)');
           break;
         }
         case 'sk3.collateral': {

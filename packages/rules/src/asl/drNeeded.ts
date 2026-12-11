@@ -150,8 +150,10 @@ export function fireDrYields(env: QueryEnv, f: DrNeededFire): boolean {
   if (f.mode === 'fpf') return true;
   const whole = f.whole;
   if (whole) {
+    // A MOL in the attack: an Original coloured dr 6 breaks its thrower and may place a Flame, a 1 may place one (A22.6111).
+    if (whole.parts.some((p) => p.kind === 'mol')) return true;
     // A weapon's Breakdown possibility (Q&A [K33] to A14.1), or its ROF.
-    if (whole.parts.some((p) => p.kind !== 'inherent' && env.query('fire.breakdown', { attack: whole, sw: p.piece }, null) !== null)) return true;
+    if (whole.parts.some((p) => p.kind !== 'inherent' && p.kind !== 'mol' && env.query('fire.breakdown', { attack: whole, sw: p.piece }, null) !== null)) return true;
     if (rofPossible(env, whole, f.mode)) return true;
     // An Original 12 by a MMC using its Inherent FP under Ammunition Shortage (A19.131).
     if (ammoShortage(env, whole.side) && whole.parts.some((p) => p.kind === 'inherent' && !!mmc(env, pieceOf(env, p.firer)))) return true;

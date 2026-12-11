@@ -320,7 +320,8 @@ describe('Melee, Interdiction and Control with vehicles', () => {
 
 describe('Flamethrowers, DCs and Open-Topped AFVs (SK4 4.2, 4.3, 7.13)', () => {
   it('a FT predesignating an AFV rolls on the HE & Flame table: TK 8 (+1 CE), below it the AFV burns; AF ignored', () => {
-    const { engine, state } = makeEngine({ pieces: [t34('yM6', { ce: true }), { id: 'sq', def: 'ge.467', side: 'ge', hex: 'yM7' }, { id: 'ft', def: 'ge.FT', side: 'ge', heldBy: 'sq' }], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'PFPh', dice: [4, 4] });
+    const { engine, state } = makeEngine({ pieces: [t34('yM6', { ce: true }), { id: 'sq', def: 'ge.467', side: 'ge', hex: 'yM7' }, { id: 'ft', def: 'ge.FT', side: 'ge', heldBy: 'sq' }], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'PFPh', dice: [4, 3] });
+    // DR 7: below the non-elite 4-6-7's FT X# of 8 (SK1 4.2), so the FT stays to be marked.
     const r = act(engine, state, { type: 'fire', decl: { units: [], sw: ['ft'], target: 'yM6', vsVehicle: 't34' } });
     expect(ev(r, 'sk3.toKill')[0]).toMatchObject({ weapon: 'ft', ammo: 'FT', finalTk: 9, result: 'kill' });
     expect(r.state.pieces['t34']!.tags[T3.wreck]).toBe(true);

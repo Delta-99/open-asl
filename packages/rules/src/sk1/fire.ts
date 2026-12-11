@@ -29,7 +29,7 @@ import {
   actionIllegal,
 } from './status';
 import { expenditureKey, moveState } from './moveState';
-import { redactUnitLists } from './known';
+import { isVisibleTo, redactUnitLists } from './known';
 import { splitHindrance, targetHexHindrance, terrainOf, type LosPoint, type LosTrace, type TargetHindrance } from './terrain';
 import { drNeeded, noteOriginalDr } from '../common/dice';
 
@@ -41,7 +41,12 @@ export interface FirePart {
   piece: PieceId;
   /** The unit doing the firing (the piece itself for inherent FP; the possessor for SW). */
   firer: PieceId;
-  kind: 'inherent' | 'sw' | 'ordnance';
+  /**
+   * `mol`: full ASL, a Molotov Cocktail thrown by `piece` (its thrower, also `firer`; ASLRB A22.611). A MOL has no counter
+   * (A22.61): its 4 FP are added to the attack after every other FP modification and are never modified (`attackFp`). It is
+   * a SW use of the thrower's (markers, `firedSw`), never a SW that breaks down. Never in the Starter Kit.
+   */
+  kind: 'inherent' | 'sw' | 'ordnance' | 'mol';
   /** The firer's hex (its Location, which LOS is traced from, is `locOf` the firer: `partLoc`). */
   hex: HexId;
   range: number;
@@ -127,11 +132,47 @@ export interface FireAttackCtx {
   vsMgLong?: boolean;
   /** The second SMC firing each SMC-held MG with its holder (`FireDeclaration.mgHelpers`; SK1/SK4 4.1). */
   mgHelpers?: Record<PieceId, PieceId>;
+  /** Full ASL: the unit whose Molotov Cocktail is in the attack (`FireDeclaration.mol`, its MOL Check passed; ASLRB A22.611). */
+  mol?: PieceId;
+  /**
+   * Full ASL: the AFV a MOL attack predesignates (`FireDeclaration.vsVehicle` with `mol`; ASLRB A22.612). The attack is then the
+   * "normal IFT attack (using only the Small Arms FP) vs all other non-armored units in the AFV's Location": the MOL's 4 FP are
+   * not in it and the AFV is not among its targets (its To Kill DR and the Specific Collateral Attack on its PRC are made on
+   * the same DR, `asl/molotovAfv.ts`). Never set in the Starter Kit.
+   */
+  molVsAfv?: PieceId;
   /**
    * Full ASL: a minefield attack (ASLRB B28.3: "no TEM (including FFMO/FFNAM) or FP modifier to a minefield attack"), so no
    * unit's own DRM applies to it either; never set in the Starter Kit, which has no minefields.
    */
   mine?: true;
+  /**
+   * The DC whose explosion this attack is (SK1 4.3; ASLRB A23.1): its targets concealed when it was operably Placed are
+   * attacked as Area Fire, whatever their concealment now (`dc.concealedTargets`).
+   */
+  dc?: PieceId;
+  /**
+   * Full ASL: one of the two attacks of a Thrown DC (`FireDeclaration.dcThrow`; ASLRB A23.6): `loc` the target Location's
+   * (+2) or the Thrower's Location's (+3); `afph` the +1 of a DC Thrown in the AFPh other than as Opportunity Fire (A23.62).
+   * Its 30 FP are never modified but for concealment (A23.1), and no Hindrance or leadership DRM applies (A23.1, A23.6).
+   * Never set in the Starter Kit, which throws no DC.
+   */
+  dcThrown?: {
+    dc: PieceId;
+    thrower: PieceId;
+    loc: 'target' | 'thrower';
+    afph: boolean;
+    /** At an AFV, a Final Position DR of 12 or more: the other units attacked as Area Fire, half the 30 FP (C7.346). */
+    area?: true;
+    /** That attack's own DR, the +2 (and the AFPh's +1) having gone to the Position DR instead (A23.6 EXC). */
+    position?: true;
+  };
+  /**
+   * Full ASL: the detonation of a Set DC (ASLRB A23.7, A23.71): its 36 FP (18 as Area Fire against concealed units) at -3
+   * with no TEM of any kind, made in the DC's own Location; `detonator` the unit whose NTC detonated it (no firer of the
+   * attack: no CX, leadership or Hindrance DRM). Never set in the Starter Kit, which Sets no DC.
+   */
+  dcSet?: { dc: PieceId; detonator: PieceId };
 }
 
 export interface FireDeclaration {
@@ -151,7 +192,10 @@ export interface FireDeclaration {
   tca?: number;
   /** A vehicle's bow-mounted MG/IFE attack turning the hull to this hexspine first (SK4 7.8, NT case 8; sk3.vehicleMg). */
   vca?: number;
-  /** A Flamethrower predesignating an AFV in the target hex (SK4 4.2): the attack is a To Kill roll on the vehicle, not IFT fire. */
+  /**
+   * A Flamethrower predesignating an AFV in the target hex (SK4 4.2): the attack is a To Kill roll on the vehicle, not IFT fire.
+   * Full ASL: a MOL attack too, its one DR the AFV's To Kill DR and the IFT attack on the rest of the Location (ASLRB A22.612).
+   */
   vsVehicle?: PieceId;
   /**
    * Full ASL, fire at a stack in Bypass (ASLRB A4.34): the corner each firing hex traces its LOS to, named by the two other
@@ -190,7 +234,23 @@ export interface FireDeclaration {
    * Starter Kit (`fire.laneIllegal`).
    */
   fireLane?: PieceId[];
+  /**
+   * Full ASL: the unit making a MOL Check for this PBF/TPBF attack (ASLRB A22.611): a squad also adds its own FP (it is in
+   * `units`); a HS, crew or SMC attacks with the MOL alone. On a passed check the attack gains the MOL's 4 FP. Refused in
+   * the Starter Kit (`fire.molIllegal`), which has no MOL.
+   */
+  mol?: PieceId;
+  /**
+   * Full ASL: the unit Throwing the DC in `sw` (ASLRB A23.6), the declaration's only weapon (`units` empty, A23.1: no
+   * combining). It attacks the target Location (+2) and then the Thrower's Location (+3), each with its own DR; with
+   * `vsVehicle`, the AFV through a Position DR instead (A23.5, C7.346). Refused in the Starter Kit (`fire.dcThrowIllegal`),
+   * where a DC is only Placed (SK1/SK4 4.3).
+   */
+  dcThrow?: PieceId;
 }
+
+/** The FP a Molotov Cocktail adds to an attack, after every other modification and never itself modified (ASLRB A22.611). */
+export const MOL_FP = 4;
 
 const NO_LOS_DATA: LosTrace = { clear: true, hindrance: 0, parts: [] };
 /**
@@ -200,6 +260,25 @@ const NO_LOS_DATA: LosTrace = { clear: true, hindrance: 0, parts: [] };
  */
 export const firerLos = (env: QueryEnv, from: LocId, decl: Pick<FireDeclaration, 'target' | 'at' | 'snap'>): LosTrace =>
   env.query('fire.los', { from, decl }, env.query('los.trace', { from, to: decl.target }, NO_LOS_DATA));
+
+/** Why a FT attack at Long Range is no attack after all (ASLRB A22.32), as the log and the toast give it. */
+export const FT_LONG_OBSTRUCTED = 'an obstructed LOS: a FT cannot attack at Long Range through it (ASLRB A22.32)';
+
+/**
+ * Whether a LOS traced from `from` for a FT attack at Long Range is obstructed: "a FT ... cannot attack at Long Range if the
+ * LOS is obstructed" (ASLRB A22.32; SK4 4.2 is silent). Not a blocked LOS (that forbids any attack, A6.1), but one that is
+ * not clear: a LOS Hindrance in a hex between the firer's and the target's (A6.7: terrain, Smoke, a vehicle or wreck). A LOS
+ * that grazes an obstacle depiction is clear (A6.1: an obstacle obstructs only "visible on both sides of the thread"), and
+ * the Hindrances of the firer's and the target's own hexes lie on no line of fire between them. The trace is the one the
+ * attack is resolved with, which leaves out a hidden or concealed AFV's Hindrance (ASLRB D9.4), so a secret never voids
+ * it. Like any LOS it is checked only once the attack is declared (A6.11; SK1 3.2), and the FT has then fired for all
+ * purposes: its DR is still made for its X#.
+ */
+export function ftLongRangeObstructed(env: QueryEnv, from: LocId, decl: Pick<FireDeclaration, 'target' | 'at' | 'snap'>, los: LosTrace = firerLos(env, from, decl)): boolean {
+  if (!los.clear) return false;
+  const ends = new Set([hexOfLoc(from), hexOfLoc(decl.target)]);
+  return los.parts.some((p) => p.drm > 0 && !ends.has(p.hex));
+}
 
 /** The directing leaders of a declaration (accepts the old single-director form). */
 export const directorsOf = (decl: Pick<FireDeclaration, 'directors' | 'director'>): PieceId[] =>
@@ -236,6 +315,8 @@ declare module '@asl/engine' {
     'fire.residualBonus': { ctx: { target: LocId; attack?: FireAttackCtx; ordnance?: { ammo: string; airBurst: boolean } }; value: number };
     /** FP of one part of an attack after all modifiers (fractions kept). */
     'fire.partFp': { ctx: { attack: FireAttackCtx; part: FirePart }; value: number };
+    /** How the log names a part's Long Range halving: Area Fire in the Starter Kit; full ASL names a FT's its own (ASLRB A22.1). */
+    'fire.longRangeLabel': { ctx: { part: FirePart }; value: string };
     /** The targets of this attack it may affect only as Area Fire (concealed units, SK4 8.3.2), resolved apart with `vsConcealed`. */
     'fire.areaTargets': { ctx: { attack: FireAttackCtx }; value: PieceId[] };
     /**
@@ -310,6 +391,25 @@ declare module '@asl/engine' {
      * may turn to fire (a vehicle's turret or bow MG, SK4 3.2.4, 7.8), each with its turn. None in the Starter Kit's SK1 rules.
      */
     'fire.turnVariants': { ctx: { sw: PieceId[]; target: LocId; mode: FireMode; side: SideId }; value: FireDeclaration[] };
+    /**
+     * Whether a FT attack at `target` may predesignate `piece` as the vehicle it attacks (SK4 4.2: an enemy vehicle, not a
+     * wreck, in the target Location). Full ASL also names what the firer cannot see: a 5/8" "?" (Q&A to A22.34: "a
+     * concealed AFV" may be predesignated) and a possible hidden vehicle (Q&A to A22.34).
+     */
+    'fire.vsVehicleTarget': { ctx: { piece: PieceId; target: LocId; side: SideId }; value: boolean };
+    /**
+     * Whether a declaration may predesignate a vehicle (`FireDeclaration.vsVehicle`): a Flamethrower alone (SK4 4.2). Full
+     * ASL also a MOL attack, with its Fire Group (ASLRB A22.612).
+     */
+    'fire.predesignates': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId }; value: boolean };
+    /** What a FT attack at `target` may predesignate there (`fire.vsVehicleTarget`), as offered: the enemy vehicles `side` sees. */
+    'fire.ftVehicleTargets': { ctx: { target: LocId; side: SideId }; value: PieceId[] };
+    /**
+     * Candidate declarations of `side` beyond those `simpleDeclarations` makes at the Locations its fire may target: none in
+     * the Starter Kit; full ASL's FT at a possible hidden vehicle (Q&A to A22.34), offered at every Location where the enemy
+     * may still hold one.
+     */
+    'fire.extraDeclarations': { ctx: { side: SideId; mode: FireMode }; value: FireDeclaration[] };
     /** Reason a declaration is illegal, or null. Contributions return the first problem found. */
     'fire.illegal': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId; moving?: PieceId[] }; value: string | null };
     /** The LOS of a firing Location to a declaration's target (see `firerLos`); the default is the centre-to-centre trace. */
@@ -325,6 +425,30 @@ declare module '@asl/engine' {
      * (`asl/sprayingFire.ts`).
      */
     'fire.sprayIllegal': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId; moving?: PieceId[] }; value: string | null };
+    /**
+     * Why a declaration with a MOL Check (`FireDeclaration.mol`) may not be made, or null. The Starter Kit has no MOL (neither
+     * SK rulebook has one; ASLRB A22.61: only by special rule); full ASL answers it (`asl/molotov.ts`).
+     */
+    'fire.molIllegal': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId; moving?: PieceId[] }; value: string | null };
+    /**
+     * Why a Thrown DC declaration (`FireDeclaration.dcThrow`) may not be made, or null: the whole of its legality, as it is
+     * no ordinary attack (ASLRB A23.6, A23.61, A23.62, A23.63). The Starter Kit only Places a DC (SK1/SK4 4.3); full ASL
+     * answers it (`asl/dcThrown.ts`).
+     */
+    'fire.dcThrowIllegal': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId; moving?: PieceId[] }; value: string | null };
+    /**
+     * Candidate MOL declarations for `simpleDeclarations` made from `base` (a stack's ordinary attack at a target) by the units
+     * of `stack`: unchecked, the caller validates each. None in the Starter Kit; full ASL a MOL Check by each unit that may
+     * make one, with the stack's FG and, for a HS, crew or SMC, alone (`asl/molotov.ts`).
+     */
+    'fire.molVariants': { ctx: { base: FireDeclaration; stack: PieceId[]; mode: FireMode; side: SideId; moving?: PieceId[] }; value: FireDeclaration[] };
+    /**
+     * More candidate declarations for `simpleDeclarations` by the units of `stack` at `target` (unchecked: the caller validates
+     * each). None in the Starter Kit; full ASL a DC Thrown by each unit of the stack possessing one, at the Location and at
+     * each AFV there its side sees (ASLRB A23.6, A23.5; `asl/dcThrown.ts`), so a DC holder with no FP of its own is a
+     * possible firer too.
+     */
+    'fire.stackDeclarations': { ctx: { stack: PieceId[]; target: LocId; mode: FireMode; side: SideId; moving?: PieceId[] }; value: FireDeclaration[] };
     /**
      * Candidate Spraying Fire declarations made from `decl` (an ordinary one listed as legal), for the lists of legal actions
      * (unchecked: the caller validates each). None in the Starter Kit; full ASL a bounded set (`asl/sprayingFire.ts`).
@@ -400,7 +524,14 @@ export const FP = {
    * Starter Kit returns it unchanged.
    */
   secretForced: 'sk1.fire.secretForced',
+  /**
+   * (ctx, attack, dice) => PieceId[], once the IFT DR is rolled: the firers whose FP (with every part of theirs) the DR voids
+   * before the attack is resolved, on the same DR. None by default; full ASL: a MOL thrower on an Original coloured dr 6
+   * (ASLRB A22.6111: "both the FP of that unit and the MOL it contributed are voided").
+   */
+  voided: 'sk1.fire.voided',
 } as const;
+export type FireVoidedFn = (ctx: Ctx, attack: FireAttackCtx, dice: [number, number]) => PieceId[];
 export type FireSecretForcedFn = (ctx: Ctx, attack: FireAttackCtx, full: QueryResult<number>, forces: (r: QueryResult<number>) => boolean) => QueryResult<number>;
 export type FireSecretDecidedFn = (ctx: Ctx, attack: FireAttackCtx, column: number | null, dieTotal: number, full: QueryResult<number>) => QueryResult<number>;
 
@@ -444,6 +575,19 @@ export interface AttackResolvedInfo {
   collateral?: boolean;
   /** The rubble check already took the Location (ASLRB B24.6: no Flame from an attack that made rubble). */
   rubbled?: boolean;
+  /**
+   * A DC's attack (`by: 'dc'`): how the DC was used and which Location this attack is on. Full ASL tells a Thrown DC's two
+   * attacks apart from a Placed DC's (ASLRB A23.6: the target Location, then the Thrower's): only a Placed one removes Wire
+   * (B26.51) or a roadblock (B29.5), and a Thrown one makes a Flame or rubble only in its target Location (A23.41 and its
+   * Q&A). A Set DC's detonation (A23.7, A23.71) judges Wire, a roadblock and a pillbox on its Final KIA, in its own
+   * procedure, so the Placed DC's hooks leave it alone. Absent is a Placed DC's attack on its target Location.
+   */
+  dc?: { form: 'placed' | 'thrown' | 'set'; loc: 'target' | 'thrower' };
+  /**
+   * An Indirect Fire attack (a mortar's hit, ASLRB C.1) and the IFT column it was resolved on: such an attack's Final KIA may
+   * also destroy unpossessed weapons in the target Location (A9.74). Absent for any other attack.
+   */
+  indirect?: { column: number };
 }
 export type AttackResolvedFn = (ctx: Ctx, info: AttackResolvedInfo) => void;
 
@@ -557,7 +701,7 @@ export const firingSideOf = (env: QueryEnv, id: PieceId): SideId | undefined => 
   return p?.loc.kind === 'held' ? (env.state.pieces[p.loc.by]?.side ?? p.side) : p?.side;
 };
 
-const swFiredEarlier = (env: QueryEnv, holder: PieceId, now: PieceId[]): number => {
+export const swFiredEarlier = (env: QueryEnv, holder: PieceId, now: PieceId[]): number => {
   const fired = new Set(Object.values(fireLog(env).pairs).flat());
   return swHeldBy(env.state, holder).filter((s) => fired.has(s.id) && !now.includes(s.id)).length;
 };
@@ -747,10 +891,17 @@ export function buildAttack(
     const hex = hexOf(env.state, s)!;
     parts.push({ piece: id, firer: holder, kind: 'sw', hex, range: weaponRange(env, id), dist: map.distance(hex, targetHex) });
   }
+  // Full ASL: the MOL thrown by `decl.mol` (ASLRB A22.611), a part of its own beside the thrower's inherent FP.
+  if (decl.mol !== undefined) {
+    const hex = hexOf(env.state, pieceOf(env, decl.mol))!;
+    parts.push({ piece: decl.mol, firer: decl.mol, kind: 'mol', hex, range: 1, dist: map.distance(hex, targetHex) });
+  }
   // Everyone in the target Location (`fireTargetsAt`). Another Location of the same hex is not attacked (ASLRB A2.8).
   // A mover wrecked on its way is no longer a unit: the rest of the moving stack is the target.
   const fromInside = parts.some((p) => partLoc(env, p) === decl.target);
-  const targets = moving?.filter((id) => env.state.pieces[id]?.tags['wreck'] !== true) ?? fireTargetsAt(env, decl.target, side, fromInside).map((p) => p.id);
+  // A MOL attack predesignating an AFV attacks it with its To Kill DR, not on the IFT (full ASL, ASLRB A22.612).
+  const molVsAfv = decl.mol !== undefined ? decl.vsVehicle : undefined;
+  const targets = (moving?.filter((id) => env.state.pieces[id]?.tags['wreck'] !== true) ?? fireTargetsAt(env, decl.target, side, fromInside).map((p) => p.id)).filter((id) => id !== molVsAfv);
   // The worst Hindrance among the firing Locations, and how much of it is the target hex's own Smoke (SK1 3.3.1: the
   // target hex's part does not lower Residual FP). On a tie the larger target-hex share is kept, the firer's best case.
   let hindrance = 0;
@@ -778,6 +929,8 @@ export function buildAttack(
     ...(decl.vca !== undefined ? { vca: decl.vca } : {}),
     ...(decl.snap ? { snap: decl.snap } : {}),
     ...(decl.mgHelpers && Object.keys(decl.mgHelpers).length ? { mgHelpers: decl.mgHelpers } : {}),
+    ...(decl.mol !== undefined ? { mol: decl.mol } : {}),
+    ...(molVsAfv !== undefined ? { molVsAfv } : {}),
   };
   const seen = env.query('fire.targetsSeen', { attack }, attack.targets);
   return seen.length === attack.targets.length ? attack : { ...attack, targets: seen };
@@ -796,17 +949,23 @@ export function weaponRange(env: QueryEnv, id: PieceId): number {
   return d.kind === 'gun' ? 16 : d.range;
 }
 
-const firerFpParts = (a: FireAttackCtx) => a.parts.filter((p) => p.kind !== 'ordnance');
+// The MOL's 4 FP are not in the IFT attack of a MOL attack predesignating an AFV (full ASL, ASLRB A22.612: "using only the
+// Small Arms FP"); its part stays in the attack for the thrower's markers and the coloured dr.
+const firerFpParts = (a: FireAttackCtx) => a.parts.filter((p) => p.kind !== 'ordnance' && !(p.kind === 'mol' && a.molVsAfv !== undefined));
 
 // An SMC has no inherent FP of its own (SK1 1.2.2): a leader among the firers adds nothing but his direction. A full ASL
 // hero has his counter's (`inherentOf`).
 const partBaseFp = (env: QueryEnv, part: FirePart) =>
-  part.kind === 'inherent' ? (inherentOf(env, pieceOf(env, part.piece))?.fp ?? 0) : weaponFp(env, part.piece);
+  part.kind === 'mol' ? MOL_FP : part.kind === 'inherent' ? (inherentOf(env, pieceOf(env, part.piece))?.fp ?? 0) : weaponFp(env, part.piece);
+
+/** A MOL's part is never modified: "always added after any modification of FP ... not subject to modification" (ASLRB A22.611). */
+const partFp = (env: QueryEnv, a: FireAttackCtx, part: FirePart): QueryResult<number> =>
+  part.kind === 'mol' ? { value: MOL_FP, trace: [{ id: 'asl.mol.fp', label: `+${MOL_FP} MOL, after all modification (ASLRB A22.611)` }] } as QueryResult<number> : env.explain('fire.partFp', { attack: a, part }, partBaseFp(env, part));
 
 export const attackFp = (env: QueryEnv, a: FireAttackCtx, exclude: PieceId[] = []) =>
   firerFpParts(a)
     .filter((p) => !exclude.includes(p.piece))
-    .reduce((sum, part) => sum + env.query('fire.partFp', { attack: a, part }, partBaseFp(env, part)), 0);
+    .reduce((sum, part) => sum + (part.kind === 'mol' ? MOL_FP : env.query('fire.partFp', { attack: a, part }, partBaseFp(env, part))), 0);
 
 /**
  * The IFT column an attack resolved at `column` comes to against the targets it may attack only as Area Fire (`vsConcealed`):
@@ -826,7 +985,7 @@ export function areaFireColumn(env: QueryEnv, attack: FireAttackCtx, column: num
 export function fpNotes(env: QueryEnv, a: FireAttackCtx): DrmNote[] {
   const out: DrmNote[] = [];
   for (const part of firerFpParts(a)) {
-    for (const n of partNotes(env, a, part, env.explain('fire.partFp', { attack: a, part }, partBaseFp(env, part)))) {
+    for (const n of partNotes(env, a, part, partFp(env, a, part))) {
       if (!out.some((o) => o.id === n.id && o.label === n.label)) out.push(n);
     }
   }
@@ -855,7 +1014,7 @@ export interface FpPart {
 export function fpBreakdown(env: QueryEnv, a: FireAttackCtx): FpPart[] {
   return firerFpParts(a).map((part) => {
     const base = partBaseFp(env, part);
-    const res = env.explain('fire.partFp', { attack: a, part }, base);
+    const res = partFp(env, a, part);
     return { piece: part.piece, base, fp: res.value, explain: partNotes(env, a, part, res) };
   });
 }
@@ -891,7 +1050,10 @@ export function fireGroupContiguous(env: QueryEnv, firers: Iterable<PieceId>): b
     const p = pieceOf(env, id);
     return p.loc.kind === 'held' ? pieceOf(env, p.loc.by) : p;
   });
-  const groupLocs = [...new Set(pieces.map((p) => locOf(env.state, p)!))];
+  const locs = pieces.map((p) => locOf(env.state, p));
+  // A firer with no Location on the map (waiting offboard, SK4 3.3) is next to no hex of the group.
+  if (locs.some((l) => !l)) return false;
+  const groupLocs = [...new Set(locs as LocId[])];
   if (groupLocs.length <= 1) return true;
   // A leader alone is no link (ASLRB A7.5) "unless he is Heroic or firing a SW": a full ASL hero, who has inherent FP.
   const linkLocs = new Set(pieces.filter((p) => inherentOf(env, p)).map((p) => locOf(env.state, p)!));
@@ -985,6 +1147,8 @@ export const fireModule: RuleModule = {
       /** When nothing in the attack had LOS, the DR still made for breakdown and ROF (ASLRB A6.11). */
       dr?: [number, number];
       cowered?: boolean;
+      /** The LOS exists but is obstructed, so a FT made no Long Range attack along it (ASLRB A22.32). */
+      obstructed?: true;
     }>({ type: 'sk1.fire.noLos', apply() {} });
     /**
      * An attack whose DR was not made, since on what the firer may know it could yield no game result other than a SAN
@@ -1031,7 +1195,7 @@ export const fireModule: RuleModule = {
       query: 'fire.partFp',
       layer: 200,
       ref: 'SK1 3.2',
-      label: '½ long range (Area Fire)',
+      label: ({ part }, env) => env.query('fire.longRangeLabel', { part }, '½ long range (Area Fire)'),
       when: ({ part }) => part.dist > part.range,
       apply: (v) => v / 2,
     });
@@ -1393,7 +1557,13 @@ export function rofEndedByFinal(env: QueryEnv, attack: FireAttackCtx, mode: Fire
 
 function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side: SideId, moving = false, movingUnits?: PieceId[]): string | null {
   const map = statics(env).map;
-  if (decl.units.length + decl.sw.length === 0) return 'No firers';
+  // A Thrown DC is judged whole by its own rules (full ASL, ASLRB A23.6); the Starter Kit has none.
+  if (decl.dcThrow !== undefined) return env.query('fire.dcThrowIllegal', { decl, mode, side, ...(movingUnits ? { moving: movingUnits } : {}) }, 'No Thrown DC in the Starter Kit: a DC is only Placed (SK1/SK4 4.3)');
+  if (decl.mol !== undefined) {
+    const why = env.query('fire.molIllegal', { decl, mode, side, ...(movingUnits ? { moving: movingUnits } : {}) }, 'No Molotov Cocktails in the Starter Kit (ASLRB A22.61: by special rule only)');
+    if (why) return why;
+  }
+  if (decl.units.length + decl.sw.length === 0 && decl.mol === undefined) return 'No firers';
   // A Location the firer cannot rule out may be fired at though it may not be there (full ASL: a possible hidden pillbox,
   // ASLRB B30.7 and its Q&A); never in the Starter Kit.
   if (!locExists(env, decl.target) && !env.query('fire.unseenTarget', { target: decl.target, side }, false)) return 'Unknown target hex';
@@ -1455,6 +1625,11 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     if ((m?.kind === 'hs' || m?.kind === 'crew') && list.length + destroyed > 1) return `A ${m.kind === 'hs' ? 'half-squad' : 'crew'} may fire only one weapon per phase`;
     if (m?.kind === 'squad' && list.length + destroyed > 2) return 'A squad may use at most two SW per phase';
     if (list.filter((id) => isFt(env, id)).length > 1) return 'A unit may not use two FT';
+    // "A unit may only use one FT/DC in a Player Turn" (ASLRB A22.3; Q&A to A22.3: a FT and a DC, no; SK silent). It counts
+    // weapons: the FT it used may fire again (Defensive First Fire, then Final Fire at an adjacent hex, A8.4).
+    const usedFtDc = h.tags[T.ftDcUsed] as PieceId | undefined;
+    const otherFt = usedFtDc !== undefined ? list.find((id) => isFt(env, id) && id !== usedFtDc) : undefined;
+    if (otherFt) return `${holder} already used ${usedFtDc} this Player Turn: a unit may use only one FT/DC in a Player Turn (ASLRB A22.3)`;
     if (list.some((id) => isDc(env, id))) return 'DC attack in the AFPh only via DC placement';
     // The forfeit's exception for SFF, FPF and Final Fire vs an adjacent hex (SK1 4.0) gives back the unit's own FP for
     // those attacks whatever it fired before, but not within an attack that uses its full SW capability: "use of full
@@ -1495,10 +1670,13 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
   // being one of its options (ASLRB A8.3, A8.31). A FT marked First Fire may still Final Fire at an adjacent hex (A8.4).
   if (hasFt && (mode === 'subsequentFirst' || mode === 'fpf')) return 'A FT cannot use Subsequent First Fire or FPF';
 
+  // A MOL thrower outside `units` (a HS, crew or SMC: ASLRB A22.611) is a firer of the attack all the same.
+  if (decl.mol !== undefined && env.state.pieces[decl.mol]) firers.add(decl.mol);
   for (const id of firers) {
     const p = pieceOf(env, id);
     const loc = locOf(env.state, p);
-    if (!loc) return `${id} is not on the map`;
+    // Units waiting offboard to enter "may not perform any action while offboard except move during the MPh" (SK4 3.3).
+    if (!loc) return p.loc.kind === 'offboard' ? `${id} is offboard: units offboard may only move, in the MPh, so it fires once on the map (SK4 3.3)` : `${id} is not on the map`;
     // A vehicle is never held in Melee: in a Melee hex it may still fire, at that hex only (SK4 3.8).
     const vehicleFirer = isVehicleDef(defOf(env, p));
     if (isBroken(p)) return `${id} is not in Good Order`;
@@ -1506,8 +1684,11 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
   }
   if (decl.vsVehicle) {
     const v = env.state.pieces[decl.vsVehicle];
-    if (!v || v.side === side || locOf(env.state, v) !== decl.target || !isVehicleDef(defOf(env, v)) || v.tags['wreck'] === true) return 'The predesignated vehicle is not in the target hex';
-    if (!(decl.units.length === 0 && decl.sw.length === 1 && isFt(env, decl.sw[0]!))) return 'Only a Flamethrower attack may predesignate a vehicle';
+    // Only a vehicle the firing side can see is named by id (SK4 4.2 "predesignated"; a hidden or concealed vehicle is no
+    // Known unit, SK4 glossary). One it cannot see is refused as an id that names nothing, so the refusal tells no secret.
+    const named = !!v && v.side !== side && locOf(env.state, v) === decl.target && isVehicleDef(defOf(env, v)) && v.tags['wreck'] !== true && isVisibleTo(env, v, side);
+    if (!env.query('fire.vsVehicleTarget', { piece: decl.vsVehicle, target: decl.target, side }, named)) return 'The predesignated vehicle is not in the target hex';
+    if (!env.query('fire.predesignates', { decl, mode, side }, decl.units.length === 0 && decl.sw.length === 1 && isFt(env, decl.sw[0]!))) return 'Only a Flamethrower attack may predesignate a vehicle';
   }
   // Fire marker eligibility per mode.
   const pieces = [...decl.units, ...decl.sw];
@@ -1645,6 +1826,8 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     // A vehicle's IFE and MGs never join the other units in their hex, so their attacks bind only each other (sk3.vehicleMg),
     // whichever fired first (SK4 7.8: they form Fire Groups only with each other).
     if ([...decl.units, ...decl.sw].filter((id) => firerLoc(env, id) === hex).every((id) => vehicleArmament(env, id))) continue;
+    // "A SMC may attack alone with a MOL without combining into a FG" (ASLRB A22.611): his Location binds no Fire Group.
+    if (decl.mol !== undefined && smcMolAlone(env, decl, hex)) continue;
     const used =log.pairs[pairKey(hex, fgTarget(decl), exp)]?.filter((id) => !(env.state.pieces[id] && isFt(env, id)) && !vehicleArmament(env, id));
     if (used?.length === 0) continue;
     if (used && exp && !hasFt) {
@@ -1656,7 +1839,7 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
       const times = (id: PieceId) => used.filter((u) => u === id).length;
       const most = Math.max(...used.map(times));
       // Only this Location's units: those of another hex of a multi-hex FG answer to their own Location's record.
-      const late = [...decl.units, ...decl.sw].filter((id) => firerLoc(env, id) === hex && !(env.state.pieces[id] && isFt(env, id)) && !vehicleArmament(env, id) && times(id) < most);
+      const late = [...decl.units, ...decl.sw, ...(decl.mol !== undefined && !decl.units.includes(decl.mol) ? [decl.mol] : [])].filter((id) => firerLoc(env, id) === hex && !(env.state.pieces[id] && isFt(env, id)) && !vehicleArmament(env, id) && times(id) < most);
       if (late.length) return `Units in ${hex} already fired at this stack on this MF expenditure without ${late.join(', ')} (must form one Fire Group)`;
       continue;
     }
@@ -1710,14 +1893,15 @@ function resolveFire(
   mode: FireMode,
   opts: { moving?: PieceId[]; movingInfo?: FireAttackCtx['moving'] } = {},
 ): FireOutcome {
-  const built = buildAttacks(ctx, decl, mode, ctx.state.pieces[decl.units[0] ?? decl.sw[0]!]!.side, opts.moving, opts.movingInfo);
+  const built = buildAttacks(ctx, decl, mode, ctx.state.pieces[decl.units[0] ?? decl.sw[0] ?? decl.mol!]!.side, opts.moving, opts.movingInfo);
   // Breakdown, ROF, cowering and the markers are the declaration's, once: every part of it, with or without LOS.
   const whole = built[0]!;
   // The attack event's description of the attack (a Spraying Fire attack names both Locations).
   const attackOf = (a: FireAttackCtx, parts: FirePart[], directors?: PieceId[]) => ({
     mode,
     target: a.target,
-    parts: parts.map((p) => p.piece),
+    parts: parts.filter((p) => p.kind !== 'mol').map((p) => p.piece),
+    ...(parts.some((p) => p.kind === 'mol') ? { mol: a.mol } : {}),
     ...(directors?.length ? { directors } : {}),
     ...(a.target === decl.target && decl.at ? { at: decl.at } : {}),
     ...(a.target === decl.target && decl.snap ? { snap: decl.snap } : {}),
@@ -1735,6 +1919,10 @@ function resolveFire(
     for (const from of new Set(attack.parts.map((p) => partLoc(ctx, p)))) {
       const los = firerLos(ctx, from, declAt(decl, attack));
       if (!los.clear) blocked.set(from, los.blockedBy ?? 'blocked');
+      // A FT at Long Range through an obstructed LOS makes no attack, and has fired all the same (ASLRB A22.32, A6.11).
+      else if (attack.parts.some((p) => partLoc(ctx, p) === from && p.kind === 'sw' && isFt(ctx, p.piece) && p.dist > p.range) && ftLongRangeObstructed(ctx, from, declAt(decl, attack), los)) {
+        blocked.set(from, FT_LONG_OBSTRUCTED);
+      }
     }
     if (!blocked.size) {
       sightedAttacks.push(attack);
@@ -1754,6 +1942,7 @@ function resolveFire(
       attack: attackOf(e.a, e.blind, e.blindDirectors),
       from: [...e.blocked.keys()].sort(),
       blockedBy: [...e.blocked.values()],
+      ...([...e.blocked.values()].every((b) => b === FT_LONG_OBSTRUCTED) ? { obstructed: true } : {}),
       ...extra,
     });
   if (sightedAttacks.length === 0) {
@@ -1782,7 +1971,7 @@ function resolveFire(
     sightedAttacks.length === 1
       ? sightedAttacks[0]!
       : (() => {
-          const parts = [...new Map(sightedAttacks.flatMap((a) => a.parts).map((p) => [p.piece, p])).values()];
+          const parts = [...new Map(sightedAttacks.flatMap((a) => a.parts).map((p) => [`${p.kind}:${p.piece}`, p])).values()];
           const directors = [...new Set(sightedAttacks.flatMap((a) => a.directors ?? []))];
           return { ...sightedAttacks[0]!, parts, ...(directors.length ? { directors } : { directors: undefined }) };
         })();
@@ -1836,6 +2025,15 @@ function resolveFire(
   noteOriginalDr(ctx, roll, 'IFT', whole.side);
   const [white, colored] = roll.dice as [number, number];
   const cowered = white === colored && cowerShift > 0;
+  // FP the DR itself voids (full ASL: a MOL thrower's on a coloured 6, ASLRB A22.6111): the attack goes on without it, on the
+  // same DR. Nothing in the Starter Kit.
+  const voided = ctx.proc<FireVoidedFn>(FP.voided)(ctx, whole, [white, colored]);
+  if (voided.length) {
+    for (const x of per) {
+      x.attack = { ...x.attack, parts: x.attack.parts.filter((p) => !voided.includes(p.firer)) };
+      x.fp = attackFp(ctx, x.attack);
+    }
+  }
   const resolved = per.map(({ attack, fp, fullDrm, secretMatters, desperate }) => {
     const column = iftColumn(ctx, fp, cowered ? cowerShift : 0);
     const decided = ctx.proc<FireSecretDecidedFn>(FP.secretDecided)(ctx, attack, column, roll.total, fullDrm);
@@ -1916,7 +2114,7 @@ function resolveFire(
  * owner chooses not to retain the ROF (SK1 3.3.1): the amount it would leave is reported for that choice. `dropped`: the
  * weapons that broke down; `shift`: the columns a cowering DR shifted.
  */
-function leaveResidual(
+export function leaveResidual(
   ctx: Ctx,
   decl: FireDeclaration,
   mode: FireMode,
@@ -1972,7 +2170,7 @@ function recordFireLog(ctx: Ctx, decl: FireDeclaration, opts: { moving?: PieceId
   for (const target of [decl.target, ...(decl.spray !== undefined ? [decl.spray] : [])]) {
     const aim = fgTarget({ target, ...(target === decl.target && decl.snap ? { snap: decl.snap } : {}) });
     // Against a moving stack each attack adds its pieces again, so the log counts how often each fired on the expenditure.
-    for (const p of new Map(sightedParts.map((p) => [p.piece, p])).values()) {
+    for (const p of new Map(sightedParts.filter((p) => !(p.kind === 'mol' && smc(ctx, pieceOf(ctx, p.piece)))).map((p) => [p.piece, p])).values()) {
       const k = pairKey(firerLoc(ctx, p.firer), aim, exp);
       pairs[k] = exp ? [...(pairs[k] ?? []), p.piece] : [...new Set([...(pairs[k] ?? []), p.piece])];
     }
@@ -1980,6 +2178,13 @@ function recordFireLog(ctx: Ctx, decl: FireDeclaration, opts: { moving?: PieceId
   const directed = { ...log.directed };
   for (const d of [...new Set(sighted.flatMap((a) => a.directors ?? []))]) directed[d] = [...new Set([...(directed[d] ?? []), ...sightedParts.map((p) => p.firer)])];
   ctx.emit('sk1.fireLog', { log: { pairs, directed } });
+}
+
+/** A SMC making a MOL Check with no other firer of the declaration in his Location (ASLRB A22.611: he "may attack alone"). */
+function smcMolAlone(env: QueryEnv, decl: FireDeclaration, loc: LocId): boolean {
+  const m = env.state.pieces[decl.mol!];
+  if (!m || !smc(env, m) || firerLoc(env, m.id) !== loc) return false;
+  return [...decl.units, ...decl.sw].every((id) => id === m.id || firerLoc(env, id) !== loc);
 }
 
 /** Every non-empty subset of `ids` (sorted within), smallest first. */
@@ -1994,7 +2199,7 @@ function subsets(ids: PieceId[]): PieceId[][] {
 function breakdownAndRof(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, total: number, colored: number, cowered: boolean, cowerers: PieceId[] | null = null) {
   const malfunctioned: PieceId[] = [];
   const removed: PieceId[] = [];
-  const swParts = attack.parts.filter((p) => p.kind !== 'inherent');
+  const swParts = attack.parts.filter((p) => p.kind !== 'inherent' && p.kind !== 'mol');
   const brokenDown = swParts.filter((p) => {
     const b = ctx.query('fire.breakdown', { attack, sw: p.piece }, null);
     return b !== null && total >= b;
@@ -2209,8 +2414,13 @@ export function markFirers(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, cowe
     pieces.add(p.piece);
   }
   // Holders that fired a weapon have "fired" for movement purposes but keep their own FP.
+  // A FT fired is its holder's one FT/DC of the Player Turn (ASLRB A22.3), recorded with the SW use.
   for (const p of attack.parts) {
-    if (p.kind !== 'inherent' && ctx.state.pieces[p.firer]?.tags[T.firedSw] !== true) setTags(ctx, p.firer, { [T.firedSw]: true, [T.firedSwAs]: markerFor(p.firer) });
+    if (p.kind === 'inherent') continue;
+    const firer = ctx.state.pieces[p.firer];
+    const firstSw = firer?.tags[T.firedSw] !== true;
+    const ft = isFt(ctx, p.piece) && firer?.tags[T.ftDcUsed] !== p.piece;
+    if (firstSw || ft) setTags(ctx, p.firer, { ...(firstSw ? { [T.firedSw]: true, [T.firedSwAs]: markerFor(p.firer) } : {}), ...(ft ? { [T.ftDcUsed]: p.piece } : {}) });
   }
   // A SMC who helped fire another's MG used a SW too (SK1 4.0; ASLRB A9.12 "either singly or in combination with another SMC").
   for (const helper of Object.values(attack.mgHelpers ?? {})) {
@@ -2372,10 +2582,15 @@ export const fireResultModule: RuleModule = {
     r.procedure<CowerMarkedFn>(FP.cowerMarked, () => () => null);
     r.procedure<FpfCasualtyFn>(FP.fpfCasualty, () => (_ctx, users) => users);
     r.procedure<FireResolvedFn>(FP.fireResolved, () => () => {});
+    r.procedure<FireVoidedFn>(FP.voided, () => () => []);
     r.procedure<FireSecretDecidedFn>(FP.secretDecided, () => (_ctx, _attack, _column, _dieTotal, full) => full);
     r.procedure<FireSecretForcedFn>(FP.secretForced, () => (_ctx, _attack, full) => full);
   },
 };
+
+/** What a FT attack at `target` may predesignate there, as offered to `side`: the enemy vehicles it sees (`fire.ftVehicleTargets`; SK4 4.2). */
+export const ftVehicleTargets = (env: QueryEnv, target: LocId, side: SideId): PieceId[] =>
+  env.query('fire.ftVehicleTargets', { target, side }, vehiclesAt(env, target, otherSide(env.state, side), true).filter((v) => isVisibleTo(env, v, side)).map((v) => v.id));
 
 /** Defensive helper: candidate fire declarations for AI/legal-move generation (one per firer stack & target Location). */
 export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[], mode: FireMode, moving?: PieceId[]): FireDeclaration[] {
@@ -2427,9 +2642,13 @@ export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[]
       // Each FT fires alone (SK1 4.2), at the Location or predesignating an enemy vehicle there (SK4 4.2): a leader
       // holding one is the stack's only firer, and with no FT attack offered he was never asked to First Fire it.
       const fts = sws.filter((id) => sw(env, pieceOf(env, id))?.type === 'FT');
-      const enemyVehicles = fts.length ? vehiclesAt(env, t, otherSide(env.state, side), true) : [];
-      const variants: FireDeclaration[] = fts.flatMap((ft) => [{ units: [], sw: [ft], target: t }, ...enemyVehicles.map((v) => ({ units: [], sw: [ft], target: t, vsVehicle: v.id }))]);
+      const enemyVehicles = fts.length ? ftVehicleTargets(env, t, side) : [];
+      const variants: FireDeclaration[] = fts.flatMap((ft) => [{ units: [], sw: [ft], target: t }, ...enemyVehicles.map((v) => ({ units: [], sw: [ft], target: t, vsVehicle: v }))]);
       variants.push(base);
+      // Full ASL: the same attack with a MOL Check by a unit of the stack (ASLRB A22.611); none in the Starter Kit.
+      variants.push(...env.query('fire.molVariants', { base, stack: ps.map((p) => p.id), mode, side, ...(moving ? { moving } : {}) }, [] as FireDeclaration[]));
+      // Full ASL: a DC Thrown by a unit of the stack (ASLRB A23.6); none in the Starter Kit.
+      variants.push(...env.query('fire.stackDeclarations', { stack: ps.map((p) => p.id), target: t, mode, side, ...(moving ? { moving } : {}) }, [] as FireDeclaration[]));
       // A director fires nothing of his own: a full ASL heroic leader directs or fires (ASLRB A15.21), never both.
       const directed = (d: FireDeclaration): FireDeclaration => ({ ...d, units: d.units.filter((id) => id !== leader!.id) });
       if (leader) variants.push(directed({ ...base, directors: [leader.id] }));
@@ -2478,7 +2697,7 @@ export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[]
         if (leader) variants.push({ units: [], sw: rof, target: t, directors: [leader.id] });
       }
       for (const d of variants) {
-        if (d.units.length + d.sw.length === 0) continue;
+        if (d.units.length + d.sw.length === 0 && d.mol === undefined) continue;
         if (!env.query('fire.illegal', { decl: d, mode, side, ...(moving ? { moving } : {}) }, null)) out.push(d);
       }
     }

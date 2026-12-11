@@ -49,8 +49,11 @@ export function monthConditions(sc: Pick<ScenarioDef, 'boards' | 'month' | 'ssr'
   return sc.month >= 6 && sc.month <= 9 ? 'grain in season: Hindrance, 1½ MF' : 'grain is Open Ground';
 }
 
-/** A victory condition in words. */
-export function describeVictory(v: ScenarioDef['victory'][number], sc: ScenarioDef): string {
+/**
+ * A victory condition in words. `rolled` is a chart roll already made in the game (S20 SSR 1): the VP it gives
+ * replace the chart's range.
+ */
+export function describeVictory(v: ScenarioDef['victory'][number], sc: ScenarioDef, rolled?: RolledChartVp | null): string {
   const hex = (h: string) => scenarioHexName(sc, h);
   const name = (s: string) => sc.sides.find((x) => x.side === s)?.name ?? s;
   const hexes = (h: string[]) => (h.length > 12 ? `${h.length} hexes` : h.map(hex).join(', '));
@@ -88,6 +91,9 @@ export function describeVictory(v: ScenarioDef['victory'][number], sc: ScenarioD
       case 'eliminateCvp': {
         // A chart the side rolls on sets the number (S20 SSR 1).
         const chart = forceChartRules(sc).find((r) => r.side === c.side && r.rows.some((row) => row.vp !== undefined));
+        if (chart && rolled && rolled.side === c.side && rolled.vp !== null) {
+          return `they amass ${rolled.vp} VP (${chart.chart ?? 'the chart'} dr ${rolled.dr}, ${chart.rule ?? 'SSR'})`;
+        }
         if (chart) {
           const vps = chart.rows.map((row) => forceChartVp(chart, row)!);
           return `they amass the VP ${chart.chart ?? 'the chart'} gives (${Math.min(...vps)}–${Math.max(...vps)}, rolled after setup, ${chart.rule ?? 'SSR'})`;
@@ -878,8 +884,15 @@ export function BriefingDialog({ scenario, onClose }: { scenario: ScenarioDef; o
 
 const VICTORY_KEY = 'asl.victoryOpen';
 
+/** The VP a chart roll made in the game gave a side (S20 SSR 1). */
+export interface RolledChartVp {
+  side: SideId;
+  dr: number;
+  vp: number | null;
+}
+
 /** The victory conditions, always at hand in the side panel; folds to a single line. */
-export function VictoryPanel({ scenario }: { scenario: ScenarioDef }) {
+export function VictoryPanel({ scenario, rolled = null }: { scenario: ScenarioDef; rolled?: RolledChartVp | null }) {
   const [open, setOpen] = useState(() => {
     try {
       return localStorage.getItem(VICTORY_KEY) !== '0';
@@ -897,7 +910,7 @@ export function VictoryPanel({ scenario }: { scenario: ScenarioDef }) {
       return !o;
     });
   };
-  const lines = scenario.victory.map((v) => describeVictory(v, scenario));
+  const lines = scenario.victory.map((v) => describeVictory(v, scenario, rolled));
   return (
     <section className={`panel victory-panel ${open ? 'open' : ''}`}>
       <button className="victory-head" onClick={toggle} aria-expanded={open}>

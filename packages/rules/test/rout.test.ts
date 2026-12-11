@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState } from '@asl/engine';
-import { activeRout, activeRoutEnds, pendingRouts, planRout, routEscorts, routMfLeft, sk2CoreModules } from '../src';
+import { activeRout, activeRoutEnds, pendingRouts, planRout, routEscorts, routMfLeft, routStepStrands, sk2CoreModules } from '../src';
 import { RU_VS_GE, act, makeEngine, testMap } from './fixtures';
 
 /** The legal `rout.step` of `unit` into `to` (normal or Low Crawl). */
@@ -184,6 +184,33 @@ describe('Rout Phase', () => {
       ],
     });
     expect(state.pieces['a1']!.loc.kind).toBe('eliminated');
+  });
+
+  it('a step that leaves the rout no way on beside an unbroken Known enemy is legal, is named as stranding, and eliminates the unit (SK1 3.6)', () => {
+    // Woods B5 (start), C5, B6 and C6. The German squad in C7 is beside B6 and C6 but out of the LOS of B5 and C5 (the
+    // woods in C6 between). Each woods hex costs 2 MF of the 6.
+    const woods = { terrain: 'woods' as const };
+    const { engine, state } = makeEngine({
+      startPhase: 'RtPh',
+      terrain: { yB5: woods, yC5: woods, yB6: woods, yC6: woods },
+      pieces: [
+        { id: 'r', def: 'am.747', side: 'am', hex: 'yB5', tags: { broken: true, dm: true } },
+        { id: 'g', def: 'ge.467', side: 'ge', hex: 'yC7' },
+      ],
+    });
+    // Straight into B6 leaves 4 MF to go on with: not stranded.
+    expect(stepTo(engine, state, 'am', 'r', 'yB6')).toBeTruthy();
+    expect(routStepStrands(engine.env(state), 'r', 'yB6')).toBeNull();
+    // Into C5 and back into B5 spends 4 MF; B6 then takes the last 2, beside the squad in C7.
+    let s = act(engine, state, stepTo(engine, state, 'am', 'r', 'yC5')!).state;
+    s = act(engine, s, stepTo(engine, s, 'am', 'r', 'yB5')!).state;
+    expect(routMfLeft(engine.env(s), 'r')).toBe(2);
+    expect(routStepStrands(engine.env(s), 'r', 'yC5')).toBeNull();
+    expect(routStepStrands(engine.env(s), 'r', 'yB6')?.id).toBe('g');
+    // The step is still the player's to take, and it ends in failure to rout.
+    s = act(engine, s, stepTo(engine, s, 'am', 'r', 'yB6')!).state;
+    expect(s.pieces['r']!.loc.kind).toBe('eliminated');
+    expect(activeRout(engine.env(s))).toBeFalsy();
   });
 
   it('a unit broken during the RtPh by a Leader Loss MC must rout too, and with no legal rout is eliminated (SK1 3.6, ASLRB A10.2)', () => {

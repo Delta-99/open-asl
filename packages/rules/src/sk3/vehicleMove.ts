@@ -1,4 +1,5 @@
 import { cubeEquals, type Action, type Ctx, type HexId, type Piece, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
+import { isFireTargetFor } from '../sk1/known';
 import { byId, hexOf, statics, swHeldBy, vehiclesInHex } from '../common/pieces';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { hexOfLoc } from '../common/location';
@@ -67,6 +68,7 @@ export const MOTION_FACING = 'motionFacing';
 
 export type VehicleMoveAction =
   | (Action & { type: 'vmove.start'; vehicle: PieceId })
+  | (Action & { type: 'vmove.begin'; vehicle: PieceId })
   | (Action & { type: 'vmove.stop' })
   | (Action & { type: 'vmove.delay'; mp?: number })
   | (Action & { type: 'vmove.turn'; vca: number })
@@ -359,6 +361,30 @@ export function vehicleCannotStart(env: QueryEnv, id: PieceId, as?: VehicleDef):
   return null;
 }
 
+/**
+ * Why the attacker's stopped vehicle on the map may not begin its MPh where it stands without starting, or null. Begun,
+ * it may Delay (and turn its turret with that MP), fire Bounding First Fire, use its smoke dispenser, and start later or
+ * never: "The vehicle can expend additional Delay MP while stopped (including at the outset of its MPh prior to
+ * movement)" (ASLRB D3.3, D2.17; SK4 3.3.2.2). A Bogged or Immobilized one too, which may not start: "A bogged vehicle can
+ * still expend MP for non-movement related activities (smoke dispensers) and can fire normally" (SK4 7.6; ASLRB D13.2).
+ */
+export function vehicleCannotBegin(env: QueryEnv, id: PieceId): string | null {
+  const p = env.state.pieces[id];
+  const d = p && moverDef(env, p);
+  if (!p || !d) return 'Not a vehicle';
+  if (p.side !== env.state.attacker) return 'Not your vehicle';
+  if (env.state.phase !== 'MPh') return 'Not the Movement Phase';
+  if (moveState(env)) return 'Finish moving the current stack first';
+  if (isWreck(p)) return 'A wreck does nothing';
+  if (p.loc.kind !== 'hex') return 'Only a vehicle on the map stays where it is';
+  if (inMotion(p)) return 'In Motion it carries on without a start MP';
+  if (p.tags[T.moved]) return 'The vehicle has already moved this phase';
+  if (!crewCanAct(p)) return p.tags[T3.shock] ? 'A Shocked crew does nothing' : `A ${stunWord(p, 'Stunned')} crew does nothing this Player Turn`;
+  if (fireMarker(p) || swHeldBy(env.state, id).some((w) => fireMarker(w))) return 'The vehicle fired in the PFPh';
+  if (p.tags[T2.caLocked]) return 'It turned without MP at the end of the PFPh (ASLRB C3.22)';
+  return null;
+}
+
 /** A vehicle's MP allowance less what the card says it has already expended on entering. */
 export function entrySpent(env: QueryEnv, p: Piece, mp: number): number {
   if (p.loc.kind !== 'offboard') return 0;
@@ -370,6 +396,33 @@ export function entrySpent(env: QueryEnv, p: Piece, mp: number): number {
 /** The expenditure a defender may fire at: Residual FP and Defensive First Fire follow it. */
 const exposed = (ctx: Ctx) => moveInternals.afterMfExpenditure(ctx);
 
+/** The move state of a vehicle taken up to move: stopped (or in Motion), nothing spent yet. */
+function openVehicleMove(ctx: Ctx, p: Piece, d: VehicleDef, opts: { def?: VehicleDef; czAs?: string }): MoveState & { vehicle: VehicleMoveState } {
+  const motion = inMotion(p);
+  return {
+    units: [p.id],
+    started: [p.id],
+    hex: p.loc.kind === 'hex' ? p.loc.hex : null,
+    off: p.loc.kind === 'offboard' ? (p.loc.hex ?? null) : null,
+    allowance: { [p.id]: opts.def ? d.mp : ctx.query('unit.mf', { unit: p.id, stack: [p.id], doubleTime: false }, d.mp) },
+    spent: { [p.id]: entrySpent(ctx, p, d.mp) },
+    doubleTime: false,
+    assault: false,
+    hexesEntered: 0,
+    roadOnly: false,
+    viaRoad: false,
+    mfHere: 0,
+    firedHere: {},
+    residualDrmHere: null,
+    smokeTried: false,
+    leaderBonus: [],
+    from: null,
+    trail: [],
+    vehicle: { started: motion, stopped: !motion, sinceTurret: 0, origin: p.loc.kind === 'hex' ? p.loc.hex : null },
+    ...(opts.czAs ? { czAs: opts.czAs } : {}),
+  };
+}
+
 /**
  * Start (or restart) `id` moving (SK4 3.3.2): the move opened on its first start, the start MP or the carry-on in Motion, a
  * Bog removal attempt (7.6), Mechanical Reliability (Russian Vehicle Note M); `vmove.start`'s resolution.
@@ -380,28 +433,7 @@ export function startVehicle(ctx: Ctx, id: PieceId, opts: { def?: VehicleDef; cz
   let ms = moveState(ctx) as (MoveState & { vehicle: VehicleMoveState }) | undefined;
   if (!ms) {
     const motion = inMotion(p);
-    ms = {
-      units: [p.id],
-      started: [p.id],
-      hex: p.loc.kind === 'hex' ? p.loc.hex : null,
-      off: p.loc.kind === 'offboard' ? (p.loc.hex ?? null) : null,
-      allowance: { [p.id]: opts.def ? d.mp : ctx.query('unit.mf', { unit: p.id, stack: [p.id], doubleTime: false }, d.mp) },
-      spent: { [p.id]: entrySpent(ctx, p, d.mp) },
-      doubleTime: false,
-      assault: false,
-      hexesEntered: 0,
-      roadOnly: false,
-      viaRoad: false,
-      mfHere: 0,
-      firedHere: {},
-      residualDrmHere: null,
-      smokeTried: false,
-      leaderBonus: [],
-      from: null,
-      trail: [],
-      vehicle: { started: motion, stopped: !motion, sinceTurret: 0, origin: p.loc.kind === 'hex' ? p.loc.hex : null },
-      ...(opts.czAs ? { czAs: opts.czAs } : {}),
-    };
+    ms = openVehicleMove(ctx, p, d, opts);
     ctx.emit('sk1.move.state', { state: ms });
     if (motion) {
       // Already in Motion: no start MP, it simply goes on (SK4 3.3.2).
@@ -464,7 +496,7 @@ export const vehicleMoveModule: RuleModule = {
   summary: 'Vehicle movement: start/stop/Delay MP, VCA and TCA changes, MP costs, Bog, Mechanical Reliability, Motion, CE/BU.',
   requires: ['sk1.movement', 'sk3.vehicles', 'sk2.elevation'],
   install(r) {
-    r.event<{ vehicle: PieceId; kind: 'start' | 'restart' | 'stop' | 'delay' | 'turn' | 'turret' | 'end' | 'motion'; mp: number; vca?: number; tca?: number; spines?: number; hex: HexId | null }>({ type: MOVING_TARGET_EVENT, apply() {} });
+    r.event<{ vehicle: PieceId; kind: 'begin' | 'start' | 'restart' | 'stop' | 'delay' | 'turn' | 'turret' | 'end' | 'motion'; mp: number; vca?: number; tca?: number; spines?: number; hex: HexId | null }>({ type: MOVING_TARGET_EVENT, apply() {} });
     r.event<{ vehicle: PieceId; dr: [number, number]; result: 'ok' | 'stall' | 'immobilized'; wasted?: number }>({ type: 'sk3.vehicle.reliability', apply() {} });
     r.event<{ vehicle: PieceId; hex: HexId; dr: [number, number]; drm: number; explain: { id: string; label: string }[]; bogged: boolean; why: 'enter' | 'turn' }>({ type: 'sk3.vehicle.bog', apply() {} });
     r.event<{ vehicle: PieceId; colored: number; white: number; result: 'freed' | 'mired' | 'immobilized'; mp: number }>({ type: 'sk3.vehicle.unbog', apply() {} });
@@ -605,6 +637,28 @@ export const vehicleMoveModule: RuleModule = {
       },
       validate: (env, a) => env.query('vehicle.cannotStart', { vehicle: a.vehicle }, null),
       resolve: (ctx, a) => startVehicle(ctx, a.vehicle),
+    });
+
+    // Begin the MPh where it stands, stopped, without paying the start MP (`vehicleCannotBegin`).
+    r.action<VehicleMoveAction & { type: 'vmove.begin' }>({
+      type: 'vmove.begin',
+      decisionKinds: [PHASE_DECISION],
+      legal(env) {
+        if (env.state.phase !== 'MPh' || moveState(env)) return [];
+        return Object.values(env.state.pieces)
+          .filter((p) => p.side === env.state.attacker && vehicle(env, p) && !vehicleCannotBegin(env, p.id))
+          .sort(byId)
+          .map((p) => ({ type: 'vmove.begin', vehicle: p.id }));
+      },
+      validate: (env, a) => vehicleCannotBegin(env, a.vehicle),
+      resolve(ctx, a) {
+        const p = pieceOf(ctx, a.vehicle);
+        const ms = openVehicleMove(ctx, p, moverDef(ctx, p)!, {});
+        // Taken back with `move.cancel` until it does anything (`cancelRefusal`).
+        ctx.emit('sk1.move.state', { state: { ...ms, cancel: { spent: { ...ms.spent }, tags: {} } } });
+        ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: 'begin', mp: 0, hex: ms.hex });
+        moveInternals.reAskMover(ctx);
+      },
     });
 
     // ---------------------------------------------------------------- stop, Delay
@@ -758,7 +812,8 @@ export const vehicleMoveModule: RuleModule = {
         if (!m || !m.ms.hex) return [];
         // Enemy-held hexes the vehicle can see from where it stands (a blocked shot would still count as its fire).
         const from = m.ms.hex;
-        const targets = [...new Set(Object.values(env.state.pieces).filter((p) => p.side !== m.p.side && p.loc.kind === 'hex').map((p) => (p.loc as { hex: HexId }).hex))].filter(
+        // Only hexes holding an enemy unit or "?" it may fire at (`piece.fireTarget`): a hidden one is never offered.
+        const targets = [...new Set(Object.values(env.state.pieces).filter((p) => p.side !== m.p.side && p.loc.kind === 'hex' && isFireTargetFor(env, p, m.p.side)).map((p) => (p.loc as { hex: HexId }).hex))].filter(
           (t) => t === from || env.query('los.trace', { from, to: t }, { clear: true, hindrance: 0, parts: [] }).clear,
         );
         // The Area Target Type is never Bounding First Fire (SK4 3.3.2.2).

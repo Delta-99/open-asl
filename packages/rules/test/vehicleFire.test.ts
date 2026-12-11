@@ -6,6 +6,7 @@ import { sk2CoreModules } from '../src/sk2';
 import { sk3CoreModules } from '../src/sk3';
 import { caChangeDrm, inCoveredArc, maBffRefusal, nearestSpine, smoke58Counters, spineChange, statics, turretTurnFor, vehicleMgUnavailable } from '../src';
 import { T3, tcaOf } from '../src/sk3/status';
+import { fireMarker } from '../src/sk1/status';
 import { T2 } from '../src/sk2/status';
 import { ordnanceWeaponIllegal } from '../src/sk2/ordnance';
 import { COUNTERS, RU_VS_GE, act, makeEngine, type PieceSpec } from './fixtures';
@@ -202,6 +203,7 @@ describe('vehicular machine guns (SK4 7.8)', () => {
     const illegal = (mode: string) => engine.env(state).query('fire.illegal', { decl: { units: [], sw: ['t34.cmg'], target: 'yM7' }, mode: mode as never, side: 'ru' }, null);
     expect(illegal('fpf')).toMatch(/Infantry only/);
     expect(illegal('subsequentFirst') ?? '').not.toMatch(/Infantry only/);
+    expect(illegal('subsequentFirst')).toMatch(/Sustained Fire/);
   });
   it('in the MPh the MGs fire Bounding First Fire at half FP (a quarter while Non-Stopped) and forfeit the AFPh', () => {
     const { engine, state } = game([t34('yM9'), { id: 'sq', def: 'ge.467', side: 'ge', hex: 'yM6' }], [6, 6, 3, 3]);
@@ -706,5 +708,114 @@ describe('Lend-Lease To Hit numbers (SK3 Russian Vehicle Note 50)', () => {
     const { engine, state } = makeEngine({ pieces: [t34('yM9'), pziv('yM4')], scenario: { ...RU_VS_GE, date: '28 June 1944' }, extra, startPhase: 'PFPh', dice: [6, 6] });
     const r = act(engine, state, { type: 'fire.ordnance', shot: { weapon: 't34', target: 'yM4', targetType: 'VTT' } });
     expect(ev(r, 'sk2.ordnance.shot')[0]).toMatchObject({ red: true });
+  });
+});
+
+describe('vehicular MGs in Defensive Fire', () => {
+  it('a vehicle MG that fired Defensive First Fire is not offered Subsequent First Fire nor Final Fire at an adjacent hex (no Sustained Fire, ASLRB A8.3, A9.3), and fires normally in its own Player Turn', () => {
+    const { engine, state } = makeEngine({ pieces: [t34('yM8'), { id: 'sq', def: 'ge.467', side: 'ge', hex: 'yM5' }], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'MPh', dice: Array(40).fill(5) });
+    const bmgAt = (s: GameState, target: string) => ({ type: 'defFire', decl: { units: [], sw: ['t34.bmg'], target }, side: 'ru', decisionId: engine.currentDecision(s)!.id }) as never;
+    const offered = (s: GameState) => engine.legalActions(s, 'ru').filter((a) => (a.type === 'defFire' || a.type === 'fire') && (a['decl'] as { sw: string[] }).sw.includes('t34.bmg'));
+    let s = act(engine, state, { type: 'move.start', units: ['sq'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'yM6' }).state;
+    expect(engine.currentDecision(s)!.kind).toBe('firstFire');
+    expect(offered(s).length).toBeGreaterThan(0);
+    s = act(engine, s, { type: 'defFire', decl: { units: [], sw: ['t34.bmg'], target: 'yM6' } }).state;
+    expect(fireMarker(s.pieces['t34.bmg']!)).toBe('first');
+    s = passDff(engine, s);
+    // The squad moves on, adjacent now: the BMG is done; the CMG, unfired, may still First Fire.
+    s = act(engine, s, { type: 'move.step', to: 'yM7' }).state;
+    expect(engine.currentDecision(s)!.kind).toBe('firstFire');
+    expect(offered(s)).toEqual([]);
+    expect(engine.validate(s, bmgAt(s, 'yM7'))).toMatch(/Sustained Fire/);
+    expect(engine.validate(s, { type: 'defFire', decl: { units: [], sw: ['t34.cmg'], target: 'yM7' }, side: 'ru', decisionId: engine.currentDecision(s)!.id } as never)).toBeNull();
+    s = passDff(engine, s);
+    // On to the DFPh: no Final Fire by the BMG at the adjacent squad.
+    for (let i = 0; i < 20 && s.phase !== 'DFPh'; i++) {
+      const d = engine.currentDecision(s)!;
+      const a = engine.legalActions(s, d.owner).find((x) => x.type === 'move.end' || x.type === 'endPhase' || x.type === 'defPass')!;
+      s = act(engine, s, a).state;
+    }
+    expect(s.phase).toBe('DFPh');
+    expect(offered(s)).toEqual([]);
+    expect(engine.validate(s, { type: 'fire', decl: { units: [], sw: ['t34.bmg'], target: 'yM7' }, side: 'ru', decisionId: engine.currentDecision(s)!.id } as never)).toMatch(/Sustained Fire/);
+    // The Russian Player Turn: the marker is gone and the BMG Prep Fires.
+    for (let i = 0; i < 40 && !(s.attacker === 'ru' && s.phase === 'PFPh'); i++) {
+      const d = engine.currentDecision(s)!;
+      const a = engine.legalActions(s, d.owner).find((x) => x.type === 'endPhase' || x.type === 'defPass' || x.type === 'move.end' || x.type.endsWith('.done') || x.type.endsWith('Pass'))!;
+      s = act(engine, s, a).state;
+    }
+    expect(s.attacker).toBe('ru');
+    expect(fireMarker(s.pieces['t34.bmg']!)).toBeUndefined();
+    expect(engine.validate(s, { type: 'fire', decl: { units: [], sw: ['t34.bmg'], target: 'yM7' }, side: 'ru', decisionId: engine.currentDecision(s)!.id } as never)).toBeNull();
+  });
+});
+
+describe('a stopped vehicle acting in its MPh without starting (ASLRB D3.3, D2.17; SK4 3.3.2.2, 7.5, 7.6)', () => {
+  it('begins where it stands at no MP, fires Bounding First Fire from there, may then start and drive on, and is a normal vehicle next Player Turn', () => {
+    const { engine, state } = game([t34('yM9'), pziv('yM4')], Array(60).fill(5));
+    expect(engine.legalActions(state, 'ru').filter((a) => a.type === 'vmove.begin').map((a) => a['vehicle'])).toEqual(['t34']);
+    let s = act(engine, state, { type: 'vmove.begin', vehicle: 't34' }).state;
+    expect(moveState(engine.env(s))).toMatchObject({ units: ['t34'], spent: { t34: 0 }, vehicle: { started: false, stopped: true } });
+    // No MP spent in the target's LOS: case 14 +6, BU +1.
+    const r = act(engine, s, { type: 'vmove.bff', shot: { weapon: 't34', target: 'yM4', targetType: 'VTT' } });
+    expect(ev(r, 'sk2.ordnance.shot')[0]).toMatchObject({ weapon: 't34', mode: 'bounding', drm: 7 });
+    s = passDff(engine, r.state);
+    expect(s.pieces['t34']!.tags[T3.bff]).toBe(true);
+    // Delay is open while stopped; then it starts for 1 MP and moves on (D3.3: "may move again ... after using Bounding First Fire").
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'vmove.delay')).toBe(true);
+    s = play(engine, s, { type: 'vmove.start', vehicle: 't34' }, { type: 'move.step', to: 'yM8' }, { type: 'vmove.stop' }, { type: 'vmove.end' });
+    expect(s.pieces['t34']!.loc).toMatchObject({ kind: 'hex', hex: 'yM8' });
+    // Through the German Player Turn to the next Russian MPh: the Bounding Fire record is gone and it begins or starts as before.
+    for (let i = 0; i < 60 && !(s.turn === 2 && s.attacker === 'ru' && s.phase === 'MPh'); i++) {
+      const d = engine.currentDecision(s)!;
+      const a = engine.legalActions(s, d.owner).find((x) => x.type === 'endPhase' || x.type === 'defPass' || x.type === 'vmove.end' || x.type === 'move.end')!;
+      s = act(engine, s, a).state;
+    }
+    expect(s.turn).toBe(2);
+    expect(s.pieces['t34']!.tags[T3.bff]).toBeUndefined();
+    expect(s.pieces['t34']!.tags['fire']).toBeUndefined();
+    const offered = engine.legalActions(s, 'ru').filter((a) => (a.type === 'vmove.begin' || a.type === 'vmove.start') && a['vehicle'] === 't34').map((a) => a.type);
+    expect(offered.sort()).toEqual(['vmove.begin', 'vmove.start']);
+  });
+  it('dispenses smoke where it stands for its 1 MP alone, with no start MP', () => {
+    const { engine, state } = makeEngine({ pieces: [pziv('yM8', { ce: true })], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'MPh', dice: [3, 3] });
+    const s = act(engine, state, { type: 'vmove.begin', vehicle: 'pziv' }).state;
+    const r = act(engine, s, { type: 'vmove.smoke' });
+    expect(ev(r, 'sk3.vehicle.smoke')[0]).toMatchObject({ placed: true, hex: 'yM8' });
+    expect(moveState(engine.env(passDff(engine, r.state)))!.spent['pziv']).toBe(1);
+  });
+  it('an Immobilized or Bogged vehicle, which may not start, may still begin, fire and use its smoke dispenser; a Bogged one tries to free itself only when it starts', () => {
+    for (const tags of [{ immob: true }, { bog: 'bogged' }] as Record<string, string | boolean>[]) {
+      const { engine, state } = makeEngine({ pieces: [pziv('yM5', { ce: true, ...tags }), { id: 'sq', def: 'ru.447', side: 'ru', hex: 'yM8' }], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'MPh', dice: [3, 3, 5, 5, 5, 5, 5, 5, 5, 5] });
+      const d = engine.currentDecision(state)!;
+      if (tags['immob']) expect(engine.validate(state, { type: 'vmove.start', vehicle: 'pziv', side: 'ge', decisionId: d.id } as never)).toMatch(/Immobilized/);
+      const begun = act(engine, state, { type: 'vmove.begin', vehicle: 'pziv' });
+      expect(ev(begun, 'sk3.vehicle.unbog')).toHaveLength(0);
+      const r = act(engine, begun.state, { type: 'vmove.smoke' });
+      expect(ev(r, 'sk3.vehicle.smoke')[0]).toMatchObject({ placed: true });
+      let s = passDff(engine, r.state);
+      // Its MGs at the squad three hexes off, ahead: fired as Bounding First Fire.
+      const f = act(engine, s, { type: 'vmove.bffMg', decl: { units: [], sw: ['pziv.bmg', 'pziv.cmg'], target: 'yM8' } });
+      expect(ev(f, 'sk1.fire.attack')).toHaveLength(1);
+      s = passDff(engine, f.state);
+      if (tags['bog']) expect(ev(act(engine, s, { type: 'vmove.start', vehicle: 'pziv' }), 'sk3.vehicle.unbog')).toHaveLength(1);
+    }
+  });
+  it('taken back with Cancel move until it spends a MP, fires or tries its smoke; never for a vehicle in Motion or one that Prep Fired', () => {
+    const { engine, state } = game([t34('yM9'), pziv('yM4')], Array(20).fill(5));
+    let s = act(engine, state, { type: 'vmove.begin', vehicle: 't34' }).state;
+    const cancel = (st: GameState) => engine.validate(st, { type: 'move.cancel', side: 'ru', decisionId: engine.currentDecision(st)!.id } as never);
+    expect(cancel(s)).toBeNull();
+    s = act(engine, s, { type: 'move.cancel' }).state;
+    expect(moveState(engine.env(s))).toBeFalsy();
+    expect(s.pieces['t34']!.tags['moved']).toBeUndefined();
+    s = play(engine, s, { type: 'vmove.begin', vehicle: 't34' }, { type: 'vmove.delay', mp: 1 });
+    expect(cancel(s)).toMatch(/spent/);
+    // Not offered in Motion (it carries on at no MP), nor after Prep Fire.
+    const moving = game([t34('yM9', { motion: true })], []);
+    expect(engine.legalActions(moving.state, 'ru').some((a) => a.type === 'vmove.begin')).toBe(false);
+    const fired = game([t34('yM9', { fire: 'prep' })], []);
+    expect(fired.engine.validate(fired.state, { type: 'vmove.begin', vehicle: 't34', side: 'ru', decisionId: fired.engine.currentDecision(fired.state)!.id } as never)).toMatch(/fired in the PFPh/);
   });
 });

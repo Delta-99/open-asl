@@ -796,6 +796,12 @@ export const aslChargeModule: RuleModule = {
       ref: 'ASLRB A15.431',
       apply: (v, { placer }, env) => v ?? (berserkOn(env, placer) ? 'A berserk unit\'s DC can only be Thrown, not Placed (ASLRB A15.431)' : null),
     });
+    r.contribute({
+      id: 'asl.charge.no-set-dc',
+      query: 'dc.setIllegal',
+      ref: 'ASLRB A15.431',
+      apply: (v, { setter }, env) => v ?? (berserkOn(env, setter) ? 'A berserk unit\'s DC can only be Thrown, not Set (ASLRB A15.431)' : null),
+    });
     // A4.14 EXC, A15.432: into the Known enemy's Location; never a Fortified one held against it (B23.922) or a pillbox
     // holding enemy Infantry (B30.44).
     r.contribute({

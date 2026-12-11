@@ -1,4 +1,5 @@
 import { hexOfLoc } from '../common/location';
+import { isFireTargetFor } from '../sk1/known';
 import type { Action, Ctx, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { defOf, hexOf, statics, swHeldBy } from '../common/pieces';
 import { PHASE_DECISION } from '../common/turn';
@@ -62,7 +63,7 @@ const ifeOf = (env: QueryEnv, id: PieceId) => {
 /**
  * Mandatory Fire Group for a vehicle's IFE/MGs (SK4 7.8: "Mandatory FG applies"; 2.0 FG: "A vehicle's MG/IFE would
  * have to combine to fire on the same target"): none of them may attack a target another already attacked this
- * phase from the vehicle (a moving stack: on the same expenditure), but for a ROF shot or firing again as SFF.
+ * phase from the vehicle (a moving stack: on the same expenditure), but for a ROF shot or the MA's IFE firing again.
  */
 function armamentFgIllegal(env: QueryEnv, v: PieceId, decl: FireDeclaration, mode: FireMode, moving: boolean): string | null {
   if (mode === 'subsequentFirst' || mode === 'fpf' || isRofShot(env, decl)) return null;
@@ -217,6 +218,11 @@ export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: Fir
   if (decl.directors?.length) return 'Leadership never directs vehicle fire';
   // FPF is an option of DEFENDING Infantry only (ASLRB A8.31): a vehicle never takes its NMC.
   if (mode === 'fpf') return 'Final Protective Fire is for Infantry only: a vehicle’s MGs cannot use it';
+  // A MG firing again under its First Fire counter, as Subsequent First Fire or in the DFPh, is using Sustained Fire,
+  // which a vehicular MG cannot (ASLRB A8.3, A9.3; SK4 3.3.3: SFF is for Infantry, Final Fire again for "non-vehicular
+  // MG"). A MG that kept its ROF wears no counter and fires on (A8.41).
+  if (mode === 'subsequentFirst' || (mode === 'final' && mgs.some((x) => fireMarker(pieceOf(env, x.id)) === 'first')))
+    return 'A vehicle’s MGs that fired in Defensive First Fire cannot fire again this Player Turn: no Sustained Fire for vehicular MGs (ASLRB A9.3)';
   const v = pieceOf(env, mgs[0]!.mg!.vehicle);
   const d = vehicle(env, v)!;
   if (v.side !== side) return 'Not your vehicle';
@@ -547,7 +553,8 @@ export const vehicleMgModule: RuleModule = {
         const mgs = swHeldBy(env.state, m.p.id).filter((w) => vehicleMgOf(env, w.id) && !fireMarker(w)).map((w) => w.id);
         if (!mgs.length) return [];
         const out: { type: 'vmove.bffMg'; decl: FireDeclaration }[] = [];
-        const targets = [...new Set(Object.values(env.state.pieces).filter((p) => p.side !== m.p.side && p.loc.kind === 'hex').map((p) => (p.loc as { hex: string }).hex))];
+        // Hexes holding an enemy unit or "?" the moving side may fire at (`piece.fireTarget`): a hidden one is never offered.
+        const targets = [...new Set(Object.values(env.state.pieces).filter((p) => p.side !== m.p.side && p.loc.kind === 'hex' && isFireTargetFor(env, p, m.p.side)).map((p) => (p.loc as { hex: string }).hex))];
         const ok = (sw: PieceId[], target: string) => !env.query('fire.illegal', { decl: { units: [], sw, target }, mode: 'bounding', side: m.p.side }, null);
         for (const target of targets) {
           // Every MG, or else those whose own arc covers the target (the CMG need not wait for the BMG).

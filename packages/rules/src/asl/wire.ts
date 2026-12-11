@@ -41,10 +41,11 @@ import { removeFortification, revealFortification, shownCounter, wireAt, type Fo
  * - Vehicles (B26.43, D8.21, B26.53): never on or beneath it; +2 MP (fully tracked) or +4 MP (others) on top of the COT
  *   and a Bog Check at +2 to enter, a Bog Check per hexspine to change VCA in it; a fully-tracked vehicle passing a Bog
  *   Check there with a colored dr of 1 removes the Wire.
- * - Removal: a Placed DC's Original KIA (B26.51), the vehicle's colored 1 (B26.53), Clearance (B24.73, `asl/clearance.ts`),
- *   falling rubble (B24.121). With the counter gone every position in the hex goes too.
+ * - No DC Thrown from on top (B26.45, `asl.wire.dcThrow`); a Thrown DC never removes it (B26.51: "Placed").
+ * - Removal: a Placed DC's Original KIA (B26.51), a Set DC's Final KIA (B26.51, `asl/dcDetonate.ts`), the vehicle's colored 1
+ *   (B26.53), Clearance (B24.73, `asl/clearance.ts`), falling rubble (B24.121). With the counter gone every position in the hex goes too.
  * Bypass beside Wire is refused in `asl/bypass.ts` (B26.44). Not here: Cavalry, motorcycles and gliders (B26.42: no such
- * units), VBM (B26.44), FFE (B26.52), Set and Thrown DC (A23.6, A23.7), Minimum Move and Dash (not built; when they are, they
+ * units), VBM (B26.44), FFE (B26.52), Minimum Move and Dash (not built; when they are, they
  * never take a unit beneath Wire, B26.4, B26.46), A12.15 (a unit forced back into a Wire Location), Sewer Movement.
  */
 
@@ -412,6 +413,19 @@ export const aslWireModule: RuleModule = {
       apply: (v, { placer }, env) => v ?? (holding(env, pieceOf(env, placer)) ? `${placer} is on top of the Wire: Infantry there may not Place a DC (ASLRB B26.45)` : null),
     });
     r.contribute({
+      id: 'asl.wire.dcSet',
+      query: 'dc.setIllegal',
+      ref: 'ASLRB B26.45',
+      apply: (v, { setter }, env) => v ?? (holding(env, pieceOf(env, setter)) ? `${setter} is on top of the Wire: Infantry there may not Set a DC (ASLRB B26.45)` : null),
+    });
+    r.contribute({
+      id: 'asl.wire.dcThrow',
+      query: 'fire.dcThrowIllegal',
+      ref: 'ASLRB B26.45',
+      layer: 10,
+      apply: (v, { decl }, env) => v ?? (decl.dcThrow !== undefined && env.state.pieces[decl.dcThrow] && holding(env, pieceOf(env, decl.dcThrow)) ? `${decl.dcThrow} is on top of the Wire: Infantry there may not Throw a DC (ASLRB B26.45)` : null),
+    });
+    r.contribute({
       id: 'asl.wire.recover',
       query: 'recover.illegal',
       ref: 'ASLRB B26.4, A4.44',
@@ -607,7 +621,8 @@ export const aslWireModule: RuleModule = {
       // placement, A23.61, waits for the Japanese). "An Original KIA result on the IFT (i.e., an Original DR ≤ 5)": an
       // Original DR ≤ 5 even when Area Fire effects lower the DC's column (Q&A [K33] to B26.51: "An Original 5"); and a DC
       // cannot remove a hidden Wire (same Q&A), one the placing side does not know of.
-      if (info.by !== 'dc' || info.malfunctioned || (info.originalDr ?? 13) > 5 || !isGroundLoc(info.target)) return;
+      // Only a Placed DC (B26.51): a Thrown one's attacks never remove Wire (A23.6).
+      if (info.by !== 'dc' || (info.dc && info.dc.form !== 'placed') || info.malfunctioned || (info.originalDr ?? 13) > 5 || !isGroundLoc(info.target)) return;
       const c = wireAt(ctx, hexOfLoc(info.target));
       if (c && shownCounter(c, info.side ?? ctx.state.attacker)) removeWire(ctx, c, 'a Placed DC: Original DR ≤ 5 (ASLRB B26.51)');
     });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameState } from '@asl/engine';
 import { act, makeEngine } from '../../../packages/rules/test/fixtures';
-import { addToGroupBlocked } from '../src/game/fireSelection';
+import { fireGroupContiguous } from '@asl/rules';
+import { addToGroupBlocked, OFFBOARD_NO_FIRE } from '../src/game/fireSelection';
 
 /**
  * The wheel's "Add to fire group" on a stack that cannot join: every firing hex must be next to another holding a
@@ -53,5 +54,21 @@ describe('Add to fire group (SK1 3.2 contiguity)', () => {
     const t = act(engine, state, { type: 'fire', decl: { units: ['a1'], sw: [], target: 'yL4' } });
     expect(t.state.pieces['a1']!.tags['fire']).toBe('prep');
     expect(t.state.pieces['a3']!.tags['fire']).toBeUndefined();
+  });
+
+  it('units waiting offboard cannot join a fire group: greyed with the reason, and nothing throws (SK4 3.3)', () => {
+    // Units offboard "may not perform any action while offboard except move during the MPh" (SK4 3.3): a stack that
+    // bumped into a hidden unit on entering and went back offboard stays there through the AFPh. Its units have no
+    // Location on the map, and the wheel's contiguity check threw on them (the game screen's error page).
+    const g = game([{ id: 'off', def: 'am.666', side: 'am' }]);
+    const engine = g.engine;
+    const state: GameState = { ...g.state, pieces: { ...g.state.pieces, off: { ...g.state.pieces['off']!, loc: { kind: 'offboard', edge: 'N', hex: 'yP0' } } } };
+    const env = engine.env(state);
+    expect(addToGroupBlocked(env, ['a1'], ['off'])).toBe(OFFBOARD_NO_FIRE);
+    expect(addToGroupBlocked(env, ['off'], ['a1'])).toBe(OFFBOARD_NO_FIRE);
+    expect(fireGroupContiguous(env, ['a1', 'off'])).toBe(false);
+    expect(illegal(engine, state, ['a1', 'off'])).toMatch(/offboard.*SK4 3\.3/);
+    expect(illegal(engine, state, ['off'])).toMatch(/offboard.*SK4 3\.3/);
+    expect(illegal(engine, state, ['a1'])).toBeNull();
   });
 });

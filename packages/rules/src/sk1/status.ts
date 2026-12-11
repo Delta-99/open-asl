@@ -48,6 +48,12 @@ export const T = {
   /** Squad forfeited its own FP for the rest of the Player Turn by firing 2 SW. */
   ownFpForfeit: 'ownFpForfeit',
   /**
+   * The FT or DC the unit used this Player Turn (a FT attack, a DC placement attempt): "A unit may only use one FT/DC in a
+   * Player Turn" (ASLRB A22.3; Q&A to A22.3: a FT and a DC, no). The same FT may fire again (Defensive First Fire, then
+   * Final Fire at an adjacent hex, A8.4). Cleared as the Player Turn ends (CCPh), with `ownFpForfeit`.
+   */
+  ftDcUsed: 'ftDcUsed',
+  /**
    * The fire marker a weapon (SW, Gun or vehicle MA) earned this phase but does not wear yet because it kept
    * ROF and may fire again (SK1 1.2.4). When the phase ends it has fired all the same, and the marker goes on.
    */
@@ -93,6 +99,11 @@ declare module '@asl/engine' {
     /** A SW's Portage Points (its counter's by default). */
     'sw.pp': { ctx: { sw: PieceId }; value: number };
     /**
+     * How far `user`'s attack with DC `dc` lowers its X# beyond `sw.breakdown` (which holds the captured and Inexperienced
+     * penalties): 2 for a non-elite MMC (SK1/SK4 4.3). Full ASL: any non-elite Personnel, a SMC too (ASLRB A23.2).
+     */
+    'dc.userXPenalty': { ctx: { dc: PieceId; user: PieceId }; value: number };
+    /**
      * Full ASL: the weapon a dismantled weapon fires as (ASLRB A9.8: "a German dm HMG/MMG may be fired as a German LMG"); its
      * own def otherwise, which `asl/dismantled.ts` then refuses to fire. Asked only for a piece carrying `dismantled`.
      */
@@ -137,6 +148,13 @@ export const mmc = (env: QueryEnv, p: Piece): MmcDef | null => {
   const d = defOf(env, p);
   return isMmcDef(d) ? d : null;
 };
+/** `dc.userXPenalty`: the X# penalty for `user` attacking with DC `dc` (SK1/SK4 4.3 "Non-elite MMC": 2; ASLRB A23.2). */
+export function dcUserXPenalty(env: QueryEnv, dc: PieceId, user: PieceId): number {
+  const p = env.state.pieces[user];
+  const m = p ? mmc(env, p) : null;
+  return env.query('dc.userXPenalty', { dc, user }, m && m.quality !== 'E' ? 2 : 0);
+}
+
 export const smc = (env: QueryEnv, p: Piece): SmcDef | null => {
   const d = defOf(env, p);
   return isSmcDef(d) ? d : null;

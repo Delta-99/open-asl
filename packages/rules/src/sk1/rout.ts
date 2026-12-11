@@ -454,11 +454,35 @@ const enemyAdjacent = (env: QueryEnv, side: SideId, node: LocId) => !env.query('
  * above restrictions").
  */
 function endsBesideEnemy(env: QueryEnv, side: SideId, node: LocId): boolean {
-  if (env.query('rout.mayEndBeside', { node }, false)) return false;
-  return knownEnemyUnits(env, side).some((e) => {
+  return !!enemyEndedBeside(env, side, node);
+}
+
+/** The unbroken Known Enemy Unit a rout ending in `node` would be eliminated beside (see `endsBesideEnemy`), if any. */
+function enemyEndedBeside(env: QueryEnv, side: SideId, node: LocId): Piece | undefined {
+  if (env.query('rout.mayEndBeside', { node }, false)) return undefined;
+  return knownEnemyUnits(env, side).find((e) => {
     const eh = enemyNode(env, e);
     return !isBroken(e) && env.query('rout.forcesAdjacent', { enemy: e.id }, true) && enemyNear(env, node, eh, eh === node || nodeDistance(env, eh, node) === 1) && routLos(env, node, eh);
   });
+}
+
+/**
+ * The enemy unit a legal rout step of `unit` into `to` would strand it beside: after the step the rout cannot go on (no MF
+ * left for any further step, say), and it ends adjacent to or in the same location as an unbroken Known Enemy
+ * Unit, so the unit is eliminated for failure to rout (SK1 3.6). Null when the step is refused or leaves the rout a way on.
+ * The step stays legal: this lets the player be told before taking it.
+ */
+export function routStepStrands(env: QueryEnv, unit: PieceId, to: LocId, o: { leaders?: PieceId[]; woods?: boolean } = {}): Piece | null {
+  const st = routState(env);
+  if (!st || env.state.phase !== 'RtPh') return null;
+  const act = st.active;
+  if (act && act.unit !== unit) return null;
+  const v = act ? activeView(env, act) : freshView(env, unit, o.leaders ?? []);
+  if (v.undesignated || stepCheck(env, v, to, false, !!o.woods)) return null;
+  const next = afterStep(env, v, to, routStepCost(env, unit, v.at, to, !!o.woods));
+  // Stopping there is no way out: a stop beside the enemy is the same failure to rout.
+  if (routNeighbours(env, next.at).some((n) => !stepCheck(env, next, n, false))) return null;
+  return enemyEndedBeside(env, v.side, next.at) ?? null;
 }
 
 /** The MF of a rout up or down the stairs of its hex to `to` (full ASL, ASLRB B23.4; the Starter Kit has no levels). */
@@ -806,7 +830,13 @@ function afterStep(env: QueryEnv, v: RoutView, toLoc: LocId, cost: number, diver
 }
 
 /** Has the rout come to the shelter it had to make for, only to find it beside an enemy unit (SK1 3.6)? */
-const mustGoOn = (env: QueryEnv, v: RoutView): boolean => !v.reached && v.at !== v.start && v.plan.destinations.has(v.at) && enemyAdjacent(env, v.side, v.at);
+/**
+ * The rout has entered the building or woods hex it had to make for, and that hex is beside an enemy unit: it goes on
+ * (SK1 3.6 "the nearest legal woods or building hex not adjacent to an enemy unit"). Only when a building or woods was in
+ * reach: with none, "a broken unit may rout to any hex consistent with the above restrictions", and those bar ending
+ * beside an unbroken Known enemy unit only, so a hex beside a broken one is a legal end (`endsBesideEnemy`).
+ */
+const mustGoOn = (env: QueryEnv, v: RoutView): boolean => v.plan.sheltered && !v.reached && v.at !== v.start && v.plan.destinations.has(v.at) && enemyAdjacent(env, v.side, v.at);
 
 /**
  * Full ASL: the step brought a Known enemy unit into the router's view that prevents it reaching its designated

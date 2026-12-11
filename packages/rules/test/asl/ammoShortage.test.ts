@@ -101,7 +101,9 @@ describe('A19.131: B#, X# and Depletion Numbers one lower, no Fire Lanes', () =>
       { id: 'rl', def: 'ru.LMG', side: 'ru', heldBy: 'r' },
     ]);
     const env = engine.env(state);
-    expect(env.query('sw.breakdown', { sw: 'ft', user: 'g' }, null)).toBe(9);
+    expect(env.query('sw.breakdown', { sw: 'ft' }, null)).toBe(9);
+    // Its non-elite user lowers it two more (A22.3).
+    expect(env.query('sw.breakdown', { sw: 'ft', user: 'g' }, null)).toBe(7);
     expect(env.query('sw.breakdown', { sw: 'dc', user: 'g' }, null)).toBe(12);
     expect(env.query('sw.breakdown', { sw: 'rl', user: 'r' }, null)).toBe(11);
     expect(ammoStatus(env, state.pieces['pak']!, (engine.statics as { counters: Record<string, GunDef> }).counters['ge.AT75Lsa']!, 'SMOKE').depletion).toBe(6);

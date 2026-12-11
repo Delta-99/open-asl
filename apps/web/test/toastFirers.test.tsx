@@ -9,7 +9,8 @@ import { sk3CoreModules } from '../../../packages/rules/src/sk3';
 import { usePresentation } from '../src/game/presentation';
 import { useGameFx, type GameFx } from '../src/fx/useGameFx';
 
-vi.mock('../src/audio/engine', () => ({ playSfx: () => {} }));
+const played: string[] = [];
+vi.mock('../src/audio/engine', () => ({ playSfx: (name: string) => played.push(name) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let seen: GameFx | null = null;
@@ -73,5 +74,48 @@ describe('a lost ROF on the dice toast reads as the log says it (SK1 1.2.4, 3.2)
     expect(details).toContain('loses ROF: it or its manning unit is marked Final Fire');
     expect(details).toContain('loses ROF: Intensive Fire never retains ROF');
     expect(details).not.toMatch(/\((afph|final|intensive)\)/);
+  });
+});
+
+describe('a kept ROF is hard to miss (ASLRB A9.2, C2.24)', () => {
+  const run = (rof: object, type = 'sk1.fire.rof') => {
+    const { engine, state } = makeEngine({ pieces: [{ id: 'sq', def: 'ge.467', side: 'ge', hex: 'yM6' }, { id: 'mg', def: 'ge.MMG', side: 'ge', heldBy: 'sq' }], scenario: RU_VS_GE, startPhase: 'PFPh' });
+    const created = engine.createGame({ scenarioId: 'test', sides: state.sides, attacker: state.attacker, seed: 'test' });
+    reactAct(() => root!.render(createElement(Screen, { engine, state, log: created.events })));
+    played.length = 0;
+    const s = state.seq;
+    const events = [
+      { seq: s + 1, type: 'dice.rolled', payload: { label: 'Fire attack on yN7', dice: [5, 2] } },
+      { seq: s + 2, type, payload: rof },
+    ] as unknown as LoggedEvent[];
+    const texts: string[] = [];
+    reactAct(() => root!.render(createElement(Screen, { engine, state: { ...state, seq: s + 2 }, log: [...created.events, ...events] })));
+    for (let i = 0; i < 50; i++) {
+      for (const f of seen!.boardFx) if (f.kind === 'text') texts.push(`${f.piece ?? ''}:${f.text}`);
+      reactAct(() => vi.advanceTimersByTime(100));
+    }
+    return { toast: seen!.history.find((t) => t.label.startsWith('Fire attack'))!, texts, played: [...played] };
+  };
+
+  it('a SW keeping its ROF: "ROF" rises over it, a chime plays, the coloured die is ringed in green', () => {
+    const r = run({ colored: 2, kept: [{ sw: 'mg', rof: 2 }], lost: [] });
+    expect(r.texts).toContain('mg:ROF');
+    expect(r.played.filter((n) => n === 'rof.kept')).toHaveLength(1);
+    expect(r.toast.ringTone).toBe('rof');
+    expect(r.toast.ringColored).toContain('keeps ROF');
+  });
+
+  it('a lost ROF: no "ROF", no chime, no ring', () => {
+    const r = run({ colored: 5, kept: [], lost: [{ sw: 'mg', rof: 2, why: 'exceeded' }] });
+    expect(r.texts).not.toContain('mg:ROF');
+    expect(r.played).not.toContain('rof.kept');
+    expect(r.toast.ringTone).toBeUndefined();
+  });
+
+  it('a Gun keeping its ROF does the same', () => {
+    const r = run({ weapon: 'mg', colored: 1, rof: 2, kept: true, why: null }, 'sk2.ordnance.rof');
+    expect(r.texts).toContain('mg:ROF');
+    expect(r.played).toContain('rof.kept');
+    expect(r.toast.ringTone).toBe('rof');
   });
 });

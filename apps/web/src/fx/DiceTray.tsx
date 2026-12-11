@@ -19,10 +19,11 @@ const PIPS: Record<number, number[]> = {
 export const displayDice = (dice: number[]): { value: number; colored: boolean }[] =>
   dice.length > 1 ? [{ value: dice[1]!, colored: true }, { value: dice[0]!, colored: false }, ...dice.slice(2).map((value) => ({ value, colored: false }))] : dice.map((value) => ({ value, colored: false }));
 
-export function Die({ value, colored, mini }: { value: number; colored?: boolean; mini?: boolean }) {
+/** `ring`: why the die is ringed (its title); `ringTone`: the ring's colour, flame orange by default, green for a kept ROF. */
+export function Die({ value, colored, mini, ring, ringTone }: { value: number; colored?: boolean; mini?: boolean; ring?: string; ringTone?: 'rof' }) {
   const on = new Set(PIPS[value] ?? []);
   return (
-    <div className={`die ${colored ? 'colored' : ''} ${mini ? 'mini' : ''}`} aria-label={String(value)}>
+    <div className={`die ${colored ? 'colored' : ''} ${mini ? 'mini' : ''} ${ring ? `ringed${ringTone ? ` ${ringTone}` : ''}` : ''}`} aria-label={ring ? `${value}: ${ring}` : String(value)} {...(ring ? { title: ring } : {})}>
       {Array.from({ length: 9 }, (_, i) => (
         <span key={i} className={`pip ${on.has(i) ? '' : 'off'}`} />
       ))}
@@ -110,8 +111,9 @@ function ToastCard({ toast: t, still }: { toast: DiceToast; still?: boolean }) {
         </div>
       )}
       <div className={`dice ${sn ? 'san-dice' : ''}`}>
+        {/* Full ASL: a MOL's coloured dr 1 or 6 is ringed (ASLRB A22.6111); a coloured dr within the ROF, in green (A9.2). */}
         {displayDice(t.dice).map((d, i) => (
-          <Die key={i} value={d.value} colored={d.colored} />
+          <Die key={i} value={d.value} colored={d.colored} {...(d.colored && t.ringColored ? { ring: t.ringColored, ...(t.ringTone ? { ringTone: t.ringTone } : {}) } : {})} />
         ))}
         {/* ASLRB A14.1: the crosshair on the dice that called the Sniper, pulsing twice as they land and as the Sniper acts. */}
         {sn && <span key={sn.live ? 'live' : 'idle'} className="reticle" aria-hidden="true" />}

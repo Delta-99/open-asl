@@ -3758,3 +3758,228 @@ export function fixtureActions(engine: Engine, state: GameState, fixtureId: stri
   fx.build(b);
   return b.actions;
 }
+
+/**
+ * T18 setups (ASLRB A22): the vehicle test bed's counters and positions (`vehicleSetup`), the Russian 2-2-6 in O2 unless
+ * `ru` names it, with `ru` and `ge` moving units ("def#n": Location) and `vca`/`ce` facing the AFVs and putting their
+ * crews Exposed.
+ */
+function flameSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, o: { vca?: Record<string, number>; ce?: string[]; hidden?: string[] } = {}) {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const vehicles = (side: SideId, keys: string[]) => Object.fromEntries(keys.map((k) => [id(side, k), { vca: o.vca?.[k] ?? 0, ...(o.ce?.includes(k) ? { ce: true } : {}) }]));
+  f.fortify(TESTBED_FORTIFIED);
+  f.fortPlace(vehicleForts(f));
+  const ruAt: Record<string, string> = { 'ru.L91': 'uK4', 'ru.458#1': 'uK4', 'ru.447#1': 'uK5', 'ru.458#2': 'uI4', 'ru.447#2': 'uM5', 'ru.447#3': 'uN7', 'ru.527': 'uP2', 'ru.426#1': 'uM8', 'ru.L70': 'uH5', 'ru.426#2': 'uH5', 'ru.T34M41': 'uM10', 'ru.228c': 'uL7', 'ru.226h': 'uO2', ...ru };
+  const open = Object.keys(ruAt).map((k) => id('ru', k));
+  f.setup('ru', Object.fromEntries(Object.entries(ruAt).map(([k, hex]) => [id('ru', k), hex])), {}, { noCz: open, ...(o.hidden?.length ? { hidden: o.hidden.map((k) => id('ru', k)) } : {}), guns: { [f.sw('ru', 'ru.AT45L')]: { ca: 0 } }, vehicles: vehicles('ru', ['ru.T34M41']) });
+  const geAt: Record<string, string> = { 'ge.L92': 'uT3', 'ge.838': 'uT3', 'ge.548': 'uT3', 'ge.467#1': 'uU4', 'ge.467#2': 'uT4', 'ge.467#3': 'uS5', 'ge.L80': 'uS5', 'ge.447#1': 'uS5', 'ge.447#2': 'uV4', 'ge.pzivf2': 'uT6', 'ge.psw2341': 'uU7', 'ge.468': 'uT4', ...ge };
+  f.setup('ge', Object.fromEntries(Object.entries(geAt).map(([k, hex]) => [id('ge', k), hex])), {}, { vehicles: vehicles('ge', ['ge.pzivf2', 'ge.psw2341']) });
+}
+
+/** Turn `vehicle`, still in its move, to face hexspine `vca`, then stop and end its move (the other side declining all fire). */
+function faceAndStop(f: FixtureBuilder, vehicle: PieceId, vca: number): void {
+  const side = f.state.pieces[vehicle]!.side;
+  if (f.state.pieces[vehicle]!.tags['vca'] !== vca) {
+    f.act({ type: 'vmove.turn', vca });
+    f.settle(side);
+  }
+  if (f.engine.legalActions(f.state, side).some((a) => a.type === 'vmove.stop')) f.act({ type: 'vmove.stop' });
+  f.settle(side);
+  if (f.engine.legalActions(f.state, side).some((a) => a.type === 'vmove.end')) f.act({ type: 'vmove.end' });
+  f.settle(side);
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'mol-pbf',
+    scenarioId: 'asl-testbed-flame',
+    title: 'Molotov Cocktails: a MOL in a PBF attack (A22.611, A22.6111)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The 4-4-7, the 2-2-6 and the 9-1 are in the fortified P3 stone building; a German 4-6-7 has walked into the Q3 orchard beside them. Pick the 4-4-7 and the 2-2-6, right-click Q3: "Fire with a MOL" puts a handle on each Russian unit in P3 with its MOL Check need (the 4-4-7 dr ≤ 2, the 2-2-6 dr ≤ 1, +1 vs a non-AFV); the 9-1\'s is greyed, he cannot pass (+2 SMC). A passed check adds 4 FP after all modification; the attack\'s coloured dr 1 sets a Flame in the burnable orchard, a 6 breaks the thrower and tries a Flame in P3 (-1 Fortified, B23.94). On board u every orchard–orchard and woods–woods hexside a MOL could cross is a road hexside, so its EXC always allows it (A22.611).',
+    build(f) {
+      flameSetup(f, { 'ru.447#3': 'uP3', 'ru.L91': 'uP3', 'ru.226h': 'uP3', 'ru.458#1': 'uK5' }, { 'ge.467#1': 'uS2' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 1)], ['uR2', 'uQ3']);
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'mol-dff',
+    scenarioId: 'asl-testbed-flame',
+    title: 'Molotov Cocktails: a MOL in Defensive First Fire (A22.611, A8.1)',
+    description:
+      'German Turn 1 Movement Phase. A Russian 4-4-7 waits in the P5 wooden building and the 7-0 alone in the P7 one. Walk the 4-6-7 in S6 to Q6 (R5, Q6): beside P5, the 4-4-7 may Defensive First Fire with a MOL (dr ≤ 2). Drive the PSW 234/1 in S7 to Q7 (R6, Q7): beside P7, the lone 7-0 may throw a MOL at it (dr ≤ 1, no "+1 vs non-AFV"), so a Defensive First Fire chance is offered for him though his own FP is nil. A unit that made a MOL Check in Defensive First Fire makes none in the DFPh (A22.611).',
+    build(f) {
+      flameSetup(f, { 'ru.447#2': 'uP5', 'ru.L70': 'uP7', 'ru.426#2': 'uH4' }, { 'ge.467#2': 'uS6', 'ge.psw2341': 'uS7' }, { vca: { 'ge.psw2341': 4 } });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'mol-afv',
+    scenarioId: 'asl-testbed-flame',
+    title: 'Molotov Cocktails: a MOL at an AFV (A22.612)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The PzKpfw IVF2 stopped in the P4 orchard-road facing north: the 4-4-7 in the P5 wooden building sees its rear (+1 Case A), the one in P3 its front. The Open-Topped PSW 234/1 stopped in Q6 beside P5 with a German 4-6-8. Right-click P4 or Q6 with a 4-4-7 picked: "MOL at <AFV>" shows the Final TK# (MOL 6, +2 Open-Topped or +1 CE, +1 rear); the MOL Check needs dr ≤ 3 against an AFV. The attack\'s DR is the To Kill DR: below the Final TK# a burning wreck, equal eliminated; otherwise the Vulnerable crew takes the Small Arms FP + 4 and the 4-6-8 the Small Arms FP, on the same DR.',
+    build(f) {
+      flameSetup(f, { 'ru.447#1': 'uP5', 'ru.447#2': 'uP3', 'ru.527': 'uO2' }, { 'ge.pzivf2': 'uS5', 'ge.psw2341': 'uS6', 'ge.468': 'uS7', 'ge.467#3': 'uT5' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const pz = f.unit('ge', 'ge.pzivf2');
+      drive(f, pz, ['uR4', 'uQ4', 'uP4'], false);
+      faceAndStop(f, pz, 0);
+      drive(f, f.unit('ge', 'ge.psw2341'), ['uR5', 'uQ6']);
+      f.move([f.unit('ge', 'ge.468')], ['uR6', 'uQ6']);
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'mol-kindle',
+    scenarioId: 'asl-testbed-flame',
+    title: 'Molotov Cocktails: a MOL in a Kindling attempt (A22.613, B25.11)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The 4-4-7, the 2-2-6 and the 7-0 are in the P7 wooden building. Right-click it for "Kindle a Fire…": each row of the composer has a "with a MOL" tick, with its MOL Check need (the 4-4-7 dr ≤ 2, the 2-2-6 dr ≤ 1; the 7-0 cannot pass, so his is greyed). A passed check adds +2 to that unit\'s Kindling DR; a failed one leaves the attempt as it was. No coloured dr: a Kindling MOL never breaks its thrower.',
+    build(f) {
+      flameSetup(f, { 'ru.447#3': 'uP7', 'ru.226h': 'uP7', 'ru.L70': 'uP7', 'ru.426#2': 'uH4' });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'ft-long',
+    scenarioId: 'asl-testbed-flame',
+    title: 'Flamethrowers: Long Range through a Hindrance (A22.32)',
+    description:
+      'German Turn 2 Prep Fire Phase. The 8-3-8 with its FT walked to R4 in Turn 1: P3, P4 and P5 are two hexes off, the FT\'s Long Range (12 FP). Its LOS to P3 crosses the Q3 and Q4 orchards, a Hindrance between them: "Long Range fire is not allowed through an obstructed LOS" (A22.32), so the FT is declared, its LOS traced, and it attacks nothing (the DR still made, for its X#). Its LOS to P5 is clear. A FT used this Player Turn is the unit\'s one FT or DC use (A22.3).',
+    build(f) {
+      flameSetup(f, { 'ru.447#3': 'uP3', 'ru.447#2': 'uP5' }, { 'ge.838': 'uS4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.838')], ['uR4']);
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'ft-afv',
+    scenarioId: 'asl-testbed-flame',
+    title: 'Flamethrowers: a FT at a Crew Exposed T-34 (A22.34, C7.344, D.8A)',
+    description:
+      'German Turn 2 Prep Fire Phase. The CE T-34 M41 waits in O7 facing west; the 8-3-8 with its FT walked into the P7 wooden building beside it in Turn 1, at its rear. Pick the FT alone and right-click O7: "Flamethrower at T-34 M41" with its hint (TK 8, +1 CE, +1 vs its rear Target Facing; the hit location and facing from the DR). At or below the Final TK# the T-34 is destroyed; otherwise its Exposed crew takes a Collateral Attack with the FT\'s 24 FP on the same DR (A22.34, D.8A). The 8-3-8 may not Place its DC in this Player Turn (A22.3).',
+    build(f) {
+      flameSetup(f, { 'ru.T34M41': 'uO7' }, { 'ge.838': 'uS8' }, { vca: { 'ru.T34M41': 4 }, ce: ['ru.T34M41'] });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.838')], ['uR7', 'uQ7', 'uP7']);
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'ft-hidden-afv',
+    scenarioId: 'asl-testbed-flame',
+    title: 'Flamethrowers: a FT at a hidden vehicle that may be there (Q&A to A22.34)',
+    description:
+      'German Turn 2 Prep Fire Phase. The 8-3-8 with its FT walked to O10 in Turn 1, beside the N10 woods, where the card lets the Russians hide a unit (SSR 2: not in Open Ground). The FT may attack "a hidden vehicle (if any)" in any hex within its range where one may be: offered whether or not one is, the To Kill DR (+2 Case K) made either way, a vehicle revealed only if affected (Q&A to A22.34). Here the T-34 is hidden in N10.',
+    build(f) {
+      flameSetup(f, { 'ru.T34M41': 'uN10' }, { 'ge.838': 'uS10' }, { hidden: ['ru.T34M41'] });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.838')], ['uR10', 'uQ10', 'uP10', 'uO10']);
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+);
+
+/**
+ * T19 setups (ASLRB A23.6, A23.7): the vehicle test bed's counters and positions as T18's, the added DC holders (the Russian
+ * 4-4-7 and the 8-1 in O3, the 2-2-6s in O2 and O4, the German 4-6-7 in U3 and the 2-4-7 in U5) unless `ru`/`ge` move them, `sw`
+ * giving a weapon to another unit, and `setDc` the Russians' Set DC by special rule (A23.7), placed before their units.
+ */
+function demolitionSetup(
+  f: FixtureBuilder,
+  ru: Record<string, string> = {},
+  ge: Record<string, string> = {},
+  o: { vca?: Record<string, number>; sw?: Record<string, string>; setDc?: { dc: number; loc: string; detonator: string; hidden?: boolean }[] } = {},
+) {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const vehicles = (side: SideId, keys: string[]) => Object.fromEntries(keys.map((k) => [id(side, k), { vca: o.vca?.[k] ?? 0 }]));
+  f.fortify(TESTBED_FORTIFIED);
+  f.fortPlace(vehicleForts(f));
+  if (o.setDc?.length) f.act({ type: 'dcSet.place', placements: o.setDc.map((x) => ({ dc: f.sw('ru', 'ru.DC', x.dc), loc: x.loc, detonator: id('ru', x.detonator), ...(x.hidden ? { hidden: true } : {}) })) });
+  const ruAt: Record<string, string> = { 'ru.L91': 'uK4', 'ru.458#1': 'uK4', 'ru.447#1': 'uK5', 'ru.458#2': 'uI4', 'ru.447#2': 'uM5', 'ru.447#3': 'uN7', 'ru.527': 'uP2', 'ru.426#1': 'uM8', 'ru.L70': 'uH5', 'ru.426#2': 'uH5', 'ru.T34M41': 'uM10', 'ru.228c': 'uL7', 'ru.447#4': 'uO3', 'ru.226h#1': 'uO2', 'ru.226h#2': 'uO4', 'ru.L81': 'uO3', ...ru };
+  const open = Object.keys(ruAt).map((k) => id('ru', k));
+  const sw = Object.fromEntries(Object.entries(o.sw ?? {}).map(([w, holder]) => [f.sw('ru', w.split('#')[0]!, Number(w.split('#')[1] ?? 1)), id('ru', holder)]));
+  f.setup('ru', Object.fromEntries(Object.entries(ruAt).map(([k, hex]) => [id('ru', k), hex])), sw, { noCz: open, guns: { [f.sw('ru', 'ru.AT45L')]: { ca: 0 } }, vehicles: vehicles('ru', ['ru.T34M41']) });
+  const geAt: Record<string, string> = { 'ge.L92': 'uT3', 'ge.838': 'uT3', 'ge.548': 'uT3', 'ge.467#1': 'uU4', 'ge.467#2': 'uT4', 'ge.467#3': 'uS5', 'ge.L80': 'uS5', 'ge.447#1': 'uS5', 'ge.447#2': 'uV4', 'ge.pzivf2': 'uT6', 'ge.psw2341': 'uU7', 'ge.468': 'uT4', 'ge.467#4': 'uU3', 'ge.247h': 'uU5', ...ge };
+  f.setup('ge', Object.fromEntries(Object.entries(geAt).map(([k, hex]) => [id('ge', k), hex])), {}, { vehicles: vehicles('ge', ['ge.pzivf2', 'ge.psw2341']) });
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'dc-throw',
+    scenarioId: 'asl-testbed-demolition',
+    title: 'Thrown DC: two throwers beside a stone building (A23.6)',
+    description:
+      'German Turn 2 Prep Fire Phase. The 4-6-7 and the 2-4-7 with their DC and a 4-4-7 walked into the Q3 orchard in Turn 1, beside a Russian 4-4-7 in the fortified P3 stone building. Right-click P3: "Throw DC" puts a handle on each German unit with a DC within a hex, with its X# (10 for both: non-elite, A23.2); the hint gives the +2 there and the +3 on the thrower\'s own Location (Q3, where the 4-4-7 is attacked too). "Throw DC · P3 level 1" is greyed: a full level up (A23.6). The thrower is marked as having used its SW and its one FT/DC this Player Turn (A22.3); a squad may still fire its own FP (A23.2).',
+    build(f) {
+      demolitionSetup(f, { 'ru.447#3': 'uP3' }, { 'ge.467#4': 'uS2', 'ge.247h': 'uS2', 'ge.447#1': 'uS2' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.467', 4), f.unit('ge', 'ge.247h'), f.unit('ge', 'ge.447', 1)], ['uR2', 'uQ3']);
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'dc-throw-dff',
+    scenarioId: 'asl-testbed-demolition',
+    title: 'Thrown DC in Defensive First Fire, a leader whose only weapon is a DC (A23.6, A23.63, A8.1)',
+    description:
+      'German Turn 1 Movement Phase. The Russian 4-4-7 with its DC waits in the P5 wooden building, and the 8-1 alone in P7 holds a DC. Walk the 4-6-7 in S6 to Q6 (R5, Q6): beside P5, the 4-4-7 may Throw its DC at the moving stack in Defensive First Fire ("Throw DC" on the Q6 wheel, +2 there and +3 on P5). Drive the PSW 234/1 in S7 to Q7 (R6, Q7): beside P7, the lone 8-1 is offered Defensive First Fire for his DC alone ("Throw DC" and "Throw DC at PSW 234/1", a Position DR +2). A unit marked First Fire may not Throw a DC afterwards (A23.63); an unmarked one may in Final Fire.',
+    build(f) {
+      demolitionSetup(f, { 'ru.447#4': 'uP5', 'ru.L81': 'uP7' }, { 'ge.467#2': 'uS6', 'ge.psw2341': 'uS7' }, { vca: { 'ge.psw2341': 4 } });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'dc-throw-afv',
+    scenarioId: 'asl-testbed-demolition',
+    title: 'Thrown DC at an AFV: the Position DR (A23.5, C7.346)',
+    description:
+      'Russian Turn 1 Prep Fire Phase. The PzKpfw IVF2 stopped in the P4 orchard-road facing north: the Russian 4-4-7 with its DC in the P5 wooden building sees its rear. The Open-Topped PSW 234/1 stopped in Q6 beside P5 with a German 4-6-8. Right-click P4: "Throw DC at PzKpfw IVF2" (Position DR +2 Thrown, -1 rear: 5 or less its Aerial AF, 6-8 its AF, then a To Kill DR on TK 17; 9-11 its crew; 12 or more Area Fire on the others); plain "Throw DC" attacks only the units there that are not armored. At Q6: "Throw DC at PSW 234/1" (Position -2 OT). In the AFPh the Position DR takes +1 more (A23.62).',
+    build(f) {
+      demolitionSetup(f, { 'ru.447#4': 'uP5', 'ru.527': 'uO2', 'ru.226h#1': 'uO1' }, { 'ge.pzivf2': 'uS5', 'ge.psw2341': 'uS6', 'ge.468': 'uS7', 'ge.467#3': 'uT5' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const pz = f.unit('ge', 'ge.pzivf2');
+      drive(f, pz, ['uR4', 'uQ4', 'uP4'], false);
+      faceAndStop(f, pz, 0);
+      drive(f, f.unit('ge', 'ge.psw2341'), ['uR5', 'uQ6']);
+      f.move([f.unit('ge', 'ge.468')], ['uR6', 'uQ6']);
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'dc-set',
+    scenarioId: 'asl-testbed-demolition',
+    title: 'Setting a DC during play, a leader assisting (A23.7, A4.62)',
+    description:
+      'Russian Turn 1 Movement Phase, before any stack moves. The Russian 4-4-7 with its DC and the 9-1 are in the P3 stone building; a German 4-6-7 with its HMG in the S3 woods sees it. Right-click P3: "Set DC (all MF, Hazardous Movement)" puts handles on the setters (the 4-4-7 dr ≤ 3, its US#), then on the 9-1 ("assists (-1): dr ≤ 4") and "no leader". The units spend all their MF in P3 as Hazardous Movement (-2 to attacks on them, no FFMO/FFNAM): the German may Defensive First Fire; then the dr. Set, the DC shows its back ("Set: 36 FP") and may be detonated from the next Player Turn by the 4-4-7 alone, 2-6 hexes away in LOS.',
+    build(f) {
+      demolitionSetup(f, { 'ru.447#4': 'uP3', 'ru.L91': 'uP3', 'ru.527': 'uO2' }, { 'ge.467#1': 'uS3' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'dc-set-detonate',
+    scenarioId: 'asl-testbed-demolition',
+    title: 'Set DC detonated in Defensive First Fire; one in the roadblock\'s Location (A23.7, A23.71, B29.5)',
+    description:
+      'German Turn 1 Movement Phase. The Russians Set two DC before play (SSR 4), in plain view: one in P6 (its detonator the 4-5-8 in the M6 orchard, 3 hexes away in LOS) and one in O9, the roadblock\'s hex (its detonator the 4-2-6 in M8, 2 hexes away). Walk the 4-6-7 in S6 to P6 (R5, Q6, P6): in Defensive First Fire, the P6 wheel offers "Detonate Set DC · ▸ 4-5-8: NTC 8". Passed, 36 FP at -3 with no TEM attacks the moving units, leaving 12 Residual FP. In the Russian Turn 1 Prep Fire Phase the O9 one may be detonated: a Final KIA removes the roadblock (B29.5). Select a Set DC\'s hex as the Russian: a line to its detonator.',
+    build(f) {
+      demolitionSetup(f, { 'ru.458#2': 'uM6', 'ru.426#1': 'uM8' }, { 'ge.467#2': 'uS6' }, { setDc: [{ dc: 2, loc: 'uP6', detonator: 'ru.458#2' }, { dc: 3, loc: 'uO9', detonator: 'ru.426#1' }] });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'dc-set-hidden',
+    scenarioId: 'asl-testbed-demolition',
+    title: 'Hidden Set DC: Searching reveals one, Clearance removes it, a mortar may destroy the other (A23.72, A12.152, B24.75, A9.74)',
+    description:
+      'German Turn 1 Movement Phase. The Russians Set two DC before play, hidden (SSR 4): one in O6 (its detonator the 4-5-8 in M6), one in O7 (the 4-2-6 in L6); the German sees neither. Walk the 4-6-7 in S6 to P6 (R5, Q6, P6) and Search (its wheel): O6 and O7 are beside it, among the hexes searched, and a Set DC found is revealed (open from then on, its detonator still the Russian\'s record). In German Turn 2, a German unit that has not moved, in the Set DC\'s Location, may declare "Clear the Set DC…" before any stack moves: a Final DR ≤ 2 at the end of the CCPh removes it (B24.75). The German 50mm mortar in T4 may fire at O7 ("no enemy seen"): an Indirect Fire Final KIA there destroys the hidden Set DC on a dr (A9.74), the dr seen by the Russian alone.',
+    build(f) {
+      demolitionSetup(f, { 'ru.458#2': 'uM6', 'ru.426#2': 'uL6' }, { 'ge.467#2': 'uS6' }, { setDc: [{ dc: 2, loc: 'uO6', detonator: 'ru.458#2', hidden: true }, { dc: 3, loc: 'uO7', detonator: 'ru.426#2', hidden: true }] });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+);

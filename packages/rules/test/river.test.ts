@@ -90,6 +90,33 @@ describe('S66 SSR 1: a river crossed only at the footbridge', () => {
     expect(los('yL8', 'yL5')).toBe(false);
     expect(los('yL4', 'yL8')).toBe(true);
   });
+
+  it('a broken unit on the bridge routs off it only across the L4 or L6 hexside, and may end beside a broken enemy unit when no building or woods is in reach (SK1 3.6)', () => {
+    // From L5 the LOS reaches only adjacent hexes and L1, where the unbroken German stands: L4 is toward him, K5 and M5
+    // are river hexes, so L6 is the one way off. The broken German in L7 is out of LOS until the rout reaches L6. The
+    // board holds no building or woods, so the rout "may rout to any hex consistent with the above restrictions": those
+    // bar ending beside an unbroken Known enemy unit, not beside a broken one, so it may stop in L6.
+    const { engine, state } = game(
+      [
+        { id: 'r', def: 'am.558r', side: 'am', hex: 'yL5', tags: { broken: true, dm: true } },
+        { id: 'g', def: 'ge.467', side: 'ge', hex: 'yL1' },
+        { id: 'x', def: 'ge.467', side: 'ge', hex: 'yL7', tags: { broken: true } },
+      ],
+      [{ module: RIVER_MODULE, params: { ...BRIDGE, los: ['yL1'] } }],
+      'RtPh',
+      Array(12).fill(1),
+    );
+    const decisionId = engine.currentDecision(state)!.id;
+    for (const h of ['yK5', 'yM5']) expect(engine.validate(state, { type: 'rout.step', unit: 'r', to: h, side: 'am', decisionId })).toMatch(/^SSR 1: units enter or leave the river only at L5/);
+    const ways = engine.legalActions(state, 'am').filter((a) => a.type === 'rout.step' && a['unit'] === 'r');
+    expect(ways.map((a) => `${a['to']}${a['lowCrawl'] ? ' crawl' : ''}`).sort()).toEqual(['yL6', 'yL6 crawl']);
+    const s = act(engine, state, ways.find((a) => !a['lowCrawl'])!).state;
+    expect(s.pieces['r']!.loc).toEqual({ kind: 'hex', hex: 'yL6' });
+    expect(engine.legalActions(s, 'am').some((a) => a.type === 'rout.stop')).toBe(true);
+    const stopped = act(engine, s, { type: 'rout.stop', unit: 'r' }).state;
+    expect(stopped.pieces['r']!.loc).toEqual({ kind: 'hex', hex: 'yL6' });
+    expect(stopped.pieces['r']!.tags['broken']).toBe(true);
+  });
 });
 
 describe('S66 SSR 2: the 60mm mortar enters disassembled', () => {

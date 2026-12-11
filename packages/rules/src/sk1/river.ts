@@ -13,7 +13,8 @@ import { hexName, hexNamer } from '../labels';
  * adjacent hexes and hex R8.").
  *
  * No unit enters or leaves a river hex except the crossing hex, and that only across the hexsides of `crossing.from`:
- * in the MPh (`move.stepIllegal`), routing (the step costs more MF than any unit has: `move.cost`), advancing
+ * in the MPh (`move.stepIllegal`), routing (`rout.stepIllegal`; to the planner the step costs more MF than any unit
+ * has: `move.cost`), advancing
  * (`advance.illegal`). The crossing hex has its own stacking limit (`stack.limit`). Its level (`level`) is set on the map
  * by the content package, so the hill rules give it the Crest Line cost uphill out of it and Height Advantage against it.
  * LOS to or from it exists only to adjacent hexes and the listed ones (`los.trace`).
@@ -57,14 +58,20 @@ export function riverStepIllegal(env: QueryEnv, from: HexId | null | undefined, 
 export const riverModule: RuleModule = {
   id: 'ssr.river',
   summary: 'A river crossed only at one hex (a footbridge) with its own stacking limit, level and limited LOS (SSR).',
-  requires: ['sk1.movement', 'sk1.advance', 'sk1.terrain'],
+  requires: ['sk1.movement', 'sk1.advance', 'sk1.terrain', 'sk1.rout'],
   install(r) {
     r.contribute({
       id: 'ssr.river.step',
       query: 'move.stepIllegal',
       apply: (v, { ms, to }, env) => v ?? riverStepIllegal(env, ms.hex ?? null, to),
     });
-    // Routing judges a step by its MF: one into or out of the river where it may not be crossed is never affordable.
+    // Routing: the step is refused with the SSR's reason (`rout.stepIllegal`); the planner also judges a step by its MF,
+    // and one into or out of the river where it may not be crossed is never affordable.
+    r.contribute({
+      id: 'ssr.river.rout',
+      query: 'rout.stepIllegal',
+      apply: (v, { from, to }, env) => v ?? riverStepIllegal(env, hexOfLoc(from), hexOfLoc(to)),
+    });
     r.contribute({
       id: 'ssr.river.cost',
       query: 'move.cost',

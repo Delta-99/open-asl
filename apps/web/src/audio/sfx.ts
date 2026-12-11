@@ -512,6 +512,13 @@ export const SFX = {
     tone(c, v, t + 0.15, { freq: 70, freqEnd: 40, dur: 0.8, gain: 0.3, attack: 0.1 });
     for (let i = 0; i < 12; i++) burst(c, out, t + 0.2 + rnd(0, 0.9), { freq: rnd(1500, 3500), q: 3, dur: 0.02, gain: 0.08 });
   },
+  // A MOL (ASLRB A22.6): the bottle's crack, then the FT's whoosh, shorter.
+  'fire.mol': (c, out, t) => {
+    for (let i = 0; i < 6; i++) burst(c, out, t + rnd(0, 0.05), { type: 'highpass', freq: rnd(3000, 6000), q: 4, dur: 0.03, gain: 0.18 });
+    const v = voice(c, out, 0.8, 0.3);
+    burst(c, v, t + 0.06, { type: 'lowpass', freq: 400, freqEnd: 1600, dur: 0.2, gain: 0.45, attack: 0.05 });
+    burst(c, v, t + 0.22, { type: 'lowpass', freq: 1400, freqEnd: 300, dur: 0.6, gain: 0.5, attack: 0.04 });
+  },
   'fire.explosion': (c, out, t) => {
     const v = voice(c, out, 0.9, 1);
     burst(c, v, t, { type: 'highpass', freq: 400, dur: 0.012, gain: 1.6, attack: 0.0004 });
@@ -738,6 +745,12 @@ export const SFX = {
   ping: (c, out, t) => {
     tone(c, out, t, { freq: 1047, dur: 0.35, gain: 0.05, attack: 0.012 });
     tone(c, out, t + 0.09, { freq: 1568, dur: 0.5, gain: 0.04, attack: 0.015 });
+  },
+  /** A weapon kept its Rate of Fire: a quiet rising bell, two bright notes with a faint octave, short of the callout's. */
+  'rof.kept': (c, out, t) => {
+    tone(c, out, t, { freq: 1175, type: 'triangle', dur: 0.18, gain: 0.05, attack: 0.006 });
+    tone(c, out, t + 0.08, { freq: 1760, type: 'triangle', dur: 0.4, gain: 0.045, attack: 0.008 });
+    tone(c, out, t + 0.08, { freq: 3520, dur: 0.25, gain: 0.008, attack: 0.01 });
   },
   callout: (c, out, t) => {
     tone(c, out, t, { freq: 988, dur: 0.1, gain: 0.08 });

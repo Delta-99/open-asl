@@ -18,6 +18,7 @@ import { verifyLocations } from './controlView';
 import { isLax, isStealthy } from './stealth';
 import { tiIllegal } from './labor';
 import { boobyTrapParams } from './boobyTraps';
+import { revealSetDc, setDcRecords } from './dcSet';
 import { blazeAt } from './fire';
 import { isArmedPersonnel } from './prisoners';
 
@@ -58,8 +59,11 @@ import { isArmedPersonnel } from './prisoners';
  *   unit by Random Selection, every tied unit affected (a leader included, Q&A [Gen25.6] to A12.154; a SMC is wounded). It is
  *   no "?"-loss action.
  *
- * Not in play (and so not built): Cavalry, the Japanese +2, HE FFE Blast Areas (no OBA), a hidden Set DC (A23.72), cellars,
- * rooftops, Night, Gunflashes. Armored Assault (D9.31) is not built, so no AFV moves with searchers.
+ * - A23.72: "Searching will reveal ... a hidden Set DC": each one of the DEFENDER's in a Location searched is revealed (open
+ *   from then on, its detonator still his record).
+ *
+ * Not in play (and so not built): Cavalry, the Japanese +2, HE FFE Blast Areas (no OBA), cellars, rooftops, Night,
+ * Gunflashes. Armored Assault (D9.31) is not built, so no AFV moves with searchers.
  */
 
 export const SEARCH_HEXES_DECISION = 'searchHexes';
@@ -321,6 +325,8 @@ export interface SearchFoundEvent {
   mines?: 'presence' | 'dummy';
   forts: string[];
   fortified: LocId[];
+  /** The Locations of the hidden Set DC revealed (ASLRB A23.72). */
+  setDc?: LocId[];
 }
 
 /** Every Location of `hexes` (upper levels and pillboxes included). */
@@ -348,6 +354,11 @@ function searchHex(ctx: Ctx, hex: HexId, side: SideId) {
     if (real.length) dropConcealment(ctx, real.map((p) => p.id), 'searched');
     // A Dummy stack left with nothing beneath (none should be): gone too.
     if (czAt(ctx, loc, enemy).length && !realConcealedAt(ctx, loc, enemy).length) found.dummies += removeDummies(ctx, loc, enemy, 'searched');
+    // A hidden Set DC (A23.72).
+    for (const r of setDcRecords(ctx).filter((x) => x.loc === loc && x.side === enemy && x.hidden && !x.revealed)) {
+      revealSetDc(ctx, r.dc, 'search');
+      (found.setDc ??= []).push(loc);
+    }
     if (fst && fst.side === enemy && !parseLoc(loc).sub && statics(ctx).map.hex(hex)?.buildingId) {
       if (isFortified(ctx, loc)) {
         revealFortified(ctx, loc, 'search');

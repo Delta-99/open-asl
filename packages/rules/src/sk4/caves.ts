@@ -256,10 +256,10 @@ export const cavesModule: RuleModule = {
         emptyAtAttack.pop();
       }
     });
-    r.procedure<ResolveDcFn>(FPP.resolveDc, (next) => (ctx, dc) => {
+    r.procedure<ResolveDcFn>(FPP.resolveDc, (next) => (ctx, dc, opts) => {
       emptyAtAttack.push(dc.loc.kind === 'hex' && judged(ctx, locOf(ctx.state, dc)!));
       try {
-        next!(ctx, dc);
+        next!(ctx, dc, opts);
       } finally {
         emptyAtAttack.pop();
       }

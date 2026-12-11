@@ -14,6 +14,8 @@ import { StunCase } from '../game/StunCase';
 import { smoke58Chits } from '../game/smoke';
 import { HexArt, type ArtPlacement } from './HexArt';
 import { lanePeekLines } from '../game/mgRules';
+import { molCardLine } from '../game/molotov';
+import { setDcCardLine } from '../game/demolition';
 import { isUninspectedStandIn, type LastSeenBook } from '../game/lastSeen';
 import { UninspectedRow } from '../panels/UninspectedCard';
 
@@ -49,14 +51,23 @@ interface Props {
 const SPINE_NAME = ['NE', 'E', 'SE', 'SW', 'W', 'NW'];
 
 /** A vehicle's vehicular MGs (SK4 7.8) and their state: pieces held by the vehicle, never drawn themselves. */
-function vehicleMgStates(env: QueryEnv, p: Piece): { type: string; state: 'malfunctioned' | 'disabled' | null }[] {
+function vehicleMgStates(env: QueryEnv, p: Piece): { type: string; state: 'malfunctioned' | 'disabled' | null; fire: ReturnType<typeof fireMarker> }[] {
   if (p.tags['vca'] === undefined) return [];
   return swHeldBy(env.state, p.id).flatMap((w) => {
     const d = defOf(env, w);
     if (d.kind !== 'sw' || !d.fixed) return [];
-    return [{ type: d.type, state: w.tags['mgDisabled'] ? ('disabled' as const) : w.tags['malf'] ? ('malfunctioned' as const) : null }];
+    return [{ type: d.type, state: w.tags['mgDisabled'] ? ('disabled' as const) : w.tags['malf'] ? ('malfunctioned' as const) : null, fire: fireMarker(w) }];
   });
 }
+
+/** A weapon's fire counter as the peek names it, with its marker art. */
+const WEAPON_FIRE: Record<string, { label: string; marker: string }> = {
+  prep: { label: 'Prep Fire', marker: 'FirePrep' },
+  adv: { label: 'Advancing Fire', marker: 'FireAdv' },
+  first: { label: 'First Fire', marker: 'First' },
+  final: { label: 'Final Fire', marker: 'Final' },
+  bff: { label: 'Bounding First Fire', marker: 'FireBnd' },
+};
 
 /**
  * Status of a counter: the marker chit that sits on it on the board (if any) and a label.
@@ -81,14 +92,17 @@ function statusOf(env: QueryEnv, p: Piece): Status[] {
   if (t['fanatic']) out.push({ label: `Fanatic: Morale +1 (${env.query('unit.morale', { unit: p.id }, 0)}), no Cowering or PAATC (ASLRB A10.8)`, marker: 'Fanatic' });
   if (t['cx']) out.push({ label: 'CX', marker: cxMarker(defOf(env, p).nationality) });
   if (t['malf']) out.push({ label: 'malfunctioned' });
-  const fire = shownFireMarker(p);
+  // A vehicle's own fire counter is its Main Armament's; its MGs' are listed with the vehicle's state below (SK4 7.8).
+  const veh = t['vca'] !== undefined;
+  const fire = veh ? fireMarker(p) : shownFireMarker(p);
+  const ma = veh ? 'MA ' : '';
   // Only its SW has fired: its own FP is free until the phase ends (SK4 4.0).
-  if ((fire === 'prep' || fire === 'adv') && !fireMarker(p) && !t['ownFpForfeit'] && defOf(env, p).kind !== 'sw') out.push({ label: 'SW fired; own FP may still fire', marker: fire === 'adv' ? 'FireAdv' : 'FirePrep' });
-  else if (fire === 'prep') out.push({ label: 'Prep Fire', marker: 'FirePrep' });
-  else if (fire === 'adv') out.push({ label: 'Advancing Fire', marker: 'FireAdv' });
+  if ((fire === 'prep' || fire === 'adv') && !veh && !fireMarker(p) && !t['ownFpForfeit'] && defOf(env, p).kind !== 'sw') out.push({ label: 'SW fired; own FP may still fire', marker: fire === 'adv' ? 'FireAdv' : 'FirePrep' });
+  else if (fire === 'prep') out.push({ label: `${ma}Prep Fire`, marker: 'FirePrep' });
+  else if (fire === 'adv') out.push({ label: `${ma}Advancing Fire`, marker: 'FireAdv' });
   if (fire === 'opp') out.push({ label: 'Opportunity Fire: no Prep Fire or movement; fires in the AFPh at full FP (ASLRB A7.25)', marker: 'FireBnd' });
-  if (fire === 'first') out.push({ label: 'First Fire', marker: 'First' });
-  if (fire === 'final') out.push({ label: 'Final Fire', marker: 'Final' });
+  if (fire === 'first') out.push({ label: `${ma}First Fire`, marker: 'First' });
+  if (fire === 'final') out.push({ label: `${ma}Final Fire`, marker: 'Final' });
   // Full ASL: a wounded hero shows his back (no Wound counter, ASLRB A17.1); a heroic leader's is the "Wnd Heroic" (A15.21).
   if (t['wounds']) {
     const marker = woundMarker(p);
@@ -97,6 +111,14 @@ function statusOf(env: QueryEnv, p: Piece): Status[] {
   // Full ASL Heat of Battle: heroes, heroic leaders, berserk units, a carried wounded man (ASLRB A15.2, A15.21, A15.4, A17.2).
   out.push(...hobLines(env, p));
   if (t['ti']) out.push({ label: 'TI: no fire, movement or advance this Player Turn; CC +1/-1 (ASLRB A4.8)', marker: 'TI' });
+  // A FT or DC used this Player Turn: no other this Player Turn (ASLRB A22.3).
+  if (t['ftDcUsed'] !== undefined) out.push({ label: 'used its FT/DC this Player Turn: no other FT or DC until the next (ASLRB A22.3)' });
+  // Full ASL Molotov Cocktails by special rule: its MOL Check need, and the check made this phase (ASLRB A22.6, A22.611).
+  const mol = molCardLine(env, p.id);
+  if (mol) out.push({ label: mol });
+  // Full ASL: a Set DC, its detonator and NTC for its owner, what it is for the enemy (ASLRB A23.7, A23.72).
+  const setDc = setDcCardLine(env, p);
+  if (setDc) out.push({ label: setDc });
   // Full ASL: Wall Advantage over the wall hexsides (a roadblock) of its hex (ASLRB B9.32, B9.31).
   if (typeof t['wa'] === 'string') out.push({ label: 'Wall Advantage: the wall TEM vs fire across its hexside, no in-hex TEM; denies it to the enemy across (ASLRB B9.31, B9.321)' });
   const labor = parseLabor(t['labor']);
@@ -150,6 +172,9 @@ function statusOf(env: QueryEnv, p: Piece): Status[] {
     if (t['maDisabled']) out.push({ label: 'MA disabled', marker: 'DisMA' });
     // Its MGs' malfunctions wear MG Malfunction / Disabled markers on the vehicle (SK4 7.8).
     for (const mg of vehicleMgStates(env, p)) {
+      // Which MGs have fired, and in what: SFF and Final Fire after First Fire are barred to them (ASLRB A9.3).
+      const fired = mg.fire ? WEAPON_FIRE[mg.fire] : undefined;
+      if (fired) out.push({ label: `${mg.type} ${fired.label}`, marker: fired.marker });
       if (mg.state === 'malfunctioned') out.push({ label: `${mg.type} malfunctioned`, marker: `Malf${mg.type}` });
       if (mg.state === 'disabled') out.push({ label: `${mg.type} disabled`, marker: `Dis${mg.type}` });
     }
@@ -416,7 +441,7 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
     const d = defOf(env, p);
     // A prisoner shows its prisoner face (the back of the white Unarmed counter; ASLRB A20.5).
     const prisoner = p.loc.kind === 'guarded' || p.tags['prisoner'] === true;
-    const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true || prisoner || woundedHeroFace(p);
+    const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true || prisoner || woundedHeroFace(p) || p.tags['dcSet'] === true;
     // An enemy's concealed stack (SK4 8.3.2) is one "?" counter, nothing beneath it to list.
     const nat = d.kind === 'unknown' ? ((env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? d.nationality) : d.nationality;
     const img = d.kind === 'unknown' ? markerImage(`${qmarkArt(p, (env.statics as Statics).scenario.ruleset === 'full-asl')}-${nat}`) : prisoner && d.kind === 'leader' ? markerImage('PrisL') : counterImage(p.defId, flipped);
