@@ -10,7 +10,7 @@ export const JAY_EXAMPLE_24: ScenarioDef = {
   place: "Jay's Training Ground, Normandy",
   date: 'June 1944',
   history:
-    'Terrain Example #1 in section 5.4, beginning on pg 110 of the PDF. Set up a Russian T-34 M41 at tJ9, in Motion, facing tK9-tK10, and a German Pz IVH at tO10, BU and facing tN9-tN10. The Russian MPh example compares four ways to approach the Woods at tK9 or the Woods-Road at tK10: spend half the tank’s MP to enter the Woods and take a +3 Bog DRM; spend all its MP to enter more carefully with no Bog DRM; use the road to enter the Woods-Road without a Bog Check; or enter the Woods-Road off-road, taking a Bog Check but gaining its +1 TEM. The discussion also explains when that TEM applies to Defensive First Fire. The T-34’s initial Motion status is represented by an appearing turn-one reinforcement at its setup hex, since fixed scenario setup does not directly set vehicle Motion. The PDF can be downloaded from https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly.',
+    'Terrain Example #1 in section 5.4, beginning on pg 110 of the PDF. Set up a Russian T-34 M41 at tJ9, in Motion, facing tK9-tK10, and a German Pz IVH at tO10, BU and facing tN9-tN10. The Russian MPh example compares four ways to approach the Woods at tK9 or the Woods-Road at tK10: spend half the tank’s MP to enter the Woods and take a +3 Bog DRM; spend all its MP to enter more carefully with no Bog DRM; use the road to enter the Woods-Road without a Bog Check; or enter the Woods-Road off-road, taking a Bog Check but gaining its +1 TEM. The discussion also explains when that TEM applies to Defensive First Fire. The T-34 uses the fixed-setup Motion option to begin at tJ9 with the PDF’s VCA. The PDF can be downloaded from https://boardgamegeek.com/filepage/40482/jay-richardsons-asl-starter-kit-tutorials-properly.',
   aftermath: 'n/a',
   victoryText: 'Training scenario; there are no victory conditions.',
   notes: ['pg 110 of PDF'],
@@ -27,7 +27,7 @@ export const JAY_EXAMPLE_24: ScenarioDef = {
     {
       side: 'ru',
       units: [{ def: 'ru.T34M41', count: 1 }],
-      setup: { kind: 'enter', turn: 1, edge: 'N', hexes: ['tJ9'], appear: true },
+      setup: { kind: 'hexes', hexes: ['tJ9'], vca: 0, motion: true },
     },
     {
       side: 'ge',

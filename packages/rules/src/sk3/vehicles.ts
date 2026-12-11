@@ -19,7 +19,7 @@ declare module '@asl/engine' {
  * vehicle (`fixed` SW), so the IFT fire machinery treats them like any MG; they are created with the
  * vehicle and never dropped, transferred or recovered. At setup a vehicle is given its Vehicle
  * Covered Arc (and a turret its own arc), may start Crew Exposed (7.7), and one that starts
- * offboard starts in Motion (3.3.2).
+ * offboard or is explicitly marked at setup starts in Motion (3.3.2).
  */
 
 const MG_RANGE: Record<VehicleMgKind, number> = { bmg: 8, cmg: 12, aamg: 8, rmg: 8 };
@@ -86,23 +86,25 @@ export function vehicleSetupIllegal(env: QueryEnv, side: string, todo: PieceId[]
 }
 
 /** Give a vehicle its setup facing and CE/BU (SK4 3.3.2); one that starts offboard starts in Motion. */
-function placeVehicle(ctx: Ctx, id: PieceId, spec: NonNullable<SetupAction['vehicles']>[PieceId]) {
+function placeVehicle(ctx: Ctx, id: PieceId, spec: NonNullable<SetupAction['vehicles']>[PieceId] & { motion?: boolean }) {
   const p = ctx.state.pieces[id];
   const d = p && vehicle(ctx, p);
   if (!p || !d) return;
   const tags: Record<string, number | boolean> = { [T3.vca]: spec.vca, [T2.ca]: d.turret === 'NT' ? spec.vca : (spec.tca ?? spec.vca) };
   if (spec.ce ?? d.openTopped) tags[T3.ce] = true;
   if (spec.dugIn) tags[T3.dugIn] = true;
-  // All vehicles that start offboard start in Motion (SK4 3.3.2).
-  if (p.loc.kind === 'offboard') tags[T3.motion] = true;
+  // Vehicles that start offboard start in Motion (SK4 3.3.2); training setups may also specify this at-start status.
+  const motion = p.loc.kind === 'offboard' || !!spec.motion;
+  if (motion) tags[T3.motion] = true;
   setTags(ctx, id, tags);
-  ctx.emit('sk3.vehicle.setup', { vehicle: id, vca: spec.vca, tca: tags[T2.ca] as number, ce: !!spec.ce, motion: p.loc.kind === 'offboard' });
+  ctx.emit('sk3.vehicle.setup', { vehicle: id, vca: spec.vca, tca: tags[T2.ca] as number, ce: !!spec.ce, motion });
 }
 
 export const vehiclesModule: RuleModule = {
   id: 'sk3.vehicles',
+  version: '2',
   ref: 'SK4 1.2.7, 3.3.2, 7.0, 7.7, 7.8',
-  summary: 'Vehicle pieces: their machine guns come with them; setup gives them a Vehicle Covered Arc, a turret arc and CE/BU; offboard vehicles start in Motion.',
+  summary: 'Vehicle pieces: their machine guns come with them; setup gives them a Vehicle Covered Arc, a turret arc and CE/BU; vehicles may start in Motion.',
   requires: ['common.pieces', 'sk1.status', 'sk1.scenario', 'sk2.guns'],
   install(r) {
     // A vehicle arrives with its MGs (SK4 7.8).
@@ -155,7 +157,7 @@ export const vehiclesModule: RuleModule = {
         for (const p of Object.values(ctx.state.pieces).sort(byId)) {
           const f = forces[p.tags['force'] as number];
           if (p.loc.kind !== 'hex' || p.tags[T3.vca] !== undefined || f?.setup.kind !== 'hexes' || !vehicle(ctx, p)) continue;
-          placeVehicle(ctx, p.id, { vca: f.setup.vca ?? 0, ...(f.setup.ce ? { ce: true } : {}) });
+          placeVehicle(ctx, p.id, { vca: f.setup.vca ?? 0, ...(f.setup.ce ? { ce: true } : {}), ...(f.setup.motion ? { motion: true } : {}) });
         }
       },
     });

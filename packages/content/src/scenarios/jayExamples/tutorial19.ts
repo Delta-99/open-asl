@@ -15,8 +15,8 @@ export const JAY_EXAMPLE_19: ScenarioDef = {
   victoryText: 'Training scenario; there are no victory conditions.',
   notes: ['pg 87 of PDF'],
   boards: [{ board: 'v', position: '0,0' }],
-  turns: 1,
-  halfFinalTurn: true,
+  turns: 3,
+  halfFinalTurn: false,
   month: 6,
   firstSide: 'ge',
   sides: [
