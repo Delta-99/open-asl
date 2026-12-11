@@ -1,4 +1,4 @@
-import type { QueryEnv, RuleModule } from '@asl/engine';
+import type { Ctx, QueryEnv, RuleModule } from '@asl/engine';
 import {
   placeBlaze,
   placeFlame,
@@ -442,19 +442,28 @@ const setUpBrokenModule: RuleModule = {
   summary: 'A side’s units set up in given hexes begin play broken, with DM (SSR).',
   requires: ['sk1.status'],
   install(r) {
-    r.on<{ turn: number }>({
+    const apply = (ctx: Ctx) => {
+      if (ctx.state.turn !== 1 || ctx.state.attacker !== ctx.state.sides.find((x) => x === statics(ctx).scenario.firstSide)) return;
+      if (ctx.state.ext['ssr.setUpBroken']) return;
+      ctx.emit('ssr.setUpBroken', {});
+      for (const s of statics(ctx).scenario.ssr) {
+        if (s.module !== 'set-up-broken') continue;
+        const q = s.params as unknown as SetUpBrokenParams;
+        for (const p of Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1)))
+          if (p.side === q.side && p.loc.kind === 'hex' && q.hexes.includes(p.loc.hex) && (mmc(ctx, p) || smc(ctx, p))) setTags(ctx, p.id, { broken: true, ...(q.noDm ? {} : { dm: true }), ...(q.disrupted ? { disrupted: true } : {}) });
+      }
+    };
+    r.on({
       id: 'ssr.set-up-broken.apply',
       event: 'turn.playerTurn',
-      handler(ctx) {
-        if (ctx.state.turn !== 1 || ctx.state.attacker !== ctx.state.sides.find((x) => x === statics(ctx).scenario.firstSide)) return;
-        if (ctx.state.ext['ssr.setUpBroken']) return;
-        ctx.emit('ssr.setUpBroken', {});
-        for (const s of statics(ctx).scenario.ssr) {
-          if (s.module !== 'set-up-broken') continue;
-          const q = s.params as unknown as SetUpBrokenParams;
-          for (const p of Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1)))
-            if (p.side === q.side && p.loc.kind === 'hex' && q.hexes.includes(p.loc.hex) && (mmc(ctx, p) || smc(ctx, p))) setTags(ctx, p.id, { broken: true, ...(q.noDm ? {} : { dm: true }), ...(q.disrupted ? { disrupted: true } : {}) });
-        }
+      handler: (ctx) => apply(ctx),
+    });
+    // Fully fixed setups start directly in RPh during game creation and do not emit turn.playerTurn.
+    r.on<{ phase: string }>({
+      id: 'ssr.set-up-broken.initial-rph',
+      event: 'turn.phaseStarted',
+      handler(ctx, ev) {
+        if (ev.payload.phase === 'RPh') apply(ctx);
       },
     });
     r.event({ type: 'ssr.setUpBroken', apply: (d) => void (d.ext['ssr.setUpBroken'] = true) });
@@ -473,19 +482,27 @@ const setUpImmobilizedModule: RuleModule = {
   summary: 'A side’s vehicles set up in given hexes begin play immobilized (SSR).',
   requires: ['sk1.scenario', 'sk3.vehicles'],
   install(r) {
-    r.on<{ turn: number }>({
+    const apply = (ctx: Ctx) => {
+      if (ctx.state.turn !== 1) return;
+      if (ctx.state.ext['ssr.setUpImmobilized']) return;
+      ctx.emit('ssr.setUpImmobilized', {});
+      for (const s of statics(ctx).scenario.ssr) {
+        if (s.module !== 'set-up-immobilized') continue;
+        const q = s.params as unknown as SetUpImmobilizedParams;
+        for (const p of Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1)))
+          if (p.side === q.side && p.loc.kind === 'hex' && q.hexes.includes(p.loc.hex) && defOf(ctx, p).kind === 'vehicle') setTags(ctx, p.id, { immob: true });
+      }
+    };
+    r.on({
       id: 'ssr.set-up-immobilized.apply',
       event: 'turn.playerTurn',
-      handler(ctx) {
-        if (ctx.state.turn !== 1) return;
-        if (ctx.state.ext['ssr.setUpImmobilized']) return;
-        ctx.emit('ssr.setUpImmobilized', {});
-        for (const s of statics(ctx).scenario.ssr) {
-          if (s.module !== 'set-up-immobilized') continue;
-          const q = s.params as unknown as SetUpImmobilizedParams;
-          for (const p of Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1)))
-            if (p.side === q.side && p.loc.kind === 'hex' && q.hexes.includes(p.loc.hex) && defOf(ctx, p).kind === 'vehicle') setTags(ctx, p.id, { immob: true });
-        }
+      handler: (ctx) => apply(ctx),
+    });
+    r.on<{ phase: string }>({
+      id: 'ssr.set-up-immobilized.initial-rph',
+      event: 'turn.phaseStarted',
+      handler(ctx, ev) {
+        if (ev.payload.phase === 'RPh') apply(ctx);
       },
     });
     r.event({ type: 'ssr.setUpImmobilized', apply: (d) => void (d.ext['ssr.setUpImmobilized'] = true) });
@@ -519,7 +536,8 @@ export interface SetUpWoundedParams {
  * Test-bed SSRs for Heat of Battle states at the start (full ASL): units set up in given hexes begin berserk (ASLRB A15.4:
  * marked with a BERSERK counter, rallied, never concealed, CX or pinned, A15.42), leaders begin heroic (A15.21: "marked with a
  * generic Hero counter"), SMC begin wounded (A17.1). Applied as the first Player Turn begins, as `set-up-broken` is: the
- * setup has placed every unit by then. No Heat of Battle DR is made, so a berserk leader set up this way makes no Berserk
+ * setup has placed every unit by then; fixed setups can reach the first RPh directly without a `turn.playerTurn` event.
+ * No Heat of Battle DR is made, so a berserk leader set up this way makes no Berserk
  * TCs (A15.41 follows a leader's going berserk by a DR).
  */
 const setUpHobModule: RuleModule = {
@@ -527,35 +545,43 @@ const setUpHobModule: RuleModule = {
   summary: 'A side’s units set up in given hexes begin play berserk, heroic or wounded (SSR, full ASL).',
   requires: ['sk1.status'],
   install(r) {
-    r.on<{ turn: number }>({
-      id: 'ssr.set-up-hob.apply',
-      event: 'turn.playerTurn',
-      handler(ctx) {
-        if (ctx.state.turn !== 1 || ctx.state.attacker !== statics(ctx).scenario.firstSide) return;
-        if (ctx.state.ext['ssr.setUpHob']) return;
-        ctx.emit('ssr.setUpHob', {});
-        const pieces = Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1));
-        const inHexes = (p: (typeof pieces)[number], side: string, hexes: string[] | undefined) => p.side === side && p.loc.kind === 'hex' && (!hexes || hexes.includes(p.loc.hex));
-        for (const s of statics(ctx).scenario.ssr) {
-          if (s.module === 'set-up-berserk') {
-            const q = s.params as unknown as SetUpBerserkParams;
-            for (const p of pieces)
-              if (inHexes(p, q.side, q.hexes) && (mmc(ctx, p) || smc(ctx, p)))
-                setTags(ctx, p.id, { berserk: true, broken: null, dm: null, disrupted: null, pinned: null, cx: null, ti: null, hip: null, concealed: null });
-          }
-          if (s.module === 'heroic') {
-            const q = s.params as unknown as HeroicParams;
-            for (const p of pieces) {
-              const leader = smc(ctx, p);
-              if (!leader || leader.hero || !inHexes(p, q.side, q.hexes) || (q.defs && !q.defs.includes(p.defId))) continue;
-              setTags(ctx, p.id, { heroic: true, broken: null, dm: null, disrupted: null, pinned: null });
-            }
-          }
-          if (s.module === 'set-up-wounded') {
-            const q = s.params as unknown as SetUpWoundedParams;
-            for (const p of pieces) if (inHexes(p, q.side, q.hexes) && smc(ctx, p)) setTags(ctx, p.id, { wounds: 1 });
+    const apply = (ctx: Ctx) => {
+      if (ctx.state.turn !== 1 || ctx.state.attacker !== statics(ctx).scenario.firstSide) return;
+      if (ctx.state.ext['ssr.setUpHob']) return;
+      ctx.emit('ssr.setUpHob', {});
+      const pieces = Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1));
+      const inHexes = (p: (typeof pieces)[number], side: string, hexes: string[] | undefined) => p.side === side && p.loc.kind === 'hex' && (!hexes || hexes.includes(p.loc.hex));
+      for (const s of statics(ctx).scenario.ssr) {
+        if (s.module === 'set-up-berserk') {
+          const q = s.params as unknown as SetUpBerserkParams;
+          for (const p of pieces)
+            if (inHexes(p, q.side, q.hexes) && (mmc(ctx, p) || smc(ctx, p)))
+              setTags(ctx, p.id, { berserk: true, broken: null, dm: null, disrupted: null, pinned: null, cx: null, ti: null, hip: null, concealed: null });
+        }
+        if (s.module === 'heroic') {
+          const q = s.params as unknown as HeroicParams;
+          for (const p of pieces) {
+            const leader = smc(ctx, p);
+            if (!leader || leader.hero || !inHexes(p, q.side, q.hexes) || (q.defs && !q.defs.includes(p.defId))) continue;
+            setTags(ctx, p.id, { heroic: true, broken: null, dm: null, disrupted: null, pinned: null });
           }
         }
+        if (s.module === 'set-up-wounded') {
+          const q = s.params as unknown as SetUpWoundedParams;
+          for (const p of pieces) if (inHexes(p, q.side, q.hexes) && smc(ctx, p)) setTags(ctx, p.id, { wounds: 1 });
+        }
+      }
+    };
+    r.on({
+      id: 'ssr.set-up-hob.apply',
+      event: 'turn.playerTurn',
+      handler: (ctx) => apply(ctx),
+    });
+    r.on<{ phase: string }>({
+      id: 'ssr.set-up-hob.initial-rph',
+      event: 'turn.phaseStarted',
+      handler(ctx, ev) {
+        if (ev.payload.phase === 'RPh') apply(ctx);
       },
     });
     r.event({ type: 'ssr.setUpHob', apply: (d) => void (d.ext['ssr.setUpHob'] = true) });
