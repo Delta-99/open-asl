@@ -49,10 +49,14 @@ export function deployEntries(env: QueryEnv, state: GameState, legal: Action[], 
           const l = state.pieces[a['leader'] as string]!;
           const drm = env.query('unit.leadership', { unit: l.id, for: sq.id }, (defOf(env, l) as { leadership: number }).leadership);
           const signed = `${drm >= 0 ? '+' : ''}${drm}`;
+          // The squad detonates a Set DC: the owner records which HS keeps the ability (Q&A [An92] to A23.7).
+          const keep = a['dcKeep'] as 'first' | 'second' | undefined;
+          const keepLabel = keep === 'first' ? ' · this counter keeps the Set DC detonation' : keep === 'second' ? ' · the new HS keeps the Set DC detonation' : '';
+          const keepHint = keep ? `; it detonates a Set DC, and ${keep === 'first' ? 'the HS on this counter' : 'the new HS'} keeps that ability, the other none (Q&A to ASLRB A23.7)` : '';
           return {
-            label: `Directed by ${short(env, l)} (${signed}): NTC ≤ ${morale - drm}`,
-            hint: `NTC: DR ${signed} ≤ Morale ${morale}. Pass or fail, the squad and the ${short(env, l)} take no other action this RPh (ASLRB A1.31)`,
-            action: { type: 'rally.deploy', unit: sq.id, leader: l.id, second: (a['second'] as string[] | undefined) ?? [] },
+            label: `Directed by ${short(env, l)} (${signed}): NTC ≤ ${morale - drm}${keepLabel}`,
+            hint: `NTC: DR ${signed} ≤ Morale ${morale}. Pass or fail, the squad and the ${short(env, l)} take no other action this RPh (ASLRB A1.31)${keepHint}`,
+            action: { type: 'rally.deploy', unit: sq.id, leader: l.id, second: (a['second'] as string[] | undefined) ?? [], ...(keep ? { dcKeep: keep } : {}) },
             askSplit: swHeldBy(state, sq.id).length >= 2,
           };
         });

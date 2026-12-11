@@ -38,6 +38,10 @@ import {
   boobyTrapsModule,
   TRAIL_BREAKS_MODULE,
   trailBreaksSsrModule,
+  MOLOTOV_MODULE,
+  molotovSsrModule,
+  SET_DC_MODULE,
+  setDcSsrModule,
   SCATTER_MODULE,
   AMBUSH_DRM_MODULE,
   COMMISSAR_MODULE,
@@ -816,6 +820,10 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [BOOBY_TRAPS_MODULE]: boobyTrapsModule,
   /** Trail Breaks across given hexsides at the start (full ASL B24.74, B28.61); params `TrailBreaksParams`. */
   [TRAIL_BREAKS_MODULE]: trailBreaksSsrModule,
+  /** Full ASL: a side (every side when none is named) has Molotov Cocktail capability (ASLRB A22.61); params `MolotovParams`. */
+  [MOLOTOV_MODULE]: molotovSsrModule,
+  /** Full ASL: a side Sets DC before play, open or hidden, each with its detonator recorded (ASLRB A23.7, A23.72); params `SetDcParams`. */
+  [SET_DC_MODULE]: setDcSsrModule,
   /** A side's units set up in given hexes begin play broken, with DM; params `SetUpBrokenParams`. */
   'set-up-broken': setUpBrokenModule,
   /** Full ASL: a side's units set up in given hexes begin play berserk (ASLRB A15.4); params `SetUpBerserkParams`. */

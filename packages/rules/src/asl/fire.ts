@@ -65,8 +65,13 @@ import { noteOriginalDr } from '../common/dice';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
-    /** A DRM to a unit's Kindling DR beyond B25.11's own (a MOL's +2, ASLRB A22.613). */
-    'fire.kindlingDrm': { ctx: { unit: PieceId; loc: LocId }; value: number };
+    /** A DRM to a unit's Kindling DR beyond B25.11's own: a MOL's +2 when `mol`, its MOL Check passed (ASLRB A22.613). */
+    'fire.kindlingDrm': { ctx: { unit: PieceId; loc: LocId; mol?: boolean }; value: number };
+    /**
+     * Why `unit` may not make a MOL Check with its Kindling attempt in `loc` (`KindleAttempt.mol`; ASLRB A22.613), or null.
+     * Refused without a rule that grants MOL (`asl/molotov.ts`).
+     */
+    'fire.kindleMolIllegal': { ctx: { unit: PieceId; loc: LocId; side: SideId }; value: string | null };
   }
 }
 
@@ -96,7 +101,7 @@ export interface FireLoc {
   blaze?: BlazeRecord;
   flames: FlameRecord[];
 }
-export type FireSource = 'kindle' | 'ft' | 'he' | 'dc' | 'wp' | 'spread' | 'heavy' | 'gust' | 'rubble' | 'ssr';
+export type FireSource = 'kindle' | 'ft' | 'he' | 'dc' | 'wp' | 'spread' | 'heavy' | 'gust' | 'rubble' | 'ssr' | 'mol';
 
 export const fireState = (env: QueryEnv): Record<LocId, FireLoc> => (env.state.ext[FIRE_EXT] as Record<LocId, FireLoc> | undefined) ?? {};
 export const fireAt = (env: QueryEnv, loc: LocId): FireLoc | undefined => fireState(env)[loc];
@@ -192,7 +197,13 @@ export function removeFlames(ctx: Ctx, loc: LocId, reason: 'out' | 'extinguished
 export const FIRE_PROC = {
   /** (ctx, loc, opts) => boolean: roll for a Flame in a Burnable Location after an attack (B25.12, B25.13, A24.32). */
   tryFlame: 'asl.fire.tryFlame',
+  /**
+   * (ctx, unit, loc) => boolean: the MOL Check of a Kindling attempt made "with a MOL" (ASLRB A22.613), whether it passed. No
+   * MOL by default (the attempt is refused before); `asl/molotov.ts` makes the check.
+   */
+  kindleMol: 'asl.fire.kindleMol',
 } as const;
+export type KindleMolFn = (ctx: Ctx, unit: PieceId, loc: LocId) => boolean;
 export interface TryFlameOpts {
   source: 'ft' | 'he' | 'dc' | 'wp';
   /**
@@ -229,6 +240,8 @@ export interface KindleAttempt {
   unit: PieceId;
   /** The leader directing a MMC's attempt (B25.11); a SMC attempting alone has none. */
   director?: PieceId;
+  /** The unit first makes a MOL Check: passed, +2 to its Kindling DR (ASLRB A22.613); failed, the attempt goes on without. */
+  mol?: true;
 }
 export type KindleAction = Action & { type: 'fire.kindle'; loc: LocId; attempts: KindleAttempt[] };
 
@@ -269,6 +282,10 @@ export function kindleIllegal(env: QueryEnv, a: { loc: LocId; attempts: KindleAt
       if (dWhy) return dWhy;
       directors.add(at.director);
     } else if (at.director) return `${at.unit} attempts alone (a SMC needs no director)`;
+    if (at.mol) {
+      const why = env.query('fire.kindleMolIllegal', { unit: at.unit, loc: a.loc, side: a.side }, 'No Molotov Cocktails (ASLRB A22.61: by special rule only)');
+      if (why) return why;
+    }
   }
   for (const d of directors) if (seen.has(d)) return `${d} may not both make a Kindling attempt and direct one (ASLRB B25.11)`;
   return null;
@@ -278,7 +295,7 @@ export function kindleIllegal(env: QueryEnv, a: { loc: LocId; attempts: KindleAt
 const kindledThisPhase = (env: QueryEnv, loc: LocId) => ((env.state.ext['asl.fire.kindled'] as LocId[] | undefined) ?? []).includes(loc);
 
 /** The DRM of one unit's Kindling DR, with its explanation (B25.11, B25.5, B23.94, and the `fire.kindlingDrm` hook). */
-export function kindlingDrm(env: QueryEnv, loc: LocId, unit: PieceId, director?: PieceId): { drm: number; explain: string[] } {
+export function kindlingDrm(env: QueryEnv, loc: LocId, unit: PieceId, director?: PieceId, mol = false): { drm: number; explain: string[] } {
   const p = pieceOf(env, unit);
   const explain: string[] = [];
   let drm = 0;
@@ -306,10 +323,11 @@ export function kindlingDrm(env: QueryEnv, loc: LocId, unit: PieceId, director?:
     drm -= 1;
     explain.push('-1 Fortified Building Location (ASLRB B23.94)');
   }
-  const extra = env.query('fire.kindlingDrm', { unit, loc }, 0);
-  if (extra) {
-    drm += extra;
-    explain.push(`${extra > 0 ? '+' : ''}${extra}`);
+  const extra = env.explain('fire.kindlingDrm', { unit, loc, ...(mol ? { mol } : {}) }, 0);
+  if (extra.value) {
+    drm += extra.value;
+    const labels = extra.trace.filter((t) => !t.suppressedBy && t.label && t.before !== t.after).map((t) => t.label!);
+    explain.push(...(labels.length ? labels : [`${extra.value > 0 ? '+' : ''}${extra.value}`]));
   }
   return { drm, explain };
 }
@@ -658,13 +676,15 @@ export const aslFireModule: RuleModule = {
     r.event<{ unit: PieceId; choice: 'break' | 'stay' | 'move'; to?: LocId; interdicted?: PieceId[] }>({ type: 'asl.fire.escape', apply() {} });
     r.event<{ loc: LocId; id: number; units: PieceId[]; director?: PieceId; dr: [number, number]; drm: number; outcome: 'extinguished' | 'hampered' | 'failed'; explain: string[]; labor?: number }>({ type: 'asl.fire.extinguish', apply() {} });
     r.procedure<TryFlameFn>(FIRE_PROC.tryFlame, () => (ctx, loc, opts) => tryFlameBase(ctx, loc, opts));
+    r.procedure<KindleMolFn>(FIRE_PROC.kindleMol, () => () => false);
 
     // ---------------------------------------------------------------- B25.12, B25.13: a Flame from a FT, HE or DC attack
     r.procedure<AttackResolvedFn>(FP.attackResolved, (next) => (ctx, info: AttackResolvedInfo) => {
       next?.(ctx, info);
       if (info.malfunctioned || info.rubbled || info.collateral || !burnable(ctx, info.target)) return;
       if (info.by === 'ft' && (info.originalResult === 'K' || info.originalResult === 'KIA')) ctx.proc<TryFlameFn>(FIRE_PROC.tryFlame)(ctx, info.target, { source: 'ft', ecInRubble: true });
-      else if ((info.by === 'he' || info.by === 'dc') && info.originalResult === 'KIA') ctx.proc<TryFlameFn>(FIRE_PROC.tryFlame)(ctx, info.target, { source: info.by });
+      // A Thrown DC only in its target Location (B25.13 "a Burnable Terrain Target Location"; the Q&A to A23.41, A23.6 & B24.11).
+      else if ((info.by === 'he' || (info.by === 'dc' && info.dc?.loc !== 'thrower')) && info.originalResult === 'KIA') ctx.proc<TryFlameFn>(FIRE_PROC.tryFlame)(ctx, info.target, { source: info.by });
     });
 
     // ---------------------------------------------------------------- B25.11: Kindling
@@ -684,6 +704,12 @@ export const aslFireModule: RuleModule = {
           if (lead && mmcs.length) {
             const a: KindleAction = { type: 'fire.kindle', loc, attempts: mmcs.map((m) => ({ unit: m.id, director: lead.id })) } as KindleAction;
             if (!kindleIllegal(env, { ...a, side })) out.push(a);
+            // And with a MOL Check by every unit that may make one (ASLRB A22.613).
+            const withMol = a.attempts.map((at) => (env.query('fire.kindleMolIllegal', { unit: at.unit, loc, side }, 'none') ? at : { ...at, mol: true as const }));
+            if (withMol.some((at) => at.mol)) {
+              const m: KindleAction = { ...a, attempts: withMol };
+              if (!kindleIllegal(env, { ...m, side })) out.push(m);
+            }
           }
           for (const s of smcs) {
             const a: KindleAction = { type: 'fire.kindle', loc, attempts: [{ unit: s.id }] } as KindleAction;
@@ -715,7 +741,9 @@ export const aslFireModule: RuleModule = {
         }
         for (const at of a.attempts) {
           if (!passed.has(at.director ?? at.unit)) continue;
-          const { drm, explain } = kindlingDrm(ctx, a.loc, at.unit, at.director);
+          // The MOL Check first (ASLRB A22.613): its +2 on a pass; on a failure the attempt goes on with no DRM (the EX).
+          const mol = at.mol ? ctx.proc<KindleMolFn>(FIRE_PROC.kindleMol)(ctx, at.unit, a.loc) : false;
+          const { drm, explain } = kindlingDrm(ctx, a.loc, at.unit, at.director, mol);
           const roll = ctx.roll(`Kindling DR by ${at.unit}`);
           const flame = roll.total + drm >= n.kindle;
           ctx.emit('asl.fire.kindle', { loc: a.loc, unit: at.unit, ...(at.director ? { director: at.director } : {}), dr: roll.dice as [number, number], drm, needed: n.kindle, flame, explain });

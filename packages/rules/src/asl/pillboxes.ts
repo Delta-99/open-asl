@@ -150,8 +150,8 @@ function firingLocs(env: QueryEnv, decl: Pick<FireDeclaration, 'units' | 'sw'>):
 /**
  * B30.2: whether units inside the pillbox `pb` may fire at the ground of their own hex: only by PBF at units "currently
  * crossing the CA hexsides of its own hex" (the moving stack whose latest expenditure entered the hex across one of them),
- * or at a stack in Bypass at a vertex of its CA, traced to that vertex. (CC, SMOKE grenades and a Thrown DC are not fire on
- * the IFT here; a Thrown DC is not in the game yet.)
+ * or at a stack in Bypass at a vertex of its CA, traced to that vertex. (CC and SMOKE grenades are not fire on the IFT here;
+ * a DC Thrown from inside into its own hex outside, B30.31, is not offered: `asl/dcThrown.ts`.)
  */
 export function pillboxOwnHexFire(env: QueryEnv, pb: FortRecord, decl: Pick<FireDeclaration, 'target' | 'at'>, mode: FireMode): boolean {
   if (decl.target !== pb.hex) return false;
@@ -195,6 +195,8 @@ export const firedThroughCa = (env: QueryEnv, pb: FortRecord, attack: Pick<FireA
   attack.parts.length > 0 && attack.parts.every((p) => inPillboxCa(env, pb, p.hex));
 
 const isFtPart = (env: QueryEnv, attack: Pick<FireAttackCtx, 'parts'>) => attack.parts.some((p) => p.kind === 'sw' && sw(env, pieceOf(env, p.piece))?.type === 'FT');
+/** A Thrown DC's attack (full ASL, ASLRB A23.6): its DM is by the thrower's hex, CA or NCA (B30.31). */
+const isDcThrown = (attack: Pick<FireAttackCtx, 'dcThrown'>) => !!attack.dcThrown;
 
 /** An AP-type round (B30.35: AP, APCR, APDS). */
 const apType = (ammo: string | undefined) => ammo === 'AP' || ammo === 'APCR' || ammo === 'APDS';
@@ -248,6 +250,7 @@ export function pillboxIftDm(env: QueryEnv, attack: FireAttackCtx): { dm: number
   if (!pb?.pillbox || attack.mine) return null;
   if (attack.ordnance) return pillboxOrdnanceIftDm(env, pb, attack);
   const ca = firedThroughCa(env, pb, attack);
+  if (isDcThrown(attack)) return ca ? { dm: pb.pillbox.ca, label: `+${pb.pillbox.ca} pillbox CA Defense Modification (DC Thrown from its Covered Arc, ASLRB B30.31)` } : { dm: pb.pillbox.nca, label: `+${pb.pillbox.nca} pillbox NCA Defense Modification (DC Thrown from outside its Covered Arc, ASLRB B30.31)` };
   if (isFtPart(env, attack)) return ca ? null : { dm: pb.pillbox.nca, label: `+${pb.pillbox.nca} pillbox NCA Defense Modification (FT not from its Covered Arc)` };
   return ca ? { dm: pb.pillbox.ca, label: `+${pb.pillbox.ca} pillbox CA Defense Modification (fired from its Covered Arc)` } : null;
 }
@@ -255,7 +258,7 @@ export function pillboxIftDm(env: QueryEnv, attack: FireAttackCtx): { dm: number
 /** Whether an IFT attack on a pillbox Location is NA through its NCA (B30.113: "Canister, MG, IFE and Small Arms fire vs a pillbox ... are NA through its NCA"). */
 export const naThroughNca = (env: QueryEnv, attack: FireAttackCtx): boolean => {
   const pb = pillboxOf(env, attack.target);
-  return !!pb && !attack.ordnance && !attack.mine && !isFtPart(env, attack) && !firedThroughCa(env, pb, attack);
+  return !!pb && !attack.ordnance && !attack.mine && !isFtPart(env, attack) && !isDcThrown(attack) && !firedThroughCa(env, pb, attack);
 };
 
 /**
@@ -303,6 +306,13 @@ export function dcDm(env: QueryEnv, target: LocId, dc?: PieceId): { dm: number; 
   const from = p.tags[PB_DC_FROM] as LocId | undefined;
   const fromHex = from ? hexOfLoc(from) : null;
   const ca = fromHex === pb.hex || (!!fromHex && inPillboxCa(env, pb, fromHex));
+  return ca ? { dm: pb.pillbox.ca, through: 'ca' } : { dm: pb.pillbox.nca, through: 'nca' };
+}
+
+/** The DM of a Thrown DC's attack on pillbox `pb` (B30.31): the CA DM Thrown from a CA hex, else the NCA DM. */
+function dcDmFrom(env: QueryEnv, pb: FortRecord, fromHex: HexId | undefined): { dm: number; through: 'ca' | 'nca' } | null {
+  if (!pb.pillbox) return null;
+  const ca = !!fromHex && (fromHex === pb.hex || inPillboxCa(env, pb, fromHex));
   return ca ? { dm: pb.pillbox.ca, through: 'ca' } : { dm: pb.pillbox.nca, through: 'nca' };
 }
 
@@ -617,7 +627,8 @@ export const aslPillboxesModule: RuleModule = {
       query: 'fire.illegal',
       ref: 'ASLRB B30.113',
       apply(v, { decl, mode, side, moving }, env) {
-        if (v || !isPillboxLoc(decl.target)) return v;
+        // A Thrown DC is no Small Arms fire: from any adjacent hex (B30.31, Q&A [K33] to A23 & B30.31).
+        if (v || !isPillboxLoc(decl.target) || decl.dcThrow !== undefined) return v;
         const pb = pillboxKnownToSide(env, hexOfLoc(decl.target), side);
         if (!pb) return null;
         const attack = buildAttack(env, decl, mode, side, moving);
@@ -872,11 +883,15 @@ export const aslPillboxesModule: RuleModule = {
       next?.(ctx, info);
       const pb = pillboxOf(ctx, info.target);
       if (!a || !pb || info.malfunctioned) return;
-      const d = dcDm(ctx, info.target, a.dc);
+      // Full ASL, a Thrown DC (A23.6): only its attack on its target Location, the DM by the thrower's hex (B30.31), and its
+      // Original KIA without the +2 of a Placed (or Set) DC (B30.92).
+      const thrown = info.dc?.form === 'thrown';
+      if ((thrown && info.dc!.loc !== 'target') || info.dc?.form === 'set') return;
+      const d = thrown ? dcDmFrom(ctx, pb, info.from) : dcDm(ctx, info.target, a.dc);
       const original = statics(ctx).tables.ift(a.column, a.dr[0] + a.dr[1]);
       if (original.kind !== 'KIA') return;
-      const n = (original.n ?? 1) + 2;
-      if (n >= (d?.dm ?? 0)) eliminatePillbox(ctx, pb, `a Placed DC's Original ${original.n ?? 1}KIA (${n}KIA vs the pillbox) vs its ${d?.dm ?? 0} TEM (ASLRB B30.92)`);
+      const n = (original.n ?? 1) + (thrown ? 0 : 2);
+      if (n >= (d?.dm ?? 0)) eliminatePillbox(ctx, pb, thrown ? `a Thrown DC's Original ${n}KIA vs its ${d?.dm ?? 0} TEM (ASLRB B30.92)` : `a Placed DC's Original ${original.n ?? 1}KIA (${n}KIA vs the pillbox) vs its ${d?.dm ?? 0} TEM (ASLRB B30.92)`);
     });
 
     // ---------------------------------------------------------------- B30.7: inspection and Known

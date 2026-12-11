@@ -196,12 +196,12 @@ export const hiddenUnitsModule: RuleModule = {
     };
     for (const event of ['piece.moved', 'piece.tagged', 'turn.phaseStarted']) r.on({ id: `ssr.hidden-units.sweep.${event}`, event, handler: (ctx) => sweep(ctx) });
     // A hidden vehicle that starts, stops, turns its hull or turret or attempts Motion is revealed (A12.32), or placed beneath
-    // a "?" where a ruleset says so (full ASL, `HIP_ACT`).
-    r.on<{ vehicle: PieceId }>({
+    // a "?" where a ruleset says so (full ASL, `HIP_ACT`). Taken up without starting it has spent nothing yet.
+    r.on<{ vehicle: PieceId; kind: string }>({
       id: 'ssr.hidden-units.vehicle-moved',
       event: 'sk3.vehicle.move',
       handler(ctx, ev) {
-        if (ctx.state.phase === 'setup') return;
+        if (ctx.state.phase === 'setup' || ev.payload.kind === 'begin') return;
         const v = ctx.state.pieces[ev.payload.vehicle];
         if (v && isHidden(v)) hiddenActs(ctx, v.id, 'moved');
       },

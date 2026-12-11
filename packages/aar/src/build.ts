@@ -526,9 +526,14 @@ export function buildAar(scenario: ScenarioDef, seed: string, actions: Action[],
           if (def?.kind === 'leader' && c.kind === 'eliminated') hl(other(c.side), m, 'Leader down', `${name(c.side)} ${defLabel(def)} killed in ${row.hex ?? '?'}: ${row.cause.replace(/^Killed · /, '')}.`, 6);
           const parts = fire?.payload['attack']?.parts as string[] | undefined;
           const weapon = parts?.map((id) => pre.pieces[id]).find((w) => w && isWeaponDef(defOf(preEnv, w)) && ['DC', 'FT'].includes((defOf(preEnv, w) as { type?: string }).type ?? ''));
-          if (fire && weapon && c.kind === 'eliminated') {
+          // A Thrown DC's attack on its thrower's own Location (ASLRB A23.6) is no feat of the other side.
+          const thrown = fire?.payload['attack']?.dcThrown as { loc: 'target' | 'thrower' } | undefined;
+          if (fire && weapon && c.kind === 'eliminated' && thrown?.loc !== 'thrower') {
             const wd = defOf(preEnv, weapon) as { type: string };
-            hl(other(c.side), m, wd.type === 'DC' ? 'Demolition Charge' : 'Flamethrower', `A ${wd.type === 'DC' ? 'Demolition Charge' : 'Flamethrower'} attack on ${row.hex ?? '?'} (${fire.payload['fp']} FP, DR ${(fire.payload['dr'] as number[])[0]! + (fire.payload['dr'] as number[])[1]!}) kills ${name(c.side)} ${row.label}.`, 7);
+            // A Set DC's detonation (ASLRB A23.7, A23.71) is told as one.
+            const set = fire.payload['attack']?.dcSet !== undefined;
+            const what = wd.type === 'DC' ? (thrown ? 'Thrown Demolition Charge' : set ? 'Set Demolition Charge' : 'Demolition Charge') : 'Flamethrower';
+            hl(other(c.side), m, what, `A ${what} attack on ${row.hex ?? '?'} (${fire.payload['fp']} FP, DR ${(fire.payload['dr'] as number[])[0]! + (fire.payload['dr'] as number[])[1]!}) kills ${name(c.side)} ${row.label}.`, 7);
           }
           break;
         }

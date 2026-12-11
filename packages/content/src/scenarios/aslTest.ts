@@ -790,5 +790,53 @@ export const ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO: ScenarioDef = {
   ],
 };
 
+/**
+ * The test bed for Flamethrowers and Molotov Cocktails (full ASL A22): T5's forces, the Russians with a 2-2-6 half-squad more
+ * and MOL capability by special rule (A22.6, A22.61), EC Moderate and no wind, so a Flame from a FT or a MOL's coloured dr
+ * neither spreads at once nor is stopped by wet ground. The German 8-3-8 carries the FT and the DC; the PzKpfw IVF2, the
+ * Open-Topped PSW 234/1 and the Russian T-34 M41 are the AFVs a FT or a MOL may predesignate (A22.34, A22.612).
+ */
+export const ASL_TESTBED_FLAME_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_VEHICLES_SCENARIO,
+  id: 'asl-testbed-flame',
+  number: 'T18',
+  title: 'T18 Full ASL Test Bed: Flame',
+  ec: 'moderate',
+  forces: ASL_TESTBED_VEHICLES_SCENARIO.forces.map((f) => (f.side === 'ru' ? { ...f, units: [...f.units, { def: 'ru.226h', count: 1 }] } : f)),
+  notes: [
+    ...ASL_TESTBED_VEHICLES_SCENARIO.notes!,
+    'Flame: the Russians have Molotov Cocktails (A22.6): any Russian Personnel unit may make a MOL Check in a PBF or TPBF attack, adding 4 FP, or vs an AFV a MOL To Kill DR; the German 8-3-8 has the FT and the DC (A22, A23). The Russians add a 2-2-6 half-squad; EC Moderate, no wind.',
+  ],
+  ssr: [...ASL_TESTBED_VEHICLES_SCENARIO.ssr, { module: 'molotov', params: { side: 'ru', rule: 'SSR 4' }, text: 'The Russians have MOL capability (A22.6).' }],
+};
+
+/**
+ * The test bed for the Thrown and Set Demolition Charge (full ASL A23.6, A23.7): T5's forces and fortification counters, with
+ * a DC for throwers of each size on both sides (the Germans a 4-6-7 and a 2-4-7 half-squad, the Russians a 4-4-7, two 2-2-6
+ * half-squads and an 8-1 leader whose only weapon is a DC, beside the German 8-3-8's DC), and the Russians' Set DC by special rule (A23.7, A23.72): two of their
+ * DC set up before play, open or hidden, each with its detonator recorded. EC Moderate, no wind. The added units are forces
+ * of their own, so the T5 units keep their order (and the fixtures' names for them).
+ */
+export const ASL_TESTBED_DEMOLITION_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_VEHICLES_SCENARIO,
+  id: 'asl-testbed-demolition',
+  number: 'T19',
+  title: 'T19 Full ASL Test Bed: Demolition',
+  ec: 'moderate',
+  forces: [
+    ...ASL_TESTBED_VEHICLES_SCENARIO.forces,
+    { ...ASL_TESTBED_VEHICLES_SCENARIO.forces.find((f) => f.side === 'ru')!, id: 'ru-dc', units: [{ def: 'ru.447', count: 1, withSw: ['ru.DC'] }, { def: 'ru.226h', count: 2, withSw: ['ru.DC'] }, { def: 'ru.L81', count: 1, withSw: ['ru.DC'] }] },
+    { ...ASL_TESTBED_VEHICLES_SCENARIO.forces.find((f) => f.side === 'ge')!, id: 'ge-dc', units: [{ def: 'ge.467', count: 1, withSw: ['ge.DC'] }, { def: 'ge.247h', count: 1, withSw: ['ge.DC'] }] },
+  ],
+  notes: [
+    ...ASL_TESTBED_VEHICLES_SCENARIO.notes!,
+    'Demolition: a DC may be Thrown into an ADJACENT Location in LOS in any friendly fire phase or Defensive First Fire, attacking its target at +2 and the thrower\'s own Location at +3 (A23.6); or Set with all of a unit\'s MF and detonated from a subsequent Player Turn by that unit, 2–6 hexes away in LOS, on a NTC: 36 FP at -3, no TEM (A23.7, A23.71). The Germans add a 4-6-7 and a 2-4-7 half-squad, each with a DC; the Russians a 4-4-7, two 2-2-6 half-squads and an 8-1 leader, each with a DC. EC Moderate, no wind.',
+  ],
+  ssr: [
+    ...ASL_TESTBED_VEHICLES_SCENARIO.ssr,
+    { module: 'set-dc', params: { side: 'ru', count: 2, hidden: true, rule: 'SSR 4' }, text: 'The Russians may Set two of their DC before play, in Locations of their setup area, each with a detonator recorded on their side record; either may set up hidden (A23.7, A23.72).' },
+  ],
+};
+
 /** The scenarios that play under the Full ASL ruleset. */
-export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO, ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO];
+export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO, ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO, ASL_TESTBED_FLAME_SCENARIO, ASL_TESTBED_DEMOLITION_SCENARIO];

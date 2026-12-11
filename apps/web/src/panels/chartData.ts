@@ -96,6 +96,11 @@ export const SPECIAL_DR: Bullet[] = [
   { lead: 'ROF', text: 'coloured die ≤ ROF: the weapon may fire again, in the PFPh and DFPh alike; in the MPh until it or its manning unit is marked Final Fire (SFF, FPF).', ref: 'SK1 1.2.4, SK4 1.2.4.1' },
   { lead: 'B#', text: 'original DR ≥ B# (12 if none printed): the weapon malfunctions. −2 in SFF or Final Fire after First Fire.', ref: 'SK1 4.1' },
   { lead: 'X#', text: 'FT removed after an original DR ≥ 10; DC used up after it attacks.', ref: 'SK1 4.2–4.3' },
+  { lead: 'MOL', text: 'full ASL, by special rule only: any Personnel unit, PBF/TPBF only; a MOL Check dr ≤ 3 first (+1 HS or crew, +2 SMC, +1 CX, +1 vs a non-AFV), then +4 FP after all modification. On the attack\'s coloured dr a 1 sets a Flame in the target Location, a 6 breaks the thrower and voids his FP and the MOL (a Flame in his).', ref: 'ASLRB A22.6–A22.6111' },
+  { lead: 'Thrown DC', text: 'full ASL: by an unpinned Good Order (or berserk) unit into an ADJACENT Location in its LOS, never up a level or into its own Location, in the PFPh, DFF, DFPh or AFPh (never SFF/FPF, never by a unit marked First Fire). 30 FP +2 at the target, then its own Location attacked at +3 (+1 each in the AFPh unless Opportunity Fire); an Original DR ≥ X# on the first malfunctions, no attack; vs a predesignated AFV a Position DR +2.', ref: 'ASLRB A23.6, A23.61–A23.63, A23.4' },
+  { lead: 'Set DC', text: 'full ASL: Set with all MF as Hazardous Movement and a dr ≤ US# (leader drm); detonated from a subsequent Player Turn by its unit 2–6 hexes away in LOS on a NTC: 36+ column (16 vs concealed) at -3, no TEM; DR + 1 per enemy unit there ≥ X# malfunctions; a Final KIA rubbles the building Location; 12 Residual FP in DFF. Removed by Clearance; never Recovered.', ref: 'ASLRB A23.7–A23.72, B24.75' },
+  { lead: 'DC Position', text: 'full ASL vs an AFV: ≤ 5 its Aerial AF, 6–8 its AF (TK 16, +1 rear), 9–11 a new DR vs its Vulnerable crew, ≥ 12 Area Fire vs the other unarmored units. DRM +2 Thrown, +2 Non-Stopped/Motion/concealed, +1 hull front, +1 CE, +1 CX, +1 Thrown in the AFPh, -1 hull rear, -2 Immobile, -2 OT, -1/-2 from higher (Case B).', ref: 'ASLRB A23.5, C7.346' },
+  { lead: 'FT', text: 'full ASL: no Long Range attack through an obstructed LOS; none at a target more than two levels higher or lower, half FP at exactly two; one FT or DC per unit per Player Turn.', ref: 'ASLRB A22.3, A22.32' },
   { lead: 'Repair', text: 'dr ≤ repair #; dr 6 destroys it.', ref: 'SK1 3.1' },
   { lead: 'Inexperienced', text: 'or captured: SW B#/X# lowered (−1 / −2), captured ROF −1.', ref: 'SK1 5.4–5.5' },
 ];
@@ -423,7 +428,8 @@ export const VEHICLE_LISTS: DrmList[] = [
 
 export const TK_KEY: Bullet[] = [
   { lead: 'AP', text: 'the black number; APCR or APDS in brackets. The Russian 76L has its own row; a MG MA uses the MG row at any range.', ref: 'SK4 7.3' },
-  { lead: 'HE', text: 'by caliber: 20+ 3, 30+ 4, 40+ 5, 50+ 6, 70+ 7, 80+ 8, 100+ 10, 120+ 12, 150+ 16. A Flamethrower 8, a DC 16 (placed against an AFV).', ref: 'SK4 7.3' },
+  { lead: 'HE', text: 'by caliber: 20+ 3, 30+ 4, 40+ 5, 50+ 6, 70+ 7, 80+ 8, 100+ 10, 120+ 12, 150+ 16. A Flamethrower 8 (a DR equal to its Final TK# also destroys the AFV, ASLRB C7.5; one that does not attacks a CE crew, SK4 7.12), a DC 16 (placed against an AFV).', ref: 'SK4 7.3, 7.12' },
+  { lead: 'MOL', text: 'full ASL: 6, +2 Open-Topped or +1 CE, −2 vs a moving AFV, +1 vs its rear (always from its own hex), +1 (OT +2) from higher. The attack\'s own DR is the To Kill DR: below the Final TK# a burning wreck, equal eliminated; otherwise its Vulnerable crew takes the Small Arms FP + 4 on the same DR.', ref: 'ASLRB A22.612, C7.21, C7.22' },
   { lead: 'HEAT', text: 'by caliber, range not counted: 37 26, 75–76 13, 95 16, 105 15, 122 17; a LATW carries its own (BAZ43 13, BAZ44/45 16, PIAT 15, PSK 26, PF 31).', ref: 'SK4 4.4, 7.3' },
   { lead: 'Area Target hit', text: 'on the IFT at half the FP column, −1 DRM against a vehicle whose every AF is ≤ 4 and +1 when every AF is ≥ 8; KIA kills, a K result or the one above it Shocks (turret) or Immobilizes (hull).', ref: 'SK4 7.11' },
 ];

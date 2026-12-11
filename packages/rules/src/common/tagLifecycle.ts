@@ -52,6 +52,12 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   /** Full ASL (asl/fieldOfFire): a MMG/HMG's fixed Covered Arc for the phase, to the DFPh's end with a pinned operator (ASLRB A9.21). */
   mgCa: 'playerTurn',
   ownFpForfeit: 'playerTurn',
+  /** The FT or DC a unit used this Player Turn (ASLRB A22.3); off as the CCPh ends. */
+  ftDcUsed: 'playerTurn',
+  /** Full ASL (asl/molotov): a unit made a MOL Check this phase, so it uses no other SW in it (ASLRB A22.611); off as the phase ends. */
+  molUsed: 'playerTurn',
+  /** Full ASL (asl/molotov): a unit made a MOL Check in Defensive First Fire, so none in Final Fire (ASLRB A22.611); off as the DFPh ends. */
+  molDff: 'playerTurn',
   rofFired: 'playerTurn',
   swDestroyed: 'playerTurn',
   moved: 'playerTurn',
@@ -137,6 +143,10 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   dcVehicle: 'lasting',
   dcFrom: 'lasting',
   dcVca: 'lasting',
+  /** Full ASL (asl/dcSet): a Set DC, its Set side up (ASLRB A23.7); with its record until the DC is gone (detonated, cleared, destroyed). */
+  dcSet: 'lasting',
+  /** Full ASL (asl/dcSet): a hidden Set DC not yet revealed (ASLRB A23.72), seen by its owner only; off with its reveal. */
+  dcSetHidden: 'lasting',
   ceChanged: 'lasting',
   smokeUsed: 'playerTurn',
   maDisabled: 'lasting',

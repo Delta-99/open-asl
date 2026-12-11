@@ -55,7 +55,8 @@ export interface ToKillOutcome {
 /** TK ammunition the tables know; Smoke and WP never reach a To Kill roll. */
 /** Ordnance ammunition with a To Kill table; Flamethrowers and DCs roll on the HE & Flame table too (reported with their own labels). */
 export type TkAmmo = 'AP' | 'APCR' | 'APDS' | 'HEAT' | 'HE';
-export type TkWeaponAmmo = TkAmmo | 'FT' | 'DC';
+/** Full ASL adds the MOL (ASLRB A22.612: its To Kill DR on the C7.34 MOL column; `weapon` names the thrower, a MOL having no counter). */
+export type TkWeaponAmmo = TkAmmo | 'FT' | 'DC' | 'MOL';
 
 /** Which aspect and facing a shot at `target` from `firerHex` (the firing Location `from`, when known) strikes, and the Armor Factor there. */
 export function aspectHit(env: QueryEnv, target: PieceId, firerHex: string, dice: [number, number], ch = false, from?: LocId): { location: 'hull' | 'turret'; facing: Facing; af: number } {
@@ -148,7 +149,7 @@ export const toKillModule: RuleModule = {
   summary: 'The To Kill process: hit location and facing, Armor Factors, the AFV Destruction Table, Collateral Attacks.',
   requires: ['sk2.ordnance', 'sk3.vehicleStatus'],
   install(r) {
-    r.event<{ weapon: PieceId; target: PieceId; ammo: TkWeaponAmmo; ch: boolean; location: 'hull' | 'turret'; facing: Facing; af: number; tk: number | null; modifiedTk: number | null; finalTk: number | null; dr: [number, number] | null; result: TkResult; shocked?: boolean; stunned?: 'stun' | 'STUN'; explain?: { id: string; label: string }[] }>({ type: 'sk3.toKill', apply() {} });
+    r.event<{ weapon: PieceId; target: PieceId; ammo: TkWeaponAmmo; ch: boolean; location: 'hull' | 'turret'; facing: Facing; af: number; tk: number | null; modifiedTk: number | null; finalTk: number | null; dr: [number, number] | null; result: TkResult; shocked?: boolean; stunned?: 'stun' | 'STUN'; explain?: { id: string; label: string }[]; /** DRM to a FT To Kill DR (full ASL, ASLRB C7.344): the DR's Final value is `dr` + `drm`. */ drm?: number; drmExplain?: { id: string; label: string }[] }>({ type: 'sk3.toKill', apply() {} });
     r.event<{ weapon: PieceId; target: PieceId; column: number; dr: [number, number]; drm: number; result: IftResult }>({ type: 'sk3.collateral', apply() {} });
     r.procedure<ResolveHitFn>(OP.resolveHit, (next) => (ctx, sc, hit, targets, results) => {
       if (sc.shot.targetType !== 'VTT') return next!(ctx, sc, hit, targets, results);

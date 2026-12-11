@@ -14,6 +14,7 @@ import { laborTag, parseLabor, tiIllegal } from './labor';
 import { roadblockObstacles } from './roadblocks';
 import { rubbleClearable, trailBreaksAt } from './rubble';
 import { isHeroDef, isHeroLike } from './heatOfBattle';
+import { removeSetDc, setDcRecordOf, setDcRecords, shownRecord } from './dcSet';
 
 /*
  * Clearance Tasks (ASLRB B24.7, B24.71, B24.73, B24.76, B24.8; full ASL only) for Wire, roadblocks and rubble. Flames keep their own
@@ -46,11 +47,15 @@ import { isHeroDef, isHeroLike } from './heatOfBattle';
  *   MMC (B24.7: "at least one MMC"), -1 each; he is TI with them, and an Original 12 on a minefield wounds him (B24.74). A
  *   hero is no leader: he directs none (A15.2). A heroic leader either directs (his leadership) or takes part as a hero
  *   (-1), never both (A15.21: he "may not combine his heroic DRM with his leadership DRM").
- * Set DC (B24.75) joins this model with its counter.
+ * - Set DC (B24.75; A23.72): unpinned, Good Order Infantry that has not moved or fired this Player Turn, in a Location
+ *   holding a Set DC, declared in its MPh (before any stack moves) or DFPh: TI, no Hazardous Movement; the DR at the end of
+ *   the CCPh, Final ≤ 2 removes the Set DC. Either side may clear one (B24.75 names Infantry, of no side), but only one it
+ *   knows of: a hidden Set DC is no target until Searching or its detonation reveals it. Any Location: a building's upper
+ *   level or a pillbox too. Heroes -1 each (B24.7).
  */
 
 export const CLEARANCE_EXT = 'asl.clearance';
-export type ClearanceKind = 'wire' | 'roadblock' | 'rubble' | 'mines';
+export type ClearanceKind = 'wire' | 'roadblock' | 'rubble' | 'mines' | 'setDc';
 export interface ClearanceTask {
   key: string;
   kind: ClearanceKind;
@@ -63,11 +68,11 @@ export interface ClearanceTask {
   /** Rubble and minefields (B24.71, B24.74): the two hexsides of the hex the TB will cross, the clearing player's choice. */
   hexsides?: [number, number];
 }
-/** `counter`: the Fortification's id; for rubble (B24.71) the rubble hex itself. */
+/** `counter`: the Fortification's id; for rubble (B24.71) the rubble hex itself; for a Set DC (B24.75) the DC's. */
 export type ClearanceDeclare = Action & { type: 'clearance.declare'; kind: ClearanceKind; counter: string; loc: LocId; units: PieceId[]; director?: PieceId; hexsides?: [number, number] };
 /** The rule each kind of Task is declared under. */
-export const CLEARANCE_RULE: Record<ClearanceKind, string> = { wire: 'B24.73', roadblock: 'B24.76', rubble: 'B24.71', mines: 'B24.74' };
-const KIND_NAME: Record<ClearanceKind, string> = { wire: 'Wire', roadblock: 'roadblock', rubble: 'rubble', mines: 'minefield' };
+export const CLEARANCE_RULE: Record<ClearanceKind, string> = { wire: 'B24.73', roadblock: 'B24.76', rubble: 'B24.71', mines: 'B24.74', setDc: 'B24.75' };
+const KIND_NAME: Record<ClearanceKind, string> = { wire: 'Wire', roadblock: 'roadblock', rubble: 'rubble', mines: 'minefield', setDc: 'Set DC' };
 
 export const clearanceTasks = (env: QueryEnv): ClearanceTask[] => ((env.state.ext[CLEARANCE_EXT] as { tasks: ClearanceTask[] } | undefined)?.tasks ?? []);
 /** The Labor key of a Task (B24.8): the kind and its Location. */
@@ -91,11 +96,15 @@ export function clearanceSide(env: QueryEnv): SideId | null {
   return null;
 }
 
-/** The counters of `loc` `side` may declare a Task against: Wire in its hex, roadblocks on a hexside of it (known to it). */
+/**
+ * The counters of `loc` `side` may declare a Task against: a Set DC in the Location (any Location), and at ground level Wire
+ * in its hex, roadblocks on a hexside of it, its rubble or minefield (each known to it).
+ */
 export function clearanceTargets(env: QueryEnv, loc: LocId, side: SideId): { kind: ClearanceKind; counter: { id: string } }[] {
-  if (!isGroundLoc(loc)) return [];
-  const hex = hexOfLoc(loc);
   const out: { kind: ClearanceKind; counter: { id: string } }[] = [];
+  for (const r of setDcRecords(env)) if (r.loc === loc && shownRecord(r, side) && env.state.pieces[r.dc]?.loc.kind === 'hex') out.push({ kind: 'setDc', counter: { id: r.dc } });
+  if (!isGroundLoc(loc)) return out;
+  const hex = hexOfLoc(loc);
   if (rubbleClearable(env, hex)) out.push({ kind: 'rubble', counter: { id: hex } });
   const m = minefieldAt(env, hex);
   if (m && mineClearable(env, hex, side)) out.push({ kind: 'mines', counter: m });
@@ -110,7 +119,7 @@ export function clearanceTargets(env: QueryEnv, loc: LocId, side: SideId): { kin
 }
 
 /** B24.7 "-1 *for each participating Hero", "* Applicable only to mine, Set DC, or Wire Clearance attempts". */
-const heroClears = (kind: ClearanceKind) => kind === 'wire' || kind === 'mines';
+const heroClears = (kind: ClearanceKind) => kind === 'wire' || kind === 'mines' || kind === 'setDc';
 /** The heroes taking part in a Task of `kind` (A15.24, B24.7): -1 each. */
 const heroesIn = (env: QueryEnv, kind: ClearanceKind, units: PieceId[]) => (heroClears(kind) ? units.filter((u) => !!env.state.pieces[u] && !mmc(env, env.state.pieces[u]!) && isHeroLike(env, env.state.pieces[u]!)) : []);
 
@@ -157,7 +166,7 @@ export function clearanceIllegal(env: QueryEnv, a: { kind: ClearanceKind; counte
         : 'Clearance is declared in the MPh or the DFPh (ASLRB B24.73, B24.76)';
   if (a.side !== side) return 'Not your phase';
   if (!clearanceTargets(env, a.loc, side).some((t) => t.kind === a.kind && t.counter.id === a.counter))
-    return a.kind === 'rubble' ? `No fallen rubble to clear in ${a.loc}: only a non-building hex's rubble, with a hexside not yet crossed by a TB (ASLRB B24.71)` : a.kind === 'mines' ? `No Known minefield to clear in ${a.loc} (ASLRB B24.74)` : `No ${KIND_NAME[a.kind]} to clear from ${a.loc}`;
+    return a.kind === 'rubble' ? `No fallen rubble to clear in ${a.loc}: only a non-building hex's rubble, with a hexside not yet crossed by a TB (ASLRB B24.71)` : a.kind === 'mines' ? `No Known minefield to clear in ${a.loc} (ASLRB B24.74)` : a.kind === 'setDc' ? `No Set DC you know of in ${a.loc} (ASLRB B24.75)` : `No ${KIND_NAME[a.kind]} to clear from ${a.loc}`;
   if (a.kind === 'mines') {
     const why = tbSidesIllegal(env, hexOfLoc(a.loc), a.hexsides, 'B24.74');
     if (why) return why;
@@ -258,6 +267,10 @@ function rollTasks(ctx: Ctx) {
           ? mf && mf.id === t.counter && !mf.mines?.dummy
             ? mf
             : undefined
+          : t.kind === 'setDc'
+            ? setDcRecordOf(ctx, t.counter)?.loc === t.loc
+              ? { id: t.counter }
+              : undefined
           : [...roadblocks(ctx), ...(wireAt(ctx, hexOfLoc(t.loc)) ? [wireAt(ctx, hexOfLoc(t.loc))!] : [])].find((c) => c.id === t.counter);
     if (!counter || !units.some((u) => mmc(ctx, pieceOf(ctx, u)))) {
       ctx.emit('asl.clearance.dr', { task: t, units, abandoned: true });
@@ -299,7 +312,8 @@ function rollTasks(ctx: Ctx) {
       const tbs: [number, number][] = [...trailBreaksAt(ctx, hex), t.hexsides ?? defaultTbHexsides(ctx, hex)];
       const all = new Set(tbs.flat()).size === 6;
       ctx.emit('asl.tb', { hex, tbs: all ? [] : tbs, ...(all ? { cleared: true as const } : {}) });
-    } else if (success) removeFortification(ctx, counter.id, `cleared (ASLRB ${CLEARANCE_RULE[t.kind]})`);
+    } else if (success && t.kind === 'setDc') removeSetDc(ctx, counter.id, 'cleared (ASLRB B24.75)');
+    else if (success) removeFortification(ctx, counter.id, `cleared (ASLRB ${CLEARANCE_RULE[t.kind]})`);
   }
   setTasks(ctx, []);
 }
@@ -328,7 +342,8 @@ export const aslClearanceModule: RuleModule = {
         if (!side) return [];
         const out: ClearanceDeclare[] = [];
         const locs = new Set<LocId>();
-        for (const p of Object.values(env.state.pieces)) if (p.side === side && p.loc.kind === 'hex' && !p.loc.level && !p.loc.sub) locs.add(p.loc.hex);
+        // Every Location of the side's units: a Set DC may be cleared at any level (B24.75); the rest at ground level only.
+        for (const p of Object.values(env.state.pieces)) if (p.side === side && p.loc.kind === 'hex') locs.add(locOf(env.state, p)!);
         for (const loc of [...locs].sort()) {
           for (const t of clearanceTargets(env, loc, side)) {
             const { mmcs, leaders, heroes } = clearanceCandidates(env, t.kind, loc, side);
@@ -435,13 +450,13 @@ export const aslClearanceModule: RuleModule = {
       ext: CLEARANCE_EXT,
       redactExt(slice, viewer, env) {
         const st = slice as { tasks: ClearanceTask[] };
-        const tasks = st.tasks.filter((t) => t.side === viewer || t.kind === 'rubble' || [...roadblocks(env), wireAt(env, hexOfLoc(t.loc)), minefieldAt(env, hexOfLoc(t.loc))].some((c) => c && c.id === t.counter && shownCounter(c, viewer)));
+        const tasks = st.tasks.filter((t) => t.side === viewer || t.kind === 'rubble' || setDcShown(env, t, viewer) || [...roadblocks(env), wireAt(env, hexOfLoc(t.loc)), minefieldAt(env, hexOfLoc(t.loc))].some((c) => c && c.id === t.counter && shownCounter(c, viewer)));
         return tasks.length ? { tasks } : undefined;
       },
       events: ['asl.clearance.declared', 'asl.clearance.dr'],
       redactEvent(ev, viewer, env) {
         const t = (ev.payload as { task: ClearanceTask }).task;
-        if (t.side === viewer || t.kind === 'rubble') return ev;
+        if (t.side === viewer || t.kind === 'rubble' || setDcShown(env, t, viewer)) return ev;
         const c = [...roadblocks(env), wireAt(env, hexOfLoc(t.loc)), minefieldAt(env, hexOfLoc(t.loc))].find((x) => x && x.id === t.counter);
         return !c || shownCounter(c, viewer) ? ev : null;
       },
@@ -449,6 +464,13 @@ export const aslClearanceModule: RuleModule = {
     void smc;
   },
 };
+
+/** Whether a Set DC Task's DC is one `viewer` knows of (a hidden one stays its owner's until revealed, A23.72). */
+function setDcShown(env: QueryEnv, t: ClearanceTask, viewer: SideId | null): boolean {
+  if (t.kind !== 'setDc') return false;
+  const r = setDcRecordOf(env, t.counter);
+  return !!r && !!shownRecord(r, viewer);
+}
 
 /** The pending Task (if any) of a Location, for the board's chit tag and the orders panel. */
 export const pendingTasksAt = (env: QueryEnv, hex: HexId): ClearanceTask[] => clearanceTasks(env).filter((t) => hexOfLoc(t.loc) === hex);

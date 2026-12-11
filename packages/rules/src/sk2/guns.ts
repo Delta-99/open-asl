@@ -77,6 +77,9 @@ export function gunshieldDrm(env: QueryEnv, unit: PieceId, attack: FireAttackCtx
   const through = attack.parts.every((part) => inCoveredArc(map.hex(hex)!.cube, coveredArc(g), map.hex(part.hex)!.cube));
   if (!through) return 0;
   if (attack.parts.some((part) => part.kind === 'sw' && defOf(env, pieceOf(env, part.piece)).kind === 'sw' && (defOf(env, pieceOf(env, part.piece)) as { type?: string }).type === 'FT')) return 0;
+  // Full ASL: nor a FG made only of units attacking from outside the CA "and/or using MOL" (ASLRB C11.51; the C7.34 chart note:
+  // "Gunshield is NA to FT/MOL-'only' attack"). Every part here is inside the CA, so it is NA when all are the MOL thrower's.
+  if (attack.mol !== undefined && attack.parts.every((part) => part.firer === attack.mol)) return 0;
   if (attack.ordnance?.targetType === 'ITT') return 2;
   return Math.max(0, 2 - env.query('hex.tem', { hex }, 0) - emplacementDrm(env, unit));
 }

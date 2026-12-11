@@ -1,7 +1,7 @@
 import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule, Scalar, SideId } from '@asl/engine';
 import { byId, defOf, hexOf, isFixedWeapon, isVehicleDef, otherSide, personnelAt, statics, swHeldBy, unpossessedSwAt } from '../common/pieces';
 import { AP, type PaatcFn } from './advance';
-import { knownEnemyAt, knownEnemyUnits, visibleEnemyAt } from './known';
+import { isVisibleTo, knownEnemyAt, knownEnemyUnits, visibleEnemyAt } from './known';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { FP, areaFireColumn, attackFp, buildAttack, directorsOf, firerLos, discloseDrm, iftColumn, simpleDeclarations, withoutSecrets, type FireAttackCtx, type FireDeclaration, type FireMode, type ResolveFireFn, type ApplyResultFn, weaponRange } from './fire';
 import { P as MP, type FlushFn, type UnitFn } from './morale';
@@ -26,6 +26,7 @@ import {
   restack,
   actionIllegal,
   ppOf,
+  dcUserXPenalty,
 } from './status';
 import { MOVE, firstFireTargets, moveLoc, moveState } from './moveState';
 import { LEVEL_CHANGE_MF, adjacentFor, adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locKey, locOf, locationAt, parseLoc, type LocId, type SubLoc } from '../common/location';
@@ -112,6 +113,18 @@ declare module '@asl/engine' {
     'move.endIllegal': { ctx: { ms: MoveState }; value: string | null };
     /** Full ASL: why `placer` may not Place a DC (ASLRB B26.45: not from on top of Wire); null in the Starter Kit. */
     'dc.placeIllegal': { ctx: { placer: PieceId; target: LocId }; value: string | null };
+    /**
+     * Whether `vehicle` is in Bypass in Location `loc` (ASLRB A23.61: a DC may be Placed, for one MF, or Thrown at "a vehicle
+     * in Bypass in the same Location as the Placing/Throwing unit"; its Target Facing the rear, D3.2, and its Position DR
+     * -2, C7.346). False in the Starter Kit (SK4 4.3: "an adjacent target") and while no vehicle may be in Bypass.
+     */
+    'dc.bypassSameLocation': { ctx: { vehicle: PieceId; loc: LocId }; value: boolean };
+    /**
+     * The units in `target` that a DC becoming operably Placed there now attacks as Area Fire for their concealment (SK4
+     * 8.3.2 "units that were concealed at the time the DC was operably placed"; ASLRB A23.1, A12.13; Q&A to A23.1: a target
+     * that lost its "?" to Defensive First Fire on the placer before then is attacked at full FP). None without concealment.
+     */
+    'dc.concealedTargets': { ctx: { dc: PieceId; placer: PieceId; target: LocId }; value: PieceId[] };
     /** Smoke Exponent of a unit (0 when it has none); SSRs may raise it. */
     'unit.smoke': { ctx: { unit: PieceId }; value: number };
     /**
@@ -262,6 +275,11 @@ export interface MoveState {
    * hex, the placer's own; never set in the Starter Kit.
    */
   dcPending?: { dc: PieceId; placer: PieceId; target: LocId; vehicle?: PieceId; breach?: HexId };
+  /**
+   * Full ASL: a DC being Set (ASLRB A23.7; `asl/dcSet.ts`): the setter, the leader assisting it, and the DC. The setter's dr
+   * is made when the Defensive First Fire on its expenditure is over. Never set in the Starter Kit.
+   */
+  setPending?: { dc: PieceId; setter: PieceId; leader?: PieceId };
   /**
    * A DC placed from the stack's Location this move, still undone if its placer is broken, pinned or eliminated by fire
    * there before the stack moves on or its move ends (ASLRB A23.3). Dropped when the stack enters another Location.
@@ -631,7 +649,8 @@ export const movementModule: RuleModule = {
         const canSpend = (u: PieceId, cost: number) => remaining(env, ms, u) >= cost && !inPlaceIllegal(env, ms, cost);
         const smoke = ms.units.some((u) => !ms.smokeTriedBy?.includes(u) && env.query('unit.smoke', { unit: u }, 0) > 0 && canSpend(u, 1));
         const loose = ms.bypass ? [] : unpossessedSwAt(env, loc).filter((w) => !w.tags[PORTAGED]);
-        const recover = loose.some((w) => ms.units.some((u) => !w.tags[RECOVER_TRIED + u] && canSpend(u, 1)));
+        // Only a weapon some unit may try to Recover (full ASL: never a Set DC, ASLRB A23.72, nor one hidden from the mover).
+        const recover = loose.some((w) => ms.units.some((u) => !w.tags[RECOVER_TRIED + u] && canSpend(u, 1) && !env.query('recover.illegal', { unit: u, sw: w.id }, null)));
         const dc =
           !ms.dcPending &&
           ms.units.some((u) =>
@@ -640,6 +659,7 @@ export const movementModule: RuleModule = {
                 w.loc.kind === 'held' &&
                 w.loc.by === u &&
                 sw(env, w)?.type === 'DC' &&
+                !ftDcUsedIllegal(env, u) &&
                 adjacentLocs(env, loc).some((t) => canSpend(u, env.query('move.cost', { unit: u, from: ms.hex!, to: hexOfLoc(t), viaRoad: false, ...(isGroundLoc(t) ? {} : { loc: t }) }, 0))),
             ),
           );
@@ -1129,18 +1149,24 @@ export const movementModule: RuleModule = {
         if (!ms || !ms.hex) return 'No stack is moving on the map';
         const dc = env.state.pieces[a.dc];
         if (!dc || dc.loc.kind !== 'held' || !ms.units.includes(dc.loc.by) || sw(env, dc)?.type !== 'DC') return 'No DC carried by the moving stack';
-        // ADJACENT for DC Placement (ASLRB A23.3; in full ASL a pillbox from any adjacent hex and its own, B30.2, B30.31).
-        if (!adjacentFor(env, moveLoc(ms)!, a.target, 'dc')) return 'DC target must be adjacent';
-        const cost = env.query('move.cost', { unit: dc.loc.by, from: ms.hex, to: hexOfLoc(a.target), viaRoad: false, ...(isGroundLoc(a.target) ? {} : { loc: a.target }) }, 0);
+        // ADJACENT for DC Placement (ASLRB A23.3; in full ASL a pillbox from any adjacent hex and its own, B30.2, B30.31), or
+        // full ASL's enemy vehicle in Bypass of the placer's own Location, for one MF (A23.61).
+        const sameLoc = placeSameLocation(env, moveLoc(ms)!, a);
+        if (!sameLoc && !adjacentFor(env, moveLoc(ms)!, a.target, 'dc')) return 'DC target must be adjacent';
+        const cost = sameLoc ? 1 : env.query('move.cost', { unit: dc.loc.by, from: ms.hex, to: hexOfLoc(a.target), viaRoad: false, ...(isGroundLoc(a.target) ? {} : { loc: a.target }) }, 0);
         if (remaining(env, ms, dc.loc.by) < cost) return 'Not enough MF to place the DC';
         if (ms.dcPending) return 'A DC placement is already in progress';
+        const ftDcWhy = ftDcUsedIllegal(env, dc.loc.by);
+        if (ftDcWhy) return ftDcWhy;
         const placeWhy = env.query('dc.placeIllegal', { placer: dc.loc.by, target: a.target }, null);
         if (placeWhy) return placeWhy;
         const inPlace = inPlaceIllegal(env, ms, cost);
         if (inPlace) return inPlace;
         if (a.vehicle) {
           const v = env.state.pieces[a.vehicle];
-          if (!v || v.side === a.side || locOf(env.state, v) !== a.target || !isVehicleDef(defOf(env, v)) || v.tags['wreck'] === true) return 'The predesignated AFV is not in the target hex';
+          // Only an AFV the placing side can see is named (SK4 4.3 "predesignated"): one hidden from it is refused as an id
+          // that names nothing, so the refusal tells no secret.
+          if (!v || v.side === a.side || locOf(env.state, v) !== a.target || !isVehicleDef(defOf(env, v)) || v.tags['wreck'] === true || !isVisibleTo(env, v, a.side)) return 'The predesignated AFV is not in the target hex';
         }
         return null;
       },
@@ -1148,6 +1174,8 @@ export const movementModule: RuleModule = {
         const ms = moveState(ctx)!;
         const placer = (pieceOf(ctx, a.dc).loc as { by: PieceId }).by;
         if (ctx.query('events.optional', {}, false)) ctx.emit('sk1.move.dcAttempt', { dc: a.dc, placer, target: a.target });
+        // The attempt uses the DC: the placer's one FT/DC of the Player Turn (ASLRB A22.3).
+        setTags(ctx, placer, { [T.ftDcUsed]: a.dc });
         // Against an AFV an MMC first passes a PAATC (SK4 4.3); a failure pins it and the DC stays in hand. Pinned, it
         // "may not move/advance farther during that Player Turn" (ASLRB A7.8): it leaves the moving stack.
         if (a.vehicle && mmc(ctx, pieceOf(ctx, placer)) && !ctx.proc<PaatcFn>(AP.paatc)(ctx, placer, a.vehicle, 'dc')) {
@@ -1155,7 +1183,7 @@ export const movementModule: RuleModule = {
           reAskMover(ctx);
           return;
         }
-        const cost = ctx.query('move.cost', { unit: placer, from: ms.hex, to: hexOfLoc(a.target), viaRoad: false, ...(isGroundLoc(a.target) ? {} : { loc: a.target }) }, 0);
+        const cost = placeSameLocation(ctx, moveLoc(ms)!, a) ? 1 : ctx.query('move.cost', { unit: placer, from: ms.hex, to: hexOfLoc(a.target), viaRoad: false, ...(isGroundLoc(a.target) ? {} : { loc: a.target }) }, 0);
         spendInPlace(ctx, ms, cost, { dcPending: { dc: a.dc, placer, target: a.target, ...(a.vehicle ? { vehicle: a.vehicle } : {}) } });
         afterMfExpenditure(ctx);
       },
@@ -1190,7 +1218,7 @@ export const movementModule: RuleModule = {
             // Full ASL Fire Lanes declared with the attack (ASLRB A9.22); none in the Starter Kit.
             const lanes = [plain, ...snaps].flatMap((decl) => env.query('fire.laneOptions', { decl, mode, side }, [] as FireDeclaration[]));
             for (const decl of [plain, ...snaps, ...sprays, ...lanes]) {
-              if (decl.units.length + decl.sw.length === 0) continue;
+              if (decl.units.length + decl.sw.length === 0 && decl.mol === undefined) continue;
               const key = JSON.stringify(decl);
               if (seen.has(key) || firstFireIllegal(env, ms, decl, side)) continue;
               seen.add(key);
@@ -1239,7 +1267,7 @@ export const movementModule: RuleModule = {
         const hidden = (id: PieceId) => env.state.pieces[id]?.tags['hip'] === true;
         return (['first', 'subsequentFirst', 'fpf'] as FireMode[]).some((mode) =>
           simpleDeclarations(env, side, [hex], mode, units).some((d) => {
-            if (!hiddenToo && [...d.units, ...d.sw, ...(d.directors ?? [])].some(hidden)) return false;
+            if (!hiddenToo && [...d.units, ...d.sw, ...(d.directors ?? []), ...(d.dcThrow !== undefined ? [d.dcThrow] : [])].some(hidden)) return false;
             if (firstFireIllegal(env, ms, d, side)) return false;
             // The hexside of a Snap Shot (full ASL, A8.15) counts only if this declaration, or its units with no SW, may make one.
             const snap = env.query('fire.snapSide', { target: d.target }, null);
@@ -2070,6 +2098,9 @@ export function cancelRefusal(env: QueryEnv): string | null {
   const ms = moveState(env);
   if (!ms) return 'No stack is moving';
   const c = ms.cancel;
+  // A vehicle taken up without starting (`vmove.begin`) goes back until it spends a MP, fires or tries its smoke.
+  if (c && ms.vehicle && !ms.vehicle.started && !ms.vehicle.bffFrom && !ms.vehicle.smokeTried && !ms.vehicle.ending && !ms.halted)
+    return ms.units.some((u) => (ms.spent[u] ?? 0) !== (c.spent[u] ?? 0)) ? 'MP have been spent: the move can only be ended' : null;
   if (!c || ms.vehicle || ms.manhandle || ms.bypass || ms.dcPending || ms.halted || ms.ending) return 'This move can no longer be cancelled';
   const spentAny = ms.units.some((u) => (ms.spent[u] ?? 0) !== (c.spent[u] ?? 0)) || ms.hexesEntered > 0 || ms.mfHere > 0 || (ms.trail?.length ?? 0) > 0;
   if (spentAny) return 'MF have been spent: the move can only be ended';
@@ -2441,6 +2472,16 @@ function offerFirstFire(ctx: Ctx) {
   ctx.pushDecision({ kind: FIRST_FIRE, owner: defender, deadlineClass: 'interrupt', data: { hex: moveLoc(ms!), units: firstFireTargets(ctx, ms!), ...(ms!.ending ? { ending: true } : {}) } });
 }
 
+/** A DC Placed at an enemy vehicle in Bypass of the placer's own Location (full ASL, ASLRB A23.61: "always one MF"). */
+const placeSameLocation = (env: QueryEnv, at: LocId, a: { target: LocId; vehicle?: PieceId }): boolean =>
+  a.target === at && a.vehicle !== undefined && env.query('dc.bypassSameLocation', { vehicle: a.vehicle, loc: at }, false);
+
+/**
+ * The tag on an operably Placed DC naming the units it attacks as Area Fire for their concealment, space-separated
+ * (`dc.concealedTargets`; the SK4 chapter 8 tag `T4.dcVsConcealed`).
+ */
+export const DC_VS_CONCEALED = 'dcVsConcealed';
+
 /** A DC whose placer survived all Defensive First Fire becomes operably placed (attacks in the AFPh). */
 function completeDcPlacement(ctx: Ctx) {
   const ms = moveState(ctx);
@@ -2449,14 +2490,15 @@ function completeDcPlacement(ctx: Ctx) {
   const p = ctx.state.pieces[placer];
   if (p && p.loc.kind === 'hex' && !isBroken(p) && !isPinned(p)) {
     // X# for the AFPh attack, fixed now while the placer's status is known: the counter's X#
-    // less Inexperienced/captured penalties (SK1 4.0, 5.4, 5.5) and 2 for a non-elite MMC (4.3).
+    // less Inexperienced/captured penalties (SK1 4.0, 5.4, 5.5) and 2 for a non-elite MMC (4.3; `dcUserXPenalty`).
     const base = ctx.query('sw.breakdown', { sw: dc, user: placer }, 12) ?? 12;
-    const m = mmc(ctx, p);
-    const dcX = base - (m && m.quality !== 'E' ? 2 : 0);
+    const dcX = base - dcUserXPenalty(ctx, dc, placer);
+    // Area Fire for concealment is judged now, as the DC becomes operably Placed, not at the attempt (SK4 8.3.2; ASLRB A23.1).
+    const concealed = ctx.query('dc.concealedTargets', { dc, placer, target }, []);
     ctx.emit('piece.moved', { id: dc, loc: locationAt(target) });
     // Against an AFV the hexside it was placed through fixes the target facing, whatever the AFV does later (SK4 4.3).
     const v = vehicle ? ctx.state.pieces[vehicle] : undefined;
-    setTags(ctx, dc, { dcPlaced: true, dcPlacer: placer, dcCx: isCx(p), dcX, ...(v ? { dcVehicle: vehicle, dcFrom: p.loc.hex, dcVca: (v.tags['vca'] as number | undefined) ?? 0 } : {}), ...(breach ? { dcBreach: breach } : {}) });
+    setTags(ctx, dc, { dcPlaced: true, dcPlacer: placer, dcCx: isCx(p), dcX, ...(v ? { dcVehicle: vehicle, dcFrom: p.loc.hex, dcVca: (v.tags['vca'] as number | undefined) ?? 0 } : {}), ...(breach ? { dcBreach: breach } : {}), ...(concealed.length ? { [DC_VS_CONCEALED]: [...concealed].sort().join(' ') } : {}) });
   }
   ctx.emit('sk1.move.state', { state: { ...ms, dcPending: undefined, ...(p && pieceOf(ctx, dc).loc.kind === 'hex' ? { dcPlacedHere: { dc, placer } } : {}) } });
 }
@@ -2472,8 +2514,17 @@ function undoDcPlacement(ctx: Ctx, ms: MoveState) {
   const d = ctx.state.pieces[dc];
   if (d && d.tags['dcPlaced'] === true) {
     ctx.emit('piece.moved', { id: dc, loc: p && p.loc.kind !== 'eliminated' ? { kind: 'held', by: placer } : locationAt(moveLoc(ms)!) });
-    setTags(ctx, dc, { dcPlaced: null, dcPlacer: null, dcCx: null, dcX: null, dcVehicle: null, dcFrom: null, dcVca: null, dcBreach: null });
+    setTags(ctx, dc, { dcPlaced: null, dcPlacer: null, dcCx: null, dcX: null, dcVehicle: null, dcFrom: null, dcVca: null, dcBreach: null, ...(d.tags[DC_VS_CONCEALED] !== undefined ? { [DC_VS_CONCEALED]: null } : {}) });
   }
+}
+
+/**
+ * Why `placer` may not attempt to Place a DC: it already used a FT or a DC this Player Turn. "A unit may only use one FT/DC
+ * in a Player Turn" (ASLRB A22.3; Q&A to A22.3: the same squad may not use both a FT and a DC in one Player Turn; SK silent).
+ */
+export function ftDcUsedIllegal(env: QueryEnv, placer: PieceId): string | null {
+  const used = env.state.pieces[placer]?.tags[T.ftDcUsed];
+  return used === undefined ? null : `${placer} already used ${String(used)} this Player Turn: a unit may use only one FT/DC in a Player Turn (ASLRB A22.3)`;
 }
 
 const placerStands = (env: QueryEnv, id: PieceId) => {

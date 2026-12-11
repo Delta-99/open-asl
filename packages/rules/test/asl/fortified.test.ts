@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule } from '@asl/engine';
 import {
   BREACH_SIDE_DECISION,
+  CZ_DEF,
+  CZ_DEF_ID,
+  aslConcealmentModules,
   FORTIFIED_MODULE,
   aslCoreModules,
   breaches,
@@ -25,7 +28,7 @@ import {
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
-import { act, makeEngine, type PieceSpec } from '../fixtures';
+import { act, fixtureIft, makeEngine, type PieceSpec } from '../fixtures';
 import { inCoveredArc, nearestSpine } from '../../src';
 import { testFire } from './helpers';
 
@@ -59,7 +62,7 @@ const testBreach: RuleModule = {
 };
 
 /** Germans attack first; the Russians fortify `count` Locations of the K4–K5 house (exactly that many when `exact`). */
-function game(pieces: PieceSpec[], opts: { count?: number; exact?: boolean; open?: boolean; dice?: number[]; startPhase?: string; modules?: RuleModule[] } = {}) {
+function game(pieces: PieceSpec[], opts: { count?: number; exact?: boolean; open?: boolean; dice?: number[]; startPhase?: string; modules?: RuleModule[]; counters?: Record<string, unknown> } = {}) {
   const scenario = {
     firstSide: 'ge',
     sides: [
@@ -78,6 +81,7 @@ function game(pieces: PieceSpec[], opts: { count?: number; exact?: boolean; open
     pieces,
     ...(opts.dice ? { dice: opts.dice } : {}),
     ...(opts.startPhase ? { startPhase: opts.startPhase } : {}),
+    ...(opts.counters ? { counters: opts.counters as never } : {}),
   });
 }
 const designate = (engine: Engine, state: GameState, locations: string[]) => act(engine, state, { type: 'fortify.designate', locations }).state;
@@ -399,6 +403,34 @@ describe('B23.9221: Breach by a DC', () => {
     expect(Object.values(s2.pieces).some((p) => p.tags['dcBreach'] !== undefined || p.tags['dcPlaced'] !== undefined)).toBe(false);
     expect(isFortified(engine.env(s2), 'uK4')).toBe(true);
     expect(engine.legalActions(s2, 'ge').some((a) => a.type === 'move.start' && (a['units'] as string[]).includes('l'))).toBe(true);
+  });
+
+  it('the units concealed when the DC was operably Placed take the Area Fire halved again, the others not, on the same DR (A23.3 EX, A23.1)', () => {
+    // r concealed, r2 not. Breach DR 2+3 = 5: +4 = 9, a K on the 30 column Breaches; the units: 15 FP (12 column) at 9 for r2,
+    // halved again (6 column) at 9 for r.
+    const { engine, state } = game(pieces([{ id: 'r2', def: 'ru.447', side: 'ru', hex: 'uK4' }, { id: 'q0', def: CZ_DEF_ID, side: 'ru', hex: 'uK4' }]).map((p) => (p.id === 'r' ? { ...p, tags: { concealed: true } } : p)), {
+      startPhase: 'MPh',
+      open: true,
+      modules: [...ASL, ...aslConcealmentModules],
+      counters: { [CZ_DEF_ID]: CZ_DEF },
+      dice: [2, 3, ...Array(20).fill(6)],
+    });
+    let s = designate(engine, state, ['uK4']);
+    s = act(engine, s, { type: 'move.start', units: ['g', 'l'] }).state;
+    s = act(engine, s, { type: 'move.breach', dc: 'dc', target: 'uK4' }).state;
+    for (let i = 0; i < 20 && s.phase !== 'DFPh'; i++) {
+      const d = engine.currentDecision(s)!;
+      s = act(engine, s, engine.legalActions(s, d.owner).find((x) => x.type === 'defPass' || x.type === 'move.end' || x.type === 'endPhase')!).state;
+    }
+    expect(s.pieces['dc']!.tags).toMatchObject({ dcBreach: 'uJ4', dcVsConcealed: 'r' });
+    const t = act(engine, s, { type: 'endPhase' });
+    expect(breachOf(t)).toMatchObject({ breached: true });
+    const area = t.events.filter((e) => e.type === 'sk1.fire.attack').map((e) => e.payload as { fp: number; explain: { id: string }[] })[1]!;
+    expect(area.fp).toBe(15);
+    expect(area.explain.map((n) => n.id)).toContain('asl.breach.concealed');
+    const results = Object.fromEntries(t.events.filter((e) => e.type === 'sk1.fire.result').map((e) => [(e.payload as { unit: string }).unit, (e.payload as { result: { kind: string } }).result.kind]));
+    expect(results).toEqual({ r2: fixtureIft(12, 9).kind, r: fixtureIft(6, 9).kind });
+    expect(fixtureIft(12, 9).kind).not.toBe(fixtureIft(6, 9).kind);
   });
 
   it('an Original DR of the X# or more removes the DC without a Breach or an attack', () => {

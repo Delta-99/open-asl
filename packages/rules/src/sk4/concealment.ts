@@ -393,9 +393,25 @@ export const concealmentModule: RuleModule = {
       event: 'sk1.move.dcAttempt',
       handler(ctx, ev) {
         if (!concealmentActive(ctx)) return;
-        // A DC placed against a concealed stack attacks it as Area Fire even once the attempt has made it drop its "?" (8.3.2).
-        if (concealedAt(ctx, ev.payload.target, otherSide(ctx.state, pieceOf(ctx, ev.payload.placer).side)).length) setTags(ctx, ev.payload.dc, { [T4.dcVsConcealed]: true });
+        // The placer's own "?" goes at the attempt (Case C; Q&A to A23.3 & A23.6); its targets' concealment is judged later,
+        // when the DC becomes operably Placed (`dc.concealedTargets`).
         dropConcealment(ctx, [ev.payload.placer], 'dc', hexesOf(ctx, [ev.payload.placer]));
+      },
+    });
+    // "Units that were concealed at the time the DC was operably placed" (SK4 8.3.2; ASLRB A23.1 "concealment at the time the
+    // DC is … operably-Placed", and its EX: "If the 5-2-7 were concealed when the DC was operably placed, the attack would be
+    // halved"; Q&A [Perry Cocke] to A23.1: a target that lost its "?" to Defensive First Fire on the placer before the DC was
+    // operably Placed is attacked at full FP). Full ASL: a hidden unit as a concealed one (A12.3).
+    r.contribute({
+      id: 'sk4.concealment.dc-operable',
+      query: 'dc.concealedTargets',
+      ref: 'SK4 8.3.2; ASLRB A23.1, A12.13',
+      apply(v, { placer, target }, env) {
+        if (!concealmentActive(env)) return v;
+        const side = pieceOf(env, placer).side;
+        const enemy = otherSide(env.state, side);
+        if (!enemy) return v;
+        return [...v, ...unitsAt(env, target, enemy).filter((p) => (isConcealed(p) || (!skOnly(env) && isHidden(p))) && !isVisibleTo(env, p, side)).map((p) => p.id)];
       },
     });
     r.on<{ gun: PieceId; reason: string }>({
@@ -678,16 +694,22 @@ export const concealmentModule: RuleModule = {
     // Each firer's FP is halved before Assault Fire's +1 (SK1 3.5: "after all modification"; ASLRB A7.36), so the
     // concealed targets' FP is worked out again (`vsConcealed`), not the attack's column halved.
     const concealedTargets = (env: QueryEnv, attack: FireAttackCtx): PieceId[] => {
-      // Full ASL: Residual FP is not halved vs a concealed unit (ASLRB A12.13 EXC).
-      if (!concealmentActive(env) || attack.ordnance || (attack.residual && !skOnly(env))) return [];
+      if (!concealmentActive(env)) return [];
       // B30.7: a "?" in a pillbox does not halve an attack on it (full ASL; the Starter Kit has no pillbox).
       const inPillbox = (u: PieceId) => !skOnly(env) && env.state.pieces[u]?.loc.kind === 'hex' && (env.state.pieces[u]!.loc as { sub?: string }).sub === 'pb';
-      const dcVs = attack.parts.some((p) => p.kind === 'sw' && env.state.pieces[p.piece]?.tags[T4.dcVsConcealed] === true);
+      // A DC's explosion: the units concealed when it was operably Placed, as judged then (SK4 8.3.2; ASLRB A23.1). It is
+      // no Residual FP, whatever its attack is built as.
+      if (attack.dc !== undefined) {
+        const then = String(env.state.pieces[attack.dc]?.tags[T4.dcVsConcealed] ?? '').split(' ');
+        return attack.targets.filter((u) => then.includes(u) && !inPillbox(u));
+      }
+      // Full ASL: Residual FP is not halved vs a concealed unit (ASLRB A12.13 EXC).
+      if (attack.ordnance || (attack.residual && !skOnly(env))) return [];
       // Full ASL: "Hidden Status is considered the equal of concealment" (ASLRB A12.3), so a hidden unit is attacked as Area
       // Fire as a concealed one is (A12.13, A7.23: each firer's FP halved, with its EXCs above); the Starter Kit halves an
       // attack on a hidden unit by its own reading (SK4 6.4, `sk2.hip`).
       const hiddenToo = !skOnly(env);
-      return attack.targets.filter((u) => !inPillbox(u) && (dcVs || ((isConcealed(pieceOf(env, u)) || (hiddenToo && isHidden(pieceOf(env, u)))) && !isVisibleTo(env, pieceOf(env, u), attack.side))));
+      return attack.targets.filter((u) => !inPillbox(u) && (isConcealed(pieceOf(env, u)) || (hiddenToo && isHidden(pieceOf(env, u)))) && !isVisibleTo(env, pieceOf(env, u), attack.side));
     };
     r.contribute({ id: 'sk4.concealment.area-targets', query: 'fire.areaTargets', ref: 'SK4 8.3.2', apply: (v, { attack }, env) => (v.length ? v : concealedTargets(env, attack)) });
     r.contribute({

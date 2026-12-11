@@ -322,7 +322,7 @@ const ANY_RANGE = new Set(['hit', 'sniper', 'berserk', 'overstacked', 'ife', 'ra
  * (any other action) and Case D (an Opportunity Firer designation, a CA change). Every other cause (moving, Motion, firing,
  * a hit, Case A's) costs a vehicle or an unemplaced Gun its "?" at any range in such a LOS.
  */
-const VEHICLE_NEAR = new Set(['ca', 'opportunity', 'tc', 'lltc', 'entrench', 'kindle', 'pf', 'clearance', 'leadership', 'smoke', 'dc', 'deploy', 'recombine', 'transfer', 'search', 'mopUp', 'volBreak', 'sniperCheck']);
+const VEHICLE_NEAR = new Set(['ca', 'opportunity', 'tc', 'lltc', 'entrench', 'kindle', 'pf', 'mol', 'clearance', 'leadership', 'smoke', 'dc', 'dcThrow', 'dcSet', 'deploy', 'recombine', 'transfer', 'search', 'mopUp', 'volBreak', 'sniperCheck']);
 
 /** The range within which a Good Order LOS costs `units` their "?" for `reason` (A12.121 by row). */
 function lossRange(env: QueryEnv, reason: string, units?: PieceId[]): number {
@@ -1496,6 +1496,13 @@ export const aslConcealmentModule: RuleModule = {
     r.on<{ unit: PieceId; director?: PieceId }>({ id: 'asl.cz.entrench', event: 'asl.entrench.attempt', handler: (ctx, ev) => activity(ctx, [ev.payload.unit, ev.payload.director], 'entrench') });
     r.on<{ unit: PieceId; director?: PieceId }>({ id: 'asl.cz.kindle', event: 'asl.fire.kindle', handler: (ctx, ev) => activity(ctx, [ev.payload.unit, ev.payload.director], 'kindle') });
     r.on<{ unit: PieceId }>({ id: 'asl.cz.pf', event: 'sk3.pf.check', handler: (ctx, ev) => activity(ctx, [ev.payload.unit], 'pf') });
+    // A MOL Check (Concealment Table Case C: "PF/MOL/ATMM Check").
+    r.on<{ unit: PieceId }>({ id: 'asl.cz.mol', event: 'asl.mol.check', handler: (ctx, ev) => activity(ctx, [ev.payload.unit], 'mol') });
+    // Throwing a DC (Case C; Q&A [K33-d] to A23.3 & A23.6), before its DR: lost even if it malfunctions.
+    r.on<{ thrower: PieceId }>({ id: 'asl.cz.dcThrow', event: 'asl.dc.throw', handler: (ctx, ev) => activity(ctx, [ev.payload.thrower], 'dcThrow') });
+    // Setting a DC, by the setter and the leader assisting it (Case C, at the declaration; its all-MF expenditure is Non-Assault
+    // Movement, Case A, answered on the DEFENDER's First Fire as any expenditure). Its detonation NTC is exempt (Case C EXC).
+    r.on<{ setter: PieceId; leader?: PieceId }>({ id: 'asl.cz.dcSet', event: 'asl.dc.set', handler: (ctx, ev) => activity(ctx, [ev.payload.setter, ev.payload.leader], 'dcSet') });
     r.on<{ units: PieceId[]; director?: PieceId }>({ id: 'asl.cz.clearance', event: 'asl.clearance.dr', handler: (ctx, ev) => activity(ctx, [...(ev.payload.units ?? []), ev.payload.director], 'clearance') });
     // A12.11: "an unpossessed SW ... cannot gain/retain a '?'".
     r.on<{ id: PieceId; loc: { kind: string } }>({

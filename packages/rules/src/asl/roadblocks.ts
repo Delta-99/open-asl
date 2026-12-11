@@ -765,7 +765,8 @@ export const aslRoadblocksModule: RuleModule = {
     r.procedure<AttackResolvedFn>(FP.attackResolved, (next) => (ctx, info) => {
       if (heIft && heIft.dr === undefined && info.by === 'he' && info.target === heIft.loc && info.originalDr !== undefined) heIft.dr = info.originalDr;
       next?.(ctx, info);
-      if (info.by !== 'dc' || info.malfunctioned || info.originalDr === undefined || !isGroundLoc(info.target)) return;
+      // "Placed" (B29.5 with its errata [J11]): a Thrown DC never affects a roadblock.
+      if (info.by !== 'dc' || (info.dc && info.dc.form !== 'placed') || info.malfunctioned || info.originalDr === undefined || !isGroundLoc(info.target)) return;
       const placedFrom = (ctx.state.ext[DC_FROM] as Record<string, HexId> | undefined)?.[info.target];
       const c = placedFrom ? roadblockBetween(ctx, placedFrom, hexOfLoc(info.target)) : null;
       if (!c) return;

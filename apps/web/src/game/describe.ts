@@ -18,8 +18,8 @@ export function phaseSide(phase: string, attacker: SideId, sides: readonly SideI
 /** Ammunition names for the log (SK4 6.2). */
 const AMMO_LABEL: Record<string, string> = { HE: 'HE', AP: 'AP', HEAT: 'HEAT', APCR: 'APCR', APDS: 'APDS', SMOKE: 'Smoke', WP: 'WP' };
 
-const CLEAR_NAME: Record<string, string> = { wire: 'Wire', rubble: 'rubble', roadblock: 'roadblock', mines: 'minefield' };
-const CLEAR_RULE: Record<string, string> = { wire: 'B24.73', rubble: 'B24.71', roadblock: 'B24.76', mines: 'B24.74' };
+const CLEAR_NAME: Record<string, string> = { wire: 'Wire', rubble: 'rubble', roadblock: 'roadblock', mines: 'minefield', setDc: 'Set DC' };
+const CLEAR_RULE: Record<string, string> = { wire: 'B24.73', rubble: 'B24.71', roadblock: 'B24.76', mines: 'B24.74', setDc: 'B24.75' };
 const resultText = (r: IftResult) =>
   r.kind === 'none' ? 'no effect' : r.kind === 'KIA' ? `${r.n}KIA` : r.kind === 'K' ? `K/${r.n}` : r.kind === 'MC' ? `${r.n}MC` : r.kind;
 
@@ -167,6 +167,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
     t === 'sniper' ? `the ${statics(env).scenario.sides.find((x) => attacker !== undefined && x.side !== attacker)?.name ?? 'enemy'} Sniper` : t === 'cz' ? 'the "?" stack' : t.startsWith('cz:') ? `concealed unit ${t.slice(3)}` : t.startsWith('u:') ? `unseen unit ${t.slice(2)}` : env.state.pieces[t] ? pieceLabel(env, env.state.pieces[t]!) : t;
   // "?" counters taken off as part of a Dummy removal the log tells as one line (asl.cz.dummyRemoved, its cause given).
   const dummyCovered = new Set<number>();
+  // Full ASL: a MOL at an AFV with no other non-armored unit in its Location makes no IFT attack (ASLRB A22.612): its attack
+  // line, which follows, tells only the To Kill DR. Target Location → the AFV.
+  const molNoIft = new Map<string, string>();
   events.forEach((e, i) => {
     if (e.type !== 'piece.eliminated') return;
     const reason = (e.payload as { reason?: string }).reason;
@@ -396,12 +399,71 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const directors = ((a as { directors?: string[] }).directors ?? []).filter((d) => !hiddenFrom(d));
         const drmNotesOf = [...noteLabels(p['explain']), ...secretFort];
         const strength = strengthText(p);
+        // Full ASL: a Thrown DC's two attacks (ASLRB A23.6): its thrower names it, and which Location it is.
+        const thrown = (a as { dcThrown?: { thrower: string; loc: 'target' | 'thrower' } }).dcThrown;
+        // Full ASL: a Set DC's detonation (ASLRB A23.71): 36 FP at -3, no TEM, in its own Location.
+        const setDc = (a as { dcSet?: { detonator: string } }).dcSet;
+        if (setDc) {
+          const where = locText(a.target);
+          out.push({
+            seq: e.seq,
+            kind: 'fire',
+            title: `Set DC → ${where}`,
+            rows: [
+              { k: 'Strength', v: `${p['fp']} FP → ${strength}`, mods: fpMods },
+              ...(area ? [{ k: 'Area Fire', v: `vs the concealed unit${area.targets.length === 1 ? '' : 's'}: ${area.fp} FP → ${area.column ?? 'no'} column`, mods: noteLabels(area.fpExplain) }] : []),
+              { k: 'Roll', v: `DR ${drText(dr)}` },
+              { k: 'DRM, all', v: `${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`, mods: drmNotesOf.length ? drmNotesOf : ['none'] },
+            ],
+            text: `Set DC detonates in ${where}: ${p['fp']} FP → ${strength}${areaText}, DR ${drText(dr)}, DRM ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']} (no TEM; ASLRB A23.71)`,
+            ...(detail ? { detail } : {}),
+          });
+          break;
+        }
+        if (thrown) {
+          const where = thrown.loc === 'thrower' ? `the Thrower's Location ${hexLabel(a.target)}` : hexLabel(a.target);
+          out.push({
+            seq: e.seq,
+            kind: 'fire',
+            title: `${name(thrown.thrower)} → ${where} · Thrown DC`,
+            rows: [
+              { k: 'Strength', v: `${p['fp']} FP → ${strength}`, mods: fpMods },
+              ...(area ? [{ k: 'Area Fire', v: `vs the concealed unit${area.targets.length === 1 ? '' : 's'}: ${area.fp} FP → ${area.column ?? 'no'} column`, mods: noteLabels(area.fpExplain) }] : []),
+              { k: 'Roll', v: `DR ${drText(dr)}` },
+              { k: 'DRM, all', v: `${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`, mods: drmNotesOf.length ? drmNotesOf : ['none'] },
+            ],
+            text: `Thrown DC (${name(thrown.thrower)}) on ${where}: ${p['fp']} FP → ${strength}${areaText}, DR ${drText(dr)}, DRM ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`,
+            ...(detail ? { detail } : {}),
+            ...(thrown.loc === 'target' && from.length && from.some((h) => h !== a.target) ? { los: { from: from.filter((h) => h !== a.target), to: a.target } } : {}),
+          });
+          break;
+        }
+        // Full ASL: the unit whose MOL is in the attack (ASLRB A22.611), a firer even when its own FP is not.
+        const mol = (a as { mol?: string }).mol;
+        const firers = [...a.parts, ...(mol && !a.parts.includes(mol) ? [mol] : [])];
+        const alone = mol ? molNoIft.get(a.target) : undefined;
+        if (alone !== undefined) {
+          molNoIft.delete(a.target);
+          out.push({
+            seq: e.seq,
+            kind: 'fire',
+            title: `${firers.map(name).join(', ')} → ${hexLabel(a.target)} · ${FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire'} with a MOL`,
+            rows: [
+              { k: 'MOL', v: `${name(mol!)} throws it at ${name(alone)}` },
+              { k: 'Roll', v: `DR ${drText(dr)}: the MOL To Kill DR` },
+            ],
+            text: `${FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire'} with a MOL at ${name(alone)} in ${hexLabel(a.target)}: DR ${drText(dr)}, the To Kill DR; no IFT attack, no other non-armored unit in its Location (ASLRB A22.612)`,
+            ...(from.length && from.some((h) => h !== a.target) ? { los: { from: from.filter((h) => h !== a.target), to: a.target } } : {}),
+          });
+          break;
+        }
         out.push({
           seq: e.seq,
           kind: 'fire',
-          title: `${a.parts.length ? a.parts.map(name).join(', ') : 'Residual FP'} → ${hexLabel(a.target)} · ${a.parts.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP'}${a.snap ? ' (Snap Shot)' : ''}${a.spray ? ' (Spraying Fire)' : ''}`,
+          title: `${firers.length ? firers.map(name).join(', ') : 'Residual FP'} → ${hexLabel(a.target)} · ${firers.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP'}${mol ? ' with a MOL' : ''}${a.snap ? ' (Snap Shot)' : ''}${a.spray ? ' (Spraying Fire)' : ''}`,
           rows: [
             ...(directors.length ? [{ k: 'Directed', v: directors.map(name).join(', ') }] : []),
+            ...(mol ? [{ k: 'MOL', v: `${name(mol)} throws it: +4 FP after all modification (ASLRB A22.611)` }] : []),
             { k: 'Strength', v: `${p['fp']} FP → ${strength}`, mods: fpMods },
             ...(area ? [{ k: 'Area Fire', v: `vs the concealed unit${area.targets.length === 1 ? '' : 's'}: ${area.fp} FP → ${area.column ?? 'no'} column`, mods: noteLabels(area.fpExplain) }] : []),
             ...(mgLong ? [{ k: 'Area Fire', v: `vs Infantry beyond 16 hexes (SK1 4.1; ASLRB A9.4): ${mgLong.fp} FP → ${mgLong.column ?? 'no'} column`, mods: noteLabels(mgLong.fpExplain) }] : []),
@@ -410,7 +472,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
             { k: 'DRM, all', v: `${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`, mods: drmNotesOf.length ? drmNotesOf : ['none'] },
           ],
           // A cowering attack (original doubles, no leader directing; SK1 3.2) is resolved columns lower: both shown.
-          text: `${a.parts.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP'}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''}${sprayed} on ${hexLabel(a.target)}: ${p['fp']} FP → ${strength}${areaText}, DR ${drText(dr)}, DRM ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`,
+          text: `${firers.length ? (FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire') : 'Residual FP'}${mol ? ' with a MOL' : ''}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''}${sprayed} on ${hexLabel(a.target)}: ${p['fp']} FP → ${strength}${areaText}, DR ${drText(dr)}, DRM ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`,
           ...(detail ? { detail } : {}),
           ...(from.length && from.some((h) => h !== a.target) ? { los: { from: from.filter((h) => h !== a.target), to: a.target, ...(a.at ? { at: a.at } : {}), ...(a.snap ? { snap: a.snap } : {}) } } : {}),
         });
@@ -422,7 +484,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({
           seq: e.seq,
           kind: 'fire',
-          text: `${FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire'}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''}${sprayText(a.spray, hexLabel)} on ${hexLabel(a.target)} from ${from}: no LOS (${(p['blockedBy'] as string[]).join('; ')}) — ${a.parts.map(name).join(', ')} fired for nothing${p['dr'] ? ` (DR ${drText(p['dr'] as number[])} for breakdown and ROF${p['cowered'] ? ', cowers' : ''})` : ''}`,
+          text: `${FIRE_MODE_NAME[a.mode ?? ''] ?? 'Fire'}${a.snap ? ` (Snap Shot at ${a.snap.map(hexLabel).join('-')})` : ''}${sprayText(a.spray, hexLabel)} on ${hexLabel(a.target)} from ${from}: ${p['obstructed'] ? 'LOS obstructed: a FT cannot attack at Long Range through it (ASLRB A22.32)' : `no LOS (${(p['blockedBy'] as string[]).join('; ')})`} — ${a.parts.map(name).join(', ')} fired for nothing${p['dr'] ? ` (DR ${drText(p['dr'] as number[])} for breakdown and ROF${p['cowered'] ? ', cowers' : ''})` : ''}`,
           los: { from: p['from'] as string[], to: a.target, ...(a.at ? { at: a.at } : {}), ...(a.snap ? { snap: a.snap } : {}), blocked: true },
         });
         break;
@@ -460,8 +522,11 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         // vehicle's own (SK4 7.7).
         const checks = (x: (typeof events)[number]) =>
           (x.type === 'sk1.check' && (x.payload as { unit: string }).unit === p['unit']) || (x.type === 'sk3.vehicle.check' && (x.payload as { vehicle: string }).vehicle === p['unit']);
-        const noCheck =
-          (p['result'] as IftResult).kind === 'PTC' && !events.slice(at + 1).some((x, k, rest) => checks(x) && !rest.slice(0, k).some((y) => y.type === 'sk1.fire.attack'));
+        // Only once the attack's results have all been shown and something followed them: a log revealed step by step must
+        // not call the PTC "no effect" before its check event arrives.
+        const after = events.slice(at + 1);
+        const settled = after.some((x) => x.type !== 'sk1.fire.result' && x.type !== 'dice.rolled');
+        const noCheck = (p['result'] as IftResult).kind === 'PTC' && settled && !after.some((x, k, rest) => checks(x) && !rest.slice(0, k).some((y) => y.type === 'sk1.fire.attack'));
         out.push({
           seq: e.seq,
           kind: 'fire',
@@ -824,7 +889,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       case 'asl.clearance.declared': {
         const t = p['task'] as { kind: string; loc: string; units: string[]; director?: string };
-        out.push({ seq: e.seq, kind: 'info', text: `  🧹 ${t.units.map(name).join(', ')}${t.director ? ` (directed by ${name(t.director)})` : ''} ${p['joined'] ? 'join the work on' : 'start clearing'} the ${CLEAR_NAME[t.kind] ?? t.kind} in ${hexLabel(hexOfLoc(t.loc))}: TI, DR at the end of the CCPh${t.kind === 'roadblock' || t.kind === 'rubble' ? ', Hazardous Movement' : ''} (ASLRB ${CLEAR_RULE[t.kind] ?? ''})` });
+        out.push({ seq: e.seq, kind: 'info', text: `  🧹 ${t.units.map(name).join(', ')}${t.director ? ` (directed by ${name(t.director)})` : ''} ${p['joined'] ? 'join the work on' : 'start clearing'} the ${CLEAR_NAME[t.kind] ?? t.kind} in ${t.kind === 'setDc' ? locText(t.loc) : hexLabel(hexOfLoc(t.loc))}: TI, DR at the end of the CCPh${t.kind === 'roadblock' || t.kind === 'rubble' ? ', Hazardous Movement' : ''} (ASLRB ${CLEAR_RULE[t.kind] ?? ''})` });
         break;
       }
       case 'asl.clearance.dr': {
@@ -885,7 +950,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.fire.flame': {
         const src = p['source'] as string;
         const from = p['from'] as string | undefined;
-        if (src === 'spread' || src === 'gust' || src === 'heavy' || src === 'kindle' || src === 'ft' || src === 'he' || src === 'dc') break;
+        if (src === 'spread' || src === 'gust' || src === 'heavy' || src === 'kindle' || src === 'ft' || src === 'he' || src === 'dc' || src === 'mol') break;
         out.push({ seq: e.seq, kind: 'info', text: `  🔥 A Flame in ${locText(p['loc'] as string)}${from ? ` from ${locText(from)}` : ''}${src === 'ssr' ? ' (scenario)' : ''}` });
         break;
       }
@@ -1869,8 +1934,23 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const r = p['result'] as string;
         const text = p['tk'] === null
           ? `${name(p['weapon'] as string)} hits ${name(p['target'] as string)} (${p['location']} ${p['facing']}): ${p['ammo']} has no To Kill number`
+          : p['ammo'] === 'MOL'
+            ? (() => {
+                // Full ASL: the MOL's To Kill DR is the attack's IFT DR (ASLRB A22.612): < Final TK# a burning wreck, = eliminated.
+                const total = dr![0] + dr![1];
+                const out = r === 'kill' ? (total === p['finalTk'] ? 'eliminated (DR = Final TK#, ASLRB C7.5)' : 'a burning wreck (ASLRB C7.6)') : 'no effect';
+                return `  MOL To Kill ${name(p['target'] as string)} (${p['location']} ${p['facing']}), thrown by ${name(p['weapon'] as string)}: TK ${p['finalTk']} (${noteLabels(p['explain']).join(', ')}), the attack's DR ${drText(dr!)} → ${out}`;
+              })()
           : p['ammo'] === 'FT'
-            ? `Flamethrower To Kill ${name(p['target'] as string)}: TK ${p['finalTk']} (${noteLabels(p['explain']).join(', ')}), DR ${drText(dr!)} → ${r === 'kill' ? 'burns' : r === 'shock' ? 'Shock' : r === 'dud' ? 'dud' : 'no effect'}`
+            ? (() => {
+                // Full ASL: the hull or turret and its facing from the TK DR (C3.9, D3.2), DRM to the DR (C7.344); the Starter
+                // Kit's HE & Flame table is always hull, side, no DRM (SK4 4.2).
+                const drm = (p['drm'] as number | undefined) ?? 0;
+                const aspect = p['location'] !== 'hull' || p['facing'] !== 'side' ? ` (${p['location']} ${p['facing']})` : '';
+                const drmText = drm ? ` ${drm > 0 ? '+' : ''}${drm} = ${dr![0] + dr![1] + drm}` : '';
+                const out = r === 'kill' ? (dr![0] + dr![1] + drm === p['finalTk'] ? 'eliminated (DR = Final TK#, ASLRB C7.5)' : 'burns') : r === 'shock' ? 'Shock' : r === 'dud' ? 'dud' : 'no effect';
+                return `Flamethrower To Kill ${name(p['target'] as string)}${aspect}: TK ${p['finalTk']} (${noteLabels(p['explain']).join(', ')}), DR ${drText(dr!)}${drmText}${drm ? ` (${noteLabels(p['drmExplain']).join(', ')})` : ''} → ${out}`;
+              })()
           : `To Kill ${name(p['target'] as string)}: ${p['location']} ${p['facing']} AF ${p['af']}, ${p['ammo']}${p['ch'] ? ' CH ×2' : ''} TK ${p['modifiedTk']} − ${p['af']} = ${p['finalTk']}, DR ${drText(dr!)} → ${
               r === 'kill' ? 'destroyed' : r === 'immobilized' ? 'Immobilized' : r === 'shock' ? 'Shock' : r === 'stun' ? (p['stunned'] === 'STUN' ? 'STUN' : 'Stun') : r === 'possibleShock' ? `Possible Shock (${p['shocked'] ? 'Shocked' : 'crew holds'})` : r === 'dud' ? 'dud' : 'no effect'
             }`;
@@ -1947,7 +2027,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'sk3.dcPlacement': {
         const dr = p['dr'] as [number, number];
         const r = p['result'] as string;
-        out.push({ seq: e.seq, kind: 'fire', text: `DC placement vs ${name(p['vehicle'] as string)}: DR ${drText(dr)}${(p['drm'] as number) ? ` ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']}` : ''} = ${p['final']} → ${r === 'armor' ? 'against the armor (TK 16)' : r === 'crew' ? 'a full-strength attack on the CE crew only' : 'an area attack: the AFV is spared'}`, detail: noteLabels(p['explain']).join(', ') });
+        out.push({ seq: e.seq, kind: 'fire', text: `${p['thrown'] ? `Thrown DC Position DR vs ${name(p['vehicle'] as string)} (ASLRB C7.346)` : `DC placement vs ${name(p['vehicle'] as string)}`}: DR ${drText(dr)}${(p['drm'] as number) ? ` ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']}` : ''} = ${p['final']} → ${r === 'armor' ? (p['aerialAf'] !== undefined ? `Optimally Positioned: against the Aerial AF ${p['aerialAf']} (TK 16, ASLRB C7.346)` : 'against the armor (TK 16)') : r === 'crew' ? 'a full-strength attack on the CE crew only' : 'Area Fire on the other units in the Location: the AFV is spared'}`, detail: noteLabels(p['explain']).join(', ') });
         break;
       }
       case 'sk3.vehicle.status': {
@@ -2001,6 +2081,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const v = name(p['vehicle'] as string);
         const kind = p['kind'] as string;
         const text =
+          kind === 'begin' ? `${v} begins its move stopped, without starting` :
           kind === 'start' ? (p['mp'] === 0 ? `${v} moves on in Motion (no start MP)` : `${v} starts (${p['mp']} MP)`) :
           kind === 'restart' ? `${v} starts again (1 MP)` :
           kind === 'stop' ? `${v} stops${(p['mp'] as number) > 0 ? ' (1 MP)' : ''}` :
@@ -2021,6 +2102,111 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const dr = p['dr'] as [number, number];
         const r = p['result'] as string;
         out.push({ seq: e.seq, kind: 'move', text: `${name(p['vehicle'] as string)} Mechanical Reliability DR ${drText(dr)}: ${r === 'ok' ? 'runs' : r === 'stall' ? `stalls, ${p['wasted']} MP wasted (Russian Vehicle Note M)` : 'breaks down: Immobilized'}` });
+        break;
+      }
+      case 'asl.mol.check': {
+        const notes = (p['notes'] as string[]).join(', ');
+        out.push({
+          seq: e.seq,
+          kind: 'fire',
+          text: `${name(p['unit'] as string)} MOL Check${p['use'] === 'kindle' ? ' (Kindling)' : ''}: dr ${p['dr']}${p['drm'] ? ` ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']} = ${p['final']}` : ''} (final 1-3 has a MOL, ASLRB A22.611) → ${
+            !p['passed'] ? (p['use'] === 'kindle' ? 'no MOL: the attempt goes on with no DRM (ASLRB A22.613)' : p['noAttack'] ? 'no MOL and no attack: a HS, crew or SMC that fails may not attack at all (ASLRB A22.611)' : p['use'] === 'afv' ? 'no MOL: the attack, less the MOL\'s 4 FP, is made on every non-armored unit in the Location (ASLRB A22.612)' : 'no MOL') : p['use'] === 'kindle' ? 'MOL: +2 to its Kindling DR (ASLRB A22.613)' : p['use'] === 'afv' ? 'MOL: the attack\'s DR is its To Kill DR vs the AFV (ASLRB A22.612)' : 'MOL: +4 FP'
+          }`,
+          ...(notes ? { detail: notes } : {}),
+        });
+        break;
+      }
+      case 'asl.dc.throw': {
+        const v = p['vehicle'] as string | undefined;
+        const at = `${hexLabel(p['target'] as string)}${v ? ` at ${name(v)}` : ''}`;
+        const drm = v ? `the Position DR +2${p['afph'] ? ' +1 (AFPh)' : ''}` : `+2${p['afph'] ? ' +1 (AFPh)' : ''}`;
+        const second = p['throwerAttack'] ? `; then its own Location ${hexLabel(p['from'] as string)}, +3${p['afph'] ? ' +1' : ''}` : `; its own Location is not attacked: ${String(p['throwerSpared'] ?? '')}`;
+        out.push({ seq: e.seq, kind: 'fire', text: `${name(p['thrower'] as string)} Throws a DC at ${at} (${FIRE_MODE_NAME[p['mode'] as string] ?? 'Fire'}; X# ${p['x']}): ${drm}${second} (ASLRB A23.6)` });
+        break;
+      }
+      case 'asl.dc.malfunction': {
+        const on = p['on'] === 'toKill' ? 'To Kill DR' : 'DR';
+        out.push({ seq: e.seq, kind: 'fire', text: `  The Thrown DC malfunctions: ${on} ${drText(p['dr'] as [number, number])} ≥ X# ${p['x']}; it is removed without detonating, and nothing is attacked (ASLRB A23.4)` });
+        break;
+      }
+      case 'asl.dc.set': {
+        const lead = p['leader'] ? `, ${name(p['leader'] as string)} assisting` : '';
+        out.push({ seq: e.seq, kind: 'move', text: `${name(p['setter'] as string)} Sets a DC in ${locText(p['loc'] as string)}${lead}: all of its MF (${p['mf']}) as Hazardous Movement (ASLRB A23.7, A4.62)` });
+        break;
+      }
+      case 'asl.dc.setDr': {
+        const who = name(p['setter'] as string);
+        if (p['why']) {
+          out.push({ seq: e.seq, kind: 'move', text: `  ${who} was ${String(p['why'])} before its dr: the DC is not Set (ASLRB A23.7)` });
+          break;
+        }
+        if (p['dr'] === undefined) {
+          out.push({ seq: e.seq, kind: 'move', text: `  Set DC dr: ${p['set'] ? 'the DC is Set' : 'the DC is not Set'} (ASLRB A23.7)` });
+          break;
+        }
+        const drm = p['drm'] ? ` ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']} (${name(p['leader'] as string)})` : '';
+        out.push({ seq: e.seq, kind: 'move', text: `  Set DC dr ${p['dr']}${drm} vs US# ${p['us']}: ${p['set'] ? 'the DC is Set' : 'the DC is not Set; it stays with its unit'} (ASLRB A23.7)` });
+        break;
+      }
+      case 'asl.dc.setPlaced': {
+        const recs = (p['records'] as { dc: string; loc: string; detonator?: string; hidden: boolean }[]) ?? [];
+        for (const r of recs) {
+          const det = r.detonator ? `; detonator ${name(r.detonator)}` : '';
+          const how = p['ssr'] ? `Set before play${r.hidden ? ', hidden' : ''}` : 'Set';
+          out.push({ seq: e.seq, kind: 'info', text: `  ▣ Set DC in ${locText(r.loc)}: ${how}${det} (ASLRB A23.7)` });
+        }
+        break;
+      }
+      case 'asl.dc.setRemoved':
+        out.push({ seq: e.seq, kind: 'info', text: `  ▣ Set DC in ${locText(p['loc'] as string)} removed: ${String(p['reason'] ?? '')} (ASLRB A23.72)` });
+        break;
+      case 'asl.dc.setRevealed': {
+        const r = p['record'] as { loc: string } | null;
+        if (r) out.push({ seq: e.seq, kind: 'info', text: `  ▣ A hidden Set DC in ${locText(r.loc)} is revealed (${p['reason'] === 'search' ? 'Searching' : 'its detonation'}; ASLRB A23.72)` });
+        break;
+      }
+      case 'asl.dc.detonate': {
+        const det = p['detonator'] as string | undefined;
+        const who = det ? `${name(det)}${p['from'] ? ` (${locText(p['from'] as string)})` : ''}` : 'its detonator';
+        const drm = p['drm'] ? ` ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']}` : '';
+        const vs = p['morale'] !== undefined ? ` vs ${p['morale']}` : '';
+        out.push({
+          seq: e.seq,
+          kind: 'fire',
+          text: `${who} detonates the Set DC in ${locText(p['loc'] as string)} (${FIRE_MODE_NAME[p['mode'] as string] ?? 'Fire'}): NTC DR ${drText(p['dr'] as [number, number])}${drm}${vs} — ${p['passed'] ? 'passed: it detonates' : 'failed: no detonation; the attempt was its use of a SW'} (ASLRB A23.7)`,
+        });
+        break;
+      }
+      case 'asl.dc.setMalfunction': {
+        const n = p['enemies'] as number;
+        out.push({ seq: e.seq, kind: 'fire', text: `  The Set DC malfunctions: DR ${drText(p['dr'] as [number, number])}${n ? ` +${n} (enemy Infantry unit${n === 1 ? '' : 's'} there)` : ''} ≥ X# ${p['x']}; it is removed without detonating (ASLRB A23.7)` });
+        break;
+      }
+      case 'asl.dc.setDestruction':
+        out.push({ seq: e.seq, kind: 'fire', text: `  Random SW Destruction of the Set DC in ${locText(p['loc'] as string)}: dr ${p['dr']} on the ${p['column']} column: ${p['destroyed'] ? `${String(p['result'])}, eliminated` : 'it survives'} (ASLRB A9.74, A23.72)` });
+        break;
+      case 'asl.dc.detonator': {
+        const d = p['detonator'] as string | null;
+        const c = p['choose'] as string[] | undefined;
+        const text = c
+          ? `  Set DC detonator Deployed: record which HS keeps the ability, ${c.map((h) => name(h)).join(' or ')} (Q&A to ASLRB A23.7)`
+          : d
+            ? `  Set DC detonator recorded: ${name(d)} (Q&A to ASLRB A23.7)`
+            : '  The Set DC has no detonator any more: the ability is never transferred (Q&A to ASLRB A23.7)';
+        out.push({ seq: e.seq, kind: 'info', text });
+        break;
+      }
+      case 'asl.mol.noIft':
+        molNoIft.set(p['target'] as string, p['vehicle'] as string);
+        break;
+      case 'asl.mol.tkNegated':
+        out.push({ seq: e.seq, kind: 'fire', text: `  MOL coloured dr 6: ${name(p['thrower'] as string)}'s To Kill attempt is negated, and no Collateral Attack (ASLRB A22.612)` });
+        break;
+      case 'asl.mol.coloured': {
+        const f = p['flame'] as { loc: string; white: number; drm: number; explain: string[]; placed: boolean } | null;
+        const flame = f ? (f.placed ? `; a Flame in ${locText(f.loc)}` : `; no Flame in ${locText(f.loc)} (white dr ${f.white}${f.drm ? ` ${f.drm} = ${f.white + f.drm}` : ''}${f.explain.length ? `: ${f.explain.join(', ')}` : ''})`) : '';
+        const what = p['colored'] === 6 ? `${name(p['thrower'] as string)}'s FP and the MOL voided${p['breaks'] ? `, ${name(p['thrower'] as string)} breaks` : ' (berserk: unaffected)'}` : 'the MOL sets the target alight';
+        out.push({ seq: e.seq, kind: 'fire', text: `  MOL coloured dr ${p['colored']}: ${what}${flame} (ASLRB A22.6111)` });
         break;
       }
       case 'sk3.pf.check': {
@@ -2232,7 +2418,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'sk4.concealment.lost': {
-        const why: Record<string, string> = { ccReaction: 'attacked by CC Reaction Fire in a Good Order enemy\'s LOS (ASLRB A12.141, D7.21)', sniper: 'attacked by a Sniper dr in a Good Order enemy\'s LOS (ASLRB A12.121, Case A/E; A14.3)', detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s or vehicle\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', reduced: 'suffered Casualty Reduction (ASLRB A12.14)', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex', searched: 'in a Location successfully Searched (ASLRB A12.152, Case A/F)', search: 'Searched in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mopUp: 'declared Mopping Up in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', berserk: 'went berserk in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', overstacked: 'overstacked in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', captured: 'captured (ASLRB A12.121, Case A)', ife: 'its Gun used IFE in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', range0: 'its Gun fired at a range of zero in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', opportunity: 'designated an Opportunity Firer in a Good Order enemy\'s LOS (ASLRB A12.14)', tc: 'took a Task Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', lltc: 'took a Leader Loss check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', entrench: 'attempted to entrench in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', kindle: 'attempted to set a Fire in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', pf: 'took a PF check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', clearance: 'made a Clearance attempt in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', sniperCheck: 'made a Sniper Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C; A14.4)', caseH: 'out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.2, Case H)', motion: 'in Motion in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', vehicleHit: 'a vehicle hit by ordnance in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', immobilized: 'Immobilized by A-T mines in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', smokeDispenser: 'fired its Smoke Dispenser in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', wreck: 'wrecked: a wreck has no crew (ASLRB A12.1)', pushed: 'pushed its Gun in a Good Order enemy\'s LOS (ASLRB A12.121, Case A)' };
+        const why: Record<string, string> = { ccReaction: 'attacked by CC Reaction Fire in a Good Order enemy\'s LOS (ASLRB A12.141, D7.21)', sniper: 'attacked by a Sniper dr in a Good Order enemy\'s LOS (ASLRB A12.121, Case A/E; A14.3)', detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', dcThrow: 'threw a DC in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', dcSet: 'Set a DC in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s or vehicle\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', reduced: 'suffered Casualty Reduction (ASLRB A12.14)', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex', searched: 'in a Location successfully Searched (ASLRB A12.152, Case A/F)', search: 'Searched in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mopUp: 'declared Mopping Up in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', berserk: 'went berserk in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', overstacked: 'overstacked in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', captured: 'captured (ASLRB A12.121, Case A)', ife: 'its Gun used IFE in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', range0: 'its Gun fired at a range of zero in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', opportunity: 'designated an Opportunity Firer in a Good Order enemy\'s LOS (ASLRB A12.14)', tc: 'took a Task Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', lltc: 'took a Leader Loss check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', entrench: 'attempted to entrench in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', kindle: 'attempted to set a Fire in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', pf: 'took a PF check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mol: 'took a MOL Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', clearance: 'made a Clearance attempt in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', sniperCheck: 'made a Sniper Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C; A14.4)', caseH: 'out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.2, Case H)', motion: 'in Motion in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', vehicleHit: 'a vehicle hit by ordnance in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', immobilized: 'Immobilized by A-T mines in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', smokeDispenser: 'fired its Smoke Dispenser in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', wreck: 'wrecked: a wreck has no crew (ASLRB A12.1)', pushed: 'pushed its Gun in a Good Order enemy\'s LOS (ASLRB A12.121, Case A)' };
         // A vehicle's "?" goes for MP spent in a Good Order enemy's LOS, at any range (the Concealment Table's vehicle row,
         // Case B; ASLRB A12.2): it has no Assault Movement.
         const units = p['units'] as string[];
@@ -2271,6 +2457,17 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({ seq: e.seq, kind: 'info', text: `  ? ${hexLabel(p['loc'] as string)}: ${what} removed: ${why[p['reason'] as string] ?? p['reason']}` });
         break;
       }
+      case 'asl.ft.unseen': {
+        const loc = hexLabel(p['target'] as string);
+        out.push({
+          seq: e.seq,
+          kind: 'fire',
+          text: p['kind'] === 'hidden'
+            ? `${name(p['ft'] as string)} attacks any hidden vehicle in ${loc}: a To Kill DR whether or not one is there (+2 Case K; ASLRB A22.34, C7.344)`
+            : `${name(p['ft'] as string)} predesignates the 5/8" "?" in ${loc} as an AFV (+2 Case K; ASLRB A22.34, C7.344)`,
+        });
+        break;
+      }
       case 'asl.cz.noVehicle': {
         out.push({ seq: e.seq, kind: 'info', text: `  ? The hit on the 5/8" "?" in ${hexLabel(p['loc'] as string)} strikes no vehicle: none is there (ASLRB C3.31)` });
         break;
@@ -2305,6 +2502,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         if (p['mines'] === 'dummy') bits.push('a Dummy minefield, removed (B28.47)');
         for (const k of p['forts'] as string[]) bits.push(`a hidden ${k} revealed (A12.33)`);
         for (const l of p['fortified'] as string[]) bits.push(`${levelOfLoc(l) ? `level ${levelOfLoc(l)}` : 'the ground level'} is a Fortified Location (B23.911)`);
+        for (const l of (p['setDc'] as string[] | undefined) ?? []) bits.push(`a hidden Set DC${levelOfLoc(l) ? ` on level ${levelOfLoc(l)}` : ''} revealed (A23.72)`);
         out.push({ seq: e.seq, kind: 'info', text: `  ${hexLabel(p['hex'] as string)}: ${bits.length ? bits.join('; ') : 'nothing found'}` });
         break;
       }

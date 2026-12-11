@@ -372,6 +372,8 @@ export const aslHeroesModule: RuleModule = {
     });
     // "Each PF check constitutes the use of a SW" (SK4 4.4.2), whether or not it yields a shot.
     r.on<{ unit: PieceId }>({ id: 'asl.hero.pfCheck', event: 'sk3.pf.check', handler: (ctx, ev) => markHeroSw(ctx, ev.payload.unit) });
+    // "A MOL Check counts as use of a SW" (ASLRB A22.611), whether or not it passes.
+    r.on<{ unit: PieceId }>({ id: 'asl.hero.molCheck', event: 'asl.mol.check', handler: (ctx, ev) => markHeroSw(ctx, ev.payload.unit) });
     r.on<{ phase: string }>({
       id: 'asl.hero.swPhaseEnd',
       event: 'turn.phaseEnded',

@@ -11,7 +11,7 @@ import { fortifiableBuildings, fortifiableLocations, fortifiedKnownTo, fortified
 import { knownEnemyAt } from '../sk1/known';
 import { P as MP, type FlushFn } from '../sk1/morale';
 import { MOVE_ENTER, MOVE_FINISH, MOVE_LEFT_IN_BYPASS, moveInternals, moveLoc, moveState, type MoveEnterFn, type MoveFinishFn, type MoveLeftInBypassFn, type MoveState } from '../sk1/movement';
-import { drmNotes, gun, isGoodOrder, isPinned, mmc, pieceOf, setTags, squadEquivalents, sw } from '../sk1/status';
+import { dcUserXPenalty, drmNotes, gun, isGoodOrder, isPinned, mmc, pieceOf, setTags, squadEquivalents, sw } from '../sk1/status';
 import { revealHex } from '../sk2/hip';
 import { T4 } from '../sk4/status';
 import { hasWa } from './wallAdvantage';
@@ -360,9 +360,9 @@ export const aslFortifiedModule: RuleModule = {
         moveInternals.afterMfExpenditure(ctx);
       },
     });
-    r.procedure<ResolveDcFn>(FPP.resolveDc, (next) => (ctx, dc) => {
+    r.procedure<ResolveDcFn>(FPP.resolveDc, (next) => (ctx, dc, opts) => {
       const toward = dc.tags['dcBreach'] as HexId | undefined;
-      if (!toward) return next?.(ctx, dc);
+      if (!toward) return next?.(ctx, dc, opts);
       resolveBreachDc(ctx, dc, toward);
     });
 
@@ -485,12 +485,13 @@ function resolveBreachDc(ctx: Ctx, dc: { id: PieceId; loc: { kind: string }; tag
   const loc = locKey(dc.loc as { kind: 'hex'; hex: HexId; level?: number });
   const d = sw(ctx, pieceOf(ctx, dc.id))!;
   const placer = dc.tags['dcPlacer'] as PieceId;
-  const placerDef = ctx.state.pieces[placer] ? mmc(ctx, ctx.state.pieces[placer]!) : null;
-  const x = (dc.tags['dcX'] as number | undefined) ?? (d.x ?? 12) - (placerDef && placerDef.quality !== 'E' ? 2 : 0);
+  const x = (dc.tags['dcX'] as number | undefined) ?? (d.x ?? 12) - dcUserXPenalty(ctx, dc.id, placer);
   const side = ctx.state.attacker;
   const enemy = otherSide(ctx.state, side);
   const targets = personnelAt(ctx, loc, enemy).map((p) => p.id).sort();
-  const attack: FireAttackCtx = { mode: 'advancing', side, target: loc, parts: [], targets, hindrance: 0, residual: true };
+  // `dc`: the units concealed when the DC was operably Placed are attacked halved again (A23.1, A23.3 EX), apart from the
+  // rest with the same DR (the concealment rules' `FP.applyResult`).
+  const attack: FireAttackCtx = { mode: 'advancing', side, target: loc, parts: [], targets, hindrance: 0, residual: true, dc: dc.id };
   const known = fortifiedKnownTo(ctx, loc, side);
   const fortified = isFortified(ctx, loc);
   const extraRes = ctx.explain('dc.drm', { target: loc }, 0);
@@ -531,10 +532,14 @@ function resolveBreachDc(ctx: Ctx, dc: { id: PieceId; loc: { kind: string }; tag
   // (A23.41, B24.11; the concealment halving does not count for rubble, A23.1), its occupants then eliminated instead.
   const area = iftColumn(ctx, d.fp / 2);
   const rubbled = detonated && area !== null && ctx.proc<BeforeApplyFn>(FP.beforeApply)(ctx, { target: loc, by: 'dc', column: area, originalDr: roll.total, side });
-  // The same DR attacks the units inside as Area Fire (halved again if they were concealed when the DC was Placed).
+  // The same DR attacks the units inside as Area Fire, halved again against those concealed when the DC was operably Placed
+  // (A23.3 EX: "the resulting attack vs the 5-2-7 would be halved again to 7.5 FP (6 FP column)"; an unconcealed unit merely
+  // not Known is not).
   if (detonated && !rubbled && targets.length) {
-    const fp = d.fp / 2 / (dc.tags[T4.dcVsConcealed] ? 2 : 1);
+    const fp = d.fp / 2;
     const half = iftColumn(ctx, fp);
+    const then = String(dc.tags[T4.dcVsConcealed] ?? '').split(' ');
+    const halvedAgain = targets.some((u) => then.includes(u));
     const shown = discloseDrm(ctx, attack, half, roll.total, full);
     ctx.emit('sk1.fire.attack', {
       attack: { mode: 'advancing', target: loc, parts: [dc.id] },
@@ -543,7 +548,7 @@ function resolveBreachDc(ctx: Ctx, dc: { id: PieceId; loc: { kind: string }; tag
       dr: roll.dice as [number, number],
       drm: shown.value,
       cowered: false,
-      explain: [{ id: 'asl.breach.area', label: `Area Fire at the units: ${fp} FP (the same DR)` }, ...drmNotes(shown)],
+      explain: [{ id: 'asl.breach.area', label: `Area Fire at the units: ${fp} FP (the same DR)` }, ...(halvedAgain ? [{ id: 'asl.breach.concealed', label: `halved again to ${fp / 2} FP vs the units concealed when the DC was operably Placed (ASLRB A23.1)` }] : []), ...drmNotes(shown)],
     });
     if (half !== null) {
       ctx.proc<ApplyResultFn>(FP.applyResult)(ctx, attack, half, roll.total + shown.value, {});

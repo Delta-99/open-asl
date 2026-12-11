@@ -48,7 +48,7 @@ import { isPillboxLoc } from './fortifications';
 
 /** The "?"-loss activities (A12.14, A12.141) a hidden unit performs beneath a "?" (`sk4.concealment.lost` reasons). */
 export const HIDDEN_ACTS: ReadonlySet<string> = new Set([
-  'fire', 'smoke', 'dc', 'ca', 'transfer', 'deploy', 'recombine', 'leadership', 'lltc', 'tc', 'entrench', 'kindle', 'pf', 'clearance',
+  'fire', 'smoke', 'dc', 'dcThrow', 'dcSet', 'ca', 'transfer', 'deploy', 'recombine', 'leadership', 'lltc', 'tc', 'entrench', 'kindle', 'pf', 'clearance',
   'search', 'mopUp', 'opportunity', 'volBreak', 'comeOut', 'ccReaction', 'sniperCheck',
 ]);
 

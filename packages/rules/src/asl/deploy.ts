@@ -10,6 +10,7 @@ import { hiddenActs } from '../sk2/hip';
 import { concealmentActive, dropConcealment } from '../sk4/concealment';
 import { WA_TAG } from './wallAdvantage';
 import { laborTag, parseLabor } from './labor';
+import { dcKeepIllegal, recordDeployKeep } from './dcSet';
 
 /*
  * Deployment and Recombination (ASLRB A1.3, A1.31, A1.32, A2.9, A2.52, A5.5, A25.2, A25.61).
@@ -240,7 +241,8 @@ function hiddenQuotaSe(env: QueryEnv, pieces: Piece[]): number {
   }, 0);
 }
 
-type DeployAction = Action & { type: 'rally.deploy'; unit: PieceId; leader: PieceId; second?: PieceId[] };
+/** `dcKeep`: which HS keeps the ability to detonate a Set DC the squad detonates (Q&A [An92] to A23.7; `asl/dcSet.ts`). */
+type DeployAction = Action & { type: 'rally.deploy'; unit: PieceId; leader: PieceId; second?: PieceId[]; dcKeep?: 'first' | 'second' };
 type RecombineAction = Action & { type: 'rally.recombine'; units: PieceId[]; leader: PieceId };
 
 export interface AslDeployEvent {
@@ -352,7 +354,11 @@ export const aslDeployModule: RuleModule = {
         for (const p of Object.values(env.state.pieces).filter((x) => x.side === side && mmc(env, x)?.kind === 'squad').sort(byId)) {
           if (rphDeployIllegal(env, side, p.id, null)) continue;
           for (const l of deployLeaders(env, p.id)) {
-            if (!rphDeployIllegal(env, side, p.id, l.id)) out.push({ type: 'rally.deploy', unit: p.id, leader: l.id, second: defaultDeploySplit(env, p.id) } as DeployAction);
+            if (rphDeployIllegal(env, side, p.id, l.id)) continue;
+            const base = { type: 'rally.deploy', unit: p.id, leader: l.id, second: defaultDeploySplit(env, p.id) } as DeployAction;
+            // A Set DC's detonator: the owner names the HS that keeps the ability (Q&A [An92] to A23.7).
+            if (dcKeepIllegal(env, p.id, undefined)) out.push({ ...base, dcKeep: 'first' }, { ...base, dcKeep: 'second' });
+            else out.push(base);
           }
         }
         return out;
@@ -363,7 +369,7 @@ export const aslDeployModule: RuleModule = {
         if (!a.leader) return 'Name the leader who directs the Deployment (A1.31)';
         const held = new Set(swHeldBy(env.state, a.unit).map((w) => w.id));
         if ((a.second ?? []).some((w) => !held.has(w))) return 'The second half-squad may take only the squad’s own weapons (A1.31)';
-        return null;
+        return dcKeepIllegal(env, a.unit, a.dcKeep);
       },
       resolve(ctx, a, d) {
         const side = rallySide(ctx, d);
@@ -386,6 +392,7 @@ export const aslDeployModule: RuleModule = {
           const second = freshId(ctx, `${p.id}.d`);
           splitSquad(ctx, p.id, second);
           for (const w of [...(a.second ?? [])].sort()) ctx.emit('piece.moved', { id: w, loc: { kind: 'held', by: second } });
+          if (a.dcKeep) recordDeployKeep(ctx, p.id, second, a.dcKeep);
           ctx.emit('asl.deploy', { ...base, passed: true, halves: [p.id, second] } satisfies AslDeployEvent);
         } else ctx.emit('asl.deploy', { ...base, passed: false } satisfies AslDeployEvent);
         ctx.popDecision(d.id);

@@ -6,7 +6,7 @@ import { unitsAt } from '../common/pieces';
 export const T4 = {
   /** Under a concealment counter (SK4 8.3): on the Infantry unit, and on the Gun it mans. Lasting. */
   concealed: 'concealed',
-  /** A placed DC's targets were concealed when it was placed: its attack is Area Fire (8.3.2). Player Turn. */
+  /** The units an operably Placed DC attacks as Area Fire, space-separated: concealed when it became operably Placed (8.3.2). Player Turn. */
   dcVsConcealed: 'dcVsConcealed',
   /** A HIP Emplaced Gun that fired this Player Turn: its "?" goes only on a colored dr of 5–6 (8.3.3). Player Turn. */
   hipFired: 'hipFired',

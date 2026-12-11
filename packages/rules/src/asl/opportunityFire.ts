@@ -37,7 +37,9 @@ import { isTi } from './labor';
  *   revealed at once with its weapons. Out of such LOS it stays hidden, its designation and counter shown to its owner
  *   only, and it does not lose its status when an enemy unit comes to see it later; it keeps it "till it actually
  *   attacks" (Q&A to A7.25 & A12.14), when firing reveals it as always (A12.31).
- * Not here: a mortar's Spotter (C9.3), Berserk units (A15.432), a Thrown DC (A23.62), MOL, non-Desperation LATW fire from
+ * - A MOL: an Opportunity Firer may make its MOL Check and attack in the AFPh (A7.25), at full FP and the MOL's 4 (`asl/molotov.ts`).
+ * - A Thrown DC (A23.62): an Opportunity Firer's throw in the AFPh takes no +1 (`asl/dcThrown.ts`).
+ * Not here: a mortar's Spotter (C9.3), Berserk units (A15.432), non-Desperation LATW fire from
  * a ground-level building (C13.8), Cavalry and "?" counters (A12.14).
  */
 

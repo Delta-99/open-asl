@@ -18,8 +18,9 @@ export function fireSelectable(env: QueryEnv, here: Piece[], opts: { firstFire: 
     return opts.phase === 'AFPh' ? firedMarker(p) : !!m;
   };
   // A Gun or Light Mortar fires on its own, through its "Fire …" entry; a unit's other SW fire with it.
-  // A DC cannot fire at all: it only attacks by being placed (the "Place DC…" entry in the MPh),
-  // so it is never picked up here or it would make every shot from the stack illegal.
+  // A DC never fires with a Fire Group: it attacks by being Placed (the "Place DC…" entry in the MPh), and in full ASL by
+  // being Thrown alone ("Throw DC" on the target hex's wheel, ASLRB A23.6, A23.1: no combining FP) or Set ("Set DC", A23.7).
+  // So it is never picked up here, or it would make every shot from the stack illegal.
   const isDc = (sw: Piece) => (defOf(env, sw) as { type?: string }).type === 'DC';
   // An ATR is both: its "Fire ATR" entry at a vehicle, and a 1 FP SW firing with its unit at Infantry (SK4 4.4.4).
   const isAtr = (sw: Piece) => (defOf(env, sw) as { type?: string }).type === 'ATR';
@@ -53,15 +54,21 @@ export function leaderSwBarred(env: QueryEnv, ids: PieceId[], mode: FireMode): s
   return why;
 }
 
+/** Why units waiting offboard cannot fire (SK4 3.3): their Fire and Add to fire group entries are greyed with it. */
+export const OFFBOARD_NO_FIRE = 'Units offboard may not fire: they may do nothing but move, in the MPh, until they enter the map (SK4 3.3)';
+
 /**
  * Why a stack cannot join the declared fire group, or null when it can: every firing hex must be next to another one
  * holding a squad, HS or crew of the group (SK1 3.2; a leader alone is no link). The group is built one stack at a
  * time, so a stack two hexes away joins only after one in between.
  */
 export function addToGroupBlocked(env: QueryEnv, selected: Iterable<PieceId>, own: PieceId[]): string | null {
+  const sel = [...selected];
+  // Units waiting offboard "may not perform any action while offboard except move during the MPh" (SK4 3.3).
+  if ([...sel, ...own].some((id) => env.state.pieces[id]?.loc.kind === 'offboard')) return OFFBOARD_NO_FIRE;
   // As the engine counts firers: the units, and a SW's holder; a leader who only directs is not one (ASLRB A7.5: a
   // leader alone is a link only when he fires a SW).
-  const firers = [...selected, ...own].filter((id) => {
+  const firers = [...sel, ...own].filter((id) => {
     const p = env.state.pieces[id];
     return !!p && (p.loc.kind === 'held' || !smc(env, p));
   });

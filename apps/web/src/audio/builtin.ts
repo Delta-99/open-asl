@@ -29,6 +29,8 @@ export const BUILTIN: Partial<Record<SfxName, BuiltinEntry>> = {
   'fire.mmg': { files: all('mmg_1', 'mmg_2', 'mmg_3'), gain: 0.9 },
   'fire.hmg': { files: all('hmg_1', 'hmg_2', 'hmg_3'), gain: 1 },
   'fire.ft': { files: all('flamethrower_1', 'flamethrower_2'), gain: 0.9 },
+  // A MOL bursting into flame: the FT's recordings, quieter (a manifest may give it a recording of its own).
+  'fire.mol': { files: all('flamethrower_1', 'flamethrower_2'), gain: 0.6 },
   'fire.explosion': { files: all('explosion_1', 'explosion_2', 'explosion_3'), gain: 1 },
   'hit.none': { files: all('ricochet_1', 'ricochet_2', 'ricochet_3', 'ricochet_4'), gain: 0.5 },
   'dice.roll': { files: all('dice_1', 'dice_2', 'dice_3'), gain: 0.7 },

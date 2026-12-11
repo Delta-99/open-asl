@@ -177,8 +177,8 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
 
   const row = (p: Piece, nested = false) => {
     const d = defOf(env, p);
-    // A prisoner shows its prisoner face, the back of its white counter (ASLRB A20.5).
-    const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true || p.loc.kind === 'guarded' || p.tags['prisoner'] === true || woundedHeroFace(p);
+    // A prisoner shows its prisoner face, the back of its white counter (ASLRB A20.5); a Set DC its Set side (A23.7).
+    const flipped = p.tags['broken'] === true || (p.tags['malf'] === true && d.kind !== 'vehicle') || p.tags['wreck'] === true || p.loc.kind === 'guarded' || p.tags['prisoner'] === true || woundedHeroFace(p) || p.tags['dcSet'] === true;
     // Turned over, the counter shows its other face: the back of one showing its front, the front of one already flipped.
     const turn = hasBack(p.defId);
     const showsBack = flipped !== (turn && turnedHere.has(p.id));
@@ -232,7 +232,7 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
                 Gun {gunIdent(env, p)} · {d.rof ? `ROF${d.rof} ` : ''}{d.ife ? `IFE ${d.ife} ` : ''}· CA {SPINE_NAME[coveredArc(p)]}{p.tags['acqHex'] ? ` · has acquired ${hexName(env, String(p.tags['acqHex']))} (-${p.tags['acqLevel']})` : ''}
               </span>
             )}
-            {p.loc.kind === 'hex' && d.kind !== 'vehicle' && (() => {
+            {p.loc.kind === 'hex' && d.kind !== 'vehicle' && d.kind !== 'sw' && (() => {
               // Full ASL: beneath the foxhole or trench of the hex, or on top of it (ASLRB B27.1, B27.13; the counter as this viewer knows it).
               const ent = entrenchmentAt(env, p.loc.hex);
               if (!ent) return null;

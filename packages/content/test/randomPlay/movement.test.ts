@@ -185,7 +185,8 @@ describe('movement, stacking and deployment in weighted random play', () => {
       const together = { ...a, placements: Object.fromEntries(Object.keys(placements).map((id) => [id, hex])) };
       return engine.validate(state, together as never) ? a : (together as typeof a);
     };
-    for (const seed of [61, 62, 63]) {
+    // Seed 64 since the 8-3-8's DC may be Set in play (ASLRB A23.7): that entry moved the earlier seeds' paths.
+    for (const seed of [61, 62, 63, 64]) {
       const check = turnBoundaryCheck(`asl-testbed-deploy seed ${seed}`);
       const { state, steps } = playRandom(scenario, `deploy-${seed}`, {
         rand: mulberry(seed),

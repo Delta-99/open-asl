@@ -477,8 +477,8 @@ const faceOf = (p: Piece, nationality?: string, big = false) => {
   if (isQmark(p)) return nationality ? markerImage(`${big || p.defId === CZ5_DEF_ID ? 'qmark58' : 'qmark'}-${nationality}`) : null;
   // Full ASL: a prisoner shows VASL's prisoner face, the back of its white Unarmed counter, or the POW leader (ASLRB A20.5).
   if (p.loc.kind === 'guarded' || p.tags['prisoner'] === true) return p.defId.startsWith('x.') ? counterImage(p.defId, true) : markerImage('PrisL');
-  // Full ASL: a wounded hero is his counter's back, 1-3-8 (ASLRB A17.1).
-  return counterImage(p.defId, p.tags['broken'] === true || (p.tags['malf'] === true && p.tags['vca'] === undefined) || woundedHeroFace(p));
+  // Full ASL: a wounded hero is his counter's back, 1-3-8 (ASLRB A17.1); a Set DC its DC counter's back, "Set: 36 FP" (A23.7).
+  return counterImage(p.defId, p.tags['broken'] === true || (p.tags['malf'] === true && p.tags['vca'] === undefined) || woundedHeroFace(p) || p.tags['dcSet'] === true);
 };
 
 /** A vehicular MG piece: part of its vehicle, never drawn as a counter of its own. */
@@ -567,7 +567,8 @@ function identBadge(letter: string, x: number, y: number, r = 7): Container {
 /** A vehicle's CE/BU tab: amber when Crew Exposed, dark steel when Buttoned Up. */
 /** A HIP unit, or a weapon a HIP unit holds: drawn faint for its owner (the enemy's view never has it). */
 function hipFaint(s: GameState, p: Piece): boolean {
-  if (p.tags['hip'] === true) return true;
+  // A hidden Set DC (ASLRB A23.72): only its owner's view has it at all.
+  if (p.tags['hip'] === true || p.tags['dcSetHidden'] === true) return true;
   return p.loc.kind === 'held' && s.pieces[p.loc.by]?.tags['hip'] === true;
 }
 
@@ -1174,7 +1175,7 @@ const placementsUnused: Placement[] = [];
 const clearingUnits = (s: { ext: Record<string, unknown> }): Set<string> =>
   new Set(((s.ext['asl.clearance'] as { tasks?: { units: string[]; director?: string }[] } | undefined)?.tasks ?? []).flatMap((t) => [...t.units, ...(t.director ? [t.director] : [])]));
 
-export function unitMarkers(p: Piece, nationality?: string, moving?: string, ownMark = false): string[] {
+export function unitMarkers(p: Piece, nationality?: string, moving?: string, ownMark = false, mgs?: string): string[] {
   const m: string[] = [];
   const t = p.tags;
   // A wreck is debris: the status it had as a vehicle (Immobile, Motion, a malfunctioned MA...) no longer applies.
@@ -1216,6 +1217,14 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string, own
     // The Motion counter comes off when the vehicle starts its MPh: it is marked only before or after its MPh (ASLRB D2.4).
     if (t['motion'] && p.id !== moving) m.push('Motion');
     if (t['bff']) m.push('FireBnd');
+    // Only its MGs fired: the vehicle wears their fire counter, so a weapon that fired shows on the board (SK4 7.8);
+    // the stack card names which.
+    if (!fire && !t['bff']) {
+      if (mgs === 'prep') m.push('FirePrep');
+      if (mgs === 'adv') m.push('FireAdv');
+      if (mgs === 'first') m.push('First');
+      if (mgs === 'final') m.push('Final');
+    }
   }
   return m;
 }
@@ -3271,7 +3280,13 @@ export function BoardView({
     const bare = hideMarkersRef.current;
     const showTurretArt = turretArtworkRef.current;
     const fullAslCz = statics.scenario.ruleset === 'full-asl';
-    const markersOf = (p: Piece) => (bare ? [] : unitMarkers(p, natOf(p), moving, fullAslCz));
+    // A vehicle's MGs' fire counter, the later one if they differ (SK4 7.8: they fire in the vehicle's one fire phase).
+    const mgFire = (p: Piece) => {
+      if (p.tags['vca'] === undefined) return undefined;
+      const ms = swHeldBy(s, p.id).map((w) => w.tags['fire'] as string | undefined).filter(Boolean);
+      return ms.includes('final') ? 'final' : ms[0];
+    };
+    const markersOf = (p: Piece) => (bare ? [] : unitMarkers(p, natOf(p), moving, fullAslCz, mgFire(p)));
     drawControl(L.control, ctl, statics, anyHex, center);
     drawFortified(L.fort, L.fortLabels, fort, anyHex, xf.current);
     drawOutOfPlay(L.fort, dead, anyHex, xf.current);
@@ -3467,7 +3482,11 @@ export function BoardView({
     const sniperByHex = new Map<string, { side: string; art: string }[]>();
     for (const c of sniperCounters(s, statics.scenario.sides)) sniperByHex.set(c.hex, [...(sniperByHex.get(c.hex) ?? []), { side: c.side, art: c.art }]);
     const sniperDrawn = new Map<string, { box: Container; size: number; tex: Texture }>();
-    const order = [...new Set([...byHex.keys(), ...markedHexes, ...sniperByHex.keys(), ...laneEnds.keys(), ...acquired.keys(), ...fireByLoc.keys(), ...encByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort();
+    const order = [...new Set([...byHex.keys(), ...markedHexes, ...sniperByHex.keys(), ...laneEnds.keys(), ...acquired.keys(), ...fireByLoc.keys(), ...encByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort(
+      // A Cave Location's pile and its Cave counter go down first, the hill hex's pile on top of them: units in the cave are
+      // under the counter (S70 SSR 2), units on the hill are not.
+      (a, b) => { const k = (x: string) => (isCaveLoc(x) ? `${hexOfLoc(x)}\u0000` : `${x}\u0001`); return k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0; },
+    );
     for (const key of order) {
       const onSide = key.endsWith(SNAP_PILE);
       const onCorner = key.endsWith(BYPASS_PILE) || onSide;
@@ -3496,7 +3515,10 @@ export function BoardView({
       // first unit beneath it, so an unpossessed weapon is the bottom counter of the hex and each
       // unit is followed by the weapons it possesses, Gun first, SW on top. Each side in stacking
       // order (a leader on top of the MMC he is stacked on, SK1 3.8).
-      stack.push(...list.filter((p) => isWeaponDef(defOf(env, p))));
+      // A Set DC (ASLRB A23.7) is no possession: it goes on top of the pile, above the hex's fortification counters, so its
+      // flipped face is not hidden under a trench or roadblock.
+      const setDcs = list.filter((p) => p.tags['dcSet'] === true);
+      stack.push(...list.filter((p) => isWeaponDef(defOf(env, p)) && p.tags['dcSet'] !== true));
       const people = list.filter((p) => !isWeaponDef(defOf(env, p)));
       // A side's vehicle lies under its Infantry (its MGs are part of it, not counters), its "?" under its Known units.
       let personnel = personnelStack(env as never, people, o.selectedPieces);
@@ -3514,6 +3536,7 @@ export function BoardView({
         // Full ASL: its prisoners directly above it, the Guard (ASLRB A20.5).
         stack.push(...Object.values(s.pieces).filter((x) => x.loc.kind === 'guarded' && x.loc.by === p.id).sort((a, b) => (a.id < b.id ? -1 : 1)));
       }
+      stack.push(...setDcs);
       // A unit's status markers (and those of the weapons it fired) go on top of the weapons it
       // possesses, i.e. on the last counter of the unit's group, so they are not hidden under them.
       const markersFor = new Map<string, string[]>();
@@ -3593,7 +3616,18 @@ export function BoardView({
       };
       let drawnUnits = 0;
       let entrenchmentDrawn = false;
+      let chitsDrawn = false;
+      const drawChits = () => {
+        if (chitsDrawn) return;
+        chitsDrawn = true;
+        if (entrenchment && !entrenchmentDrawn) {
+          fortCounter(entrenchment);
+          entrenchmentDrawn = true;
+        }
+        for (const f of fortChits) fortCounter(f);
+      };
       for (const p of stack) {
+        if (p.tags['dcSet'] === true) drawChits();
         if (entrenchment && !entrenchmentDrawn && drawnUnits >= beneathCount) {
           fortCounter(entrenchment);
           entrenchmentDrawn = true;
@@ -3628,6 +3662,7 @@ export function BoardView({
         if (o.ghost?.has(p.id)) box.alpha = 0.55;
         // Hidden Initial Placement (SK4 6.4, 8.1.8.5): the enemy never sees the unit or its weapons; its owner sees them faint.
         if (hipFaint(s, p)) box.alpha = 0.45;
+        if (p.tags['dcSetHidden'] === true) box.addChild(hipChip());
         L.pieces.addChild(box);
         const veh = d.kind === 'vehicle' ? d : null;
         const hexCube = h.cube;
@@ -3810,8 +3845,7 @@ export function BoardView({
         nextPos.set(p.id, { x, y, url });
         i++;
       }
-      if (entrenchment && !entrenchmentDrawn) fortCounter(entrenchment);
-      for (const f of fortChits) fortCounter(f);
+      drawChits();
       // The Cave counter on top of the units in the cave (S70 SSR 2).
       if (inCave) {
         const ct = texture(markerImage('Cave'));
