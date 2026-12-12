@@ -11,14 +11,16 @@ import { T2 } from '../sk2/status';
  *   the attacker was Known before (the shared rule already DMs a broken unit sharing its Location with a Known enemy).
  * - "automatically under DM whenever a Known armed enemy unit is ADJACENT to it": a hidden unit revealed ADJACENT (A12.3)
  *   becomes Known without moving, so the check runs on a reveal too.
+ * - "any already broken unit which is subsequently attacked by ... WP" is DM: a broken unit taking a WP NMC (A24.31 "The
+ *   NMC causes DM status"), from a grenade or ordnance (`asl.wp.nmc`, `asl/wp.ts`). A unit the NMC breaks is DM as any is.
  * A Sniper's DM ("An effective Sniper attack causes DM to all broken enemy units in the same Location") is the Sniper
  * resolution's (`asl/sniperResolve.ts`, A14.3).
- * Not in play: WP (A24.3), a non-Smoke FFE (C1); the RtPh-start Open Ground clause is A10.5's.
+ * Not in play: a non-Smoke FFE (C1); the RtPh-start Open Ground clause is A10.5's.
  */
 export const aslDesperationMoraleModule: RuleModule = {
   id: 'asl.dm',
   ref: 'ASLRB A10.62',
-  summary: 'DM: a broken unit attacked in CC, and a hidden enemy revealed ADJACENT.',
+  summary: 'DM: a broken unit attacked in CC or by a WP NMC, and a hidden enemy revealed ADJACENT.',
   requires: ['sk1.morale', 'sk1.cc'],
   install(r) {
     r.on<{ attack: { targets: PieceId[] } }>({
@@ -26,6 +28,16 @@ export const aslDesperationMoraleModule: RuleModule = {
       event: 'sk1.cc.attack',
       handler(ctx, ev) {
         for (const id of [...ev.payload.attack.targets].sort()) {
+          const p = ctx.state.pieces[id];
+          if (p && p.loc.kind === 'hex' && isBroken(p) && !hasDm(p)) setTags(ctx, id, { [T.dm]: true });
+        }
+      },
+    });
+    r.on<{ units: PieceId[] }>({
+      id: 'asl.dm.wp',
+      event: 'asl.wp.nmc',
+      handler(ctx, ev) {
+        for (const id of [...ev.payload.units].sort()) {
           const p = ctx.state.pieces[id];
           if (p && p.loc.kind === 'hex' && isBroken(p) && !hasDm(p)) setTags(ctx, id, { [T.dm]: true });
         }

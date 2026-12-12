@@ -25,6 +25,8 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
       if (a.type === 'cc.withdraw') return 40;
       if (a.type === 'cc.stay') return 4;
       if (a.type === 'reactionFire.street') return 200;
+      // A squad and its leader attacking a vehicle together (SK4 3.3.4, 3.8; D7.21).
+      if (a.type === 'reactionFire') return a['with'] !== undefined ? 400 : 20;
       if (a.type === 'cc.declare') return (a['attacks'] as unknown[]).length ? 20 : 1;
       if (a.type === 'advance') {
         const to = String(a['to']);
@@ -66,6 +68,7 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
       ['asl-testbed-vehicles', 173, 'street-reaction'],
       ['asl-testbed-vehicles', 174, 'street-fight'],
       ['asl-testbed-vehicles', 175, 'street-fight'],
+      ['asl-testbed-vehicles', 176, 'reaction-pair'],
     ];
     for (const [id, seed, fixture] of runs) {
       const scenario = scenarioById(id)!;
@@ -75,7 +78,7 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
         maxSteps: 9000,
         ...(fixture ? { fixture } : {}),
         // The Street Fighting fixtures end just before their CC: each run rolls its own dice from there.
-        ...(fixture?.startsWith('street') ? { reseed: `cc-${seed}` } : {}),
+        ...(fixture?.startsWith('street') || fixture === 'reaction-pair' ? { reseed: `cc-${seed}` } : {}),
         pick: (legal, st, engine, rand) => {
           const a = weigh(legal, st, engine, rand);
           const bad = engine.validate(st, a);
@@ -89,6 +92,7 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
             if (e.type === 'asl.cc.infiltration') bump('infiltration');
             if (e.type === 'asl.cc.failureToRout') bump('failureToRout');
             if (e.type === 'asl.street.reaction') bump('streetReaction');
+            if (e.type === 'sk3.cc.vsVehicle' && (e.payload as { reaction: boolean; attackers: string[] }).reaction && (e.payload as { attackers: string[] }).attackers.length === 2) bump('reactionPair');
             if (e.type === 'asl.cc.swLoss') bump('swLoss');
           }
           check(st, events);
@@ -96,7 +100,7 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
       });
       expect(state.result, `${id} seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
     }
-    for (const k of ['announced', 'withdrew:announced', 'withdrew:broken', 'infiltration', 'withdrew:infiltration', 'withdrew:ambush', 'withdrew:street', 'streetReaction'])
+    for (const k of ['announced', 'withdrew:announced', 'withdrew:broken', 'infiltration', 'withdrew:infiltration', 'withdrew:ambush', 'withdrew:street', 'streetReaction', 'reactionPair'])
       expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
   }, slow(900_000));
 });

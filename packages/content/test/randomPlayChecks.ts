@@ -30,6 +30,8 @@ export function turnBoundaryCheck(id: string) {
     expect(unlistedTags(state), `${id}: tags with no lifecycle (add each to TAG_LIFECYCLE in packages/rules/src/common/tagLifecycle.ts)`).toEqual([]);
     // A Fire Lane lasts at most its MPh (ASLRB A9.223): its record is gone by the next Player Turn.
     expect(state.ext['asl.fireLanes'], `${id}: a Fire Lane record outlived its MPh`).toBeUndefined();
+    // The ATTACKER's WP Locations wait for their Flame DR at the end of his MPh (ASLRB A24.32): none outlives the Player Turn.
+    expect(state.ext['asl.wpFlame'], `${id}: a WP Flame DR record outlived its MPh`).toBeUndefined();
     // A side's Voluntary Break step belongs to its rout step (ASLRB A10.41): no record of it outlives the RtPh.
     expect(state.ext['asl.volBreak'], `${id}: a Voluntary Break step outlived its RtPh`).toBeUndefined();
     // A rout and its designated destination belong to their RtPh (SK1 3.6; ASLRB A10.51): no rout record outlives it.

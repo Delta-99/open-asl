@@ -70,6 +70,8 @@ const MARKERS = [
   'MS/ti=TI', 'MS/Labor1', 'MS/Labor2', 'ML/Smk2gr',
   // The ½" Smoke grenade counter (SK4 3.3.1; ASLRB A24.1): +2, gone at the end of the Player Turn.
   'MS/Smk12',
+  // Full ASL WP: the ½" WP grenade counter (+1, ASLRB A24.3) and the gray drifting WP counter (+1, A24.61).
+  'MS/WP12', 'ML/WP1gr',
   // Full ASL Encirclement (ASLRB A7.7, A7.72): the Encircled counter and the Upper Level Encirclement counter.
   'MS/Encirc=Encircled', 'MS/UpperEncircled',
   // Full ASL Morale (ASLRB A19.12, A10.8): the Disrupt counter and the Fanatic counter (its back, FanaticB, unused).

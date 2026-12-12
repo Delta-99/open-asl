@@ -3,14 +3,18 @@ import { leaderName, pieceLabel, type ScenarioDef } from '@asl/rules';
 import { ALL_SCENARIOS, DEMO_SCENARIO, applyBalance, newGame } from '../src';
 
 describe('curated leader names', () => {
-  it('names exactly the first American 8-1 and 9-1 across every scenario and balance option', () => {
+  it('names exactly the first American 8-0, 8-1 and 9-1 across every scenario and balance option', () => {
     for (const base of ALL_SCENARIOS) {
       for (const scenario of [base, ...(base.balance ?? []).filter((b) => !b.unavailable).map((b) => applyBalance(base, [b.side]))]) {
         if (!scenario.forces.length) continue;
         const { engine, state } = newGame(scenario, 'leader-names', { los: 'grid' });
         const env = engine.env(state);
         const pieces = Object.values(state.pieces);
-        const expected = [['am.L81', 'Sgt Ulen', '8-1'], ['am.L91', 'Stewart', '9-1']].flatMap(([defId, name, rating]) => {
+        const expected = [
+          ['am.L80', 'Franklund', '8-0'],
+          ['am.L81', 'Sgt Ulen', '8-1'],
+          ['am.L91', 'Stewart', '9-1'],
+        ].flatMap(([defId, name, rating]) => {
           const first = pieces.find((p) => p.defId === defId);
           if (!first) return [];
           expect(pieceLabel(env, first), scenario.id).toBe(`American ${rating} leader (${name})`);
@@ -22,6 +26,7 @@ describe('curated leader names', () => {
   });
 
   it.each([
+    { defId: 'am.L80', name: 'Franklund', changedDef: 'am.L81', changedRating: '8-1' },
     { defId: 'am.L81', name: 'Sgt Ulen', changedDef: 'am.L91', changedRating: '9-1' },
     { defId: 'am.L91', name: 'Stewart', changedDef: 'am.L81', changedRating: '8-1' },
   ])('keeps $name on its original leader through rating changes, breaking and elimination', ({ defId, name, changedDef, changedRating }) => {

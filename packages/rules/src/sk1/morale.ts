@@ -81,6 +81,21 @@ export interface CheckOptions {
    * the targets, e.g. -1 vs a FT possessor): they checked first, and lend their DRM to this group's units too (SK1 3.2.1).
    */
   lenders?: PieceId[];
+  /**
+   * DRM known only once the dice are rolled, given the Original dice and the unit checking (full ASL: a WP NMC's TEM, made
+   * positive by a grenade's Critical Hit on a colored 6, ASLRB A24.31). Absent: none. A `secret` DRM (a Fortified
+   * Location's +1, B23.921) is applied but shown, and its `secret` callback run to disclose it, only when it changes the
+   * result.
+   */
+  modAfterRoll?: (dice: readonly number[], unit: PieceId) => CheckDrm[];
+}
+
+/** One DRM of a check decided after the roll (`CheckOptions.modAfterRoll`). */
+export interface CheckDrm {
+  id: string;
+  drm: number;
+  label: string;
+  secret?: (ctx: Ctx) => void;
 }
 
 /** Procedure ids — other rule packs may wrap or replace these. */
@@ -308,15 +323,29 @@ export const moraleModule: RuleModule = {
       // A PTC (an LLTC among them) is a Task Check (ASLRB A14.1).
       noteOriginalDr(ctx, roll, opts.kind === 'MC' ? 'MC' : 'TC', p.side, unit);
       rolled(roll.total);
-      const final = roll.total + opts.mod + (opts.leaderDrm ?? 0) + extra;
+      const after = opts.modAfterRoll?.(roll.dice, unit) ?? [];
+      const open = after.filter((x) => !x.secret && x.drm !== 0);
+      const secret = after.filter((x) => x.secret && x.drm !== 0);
+      const sum = (xs: CheckDrm[]) => xs.reduce((n, x) => n + x.drm, 0);
+      const shownFinal = roll.total + opts.mod + (opts.leaderDrm ?? 0) + extra + sum(open);
+      const final = shownFinal + sum(secret);
+      // A secret DRM is told of only when it changes what the check does: pass, pin, fail (and an ELR replacement with it).
+      const verdict = (f: number) => {
+        const elr = !wasBroken && f > morale && !!elrReplacement(ctx, unit, f - morale);
+        return roll.total === 12 ? `12${elr}` : f > morale ? `fail${elr}` : f === morale && !wasBroken ? 'exact' : 'pass';
+      };
+      const disclose = secret.length > 0 && verdict(final) !== verdict(shownFinal);
+      if (disclose) for (const x of secret) x.secret!(ctx);
+      const reported = disclose ? final : shownFinal;
       const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
       const explain: DrmNote[] = [
         ...(opts.mod ? [{ id: 'mc.mod', label: `${signed(opts.mod)} ${opts.kind}` }] : []),
         ...(opts.leaderDrm ? [{ id: 'mc.leader', label: `${signed(opts.leaderDrm)} leader` }] : []),
         ...drmNotes(extraRes),
+        ...[...open, ...(disclose ? secret : [])].map((x) => ({ id: x.id, label: x.label })),
       ];
       const record = (outcome: CheckOutcome) => {
-        ctx.emit('sk1.check', { unit, kind: opts.kind, dr: roll.total, final, target: morale, outcome, reason: opts.reason, drm: final - roll.total, explain });
+        ctx.emit('sk1.check', { unit, kind: opts.kind, dr: roll.total, final: reported, target: morale, outcome, reason: opts.reason, drm: reported - roll.total, explain });
         return outcome;
       };
 

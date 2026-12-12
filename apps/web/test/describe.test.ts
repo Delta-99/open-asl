@@ -320,12 +320,47 @@ describe('game log', () => {
     const s = engine.currentDecision(t.state)?.kind === 'firstFire' ? act(engine, t.state, { type: 'defPass' }).state : t.state;
     const r = act(engine, s, { type: 'move.smoke', unit: 'a1', target: 'yN6' });
     const roll = r.events.filter((e) => e.type === 'dice.rolled' && /Smoke grenades/.test((e.payload as { label: string }).label));
-    expect(describeEvents(engine.env(r.state), roll as never)[0]!.text.trim()).toBe('Smoke grenades by a1 into yN6: dr 5 (needs ≤ 2) → no Smoke');
+    expect(describeEvents(engine.env(r.state), roll as never)[0]!.text.trim()).toBe('Smoke grenades by American 7²-4-7 into N6: dr 5 (needs ≤ 2) → no Smoke');
     const placed = { ...roll[0]!, payload: { ...(roll[0]!.payload as object), dice: [2] } };
     expect(describeEvents(engine.env(r.state), [placed] as never)[0]!.text).toMatch(/dr 2 \(needs ≤ 2\) → Smoke placed$/);
     // An older recording's label: the dr alone.
     const old = { ...roll[0]!, payload: { label: 'Smoke grenades by a1', dice: [5] } };
     expect(describeEvents(engine.env(r.state), [old] as never)[0]!.text.trim()).toBe('Smoke grenades by a1: dr 5');
+  });
+
+  it('a grenade thrower out of the reader\'s sight is named by no one, and the dr it needs is not told (ASLRB A12.1 footnote 18, A24.1)', () => {
+    const { engine, state } = makeEngine({ startPhase: 'MPh', pieces: [{ id: 'a1', def: 'am.747', side: 'am', hex: 'yN5' }] });
+    const say = (label: string) => describeEvents(engine.env(state), [{ seq: 1, type: 'dice.rolled', payload: { label, dice: [2] } }] as never)[0]!.text.trim();
+    // Shown "?" when it rolled: the label has no dr needed.
+    expect(say('WP grenades by ? into yN6')).toBe('WP grenades by a unit out of sight into N6: dr 2');
+    // Seen when it rolled, out of the reader's view now (an uninspected stack, A12.16): neither its id nor its exponent.
+    expect(say('WP grenades by am.0.2.am.747.1 into yN6 (dr ≤ 2)')).toBe('WP grenades by a unit out of sight into N6: dr 2');
+    expect(say('Smoke grenades by a1 into yN5:1 (dr ≤ 2)')).toBe('Smoke grenades by American 7²-4-7 into N5 level 1: dr 2 (needs ≤ 2) → Smoke placed');
+    // Any other line naming a scenario piece the view does not hold shows "?", never the id that spells its counter.
+    expect(describeEvents(engine.env(state), [{ seq: 1, type: 'dice.rolled', payload: { label: 'Kindling DR by am.0.2.am.747.1', dice: [3, 4] } }] as never).map((l) => l.text).join(' ')).not.toMatch(/am\.747|am\.0\.2/);
+  });
+
+  it('a crew check with a negative modifier reads "-2", not "+-2" (ASLRB A24.31 TEM as a negative DRM)', () => {
+    const { engine, state } = makeEngine({ startPhase: 'MPh', pieces: [{ id: 'a1', def: 'am.747', side: 'am', hex: 'yN5' }] });
+    const say = (mod: number) => describeEvents(engine.env(state), [{ seq: 1, type: 'sk3.vehicle.check', payload: { vehicle: 'a1', kind: 'MC', dr: [3, 3], morale: 8, mod, passed: true } }] as never)[0]!.text;
+    expect(say(-2)).toMatch(/\(morale 8, -2\)/);
+    expect(say(1)).toMatch(/\(morale 8, \+1\)/);
+  });
+
+  it('a full ASL grenade thrown up a stairwell or Crest Line: the subsequent dr and the Location the Smoke goes into (ASLRB A24.1)', () => {
+    const { engine, state } = makeEngine({ startPhase: 'MPh', pieces: [{ id: 'a1', def: 'am.747', side: 'am', hex: 'yN5' }] });
+    const roll = (dr: number) => ({ seq: 1, type: 'dice.rolled', payload: { label: 'Smoke grenades by a1 up into yN5:1: subsequent dr (1–3, else into yN5)', dice: [dr] } });
+    expect(describeEvents(engine.env(state), [roll(3)] as never)[0]!.text.trim()).toBe('Subsequent dr 3 (1–3 to place it up): the Smoke goes into N5 level 1 (ASLRB A24.1)');
+    expect(describeEvents(engine.env(state), [roll(4)] as never)[0]!.text.trim()).toBe('Subsequent dr 4 (1–3 to place it up): the Smoke goes into its own Location, N5 (ASLRB A24.1)');
+  });
+
+  it('drifting SMOKE from a counter or a Blaze, its removal with the reason, and the WP Flame DR (ASLRB A24.61, A24.32)', () => {
+    const { engine, state } = makeEngine({ startPhase: 'MPh', pieces: [{ id: 'a1', def: 'am.747', side: 'am', hex: 'yN5' }] });
+    const say = (type: string, payload: Record<string, unknown>) => describeEvents(engine.env(state), [{ seq: 1, type, payload }] as never)[0]!.text.trim();
+    expect(say('asl.smoke.drift', { source: 'yN5#1', loc: 'yN5', kind: 'wp', drm: 1, hexes: ['yN6'] })).toBe('💨 WP drifts downwind from the SMOKE counter in N5: Dispersed WP (+1) in N6 (ASLRB A24.61)');
+    expect(say('asl.smoke.drift', { source: 'yN5:1', loc: 'yN5:1', kind: 'smoke', drm: 2, hexes: ['yN6', 'yN7'] })).toMatch(/^💨 Smoke drifts downwind from the Blaze in N5 level 1: Dispersed Smoke \(\+2\) in N6, N7 \(ASLRB A24\.61\)$/);
+    expect(say('asl.smoke.driftGone', { source: 'yN5#1', loc: 'yN5', hexes: ['yN7'], reason: 'dispersed' })).toBe('💨 The drift from the SMOKE counter in N5 in N7 is removed: its source is Dispersed: the furthest drifting counter goes (ASLRB A24.61)');
+    expect(say('asl.fire.attackFlame', { loc: 'yN5', source: 'wp', dr: [5, 4], drm: -3, needed: 8, flame: false, explain: ['-1 EC not Very Dry', '-2 building'] })).toBe('🔥 WP Flame DR in N5: 4+5=9 -3 (-1 EC not Very Dry, -2 building) vs Kindle # 8: no fire (ASLRB A24.32)');
   });
 
   it('names what makes up a Close Combat DRM: a CX attacker\'s +1 (SK1 3.8)', () => {

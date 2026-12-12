@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { berserkMarker, heroicMarker, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Application, Assets, Color, Container, Graphics, Rectangle, Sprite, Text, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import { cubeDistance, cubeNeighbors, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
-import { GEO, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, ordnanceOf, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey } from '@asl/rules';
+import { GEO, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, ordnanceOf, SMOKE12, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey, smoke12Counters } from '@asl/rules';
 import { CAVE_GONE, CZ5_DEF_ID, CZ_CA, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
 import { clipPolygonToRect, mapClipRect, playableBounds, playableRect, printedRect, segmentInRect, type CropPlacement } from './crop';
 import { assetUrl, boardImage, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
@@ -163,6 +163,13 @@ export interface BoardOverlay {
   /** Arrows from one hex centre to another (an artillery salvo's drift from its target hex to where it landed). */
   arrows?: { from: HexId; to: HexId }[] | null;
   /**
+   * Full ASL drifting SMOKE (ASLRB A24.61) under the pointer: a thin dashed line from each source hex along its chain of gray
+   * counters, nearest first.
+   */
+  driftLines?: { source: HexId; hexes: HexId[] }[] | null;
+  /** Full ASL: in a Mild Breeze, the VASL Wind counter at the board's corner, turned to the wind (screen degrees clockwise from up). */
+  windCounter?: { angle: number } | null;
+  /**
    * Full ASL Fire Lanes (ASLRB A9.22): each lane in place, for both sides, and the placement previewed in the `fireLane` step:
    * a ribbon from the MG to its counter, the FP chips, the gaps hatched. A lane that goes away fades out.
    */
@@ -208,6 +215,11 @@ export interface HexControl {
    */
   corner?: number;
   tag?: string;
+  /**
+   * The side of the handle its `tag` stands on, level with it, whatever the handle's angle (by default the tag goes on out
+   * along the angle). A handle on its counter keeps its tag beside it so, out of the hexes about it.
+   */
+  tagSide?: 'left' | 'right';
   path?: { x: number; y: number }[];
   onClick(): void;
 }
@@ -1374,6 +1386,15 @@ export function BoardView({
   /** Map or offboard hex by id. */
   // A Location id (full ASL upper level, "uK4:1") stands for its hex.
   const anyHex = (id: HexId) => statics.map.hex(hexOfLoc(id)) ?? statics.map.offboardHex(id);
+  /** The map hex in the top-left corner of the view (as the map is turned), where the Wind counter goes. */
+  const cornerHex = (): MapHex | null => {
+    let best: { h: MapHex; v: number } | null = null;
+    for (const h of statics.map.hexes()) {
+      const c = center(h);
+      if (!best || c.x + c.y < best.v) best = { h, v: c.x + c.y };
+    }
+    return best?.h ?? null;
+  };
   const ready = useRef(false);
   /** Board art that never arrived: the map is drawn without it and a notice offers a reload. */
   const [artMissing, setArtMissing] = useState(false);
@@ -1761,11 +1782,12 @@ export function BoardView({
       const lw = label.width + 8 * k;
       const lh = label.height + 3 * k;
       const off = r + 3 * k + (lw / 2) * Math.abs(ux) + (lh / 2) * Math.abs(uy);
-      label.position.set(x + ux * off, y + uy * off);
+      if (c.tagSide) label.position.set(x + (c.tagSide === 'left' ? -1 : 1) * (r + 3 * k + lw / 2), y);
+      else label.position.set(x + ux * off, y + uy * off);
       label.alpha = alpha;
       const lbg = new Graphics().roundRect(label.x - lw / 2, label.y - lh / 2, lw, lh, 2.5 * k).fill({ color: 0x0a0c0a, alpha: look.labelBg });
       L.controls.addChild(lbg, label);
-      const left = (((c.angle ?? 0) % 360) + 360) % 360 > 180;
+      const left = c.tagSide ? c.tagSide === 'left' : (((c.angle ?? 0) % 360) + 360) % 360 > 180;
       if (hot && c.hint) tips.push(controlTip(c.hint, left ? label.x - lw / 2 : label.x + lw / 2, y, left, k));
       const rr = r + 3 * k;
       controlHits.current.push({ c, hit: (vx, vy) => (vx - x) ** 2 + (vy - y) ** 2 <= rr ** 2 || (Math.abs(vx - label.x) <= lw / 2 && Math.abs(vy - label.y) <= lh / 2) });
@@ -3306,7 +3328,7 @@ export function BoardView({
       if (split) urls.push(split.hull, split.turret);
       for (const m of markersOf(p)) urls.push(markerImage(m));
     }
-    for (const m of ['Smk12', 'Smk2', 'Smk2gr', 'Smk3', 'WP1', 'WP2', 'CC', 'Melee', 'RFP01', 'RFP02', 'RFP04', 'RFP06', 'RFP08', 'RFP12', 'acq1wh', 'acq2wh', 'Lev1', 'Lev2', 'Cave', 'CaveOG', 'Blaze', 'Flame', 'Rubble', 'TI', 'Labor1', 'Labor2', 'Encircled', 'UpperEncircled', 'Disrupted', 'Fanatic', 'Berserk', 'Heroic', 'HeroicB']) urls.push(markerImage(m));
+    for (const m of ['Smk12', 'WP12', 'Smk2', 'Smk2gr', 'Smk3', 'WP1', 'WP1gr', 'WP2', 'Wind1', 'CC', 'Melee', 'RFP01', 'RFP02', 'RFP04', 'RFP06', 'RFP08', 'RFP12', 'acq1wh', 'acq2wh', 'Lev1', 'Lev2', 'Cave', 'CaveOG', 'Blaze', 'Flame', 'Rubble', 'TI', 'Labor1', 'Labor2', 'Encircled', 'UpperEncircled', 'Disrupted', 'Fanatic', 'Berserk', 'Heroic', 'HeroicB']) urls.push(markerImage(m));
     for (const c of sniperCounters(s, statics.scenario.sides)) urls.push(markerImage(c.art));
     for (const lane of o.fireLanes ?? []) urls.push(markerImage(laneCounterMarker(lane) ?? `RFP${String(Math.min(12, lane.fp)).padStart(2, '0')}`));
     for (const f of fortifications) urls.push(markerImage(f.marker));
@@ -3436,9 +3458,16 @@ export function BoardView({
     // Hex markers (Smoke, Melee, Residual FP) belong to the hex, so empty hexes are drawn too; so do
     // the Acquired Target counters Guns have placed (SK4 6.10: on the target, where they wait for it).
     const markedHexes = Object.entries(s.hexMarkers)
-      .filter(([, m]) => m['smoke'] || m[SMOKE58.kind] || m['cc'] || m['melee'] || m['residualFp'] || m['collapsedHut'])
+      .filter(([, m]) => m['smoke'] || m[SMOKE12] || m[SMOKE58.kind] || m['cc'] || m['melee'] || m['residualFp'] || m['collapsedHut'])
       .map(([hex]) => hex as HexId);
     for (const k of markedHexes) if (k.includes(':')) leveledHexes.add(hexOfLoc(k));
+    // Full ASL ½" grenade counters lie on their Location's own pile (ASLRB A24.11), an upper level's on its Level counter.
+    const grenadeLocs: string[] = [];
+    for (const hx of markedHexes)
+      for (const lv of new Set(smoke12Counters(s.hexMarkers[hx]).map((g) => g.level).filter((lv) => lv > 0))) {
+        grenadeLocs.push(`${hx}:${lv}`);
+        leveledHexes.add(hx);
+      }
     // One counter per Gun (several Guns may acquire the same target), each tagged with its Gun's letter.
     const idents = gunIdents(s, env);
     const acquired = new Map<HexId, { level: number; area: boolean; letter: string }[]>();
@@ -3482,7 +3511,7 @@ export function BoardView({
     const sniperByHex = new Map<string, { side: string; art: string }[]>();
     for (const c of sniperCounters(s, statics.scenario.sides)) sniperByHex.set(c.hex, [...(sniperByHex.get(c.hex) ?? []), { side: c.side, art: c.art }]);
     const sniperDrawn = new Map<string, { box: Container; size: number; tex: Texture }>();
-    const order = [...new Set([...byHex.keys(), ...markedHexes, ...sniperByHex.keys(), ...laneEnds.keys(), ...acquired.keys(), ...fireByLoc.keys(), ...encByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort(
+    const order = [...new Set([...byHex.keys(), ...markedHexes, ...grenadeLocs, ...sniperByHex.keys(), ...laneEnds.keys(), ...acquired.keys(), ...fireByLoc.keys(), ...encByLoc.keys(), ...rubbleByHex.keys(), ...fortByHex.keys(), ...pillboxes.map((f) => pillboxLoc(f.hex)), ...[...caveHexes].flatMap(([h, gone]) => (gone ? [h] : [caveLoc(h)]))])].sort(
       // A Cave Location's pile and its Cave counter go down first, the hill hex's pile on top of them: units in the cave are
       // under the counter (S70 SSR 2), units on the hill are not.
       (a, b) => { const k = (x: string) => (isCaveLoc(x) ? `${hexOfLoc(x)}\u0000` : `${x}\u0001`); return k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0; },
@@ -3878,8 +3907,11 @@ export function BoardView({
       }
       // Location markers.
       const locMarkers: string[] = [];
-      // One ½" Smoke grenade counter per grenade placed in the hex (SK4 3.3.1; ASLRB A24.2), not the ⅝" Dispersed Smoke.
-      for (let i = 0; i < smokeGrenades(markers); i++) locMarkers.push('Smk12');
+      // One ½" Smoke grenade counter per grenade placed in the hex (SK4 3.3.1; ASLRB A24.2), not the ⅝" Dispersed Smoke; full
+      // ASL keeps them by Location, a WP grenade on its own +1 counter (A24.11, A24.3).
+      const own = onCorner || isCaveLoc(hex) || inPillbox ? undefined : s.hexMarkers[hexOfLoc(hex)];
+      for (let i = 0; i < smokeGrenades({ smoke: level === 0 ? own?.['smoke'] : undefined }); i++) locMarkers.push('Smk12');
+      for (const g of smoke12Counters(own)) if (g.level === level) locMarkers.push(g.kind === 'wp' ? 'WP12' : 'Smk12');
       for (const c of smoke58Chits(markers)) locMarkers.push(c.marker);
       if (markers['cc']) locMarkers.push('CC');
       if (markers['melee']) locMarkers.push('Melee');
@@ -4090,6 +4122,33 @@ export function BoardView({
         .poly([tip.x, tip.y, tip.x - head * Math.cos(ang - 0.45), tip.y - head * Math.sin(ang - 0.45), tip.x - head * Math.cos(ang + 0.45), tip.y - head * Math.sin(ang + 0.45)])
         .fill({ color: ARROW });
       L.top.circle(pa.x, pa.y, 6).stroke({ color: ARROW, width: 2 });
+    }
+    // Drifting SMOKE (full ASL A24.61): a thin dashed gray line from the source along its chain, a ring on the source.
+    const DRIFT_LINE = 0xd8d8d0;
+    for (const d of o.driftLines ?? []) {
+      const pts = [d.source, ...d.hexes].map((x) => anyHex(x)).filter((x): x is NonNullable<typeof x> => !!x).map(center);
+      for (let i = 1; i < pts.length; i++) dashedLine(L.top, pts[i - 1]!.x, pts[i - 1]!.y, pts[i]!.x, pts[i]!.y, 7, 6);
+      L.top.stroke({ color: DRIFT_LINE, width: 2, alpha: 0.9, cap: 'round' });
+      if (pts[0]) L.top.circle(pts[0].x, pts[0].y, 10).stroke({ color: DRIFT_LINE, width: 2, alpha: 0.9 });
+    }
+    // A Mild Breeze (full ASL B25.5, A24.61): the VASL Wind counter on the board, at its top-left corner, turned to the wind. Its art is the printing alone, so it is laid on a white counter of its own.
+    const wt = o.windCounter ? texture(markerImage('Wind1')) : null;
+    const corner = o.windCounter && wt ? cornerHex() : null;
+    if (o.windCounter && wt && corner) {
+      const size = 46;
+      const at = center(corner);
+      const counter = new Container();
+      counter.addChild(new Graphics().roundRect(-size / 2, -size / 2, size, size, 4).fill({ color: 0xffffff }).stroke({ color: 0x1a1a1a, width: 1.2 }));
+      const sp = new Sprite(wt);
+      sp.anchor.set(0.5);
+      sp.width = size;
+      sp.height = size;
+      counter.addChild(sp);
+      // That hex's centre is the board's corner (a quarter hex): the counter goes down and in from it, wholly on the board.
+      counter.position.set(at.x + size / 2 + 2, at.y + size / 2 + 2);
+      counter.rotation = (o.windCounter.angle * Math.PI) / 180;
+      counter.zIndex = Number.MAX_SAFE_INTEGER;
+      L.pieces.addChild(counter);
     }
     drawControls();
   }

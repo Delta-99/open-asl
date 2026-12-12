@@ -110,14 +110,16 @@ describe('Wind Changes (B25.65, B25.651)', () => {
     const markers = { uR4: { smoke: 2 }, uK3: { [SMOKE58.kind]: 'smoke@ge,wp.d@ru' } };
     // Wind Force dr 2 (none), Wind Change DR 6+6, Gust Direction dr 3 (the south-east hexside).
     const { engine, state } = game({ dice: [2, 6, 6, 3, 4, 4], scenario: { ec: 'moderate', weather: undefined }, hexMarkers: markers, startPhase: 'RPh' });
-    // The RPh has begun: the grenade Smoke is gone, the Dispersed WP removed, the full German Smoke flipped.
+    // The RPh has begun: the Dispersed WP removed, the full German Smoke flipped. A ½" grenade counter is never Dispersed
+    // (A24.11): the Gust leaves it, and it goes at the end of the MPh as always.
     const wind = windOf(engine.env(state));
     expect(state.phase).toBe('RPh');
     expect(wind.gusts).toBe(true);
     expect(wind.gustDir).toBe(0);
-    expect(smokeGrenades(state.hexMarkers['uR4'])).toBe(0);
+    expect(smokeGrenades(state.hexMarkers['uR4'])).toBe(2);
     expect(smoke58Counters(state.hexMarkers['uK3'])).toEqual([{ kind: 'smoke', dispersed: true, side: 'ge' }]);
     let s = until(engine, state, 'APh', { turn: 1, attacker: 'ge' });
+    expect(smokeGrenades(s.hexMarkers['uR4'])).toBe(0);
     expect(smoke58Counters(s.hexMarkers['uK3'])).toEqual([]);
     s = until(engine, s, 'PFPh', { turn: 1, attacker: 'ru' });
     expect(windOf(engine.env(s)).gusts).toBeUndefined();

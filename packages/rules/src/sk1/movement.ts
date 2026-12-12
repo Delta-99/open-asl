@@ -29,8 +29,8 @@ import {
   dcUserXPenalty,
 } from './status';
 import { MOVE, firstFireTargets, moveLoc, moveState } from './moveState';
-import { LEVEL_CHANGE_MF, adjacentFor, adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locKey, locOf, locationAt, parseLoc, type LocId, type SubLoc } from '../common/location';
-import { inPlay, isOrchardRoad, isRoadHex, isWoodsRoad, smokeDrm, smokeGrenades, smokeIn, terrainOf } from './terrain';
+import { LEVEL_CHANGE_MF, adjacentFor, adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locKey, locOf, locationAt, locationsOf, parseLoc, type LocId, type SubLoc } from '../common/location';
+import { SMOKE12, inPlay, inSmoke, isOrchardRoad, isRoadHex, isWoodsRoad, smokeDrmAt, smokeGrenades, terrainOf } from './terrain';
 import { drNeeded, noteOriginalDr } from '../common/dice';
 
 declare module '@asl/engine' {
@@ -68,13 +68,23 @@ declare module '@asl/engine' {
     /** Full ASL: why `from` may not Transfer `sw` to `to` (ASLRB B26.4: not from on top of Wire to beneath it); null in the Starter Kit. */
     'transfer.illegal': { ctx: { sw: PieceId; from: PieceId; to: PieceId }; value: string | null };
     /**
-     * Whether a Smoke grenade attempt by the moving stack into `target` places SMOKE in an ADJACENT Location (two MF) rather
-     * than its own (one MF; ASLRB A24.1, SK1 3.3): the default is any hex but its own. Full ASL: from inside a pillbox its
-     * own hex is the ADJACENT Location outside it (B30.34: a pillbox never holds SMOKE).
+     * Whether a Smoke grenade attempt by the moving stack into `target` (its Location `loc`, see `smokeTargetLoc`) places
+     * SMOKE in an ADJACENT Location (two MF) rather than its own (one MF; ASLRB A24.1, SK1 3.3): the default is any hex but
+     * its own. Full ASL: any Location but the stack's own (A24.1); from inside a pillbox its own hex is the ADJACENT
+     * Location outside it (B30.34: a pillbox never holds SMOKE).
      */
-    'move.smokeAdjacent': { ctx: { ms: MoveState; target: HexId }; value: boolean };
-    /** Why the moving stack may not attempt Smoke grenades into `target` beyond the base rules, or null (full ASL: B30.2 from a pillbox). */
-    'move.smokeIllegal': { ctx: { ms: MoveState; target: HexId }; value: string | null };
+    'move.smokeAdjacent': { ctx: { ms: MoveState; target: HexId; loc: LocId }; value: boolean };
+    /**
+     * Why the moving stack may not attempt Smoke grenades into `target` (its Location `loc`) beyond the base rules, or null.
+     * Full ASL: the Locations a grenade may reach, the wind and the weather (ASLRB A24.1, A24.6, A24.11), B30.2 from a
+     * pillbox, Dash and a berserk charge; for a WP attempt (`wp`) by `unit`, who may place WP (A24.3, A25.34, A25.46).
+     */
+    'move.smokeIllegal': { ctx: { ms: MoveState; target: HexId; loc: LocId; unit?: PieceId; wp?: boolean }; value: string | null };
+    /**
+     * Whether `legal()` lists the moving stack's grenade attempts (one unit's Smoke or WP attempt into each Location it may
+     * reach), for random play. The Starter Kit lists none (its random play never threw Smoke); full ASL lists them.
+     */
+    'move.smokeListed': { ctx: Record<string, never>; value: boolean };
     /** Why a moving stack may not step into Location `to` beyond the base rules, or null (PTO: a Gun manhandled into bamboo). */
     'move.stepIllegal': { ctx: { ms: MoveState; to: LocId; beneath?: boolean; mines?: MineEntry; hexsides?: [number, number] }; value: string | null };
     /**
@@ -128,6 +138,11 @@ declare module '@asl/engine' {
     /** Smoke Exponent of a unit (0 when it has none); SSRs may raise it. */
     'unit.smoke': { ctx: { unit: PieceId }; value: number };
     /**
+     * The exponent a unit attempts WP grenades with (0: none). The Starter Kit has no WP grenades; full ASL gives U.S. squads
+     * (and British ones from 1944) their SMOKE exponent less one (ASLRB A24.3, A25.34, A25.46).
+     */
+    'unit.wpExponent': { ctx: { unit: PieceId }; value: number };
+    /**
      * Full ASL Bypass (ASLRB A4.3): the `move.step` actions that put the moving stack in Bypass of an obstacle hex, or take
      * it further round the one it is bypassing. The Starter Kit has no Bypass: none.
      */
@@ -171,6 +186,9 @@ declare module '@asl/engine' {
 
 /** State of the stack currently moving (ext slice). */
 import { recoverDrm } from './rally';
+
+/** A grenade attempt's roll label once the thrower is shown to the viewer as "?": the part before the dr it needs. */
+const UNSEEN_GRENADE = /^((?:Smoke|WP) grenades by \? into \S+) \(dr ≤ -?\d+\)$/;
 
 export interface MoveState {
   /**
@@ -471,21 +489,75 @@ export type MoveAction =
    * Smoke grenades: `unit` throws into `target`, or every unit of `throws` into its own target, all for the one
    * "simultaneous" MF expenditure of the stack (ASLRB A4.2), before any placement dr is rolled.
    */
-  | (Action & { type: 'move.smoke'; target?: HexId; unit?: PieceId; throws?: SmokeThrow[] })
+  | (Action & { type: 'move.smoke'; target?: HexId; unit?: PieceId; loc?: LocId; wp?: boolean; throws?: SmokeThrow[] })
   | (Action & { type: 'move.recover'; unit: PieceId; sw: PieceId })
   | (Action & { type: 'move.drop'; sw: PieceId })
   /** `target`: the ADJACENT Location the DC is placed in (a hex id at ground level). */
   | (Action & { type: 'move.placeDc'; dc: PieceId; target: LocId; vehicle?: PieceId });
 
-/** One unit's Smoke grenade attempt and the hex it is thrown into (its own or an adjacent one, SK1 3.3). */
+/**
+ * One unit's Smoke grenade attempt and the hex it is thrown into (its own or an adjacent one, SK1 3.3). `loc` (full ASL):
+ * the Location of that hex it is thrown into (ASLRB A24.1); when absent, `smokeTargetLoc` names it. `wp` (full ASL): a WP
+ * attempt, announced before the dr, with the exponent one less (A24.3).
+ */
 export interface SmokeThrow {
   unit: PieceId;
   target: HexId;
+  loc?: LocId;
+  wp?: boolean;
 }
 
+/**
+ * The Location a Smoke grenade throw goes into: its `loc`, else in its own hex the stack's own Location (from inside a
+ * pillbox the hex outside it, ASLRB B30.34), else the Location of the target hex at the stack's own level where there is
+ * one (an ADJACENT Location of the same building, A.8), else that hex's ground. The Starter Kit's is always the hex.
+ */
+export function smokeTargetLoc(env: QueryEnv, ms: MoveState, t: SmokeThrow): LocId {
+  if (t.loc) return t.loc;
+  if (!ms.hex) return t.target;
+  if (t.target === ms.hex) return ms.sub === 'pb' ? ms.hex : moveLoc(ms)!;
+  const level = ms.level ?? 0;
+  const same = level ? `${t.target}:${level}` : t.target;
+  return level && locationsOf(env, t.target).includes(same) ? same : t.target;
+}
+
+/**
+ * Places the SMOKE of a successful grenade attempt (`MOVE_SMOKE_PLACE`): the Starter Kit's ½" counter in the target hex
+ * (one more in its `smoke` count). Full ASL places it by Location, after any subsequent dr (ASLRB A24.1), and answers the
+ * Location it went into (a WP grenade's NMC is taken there, A24.31).
+ */
+export type SmokePlaceFn = (ctx: Ctx, ms: MoveState, t: SmokeThrow, loc: LocId) => LocId | void;
+export const MOVE_SMOKE_PLACE = 'sk1.move.smokePlace';
+
 /** The throws of a `move.smoke` action, in the order rolled. */
-export const smokeThrows = (a: { unit?: PieceId; target?: HexId; throws?: SmokeThrow[] }): SmokeThrow[] =>
-  a.throws ?? (a.unit && a.target ? [{ unit: a.unit, target: a.target }] : []);
+export const smokeThrows = (a: { unit?: PieceId; target?: HexId; loc?: LocId; wp?: boolean; throws?: SmokeThrow[] }): SmokeThrow[] =>
+  a.throws ?? (a.unit && a.target ? [{ unit: a.unit, target: a.target, ...(a.loc !== undefined ? { loc: a.loc } : {}), ...(a.wp ? { wp: true } : {}) }] : []);
+
+/** Why a `move.smoke` declaration is refused, or null (SK1 3.3; ASLRB A4.2, A24.1, A24.3). */
+function smokeActionIllegal(env: QueryEnv, a: { unit?: PieceId; target?: HexId; loc?: LocId; wp?: boolean; throws?: SmokeThrow[] }): string | null {
+  const ms = moveState(env);
+  if (!ms || !ms.hex) return 'No stack is moving on the map';
+  const throws = smokeThrows(a);
+  if (throws.length === 0) return 'No Smoke grenade attempt declared';
+  if (new Set(throws.map((t) => t.unit)).size !== throws.length) return 'A unit may attempt Smoke only once per MPh';
+  // Units moving as a stack spend each MF together, and "need not spend MF for the same purpose": every attempt
+  // declared at once is one expenditure of the costliest of them (ASLRB A4.2; SK1 3.3 is silent on stacks).
+  const cost = smokeCost(env, ms, throws);
+  for (const t of throws) {
+    if (!ms.units.includes(t.unit)) return 'Unit is not moving';
+    if (!env.query('unit.smoke', { unit: t.unit }, 0)) return 'Unit has no Smoke exponent';
+    if (ms.smokeTriedBy?.includes(t.unit)) return 'This unit has already attempted Smoke this MPh';
+    if (t.target !== ms.hex && !statics(env).map.neighbors(ms.hex).includes(t.target)) return 'Smoke target must be own or adjacent hex';
+    if (t.loc !== undefined && (hexOfLoc(t.loc) !== t.target || !locationsOf(env, t.target).includes(t.loc))) return `No Location ${t.loc} in ${t.target}`;
+    const why = env.query('move.smokeIllegal', { ms, target: t.target, loc: smokeTargetLoc(env, ms, t), ...(t.wp ? { unit: t.unit, wp: true } : {}) }, null);
+    if (why) return why;
+    if (t.wp && env.query('unit.wpExponent', { unit: t.unit }, 0) <= 0) return 'No WP grenades for this unit (ASLRB A24.3)';
+    // One MF to place Smoke in its own hex, two MF in an adjacent hex (SK1 3.3).
+    const left = remaining(env, ms, t.unit);
+    if (left < cost) return `Not enough MF: Smoke into ${t.target} costs ${cost} MF (1 MF in its own hex, 2 MF next to it) and ${t.unit} has ${left} left`;
+  }
+  return inPlaceIllegal(env, ms, cost);
+}
 
 const MMC_BASE_MF = 4;
 const SMC_BASE_MF = 6;
@@ -530,7 +602,7 @@ export const movementModule: RuleModule = {
   requires: ['sk1.fire', 'sk1.terrain', 'common.turn'],
   install(r) {
     /** A Smoke grenade attempt (SK1 3.3): the dr and whether Smoke went down (Concealment: an attempt costs the "?"). */
-    r.event<{ unit: PieceId; target: HexId; dr: number; placed: boolean }>({ type: 'sk1.move.smoke', apply() {} });
+    r.event<{ unit: PieceId; target: HexId; loc?: LocId; dr: number; placed: boolean; wp?: true }>({ type: 'sk1.move.smoke', apply() {} });
     /** A DC placement attempt (SK1 4.3), before any PAATC: the attempt itself costs a concealed placer its "?". */
     r.event<{ dc: PieceId; placer: PieceId; target: LocId }>({ type: 'sk1.move.dcAttempt', apply() {} });
     r.event<{ state: MoveState | null }>({
@@ -569,9 +641,24 @@ export const movementModule: RuleModule = {
       ext: WAITING_MOVERS,
       redactExt: (slice, viewer, env) => viewer === env.state.attacker ? slice : undefined,
     });
+    // A grenade attempt by a unit the viewer may not see: its id is already shown as "?" (the engine's view of a roll), and the
+    // dr it needs goes too, since a unit's Smoke exponent names its type (SK1 3.3; ASLRB A24.1, A24.3, A12.1 footnote 18).
+    r.redact({
+      id: 'sk1.move.smoke.unseenThrower',
+      events: ['dice.rolled'],
+      redactEvent: (ev) => {
+        const p = ev.payload as { label: string };
+        const m = UNSEEN_GRENADE.exec(p.label);
+        return m ? { ...ev, payload: { ...p, label: m[1]! } } : ev;
+      },
+    });
     r.procedure<MoveLeftInBypassFn>(MOVE_LEFT_IN_BYPASS, () => () => {});
     r.procedure<MoveSpentFn>(MOVE_SPENT, () => () => {});
     r.procedure<MoveHoldFn>(MOVE_BEFORE_FIRST_FIRE, () => () => false);
+    // A successful Smoke grenade attempt: one more ½" counter in the hex (SK1 3.3).
+    r.procedure<SmokePlaceFn>(MOVE_SMOKE_PLACE, () => (ctx, _ms, t) => {
+      ctx.emit('hex.marker', { hex: t.target, key: 'smoke', value: smokeGrenades(ctx.state.hexMarkers[t.target]) + 1 });
+    });
     r.procedure<MoveHoldFn>(MOVE_BEFORE_RESUME, () => () => false);
     r.procedure<MoveHoldFn>(MOVE_AFTER_DEFENSIVE_FIRE, () => () => false);
     r.contribute({ id: 'sk1.move.stepCost.base', query: 'move.stepCost', layer: 0, apply: (_v, { ms, to, woods, noTb }, env) => stepCost(env, ms, to, woods, !!noTb) });
@@ -740,6 +827,7 @@ export const movementModule: RuleModule = {
         }
         for (const [hex, m] of Object.entries(ctx.state.hexMarkers).sort()) {
           if (m['smoke'] !== undefined) ctx.emit('hex.marker', { hex, key: 'smoke', value: null });
+          if (m[SMOKE12] !== undefined) ctx.emit('hex.marker', { hex, key: SMOKE12, value: null });
           if (m['residualFp'] !== undefined) ctx.emit('hex.marker', { hex, key: 'residualFp', value: null });
         }
         for (const p of Object.values(ctx.state.pieces).filter((x) => x.tags['cxPrev'] !== undefined).sort(byId)) {
@@ -995,27 +1083,25 @@ export const movementModule: RuleModule = {
     r.action<MoveAction & { type: 'move.smoke' }>({
       type: 'move.smoke',
       decisionKinds: [PHASE_DECISION],
-      validate(env, a) {
+      validate: (env, a) => smokeActionIllegal(env, a),
+      // Random play (full ASL, `move.smokeListed`): one unit's attempt into each Location it may reach, Smoke and, for a
+      // unit that may place it, WP (ASLRB A24.1, A24.3). A stack's joint declaration (A4.2) is never listed: each thrower
+      // throws alone.
+      legal(env) {
         const ms = moveState(env);
-        if (!ms || !ms.hex) return 'No stack is moving on the map';
-        const throws = smokeThrows(a);
-        if (throws.length === 0) return 'No Smoke grenade attempt declared';
-        if (new Set(throws.map((t) => t.unit)).size !== throws.length) return 'A unit may attempt Smoke only once per MPh';
-        // Units moving as a stack spend each MF together, and "need not spend MF for the same purpose": every attempt
-        // declared at once is one expenditure of the costliest of them (ASLRB A4.2; SK1 3.3 is silent on stacks).
-        const cost = smokeCost(env, ms, throws);
-        for (const t of throws) {
-          if (!ms.units.includes(t.unit)) return 'Unit is not moving';
-          if (!env.query('unit.smoke', { unit: t.unit }, 0)) return 'Unit has no Smoke exponent';
-          if (ms.smokeTriedBy?.includes(t.unit)) return 'This unit has already attempted Smoke this MPh';
-          if (t.target !== ms.hex && !statics(env).map.neighbors(ms.hex).includes(t.target)) return 'Smoke target must be own or adjacent hex';
-          const why = env.query('move.smokeIllegal', { ms, target: t.target }, null);
-          if (why) return why;
-          // One MF to place Smoke in its own hex, two MF in an adjacent hex (SK1 3.3).
-          const left = remaining(env, ms, t.unit);
-          if (left < cost) return `Not enough MF: Smoke into ${t.target} costs ${cost} MF (1 MF in its own hex, 2 MF next to it) and ${t.unit} has ${left} left`;
+        if (!ms?.hex || !env.query('move.smokeListed', {}, false)) return [];
+        const out: (Omit<MoveAction, 'side' | 'decisionId'> & { type: 'move.smoke' })[] = [];
+        for (const unit of [...ms.units].sort()) {
+          if (ms.smokeTriedBy?.includes(unit) || !env.query('unit.smoke', { unit }, 0)) continue;
+          const kinds = env.query('unit.wpExponent', { unit }, 0) > 0 ? [false, true] : [false];
+          for (const wp of kinds)
+            for (const target of [ms.hex, ...statics(env).map.neighbors(ms.hex)])
+              for (const loc of locationsOf(env, target)) {
+                const a = { type: 'move.smoke' as const, unit, target, ...(loc !== smokeTargetLoc(env, ms, { unit, target }) ? { loc } : {}), ...(wp ? { wp: true } : {}) };
+                if (!smokeActionIllegal(env, a)) out.push(a);
+              }
         }
-        return inPlaceIllegal(env, ms, cost);
+        return out;
       },
       resolve(ctx, a) {
         const ms = moveState(ctx)!;
@@ -1023,14 +1109,17 @@ export const movementModule: RuleModule = {
         const sixes: PieceId[] = [];
         // Every attempt is rolled and placed before the defender may fire at the expenditure (ASLRB A8.1).
         for (const t of throws) {
-          const exponent = ctx.query('unit.smoke', { unit: t.unit }, 0);
+          // A WP attempt is made with the exponent one less (full ASL, ASLRB A24.3).
+          const exponent = t.wp ? ctx.query('unit.wpExponent', { unit: t.unit }, 0) : ctx.query('unit.smoke', { unit: t.unit }, 0);
           const cx = isCx(pieceOf(ctx, t.unit)) ? 1 : 0;
-          // The label names the hex and the dr that places Smoke there (the exponent, -1 if CX), for the log.
-          const dr = ctx.roll(`Smoke grenades by ${t.unit} into ${t.target} (dr ≤ ${exponent - cx})`, 1).total;
+          // The label names the hex (full ASL: the Location) and the dr that places Smoke there (the exponent, -1 if CX), for
+          // the log.
+          const loc = smokeTargetLoc(ctx, ms, t);
+          const dr = ctx.roll(`${t.wp ? 'WP' : 'Smoke'} grenades by ${t.unit} into ${loc} (dr ≤ ${exponent - cx})`, 1).total;
           const final = dr + cx;
-          if (ctx.query('events.optional', {}, false)) ctx.emit('sk1.move.smoke', { unit: t.unit, target: t.target, dr, placed: final <= exponent });
-          // Each success is another counter in the hex (ASLRB A24.2: no limit on the number placed).
-          if (final <= exponent) ctx.emit('hex.marker', { hex: t.target, key: 'smoke', value: smokeGrenades(ctx.state.hexMarkers[t.target]) + 1 });
+          if (ctx.query('events.optional', {}, false)) ctx.emit('sk1.move.smoke', { unit: t.unit, target: t.target, ...(loc !== t.target ? { loc } : {}), dr, placed: final <= exponent, ...(t.wp ? { wp: true as const } : {}) });
+          // Each success is another counter (ASLRB A24.2: no limit on the number placed).
+          if (final <= exponent) ctx.proc<SmokePlaceFn>(MOVE_SMOKE_PLACE)(ctx, ms, t, loc);
           if (dr === 6) sixes.push(t.unit);
         }
         spendInPlace(ctx, ms, smokeCost(ctx, ms, throws), { smokeTried: true, smokeTriedBy: [...(ms.smokeTriedBy ?? []), ...throws.map((t) => t.unit)] });
@@ -1569,7 +1658,7 @@ function stepIllegal(env: QueryEnv, ms: MoveState, to: LocId, pushing = false, d
   // Road bonus is only usable if this step keeps the move on road hexsides (taking the woods of a Woods-Road
   // hex claims its protective benefits and gives up the bonus, SK1 3.3), and never for a step into Smoke:
   // the bonus is forfeited by a unit that "has to pay the extra movement costs for entering Smoke" (SK1 1.1.1).
-  const bonusStep = !offTo && roadSideTo(env, ms, to) && !woods && !smokeIn(env, toHex);
+  const bonusStep = !offTo && roadSideTo(env, ms, to) && !woods && !inSmoke(env, to);
   for (const u of ms.units) {
     const left = (ms.allowance[u] ?? 0) + (ms.roadOnly && bonusStep ? 1 : 0) - (ms.spent[u] ?? 0);
     // Must have the MF (SK1 3.3); full ASL's Minimum Move may enter one hex regardless (ASLRB A4.134).
@@ -1658,8 +1747,8 @@ function afterInPlace(env: QueryEnv, ms: MoveState, cost: number): MoveState {
 }
 
 /** SK1 3.3, ASLRB A24.1: one MF to place Smoke in the stack's own hex (Location), two in an adjacent (ADJACENT) one. */
-function smokeCost(env: QueryEnv, ms: MoveState, throws: SmokeThrow[]): number {
-  return throws.some((t) => env.query('move.smokeAdjacent', { ms, target: t.target }, t.target !== ms.hex)) ? 2 : 1;
+export function smokeCost(env: QueryEnv, ms: MoveState, throws: SmokeThrow[]): number {
+  return throws.some((t) => env.query('move.smokeAdjacent', { ms, target: t.target, loc: smokeTargetLoc(env, ms, t) }, t.target !== ms.hex)) ? 2 : 1;
 }
 
 export function spendInPlace(ctx: Ctx, ms: MoveState, cost: number, patch: Partial<MoveState>, exempt: PieceId[] = []) {
@@ -1792,7 +1881,7 @@ function enterHex(ctx: Ctx, ms: MoveState, toLoc: LocId, cost: number, woods = f
   const viaRoad = roadSide && (isRoadHex(ctx, to) || isWoodsRoad(ctx, to));
   // Entering Smoke forfeits the road bonus for the MPh (SK1 1.1.1), though the unit is still on the road
   // for the Woods-Road TEM rule.
-  const bonusStep = roadSide && !smokeIn(ctx, to);
+  const bonusStep = roadSide && !inSmoke(ctx, toLoc);
   for (const id of ms.units) {
     ctx.emit('piece.moved', { id, loc: locationAt(toLoc) });
     // SK1 4.0: no SW can be portaged more than once per MPh.
@@ -2157,8 +2246,8 @@ function residualAttack(ctx: Ctx) {
     targets: ms.units.filter((u) => ctx.state.pieces[u]?.loc.kind === 'hex'),
     moving: movingInfo(ctx, ms),
     // "The TEM/Smoke of the target location ... apply as a DRM" (SK1 3.3.1): the Smoke of the hex itself, named as such.
-    hindrance: smokeDrm(ctx, ms.hex),
-    ...(smokeDrm(ctx, ms.hex) > 0 ? { targetHindrance: { drm: smokeDrm(ctx, ms.hex), names: ['Smoke'] } } : {}),
+    hindrance: smokeDrmAt(ctx, here),
+    ...(smokeDrmAt(ctx, here) > 0 ? { targetHindrance: { drm: smokeDrmAt(ctx, here), names: ['Smoke'] } } : {}),
     residual: true,
   };
   // Nothing to attack: no DR is made when every unit entering is one no IFT result can affect (a Buttoned Up AFV, SK4

@@ -73,9 +73,15 @@ export function leaderName(env: { statics: unknown }, p: Piece | undefined): str
   return scenarioLeaderName(sc, p.id);
 }
 
+const LEADER_NAMES = [
+  ['am.L80', 'Franklund'],
+  ['am.L81', 'Sgt Ulen'],
+  ['am.L91', 'Stewart'],
+] as const;
+
 /** The same recognition name before a game exists, for a counter in the briefing's OB. */
 export function scenarioLeaderName(sc: ScenarioDef, pieceId: string): string | undefined {
-  for (const [defId, name] of [['am.L81', 'Sgt Ulen'], ['am.L91', 'Stewart']] as const) {
+  for (const [defId, name] of LEADER_NAMES) {
     for (const [fi, force] of sc.forces.entries()) {
       const ui = force.units.findIndex((u) => u.def === defId && u.count > 0);
       if (ui < 0) continue;
@@ -142,6 +148,12 @@ function whereIs(env: { statics: unknown; state: GameState }, p: Piece): string 
 /** Any dotted token that might be a piece id, e.g. "ge.1.0.ge.467.1" or "ge.1.0.ge.467.1.sw1". */
 const ID_RE = /\b[a-z]{2}\.[A-Za-z0-9.]+/g;
 const HEX_RE = /\b[a-z]([A-Z]{1,2}\d{1,2})\b/g;
+/**
+ * A scenario piece's id spells its counter ("am.0.2.am.747.1": side, force, unit, counter, number). One the view in hand
+ * does not hold is a piece out of the reader's sight: it is named "?", never by its id (ASLRB A12.1 footnote 18).
+ */
+const SCENARIO_ID_RE = /^[a-z]{2}\.\d+\.\d+\.[a-z]{2}\./;
+const unseen = (tok: string) => (SCENARIO_ID_RE.test(tok) ? '?' : tok);
 
 /**
  * Engine messages name pieces by id ("ge.1.0.ge.467.1") and hexes with their board letter
@@ -155,7 +167,7 @@ export function humanize(env: { statics: unknown; state: GameState }, text: stri
       const id = tok.replace(/\.+$/, '');
       const rest = tok.slice(id.length);
       const p = env.state.pieces[id];
-      if (!p) return tok;
+      if (!p) return unseen(id) + rest;
       const at = whereIs(env, p);
       return (at ? `${pieceLabel(env, p)} in ${at}` : pieceLabel(env, p)) + rest;
     })
@@ -170,6 +182,6 @@ export function nameIds(env: { statics: unknown; state: GameState }, text: strin
   return text.replace(ID_RE, (tok) => {
     const id = tok.replace(/\.+$/, '');
     const p = env.state.pieces[id];
-    return p ? pieceLabel(env, p) + tok.slice(id.length) : tok;
+    return (p ? pieceLabel(env, p) : unseen(id)) + tok.slice(id.length);
   });
 }

@@ -93,7 +93,7 @@ export function applyVehicleEffect(ctx: Ctx, vehicleId: PieceId, effect: Vehicle
  * failed Buttons it Up (a pinned CE crew must BU, 3.2.3). `exposed`: a crew that is vulnerable though
  * Buttoned Up, an Open-Topped one fired on from its own hex (SK4 7.13, ASLRB A7.211).
  */
-export function crewTakesResult(ctx: Ctx, vehicleId: PieceId, res: IftResult, reason: string, exposed = false) {
+export function crewTakesResult(ctx: Ctx, vehicleId: PieceId, res: IftResult, reason: string, exposed = false, afterRoll?: (dice: readonly number[]) => number) {
   const p = pieceOf(ctx, vehicleId);
   if ((!isCe(p) && !exposed) || isWreck(p)) return;
   const d = vehicle(ctx, p)!;
@@ -116,9 +116,11 @@ export function crewTakesResult(ctx: Ctx, vehicleId: PieceId, res: IftResult, re
     case 'MC': {
       const roll = ctx.roll(`${res.n ? `${res.n}MC` : 'NMC'} for the crew of ${vehicleId}`);
       noteOriginalDr(ctx, roll, 'MC', p.side, vehicleId);
-      const final = roll.total + (res.n ?? 0);
+      // A DRM known only after the roll (full ASL: a WP NMC's TEM, ASLRB A24.31); none otherwise.
+      const mod = (res.n ?? 0) + (afterRoll?.(roll.dice) ?? 0);
+      const final = roll.total + mod;
       const passed = final <= d.crewMorale;
-      ctx.emit('sk3.vehicle.check', { vehicle: vehicleId, kind: 'MC', dr: roll.dice as [number, number], mod: res.n ?? 0, morale: d.crewMorale, passed, reason });
+      ctx.emit('sk3.vehicle.check', { vehicle: vehicleId, kind: 'MC', dr: roll.dice as [number, number], mod, morale: d.crewMorale, passed, reason });
       if (roll.total === 12) applyVehicleEffect(ctx, vehicleId, 'STUN', `${reason}: the CE crew rolled 12 on its MC`);
       else if (!passed) applyVehicleEffect(ctx, vehicleId, 'stun', `${reason}: the CE crew failed its MC`);
       else if (final === d.crewMorale) applyVehicleEffect(ctx, vehicleId, 'bu', `${reason}: the CE crew pinned`);
@@ -270,7 +272,8 @@ export const vehicleStatusModule: RuleModule = {
       for (const v of vs) {
         const p = pieceOf(ctx, v);
         const d = vehicle(ctx, p)!;
-        crewTakesResult(ctx, v, { kind: 'MC', n: opts.mod - (isCe(p) ? d.ceDrm : 0) }, opts.reason, !!d.openTopped);
+        const after = opts.modAfterRoll;
+        crewTakesResult(ctx, v, { kind: 'MC', n: opts.mod - (isCe(p) ? d.ceDrm : 0) }, opts.reason, !!d.openTopped, after ? (dice) => after(dice, v).reduce((n, x) => n + x.drm, 0) : undefined);
       }
       return out;
     });

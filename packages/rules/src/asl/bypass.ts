@@ -13,7 +13,7 @@ import { visibleEnemyAt } from '../sk1/known';
 import { MOVE_BYPASS, MOVE_ENTER, MOVE_FINISH, MOVE_LEFT_IN_BYPASS, MOVE_SPENT, exitTargets, moveInternals, moveState, stackCap, type BypassPos, type MoveBypassFn, type MoveEnterFn, type MoveFinishFn, type MoveLeftInBypassFn, type MoveSpentFn, type MoveState } from '../sk1/movement';
 import { updateControl } from '../sk1/scenario';
 import { isBroken, isPinned, pieceOf, smc, squadEquivalents } from '../sk1/status';
-import { inPlay, smokeIn, terrainOf } from '../sk1/terrain';
+import { inPlay, inSmoke, terrainOf } from '../sk1/terrain';
 import { entryHexside, heightOf, levelOf } from '../sk2/elevation';
 import { hiddenGunsAt, hiddenUnitsAt, revealHex } from '../sk2/hip';
 import { ceDrmApplies } from '../sk3/vehicleFire';
@@ -101,7 +101,7 @@ const enemyIn = (env: QueryEnv, hex: HexId) => locationsOf(env, hex).some((l) =>
 
 /** The Bypass cost of a hex for one or two hexsides: Open Ground, doubled uphill from the hex the stack is in; SMOKE +1. */
 function baseCost(env: QueryEnv, fromHex: HexId, hex: HexId): number {
-  return (1 + (smokeIn(env, hex) ? 1 : 0)) * (levelOf(env, hex) > levelOf(env, fromHex) ? 2 : 1);
+  return (1 + (inSmoke(env, hex) ? 1 : 0)) * (levelOf(env, hex) > levelOf(env, fromHex) ? 2 : 1);
 }
 const costFor = (base: number, n: number) => (n === 0 ? 0 : n > 2 ? 2 * base : base);
 

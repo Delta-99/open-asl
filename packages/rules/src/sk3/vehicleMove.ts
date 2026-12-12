@@ -17,7 +17,7 @@ import {
   type VehicleMoveState,
 } from '../sk1/movement';
 import { T, fireMarker, isGoodOrder, pieceOf, setTags } from '../sk1/status';
-import { isRoadHex, isWoodsRoad, smoke58Counters, smoke58Markers, smokeIn, terrainOf } from '../sk1/terrain';
+import { inSmoke, isRoadHex, isWoodsRoad, smoke58Counters, smoke58Markers, terrainOf } from '../sk1/terrain';
 import { SPINES, arcNeighbours, inCoveredArc, spineChange } from '../sk2/arc';
 import { levelOf } from '../sk2/elevation';
 import { T2 } from '../sk2/status';
@@ -154,7 +154,7 @@ export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to
   // nothing to the cost of the entry that finds it.
   const others = vehiclesInHex(env, to).filter((v) => v.id !== p.id && !(v.side !== p.side && v.tags[T2.hip] === true)).length;
   if (others) cost += others * (road ? 2 : 1) * (t === 'woods' ? 2 : 1);
-  if (smokeIn(env, to)) cost += 1;
+  if (inSmoke(env, to)) cost += 1;
   return cost;
 }
 
@@ -330,6 +330,17 @@ function wreckIllegal(env: QueryEnv, id: PieceId): string | null {
 }
 
 /** Why a vehicle cannot start moving now (SK4 3.3.2, 7.6, 7.10); `as`: the vehicle type it would move as (`moverDef`). */
+/**
+ * The attacker's vehicles on the map in Motion that have not moved this MPh and can (SK4 3.3.2: one that starts its Player
+ * Turn in Motion "must expend MP even if it is just to stop and Delay"). None while a stack is moving.
+ */
+export function motionToMove(env: QueryEnv): Piece[] {
+  if (env.state.phase !== 'MPh' || moveState(env)) return [];
+  return Object.values(env.state.pieces)
+    .filter((p) => p.side === env.state.attacker && p.loc.kind === 'hex' && !!vehicle(env, p) && inMotion(p) && !isWreck(p) && !p.tags[T.moved] && !env.query('vehicle.cannotStart', { vehicle: p.id }, null))
+    .sort(byId);
+}
+
 export function vehicleCannotStart(env: QueryEnv, id: PieceId, as?: VehicleDef): string | null {
   const p = env.state.pieces[id];
   const d = p && (as ?? moverDef(env, p));
@@ -519,6 +530,18 @@ export const vehicleMoveModule: RuleModule = {
       query: 'phase.endBlocked',
       when: (_c, env) => env.state.phase === 'MPh' && overstackedHexes(env, env.state.attacker).length > 0 && !overstackAllowed(env, env.state.attacker),
       apply: (v, _c, env) => v ?? `Two vehicles in ${overstackedHexes(env, env.state.attacker).join(', ')}: move one on or flip one to its wreck side (SK4 3.3.2)`,
+    });
+    // "A vehicle that starts its Player Turn in Motion may not Prep Fire and must expend MP even if it is just to stop and
+    // Delay" (SK4 3.3.2): the MPh does not end while one that can still move has not.
+    r.contribute({
+      id: 'sk3.vehicle.motion.end-blocked',
+      query: 'phase.endBlocked',
+      when: (_c, env) => env.state.phase === 'MPh',
+      apply: (v, _c, env) => {
+        if (v) return v;
+        const due = motionToMove(env);
+        return due.length ? `${due.map((p) => vehicle(env, p)!.name).join(', ')} is in Motion: it must expend MP, if only to stop (SK4 3.3.2)` : null;
+      },
     });
     r.action<VehicleMoveAction & { type: 'vmove.wreck' }>({
       type: 'vmove.wreck',

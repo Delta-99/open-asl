@@ -3,7 +3,7 @@ import { hexOfLoc, isGroundLoc, type LocId } from '../common/location';
 import { statics, swHeldBy } from '../common/pieces';
 import { MOVE_ENTER, MOVE_ENTERED, MOVE_FINISH, moveInternals, moveState, type MoveEnterFn, type MoveEnteredFn, type MoveFinishFn, type MoveState } from '../sk1/movement';
 import { T, isBroken, pieceOf, setTags } from '../sk1/status';
-import { smokeIn } from '../sk1/terrain';
+import { inSmoke } from '../sk1/terrain';
 
 /*
  * Minimum Move (ASLRB A4.134). Full ASL only: the Starter Kit moves units "up to the limit of their Movement Factor (MF)
@@ -32,7 +32,7 @@ export const MINIMUM_EVENT = 'asl.move.minimum';
 /** The MF `unit` of the moving stack has left for a step into `to` (the road bonus counted as the step allows it, SK1 3.3). */
 function leftFor(env: QueryEnv, ms: MoveState, unit: PieceId, to: LocId, woods = false): number {
   const toHex = hexOfLoc(to);
-  const bonusStep = !statics(env).map.offboardHex(toHex) && moveInternals.roadSideTo(env, ms, to) && !woods && !smokeIn(env, toHex);
+  const bonusStep = !statics(env).map.offboardHex(toHex) && moveInternals.roadSideTo(env, ms, to) && !woods && !inSmoke(env, to);
   return (ms.allowance[unit] ?? 0) + (ms.roadOnly && bonusStep ? 1 : 0) - (ms.spent[unit] ?? 0);
 }
 

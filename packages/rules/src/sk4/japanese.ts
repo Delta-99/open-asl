@@ -155,12 +155,16 @@ export const japaneseModule: RuleModule = {
       const extraRes = ctx.explain('mc.drm', { unit, kind: opts.kind, reason: opts.reason }, 0);
       const roll = ctx.roll(`${opts.reason}: ${opts.kind} for ${unit}`);
       noteOriginalDr(ctx, roll, 'MC', p.side, unit);
-      const final = roll.total + opts.mod + (opts.leaderDrm ?? 0) + extraRes.value;
+      // A DRM known only after the roll (a WP NMC's TEM, ASLRB A24.31) applies here too; a secret one is told of with it.
+      const after = (opts.modAfterRoll?.(roll.dice, unit) ?? []).filter((x) => x.drm !== 0);
+      for (const x of after) x.secret?.(ctx);
+      const final = roll.total + opts.mod + (opts.leaderDrm ?? 0) + extraRes.value + after.reduce((n, x) => n + x.drm, 0);
       const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
       const explain = [
         ...(opts.mod ? [{ id: 'mc.mod', label: `${signed(opts.mod)} ${opts.kind}` }] : []),
         ...(opts.leaderDrm ? [{ id: 'mc.leader', label: `${signed(opts.leaderDrm)} leader` }] : []),
         ...drmNotes(extraRes),
+        ...after.map((x) => ({ id: x.id, label: x.label })),
       ];
       const record = (outcome: 'passed' | 'reduced' | 'eliminated') => {
         ctx.emit('sk1.check', { unit, kind: opts.kind, dr: roll.total, final, target: morale, outcome, reason: opts.reason, drm: final - roll.total, explain });

@@ -2,7 +2,7 @@ import type { Action, Ctx, Cube, Decision, HexId, Piece, PieceId, QueryEnv, Rule
 import { byId, defOf, isPersonnelDef, isVehicleDef, otherSide, statics, vehiclesInHex } from '../common/pieces';
 import { hexOfLoc, isAt, locationsOf, type LocId } from '../common/location';
 import { isVisibleTo } from '../sk1/known';
-import { smokeDrm } from '../sk1/terrain';
+import { smokeDrmAt } from '../sk1/terrain';
 import { fortifiedKnownTo, fortifiedRevealed, fortifiedState, isFortified, revealFortified } from '../sk1/fortified';
 import { fortifiedPossibleTo } from './fortified';
 import { isHidden } from '../sk2/status';
@@ -350,7 +350,7 @@ function pickable(env: QueryEnv, side: SideId, loc: LocId, tokens: SniperToken[]
 export function sniperTem(env: QueryEnv, side: SideId, loc: LocId, token: SniperToken): number {
   const hex = hexOfLoc(loc);
   const enemy = otherSide(env.state, side)!;
-  const smoke = smokeDrm(env, hex);
+  const smoke = smokeDrmAt(env, loc);
   const base = (): number => {
     if (isPillboxLoc(loc)) {
       const pb = pillboxKnownToSide(env, hex, side) ?? pillboxAt(env, hex);

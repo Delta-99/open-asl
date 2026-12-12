@@ -316,7 +316,7 @@ export function goodOrderWatchers(env: QueryEnv, loc: LocId, side: SideId): { pi
 }
 
 /** Whether `reason` is a cause that costs the "?" at any range in a Good Order LOS (Case A/E: a PTC or worse, A12.14; attacked by a Sniper dr, A14.3). */
-const ANY_RANGE = new Set(['hit', 'sniper', 'berserk', 'overstacked', 'ife', 'range0', 'caseH', 'motion', 'vehicleHit', 'immobilized', 'smokeDispenser', 'pushed']);
+const ANY_RANGE = new Set(['hit', 'sniper', 'berserk', 'overstacked', 'ife', 'range0', 'caseH', 'motion', 'vehicleHit', 'immobilized', 'smokeDispenser', 'pushed', 'wpNmc']);
 /**
  * The vehicle row's causes that need a Good Order LOS within 16 hexes (A12.121: "≤ 16 ... ABCD", "≥ 17 ... AB"): Case C
  * (any other action) and Case D (an Opportunity Firer designation, a CA change). Every other cause (moving, Motion, firing,
@@ -602,6 +602,55 @@ function attackDummies(ctx: Ctx, attack: FireAttackCtx, column: number, baseFina
     noteOriginalDr(ctx, roll, kind === 'PTC' ? 'TC' : 'MC', side);
     const dr = roll.total + mod;
     if (dr > DUMMY_MORALE) return removeDummyStack(ctx, attack.target, side, 'checks');
+  }
+}
+
+/**
+ * The "?" in a Location where WP is placed (ASLRB A24.31 "and the loss of concealment if the affected unit is in LOS of a
+ * Good Order enemy ground unit"; A12.14 Cases A and E "attacked by ... WP NMC"), before the NMC of `units` is rolled. For
+ * each side's "?" stack there: in such a LOS, at any range, its real units affected lose their "?" and a Dummy stack is
+ * removed; out of it a concealed or hidden watcher may force the loss (the Strip window, A12.14), else the owner declares
+ * how many DRs the stack makes (the Checks window, real or Dummy alike) and a Dummy stack checks as Morale Level 7 with the
+ * Location's TEM as the NMC's DRM (A12.11), positive on a Critical Hit (`critical`, by the dice). "Any failed MC ...
+ * eliminates the stack" (A12.14). A real stack's units take their own NMC afterwards.
+ */
+export function wpConcealment(ctx: Ctx, loc: LocId, units: PieceId[], critical: (dice: readonly number[]) => boolean) {
+  if (!concealmentActive(ctx)) return;
+  const sides = [...new Set(Object.values(ctx.state.pieces).filter((p) => p.loc.kind === 'hex' && locKey(p.loc) === loc && (isCz(p) || isConcealed(p))).map((p) => p.side))].sort();
+  for (const side of sides) {
+    const real = realConcealedAt(ctx, loc, side).map((p) => p.id).filter((u) => units.includes(u));
+    const dummy = isDummyStack(ctx, loc, side);
+    if (!real.length && !dummy) continue;
+    const lose = () => (real.length ? dropConcealment(ctx, real, 'wpNmc') : removeDummyStack(ctx, loc, side, 'wp'));
+    if (goodOrderWatchers(ctx, loc, side).length) {
+      lose();
+      continue;
+    }
+    const enemy = otherSide(ctx.state, side);
+    if (enemy && stripPublic(ctx, [loc], side, 'wpNmc')) {
+      const w = stripWatchers(ctx, [loc], side, 'wpNmc');
+      const choice = askCzWindow(ctx, enemy, { window: 'strip', loc, stacks: w.stacks, units: w.units, fallback: { yes: w.stacks.length > 0 } });
+      if (choice.yes && showWatcher(ctx, w, side)) {
+        lose();
+        continue;
+      }
+    }
+    const cz = czAt(ctx, loc, side);
+    if (!cz.length) continue;
+    const max = Math.max(1, czHeight(ctx, loc, side) - 1);
+    const n = askCzWindow(ctx, side, { window: 'checks', loc, stacks: [loc], max, fallback: { n: Math.min(max, rollsAsOf(ctx, cz)) } }).n;
+    if (!dummy) continue;
+    const tem = Math.max(0, ctx.query('hex.tem', { hex: loc }, 0));
+    for (let i = 0; i < Math.max(1, n ?? 1); i++) {
+      // Labelled as a real unit's check is (`<reason>: MC for <unit>`): the other side reads "MC for ?" either way.
+      const roll = ctx.roll(`WP NMC: MC for ${cz[i % cz.length]!.id}`, 2);
+      noteOriginalDr(ctx, roll, 'MC', side);
+      const dr = roll.total + (critical(roll.dice) ? tem : -tem);
+      if (dr > DUMMY_MORALE) {
+        removeDummyStack(ctx, loc, side, 'checks');
+        break;
+      }
+    }
   }
 }
 

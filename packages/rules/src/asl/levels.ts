@@ -23,8 +23,8 @@ import { hexName } from '../labels';
  * The Starter Kit has no upper levels ('hex.locations' gives one Location per hex), so none of these ever applies there.
  */
 /** A hexside of a building hex the building depiction crosses: the hex across it is of the same building and the art
- * touches the hexside from both hexes (neither is open to Bypass there, A4.3). */
-function insideDepiction(env: QueryEnv, hex: HexId, k: number): boolean {
+ * touches the hexside from both hexes (neither is open to Bypass there, A4.3). A "hexside of that building" (A24.6). */
+export function insideDepiction(env: QueryEnv, hex: HexId, k: number): boolean {
   const map = statics(env).map;
   const h = map.hex(hex);
   const nb = acrossSide(map, hex, k);

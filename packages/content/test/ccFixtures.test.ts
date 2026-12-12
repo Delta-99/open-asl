@@ -69,4 +69,28 @@ describe('T5 Street Fighting fixtures', () => {
     }
     expect(engine.legalActions(t, 'ru')).toContainEqual(expect.objectContaining({ type: 'reactionFire.street', unit: r }));
   }, 60_000);
+
+  it('reaction-pair: the PzKpfw IVF2 enters P4; the 4-4-7 and the 9-1 there attack it together (SK4 3.3.4, 3.8; A11.5, D7.21)', () => {
+    const { engine, s } = build('asl-testbed-vehicles', 'reaction-pair');
+    expect(s.phase).toBe('MPh');
+    const sq = unit(s, 'ru', 'ru.447', 3);
+    const ldr = unit(s, 'ru', 'ru.L91');
+    expect([s.pieces[sq]!.loc, s.pieces[ldr]!.loc]).toMatchObject([{ hex: 'uP4' }, { hex: 'uP4' }]);
+    const d = engine.currentDecision(s)!;
+    let t = engine.submit(s, { type: 'move.step', to: 'uP4', side: d.owner, decisionId: d.id }).state;
+    for (let i = 0; i < 8 && ['firstFire', 'asl.cz.window'].includes(engine.currentDecision(t)?.kind ?? '') && !engine.legalActions(t, 'ru').some((a) => a.type === 'reactionFire'); i++) {
+      const dd = engine.currentDecision(t)!;
+      const answer = dd.kind === 'asl.cz.window' ? { type: 'cz.window', choice: (dd.data as { fallback: unknown }).fallback } : { type: 'defPass' };
+      t = engine.submit(t, { ...answer, side: dd.owner, decisionId: dd.id } as never).state;
+    }
+    expect(engine.legalActions(t, 'ru')).toContainEqual(expect.objectContaining({ type: 'reactionFire', unit: sq, with: ldr }));
+    const dd = engine.currentDecision(t)!;
+    const r = engine.submit(t, { type: 'reactionFire', unit: sq, with: ldr, side: dd.owner, decisionId: dd.id } as never);
+    const cc = r.events.find((e) => e.type === 'sk3.cc.vsVehicle')?.payload as { attackers: string[]; ccv: number } | undefined;
+    // The squad's PAATC may pin it (then no attack); otherwise one attack by both at CCV 6.
+    if (cc) {
+      expect(cc).toMatchObject({ attackers: [sq, ldr], ccv: 6 });
+      expect([r.state.pieces[sq]!.tags['fire'], r.state.pieces[ldr]!.tags['fire']]).toEqual(['first', 'first']);
+    } else expect(r.state.pieces[sq]!.tags['pinned']).toBe(true);
+  }, 60_000);
 });

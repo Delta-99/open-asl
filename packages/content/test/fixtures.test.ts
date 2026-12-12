@@ -549,7 +549,7 @@ describe('vehicle and fortification fixtures (ASLRB B27.43, B27.52, B9.36, C10.3
   const legalOf = (engine: ReturnType<typeof loadOn>['engine'], s: ReturnType<typeof loadOn>['state'], type: string) => engine.legalActions(s, engine.currentDecision(s)!.owner).filter((a) => a.type === type);
 
   it('lists the T5 fixtures', () => {
-    expect(fixturesFor('asl-testbed-vehicles').map((f) => f.id)).toEqual(['trench-tank', 'trench-tank-woods', 'trench-tank-hidden', 'foxhole-car', 'roadblock-armor', 'gun-push', 'wire-armor', 'mortar-armor', 'overstack-vehicles', 'opp-fire-gun', 'spray-ife', 'mg-to-kill', 'dm-mortar', 'street-fight', 'street-reaction']);
+    expect(fixturesFor('asl-testbed-vehicles').map((f) => f.id)).toEqual(['trench-tank', 'trench-tank-woods', 'trench-tank-hidden', 'foxhole-car', 'roadblock-armor', 'gun-push', 'wire-armor', 'mortar-armor', 'overstack-vehicles', 'opp-fire-gun', 'spray-ife', 'mg-to-kill', 'dm-mortar', 'street-fight', 'street-reaction', 'reaction-pair']);
   });
 
   it('trench-tank: the T-34 and a 4-5-8 beneath the P6 trench, HD to the PzKpfw IVF2 in T6; it may not start, turn or fire its BMG at it', () => {

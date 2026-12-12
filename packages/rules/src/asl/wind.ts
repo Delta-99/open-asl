@@ -1,10 +1,10 @@
 import type { Ctx, HexId, QueryEnv, RuleModule, SideId } from '@asl/engine';
-import { hexOfLoc, locOf, type LocId } from '../common/location';
+import { adjacentLoc, hexOfLoc, locOf, parseLoc, type LocId } from '../common/location';
 import { defOf, statics } from '../common/pieces';
 import type { Ec } from '../common/statics';
 import { mod6, sideToward } from '../common/hexCorners';
-import { interiorBuildingHex } from './levels';
-import { SMOKE58, smoke58Counters, smoke58Markers, smokeGrenades, terrainOf } from '../sk1/terrain';
+import { insideDepiction, interiorBuildingHex } from './levels';
+import { SMOKE58, smoke12Counters, smoke58Counters, smoke58Markers, smokeGrenades, terrainOf } from '../sk1/terrain';
 
 /*
  * Environmental Conditions and wind in full ASL (ASLRB B25.5, B25.63–B25.651, A24.6, A24.62).
@@ -93,6 +93,30 @@ export const noWindHex = (env: QueryEnv, hex: HexId): boolean => interiorBuildin
 /** The wind in effect in a Location (or a hex's Locations): the scenario's, or No Wind in an Interior Building hex (B25.63). */
 export const windAt = (env: QueryEnv, loc: LocId): WindState => (noWindHex(env, hexOfLoc(loc)) ? { force: 'none' } : windOf(env));
 
+/** Whether a Location is inside a building: a building level (not a pillbox, rooftop or the like) of a building hex. */
+export const inBuilding = (env: QueryEnv, loc: LocId): boolean => !parseLoc(loc).sub && terrainOf(env, loc).id.startsWith('building');
+
+/** The hexside of `hex` facing its neighbour `nb` in the wind's numbering, or null. */
+export function sideTo(env: QueryEnv, hex: HexId, nb: HexId): number | null {
+  for (let k = 0; k < 6; k++) if (downwind(env, hex, k) === nb) return k;
+  return null;
+}
+
+/**
+ * Whether SMOKE placed from Location `from` into Location `to` is placed inside a building: from that same building Location,
+ * or from an ADJACENT Location of the same building across a hexside of that building (ASLRB A24.6 EXC).
+ */
+export function smokeInsideBuilding(env: QueryEnv, from: LocId, to: LocId): boolean {
+  if (!inBuilding(env, from) || !inBuilding(env, to)) return false;
+  if (from === to) return true;
+  const [a, b] = [hexOfLoc(from), hexOfLoc(to)];
+  if (a === b || !adjacentLoc(env, from, to)) return false;
+  const map = statics(env).map;
+  if (!map.hex(a)?.buildingId || map.hex(a)?.buildingId !== map.hex(b)?.buildingId) return false;
+  const k = sideTo(env, a, b);
+  return k !== null && insideDepiction(env, a, k);
+}
+
 /** The hexside a Random Direction dr names (B.8): 1 the top hexside of a board placed the usual way, clockwise. */
 export const hexsideForDr = (dr: number): number => mod6(dr + 3);
 
@@ -126,19 +150,26 @@ function clearSmoke(ctx: Ctx, reason: 'heavy') {
   for (const hex of hexes) {
     const m = ctx.state.hexMarkers[hex];
     if (!m) continue;
-    if (smokeGrenades(m) > 0) {
+    // The Starter Kit's ½" count (full ASL keeps its ½" counters in `smoke12`, which the MPh's end has removed).
+    if (smokeGrenades(m) > smoke12Counters(m).length) {
       ctx.emit('hex.marker', { hex, key: 'smoke', value: null });
       any = true;
     }
-    if (smoke58Counters(m).length) {
-      for (const e of smoke58Markers(hex, m, [])) ctx.emit('hex.marker', e);
+    // SMOKE placed inside a building stays (A24.6 EXC).
+    const counters = smoke58Counters(m);
+    const kept = counters.filter((c) => c.inside);
+    if (kept.length !== counters.length) {
+      for (const e of smoke58Markers(hex, m, kept)) ctx.emit('hex.marker', e);
       any = true;
     }
   }
   if (any) ctx.emit('asl.wind.smokeCleared', { reason });
 }
 
-/** A Gust disperses the SMOKE on the board: Dispersed counters go, the rest flip (A24.62). Grenade Smoke is the lesser kind and goes. */
+/**
+ * A Gust disperses the SMOKE on the board: Dispersed counters go, the rest flip (A24.62). A ½" grenade counter is never
+ * Dispersed (A24.11), and Gusts come in the RPh and the AFPh, when none is on the board (they go at the end of the MPh).
+ */
 export function gustSmoke(ctx: Ctx, when: 'RPh' | 'AFPh') {
   // Not in an Interior Building hex, where there is No Wind (B25.63).
   const hexes = Object.keys(ctx.state.hexMarkers).filter((h) => !noWindHex(ctx, h)).sort();
@@ -146,10 +177,6 @@ export function gustSmoke(ctx: Ctx, when: 'RPh' | 'AFPh') {
   for (const hex of hexes) {
     const m = ctx.state.hexMarkers[hex];
     if (!m) continue;
-    if (smokeGrenades(m) > 0) {
-      ctx.emit('hex.marker', { hex, key: 'smoke', value: null });
-      any = true;
-    }
     const counters = smoke58Counters(m);
     if (counters.length) {
       const kept = counters.filter((c) => !c.dispersed).map((c) => ({ ...c, dispersed: true }));
@@ -291,15 +318,27 @@ export const aslWindModule: RuleModule = {
       query: 'unit.smoke',
       ref: 'ASLRB A24.6, B25.63',
       label: 'no Smoke in Heavy Winds',
-      when: (_c, env) => windOf(env).force === 'heavy',
+      // Only inside a building may SMOKE grenades be placed then (A24.6 EXC, A24.11): a unit outside one has no target, and
+      // a unit inside one is refused each target outside it (`asl/smokeGrenades.ts`).
+      when: ({ unit }, env) => {
+        if (windOf(env).force !== 'heavy') return false;
+        const loc = locOf(env.state, env.state.pieces[unit]!);
+        return !loc || !inBuilding(env, loc);
+      },
       apply: () => 0,
     });
     r.contribute({
       id: 'asl.wind.noOrdnanceSmoke',
       query: 'ordnance.illegal',
       ref: 'ASLRB A24.6, B25.63',
-      when: ({ shot }, env) => windOf(env).force === 'heavy' && (shot.ammo === 'SMOKE' || shot.ammo === 'WP'),
-      apply: (v) => v ?? 'No Smoke may be placed in Heavy Winds (ASLRB A24.6, B25.63)',
+      when: ({ shot }, env) => {
+        if (shot.ammo !== 'SMOKE' && shot.ammo !== 'WP') return false;
+        if (windAt(env, shot.target).force !== 'heavy') return false;
+        // A24.6 EXC: fired inside a building, from an ADJACENT Location of the same building across a building hexside.
+        const from = locOf(env.state, env.state.pieces[shot.weapon]!);
+        return !from || !smokeInsideBuilding(env, from, shot.target);
+      },
+      apply: (v) => v ?? 'No Smoke may be placed in Heavy Winds, but inside a building from an ADJACENT Location of that building across a building hexside (ASLRB A24.6, B25.63)',
     });
   },
 };

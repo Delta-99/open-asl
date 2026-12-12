@@ -1,5 +1,5 @@
 import type { Action, Decision, Engine, GameEvent, GameState, HexId, PieceId, SideId } from '@asl/engine';
-import { CZ_WINDOW, defOf, hexOfLoc, SNIPER_CHOICE_DECISION, SNIPER_PLACE_DECISION, SNIPER_REPOSITION_DECISION, bestGoodOrderLeadership, byId, moveState, nearestSpine, sideToward, sniperPinned, sniperPlacement, statics, type FortPlacement } from '@asl/rules';
+import { CZ_WINDOW, defOf, driftChains, hexOfLoc, SNIPER_CHOICE_DECISION, SNIPER_PLACE_DECISION, SNIPER_REPOSITION_DECISION, bestGoodOrderLeadership, byId, moveState, nearestSpine, sideToward, smoke12Counters, sniperPinned, sniperPlacement, statics, type FortPlacement } from '@asl/rules';
 
 /*
  * DEV FIXTURES: named positions to start a play test from (development builds only).
@@ -2379,6 +2379,18 @@ export const DEV_FIXTURES: DevFixture[] = [
       drive(f, f.unit('ge', 'ge.pzivf2'), ['uR4', 'uQ4'], false);
     },
   },
+  {
+    id: 'reaction-pair',
+    scenarioId: 'asl-testbed-vehicles',
+    title: 'CC Reaction Fire by a squad and its leader together (SK4 3.3.4, 3.8; A11.5, D7.21)',
+    description:
+      "German Turn 1 Movement Phase on the vehicle test bed. A Russian 4-4-7 and the 9-1 hold the P4 orchard road. The PzKpfw IVF2 has driven from S4 through R4 to Q4 and is still moving: step it into P4. As it enters, the Russian's First Fire offers on P4's wheel 'CC Reaction Fire' for each unit alone and '4-4-7 with 9-1': one attack, the squad's PAATC first, CCV 6 with the leader's -1 and +2 Non-Stopped; both are marked First Fire.",
+    build(f) {
+      vehicleSetup(f, vehicleForts(f), { 'ru.447#3': 'uP4', 'ru.L91': 'uP4' }, { 'ge.pzivf2': 'uS4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      drive(f, f.unit('ge', 'ge.pzivf2'), ['uR4', 'uQ4'], false);
+    },
+  },
 ];
 
 /**
@@ -3980,6 +3992,200 @@ DEV_FIXTURES.push(
     build(f) {
       demolitionSetup(f, { 'ru.458#2': 'uM6', 'ru.426#2': 'uL6' }, { 'ge.467#2': 'uS6' }, { setDc: [{ dc: 2, loc: 'uO6', detonator: 'ru.458#2', hidden: true }, { dc: 3, loc: 'uO7', detonator: 'ru.426#2', hidden: true }] });
       f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+);
+
+/**
+ * T20 setups (ASLRB A24, A25.34): every unit placed by name ("def#n" to a Location), the Americans not named on hexrow C and
+ * the Germans not named on hexrows GG and FF, far from it all. No unit is under a "?" but the German units in `concealed`, and
+ * the German Dummy stacks of `dummies` (A12.11). `ce` puts a German AFV's crew Exposed; `ca` turns each side's Mortar and `face`
+ * a German AFV toward a hex. Both Mortars set up in the open (not hidden).
+ */
+interface SmokeSetup {
+  am?: Record<string, string>;
+  ge?: Record<string, string>;
+  concealed?: string[];
+  dummies?: Record<string, number>;
+  ce?: string[];
+  ca?: { am?: string; ge?: string };
+  /** German AFVs ("def#n") facing toward a hex (else hexspine 3). */
+  face?: Record<string, string>;
+}
+const AM_T20: [string, number][] = [['am.L92', 1], ['am.L81', 1], ['am.747', 1], ['am.747', 2], ['am.666', 1], ['am.546', 1], ['am.536', 1], ['am.227c', 1]];
+const GE_T20: [string, number][] = [['ge.L92', 1], ['ge.L80', 1], ['ge.838', 1], ['ge.548', 1], ['ge.467', 1], ['ge.467', 2], ['ge.467', 3], ['ge.447', 1], ['ge.447', 2], ['ge.pzivf2', 1], ['ge.psw2341', 1], ['ge.468', 1], ['ge.228c', 1]];
+function smokeSetup(f: FixtureBuilder, o: SmokeSetup = {}) {
+  const map = statics(f.engine.env(f.state)).map;
+  const ca = (at: string | undefined, toward: string | undefined) => (at && toward ? (nearestSpine(map.hex(hexOfLoc(at))!.cube, 0, map.hex(toward)!.cube) ?? 0) : 0);
+  const geAt: Record<PieceId, HexId> = {};
+  GE_T20.forEach(([def, n], i) => (geAt[byKey(f, 'ge', key(def, n))] = o.ge?.[key(def, n)] ?? (i < 10 ? `uGG${i + 1}` : `uFF${i - 9}`)));
+  const concealed = (o.concealed ?? []).map((k) => byKey(f, 'ge', k));
+  const vehicle = (k: string) => ({ vca: o.face?.[k] ? ca(o.ge?.[k], o.face[k]) : 3, ...(o.ce?.includes(k) ? { ce: true } : {}) });
+  f.setup('ge', geAt, {}, {
+    concealed,
+    dummies: o.dummies ?? {},
+    noCz: Object.keys(geAt).filter((u) => !concealed.includes(u)).sort(),
+    guns: { [f.sw('ge', 'ge.MTR81s')]: { ca: ca(o.ge?.['ge.228c#1'], o.ca?.ge) } },
+    vehicles: { [byKey(f, 'ge', 'ge.pzivf2#1')]: vehicle('ge.pzivf2#1'), [byKey(f, 'ge', 'ge.psw2341#1')]: vehicle('ge.psw2341#1') },
+  });
+  const amAt: Record<PieceId, HexId> = {};
+  AM_T20.forEach(([def, n], i) => (amAt[byKey(f, 'am', key(def, n))] = o.am?.[key(def, n)] ?? `uC${i + 3}`));
+  f.setup('am', amAt, {}, { noCz: 'all', guns: { [f.sw('am', 'am.MTR81s')]: { ca: ca(o.am?.['am.227c#1'], o.ca?.am) } } });
+}
+
+/** Fire `weapon` (a Mortar) at the Area Target Type in `target` with `ammo` while it may (ROF), until a SMOKE counter lands; whether one did. */
+function fireSmokeAt(f: FixtureBuilder, weapon: PieceId, target: HexId, ammo: 'SMOKE' | 'WP'): boolean {
+  for (let shot = 0; shot < 6 && !f.state.result; shot++) {
+    const a = { type: 'fire.ordnance', shot: { weapon, target, targetType: 'ATT', ammo } };
+    const d = f.decision;
+    if (f.engine.validate(f.state, { ...a, side: d.owner, decisionId: d.id } as unknown as Action)) return false;
+    const before = f.events.length;
+    f.act(a);
+    f.settle(d.owner);
+    if (f.events.slice(before).some((e) => e.type === 'sk2.smoke.placed')) return true;
+  }
+  return false;
+}
+
+/**
+ * The American stack of `units` starts its move where it stands; each of its units in turn attempts WP grenades into
+ * `target` (one attempt each, A24.1) until WP lies there; the move then ends. Whether WP lies in `target`.
+ */
+function throwWpUntil(f: FixtureBuilder, units: PieceId[], target: HexId): boolean {
+  const there = () => smoke12Counters(f.state.hexMarkers[target]).some((c) => c.kind === 'wp');
+  // Only the units still in good order and together (a Sniper or an earlier fire may have broken one).
+  const ok = units.filter((u) => { const p = f.state.pieces[u]; return p?.loc.kind === 'hex' && p.tags['broken'] !== true && p.tags['pinned'] !== true; });
+  const hex = (u: PieceId) => { const l = f.state.pieces[u]!.loc; return l.kind === 'hex' ? l.hex : ''; };
+  units = ok.filter((u) => hex(u) === hex(ok[0]!));
+  if (!units.length || there()) return there();
+  f.act({ type: 'move.start', units });
+  f.settle('am');
+  for (const unit of units) {
+    if (there()) break;
+    const d = f.engine.currentDecision(f.state);
+    if (!d || d.owner !== 'am') break;
+    const a = { type: 'move.smoke', unit, target, wp: true };
+    if (f.engine.validate(f.state, { ...a, side: d.owner, decisionId: d.id } as unknown as Action)) continue;
+    f.act(a);
+    f.settle('am');
+  }
+  if (f.engine.legalActions(f.state, 'am').some((a) => a.type === 'move.end')) f.act({ type: 'move.end' });
+  f.settle('am');
+  return there();
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'smoke-breeze',
+    scenarioId: 'asl-testbed-smoke',
+    title: 'SMOKE grenades in a Mild Breeze: the three upwind hexes refused (A24.1)',
+    description:
+      'U.S. Turn 1 Movement Phase, a Mild Breeze blowing toward the north-east. The 7-4-7 stands in the open in O4. Right-click it, Move, then pick Smoke… (or WP…) on its wheel: O4, O3, P3 and P4 light amber; O5, N4 and N3 are upwind and say so when clicked (ASLRB A24.1). Click a hex: the lone thrower throws at once, 1 MF into O4, 2 MF next to it (with more throwers, each is picked by its handle on the stack and THROW sends them together).',
+    build(f) {
+      smokeSetup(f, { am: { 'am.747#1': 'uO4' } });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+    },
+  },
+  {
+    id: 'smoke-locations',
+    scenarioId: 'asl-testbed-smoke',
+    title: 'SMOKE grenades by Location: a building\'s upper level, up a stairwell and up a Crest Line (A24.1)',
+    description:
+      'U.S. Turn 1 Movement Phase. The 7-4-7 is on level 1 of the K4-K5 building (K5), the 6-6-6 on the ground of K4 below its stairwell, the 5-4-6 in F7 at the foot of the F6 hill. Move each in turn and pick Smoke…: from K5 level 1 the wheel on K5 offers level 1 (1 MF) and the ground (2 MF), and K4 offers only its level 1; K4\'s ground and L5 are refused from an upper level. From K4 the wheel offers K4 level 1 \'up\'; from F7 the F6 hill is \'up\'. Throwing up rolls the subsequent dr: 1-3 up there, 4-6 into the thrower\'s own Location (A24.1).',
+    build(f) {
+      smokeSetup(f, { am: { 'am.747#2': 'uK5:1', 'am.666#1': 'uK4', 'am.546#1': 'uF7' } });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+    },
+  },
+  {
+    id: 'wp-grenade',
+    scenarioId: 'asl-testbed-smoke',
+    title: 'WP grenades: a WP exponent of 0 refused, the WP NMC for every unit in the Location, a BU AFV spared (A24.3, A24.31)',
+    description:
+      'U.S. Turn 1 Movement Phase. The 9-2, a 7-4-7 and the 5-4-6 are in the R3 building; next to them in S4 stand a 4-6-7, a 4-4-7 and a buttoned-up PzKpfw IVF2. Move the lone 5-3-6 in R2 first: its WP… entry is greyed, \'WP exponent 0\' (A24.3). Then move the R3 stack, pick WP…, click S4 and THROW: on a dr of 2 or less for the 7-4-7 every German infantry unit in S4 takes the WP NMC (S4 is Open Ground: no TEM to subtract); the buttoned-up tank and its crew do not (A24.31).',
+    build(f) {
+      smokeSetup(f, { am: { 'am.L92#1': 'uR3', 'am.747#1': 'uR3', 'am.546#1': 'uR3', 'am.536#1': 'uR2' }, ge: { 'ge.467#3': 'uS4', 'ge.447#2': 'uS4', 'ge.pzivf2#1': 'uS4' } });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+    },
+  },
+  {
+    id: 'wp-own',
+    scenarioId: 'asl-testbed-smoke',
+    title: 'Smoke and WP from one stack, the WP into its own Location (A24.1, A24.3, A24.31, A4.2)',
+    description:
+      'U.S. Turn 1 Movement Phase. The 8-1, a 7-4-7 and the 6-6-6 stand together in the P3 building. Move the stack and pick Smoke…: the 7-4-7 throws into P2. Then switch to WP… on the wheel, click the 6-6-6\'s W handle and click P3 for its own Location: both throws show on the map; THROW spends 2 MF of the whole stack (A4.2). If the WP lands, all three take the WP NMC, the 8-1 first (A24.31).',
+    build(f) {
+      smokeSetup(f, { am: { 'am.L81#1': 'uP3', 'am.747#2': 'uP3', 'am.666#1': 'uP3' } });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+    },
+  },
+  {
+    id: 'wp-concealed',
+    scenarioId: 'asl-testbed-smoke',
+    title: 'WP on "?" stacks in a Good Order enemy LOS: a real stack loses its "?", a Dummy stack is removed (A24.31, A12.14, A12.11)',
+    description:
+      'U.S. Turn 1 Movement Phase, the stack mid-move. The 9-2 and both 7-4-7 have moved into S4. In S3 the Germans have two Dummies under a "?", in T3 a real 4-6-7 under its "?". On the moving stack\'s wheel pick WP…, click S3 for one 7-4-7, then the other 7-4-7\'s W handle and T3, then THROW: WP on the Dummy stack removes it, WP on the real stack costs it the "?" (A12.14 Cases A and E) as well as the NMC.',
+    build(f) {
+      smokeSetup(f, { am: { 'am.L92#1': 'uR4', 'am.747#1': 'uR4', 'am.747#2': 'uR4' }, ge: { 'ge.467#2': 'uT3' }, concealed: ['ge.467#2'], dummies: { uS3: 2 } });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+      f.act({ type: 'move.start', units: [f.unit('am', 'am.L92'), f.unit('am', 'am.747', 1), f.unit('am', 'am.747', 2)] });
+      f.settle('am');
+      f.act({ type: 'move.step', to: 'uS4' });
+      f.settle('am');
+    },
+  },
+  {
+    id: 'wp-flame',
+    scenarioId: 'asl-testbed-smoke',
+    title: 'WP Fires: the Flame DR at the end of the U.S. Movement Phase (A24.32)',
+    description:
+      'U.S. Turn 1 Movement Phase. The U.S. 81mm and 60mm Mortars have fired WP at the S3 woods in the Prep Fire Phase and the grenade stacks in R3 and R2 have thrown WP into it, until one WP counter lies there (the dice decide: some games have none). The EC are Dry. End the Movement Phase: the log shows the WP\'s Flame DR for S3 with -1 for the WP and no EC DRM (A24.32); the record is cleared and the grenade counters come off.',
+    build(f) {
+      smokeSetup(f, { am: { 'am.L92#1': 'uR3', 'am.747#1': 'uR3', 'am.747#2': 'uR3', 'am.L81#1': 'uR2', 'am.666#1': 'uR2', 'am.546#1': 'uR5', 'am.227c#1': 'uQ5' }, ca: { am: 'uS3' } });
+      f.until('PFPh', { turn: 1, attacker: 'am' });
+      fireSmokeAt(f, f.sw('am', 'am.MTR81s'), 'uS3', 'WP');
+      fireSmokeAt(f, f.sw('am', 'am.MTR'), 'uS3', 'WP');
+      f.until('MPh', { turn: 1, attacker: 'am' });
+      if (!throwWpUntil(f, [f.unit('am', 'am.L92'), f.unit('am', 'am.747', 1), f.unit('am', 'am.747', 2)], 'uS3')) throwWpUntil(f, [f.unit('am', 'am.L81'), f.unit('am', 'am.666')], 'uS3');
+    },
+  },
+  {
+    id: 'smoke-drift',
+    scenarioId: 'asl-testbed-smoke',
+    title: 'Drifting SMOKE in a Mild Breeze: from WP and from Dispersed Smoke (A24.61)',
+    description:
+      'U.S. Turn 1 Advancing Fire Phase, a Mild Breeze blowing toward the north-east. In the Prep Fire Phase the U.S. Mortars fired WP into T3 and S3; in the Defensive Fire Phase the German 81mm Mortar and the PzKpfw IVF2 fired Smoke at Q7 and Q8 (Dispersed, as fired in the DFPh). At the start of this phase each WP and Dispersed Smoke counter drifted: gray counters lie downwind in a chain as long as the source\'s DRM (A24.61). Hover a chain to see its source. Play on to the German PFPh: their Dispersed Smoke goes with its drift; at the U.S. PFPh the WP disperses and its chain shortens by one. If no shot hit, the Germans fire Smoke again in their PFPh and this fixture opens in their AFPh.',
+    build(f) {
+      smokeSetup(f, { am: { 'am.227c#1': 'uQ5', 'am.546#1': 'uR5' }, ge: { 'ge.447#1': 'uT3', 'ge.228c#1': 'uT7', 'ge.pzivf2#1': 'uT8' }, ca: { am: 'uT3', ge: 'uQ7' }, face: { 'ge.pzivf2#1': 'uQ8' } });
+      f.until('PFPh', { turn: 1, attacker: 'am' });
+      fireSmokeAt(f, f.sw('am', 'am.MTR81s'), 'uT3', 'WP');
+      fireSmokeAt(f, f.sw('am', 'am.MTR'), 'uS3', 'WP');
+      f.until('DFPh', { turn: 1, attacker: 'am' });
+      fireSmokeAt(f, f.sw('ge', 'ge.MTR81s'), 'uQ7', 'SMOKE');
+      fireSmokeAt(f, f.unit('ge', 'ge.pzivf2'), 'uQ8', 'SMOKE');
+      f.until('AFPh', { turn: 1, attacker: 'am' });
+      // Nothing drifting (every shot missed, or the wind changed): the German Smoke of their PFPh drifts at their AFPh.
+      if (driftChains(f.engine.env(f.state)).size === 0) {
+        f.until('PFPh', { turn: 1, attacker: 'ge' });
+        fireSmokeAt(f, f.sw('ge', 'ge.MTR81s'), 'uQ7', 'SMOKE');
+        f.until('AFPh', { turn: 1, attacker: 'ge' });
+      }
+    },
+  },
+  {
+    id: 'wp-ordnance',
+    scenarioId: 'asl-testbed-smoke',
+    title: 'Ordnance WP from a Mortar: every Location of a building hex, an Open-Topped AFV\'s crew (A24.31, C3.33, B23.32)',
+    description:
+      'U.S. Turn 2 Prep Fire Phase. The U.S. 81mm Mortar with its 2-2-7 crew in N5 faces the P3 building, where the 8-0 and a 4-6-7 are on level 1 and a 4-4-7 on the ground, and the Q4 orchard, where a 4-6-7 stands beside the PSW 234/1 with its crew Exposed. Right-click N5, Fire the Mortar and choose WP, then click P3 or Q4: a hit puts WP on the hex and every unit in all its Locations takes the WP NMC (a Mortar hits every level, B23.32); the Open-Topped PSW\'s crew check too (A24.31, C3.33).',
+    build(f) {
+      smokeSetup(f, { am: { 'am.227c#1': 'uN5' }, ge: { 'ge.L80#1': 'uS2', 'ge.467#1': 'uS2', 'ge.447#1': 'uS2', 'ge.467#2': 'uS5', 'ge.psw2341#1': 'uS6' }, ce: ['ge.psw2341#1'], ca: { am: 'uP3' } });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.move([f.unit('ge', 'ge.L80'), f.unit('ge', 'ge.467', 1)], ['uR2', 'uQ3', 'uP3', 'uP3:1']);
+      f.move([f.unit('ge', 'ge.447', 1)], ['uR2', 'uQ3', 'uP3']);
+      f.move([f.unit('ge', 'ge.467', 2)], ['uR4', 'uQ4']);
+      drive(f, f.unit('ge', 'ge.psw2341'), ['uR5', 'uQ5', 'uQ4']);
+      f.until('PFPh', { turn: 2, attacker: 'am' });
     },
   },
 );

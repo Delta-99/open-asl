@@ -7,7 +7,7 @@ import { firerLos } from '../sk1/fire';
 import { knownEnemyAt } from '../sk1/known';
 import { MOVE_BEFORE_FIRST_FIRE, MOVE_BEFORE_RESUME, MOVE_ENTER, moveInternals, moveLoc, moveState, stackCap, type MoveEnterFn, type MoveHoldFn, type MoveState, type OvrNtc } from '../sk1/movement';
 import { T, fireMarker, inMelee, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
-import { grainInSeason, inPlay, smokeDrm, terrainOf } from '../sk1/terrain';
+import { grainInSeason, inPlay, smokeDrmAt, terrainOf } from '../sk1/terrain';
 import { disruptedEntryAllowed } from './disruption';
 import { isTi } from './labor';
 import { minefieldKnownTo } from './mineTb';
@@ -112,7 +112,7 @@ const leadership = (env: QueryEnv, l: PieceId, unit?: PieceId) => env.query('uni
  */
 export function locationHindrance(env: QueryEnv, loc: LocId): number {
   const t = terrainOf(env, loc);
-  return smokeDrm(env, hexOfLoc(loc)) + (isGroundLoc(loc) && t.los === 'hindrance' && (t.id !== 'grain' || grainInSeason(env)) ? 1 : 0);
+  return smokeDrmAt(env, loc) + (isGroundLoc(loc) && t.los === 'hindrance' && (t.id !== 'grain' || grainInSeason(env)) ? 1 : 0);
 }
 
 /** The NTC DRM for entering `to` by Infantry OVR: its TEM and any LOS Hindrance in the Location (A4.15). */

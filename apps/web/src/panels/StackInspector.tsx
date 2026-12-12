@@ -8,7 +8,7 @@ import { counterImage, hasBack, markerImage } from '../game/assets';
 import { ownCzNote, qmarkArt, standInNote } from '../game/cz58Entries';
 import { counterNotes, latwToHit } from '../game/counterNotes';
 import { defLabel, nationName, pieceLabel } from '../game/describe';
-import { smoke58Chits } from '../game/smoke';
+import { grenadeChits, smoke58Chits } from '../game/smoke';
 import { StunCase } from '../game/StunCase';
 import { isUninspectedStandIn, type LastSeenBook } from '../game/lastSeen';
 import { UninspectedRow } from './UninspectedCard';
@@ -317,7 +317,7 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
           {acquired.map((a) => (
             <span key={a.gun.id} className="tag tag-acq">Acquired -{a.level} by Gun {gunIdent(env, a.gun)}{a.type === 'ATT' ? ' (Area)' : ''}</span>
           ))}
-          {smokeGrenades(markers) > 0 ? <span className="tag tag-smoke">{smokeGrenades(markers) > 1 ? `${smokeGrenades(markers)} Smoke grenades (+2 each)` : 'Smoke grenades (+2)'}</span> : null}
+          {grenadeChits(markers).map((g, i) => <span key={`s12-${i}`} className="tag tag-smoke">{g.label}</span>)}
           {smoke58Chits(markers).map((c, i) => <span key={`s58-${i}`} className="tag tag-smoke">{c.label}</span>)}
           {smokeGrenades(markers) + smoke58Chits(markers).length > 1 ? <span className="tag tag-smoke">Smoke +{smokeDrm(env, hex)} in all (at most +3)</span> : null}
           {markers['cc'] ? <span className="tag tag-cc">Close Combat</span> : null}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CZ5_DEF, CZ5_DEF_ID, CZ_CA, CZ_CLAIM, CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, piecesModule, redactState, sk1CoreModules, sk2CoreModules, sk3CoreModules, turnModule } from '@asl/rules';
 import { GE_VS_BR, RU_VS_GE, act, makeEngine, type PieceSpec } from '../../../packages/rules/test/fixtures';
+import { ASL_TESTBED_SMOKE_SCENARIO, fixtureActions, newGame } from '@asl/content';
 import { directedShotOptions, shotOptions } from '../src/game/ordnance';
 
 const extra = [...sk2CoreModules, ...sk3CoreModules];
@@ -200,5 +201,17 @@ describe('a leader directing ordnance SW from the wheel (SK4 4.5, 4.4; ASLRB A7.
     const env = engine.env(state);
     const base = shotOptions(env, 't34', 'prep');
     expect(directedShotOptions(env, 't34', base)).toEqual(base);
+  });
+});
+
+describe('the ordnance WP option says who takes the NMC', () => {
+  it('in full ASL every unit in the Location, friendly ones too, but a buttoned-up CT AFV (ASLRB A24.31)', () => {
+    const g = newGame(ASL_TESTBED_SMOKE_SCENARIO, 'wp-hint');
+    let s = g.state;
+    for (const a of fixtureActions(g.engine, s, 'wp-ordnance')) s = g.engine.submit(s, a).state;
+    const mtr = Object.values(s.pieces).find((p) => p.side === 'am' && p.defId === 'am.MTR81s')!.id;
+    const wp = shotOptions(g.engine.env(s), mtr, 'prep').find((o) => o.ammo === 'WP')!;
+    expect(wp.hint).toMatch(/every unit in the Location, friendly ones too, takes a NMC \(not a buttoned-up CT AFV\)/);
+    expect(wp.hint).not.toMatch(/units hit take a NMC/);
   });
 });

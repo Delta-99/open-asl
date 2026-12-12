@@ -17,6 +17,7 @@ import {
   isCaveLoc,
   hexOfLoc,
   levelOfLoc,
+  smokeTargetLoc,
   locOf,
   moveLoc,
   BLAZE_ESCAPE_DECISION,
@@ -219,6 +220,8 @@ import { LogSections } from './game/LogEntries';
 import { pillboxRoutMarks } from './game/pillboxRout';
 import { RofChoice, type RofChoiceItem } from './panels/RofChoice';
 import { dcPlacement as dcPlacementOf, dcTargets as dcTargetsOf } from './game/dcTargets';
+import { driftLinesByHex } from './game/smoke';
+import { grenadeEntries, grenadeThrow, grenadeTargets, grenadeThrowers, grenadeNeed, grenadeExponent, grenadeHandleSpots, moreThrowers, throwLine, type GrenadeKind } from './game/grenades';
 import { bffWheelKind } from './game/bffWheel';
 import { gunHipRefusal, setupHidden, setupHip } from './game/gunHip';
 import { dmChoices, type DmChoice } from './game/dmChoice';
@@ -776,18 +779,23 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   const [entrench, setEntrench] = useState<{ loc: string; picks: string[]; director: string | null } | null>(null);
   /**
    * Smoke grenade attempts declared so far for the stack's next MF expenditure, and the unit to throw next: every
-   * attempt declared together is one expenditure of the stack (ASLRB A4.2), thrown with the Throw button.
+   * attempt declared together is one expenditure of the stack (ASLRB A4.2), thrown with the map's THROW handle.
    */
   const [smokePlan, setSmokePlan] = useState<SmokeThrow[]>([]);
   const [smokeNext, setSmokeNext] = useState<PieceId | null>(null);
+  /** Full ASL: which kind the next throw is, chosen by the wheel's "Smoke…" or "WP…" (ASLRB A24.3: announced before the dr). */
+  const [smokeKind, setSmokeKind] = useState<GrenadeKind>('smoke');
   useEffect(() => {
     if (mode === 'smoke') return;
     setSmokePlan([]);
     setSmokeNext(null);
+    setSmokeKind('smoke');
   }, [mode]);
   // Esc leaves picking a Smoke or DC target for ordinary moving; in a Dash with its end hex chosen, it goes back to the end hexes.
+  // With a wheel open (a grenade's Location wheel, say), Esc closes only the wheel: the wheel's own Esc does that.
   useEffect(() => {
     if (mode !== 'smoke' && mode !== 'dc' && mode !== 'dash') return;
+    if (wheel) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (mode === 'dash' && dashTo) setDashTo(null);
@@ -795,7 +803,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, dashTo]);
+  }, [mode, dashTo, wheel]);
   // Vehicular MGs lined up for Bounding First Fire (SK3): the next enemy hex clicked is their target.
   const [bffMgs, setBffMgs] = useState<PieceId[]>([]);
   /** A Gun lined up to fire: which, how (target type) and whether as Intensive Fire; the next enemy hex clicked is shot at. */
@@ -880,15 +888,29 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   const resumedNow = resumed && ms?.hex === resumed.hex && ms.units.length === resumed.units.length && ms.units.every((u) => resumed.units.includes(u)) ? resumed : null;
   /** A step by the units ticked of the moving stack, when only some are (see `goingOn`). */
   const withGoingOn = <A extends Omit<Action, 'side' | 'decisionId'>>(a: A): A => (goingOn && a.type === 'move.step' && !a['units'] ? { ...a, units: goingOn } : a);
-  /** The movers that may still throw Smoke grenades this MPh (SK1 3.3: once per unit) and are not in the plan, best Smoke exponent first. */
-  const smokeThrowers = (): PieceId[] =>
-    (ms?.units ?? [])
-      .filter((u) => env.query('unit.smoke', { unit: u }, 0) && !ms!.smokeTriedBy?.includes(u) && !smokePlan.some((t) => t.unit === u))
-      .sort((a, b) => env.query('unit.smoke', { unit: b }, 0) - env.query('unit.smoke', { unit: a }, 0));
-  /** The mover whose Smoke target the next amber click picks: the player's choice, else the best exponent. */
+  /**
+   * The movers that may still throw grenades of the kind chosen this MPh (SK1 3.3, ASLRB A24.1: once per unit, Smoke or WP)
+   * and are not in the plan, the best exponent first.
+   */
+  const smokeThrowers = (): PieceId[] => (ms ? grenadeThrowers(env, ms, smokeKind, smokePlan) : []);
+  /** The mover whose target the next amber click picks: the one picked by its handle on the map, else the best exponent. */
   const smokeThrower = (): PieceId | undefined => {
     const left = smokeThrowers();
     return smokeNext && left.includes(smokeNext) ? smokeNext : left[0];
+  };
+  /** A grenade target Location as the map and the throw list name it ("uK5", "uK5 level 1"). */
+  const grenadeLoc = (l: string) => `${hexLabel(hexOfLoc(l))}${levelOfLoc(l) ? ` level ${levelOfLoc(l)}` : ''}`;
+  /** Each Location of the stack's hex and the next the picked thrower might throw into, by hex, with the engine's reason for a refused one. */
+  const smokeCheck = (throws: SmokeThrow[]) => session.check({ type: 'move.smoke', throws });
+  const smokeTargetsNow = (unit: PieceId) => grenadeTargets(env, ms!, unit, smokeKind, smokePlan, smokeCheck, fullAslRules);
+  /** Add a throw to the plan; the last unit that may throw declares the lot at once (ASLRB A4.2). */
+  const planThrow = (t: SmokeThrow) => {
+    const plan = [...smokePlan, t];
+    if (!moreThrowers(env, ms!, plan)) throwSmoke(plan);
+    else {
+      setSmokePlan(plan);
+      setSmokeNext(null);
+    }
   };
   const dcPlacement = (target: string) => dcPlacementOf(env, owner, target);
   /**
@@ -2412,8 +2434,11 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     for (const id of selected) {
       const p = state.pieces[id];
       if (!p) continue;
-      // A vehicle among the weapons is its MA firing IFE with its MGs (SK4 7.8).
-      if (defOf(env, p).kind === 'sw' || defOf(env, p).kind === 'vehicle') sws.push(id);
+      // A vehicle among the weapons is its MA firing IFE with its MGs (SK4 7.8). One whose MA has no IFE (SK4 6.8) is no
+      // firer on the IFT: its MGs fire, its MA only as ordnance.
+      if (defOf(env, p).kind === 'vehicle') {
+        if (vehicleIfe(env, p)) sws.push(id);
+      } else if (defOf(env, p).kind === 'sw') sws.push(id);
       else if (defOf(env, p).kind !== 'leader' && defOf(env, p).kind !== 'gun') units.push(id);
       // Full ASL: a hero fires his inherent FP (ASLRB A15.2), and a heroic leader does when he fires rather than directs
       // (A15.21, A15.24).
@@ -3862,9 +3887,30 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     // Choosing a Smoke target: only the hexes the grenades can go into (amber) are lit, not the steps, so a
     // click meant as a move is not taken for a throw.
     const smokeAt = mode === 'smoke' && ms?.hex ? smokeThrower() : null;
-    if (smokeAt && ms?.hex)
-      for (const h of [ms.hex, ...statics.map.neighbors(ms.hex)]) if (!session.check({ type: 'move.smoke', throws: [...smokePlan, { unit: smokeAt, target: h }] })) highlights.set(h, AMBER);
-    if (mode === 'smoke') for (const t of smokePlan) badges.push({ hex: t.target, text: `smoke: ${pieceLabel(env, state.pieces[t.unit]).replace(/^\S+ /, '')}` });
+    if (smokeAt && ms?.hex) for (const [h, locs] of smokeTargetsNow(smokeAt)) if (locs.some((l) => !l.why)) highlights.set(h, AMBER);
+    if (mode === 'smoke' && ms?.hex) {
+      // The throw list on the map: each declared throw on its target hex ("7-4-7 → uK5 WP dr ≤ 2"), and on the moving
+      // stack's counter a handle per unit that may still throw (the picked one filled), a tick per declared throw to take it back,
+      // and the Throw handle once one is declared (ASLRB A4.2: every throw declared together is one expenditure).
+      for (const t of smokePlan) badges.push({ hex: t.target, text: throwLine(env, ms, t, grenadeLoc) });
+      const left = smokeThrowers();
+      const short = (u: PieceId) => pieceLabel(env, state.pieces[u]).replace(/^\S+ /, '');
+      const kindName = smokeKind === 'wp' ? 'WP' : 'Smoke';
+      const slots = [...left.map((u) => ({ u, planned: null as SmokeThrow | null })), ...smokePlan.map((t) => ({ u: t.unit, planned: t }))];
+      // On the stack's own counter, tags beside the handles, off every target hex's centre (`grenadeHandleSpots`).
+      const spots = grenadeHandleSpots(slots.length + (smokePlan.length ? 1 : 0));
+      slots.forEach(({ u, planned }, k) => {
+        const at = spots[k]!;
+        if (planned)
+          controls.push({ id: `smk-plan-${u}`, hex: ms.hex!, ...at, glyph: '✓', tone: 'hull', tag: throwLine(env, ms, planned, grenadeLoc), hint: `${short(u)} throws ${planned.wp ? 'WP' : 'Smoke'} into ${grenadeLoc(smokeTargetLoc(env, ms, planned))}: click to take the throw back`, onClick: () => setSmokePlan(smokePlan.filter((x) => x.unit !== u)) });
+        else
+          controls.push({ id: `smk-next-${u}`, hex: ms.hex!, ...at, glyph: smokeKind === 'wp' ? 'W' : 'S', tone: 'turret', active: u === smokeAt, tag: `${short(u)} ${kindName} ≤ ${grenadeNeed(env, u, smokeKind)}`, hint: `${short(u)}: ${kindName} exponent ${grenadeExponent(env, u, smokeKind)}, dr ≤ ${grenadeNeed(env, u, smokeKind)}${u === smokeAt ? ': throws next; click an amber hex' : ': click to have it throw next'}`, onClick: () => setSmokeNext(u) });
+      });
+      if (smokePlan.length) {
+        const cost = smokePlan.some((t) => env.query('move.smokeAdjacent', { ms, target: t.target, loc: smokeTargetLoc(env, ms, t) }, t.target !== ms.hex)) ? 2 : 1;
+        controls.push({ id: 'smk-throw', hex: ms.hex, ...spots[slots.length]!, glyph: '➤', tone: 'turret', tag: `THROW · ${cost} MF`, hint: `Throw them together for ${cost} MF of the whole stack; the defender may then fire at it (ASLRB A4.2, A8.1). Esc takes the plan back`, onClick: () => throwSmoke(smokePlan) });
+      }
+    }
     // Choosing a DC target: the adjacent hexes the DC may be placed in (amber), enemy-held ones included (SK4 4.3), and
     // not the steps, as for Smoke.
     if (mode === 'dc') for (const h of dcTargets().hexes) highlights.set(h, AMBER);
@@ -3978,7 +4024,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     // Full ASL: the hexes searched or Mopped Up this phase keep a dashed outline and a chip of what they showed (A12.152).
     for (const m of searchMarks) if (m.chip) badges.push({ hex: m.hex, text: m.chip });
     return { controls, badges, ...(searchMarks.length ? { outlines: searchMarks.map((m) => ({ hex: m.hex, color: 0x4fd6d0 })) } : {}), ...(arrows.length ? { arrows } : {}), selectedHex, highlights, selectedPieces: selected, los, ...(declaredFire ? { declaredFire } : {}), ...(spent.size ? { spent } : {}), ...(ghost.size ? { ghost } : {}), ...(onRoad ? { onRoad } : {}), ...(smokeTried?.size ? { smokeTried } : {}), ...(amUnits?.size ? { assaultMoving: amUnits } : {}), ...(bypass ? { bypass, inBypass: inBypass! } : {}), ...(snap ? { snap } : {}), ...(fireLanes.length ? { fireLanes } : {}) };
-  }, [sniperUi, sniperChoice, previewMs, declared, directors, leaveOut, mopWith, molPick, dcPick, setDcDraft, setDcHand, setDcDetFor, setDcRule, setDcLocked, searchMarks, resolving, czWin, czAsk, czLeft, czTimeUp, czOnline?.held, czHeld, snapAim, sprayWith, lanePlacing, laneHovered, laneChosen, lanePlaces, rotation, snapShown, ms, legal, selected, lowCrawl, target, selectedHex, isFireDecision, state, env, placing, picked, pending, todo, phase, routs, routing, routShown, routChoosing, routPreviewShown, ccPick, ccMarks, surrender, chargePick, theirDraft, fortifying, fortifiable, fortPicks, ssrMarks, caFor, caTurret, pendingCa, pendingTca, pendingDummies58, pendingBig, pendingBigCa, swHexes, ring, owner, decision, session, turnable, mode, anchors, obaShown, banzaiDraft, banzaiUnit, bypassControls, smokePlan, smokeNext, dashTo, shownEnv, detHoverHex]);
+  }, [sniperUi, sniperChoice, previewMs, declared, directors, leaveOut, mopWith, molPick, dcPick, setDcDraft, setDcHand, setDcDetFor, setDcRule, setDcLocked, searchMarks, resolving, czWin, czAsk, czLeft, czTimeUp, czOnline?.held, czHeld, snapAim, sprayWith, lanePlacing, laneHovered, laneChosen, lanePlaces, rotation, snapShown, ms, legal, selected, lowCrawl, target, selectedHex, isFireDecision, state, env, placing, picked, pending, todo, phase, routs, routing, routShown, routChoosing, routPreviewShown, ccPick, ccMarks, surrender, chargePick, theirDraft, fortifying, fortifiable, fortPicks, ssrMarks, caFor, caTurret, pendingCa, pendingTca, pendingDummies58, pendingBig, pendingBigCa, swHexes, ring, owner, decision, session, turnable, mode, anchors, obaShown, banzaiDraft, banzaiUnit, bypassControls, smokePlan, smokeNext, smokeKind, dashTo, shownEnv, detHoverHex]);
 
   // ------------------------------------------------------------------ board clicks
   const onHexClick = (hex: HexId, e: { shift: boolean; ctrl: boolean; at: MapPoint; screen?: { x: number; y: number } }) => {
@@ -4200,20 +4246,38 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       }
       if (mode === 'smoke') {
         const unit = smokeThrower();
-        const plan = unit ? [...smokePlan, { unit, target: hex }] : smokePlan;
-        const why = unit ? session.check({ type: 'move.smoke', throws: plan }) : 'No unit in the stack may throw Smoke';
-        if (!why) {
-          // The last unit that may throw: the declaration is complete, so it is thrown at once.
-          if (smokeThrowers().length <= 1) throwSmoke(plan);
-          else {
-            setSmokePlan(plan);
-            setSmokeNext(null);
-          }
+        if (!unit) {
+          setError(smokeKind === 'wp' ? 'No unit in the stack may throw WP' : 'No unit in the stack may throw Smoke');
+          return;
+        }
+        const locs = smokeTargetsNow(unit).get(hex) ?? [];
+        const open = locs.filter((l) => !l.why);
+        const kindName = smokeKind === 'wp' ? 'WP' : 'Smoke';
+        // Full ASL: a hex with more than one Location the grenade might go into (a building's levels, the ground below the
+        // stack): its wheel asks which, each refused one greyed with the engine's reason (ASLRB A24.1).
+        if (open.length && locs.length > 1 && e.screen) {
+          setPeek(null);
+          setWheel({
+            hex,
+            at: e.screen,
+            title: `${kindName} by ${pieceLabel(env, state.pieces[unit]).replace(/^\S+ /, '')} into ${hexLabel(hex)}`,
+            items: locs.map((l) =>
+              action(`${kindName} into ${grenadeLoc(l.loc)} · ${l.mf} MF${l.up ? ' · up' : ''}`, () => planThrow(grenadeThrow(env, ms, unit, smokeKind, l)), {
+                icon: '☁',
+                disabled: !!l.why,
+                hint: plain(l.why) ?? `dr ≤ ${grenadeNeed(env, unit, smokeKind)} places it${l.up ? '; then a subsequent dr of 1–3 puts it up there, 4–6 in the stack\'s own Location (ASLRB A24.1)' : ''}`,
+              }),
+            ),
+          });
+          return;
+        }
+        if (open.length) {
+          planThrow(grenadeThrow(env, ms, unit, smokeKind, open[0]!));
           return;
         }
         // A hex the grenades cannot reach says why and leaves the stack where it is: a step would spend MF the
         // player never meant to spend. Esc or Cancel goes back to moving.
-        setError(plain(why));
+        setError(plain(locs[0]?.why ?? `${kindName} grenades go only into the stack's own hex or the next (SK1 3.3)`));
         return;
       }
       if (mode === 'dc') {
@@ -4998,6 +5062,15 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             }),
           );
       }
+      // Squads placed here that may deploy as they set up (SK4 8.4 Marines, an SSR, or full ASL A2.9): the same split
+      // the setup panel offers, on the squad's own wheel.
+      for (const p of todo.filter((x) => hexOfLoc(pending[x.id] ?? '') === hex && legal.some((a) => a.type === 'setup.deploy' && a['unit'] === x.id)))
+        items.push(
+          action(`Deploy ${pieceLabel(env, p).replace(/^\S+ /, '')} into two half-squads`, () => run({ type: 'setup.deploy', unit: p.id }, true), {
+            icon: '⑂',
+            hint: 'Replace this squad with two half-squads: the first keeps its hex and weapons, the second joins the tray (SK4 8.4; ASLRB A2.9)',
+          }),
+        );
       // Full ASL: units placed in a building hex with upper levels may set up on any of them (ASLRB A2.8, B23.42), and in a pillbox of their side (B30.1).
       const levels = statics.map.hex(hex) ? locationsOf(shownEnv, hex).filter((l) => !isPillboxLoc(l) || fortificationsHereOf(hex).some((c) => c.kind === 'pillbox')) : [];
       if (levels.length > 1) {
@@ -5722,19 +5795,18 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         if (movers.some((p) => defOf(env, p).kind !== 'leader')) {
           // Shown, but greyed out once every mover with a Smoke exponent has tried (SK1 3.3: once per unit per MPh).
           // Not offered at all to a stack without a Smoke exponent (a half-squad, most leaders, some squads).
-          const smokers = movers.filter((p) => env.query('unit.smoke', { unit: p.id }, 0));
-          const thrower = smokeThrower();
-          const smokeErr = smokers.every((p) => ms.smokeTriedBy?.includes(p.id)) ? `Smoke already attempted by ${smokers.length > 1 ? 'every unit' : 'this unit'} this MPh` : null;
-          if (smokers.length)
+          // Full ASL adds "WP…" for a stack of an army that places WP, greyed with the reason when none of it may (ASLRB
+          // A24.3, A25.34, A25.46); one stack may throw Smoke with one unit and WP with another for the same MF (A4.2).
+          for (const g of grenadeEntries(env, ms, { fullAsl: fullAslRules, plan: smokePlan, next: smokeNext }))
             items.push(
-              action('Smoke…', () => setMode(mode === 'smoke' ? 'normal' : 'smoke'), {
-                icon: '☁',
-                active: mode === 'smoke',
-                disabled: !!smokeErr,
-                hint:
-                  smokeErr ??
-                  `${thrower ? `${pieceLabel(env, state.pieces[thrower])} throws (Smoke exponent ${env.query('unit.smoke', { unit: thrower }, 0)})` : 'Grenades'}: 1 MF into this hex or 2 MF next to it, spent by the whole moving stack, which may then be fired on. Then click an amber hex${smokers.length > 1 ? '; other units may throw for the same MF (ASLRB A4.2)' : ''}`,
-              }),
+              action(g.label, () => {
+                if (mode === 'smoke' && smokeKind === g.kind) setMode('normal');
+                else {
+                  setSmokeKind(g.kind);
+                  setSmokeNext(null);
+                  setMode('smoke');
+                }
+              }, { icon: '☁', active: mode === 'smoke' && smokeKind === g.kind, disabled: g.disabled, hint: g.hint }),
             );
         }
         if (movers.flatMap((u) => swHeldBy(state, u.id)).some((s) => (defOf(env, s) as { type?: string }).type === 'DC')) {
@@ -6144,6 +6216,27 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             }),
           );
         }
+      // A SMC combining with a MMC in one CC Reaction Fire attack: +1 CCV and his leadership DRM (SK4 3.3.4, 3.8).
+      if (decision.kind === 'firstFire' && ms?.vehicle && ms.hex === hex) {
+        const own = unitsHere.filter((p) => p.side === owner && !vehicleDef(env, p));
+        for (const u of own.filter((p) => ['squad', 'hs', 'crew'].includes(defOf(env, p).kind)))
+          for (const l of own.filter((p) => defOf(env, p).kind === 'leader')) {
+            const err = plain(session.check({ type: 'reactionFire', unit: u.id, with: l.id }));
+            const d = defOf(env, u);
+            const ccv = (d.kind === 'squad' ? 5 : d.kind === 'crew' ? 4 : 3) + 1;
+            const fired = !!u.tags['fire'] || !!l.tags['fire'];
+            const lead = (defOf(env, l) as { leadership?: number }).leadership ?? 0;
+            items.push(
+              action(`${pieceLabel(env, u).replace(/^\S+ /, '')} with ${pieceLabel(env, l).replace(/^\S+ /, '')}: CC Reaction Fire`, () => run({ type: 'reactionFire', unit: u.id, with: l.id }), {
+                icon: '⚔',
+                disabled: !!err,
+                hint:
+                  err ??
+                  `One attack together: PAATC first for the ${d.kind}, then CCV ${ccv} (+1 for the leader)${fired ? ' −1 (already fired)' : ''}${lead < 0 ? `, ${lead} leadership` : ''}: DR < CCV destroys the vehicle, = Immobilizes; +2 while it is Non-Stopped, −1 if CE. Both are marked as having fired (SK4 3.3.4, 3.8)`,
+              }),
+            );
+          }
+      }
       // Full ASL Street Fighting CC Reaction Fire (ASLRB A11.8, D7.211): Infantry on the ground level of a building beside the
       // road hex the vehicle enters attack it there, at -1, and come back.
       if (decision.kind === 'firstFire' && ms?.vehicle && ms.hex && fullAslRules && streetBuildings(env, hexOfLoc(ms.hex) as HexId).includes(hex)) {
@@ -6904,12 +6997,19 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   const theirHex = theirFocus?.hex ?? null;
   const theirColor = theirFocus?.color ?? 0;
   const ssMarks = ss?.marks;
+  // Full ASL drift (ASLRB A24.61): all chains as the board shows them; the pointer on a source or one of its gray counters draws
+  // the dashed line back along that chain. A Mild Breeze puts the VASL Wind counter at the board's corner.
+  const driftByHex = useMemo(() => (fullAslRules ? driftLinesByHex(shownEnv) : null), [fullAslRules, shownEnv]);
+  const driftShown = hoverHex ? (driftByHex?.get(hoverHex) ?? null) : null;
+  const windCounter = aslWind?.force === 'breeze' && aslWind.dir !== undefined ? { angle: hexsideScreenAngle(aslWind.dir, rotation) } : null;
   const boardOverlay = useMemo(() => {
-    const o = losThreads ? { ...overlay, los: losThreads } : overlay;
+    const o0 = driftShown || windCounter ? { ...overlay, ...(driftShown ? { driftLines: driftShown } : {}), ...(windCounter ? { windCounter } : {}) } : overlay;
+    const o = losThreads ? { ...o0, los: losThreads } : o0;
     const t = theirHex ? { ...o, theirSelection: { hex: theirHex, color: theirColor } } : o;
     // A commentator's check lights its hexes (the firers, the target) over anything the screen lit.
     return ssMarks?.size ? { ...t, highlights: new Map([...(t.highlights ?? []), ...ssMarks]) } : t;
-  }, [overlay, losThreads, theirHex, theirColor, ssMarks]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlay, losThreads, theirHex, theirColor, ssMarks, driftShown, windCounter?.angle]);
   const result = state.result;
   const sideName = (s?: string) => (s ? (scenario.sides.find((x) => x.side === s)?.name ?? NATION[s] ?? s) : '');
   const gameOver = useMemo(() => gameOverText(env, scenario, state, sideName), [env, scenario, state.result]);
@@ -8833,53 +8933,28 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                         <p className="hint wheel-hint">Click green hexes to move{owner && exitHexes(env, owner)?.size ? '; from a violet hex the stack can leave the map (Exit the map, above)' : ''}. Right-click the stack to <b>end its move</b>{ms.units.length > 1 ? ', leave some units behind (tick them first)' : ''}, fire Smoke, place a DC, recover a SW or exit the map.</p>
                       ) : mode === 'smoke' ? (
                         (() => {
-                          const name = (u: PieceId) => pieceLabel(env, state.pieces[u]).replace(/^\S+ /, '');
+                          // Read only: the throwers are picked by their handles on the moving stack and the targets by
+                          // their hexes on the map (a hex of several Locations asks which on its wheel).
                           const next = smokeThrower();
-                          const others = smokeThrowers();
-                          const cost = smokePlan.some((t) => t.target !== ms.hex) ? 2 : 1;
+                          const kindName = smokeKind === 'wp' ? 'WP' : 'Smoke';
+                          const cost = smokePlan.some((t) => env.query('move.smokeAdjacent', { ms, target: t.target, loc: smokeTargetLoc(env, ms, t) }, t.target !== ms.hex)) ? 2 : 1;
                           return (
                             <div className="hint smoke-plan">
                               {smokePlan.length > 0 && (
                                 <p>
-                                  Throwing together, {cost} MF for the whole stack:{' '}
-                                  {smokePlan.map((t, i) => (
-                                    <span key={t.unit}>
-                                      {i ? ' · ' : ''}
-                                      {name(t.unit)} → {hexLabel(t.target)}
-                                    </span>
-                                  ))}
-                                  . The defender may fire at the stack once all are rolled.
+                                  Throwing together, {cost} MF for the whole stack: {smokePlan.map((t) => throwLine(env, ms, t, grenadeLoc)).join(' · ')}. The defender may fire at the stack once all are rolled.
                                 </p>
                               )}
                               {next && (
                                 <p>
-                                  Click the Smoke target hex (amber) for{' '}
-                                  {others.length > 1 ? (
-                                    <select value={next} onChange={(e) => setSmokeNext(e.target.value)}>
-                                      {others.map((u) => (
-                                        <option key={u} value={u}>
-                                          {name(u)} (Smoke {env.query('unit.smoke', { unit: u }, 0)})
-                                        </option>
-                                      ))}
-                                    </select>
-                                  ) : (
-                                    <b>{name(next)}</b>
-                                  )}
-                                  : 1 MF in this hex, 2 MF next to it, for the whole stack.
-                                  {smokePlan.length === 0 && others.length > 1 ? ' Other units may then throw for the same MF (ASLRB A4.2).' : ''}
-                                  {' '}A hex the grenades cannot reach says why; Esc or Cancel goes back to moving.
+                                  Click the {kindName} target hex (amber) for <b>{pieceLabel(env, state.pieces[next]).replace(/^\S+ /, '')}</b> ({kindName} dr ≤ {grenadeNeed(env, next, smokeKind)}){fullAslRules ? ': 1 MF into the stack\'s own Location, 2 MF into any other' : ': 1 MF in this hex, 2 MF next to it'}, for the whole stack.
+                                  {smokeThrowers().length > 1 ? ' Another unit throws next when its handle by the stack is clicked.' : ''}
+                                  {smokePlan.length === 0 && moreThrowers(env, ms, [{ unit: next, target: ms.hex! }]) ? ' Other units may then throw for the same MF (ASLRB A4.2).' : ''}
+                                  {fullAslRules ? ' The wheel\'s "Smoke…" and "WP…" change the kind of the next throw.' : ''}
+                                  {' '}A hex the grenades cannot reach says why; Esc goes back to moving.
                                 </p>
                               )}
-                              <p>
-                                {smokePlan.length > 0 && (
-                                  <>
-                                    <button type="button" onClick={() => throwSmoke(smokePlan)}>
-                                      Throw
-                                    </button>{' '}
-                                  </>
-                                )}
-                                <a onClick={() => setMode('normal')}>Cancel</a>
-                              </p>
+                              {smokePlan.length > 0 && <p>THROW, by the stack on the map, rolls them; Esc takes them back.</p>}
                             </div>
                           );
                         })()
@@ -8951,6 +9026,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                   ) : (
                     <p className="hint wheel-hint">
                       Units marked <b className="must">must rout</b> have to go (red on the map). Click a broken unit and then an amber hex to walk it one hex at a time, or right-click its hex. It must make for the nearest building or woods (marked ROUT END): the way there is yours to choose. Point at a hex to see why it is barred.
+                      {[...selected].filter((id) => routs.some((r) => r.unit === id && !r.done) && defOf(env, state.pieces[id]!).kind !== 'leader').length > 1 && (
+                        <> <b>Broken units rout one at a time</b> (SK1 3.6; only a leader may go with one): the first selected that can step into the hex you click sets off, and the others wait until its rout is over.</>
+                      )}
                     </p>
                   )}
                   <ul className="rout-list">

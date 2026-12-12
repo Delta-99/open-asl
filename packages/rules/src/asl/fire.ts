@@ -12,11 +12,11 @@ import { ROUT_START_SIDE, interdicted, interdictionCheck, type RoutStartSideFn }
 import { moveInternals, moveState, type MoveState } from '../sk1/movement';
 import { updateControl, type ControlState } from '../sk1/scenario';
 import { T, isCx, fireMarker, hasDm, inMelee, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
-import { isWoodsRoad, smoke58Counters, smoke58Markers, smokeGrenades, terrainOf, type LosTrace } from '../sk1/terrain';
+import { isWoodsRoad, terrainOf, type LosTrace } from '../sk1/terrain';
 import { heightOf } from '../sk2/elevation';
 import { T2 } from '../sk2/status';
 import { FP, type AttackResolvedFn, type AttackResolvedInfo } from '../sk1/fire';
-import { downwind, ecDrm, gustDir, noWindHex, windAt, windDirectionDrm, windOf } from './wind';
+import { ecDrm, gustDir, noWindHex, windAt, windDirectionDrm, windOf } from './wind';
 import { noteOriginalDr } from '../common/dice';
 
 /*
@@ -125,13 +125,14 @@ export const blazeLocations = (env: QueryEnv): LocId[] =>
 export const blazeSmokeLevels = (env: QueryEnv, hex: HexId): number => ({ none: 4, breeze: 2, heavy: 0 })[windAt(env, hex).force];
 /**
  * Whether a Location is a SMOKE Location by a Blaze of its hex (B25.2): above the Fire's level, within the levels its smoke
- * reaches. The Blaze Location itself cannot be entered at all (B25.4).
+ * reaches, "up to, but not through" the top as for every SMOKE column (A24.4 EX; Q&A [VFTT #11] to A24.4: Smoke at level 0
+ * affects levels 0 and 1). The Blaze Location itself cannot be entered at all (B25.4).
  */
 export function inBlazeSmoke(env: QueryEnv, loc: LocId): boolean {
   const hex = hexOfLoc(loc);
   const lvl = levelOfLoc(loc);
   const up = blazeSmokeLevels(env, hex);
-  return blazeLocations(env).some((b) => hexOfLoc(b) === hex && b !== loc && levelOfLoc(b) < lvl && lvl <= levelOfLoc(b) + up);
+  return blazeLocations(env).some((b) => hexOfLoc(b) === hex && b !== loc && levelOfLoc(b) < lvl && lvl < levelOfLoc(b) + up);
 }
 /** Every Location with a Flame or a Blaze. */
 export const fireLocations = (env: QueryEnv): LocId[] =>
@@ -211,15 +212,19 @@ export interface TryFlameOpts {
    * An95w; An96]: "Does the EC DRM modify the DR ... in a building hex? In a Rubble hex? A. No. Yes.").
    */
   ecInRubble?: boolean;
+  /** No EC DRM at all: a WP Flame DR (A24.32 "Normal EC DRM do not apply"). */
+  noEc?: boolean;
   /** DRM of the source's own (WP: -1 unless Very Dry, -2 in a building, A24.32). */
   drm?: number;
+  /** The `drm`'s parts as shown in the DR's explanation (by default the number alone). */
+  explain?: string[];
 }
 export type TryFlameFn = (ctx: Ctx, loc: LocId, opts: TryFlameOpts) => boolean;
 
 function tryFlameBase(ctx: Ctx, loc: LocId, opts: TryFlameOpts): boolean {
   const n = fireNumbers(ctx, loc);
   if (!n || blazeAt(ctx, loc)) return false;
-  const ec = opts.ecInRubble && !inBuilding(ctx, loc) ? ecDrm(ctx) : ecDrm(ctx, loc);
+  const ec = opts.noEc ? 0 : opts.ecInRubble && !inBuilding(ctx, loc) ? ecDrm(ctx) : ecDrm(ctx, loc);
   const fort = isFortified(ctx, loc) ? -1 : 0;
   const drm = ec + fort + (opts.drm ?? 0);
   const roll = ctx.roll(`Flame DR in ${loc}`);
@@ -229,7 +234,7 @@ function tryFlameBase(ctx: Ctx, loc: LocId, opts: TryFlameOpts): boolean {
   const decides = !!fort && flame !== roll.total + drm - fort >= n.kindle;
   if (decides) revealFortified(ctx, loc, 'fire');
   const shown = decides ? drm : drm - fort;
-  ctx.emit('asl.fire.attackFlame', { loc, source: opts.source, dr: roll.dice as [number, number], drm: shown, needed: n.kindle, flame, explain: [...(ec ? [`EC ${ec > 0 ? '+' : ''}${ec}`] : []), ...(decides ? ['-1 Fortified Building (ASLRB B23.94)'] : []), ...(opts.drm ? [`${opts.drm > 0 ? '+' : ''}${opts.drm}`] : [])] });
+  ctx.emit('asl.fire.attackFlame', { loc, source: opts.source, dr: roll.dice as [number, number], drm: shown, needed: n.kindle, flame, explain: [...(ec ? [`EC ${ec > 0 ? '+' : ''}${ec}`] : []), ...(decides ? ['-1 Fortified Building (ASLRB B23.94)'] : []), ...(opts.explain ?? (opts.drm ? [`${opts.drm > 0 ? '+' : ''}${opts.drm}`] : []))] });
   if (flame) placeFlame(ctx, loc, { kindledBy: null, source: opts.source });
   return flame;
 }
@@ -792,19 +797,7 @@ export const aslFireModule: RuleModule = {
       },
     });
 
-    // ---------------------------------------------------------------- A24.61: Smoke drifting from a Blaze in a Mild Breeze
-    r.event<{ source: LocId; hexes: HexId[] }>({ type: 'asl.fire.drift', apply() {} });
-    r.on<{ phase: string }>({
-      id: 'asl.fire.drift.place',
-      event: 'turn.phaseStarted',
-      handler(ctx, ev) {
-        const first = ev.payload.phase === 'RPh' && ctx.state.turn === 1 && ctx.state.attacker === statics(ctx).scenario.firstSide;
-        if (ev.payload.phase === 'AFPh' || first) placeDrift(ctx);
-      },
-    });
-    for (const event of ['asl.wind.set', 'asl.fire.blaze', 'asl.rubble']) r.on({ id: `asl.fire.drift.stale.${event}`, event, handler: (ctx) => clearStaleDrift(ctx) });
-
-    // ---------------------------------------------------------------- B25.2, A24.4: the Blaze's smoke, and Smoke heights
+    // ---------------------------------------------------------------- B25.2, A24.4: the Blaze's smoke (SMOKE counter heights: asl/smokeGrenades.ts)
     // A24.7: one more MF to enter a SMOKE Location, a level within a Blaze's smoke included (B25.2). An upper building level is
     // entered at the ground's cost (B23.421), never doubled, so the +1 is simply added.
     r.contribute({
@@ -825,21 +818,6 @@ export const aslFireModule: RuleModule = {
       apply: (v) => v + 1,
     });
     r.contribute({
-      id: 'asl.smoke.heights',
-      query: 'smoke.reaches',
-      ref: 'ASLRB A24.4',
-      apply(_v, { hex, from, to }, env) {
-        const m = env.state.hexMarkers[hex];
-        const counters = smoke58Counters(m);
-        const wp = counters.some((c) => c.kind === 'wp');
-        // Drifting SMOKE is never a Hindrance below the Location of its source (A24.61): a hex holding only drift from
-        // upper-level Blazes starts at the lowest of them.
-        const drift = counters.map((c) => driftOf(c.side));
-        const base = counters.length && smokeGrenades(m) === 0 && drift.every((d) => d) ? Math.min(...drift.map((d) => levelOfLoc(d!.source))) : 0;
-        return smokeReaches(env, hex, from, to, base, wp ? 4 : 2);
-      },
-    });
-    r.contribute({
       id: 'asl.los.blaze',
       query: 'los.trace',
       layer: 200,
@@ -855,7 +833,7 @@ export const aslFireModule: RuleModule = {
         }
         if (ablaze.size === 0) return v;
         const parts = [...v.parts];
-        const already = (h: HexId) => parts.filter((p) => p.hex === h && !p.terrain && /Smoke|Blaze/.test(p.label)).reduce((a, p) => a + p.drm, 0);
+        const already = (h: HexId) => parts.filter((p) => p.hex === h && !p.terrain && /Smoke|Blaze|WP/.test(p.label)).reduce((a, p) => a + p.drm, 0);
         const [from, to] = [hexOfLoc(c.from), hexOfLoc(c.to)];
         const map = statics(env).map;
         const push = (h: HexId, out: boolean) => {
@@ -863,10 +841,14 @@ export const aslFireModule: RuleModule = {
           const add = Math.max(0, cap - already(h));
           if (add > 0) parts.push({ label: out ? `+${add} firing out of a Blaze` : `+${add} Blaze (smoke)`, hex: h, drm: add });
         };
-        if (ablaze.has(from) && smokeReaches(env, from, c.from, c.to, ablaze.get(from)!, blazeSmokeLevels(env, from))) push(from, true);
+        const on = (h: HexId) => blazeSmokeOn(env, h, c.from, c.to, ablaze.get(h)!, blazeSmokeLevels(env, h));
+        if (ablaze.has(from)) {
+          const o = on(from);
+          if (o.on) push(from, o.within);
+        }
         const steps = map.lineSteps ? map.lineSteps(from, to) : map.los(from, to).crossed.filter((x) => x.hex !== from && x.hex !== to).map((x) => [x.hex]);
         for (const step of c.noTargetSmoke ? steps : [...steps, [to]]) {
-          const h = step.find((x) => ablaze.has(x) && smokeReaches(env, x, c.from, c.to, ablaze.get(x)!, blazeSmokeLevels(env, x)));
+          const h = step.find((x) => ablaze.has(x) && on(x).on);
           if (h) push(h, false);
         }
         return parts.length === v.parts.length ? v : { ...v, parts, hindrance: parts.reduce((a, p) => a + p.drm, 0) };
@@ -1189,76 +1171,35 @@ export function clearanceDrm(env: QueryEnv, loc: LocId, units: PieceId[], direct
   return { drm, explain, labor };
 }
 
-// ---------------------------------------------------------------- A24.61, B25.2: Smoke drifting from a Blaze
-
 /**
- * Drifting Dispersed SMOKE (A24.61; B25.2: "Both Wreck and terrain Blazes can create drifting Dispersed Smoke ... in a Mild
- * Breeze"): gray Dispersed ⅝" counters, as many as the source's Hindrance DRM (+3 for a terrain Blaze), one in each hex
- * directly downwind. Each is a ⅝" counter whose side is `drift~<source Location>~<direction>`, so the Smoke rules apply
- * to it as to any Dispersed Smoke (+2, two levels, +1 MF, +1 out of) and the PFPh never disperses it; a Gust removes it
- * as Dispersed SMOKE (A24.62).
+ * Whether a Blaze's smoke in `hex` (from `base` levels above the hex's ground, `levels` high, "up to, but not through" its
+ * top as for every SMOKE column, A24.4) is on a LOS between `from` and `to`, and whether the LOS is traced from within it.
+ * At an end hex the LOS spans the heights from that end to the other end's (A24.4 EX: firing down through, but not out
+ * of, the smoke in its own hex); elsewhere it is the thread's height there.
  */
-const DRIFT = 'drift~';
-const driftOf = (side: string): { source: LocId; dir: number } | null => {
-  if (!side.startsWith(DRIFT)) return null;
-  const [, source, dir] = side.split('~');
-  return source && dir !== undefined ? { source, dir: Number(dir) } : null;
-};
-
-/** Removes drifting SMOKE whose source is gone, or whose wind has changed direction or force (A24.61). */
-function clearStaleDrift(ctx: Ctx) {
-  for (const [hex, m] of Object.entries(ctx.state.hexMarkers).sort()) {
-    const counters = smoke58Counters(m);
-    const kept = counters.filter((c) => {
-      const d = driftOf(c.side);
-      if (!d) return true;
-      const w = windAt(ctx, d.source);
-      return !!blazeAt(ctx, d.source) && w.force === 'breeze' && w.dir === d.dir;
-    });
-    if (kept.length !== counters.length) for (const e of smoke58Markers(hex as HexId, m, kept)) ctx.emit('hex.marker', e);
+function blazeSmokeOn(env: QueryEnv, hex: HexId, from: LocId, to: LocId, base: number, levels: number): { on: boolean; within: boolean } {
+  const ground = statics(env).map.hex(hex)?.elevation ?? 0;
+  const [hf, ht] = [heightOf(env, from) - ground, heightOf(env, to) - ground];
+  const covers = (y: number) => base <= y && y < base + levels;
+  if (hex === hexOfLoc(from) || hex === hexOfLoc(to)) {
+    const [lo, hi] = [Math.min(hf, ht), Math.max(hf, ht)];
+    return { on: lo < base + levels && hi >= base, within: hex === hexOfLoc(from) && covers(hf) };
   }
-}
-
-/** Places the drifting SMOKE of every Blaze that has none, in a Mild Breeze (A24.61: the first RPh and each AFPh start). */
-function placeDrift(ctx: Ctx) {
-  clearStaleDrift(ctx);
-  const map = statics(ctx).map;
-  const drifting = new Set<LocId>();
-  for (const m of Object.values(ctx.state.hexMarkers)) for (const c of smoke58Counters(m)) { const d = driftOf(c.side); if (d) drifting.add(d.source); }
-  for (const source of blazeLocations(ctx)) {
-    const hex = hexOfLoc(source);
-    const w = windAt(ctx, source);
-    // None from (or into) the non-rooftop Locations of an Interior Building hex (A24.61 EXC), where there is No Wind.
-    if (w.force !== 'breeze' || w.dir === undefined || drifting.has(source)) continue;
-    let at: HexId | undefined = hex;
-    const placed: HexId[] = [];
-    for (let n = 0; n < 3; n++) {
-      at = at ? downwind(ctx, at, w.dir) : undefined;
-      if (!at || !map.hex(at)) break;
-      if (noWindHex(ctx, at)) continue;
-      const m = ctx.state.hexMarkers[at];
-      for (const e of smoke58Markers(at, m, [...smoke58Counters(m), { kind: 'smoke', dispersed: true, side: `${DRIFT}${source}~${w.dir}` }])) ctx.emit('hex.marker', e);
-      placed.push(at);
-    }
-    if (placed.length) ctx.emit('asl.fire.drift', { source, hexes: placed });
-  }
+  return { on: covers(threadHeight(env, hex, from, to) - ground), within: false };
 }
 
 /**
- * Whether smoke at `hex` (its base at level `fireLevel` above the hex, reaching `levels` above that) is on a LOS between
- * `from` and `to`: the thread's height at the hex, between the two ends' heights (A24.4 "does not Hinder LOS occurring
- * above that elevation"; B25.2 "above the level of the Fire").
+ * The height of a LOS thread from `from` to `to` at `hex`: an end's own height in its hex, else straight between them by
+ * range (the centre of the hex).
  */
-function smokeReaches(env: QueryEnv, hex: HexId, from: LocId, to: LocId, fireLevel: number, levels: number): boolean {
+export function threadHeight(env: QueryEnv, hex: HexId, from: LocId, to: LocId): number {
   const map = statics(env).map;
-  const base = (map.hex(hex)?.elevation ?? 0) + fireLevel;
   const a = hexOfLoc(from);
   const b = hexOfLoc(to);
   const hf = heightOf(env, from);
   const ht = heightOf(env, to);
   const total = map.distance(a, b);
-  const h = hex === a ? hf : hex === b ? ht : total === 0 ? hf : hf + ((ht - hf) * map.distance(a, hex)) / total;
-  return h >= base && h <= base + levels;
+  return hex === a ? hf : hex === b ? ht : total === 0 ? hf : hf + ((ht - hf) * map.distance(a, hex)) / total;
 }
 
 // ---------------------------------------------------------------- A26.16: Control

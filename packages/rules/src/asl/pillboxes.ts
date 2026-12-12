@@ -13,7 +13,7 @@ import { sw } from '../sk1/status';
 import { T2, isHidden, ordnanceOf } from '../sk2/status';
 import { revealUnit } from '../sk2/hip';
 import { hasLos, knownEnemyAt } from '../sk1/known';
-import { smokeIn, terrainOf } from '../sk1/terrain';
+import { SMOKE12, inSmoke, terrainOf } from '../sk1/terrain';
 import { levelOf } from '../sk2/elevation';
 import { MOVE_ENTER, moveState, type MoveEnterFn, type MoveState } from '../sk1/movement';
 import { inCoveredArc } from '../sk2/arc';
@@ -479,7 +479,7 @@ export const aslPillboxesModule: RuleModule = {
         const way = pbStep(ms, to);
         const pb = way ? pillboxAt(env, ms.hex) : null;
         if (!way || !pb) return v;
-        return pillboxMf(env, pb, env.state.attacker) + (way === 'out' && smokeIn(env, ms.hex) ? 1 : 0);
+        return pillboxMf(env, pb, env.state.attacker) + (way === 'out' && inSmoke(env, ms.hex) ? 1 : 0);
       },
     });
     r.contribute({
@@ -949,7 +949,7 @@ export const aslPillboxesModule: RuleModule = {
       event: 'hex.marker',
       handler(ctx, ev) {
         const ms = moveState(ctx);
-        if (ev.payload.key !== 'smoke' || !ms || ms.sub !== 'pb' || ms.hex !== ev.payload.hex) return;
+        if ((ev.payload.key !== 'smoke' && ev.payload.key !== SMOKE12) || !ms || ms.sub !== 'pb' || ms.hex !== ev.payload.hex) return;
         const pb = pillboxAt(ctx, ms.hex);
         if (pb) pillboxContentsRevealed(ctx, pb, 'smoke');
       },

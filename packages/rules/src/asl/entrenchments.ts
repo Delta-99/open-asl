@@ -8,7 +8,7 @@ import { MOVE_ENTER, afterMfExpenditure, inPlaceIllegal, moveInternals, remainin
 import { expenditureKey, moveLoc, moveState } from '../sk1/moveState';
 import { ROUT_ENTERED, type RoutEnteredFn } from '../sk1/rout';
 import { T, fireMarker, gun, gunHeldBy, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc, squadEquivalents } from '../sk1/status';
-import { smokeIn, terrainOf } from '../sk1/terrain';
+import { inSmoke, terrainOf } from '../sk1/terrain';
 import { heightAdvantage, heightOf, levelOf } from '../sk2/elevation';
 import { OP, toHitNumber, type ResolveHitFn, type ShotCtx } from '../sk2/ordnance';
 import { vehicle } from '../sk3/status';
@@ -148,7 +148,7 @@ export function connectedTrenches(env: QueryEnv, hex: HexId): HexId[] {
 }
 const trenchToTrench = (env: QueryEnv, from: HexId | null | undefined, to: HexId) => !!from && connectedTrenches(env, from).includes(to);
 /** The cost of a move between connecting trenches: one MF, two uphill, plus one for SMOKE (B27.54). */
-const trenchMoveCost = (env: QueryEnv, from: HexId, to: HexId) => (levelOf(env, to) > levelOf(env, from) ? 2 : 1) + (smokeIn(env, to) ? 1 : 0);
+const trenchMoveCost = (env: QueryEnv, from: HexId, to: HexId) => (levelOf(env, to) > levelOf(env, from) ? 2 : 1) + (inSmoke(env, to) ? 1 : 0);
 
 function placeBeneath(ctx: Ctx, units: PieceId[], hex: HexId, beneath: boolean) {
   const c = entrenchmentAt(ctx, hex);

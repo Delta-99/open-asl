@@ -53,7 +53,7 @@ describe('Thrown and Set Demolition Charges in random play (ASLRB A23.6, A23.7)'
         if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 3;
         return 1;
       });
-      const runs: [number, string?][] = [[501], [503, 'dc-throw'], [504, 'dc-throw-dff'], [505, 'dc-throw-afv'], [506, 'dc-set'], [507, 'dc-set-detonate'], [508, 'dc-set-hidden']];
+      const runs: [number, string?][] = [[501], [503, 'dc-throw'], [504, 'dc-throw-dff'], [505, 'dc-throw-afv'], [506, 'dc-set'], [509, 'dc-set-detonate'], [508, 'dc-set-hidden']];
       for (const [seed, fixture] of runs) {
         const where = `${id} seed ${seed}${fixture ? ` ${fixture}` : ''}`;
         const check = turnBoundaryCheck(where);

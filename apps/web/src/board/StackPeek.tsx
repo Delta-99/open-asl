@@ -11,7 +11,7 @@ import { fortMarker } from '../panels/FortTray';
 import { identCss } from './ident';
 import { pieceLabel } from '../game/describe';
 import { StunCase } from '../game/StunCase';
-import { smoke58Chits } from '../game/smoke';
+import { grenadeChits, smoke58Chits } from '../game/smoke';
 import { HexArt, type ArtPlacement } from './HexArt';
 import { lanePeekLines } from '../game/mgRules';
 import { molCardLine } from '../game/molotov';
@@ -359,7 +359,7 @@ function locationMarkers(env: QueryEnv, hex: HexId): { marker: string; label: st
     out.push({ marker: a.level === 2 ? 'acq2wh' : 'acq1wh', label: `Acquired -${a.level} by Gun ${letter} (${pieceLabel(env, a.gun)})${a.type === 'ATT' ? ', Area' : ''}`, ...(letter ? { tint: identCss(letter) } : {}) });
   }
   const grenades = smokeGrenades(m);
-  for (let i = 0; i < grenades; i++) out.push({ marker: 'Smk12', label: grenades > 1 ? `Smoke grenades ${i + 1} of ${grenades}: +${smokeDrm(env, hex)} in all, at most +3` : 'Smoke grenades (+2)' });
+  for (const g of grenadeChits(m)) out.push({ marker: g.marker, label: grenades > 1 ? `${g.label}: +${smokeDrm(env, hex)} in all, at most +3` : g.label });
   const s58 = smoke58Chits(m);
   const several = grenades + s58.length > 1;
   for (const c of s58) out.push(several ? { ...c, label: `${c.label}: +${smokeDrm(env, hex)} in all, at most +3` } : c);

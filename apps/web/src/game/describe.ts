@@ -944,19 +944,35 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       case 'asl.fire.attackFlame': {
         const ex = (p['explain'] as string[]).join(', ');
-        out.push({ seq: e.seq, kind: 'fire', text: `  🔥 ${String(p['source']).toUpperCase()} fire in ${hexLabel(hexOfLoc(p['loc'] as string))}: Flame DR ${drText(p['dr'] as number[])}${(p['drm'] as number) ? ` ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']}` : ''}${ex ? ` (${ex})` : ''} vs Kindle # ${p['needed']}: ${p['flame'] ? 'a Flame' : 'no fire'} (ASLRB B25.12, B25.13)` });
+        const wp = p['source'] === 'wp';
+        out.push({ seq: e.seq, kind: 'fire', text: `  🔥 ${wp ? 'WP Flame DR' : `${String(p['source']).toUpperCase()} fire`} in ${wp ? locText(p['loc'] as string) : hexLabel(hexOfLoc(p['loc'] as string))}: ${wp ? '' : 'Flame DR '}${drText(p['dr'] as number[])}${(p['drm'] as number) ? ` ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']}` : ''}${ex ? ` (${ex})` : ''} vs Kindle # ${p['needed']}: ${p['flame'] ? 'a Flame' : 'no fire'} (ASLRB ${wp ? 'A24.32' : 'B25.12, B25.13'})` });
         break;
       }
       case 'asl.fire.flame': {
         const src = p['source'] as string;
         const from = p['from'] as string | undefined;
-        if (src === 'spread' || src === 'gust' || src === 'heavy' || src === 'kindle' || src === 'ft' || src === 'he' || src === 'dc' || src === 'mol') break;
+        if (src === 'spread' || src === 'gust' || src === 'heavy' || src === 'kindle' || src === 'ft' || src === 'he' || src === 'dc' || src === 'mol' || src === 'wp') break;
         out.push({ seq: e.seq, kind: 'info', text: `  🔥 A Flame in ${locText(p['loc'] as string)}${from ? ` from ${locText(from)}` : ''}${src === 'ssr' ? ' (scenario)' : ''}` });
         break;
       }
       case 'asl.fire.blaze':
         out.push({ seq: e.seq, kind: 'info', text: `  🔥 BLAZE in ${locText(p['loc'] as string)}${p['source'] === 'rubble' ? ': burning rubble' : p['source'] === 'ssr' ? ' (scenario)' : ''} — no entry; its units must leave by the end of the next RtPh; +3 smoke (ASLRB B25.2, B25.4)` });
         break;
+      case 'asl.smoke.drift': {
+        const source = p['source'] as string;
+        const what = p['kind'] === 'wp' ? `Dispersed WP (+${p['drm']})` : `Dispersed Smoke (+${p['drm']})`;
+        const from = source.includes('#') ? `the SMOKE counter in ${hexLabel(hexOfLoc(p['loc'] as string))}` : `the Blaze in ${locText(p['loc'] as string)}`;
+        out.push({ seq: e.seq, kind: 'info', text: `  💨 ${p['kind'] === 'wp' ? 'WP' : 'Smoke'} drifts downwind from ${from}: ${what} in ${(p['hexes'] as string[]).map((h) => hexLabel(h)).join(', ')} (ASLRB A24.61)` });
+        break;
+      }
+      case 'asl.smoke.driftGone': {
+        const source = p['source'] as string;
+        const from = source.includes('#') ? `the SMOKE counter in ${hexLabel(hexOfLoc(p['loc'] as string))}` : `the Blaze in ${locText(p['loc'] as string)}`;
+        const why: Record<string, string> = { source: 'its source is gone', wind: 'the wind has changed', dispersed: 'its source is Dispersed: the furthest drifting counter goes' };
+        out.push({ seq: e.seq, kind: 'info', text: `  💨 The drift from ${from} in ${(p['hexes'] as string[]).map((h) => hexLabel(h)).join(', ')} is removed: ${why[p['reason'] as string] ?? String(p['reason'])} (ASLRB A24.61)` });
+        break;
+      }
+      // Older logs: a Blaze's drift before every SMOKE source drifted.
       case 'asl.fire.drift':
         out.push({ seq: e.seq, kind: 'info', text: `  💨 Smoke drifts downwind from the Blaze in ${locText(p['source'] as string)}: Dispersed Smoke (+2) in ${(p['hexes'] as string[]).map((h) => hexLabel(h)).join(', ')} (ASLRB A24.61)` });
         break;
@@ -1810,11 +1826,25 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           break;
         }
         // Smoke grenades: the hex and the dr that places Smoke there, and whether it did (older recordings: the dr only).
-        const grenades = /^(Smoke grenades by \S+ into \S+) \(dr ≤ (-?\d+)\)$/.exec(label);
+        // Full ASL: a WP attempt, with the exponent one less (ASLRB A24.3), places a +1 counter.
+        // A thrower the viewer does not see (shown "?" when it rolled, or out of his view now) is named by no one, and the dr
+        // it needs (its Smoke exponent, which names its type) is not told (ASLRB A12.1 footnote 18, A12.16).
+        const grenades = /^(Smoke|WP) grenades by (\S+) into (\S+)(?: \(dr ≤ (-?\d+)\))?$/.exec(label);
         if (grenades) {
           const dr = (p['dice'] as number[])[0]!;
-          const need = Number(grenades[2]);
-          out.push({ seq: e.seq, kind: 'info', text: `  ${grenades[1]}: dr ${dr} (needs ≤ ${need}) → ${dr <= need ? 'Smoke placed' : 'no Smoke'}` });
+          const wp = grenades[1] === 'WP';
+          const seen = !!env.state.pieces[grenades[2]!] && grenades[4] !== undefined;
+          const need = Number(grenades[4]);
+          const by = seen ? name(grenades[2]!) : 'a unit out of sight';
+          const outcome = seen ? ` (needs ≤ ${need}) → ${dr <= need ? (wp ? 'WP placed (+1)' : 'Smoke placed') : wp ? 'no WP' : 'no Smoke'}` : '';
+          out.push({ seq: e.seq, kind: 'info', text: `  ${grenades[1]} grenades by ${by} into ${locText(grenades[3]!)}: dr ${dr}${outcome}` });
+          break;
+        }
+        // Full ASL: the subsequent dr of a grenade thrown up a stairwell or a single Crest Line (ASLRB A24.1).
+        const up = /^(Smoke|WP) grenades by (\S+) up into (\S+): subsequent dr \(1–3, else into (\S+)\)$/.exec(label);
+        if (up) {
+          const dr = (p['dice'] as number[])[0]!;
+          out.push({ seq: e.seq, kind: 'info', text: `  Subsequent dr ${dr} (1–3 to place it up): the ${up[1]} goes into ${dr <= 3 ? locText(up[3]!) : `its own Location, ${locText(up[4]!)}`} (ASLRB A24.1)` });
           break;
         }
         // A wound's severity dr (A17.11; SK1 3.2.1): named for the attack that caused the wound, a Sniper's with its rules.
@@ -1887,6 +1917,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'sk2.smoke.placed':
         out.push({ seq: e.seq, kind: 'fire', text: `  ☁ ${p['dispersed'] ? 'Dispersed ' : ''}${p['kind'] === 'wp' ? 'WP' : 'Smoke'} placed in ${hexLabel(p['hex'] as string)} (+${p['kind'] === 'wp' ? (p['dispersed'] ? 1 : 2) : p['dispersed'] ? 2 : 3} Hindrance)` });
         break;
+      case 'asl.wp.nmc': {
+        // Full ASL: every unit in the WP Location takes the NMC, each with its own TEM (ASLRB A24.31).
+        const units = (p['units'] as string[]).map(name);
+        const crit = p['ch'] ? ': Critical Hit, TEM added' : p['airBurst'] ? ': Air Burst, TEM added' : p['source'] === 'grenade' ? ' (a colored 6: Critical Hit, TEM added)' : '';
+        out.push({ seq: e.seq, kind: 'fire', text: `  WP in ${locText(p['loc'] as string)}: ${units.length ? `${units.join(', ')} take a NMC, TEM subtracted${crit}` : 'no unit takes a NMC'} (ASLRB A24.31)` });
+        break;
+      }
       case 'sk2.ordnance.wp': {
         const mod = p['mod'] as number;
         out.push({ seq: e.seq, kind: 'fire', text: `  WP hit: ${(p['units'] as string[]).map(name).join(', ')} take a NMC${mod ? ` (${mod > 0 ? '+' : ''}${mod}${p['airBurst'] ? ', Air Burst' : p['ch'] ? ', Critical Hit: TEM added' : ': TEM subtracted'})` : ''}` });
@@ -2037,7 +2074,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       case 'sk3.vehicle.check': {
         const dr = p['dr'] as [number, number];
-        out.push({ seq: e.seq, kind: 'check', text: `${name(p['vehicle'] as string)} crew ${p['kind']} (morale ${p['morale']}${p['mod'] ? `, +${p['mod']}` : ''}): DR ${drText(dr)} → ${p['passed'] ? 'passes' : 'fails'}` });
+        out.push({ seq: e.seq, kind: 'check', text: `${name(p['vehicle'] as string)} crew ${p['kind']} (morale ${p['morale']}${p['mod'] ? `, ${(p['mod'] as number) > 0 ? '+' : ''}${p['mod']}` : ''}): DR ${drText(dr)} → ${p['passed'] ? 'passes' : 'fails'}` });
         break;
       }
       case 'sk3.collateral': {
@@ -2418,7 +2455,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'sk4.concealment.lost': {
-        const why: Record<string, string> = { ccReaction: 'attacked by CC Reaction Fire in a Good Order enemy\'s LOS (ASLRB A12.141, D7.21)', sniper: 'attacked by a Sniper dr in a Good Order enemy\'s LOS (ASLRB A12.121, Case A/E; A14.3)', detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', dcThrow: 'threw a DC in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', dcSet: 'Set a DC in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s or vehicle\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', reduced: 'suffered Casualty Reduction (ASLRB A12.14)', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex', searched: 'in a Location successfully Searched (ASLRB A12.152, Case A/F)', search: 'Searched in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mopUp: 'declared Mopping Up in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', berserk: 'went berserk in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', overstacked: 'overstacked in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', captured: 'captured (ASLRB A12.121, Case A)', ife: 'its Gun used IFE in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', range0: 'its Gun fired at a range of zero in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', opportunity: 'designated an Opportunity Firer in a Good Order enemy\'s LOS (ASLRB A12.14)', tc: 'took a Task Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', lltc: 'took a Leader Loss check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', entrench: 'attempted to entrench in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', kindle: 'attempted to set a Fire in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', pf: 'took a PF check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mol: 'took a MOL Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', clearance: 'made a Clearance attempt in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', sniperCheck: 'made a Sniper Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C; A14.4)', caseH: 'out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.2, Case H)', motion: 'in Motion in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', vehicleHit: 'a vehicle hit by ordnance in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', immobilized: 'Immobilized by A-T mines in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', smokeDispenser: 'fired its Smoke Dispenser in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', wreck: 'wrecked: a wreck has no crew (ASLRB A12.1)', pushed: 'pushed its Gun in a Good Order enemy\'s LOS (ASLRB A12.121, Case A)' };
+        const why: Record<string, string> = { ccReaction: 'attacked by CC Reaction Fire in a Good Order enemy\'s LOS (ASLRB A12.141, D7.21)', sniper: 'attacked by a Sniper dr in a Good Order enemy\'s LOS (ASLRB A12.121, Case A/E; A14.3)', detected: 'revealed by Detection (ASLRB A12.15)', 'setup-unseen': 'set up out of sight', endOfTurn: 'out of sight at the end of its Player Turn', fire: 'fired in the LOS of a Good Order enemy', hit: 'an attack had a result on it', smoke: 'attempted Smoke', dc: 'attempted a DC placement', dcThrow: 'threw a DC in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', dcSet: 'Set a DC in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', moved: 'moved without Assault Movement in enemy LOS', open: 'in Open Ground in enemy LOS', entered: 'an enemy unit tried to enter its hex', entering: 'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)', ca: 'changed its Gun\'s or vehicle\'s Covered Arc', transfer: 'took a weapon', deploy: 'deployed', recombine: 'recombined', leadership: 'used its leadership modifier', broken: 'broke', wounded: 'was wounded', reduced: 'suffered Casualty Reduction (ASLRB A12.14)', voluntary: 'dropped it', cc: 'engaged in Close Combat', melee: 'ended the CCPh with an unbroken enemy in its hex', searched: 'in a Location successfully Searched (ASLRB A12.152, Case A/F)', search: 'Searched in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mopUp: 'declared Mopping Up in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', berserk: 'went berserk in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', overstacked: 'overstacked in a Good Order enemy\'s LOS (ASLRB A12.14, Case A/E)', captured: 'captured (ASLRB A12.121, Case A)', ife: 'its Gun used IFE in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', range0: 'its Gun fired at a range of zero in a Good Order enemy\'s LOS (ASLRB A12.121, Case G)', opportunity: 'designated an Opportunity Firer in a Good Order enemy\'s LOS (ASLRB A12.14)', tc: 'took a Task Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', lltc: 'took a Leader Loss check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', entrench: 'attempted to entrench in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', kindle: 'attempted to set a Fire in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', pf: 'took a PF check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', mol: 'took a MOL Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', clearance: 'made a Clearance attempt in a Good Order enemy\'s LOS (ASLRB A12.141, Case C)', sniperCheck: 'made a Sniper Check in a Good Order enemy\'s LOS (ASLRB A12.141, Case C; A14.4)', caseH: 'out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.2, Case H)', motion: 'in Motion in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', vehicleHit: 'a vehicle hit by ordnance in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', immobilized: 'Immobilized by A-T mines in a Good Order enemy\'s LOS (ASLRB A12.2, Case A)', smokeDispenser: 'fired its Smoke Dispenser in a Good Order enemy\'s LOS (ASLRB A12.2, Case B)', wpNmc: 'took a WP NMC in a Good Order enemy\'s LOS (ASLRB A24.31, A12.14, Case A/E)', wreck: 'wrecked: a wreck has no crew (ASLRB A12.1)', pushed: 'pushed its Gun in a Good Order enemy\'s LOS (ASLRB A12.121, Case A)' };
         // A vehicle's "?" goes for MP spent in a Good Order enemy's LOS, at any range (the Concealment Table's vehicle row,
         // Case B; ASLRB A12.2): it has no Assault Movement.
         const units = p['units'] as string[];
@@ -2437,6 +2474,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           detection: 'the moving "?" could show no real unit (ASLRB A12.15)',
           attacked: 'a PTC or worse in a Good Order enemy\'s LOS (ASLRB A12.14, Case A)',
           checks: 'failed a Morale Level 7 check (ASLRB A12.14)',
+          wp: 'a WP NMC in a Good Order enemy\'s LOS (ASLRB A24.31, A12.14, Case A)',
           bypass: 'an enemy unit ended its MPh in Bypass there (ASLRB A12.151)',
           mines: 'it could show no real unit to the minefield (ASLRB A12.11)',
           open: 'moved into Open Ground in a Good Order enemy\'s LOS (ASLRB A12.11)',
@@ -2555,7 +2593,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       case 'sk2.hip.revealed':
       case 'sk2.hip.unitRevealed': {
-        const why: Record<string, string> = { fire: 'it fired', ca: 'it changed its Covered Arc', moved: 'it moved', seen: 'a Good Order enemy within 16 hexes has a LOS to it in Open Ground', entered: 'an enemy unit tried to enter its hex', hit: 'an attack affected it', advanced: 'an enemy unit advanced into its hex', manhandle: 'it was manhandled', berserk: 'it went berserk in a Good Order enemy\'s LOS (ASLRB A12.14, A12.3)', overstacked: 'it is overstacked in a Good Order enemy\'s LOS (ASLRB A12.14, A12.3)', voluntary: 'revealed rather than take the PAATC an enemy vehicle entering its Location calls for (ASLRB A12.41, A12.3)', paatc: 'failed the PAATC an enemy vehicle entering its Location calls for, and is pinned (ASLRB A12.41, A12.3)', search: 'found by a Search (ASLRB A12.152)', caseH: 'on the road out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.2, A12.3, Case H)' };
+        const why: Record<string, string> = { fire: 'it fired', ca: 'it changed its Covered Arc', moved: 'it moved', seen: 'a Good Order enemy within 16 hexes has a LOS to it in Open Ground', entered: 'an enemy unit tried to enter its hex', hit: 'an attack affected it', advanced: 'an enemy unit advanced into its hex', manhandle: 'it was manhandled', berserk: 'it went berserk in a Good Order enemy\'s LOS (ASLRB A12.14, A12.3)', overstacked: 'it is overstacked in a Good Order enemy\'s LOS (ASLRB A12.14, A12.3)', voluntary: 'revealed rather than take the PAATC an enemy vehicle entering its Location calls for (ASLRB A12.41, A12.3)', paatc: 'failed the PAATC an enemy vehicle entering its Location calls for, and is pinned (ASLRB A12.41, A12.3)', search: 'found by a Search (ASLRB A12.152)', wpNmc: 'WP was placed in its Location (ASLRB A24.31, A12.3)', caseH: 'on the road out of Concealment Terrain in a Good Order enemy\'s LOS (ASLRB A12.2, A12.3, Case H)' };
         const who = (e.type === 'sk2.hip.revealed' ? p['gun'] : p['unit']) as string;
         if (p['reason'] === 'seen' && env.query('concealment.fullAsl', {}, false)) {
           // Full ASL: out of Concealment Terrain a hidden Gun "must be placed onboard under a '?' as soon as a Good Order enemy

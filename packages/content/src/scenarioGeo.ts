@@ -106,6 +106,8 @@ const ETO_PLACES: PlaceGeo[] = [
   { match: "Jay's Training Ground, Russia", region: 'Eastern Front', area: 'Russia', latitude: 54.95, longitude: 32.35 },
   /** The Full ASL test bed (board u, no real battle). */
   { match: 'Training ground, Eastern Front', region: 'Eastern Front', area: 'Russia', latitude: 54.2, longitude: 33.0 },
+  /** The Full ASL Smoke test bed, with American troops (board u, no real battle). */
+  { match: 'Training ground, Rhineland', region: 'Western Europe', area: 'Rhineland', latitude: 50.93, longitude: 6.35 },
   /** S64: Edson's Ridge, south of Henderson Field. */
   { match: 'Henderson Field, Guadalcanal', region: 'Pacific', area: 'Solomon Islands', latitude: -9.457, longitude: 160.049, theater: 'pto' },
   /** S65: the Raiders' lines west of Lunga Ridge (Edson's Ridge). */

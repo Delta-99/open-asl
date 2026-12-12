@@ -241,13 +241,17 @@ export function redactState(engine: Engine, state: GameState, viewer: SideId | n
   const env = engine.env(state);
   const hidden = hiddenFrom(env, state, viewer, memo);
   const pieces: Record<string, Piece> = {};
+  const standIns = new Map<string, Piece>();
   for (const p of Object.values(state.pieces)) {
     if (!hidden.has(p.id)) pieces[p.id] = env.query('piece.redact', { piece: p, viewer }, p);
     else {
       const standIn = env.query('piece.standIn', { piece: p.id, viewer, memo }, null);
-      if (standIn) pieces[standIn.id] = standIn;
+      if (standIn && !standIns.has(standIn.id)) standIns.set(standIn.id, standIn);
     }
   }
+  // Stand-ins go after the pieces seen, in the order of their ids: put where the first hidden piece beneath them stood,
+  // their place among the keys would tell a real unit's "?" (among the units' ids) from a Dummy stack's (A12.1).
+  for (const id of [...standIns.keys()].sort()) pieces[id] = standIns.get(id)!;
   let ext: Record<string, unknown> = { ...state.ext };
   let decisions = state.decisions;
   for (const r of engine.ruleset.redactors) {

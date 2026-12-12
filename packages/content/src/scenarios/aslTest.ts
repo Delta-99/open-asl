@@ -838,5 +838,61 @@ export const ASL_TESTBED_DEMOLITION_SCENARIO: ScenarioDef = {
   ],
 };
 
+/**
+ * The test bed for SMOKE and White Phosphorus (full ASL A24, A25.34): Americans in 1945 against T5's German force under OB
+ * "?" counters (A12.11), so that WP comes from every source the rules give it. Every U.S. squad may place Smoke or WP
+ * grenades at its option, WP one exponent lower (A24.3, A25.34): the two 7-4-7 and the 6-6-6 at WP 2, the 5-4-6 at WP 1,
+ * and the Green 5-3-6, its exponent lowered to 1 by special rule, at WP 0 (refused); the 60mm mortar has WP from 1945 (WP7) and the 81mm mortar, crewed by a 2-2-7, WP8 (A24.31,
+ * C8.6). The German 81mm mortar and the PzKpfw IVF2 fire Smoke, the PzKpfw has its Smoke Dispenser. EC Dry (a WP Fire is
+ * possible, at -1: A24.32) and a Mild Breeze stated, blowing toward the north-east, so SMOKE drifts and the three upwind
+ * hexes refuse a grenade (A24.1, A24.61). The Germans set up first, east of hexrow S; the Americans on/between hexrows C
+ * and R, and move first.
+ */
+export const ASL_TESTBED_SMOKE_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_VEHICLES_SCENARIO,
+  id: 'asl-testbed-smoke',
+  number: 'T20',
+  title: 'T20 Full ASL Test Bed: Smoke',
+  place: 'Training ground, Rhineland',
+  date: '15 March 1945',
+  month: 3,
+  firstSide: 'am',
+  ec: 'dry',
+  weather: { wind: { from: 'SW', force: 'breeze', dir: 5 } },
+  sides: [
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 7, setupFirst: true },
+    { side: 'am', name: 'American', nationality: 'am', elr: 3, san: 7 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Smoke and WP (A24): the Americans place Smoke or WP grenades at their option (A25.34), WP one exponent lower (A24.3); every unit in a WP Location takes a NMC (A24.31); WP in Burnable Terrain may start a Fire at the end of the placer\'s MPh (A24.32). Their 60mm mortar fires WP7 and their 81mm mortar WP8; the German 81mm mortar and PzKpfw IVF2 fire Smoke. EC Dry; a Mild Breeze blows toward the north-east: original SMOKE drifts (A24.61) and no grenade may be placed in the three hexes upwind of its placer (A24.1).',
+  ],
+  forces: [
+    {
+      id: 'am',
+      side: 'am',
+      units: [
+        { def: 'am.L92', count: 1 },
+        { def: 'am.L81', count: 1 },
+        { def: 'am.747', count: 2 },
+        { def: 'am.666', count: 1 },
+        { def: 'am.546', count: 1, withSw: ['am.MTR'] },
+        { def: 'am.536', count: 1 },
+        { def: 'am.227c', count: 1, withSw: ['am.MTR81s'] },
+      ],
+      setup: { kind: 'area', description: 'set up on/between hexrows C and R', hexes: hexesWhere('u', { rows: ['C', 'R'] }) },
+    },
+    { ...ASL_TESTBED_VEHICLES_SCENARIO.forces.find((f) => f.side === 'ge')!, concealment: 4 },
+  ],
+  ssr: [
+    {
+      module: 'hidden-units',
+      params: { side: 'ge', quota: 1, notOpenGround: true, rule: 'SSR 1' },
+      text: 'One German squad (or its equivalent) may set up using HIP (A12.3) in a hex that is not Open Ground.',
+    },
+    { module: 'smoke-exponent', params: { def: 'am.536', add: -1 }, text: 'The American 5-3-6 has a SMOKE Placement Exponent of 1, so a WP exponent of 0 (A24.3).' },
+  ],
+};
+
 /** The scenarios that play under the Full ASL ruleset. */
-export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO, ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO, ASL_TESTBED_FLAME_SCENARIO, ASL_TESTBED_DEMOLITION_SCENARIO];
+export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO, ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO, ASL_TESTBED_FLAME_SCENARIO, ASL_TESTBED_DEMOLITION_SCENARIO, ASL_TESTBED_SMOKE_SCENARIO];

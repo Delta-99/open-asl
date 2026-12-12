@@ -10,6 +10,7 @@ import {
   ccHexes,
   ccUnits,
   pendingRouts,
+  smoke12Counters,
   planRout,
   routRequirement,
   fortCounters,
@@ -504,7 +505,7 @@ describe('fire from inside the pillbox (B30.2, A7.5, B30.44, C13.8)', () => {
     s = act(engine, s, { type: 'move.smoke', throws: [{ unit: 'g', target: 'uO5' }] }).state;
     s = pass(engine, s, 'ru');
     expect(moveState(engine.env(s))!.spent['g']).toBe(2);
-    expect(s.hexMarkers['uO5']?.['smoke']).toBe(1);
+    expect(smoke12Counters(s.hexMarkers['uO5'])).toEqual([{ kind: 'smoke', level: 0 }]);
   });
 });
 

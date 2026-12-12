@@ -2,7 +2,7 @@ import { Layer, type RuleModule } from '@asl/engine';
 import { defOf, personnelAt } from '../common/pieces';
 import { locOf } from '../common/location';
 import { isBroken, mmc, pieceOf } from '../sk1/status';
-import { smokeIn } from '../sk1/terrain';
+import { inSmoke } from '../sk1/terrain';
 import { ceDrmApplies } from '../sk3/vehicleFire';
 
 /**
@@ -70,7 +70,8 @@ export const aslTerrainModule: RuleModule = {
       layer: Layer.Base + 10,
       ref: 'ASLRB B.2, A24.7',
       label: '+1 MF entering SMOKE (part of the COT)',
-      when: ({ to, noSmoke }, env) => !noSmoke && smokeIn(env, to),
+      // A24.7: entering a SMOKE Location, the one its SMOKE rises to (A24.4).
+      when: ({ to, loc, noSmoke }, env) => !noSmoke && inSmoke(env, loc ?? to),
       apply: (v) => v + 1,
     });
   },
