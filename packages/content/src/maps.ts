@@ -24,6 +24,16 @@ const SSR_PATH = 'path:ssr';
 const RASTERS: Record<string, RasterSource> = { m: LOS_M, n: LOS_N, o: LOS_O, t: LOS_T, u: LOS_U, v: LOS_V, w: LOS_W, x: LOS_X, y: LOS_Y, z: LOS_Z };
 const decoded = new Map<string, BoardRaster>();
 
+/**
+ * Pixels where VASL's LOS raster misses terrain the board art shows: [x, y, terrain code]. The raster is half the art's
+ * resolution, so a building corner can come out a pixel short.
+ * - Board y N5: the stone building's south-east roof corner reaches one raster pixel further than VASL records, so the
+ *   yL7–yP4 line crosses roof on both sides of it and is blocked (A6.1), as on the printed board art.
+ */
+const RASTER_CORRECTIONS: Record<string, [x: number, y: number, code: number][]> = {
+  y: [[749, 341, 40]],
+};
+
 export const availableBoards = () => Object.keys(BOARDS).sort();
 
 /** A board's hexes as recorded: id (with board letter) → terrain spec. For scenario data helpers. */
@@ -39,6 +49,7 @@ function raster(board: string): BoardRaster {
     const src = RASTERS[board];
     if (!src) throw new Error(`No LOS raster for board ${board}`);
     r = decodeRaster(board, src);
+    for (const [x, y, code] of RASTER_CORRECTIONS[board] ?? []) r.terrain[y * r.w + x] = code;
     decoded.set(board, r);
   }
   return r;

@@ -53,23 +53,27 @@ export function grenadeEntries(env: QueryEnv, ms: MoveState, o: { fullAsl: boole
     return o.next && left.includes(o.next) ? o.next : left[0];
   };
   const more = smokers.length > 1 ? '; other units may throw for the same MF (ASLRB A4.2)' : '';
+  // With a throw planned, an entry adds the next unit's throw to the same expenditure (A4.2) rather than starting over.
+  const adding = (t: PieceId | undefined) => (t && o.plan.length ? `Adds a throw to the ${o.plan.length} planned: ` : '');
+  const allPlanned = 'Every unit that may throw has a throw planned: THROW on the map rolls them';
   if (!o.fullAsl) {
     // The Starter Kit: one attempt per unit a MPh, into its own hex for 1 MF or the next for 2 (SK1 3.3).
-    const why = smokers.every((u) => ms.smokeTriedBy?.includes(u)) ? `Smoke already attempted by ${smokers.length > 1 ? 'every unit' : 'this unit'} this MPh` : null;
     const t = pick('smoke');
+    const why = smokers.every((u) => ms.smokeTriedBy?.includes(u)) ? `Smoke already attempted by ${smokers.length > 1 ? 'every unit' : 'this unit'} this MPh` : !t && o.plan.length ? allPlanned : null;
     return [
       {
         kind: 'smoke',
         label: 'Smoke…',
         disabled: !!why,
-        hint: why ?? `${t ? `${name(t)} throws (Smoke exponent ${grenadeExponent(env, t, 'smoke')})` : 'Grenades'}: 1 MF into this hex or 2 MF next to it, spent by the whole moving stack, which may then be fired on. Then click an amber hex${more}`,
+        hint: why ?? `${adding(t)}${t ? `${name(t)} throws (Smoke exponent ${grenadeExponent(env, t, 'smoke')})` : 'Grenades'}: 1 MF into this hex or 2 MF next to it, spent by the whole moving stack, which may then be fired on. Then click an amber hex${more}`,
       },
     ];
   }
   const out: GrenadeEntry[] = [];
   const entry = (kind: GrenadeKind) => {
-    const why = smokeEntryIllegal(env, ms, kind === 'wp' ? { wp: true } : {});
-    const t = why ? undefined : pick(kind);
+    const refused = smokeEntryIllegal(env, ms, kind === 'wp' ? { wp: true } : {});
+    const t = refused ? undefined : pick(kind);
+    const why = refused ?? (!t && o.plan.length ? allPlanned : null);
     const what = kind === 'wp' ? 'WP' : 'Smoke';
     const effect = kind === 'wp' ? 'a +1 WP counter, four levels high; every unit in that Location, friend or foe, takes a NMC with its TEM as a negative DRM (ASLRB A24.3, A24.31)' : 'a +2 SMOKE counter, two levels high (ASLRB A24.1, A24.4)';
     out.push({
@@ -78,13 +82,20 @@ export function grenadeEntries(env: QueryEnv, ms: MoveState, o: { fullAsl: boole
       disabled: !!why,
       hint:
         why ??
-        `${t ? `${name(t)} throws (${what} exponent ${grenadeExponent(env, t, kind)})` : 'Grenades'}: 1 MF into the stack's own Location, 2 MF into any other of this hex or the next, spent by the whole moving stack, which may then be fired on; ${effect}. Then click an amber hex${more}`,
+        `${adding(t)}${t ? `${name(t)} throws (${what} exponent ${grenadeExponent(env, t, kind)})` : 'Grenades'}: 1 MF into the stack's own Location, 2 MF into any other of this hex or the next, spent by the whole moving stack, which may then be fired on; ${effect}. Then click an amber hex${more}`,
     });
   };
   entry('smoke');
   if (smokers.some((u) => wpArmy(env, u))) entry('wp');
   return out;
 }
+
+/**
+ * Whether choosing a wheel's grenade entry leaves grenade mode: only the entry already being placed, with no throw planned
+ * yet. With throws planned it names the next thrower and keeps the plan, so reopening the wheel never discards them.
+ */
+export const grenadeEntryLeaves = (inGrenadeMode: boolean, current: GrenadeKind, chosen: GrenadeKind, plan: SmokeThrow[]): boolean =>
+  inGrenadeMode && current === chosen && plan.length === 0;
 
 /**
  * Every Location `unit` might throw this kind into, by hex (its own and the six next to it), each with its MF and the
