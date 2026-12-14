@@ -5,7 +5,7 @@ import { sk1CoreModules } from '../../../packages/rules/src/sk1';
 import { sk2CoreModules } from '../../../packages/rules/src/sk2';
 import { sk3CoreModules } from '../../../packages/rules/src/sk3';
 import { act, makeEngine, type PieceSpec } from '../../../packages/rules/test/fixtures';
-import { grenadeEntries, grenadeHandleSpots, grenadeThrow, grenadeTargets, grenadeThrowers, moreThrowers, throwLine } from '../src/game/grenades';
+import { grenadeEntries, grenadeEntryLeaves, grenadeHandleSpots, grenadeThrow, grenadeTargets, grenadeThrowers, moreThrowers, throwLine } from '../src/game/grenades';
 import { driftLinesByHex, grenadeChits, smoke58Chits } from '../src/game/smoke';
 
 /*
@@ -94,6 +94,35 @@ describe('the "Smoke…" and "WP…" wheel entries (ASLRB A24.1, A24.3, A25.34, 
     const t = act(engine, s, { type: 'move.smoke', throws: [first, second] } as never);
     expect(smoke12Counters(t.state.hexMarkers['zK5'])).toEqual([{ kind: 'smoke', level: 0 }, { kind: 'wp', level: 0 }]);
     expect((t.events as LoggedEvent[]).some((e) => e.type === 'asl.wp.nmc')).toBe(true);
+  });
+});
+
+describe('reopening the wheel with a throw planned (ASLRB A4.2: one stack, one expenditure, throws for any purpose)', () => {
+  it('two squads both throw Smoke: the entry names the second thrower and keeps the first throw', () => {
+    const { env, ms, check } = moving([am768('a1'), am768('a2')]);
+    const first = grenadeThrow(env, ms, 'a1', 'smoke', grenadeTargets(env, ms, 'a1', 'smoke', [], check, true).get('zK5')!.find((t) => !t.why)!);
+    const entries = grenadeEntries(env, ms, { fullAsl: true, plan: [first] });
+    const smoke = entries.find((e) => e.kind === 'smoke')!;
+    expect([smoke.label, smoke.disabled]).toEqual(['Smoke… · 7³-6-8 dr ≤ 3', false]);
+    expect(smoke.hint).toMatch(/^Adds a throw to the 1 planned/);
+    expect(grenadeThrowers(env, ms, 'smoke', [first])).toEqual(['a2']);
+    // Choosing "Smoke…" again keeps the plan; only with nothing planned does it leave grenade mode.
+    expect(grenadeEntryLeaves(true, 'smoke', 'smoke', [first])).toBe(false);
+    expect(grenadeEntryLeaves(true, 'smoke', 'smoke', [])).toBe(true);
+    expect(grenadeEntryLeaves(false, 'smoke', 'smoke', [])).toBe(false);
+    const second = grenadeThrow(env, ms, 'a2', 'smoke', grenadeTargets(env, ms, 'a2', 'smoke', [first], check, true).get('zK4')!.find((t) => !t.why)!);
+    expect(check([first, second])).toBeNull();
+    // Every thrower planned: the entries are greyed and point at THROW.
+    const done = grenadeEntries(env, ms, { fullAsl: true, plan: [first, second] });
+    expect(done.every((e) => e.disabled && /THROW on the map/.test(e.hint))).toBe(true);
+  });
+
+  it('the Starter Kit entry does the same', () => {
+    const { env, ms, check } = moving([am666('a1'), am666('a2')], { asl: false });
+    const first = grenadeThrow(env, ms, 'a1', 'smoke', grenadeTargets(env, ms, 'a1', 'smoke', [], check, false).get('zK4')!.find((t) => !t.why)!);
+    const [entry] = grenadeEntries(env, ms, { fullAsl: false, plan: [first] });
+    expect(entry!.disabled).toBe(false);
+    expect(entry!.hint).toMatch(/^Adds a throw to the 1 planned: .*6-6 throws \(Smoke exponent 1\)/);
   });
 });
 
