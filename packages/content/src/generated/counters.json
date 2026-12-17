@@ -2465,7 +2465,7 @@
   "fp": 2,
   "range": 4,
   "morale": 8,
-  "brokenMorale": 8,
+  "brokenMorale": 7,
   "selfRally": false,
   "assaultFire": false,
   "elrExempt": true

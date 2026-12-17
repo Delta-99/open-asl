@@ -241,4 +241,17 @@ describe('Blaze drift and smoke (ASLRB A24.61, B25.2, A24.4)', () => {
     const l = act(low.engine, low.state, { type: 'test.blaze', loc: 'uD6' } as never).state;
     expect(trace(low.engine, l, a, b).parts.map((p) => p.label)).toContain('+3 Blaze (smoke)');
   });
+
+  it('a Blaze\'s smoke on the ground hinders a LOS from a hill by the Blind Hexes it casts (A24.61 EX, A24.4, B25.2)', () => {
+    // No Wind: four levels of smoke over the F4 Blaze. From J4, four hexes away, the 5-4-6's C5 is three hexes behind it:
+    // from level 6 (one level of advantage beyond the first) the smoke casts three Blind Hexes and hinders it; from level 7,
+    // two, and it does not, though the thread passes F4 at height 3, inside the smoke.
+    const from = (elevation: number) => {
+      const g = game({ wind: { force: 'none' }, terrain: { uJ4: { terrain: 'open', elevation } } });
+      const s = act(g.engine, g.state, { type: 'test.blaze', loc: 'uF4' } as never).state;
+      return trace(g.engine, s, 'uJ4', 'uC5').parts.filter((p) => /Blaze/.test(p.label)).map((p) => p.label);
+    };
+    expect(from(6)).toEqual(['+3 Blaze (smoke)']);
+    expect(from(7)).toEqual([]);
+  });
 });

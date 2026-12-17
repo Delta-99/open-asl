@@ -4,9 +4,9 @@ import { statics } from '../common/pieces';
 import { MOVE_SMOKE_PLACE, smokeCost, smokeTargetLoc, type MoveState, type SmokePlaceFn, type SmokeThrow } from '../sk1/movement';
 import { moveLoc } from '../sk1/moveState';
 import { pieceOf } from '../sk1/status';
-import { SMOKE12, columnCovers, smoke12Counters, smoke12Value, smokeColumnName, smokeColumns, terrainOf, type Smoke12, type SmokeLosDrm } from '../sk1/terrain';
+import { SMOKE12, columnCovers, type SmokeColumn, smoke12Counters, smoke12Value, smokeColumnName, smokeColumns, terrainOf, type Smoke12, type SmokeLosDrm } from '../sk1/terrain';
 import { heightOf } from '../sk2/elevation';
-import { threadHeight } from './fire';
+import { groundSmokeOn, threadHeight } from './fire';
 import { interiorBuildingHex } from './levels';
 import { inBuilding, sideTo, smokeInsideBuilding, windAt, windOf, windOffset } from './wind';
 import { wpRefusal } from './wp';
@@ -33,6 +33,11 @@ import { wpRefusal } from './wp';
  *   there (A24.2), at most +3 for any one Location (A24.2). A LOS from or to a Location above (or below) the SMOKE of its
  *   own hex that passes through it takes its DRM, not the +1 (A24.4 EX: "firing down through (but not out of) the Smoke";
  *   Q&A [K33] to A24.4: still +3 from level 3, at any range; passing two SMOKE Locations of one hex adds no "extra" DRM).
+ * - **From a hill** (A24.61 EX): a LOS passing a hex whose SMOKE stands on its ground is hindered as an obstacle of the
+ *   SMOKE's height would block it: never when both ends are at or above its top, always when the higher end is no higher
+ *   than its top, else only when the lower end is in one of the Blind Hexes it casts (A6.4: "the Smoke casts only two
+ *   'Blind Hexes'" from level 3). SMOKE above its hex's ground (an upper level, drift from a higher source) hinders where the
+ *   LOS thread passes through it. No board in play has a Location above height 2, where the two readings first differ.
  */
 
 /**
@@ -198,11 +203,17 @@ export const aslSmokeGrenadesModule: RuleModule = {
         // or down through its own hex's SMOKE, A24.4 EX); elsewhere the thread's height there.
         const end = hex === a ? hf : hex === b ? ht : null;
         const [lo, hi] = end !== null ? [Math.min(hf, ht) - ground, Math.max(hf, ht) - ground] : [threadHeight(env, hex, from, to) - ground, threadHeight(env, hex, from, to) - ground];
+        // Passing the hex, a column standing on its ground hinders as an obstacle of its height would block (A24.61 EX: the
+        // Blind Hexes it casts), at the levels it fills; one above the ground (an upper level, drift from a higher source)
+        // where the thread passes through it.
+        const standing = end === null ? cols.filter((c) => c.base === 0 && groundSmokeOn(env, hex, from, to, c.levels)) : [];
+        const hinders = (c: SmokeColumn, y: number) => (end === null && c.base === 0 ? standing.includes(c) : true) && columnCovers(c, y);
+        const ys = end === null ? [lo, ...(standing.length ? [0] : [])] : [lo, ...cols.map((c) => c.base).filter((x) => x > lo && x <= hi)];
         // The most SMOKE of any one Location the LOS passes, at most +3 (A24.2); it is greatest where a column begins.
         let best = 0;
         let names: string[] = [];
-        for (const y of [lo, ...cols.map((c) => c.base).filter((x) => x > lo && x <= hi)]) {
-          const here = cols.filter((c) => columnCovers(c, y));
+        for (const y of ys) {
+          const here = cols.filter((c) => hinders(c, y));
           const drm = Math.min(3, here.reduce((n, c) => n + c.drm, 0));
           if (drm > best) [best, names] = [drm, here.map(smokeColumnName)];
         }

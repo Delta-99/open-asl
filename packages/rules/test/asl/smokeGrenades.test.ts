@@ -355,3 +355,41 @@ describe('the height of SMOKE, per counter and per Location (ASLRB A24.2, A24.4,
     expect(ffmo({ [open]: { [SMOKE58.kind]: 'smoke.d@drift~uK4~0' } })).toBe(false);
   });
 });
+
+describe('A24.61 EX: hill LOS against ground SMOKE by the Blind Hexes it casts (A24.4, A6.4)', () => {
+  // The example's hexes on board u's grid: the 4-6-7 on a level 2 hill hex I5, the 6-5-8 on a level 3 hill hex J4, Smoke
+  // counters at the ground of F4 and E4, the 6-6-6 in D4 and the 5-4-6 in C5, both at level 0. The hill hexes stand alone
+  // (open ground around them), as the example's own hill does not reach the LOS beyond its hexes.
+  const HILL: Record<string, HexTerrainSpec> = { uI5: { terrain: 'open', elevation: 2 }, uJ4: { terrain: 'open', elevation: 3 } };
+  const marks = { uF4: { [SMOKE58.kind]: 'smoke@ge' }, uE4: { [SMOKE58.kind]: 'smoke@ge' } };
+  const smokeOn = (t: LosTrace) => t.parts.filter((p) => /Smoke/.test(p.label)).map((p) => `${p.hex} ${p.label}`);
+  const bed = (asl = true) => game([far], { terrain: HILL, hexMarkers: marks, asl });
+
+  it('the level 2 4-6-7 in I5 is hindered by the +3 Smoke in F4 toward both the 6-6-6 in D4 and the 5-4-6 in C5', () => {
+    const { engine, state } = bed();
+    expect(smokeOn(trace(engine, state, 'uI5', 'uD4'))).toContain('uF4 +3 Smoke');
+    expect(smokeOn(trace(engine, state, 'uI5', 'uC5'))).toContain('uF4 +3 Smoke');
+  });
+
+  it('the level 3 6-5-8 in J4 sees "over" the Smoke in F4 to C5 (two Blind Hexes); to D4 it is blocked by the +6 of F4 and E4 (B.10)', () => {
+    const { engine, state } = bed();
+    const c5 = trace(engine, state, 'uJ4', 'uC5');
+    expect(c5.clear).toBe(true);
+    expect(smokeOn(c5)).toEqual([]);
+    const d4 = trace(engine, state, 'uJ4', 'uD4');
+    expect(d4.clear).toBe(false);
+  });
+
+  it('LOS is reciprocal (A6.5): from C5 the 6-5-8 is seen unhindered, from D4 not at all; a ground-level LOS through F4 is hindered as before', () => {
+    const { engine, state } = bed();
+    expect(smokeOn(trace(engine, state, 'uC5', 'uJ4'))).toEqual([]);
+    expect(trace(engine, state, 'uD4', 'uJ4').clear).toBe(false);
+    expect(smokeOn(trace(engine, state, 'uG4', 'uD4'))).toContain('uF4 +3 Smoke');
+  });
+
+  it('the Starter Kit gives SMOKE no height: from J4 to C5 the Smoke in F4 hinders (SK4 1.2.5)', () => {
+    // The level 3 hill hex alone (the Starter Kit's hex-level hills block on I5's level 2 hex).
+    const { engine, state } = game([far], { terrain: { uJ4: HILL['uJ4']! }, hexMarkers: marks, asl: false });
+    expect(smokeOn(trace(engine, state, 'uJ4', 'uC5')).some((p) => p.startsWith('uF4'))).toBe(true);
+  });
+});
