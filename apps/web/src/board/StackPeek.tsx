@@ -1,10 +1,11 @@
 import { CounterPortrait } from '../game/CounterPortrait';
 import { guardLine, prisonerLines } from '../game/prisoners';
+import { controlLine, victoryLines } from '../game/victory';
 import { hobLines, woundMarker, woundedHeroFace } from '../game/heatOfBattle';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
 import { isLax, isCz, czAt, locKey, realConcealedAt, bunkerTrenches, controlState, hexName, laborLoc, pillboxLoc, entrenchmentAt, entrenchmentName, haltedUnits, isEntrenched, lastMineAttacks, roadblockObstacles, stunLabel } from '@asl/rules';
-import { statics, AMMO_NAME, smokeDispenserLabel, acquisitionsAt, ammoOut, defOf, fireAt, fireMarker, fireNumbers, fortCounters, fortKindName, gunIdent, isWeaponDef, locationsOf, moveState, parseLabor, rubbleAt, shownFireMarker, smokeDrm, smokeGrenades, stackOrder, swHeldBy, terrainOf, windOf, type Statics, type VehicleDef } from '@asl/rules';
+import { smc, statics, AMMO_NAME, smokeDispenserLabel, acquisitionsAt, ammoOut, defOf, fireAt, fireMarker, fireNumbers, fortCounters, fortKindName, gunIdent, isWeaponDef, locationsOf, moveState, parseLabor, rubbleAt, shownFireMarker, smokeDrm, smokeGrenades, stackOrder, swHeldBy, terrainOf, windOf, type Statics, type VehicleDef } from '@asl/rules';
 import { counterImage, cxMarker, markerImage } from '../game/assets';
 import { ownCzNote, qmarkArt, standInNote } from '../game/cz58Entries';
 import { fortMarker } from '../panels/FortTray';
@@ -16,7 +17,7 @@ import { HexArt, type ArtPlacement } from './HexArt';
 import { lanePeekLines } from '../game/mgRules';
 import { molCardLine } from '../game/molotov';
 import { setDcCardLine } from '../game/demolition';
-import { isUninspectedStandIn, type LastSeenBook } from '../game/lastSeen';
+import { blanksBeneath, isUninspectedStandIn, type LastSeenBook } from '../game/lastSeen';
 import { UninspectedRow } from '../panels/UninspectedCard';
 import { hwCardLines } from '../game/humanWave';
 import { commissarCardLines } from '../game/commissar';
@@ -99,6 +100,8 @@ export function statusOf(env: QueryEnv, p: Piece): Status[] {
   for (const label of prisonerLines(env, p)) out.push({ label });
   const guard = guardLine(env, p);
   if (guard) out.push({ label: guard });
+  // Full ASL VP values and captures (ASLRB A26.212, A26.222, A20.1).
+  for (const label of victoryLines(env, p)) out.push({ label });
   if (t['fanatic']) out.push({ label: `Fanatic: Morale +1 (${env.query('unit.morale', { unit: p.id }, 0)}), no Cowering or PAATC (ASLRB A10.8)`, marker: 'Fanatic' });
   if (t['cx']) out.push({ label: 'CX', marker: cxMarker(defOf(env, p).nationality) });
   if (t['malf']) out.push({ label: 'malfunctioned' });
@@ -345,7 +348,7 @@ function fortLines(env: QueryEnv, hex: HexId): { marker: string; label: string; 
     .concat(across);
 }
 
-/** Full ASL Fire Lanes in this hex, in the order they attack, after its normal Residual FP (ASLRB A9.22, A9.222). */
+/** Full ASL Fire Lanes in this hex, which attack after its normal Residual FP, in the order their owner picks where two or more cross (ASLRB A9.22, A9.222). */
 const laneLines = (env: QueryEnv, hex: HexId) =>
   lanePeekLines(env, hex, (id) => (env.state.pieces[id] ? pieceLabel(env, env.state.pieces[id]!).replace(/^\S+ /, '') : id), (h) => hexName(env, h));
 
@@ -441,10 +444,14 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
   // A pillbox is a Location of its own (B30.1): its units are listed under their own heading, above the ground's.
   const inPillbox = (p: Piece) => p.loc.kind === 'hex' && p.loc.sub === 'pb';
   const pillboxUnits = stack.filter((e) => inPillbox(e.piece));
-  // A concealed enemy stack is its "?" and the counters beneath it (SK4 8.3: the height of a stack is plain to see).
-  const beneath = (p: Piece) => (defOf(env, p).kind === 'unknown' && typeof p.tags['counters'] === 'number' ? (p.tags['counters'] as number) : 0);
+  // A concealed enemy stack is its "?" and the counters beneath it (SK4 8.3: the height of a stack is plain to see). In full
+  // ASL the stand-in's count is the stack's whole height, "?" included (ASLRB A12.11), and the "?" row already counts once.
+  const czFull = (env.statics as Statics).scenario.ruleset === 'full-asl';
+  const beneath = (p: Piece) => blanksBeneath(p, czFull);
   const rows = stack.reduce((n, e) => n + 1 + e.held.length, 0);
-  const total = rows + stack.reduce((n, e) => n + beneath(e.piece), 0);
+  // A stack this seat may not inspect (ASLRB A12.16) has a stand-in row that is no counter of its own: only the counters
+  // beneath the top one, which `beneath` already counts (as the map's pile draws them).
+  const total = rows + stack.reduce((n, e) => n + beneath(e.piece) - (isUninspectedStandIn(e.piece) ? 1 : 0), 0);
   // A lone vehicle on the map gets the big card: its counter unmarked, and its values read out.
   const vehicles = stack.filter((e) => defOf(env, e.piece).kind === 'vehicle');
   const big = vehicles.length === 1 && vehicles[0]!.piece.loc.kind === 'hex' && !vehicles[0]!.piece.tags['wreck'] ? vehicles[0]!.piece.id : null;
@@ -476,6 +483,9 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
       const tca = d.turret !== 'NT' && p.tags['ca'] !== undefined && p.tags['ca'] !== p.tags['vca'] ? ` · turret ${SPINE_NAME[Number(p.tags['ca'])]}` : '';
       st.unshift({ label: `faces ${vca}${tca}` });
     }
+    // A Gun a SMC holds (A21.13) lies above him (A4.43), where another unit's Gun would be: the card names its holder.
+    const gunHolder = d.kind === 'gun' && p.loc.kind === 'held' ? env.state.pieces[p.loc.by] : undefined;
+    if (gunHolder && smc(env, gunHolder)) st.unshift({ label: `held by ${pieceLabel(env, gunHolder)} (A21.13)` });
     if (p.loc.kind === 'hex' && p.loc.pos?.ent) st.unshift({ label: `in the ${p.loc.pos.ent === 'ditch' ? 'A-T Ditch' : p.loc.pos.ent}` });
     if (p.loc.kind === 'hex' && p.loc.pos?.wire) st.unshift({ label: p.loc.pos.wire === 'on' ? 'on top of the Wire' : 'beneath the Wire' });
     // Full ASL: the minefield attacks this unit of the moving stack has just come through (ASLRB B28.41).
@@ -585,6 +595,7 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
             <span className="muted">{total} counter{total === 1 ? '' : 's'}</span>
           </div>
           <div className="peek-ground">{groundOf(env, hex)}</div>
+          {controlLine(env, hex) && <div className="peek-ground peek-control">{controlLine(env, hex)}</div>}
           {fireLines(env, hex).map((l) => (
             <div key={l} className="peek-fire">{l}</div>
           ))}

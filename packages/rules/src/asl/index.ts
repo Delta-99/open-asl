@@ -80,6 +80,10 @@ import { aslSniperTargetModule } from './sniperTarget';
 import { aslSniperResolveModule } from './sniperResolve';
 import { aslSniperCheckModule } from './sniperCheck';
 import { aslDrNeededModule } from './drNeeded';
+import { aslVictoryModule } from './victory';
+import { aslEscortModule } from './escort';
+import { aslControlArmedModule } from './controlArmed';
+import { aslSmcGunsModule } from './smcGuns';
 
 export { BYPASS_CZ, aslBypassModule, bypassable, bypassCorners, plan as bypassPlan, type BypassCzFn } from './bypass';
 export { aslFieldPromotionModule } from './fieldPromotion';
@@ -125,7 +129,7 @@ export { aslFollowUpModule } from './followUp';
 export { SQUAD_SPRAY_RANGE, aslSprayingFireModule, sprayIllegal, sprayOptions, sprayPairIllegal, sprayPartners, unitSprayIllegal, weaponSprayIllegal } from './sprayingFire';
 export { OPP_EVENT, OPP_TAG, aslOpportunityFireModule, inEnemyView as oppInEnemyView, isOpportunityFirer, oppCandidates, oppIllegal, type OppAction, type OppEvent } from './opportunityFire';
 export { aslMgDirectionModule } from './mgDirection';
-export { FIRE_LANE_DECISION, FIRE_LANE_EXT, aslFireLanesModule, computeLane, fireLanes, laneGrains, laneHindrances, laneIllegal, lanePlacements, laneState, mgLaneIllegal, type FireLane, type FireLanePlaceAction, type FireLaneSnapAction, type LaneGrain, type LaneLoc, type LaneState, type PendingLane, type SnapOffer } from './fireLanes';
+export { FIRE_LANE_DECISION, FIRE_LANE_EXT, FIRE_LANE_ORDER_DECISION, aslFireLanesModule, computeLane, fireLanes, laneGrains, laneHindrances, laneIllegal, lanePlacements, laneState, mgLaneIllegal, type FireLane, type FireLaneOrderAction, type FireLanePlaceAction, type LaneOrder, type FireLaneSnapAction, type LaneGrain, type LaneLoc, type LaneState, type PendingLane, type SnapOffer } from './fireLanes';
 export { MG_CA_TAG, aslFieldOfFireModule, arcsFor, fieldOfFireIllegal, fieldOfFireWeapon, inMgCa, mgCaOf, type MgCa } from './fieldOfFire';
 export { DM_EVENT, DM_TAG, aslDismantledModule, dmCandidates, dmCapable, dmConvertIllegal, dmPp, type DmAction } from './dismantled';
 export { SW_MALFED, SW_MALFUNCTION_EVENT, aslSwSelfDestructionModule, malfunctionCandidates, selfDestructIllegal, weaponsHandled, type SwMalfunctionAction } from './swSelfDestruction';
@@ -172,6 +176,10 @@ export * from './sniperCheck';
 export * from './sniperTiming';
 export * from './drNeeded';
 export * from './integrity';
+export * from './victory';
+export * from './escort';
+export * from './controlArmed';
+export * from './smcGuns';
 export * from './controlView';
 export * from './concealment';
 export { HIDDEN_ACTS, HIDDEN_LOSSES, aslHipFullModule, comeOutIllegal, comeOutUnits, gunHipIllegal, type ComeOutAction } from './hipFull';
@@ -224,4 +232,4 @@ import { concealmentModule } from '../sk4/concealment';
  */
 export const aslConcealmentModules: RuleModule[] = [concealmentModule, czWindowModule, aslConcealmentModule, aslSearchModule, aslMopUpModule, aslHipFullModule, aslCz58Module];
 
-export const aslCoreModules: RuleModule[] = [aslFreshIdModule, aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslSmokeDriftModule, aslSmokeGrenadesModule, aslWpModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslCzDetectModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFollowUpModule, aslSprayingFireModule, aslMgDirectionModule, aslMgVehiclesModule, aslSwSelfDestructionModule, aslDismantledModule, aslFieldOfFireModule, aslFireLanesModule, aslCoweringModule, aslFpfModule, aslEncirclementModule, aslLeaderLossModule, aslDesperationMoraleModule, aslDisruptionModule, aslPrisonersModule, aslSurrenderModule, aslVolBreakModule, aslRoutModule, aslFanaticModule, aslAmmoShortageModule, aslStealthModule, aslCloseCombatModule, aslWithdrawalModule, aslStreetFightingModule, aslCaptureModule, aslGuardsModule, aslEscapeModule, aslHeatOfBattleModule, aslHeroesModule, aslBerserkModule, aslCommissarModule, aslChargeModule, aslWoundsModule, aslSniperModule, aslSniperTargetModule, aslSniperResolveModule, aslSniperCheckModule, aslDrNeededModule, aslControlViewModule, aslInspectionModule, aslFlamethrowerModule, aslMolotovAfvModule, aslMolotovModule, aslDcPositionModule, aslDcThrownModule, aslDcSetModule, aslDcDetonateModule, aslHumanWaveModule, aslNationalityModule];
+export const aslCoreModules: RuleModule[] = [aslFreshIdModule, aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslSmokeDriftModule, aslSmokeGrenadesModule, aslWpModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslCzDetectModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFollowUpModule, aslSprayingFireModule, aslMgDirectionModule, aslMgVehiclesModule, aslSwSelfDestructionModule, aslDismantledModule, aslFieldOfFireModule, aslFireLanesModule, aslCoweringModule, aslFpfModule, aslEncirclementModule, aslLeaderLossModule, aslDesperationMoraleModule, aslDisruptionModule, aslPrisonersModule, aslSurrenderModule, aslVolBreakModule, aslRoutModule, aslFanaticModule, aslAmmoShortageModule, aslStealthModule, aslCloseCombatModule, aslWithdrawalModule, aslStreetFightingModule, aslCaptureModule, aslGuardsModule, aslEscapeModule, aslHeatOfBattleModule, aslHeroesModule, aslBerserkModule, aslCommissarModule, aslChargeModule, aslWoundsModule, aslSniperModule, aslSniperTargetModule, aslSniperResolveModule, aslSniperCheckModule, aslDrNeededModule, aslControlViewModule, aslInspectionModule, aslFlamethrowerModule, aslMolotovAfvModule, aslMolotovModule, aslDcPositionModule, aslDcThrownModule, aslDcSetModule, aslDcDetonateModule, aslHumanWaveModule, aslNationalityModule, aslVictoryModule, aslEscortModule, aslControlArmedModule, aslSmcGunsModule];
