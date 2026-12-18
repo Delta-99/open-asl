@@ -10,6 +10,8 @@ import { t } from '../i18n';
 
 export interface OppEntry {
   label: string;
+  /** Concise label for use inside the "Opportunity Fire…" submenu when a hex has multiple options. */
+  shortLabel: string;
   units: PieceId[];
   disabled: boolean;
   hint: string;
@@ -28,9 +30,16 @@ export function oppEntries(env: QueryEnv, owner: string, here: Piece[], check: (
   const ok: PieceId[] = [];
   // Two units of one name in a hex are told apart by their place in the stack's list.
   const names = mine.map((p) => unitName(env, p));
-  const label = (k: number, unit: string) => {
+  const labels = (k: number, unit: string) => {
     const count = names.filter((n) => n === names[k]).length;
-    return count > 1 ? t('game.opportunityFire.unitNth', { unit, nth: names.slice(0, k + 1).filter((n) => n === names[k]).length, count }) : t('game.opportunityFire.unit', { unit });
+    if (count > 1) {
+      const nth = names.slice(0, k + 1).filter((n) => n === names[k]).length;
+      return {
+        label: t('game.opportunityFire.unitNth', { unit, nth, count }),
+        shortLabel: t('game.opportunityFire.subUnitNth', { unit, nth, count }),
+      };
+    }
+    return { label: t('game.opportunityFire.unit', { unit }), shortLabel: unit };
   };
   for (const [k, p] of mine.entries()) {
     // A unit already designated shows on its counter; it needs no entry.
@@ -39,9 +48,10 @@ export function oppEntries(env: QueryEnv, owner: string, here: Piece[], check: (
     if (!why) ok.push(p.id);
     // Vehicles show their refusal (ASLRB D3.3), Infantry every reason; nothing else is listed.
     const vehicle = isVehicleDef(defOf(env, p));
-    out.push({ label: label(k, unitName(env, p)), units: [p.id], disabled: !!why, hint: why ?? (vehicle ? t('game.opportunityFire.hint') : weaponsNote(env, p)) });
+    const { label, shortLabel } = labels(k, unitName(env, p));
+    out.push({ label, shortLabel, units: [p.id], disabled: !!why, hint: why ?? (vehicle ? t('game.opportunityFire.hint') : weaponsNote(env, p)) });
   }
-  if (ok.length > 1) out.unshift({ label: t('game.opportunityFire.all'), units: ok, disabled: false, hint: t('game.opportunityFire.hint') });
+  if (ok.length > 1) out.unshift({ label: t('game.opportunityFire.all'), shortLabel: t('game.opportunityFire.subAll'), units: ok, disabled: false, hint: t('game.opportunityFire.hint') });
   return out;
 }
 

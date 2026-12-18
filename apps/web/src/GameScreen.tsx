@@ -7010,8 +7010,19 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     }
     // Full ASL: designate Opportunity Firers in the PFPh (ASLRB A7.25); each refusal is the engine's reason.
     if (decision.kind === 'phase' && phase === 'PFPh' && fullAslRules) {
-      for (const e of oppEntries(env, owner, unitsHere, (x) => plain(session.check(x as never))))
+      const opps = oppEntries(env, owner, unitsHere, (x) => plain(session.check(x as never)));
+      if (opps.length === 1) {
+        const e = opps[0]!;
         items.push(action(e.label, () => run({ type: 'fire.opportunity', units: e.units }), { icon: '◎', disabled: e.disabled, hint: e.hint }));
+      } else if (opps.length > 1) {
+        items.push(
+          group(
+            t('game.opportunityFire.group'),
+            opps.map((e) => action(e.shortLabel, () => run({ type: 'fire.opportunity', units: e.units }), { icon: '◎', disabled: e.disabled, hint: e.hint })),
+            { icon: '◎', hint: t('game.opportunityFire.groupHint') },
+          ),
+        );
+      }
     }
     // A stack none of whose units may advance keeps the entry, greyed, with the reason (manhandlers may not advance, SK4 6.5).
     if (decision.kind === 'phase' && phase === 'APh' && !units.length) {

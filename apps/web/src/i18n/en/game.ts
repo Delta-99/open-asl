@@ -183,6 +183,14 @@ export const game = {
   /** As unit, for two units of one name in a hex: the `nth` of `count`. */
   'game.opportunityFire.unitNth': 'Opportunity Fire (A7.25): {unit} ({nth} of {count})',
   'game.opportunityFire.all': 'Opportunity Fire (A7.25): all here that may',
+  /** Submenu label when a hex has multiple Opportunity Fire options in the PFPh. */
+  'game.opportunityFire.group': 'Opportunity Fire…',
+  'game.opportunityFire.groupHint':
+    'Designate Opportunity Firers in the PFPh: no Prep Fire or movement now; full FP in the AFPh (ASLRB A7.25)',
+  /** Submenu item label for a duplicate unit name inside the Opportunity Fire submenu. */
+  'game.opportunityFire.subUnitNth': '{unit} ({nth} of {count})',
+  /** Submenu item label for designating all eligible units in the hex. */
+  'game.opportunityFire.subAll': 'All here that may',
   'game.opportunityFire.hint':
     'Place it under the Bounding Fire counter with its weapons: no Prep Fire and no movement now; in the AFPh it fires at full FP, keeps Multiple ROF and may use Intensive Fire (ASLRB A7.25)',
   /** As hint; `weapons` names the unit's weapons, joined by ", ". */
