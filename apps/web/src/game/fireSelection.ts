@@ -1,6 +1,6 @@
 import type { HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
 import type { FireMode } from '@asl/rules';
-import { UNKNOWN_DEF_ID, defOf, enemyVehicleAt, fireGroupContiguous, fireMarker, firedMarker, hexOf, hexOfLoc, isGoodOrder, isRofShot, leaderSwBar, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle, vehicleIfe } from '@asl/rules';
+import { UNKNOWN_DEF_ID, defOf, enemyVehicleAt, fireGroupContiguous, fireMarker, firedMarker, hexOf, hexOfLoc, isCz, isGoodOrder, isRofShot, leaderSwBar, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle, vehicleIfe } from '@asl/rules';
 import { t, type MessageKey } from '../i18n';
 
 /**
@@ -34,10 +34,12 @@ export function fireSelectable(env: QueryEnv, here: Piece[], opts: { firstFire: 
   const ifeReady = (p: Piece) => !!vehicleIfe(env, p) && !p.tags['malf'] && !p.tags['maDisabled'];
   const pick = (ps: Piece[]) =>
     ps.filter((p) => isGoodOrder(env, p)).flatMap((p) => (!done(p) && (!vehicle(env, p) || ifeReady(p)) ? [p.id, ...swReady(p)] : swReady(p)));
+  // Concealment "?" counters are never firers (ASLRB A12.1) and have no combat counter def.
+  const units = here.filter((p) => !isCz(p));
   // Beside Infantry that may fire, a vehicle and the weapons it holds stay out: its MG/IFE form Fire Groups only with
   // each other (SK4 3.2), and it fires from its own entries (MA, MGs, IFE + MGs). A vehicle alone in the hex is picked up.
-  const infantry = pick(here.filter((p) => !vehicle(env, p)));
-  return infantry.length ? infantry : pick(here);
+  const infantry = pick(units.filter((p) => !vehicle(env, p)));
+  return infantry.length ? infantry : pick(units);
 }
 
 /**
