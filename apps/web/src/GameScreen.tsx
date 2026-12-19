@@ -185,7 +185,7 @@ import {
   SNIPER_EXT,
   type SniperState,
 } from '@asl/rules';
-import { caChangeFor, directedShotOptions, fireEntryLabel, gunHexOf, pillboxArcLabel, pillboxCaToward, shotAmmo, shotOptions, smcGunWays, smcWayShots, gunShotDirectors, gunShotHints, ifePreview, spineLabel, spineToward, thPreview, type SmcGunWay } from './game/ordnance';
+import { caChangeFor, directedShotOptions, fireEntryLabel, fireMenuHint, gunHexOf, pillboxArcLabel, pillboxCaToward, shotAmmo, shotOptions, smcGunWays, smcWayShots, gunShotDirectors, gunShotHints, ifePreview, spineLabel, spineToward, thPreview, type SmcGunWay } from './game/ordnance';
 import { screenViewer } from './game/visibility';
 import { czAlwaysAsks, czOrderEntries, czPromptChoices, czWindowBadge, czWindowTitle, standingChoice, useCzPrefs, type CzReader } from './game/czWindows';
 import { CZ5_DEF_ID, CZ_CA, CZ_CLAIM, CZ_DEF_ID, CZ_SIDE_KEY, CZ_WINDOW, czSecretFree, czSetupAreaRefusal, isCz, type Cz58Dummy, MOPUP_GUARD_DECISION, SEARCH_HEXES_DECISION, czWindowData, mmc as mmcOf, searchHexesData, sideNameOf, stripWatchers, type CzChoice, type CzMode } from '@asl/rules';
@@ -205,14 +205,14 @@ import type { SmokeThrow } from '@asl/rules';
 import { DISRUPTED_NO_LOW_CRAWL, VOL_BREAK_DECISION, ammoShortage, isDisrupted } from '@asl/rules';
 import { maBffRefusal, maRmgRefusal, recallPrepRefusal, vehicleMgUnavailable, entrenchDrm, entrenchHexIllegal, entrenchers, entrenchmentKnownTo, entrenchmentMf, entrenchmentName, entrenchmentRoom, isEntrenched, smc, stackEntrenchment, mineStepChoices, mineTbThrough, removeMinesIllegal, sideToward as mineSideToward, lastMineAttacks } from '@asl/rules';
 import { WIRE_DROP_DECISION, HD_CHOICE_DECISION, hullDownLabel, shotHullDown, WA_RPH_DECISION, CLEARANCE_RULE, roadblockBetween, clearanceCandidates, hasWa, lastWireExit, roadblockObstacles, stackWire, taskDrm, type ClearanceKind, type WireExitResult } from '@asl/rules';
-import { enemyVehicleAt, shotContext } from '@asl/rules';
+import { enemyVehicleAt, heroOwnFpForfeit, isHeroLike, shotContext } from '@asl/rules';
 import { ewdMoveHint } from './game/nationality';
 import { isCommissarCounter, humanWaveState, hwPending, hwWindowIllegal, hwWindowsPending, ACQ_CHOICE_DECISION, CONCEAL_RTPH_DECISION, backblastFrom, mmc, squadEquivalents, LEADER_PTC_DECISION, ONCE_DR_DECISION, actionIllegal, onceDrRules, ordnanceWeaponIllegal, ordnanceShotLimit, banzaiStepRefusal, banzaiSteps, banzaiState, banzaiWindowsPending, concealRtphUnits, concealmentActive, declareIllegal as banzaiIllegal, dcChargeOptions, isJapanese, obConcealment, redactState } from '@asl/rules';
 import { counterTerrainIllegal, defaultFortPlacement, fortArea, fortCounters, fortKindName, fortPlaceIllegal, fortPools, fortSetupIllegal, fortificationView, fortificationsParams, hipIllegal, isPillboxLoc, roadblockExtension, type FortPlacement } from '@asl/rules';
 import { CZ_OVR_DECISION, FIRE_LANE_ORDER_DECISION, MANDATORY_TPBF, OFFBOARD_SETUP_DECISION, OVR_EVADE, OVR_PLACE, entryCz, isPlacementHex, obCz } from '@asl/rules';
 import { SNIPER_CHOICE_DECISION, SNIPER_PLACE_DECISION, SNIPER_REPOSITION_DECISION, currentSan, sniperPlaceIllegal } from '@asl/rules';
 import { sniperChoiceUi, sniperHudMark, sniperOrderEntries, sniperPlaceUi } from './game/sniper';
-import { EXIT_ENTRY, EXIT_HINT, previewMovingSelection, dashEndHexes, dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, moveEndsItself, moveIntoEntry, ovrStep, shortName as moveShortName, tpbfPanel } from './game/movementEntries';
+import { EXIT_ENTRY, EXIT_HINT, previewMovingSelection, dashBypassLine, dashEndHexes, dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, moveEndsItself, moveIntoEntry, ovrStep, shortName as moveShortName, tpbfPanel } from './game/movementEntries';
 import { advanceNote, overstackBadges, overstackStepNote, vehicleTargets } from './game/overstacking';
 import { ccStateOf, isGroundLoc, arcSpine, bunkerTrenches, inPillboxCa, pillboxCcUnits, pillboxKnownToSide, pillboxLoc, pillboxMf, possiblePillbox } from '@asl/rules';
 import { BoardView, type BoardOverlay, type FireHex, type FortHex, type FortifiedHex, type HexBadge, type HexControl, type Placement, type RubbleHex } from './board/BoardView';
@@ -251,7 +251,7 @@ import { moverHex, turnSpineToward } from './game/vehicleTurn';
 import { staleFire, weaponHolder } from './game/staleFire';
 import { keepsTicks } from './game/stackClick';
 import { resumedSubgroup } from './game/moveResume';
-import { addToGroupBlocked, aimsAt, OFFBOARD_NO_FIRE, beyondRange, blindFireOffered, fireLeaders, firstFireLeftOut, fireSelectable, leaderSwBarred, rofRepeat, swCarriers, withinRange } from './game/fireSelection';
+import { addToGroupBlocked, aimsAt, DESTROY_HINT_ASL, OFFBOARD_NO_FIRE, ownFpForfeitBarred, ownFpLeftOut, beyondRange, blindFireOffered, fireLeaders, firstFireLeftOut, fireSelectable, leaderSwBarred, rofRepeat, swCarriers, withinRange } from './game/fireSelection';
 import { endPhaseWarning, type EndPhaseWarning } from './game/endPhaseGuard';
 import { oppEntries } from './game/opportunityFire';
 import { sprayEntries, sprayGroupItems, sprayRefusal } from './game/sprayingFire';
@@ -783,7 +783,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   /** A Flame clearance being composed (full ASL B24.72): the Location and the units joining the one DR. */
   const [douse, setDouse] = useState<{ loc: string; picks: string[]; flame?: number } | null>(null);
   // Full ASL Deployment (ASLRB A1.31): the weapons the second half-squad takes, asked before the NTC when the squad has two or more.
-  const [deploySplit, setDeploySplit] = useState<{ unit: string; leader: string; second: string[] } | null>(null);
+  const [deploySplit, setDeploySplit] = useState<{ unit: string; leader?: string; second: string[]; dcKeep?: string } | null>(null);
   // Full ASL: the Clearance Task being composed (ASLRB B24.73, B24.76): the counter, its Location and the units ticked.
   const [clearing, setClearing] = useState<{ kind: ClearanceKind; counter: string; loc: string; picks: string[]; hexsides?: [number, number] } | null>(null);
   // An Entrenching Attempt being composed (ASLRB B27.11): the Location, the MMC ticked, the directing leader.
@@ -2507,6 +2507,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       if (defOf(env, p).kind === 'vehicle') {
         if (vehicleIfe(env, p)) sws.push(id);
       } else if (defOf(env, p).kind === 'sw') sws.push(id);
+      // A hero who has used a SW this phase fires no inherent FP in it (ASLRB A15.23): he stays out (`ownFpLeftOut`).
+      else if (ownFpLeftOut(env, [...selected]).includes(id)) continue;
       else if (defOf(env, p).kind !== 'leader' && defOf(env, p).kind !== 'gun') units.push(id);
       // Full ASL: a hero fires his inherent FP (ASLRB A15.2), and a heroic leader does when he fires rather than directs
       // (A15.21, A15.24).
@@ -2526,7 +2528,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     if (!owner || decl.sw.length === 0) return [];
     const holders = decl.units.filter((u) => {
       const k = defOf(env, state.pieces[u]!).kind;
-      return (k === 'hs' || k === 'crew') && decl.sw.some((w) => { const l = state.pieces[w]?.loc; return l?.kind === 'held' && l.by === u; });
+      // A hero likewise forfeits his own FP in a phase he uses a SW (ASLRB A15.23).
+      return (k === 'hs' || k === 'crew' || isHeroLike(env, state.pieces[u]!)) && decl.sw.some((w) => { const l = state.pieces[w]?.loc; return l?.kind === 'held' && l.by === u; });
     });
     if (!holders.length) return [];
     const moving = ms ? { moving: firstFireTargetsAt(env, ms, decl.target) } : {};
@@ -3055,13 +3058,11 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           // A target's own DRM (-1 vs a FT possessor) is on its result alone: named per unit (SK1 4.2, ASLRB A22.4).
           ...targetOwnDrms(env, attack, drm.value),
           t('screen.firePreview.losLater'),
-          // A FT's Long Range fire is "looping" fire: a Hindrance between firer and target voids it, the FT still used (ASLRB A22.32).
-          ...(attack.parts.some((p) => p.kind === 'sw' && p.dist > p.range && (defOf(env, state.pieces[p.piece]!) as { type?: string }).type === 'FT')
-            ? [t('screen.firePreview.ftLongRange')]
-            : []),
         ],
         leftOut: [
-          ...holdersFiringSw(chosenDecl(fireDecl.target)).map((u) => t('screen.firePreview.firesWeapon', { unit: pieceLabel(env, state.pieces[u]) })),
+          ...ownFpLeftOut(env, [...selected]).map((u) => t('screen.firePreview.leftOutUnit', { unit: pieceLabel(env, state.pieces[u]!).replace(/^\S+ /, ''), why: heroOwnFpForfeit(env, u)! })),
+          // A hero likewise fires the SW, not his own FP (ASLRB A15.23).
+          ...holdersFiringSw(chosenDecl(fireDecl.target)).map((u) => t(isHeroLike(env, state.pieces[u]!) ? 'screen.firePreview.heroFiresWeapon' : 'screen.firePreview.firesWeapon', { unit: pieceLabel(env, state.pieces[u]) })),
           ...swLeftOut(withSwFirers(chosenDecl(fireDecl.target))).map((l) => t('screen.firePreview.leftOut', { why: l.why })),
           ...(() => {
             const m = markedLeftOut(withSwFirers(chosenDecl(fireDecl.target)));
@@ -3292,6 +3293,41 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       });
       return out;
     }
+    // A Dash in Bypass of the road hex's woods or building (ASLRB A4.63; Q&A to A4.63): once its end hex is chosen, each
+    // way round is a numbered corner of the road hex, with its path from the stack and the Dash's two-hex cost.
+    if (mode === 'dash' && dashTo && ms?.hex && owner && decision?.kind === 'phase' && decision.owner === owner && phase === 'MPh') {
+      const end = dashEndHexes(dashTargets(env)).find((e) => e.to === dashTo);
+      let n = 0;
+      for (const r of end?.routes ?? []) {
+        if (!r.bypass) continue;
+        const p = bypassPlan(env, ms, r.road as HexId, r.bypass as HexId[]);
+        if (typeof p === 'string') continue;
+        const corners = [p.pos.at];
+        for (const k of [...p.pos.sides].reverse()) {
+          const cur = corners[0]!;
+          corners.unshift(k === (cur + 5) % 6 ? k : (k + 1) % 6);
+        }
+        const path = [hexPixel(statics.map.hex(ms.hex)!.cube), ...corners.map((k) => cornerAt(r.road as HexId, k)), hexPixel(statics.map.hex(dashTo)!.cube)];
+        const text = t('screen.dash.bypassText', { road: short(r.road as HexId), along: r.bypass.map((nb) => `${short(r.road as HexId)}-${short(nb as HexId)}`).join(', '), to: short(dashTo), mf: r.cost });
+        const glyph = String(++n);
+        out.push({
+          id: `dash-byp-${r.road}-${p.pos.at}`,
+          hex: r.road as HexId,
+          corner: p.pos.at,
+          glyph,
+          tone: 'turret',
+          tag: t('screen.dash.bypassTag', { n: glyph, mf: r.cost }),
+          path,
+          hint: t('screen.dash.bypassHint', { text }),
+          onClick: () => {
+            run({ type: 'move.dash', road: r.road, to: r.to, bypass: r.bypass }, true);
+            setMode('normal');
+            if (r.warning) setError(r.warning);
+          },
+        });
+      }
+      return out;
+    }
     if (!ms?.hex || !owner || decision?.kind !== 'phase' || decision.owner !== owner || phase !== 'MPh' || mode !== 'normal') return out;
     const best = new Map<string, { a: Omit<Action, 'side' | 'decisionId'>; to: HexId; via: HexId[]; cost: number; at: number; sides: number[] }>();
     for (const a of legal) {
@@ -3337,7 +3373,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ms, legal, env, owner, decision, phase, mode, bypassPick, pointPick]);
+  }, [ms, legal, env, owner, decision, phase, mode, bypassPick, pointPick, dashTo]);
   // A picked corner is forgotten once anything moves; Escape forgets it too.
   useEffect(() => setBypassPick(null), [ms]);
   useEffect(() => {
@@ -4100,7 +4136,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         if (e.to === dashTo) {
           highlights.set(e.to as HexId, BLUE);
           badges.push({ hex: e.to as HexId, text: t('screen.dash.to', { hex: hexLabel(e.to) }) });
+          // A Dash in Bypass is a numbered corner of the road hex instead (`bypassControls`).
           for (const r of e.routes) {
+            if (r.bypass) continue;
             highlights.set(r.road as HexId, AMBER);
             badges.push({ hex: r.road as HexId, text: r.via });
           }
@@ -4453,7 +4491,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         const ends = dashEndHexes(dashTargets(env));
         const chosen = dashTo ? ends.find((e) => e.to === dashTo) : undefined;
         const end = ends.find((e) => e.to === hex);
-        const route = chosen?.routes.find((r) => r.road === hex) ?? (end?.routes.length === 1 ? end.routes[0] : undefined);
+        // A Dash in Bypass is declared at its corner of the road hex (`bypassControls`): never by a click on a hex.
+        const route = chosen?.routes.find((r) => r.road === hex && !r.bypass) ?? (end?.routes.length === 1 && !end.routes[0]!.bypass ? end.routes[0] : undefined);
         if (route) {
           run({ type: 'move.dash', road: route.road, to: route.to }, true);
           setMode('normal');
@@ -6440,7 +6479,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
               : [[t('screen.pfWay.infantry'), 'ITT', undefined] as Way]),
           ];
           // Each way again directed by each leader beside the firer (SK4 4.4; ASLRB A7.531), greyed with the reason when he may not.
-          const pfLeaders = leadersHere(hex);
+          const pfLeaders = leadersHere(hex).filter((l) => mayDirect(env, l));
           const opts = ways.flatMap(([label, type, bb]) => [
             action(label, line(type, bb)),
             ...pfLeaders.map((l) => {
@@ -6512,6 +6551,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                 )
               : [fireMenu(label, opts.filter((o) => !/IFE/.test(o.label)), hint)];
           if ((cannot || swDone) && !smcWays.length) items.push(action(t('screen.gunFire.fire', { name }), () => {}, { icon: '✦', disabled: true, hint: (cannot ?? swDone)! }));
+          // "No IF" on the counter (a Gun's, or an AFV's MA: the IS-2, KV-2): the entry stays, disabled, with the reason.
+          else if (fired && !g.tags['intensive'] && decision.kind !== 'firstFire' && phase !== 'AFPh' && shotWeaponOf(env, g)?.noIntensive)
+            items.push(action(t('screen.gunFire.intensive', { name }), () => {}, { icon: '✦', disabled: true, hint: t(fullAslRules ? 'screen.gunFire.noIntensiveAsl' : 'screen.gunFire.noIntensive') }));
           else if (fired && !g.tags['intensive'] && decision.kind !== 'firstFire' && phase !== 'AFPh')
             items.push(
               ...intensiveEntries(
@@ -6539,7 +6581,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
               }
               items.push(fireMenu(w.label, smcWayChoices(g.id, w, mode, false), w.hint));
             }
-          else if (!fired) items.push(fireMenu(t('screen.gunFire.fire', { name }), opts, t('screen.gunFire.fireHint')));
+          else if (!fired) items.push(fireMenu(t('screen.gunFire.fire', { name }), opts, fireMenuHint(env, g.id)));
         }
       // Infantry sharing the moving vehicle's hex: CC Reaction Fire (SK4 3.3.4).
       if (decision.kind === 'firstFire' && ms?.vehicle && ms.hex === hex)
@@ -6715,7 +6757,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         const leaders = fireLeaders(env, leadersHere(hex), units, own).filter((l) => mayDirect(env, l));
         // Units waiting offboard "may not perform any action while offboard except move during the MPh" (SK4 3.3).
         const offboard = units.some((id) => state.pieces[id]?.loc.kind === 'offboard') ? t(OFFBOARD_NO_FIRE) : null;
-        const halted = offboard ?? plain(actionIllegal(env, units)) ?? leaderSwBarred(env, units, decision.kind === 'firstFire' ? 'first' : FIRE_MODE[phase]!);
+        // A hero who has used a SW this phase has forfeited his own FP (ASLRB A15.23): alone (or with others who may not fire
+        // either) the entry is greyed with that reason; beside others he is left out of their attack (`chosenDecl`).
+        const halted = offboard ?? plain(actionIllegal(env, units)) ?? leaderSwBarred(env, units, decision.kind === 'firstFire' ? 'first' : FIRE_MODE[phase]!) ?? ownFpForfeitBarred(env, units);
         const fireMode: FireMode = decision.kind === 'firstFire' ? 'first' : FIRE_MODE[phase]!;
         // Full ASL: a heroic leader directs with his leadership or fires with his heroic -1, never both (ASLRB A15.21): two
         // entries, each greyed with the engine's reason.
@@ -7104,7 +7148,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         items.push(
           group(t('screen.sw.destroy'), destroys.map((sw) => action(pieceLabel(env, sw), () => run({ type: 'sw.destroy', sw: sw.id }, true))), {
             icon: '✖',
-            hint: t('screen.sw.destroyHint'),
+            hint: t(fullAsl ? DESTROY_HINT_ASL : 'screen.sw.destroyHint'),
           }),
         );
     }
@@ -7196,7 +7240,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           action(t('screen.chit.destroy'), () => run({ type: 'sw.destroy', sw: p.id }, true), {
             icon: '✖',
             disabled: !!destroyErr,
-            hint: destroyErr ?? t('screen.chit.destroyHint'),
+            hint: destroyErr ?? t(fullAsl ? DESTROY_HINT_ASL : 'screen.chit.destroyHint'),
           }),
         );
       }
@@ -7321,7 +7365,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
    */
   function aslDeployItems(unitsHere: Piece[], side: string): WheelItem[] {
     const send = (o: DeployOption) => {
-      if (o.askSplit) setDeploySplit({ unit: o.action['unit'] as string, leader: o.action['leader'] as string, second: o.action['second'] as string[] });
+      // The leader is absent for a Deployment that needs none (ASLRB A1.31 EXC); the Set DC record goes with the split (Q&A to A23.7).
+      if (o.askSplit) setDeploySplit({ unit: o.action['unit'] as string, ...(o.action['leader'] ? { leader: o.action['leader'] as string } : {}), second: o.action['second'] as string[], ...(o.action['dcKeep'] ? { dcKeep: o.action['dcKeep'] as string } : {}) });
       else run(o.action as never, true);
     };
     const entries = deployEntries(env, state, legal, (a) => plain(session.check(a as never)), unitsHere, side);
@@ -7953,7 +7998,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                 onClick={() => {
                   const d = deploySplit;
                   setDeploySplit(null);
-                  run({ type: 'rally.deploy', unit: d.unit, leader: d.leader, second: d.second }, true);
+                  run({ type: 'rally.deploy', unit: d.unit, ...(d.leader ? { leader: d.leader } : {}), second: d.second, ...(d.dcKeep ? { dcKeep: d.dcKeep } : {}) } as never, true);
                 }}
               >
                 {t('screen.deploySplit.roll')}
@@ -9146,7 +9191,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                         const at = loc?.kind === 'hex' ? loc.hex : null;
                         if (!at) return [];
                         return personnelAt(env, at, owner)
-                          .filter((p) => defOf(env, p).kind === 'leader')
+                          .filter((p) => defOf(env, p).kind === 'leader' && mayDirect(env, p))
                           .map((l) => ({ id: l.id, label: pieceLabel(env, l).replace(/^\S+ /, ''), why: plain(swDirectorIllegal(env, l.id, owner, at, pfShot.unit)) }));
                       })()}
                       {...(pfShot.director ? { director: pfShot.director } : {})}
@@ -9372,6 +9417,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                           const cost = n > 2 ? 2 * b.base : b.base;
                           const exits = legal.filter((a) => a.type === 'move.step' && !a['bypass'] && a['to'] !== b.hex).map((a) => short(a['to'] as string));
                           const enter = env.query('move.stepCost', { ms, to: b.hex }, 0);
+                          const dashOn = dashBypassLine(ms);
                           return (
                             <>
                               <div className="row bypass-row">
@@ -9380,6 +9426,15 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                                   {t('screen.moveComposer.bypass', { hex: short(b.hex), sides: b.sides.map((k) => `${short(b.hex)}-${short(acrossSideOf(b.hex, k))}`).join(', '), count: n, cost })}
                                 </b>
                               </div>
+                              {dashOn ? (
+                                // A Dash in Bypass (ASLRB A4.63; Q&A to A4.63): the move is the declared two-hex Dash, so
+                                // its only next step is out of the Bypass into the end hex, never into the obstacle.
+                                <div className="row bypass-row">
+                                  <span>{t('screen.bypassConfirm.dash')}</span>
+                                  <b>{dashOn}</b>
+                                </div>
+                              ) : (
+                              <>
                               <div className="row bypass-row">
                                 <span>{t('screen.moveComposer.nextIn', { hex: short(b.hex) })}</span>
                                 <b>
@@ -9396,6 +9451,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                                   {exits.length ? t('screen.moveComposer.mustLeaveOr', { hex: short(b.hex), mf: enter, exits: exits.join(t('screen.dcHover.or')) }) : t('screen.moveComposer.mustLeaveEnter', { hex: short(b.hex), mf: enter })}
                                 </b>
                               </div>
+                              </>
+                              )}
                             </>
                           );
                         })()}
