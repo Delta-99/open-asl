@@ -2,7 +2,7 @@ import type { Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId
 import { byId, hexOf, isPersonnelDef, defOf, otherSide, personnelAt, personnelInHex, statics } from '../common/pieces';
 import { hexOfLoc, isGroundLoc, locOf, type LocId } from '../common/location';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
-import type { VictoryCondition } from '../common/statics';
+import { scenarioRuleset, type VictoryCondition } from '../common/statics';
 import type { FireAttackCtx } from '../sk1/fire';
 import { SETUP_PLACED, achieved, isImmediate, setupGeography, type SetupAction, type SetupPlacedFn } from '../sk1/scenario';
 import { phaseOwner } from '../sk1/firePhases';
@@ -24,7 +24,7 @@ declare module '@asl/engine' {
     /** Why a Gun may not change its Covered Arc now (without firing), or null. */
     'gun.canChangeCa': { ctx: { gun: PieceId }; value: string | null };
     /** Whether a Gun set up in `hex` may use Hidden Initial Placement (SK4 6.4). */
-    'hip.allowed': { ctx: { gun: PieceId; hex: HexId }; value: boolean };
+    'hip.allowed': { ctx: { gun: PieceId; hex: HexId; holder?: PieceId }; value: boolean };
   }
 }
 
@@ -151,6 +151,13 @@ export function gunBuildingIllegal(env: QueryEnv, g: Piece, loc: LocId): string 
   return env.query('gun.setupIllegal', { gun: g.id, loc }, base);
 }
 
+/** SK4 6.3–6.4, Emplacement and Manhandling example (p. 22). Full ASL has its own A12.34 checks. */
+export function gunCrewRefusal(env: QueryEnv, id: PieceId, holder?: PieceId): string | null {
+  if (scenarioRuleset(statics(env).scenario) === 'full-asl') return null;
+  const manning = holder ? env.state.pieces[holder] : gunManner(env, pieceOf(env, id));
+  return manning && mmc(env, manning)?.kind === 'crew' ? null : 'Only a crew can set up a Gun emplaced or hidden (SK4 6.3–6.4)';
+}
+
 export const gunsModule: RuleModule = {
   id: 'sk2.guns',
   ref: 'SK4 1.2.6, 3.2.4, 5.5, 6.3, 6.4, 6.7',
@@ -171,8 +178,9 @@ export const gunsModule: RuleModule = {
       id: 'sk2.hip.allowed.base',
       query: 'hip.allowed',
       layer: 0,
-      // An Emplaced Gun may always set up hidden unless on a paved road (SK4 6.4).
-      apply: (_v, { hex }, env) => !hasFeature(env, hex, 'road:paved'),
+      // SK4 6.3–6.4 (example, p. 22): a non-crew gets neither Emplacement nor Gun HIP.
+      // A paved road also prevents Gun HIP, even with a crew.
+      apply: (_v, { gun, hex, holder }, env) => !hasFeature(env, hex, 'road:paved') && !gunCrewRefusal(env, gun, holder),
     });
     // A Gun's default post faces the enemy's front and hides where the rules allow (SK4 6.4): what a player would do.
     r.contribute({
@@ -226,7 +234,9 @@ export const gunsModule: RuleModule = {
             if (inBuilding) return inBuilding;
             const spec = a.guns?.[g.id];
             if (!spec || !Number.isInteger(spec.ca) || spec.ca < 0 || spec.ca >= SPINES) return `${g.id} needs a Covered Arc (hexspine 0-5)`;
-            if (spec.hip && !env.query('hip.allowed', { gun: g.id, hex }, false)) return `${g.id} may not use Hidden Initial Placement there`;
+            const refusal = spec.hip && gunCrewRefusal(env, g.id, id);
+            if (refusal) return refusal;
+            if (spec.hip && !env.query('hip.allowed', { gun: g.id, hex, holder: id }, false)) return `${g.id} may not use Hidden Initial Placement there`;
           }
         }
         return null;
@@ -243,7 +253,7 @@ export const gunsModule: RuleModule = {
         // Emplaced unless set up on a paved road (SK4 6.3); HIP on the Gun and its manning unit (6.4).
         const tags: Record<string, true> = {};
         // Not on a paved road (SK4 6.3), nor in bamboo (SK4 8.2.1: a Gun may set up HIP in bamboo but cannot be Emplaced).
-        if (!hasFeature(ctx, hex, 'road:paved') && terrainOf(ctx, hex).id !== 'bamboo') tags[T2.emplaced] = true;
+        if (!gunCrewRefusal(ctx, id) && !hasFeature(ctx, hex, 'road:paved') && terrainOf(ctx, hex).id !== 'bamboo') tags[T2.emplaced] = true;
         if (spec.hip) tags[T2.hip] = true;
         if (Object.keys(tags).length) setTags(ctx, id, tags);
         const manner = gunManner(ctx, g);

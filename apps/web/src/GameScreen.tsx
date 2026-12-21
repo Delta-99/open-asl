@@ -1,4 +1,4 @@
-import { previewTheirWeapons } from './game/setupPreview';
+import { previewTheirWeapons, privateGunCounters, visibleSetupPlacements } from './game/setupPreview';
 import { reserveWeaponAssignments } from './game/setupReserve';
 import { orderUnits } from './game/orderUnits';
 import { declaredFireMarker } from './game/fireMarkers';
@@ -1422,7 +1422,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   /** Whether a placed Gun may set up hidden where it stands: null if so, a reason to grey the entry, undefined for none. */
   const hipWhy = (gunId: PieceId) => gunHipRefusal(env, gunId, swHexes[gunId], swAssign, statics.scenario.ruleset === 'full-asl');
   const hipAllowed = (gunId: PieceId) => hipWhy(gunId) === null;
-  const pendingHip = new Set([...setupHip(env, gunTodo.map((g) => g.id), swHexes, openGuns)].filter(hipAllowed));
+  const pendingHip = new Set([...setupHip(env, gunTodo.map((g) => g.id), swHexes, openGuns, swAssign)].filter(hipAllowed));
   // The other player's setup as they lay it out (online): shown as it changes, translucent until confirmed.
   const theirPlacing = waitingOn && (decision?.kind === 'setup' || decision?.kind === 'offboardSetup') ? decision : null;
   const theirTodo = useMemo(() => (theirPlacing ? piecesToPlace(env, theirPlacing) : []), [theirPlacing, env]);
@@ -1443,27 +1443,35 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     const ids = new Set(theirTray.map((p) => p.id));
     return Object.fromEntries(Object.entries(d.placements).filter(([id]) => ids.has(id)));
   }, [session.theirDraft, theirPlacing, theirTray]);
+  // If a Gun and crew could set up HIP together anywhere in their setup area, keep both positions
+  // private until confirmation, even while they are apart. Deliberately ignore openGuns, current
+  // assignments and placement hexes here because the player can still change all three.
+  // The final HIP choice uses the actual holder and location (SK4 6.3–6.4).
+  const privateGuns = useMemo(() => session.publishDraft && session.mySide !== undefined && statics.scenario.ruleset !== 'full-asl'
+    ? privateGunCounters(env, todo, swTodo.filter((w) => gunDef(env, w)))
+    : new Set<PieceId>(), [session.publishDraft, session.mySide, statics, env, todo, swTodo]);
   // Our own setup goes out to the opponent as we place it, and is cleared when the decision is answered.
   useEffect(() => {
     if (!session.publishDraft || session.mySide === undefined) return;
-    // Whatever may set up hidden or concealed where it stands stays out of the draft the opponent watches, chosen or
-    // not: a unit placed first and hidden a moment later would already have been seen there, and a counter's id names
-    // it. So: HIP-capable Guns (SK4 6.4) with their crews, units a special rule hides or lets hide (S23 SSR 1, the
-    // Japanese 10%), and units in Concealment Terrain (SK4 8.3).
-    const hipGuns = new Set([...pendingHip, ...gunTodo.filter((g) => hipAllowed(g.id)).map((g) => g.id)]);
+    // Full ASL sets up out of sight of the opponent (ASLRB A12.12).
+    if (!placing || statics.scenario.ruleset === 'full-asl') {
+      session.publishDraft(null);
+      return;
+    }
+    // Keep all possible hidden or concealed placements out of the opponent's board and tray, even
+    // before the player chooses to hide them. A counter's ID identifies it, and hiding it later
+    // cannot undo what the opponent has already seen. Besides Guns and crews, this covers units
+    // a special rule hides or lets hide (S23 SSR 1, the Japanese 10%) and units eligible for
+    // concealment where they stand (Concealment Terrain, SK4 8.3).
     const secret = new Set([
-      ...[...hipGuns].map((g) => swAssign[g]).filter((u): u is PieceId => !!u),
+      ...privateGuns,
       ...pendingConcealed,
       ...hiddenByRule,
       ...Object.keys(pending).filter((id) => hideable(id) || concealable(id)),
     ]);
-    const shownPending = Object.fromEntries(Object.entries(pending).filter(([id]) => !secret.has(id)));
-    // Placed weapons go too (for the opponent's view of our tray), unless hidden or carried by a unit kept back.
-    const shownSw = Object.fromEntries(Object.entries(swHexes).filter(([sw]) => !hipGuns.has(sw) && !secret.has(swAssign[sw]!)));
-    // Full ASL: "the first side sets up out of vision of his opponent" (ASLRB A12.12): no draft is shown at all.
-    session.publishDraft(placing && statics.scenario.ruleset !== 'full-asl' ? { decisionId: placing.id, placements: { ...shownPending, ...shownSw } } : null);
+    session.publishDraft({ decisionId: placing.id, placements: visibleSetupPlacements(trayPending, swAssign, secret) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placing?.id, pending, openGuns, hiddenFlipped, pendingConcealed, swAssign, swHexes]);
+  }, [placing?.id, privateGuns, pending, hiddenFlipped, pendingConcealed, swAssign, swHexes]);
   /** Who this screen shows the game to (`screenViewer`): 'all' shows everything, hidden units included. */
   const seenBy = screenViewer(session, decision?.owner, !!state.result);
   const seeAll = seenBy === 'all';

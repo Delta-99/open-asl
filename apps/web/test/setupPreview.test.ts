@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { newGame, SK_S7 } from '@asl/content';
-import { piecesToPlace, swHeldBy } from '@asl/rules';
-import { previewTheirWeapons } from '../src/game/setupPreview';
+import { newGame, SK_S7, SK_S30 } from '@asl/content';
+import { gun, mmc, piecesToPlace, swHeldBy } from '@asl/rules';
+import { previewTheirWeapons, privateGunCounters, visibleSetupPlacements } from '../src/game/setupPreview';
 
 it('S7 opponent sees only the LMGs actually placed, even when moved off their original squads', () => {
   const { engine, state } = newGame(SK_S7, 'preview');
@@ -41,4 +41,43 @@ it('shows a weapon in a shared hex without assigning a guessed carrier or restor
   // With multiple units in the hex, the preview cannot determine possession.
   expect(pieces[visible]!.loc).toEqual(loc);
   expect(pieces[hidden]).toBeUndefined();
+});
+
+it('S30 hides Gun and crew locations from the American draft throughout reassignment (SK4 6.3–6.4)', () => {
+  const { engine, state } = newGame(SK_S30, 'draft', { los: 'grid' });
+  const env = engine.env(state);
+  const units = piecesToPlace(env, engine.currentDecision(state)!);
+  const weapons = units.flatMap((p) => swHeldBy(state, p.id));
+  const guns = weapons.filter((w) => gun(env, w));
+  const crews = units.filter((u) => mmc(env, u)?.kind === 'crew');
+  const hidden = privateGunCounters(env, units, guns);
+  expect(hidden).toEqual(new Set([...guns, ...crews].map((p) => p.id)));
+
+  const at = guns[0]!.id;
+  const crew = crews[0]!.id;
+  const other = crews[1]!.id;
+  const squad = units.find((p) => p.defId === 'ge.447')!.id;
+  const lmg = weapons.find((p) => p.defId === 'ge.LMG')!.id;
+  const positions = { [squad]: 'uQ7', [crew]: 'uQ5', [other]: 'uQ9' };
+  const visible = { [squad]: 'uQ7' };
+  // A crew may be placed before the Gun. Even an ordinary SW can't disclose its position.
+  expect(visibleSetupPlacements({ ...positions, [lmg]: 'uQ5' }, { [lmg]: crew }, hidden)).toEqual(visible);
+  for (const holder of [crew, squad, other]) {
+    const draft = visibleSetupPlacements({ ...positions, [at]: positions[holder]! }, { [at]: holder }, hidden);
+    expect(draft).toEqual(visible);
+    const pieces = { ...state.pieces };
+    previewTheirWeapons(pieces, weapons, draft, draft);
+    expect(pieces[at]!.loc).toEqual({ kind: 'offboard', edge: 'setup' });
+  }
+  expect(visibleSetupPlacements({ ...positions, [lmg]: 'uQ7' }, { [lmg]: squad }, hidden)).toEqual({ ...visible, [lmg]: 'uQ7' });
+});
+
+it('keeps placements public when the scenario rules out Gun HIP', () => {
+  const scenario = { ...SK_S30, ssr: [...SK_S30.ssr, { module: 'no-hip', text: 'No Gun HIP' }] };
+  const { engine, state } = newGame(scenario, 'no-hip', { los: 'grid' });
+  const env = engine.env(state);
+  const units = piecesToPlace(env, engine.currentDecision(state)!);
+  const guns = units.flatMap((p) => swHeldBy(state, p.id)).filter((w) => gun(env, w));
+  expect(guns).toHaveLength(2);
+  expect(privateGunCounters(env, units, guns).size).toBe(0);
 });

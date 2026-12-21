@@ -13,6 +13,7 @@ function game() {
     terrain: { yM6: { terrain: 'open', features: ['road:paved'] } },
     pieces: [
       { id: 'c1', def: 'br.228c', side: 'br', hex: 'yM5' },
+      { id: 'sq', def: 'br.458', side: 'br', hex: 'yM5' },
       { id: 'g40', def: 'br.AA40L', side: 'br', heldBy: 'c1', tags: { ca: 0, emplaced: true } },
     ],
   }) as { engine: Engine; state: GameState };
@@ -24,6 +25,15 @@ describe('a Gun set up by hand hides by default (SK4 6.4)', () => {
     const env = engine.env(state);
     expect([...setupHip(env, ['g40'], { g40: 'yM5' }, new Set())]).toEqual(['g40']);
     expect([...setupHip(env, ['g40'], { g40: 'yM5' }, new Set(['g40']))]).toEqual([]);
+  });
+
+  it('uses the draft holder when a Gun changes hands and back (SK4 6.3–6.4)', () => {
+    const { engine, state } = game();
+    const env = engine.env(state);
+    expect([...setupHip(env, ['g40'], { g40: 'yM5' }, new Set(), { g40: 'sq' })]).toEqual([]);
+    expect(gunHipRefusal(env, 'g40', 'yM5', { g40: 'sq' }, false)).toMatch(/crew/i);
+    expect(gunHipRefusal(env, 'g40', 'yM5', { g40: 'c1' }, false)).toBeNull();
+    expect([...setupHip(env, ['g40'], { g40: 'yM5' }, new Set(), { g40: 'c1' })]).toEqual(['g40']);
   });
 
   it('is never hidden on a paved road, nor before it is placed', () => {
