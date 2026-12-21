@@ -1,6 +1,7 @@
 import type { PieceId, RuleModule } from '@asl/engine';
 import { isVehicleDef, defOf, statics, vehiclesInHex } from '../common/pieces';
 import { pieceOf } from '../sk1/status';
+import { attackOnWoodsRoad } from '../sk1/fire';
 import { hexOfLoc } from '../common/location';
 import { inMotion, isMovingTarget, isWreck, vehicle } from './status';
 
@@ -85,7 +86,8 @@ export const wrecksModule: RuleModule = {
       when: ({ unit, attack }, env) => {
         const p = pieceOf(env, unit);
         if (isVehicleDef(defOf(env, p)) || p.loc.kind !== 'hex') return false;
-        if (env.query('hex.tem', { hex: attack.target }, 0) > 0) return false;
+        // "applicable only if the unit can claim no other positive TEM": none moving along a Woods-Road (SK1 1.1.1).
+        if (!attackOnWoodsRoad(env, attack) && env.query('hex.tem', { hex: attack.target }, 0) > 0) return false;
         // On the Infantry Target Type the TEM went on the To Hit DR.
         if (attack.ordnance?.targetType === 'ITT') return false;
         return tem(env, p.loc.hex).some((v) => isWreck(v) || v.side === p.side);

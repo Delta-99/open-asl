@@ -2,7 +2,7 @@ import type { Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engi
 import { byId, hexOf, isVehicleDef, defOf, otherSide, statics, swHeldBy } from '../common/pieces';
 import { UNKNOWN_DEF_ID, type IftResult } from '../common/statics';
 import { hexOfLoc, locOf } from '../common/location';
-import { FP, attackFp, iftColumn, type ApplyResultFn, type FireAttackCtx, type FireMode } from '../sk1/fire';
+import { FP, attackFp, attackOnWoodsRoad, iftColumn, type ApplyResultFn, type FireAttackCtx, type FireMode } from '../sk1/fire';
 import { hasLos, isFireTargetFor } from '../sk1/known';
 import { moveState } from '../sk1/movement';
 import { fireMarker, inMelee, pieceOf, setTags } from '../sk1/status';
@@ -47,8 +47,16 @@ export function otExposedParts(env: QueryEnv, attack: FireAttackCtx, unit: Piece
 const otOwnHex = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId) => otExposedParts(env, attack, unit).length > 0;
 
 /** Whether an IFT attack on a vehicle's crew takes the CE DRM (SK4 7.7, 7.13): CE, or BU Open-Topped fired on from its own hex, not vs the ATT, never on top of a positive hex TEM (a Snap Shot ignores that TEM, ASLRB A8.15; so does fire at a unit in Bypass, B23.31, when `noHexTem`). */
+/**
+ * Whether a Crew Exposed crew (or a BU Open-Topped one fired on from its own hex) takes the +2 CE DRM: "never on top of other
+ * positive TEM" (SK4 7.7), judged by the TEM the attack actually takes: none for a vehicle moving along a Woods-Road (SK1
+ * 1.1.1), whose woods TEM is struck from the attack.
+ */
 export const ceDrmApplies = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId, noHexTem = false): boolean =>
-  !!vehicle(env, pieceOf(env, unit)) && (isCe(pieceOf(env, unit)) || otOwnHex(env, attack, unit)) && attack.ordnance?.targetType !== 'ATT' && (noHexTem || !!attack.snap || env.query('hex.tem', { hex: attack.target }, 0) <= 0);
+  !!vehicle(env, pieceOf(env, unit)) &&
+  (isCe(pieceOf(env, unit)) || otOwnHex(env, attack, unit)) &&
+  attack.ordnance?.targetType !== 'ATT' &&
+  (noHexTem || !!attack.snap || attackOnWoodsRoad(env, attack) || env.query('hex.tem', { hex: attack.target }, 0) <= 0);
 
 /*
  * Fire by and at vehicles (SK4 3.2.4, 7.2, 7.7, 7.11, 7.12; To Hit cases 10, 13, 15, 22, 24, 25).

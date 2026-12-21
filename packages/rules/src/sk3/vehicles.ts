@@ -77,9 +77,12 @@ export function vehicleSetupIllegal(env: QueryEnv, side: string, todo: PieceId[]
       const why = env.query('vehicle.digIn', { vehicle: id, hex }, 'No special rule lets this vehicle dig in');
       if (why) return `${id}: ${why}`;
     }
+    // A unit may set up only where it could be during play (ASLRB A2.9). A BU AFV may enter a building and, once inside,
+    // become CE (SK4 7.7), so a fully tracked AFV may set up there CE or BU. An Open-Topped AFV is always CE, and a CE AFV
+    // may not enter a building (SK4 7.7), so it never could be in one.
     if (isBuildingHex(env, hex)) {
       if (!d.tracked) return `${id}: an Armored Car may not set up in a building`;
-      if (spec.ce) return `${id}: a Crew Exposed AFV may not be in a building`;
+      if (d.openTopped) return `${id}: an Open-Topped AFV is always Crew Exposed and may not be in a building (SK4 7.7)`;
     }
   }
   return null;

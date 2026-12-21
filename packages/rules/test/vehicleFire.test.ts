@@ -4,7 +4,7 @@ import { buildAttack } from '../src/sk1/fire';
 import { moveState } from '../src/sk1/movement';
 import { sk2CoreModules } from '../src/sk2';
 import { sk3CoreModules } from '../src/sk3';
-import { caChangeDrm, inCoveredArc, maBffRefusal, nearestSpine, smoke58Counters, spineChange, statics, turretTurnFor, vehicleMgUnavailable } from '../src';
+import { caChangeDrm, inCoveredArc, maBffRefusal, nearestSpine, smoke58Counters, spineChange, statics, turretTurnFor, vehicleCrewFireRefusal, vehicleMgUnavailable } from '../src';
 import { T3, tcaOf } from '../src/sk3/status';
 import { fireMarker } from '../src/sk1/status';
 import { T2 } from '../src/sk2/status';
@@ -798,6 +798,60 @@ describe('a stopped vehicle acting in its MPh without starting (ASLRB D3.3, D2.1
     expect(s.pieces['t34']!.tags['fire']).toBeUndefined();
     const offered = engine.legalActions(s, 'ru').filter((a) => (a.type === 'vmove.begin' || a.type === 'vmove.start') && a['vehicle'] === 't34').map((a) => a.type);
     expect(offered.sort()).toEqual(['vmove.begin', 'vmove.start']);
+  });
+  it('a CE crew moving along a Woods-Road, which takes no woods TEM, is protected by its +2 CE DRM (SK4 7.7, SK1 1.1.1)', () => {
+    // M4 is a Woods-Road hex on the road M3-M4-M5; a German squad in M7 fires at the CE T-34 as it enters M4 on the road.
+    const setup = (dice: number[]) =>
+      makeEngine({
+        terrain: { yM4: { terrain: 'woods', features: ['road:dirt', 'woods-road'] } },
+        roadHexsides: [['yM3', 'yM4'], ['yM4', 'yM5']],
+        pieces: [t34('yM3', { vca: 3, ca: 3, ce: true }), { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM7' }],
+        scenario: RU_VS_GE,
+        extra,
+        startPhase: 'MPh',
+        dice,
+      });
+    // Fire dice 2+1 at 4 FP; CE crew check dice 1+3.
+    const { engine, state } = setup([2, 1, 1, 3, 3, 3, 3, 3]);
+    let s = act(engine, state, { type: 'vmove.start', vehicle: 't34' }).state;
+    s = passDff(engine, s);
+    const step = engine.legalActions(s, 'ru').find((a) => a.type === 'move.step' && a['to'] === 'yM4')!;
+    s = act(engine, s, step).state;
+    const r = act(engine, s, { type: 'defFire', decl: { units: ['g'], sw: [], target: 'yM4' } });
+    const labels = ((ev(r, 'sk1.fire.attack')[0]!['explain'] as { label: string }[]) ?? []).map((n) => n.label);
+    expect(labels).toContain('no Woods TEM: moving along Woods-Road');
+    // The crew's own result: 2+1, no woods TEM, +2 CE.
+    expect(ev(r, 'sk1.fire.result').find((x) => x['unit'] === 't34')).toMatchObject({ finalDr: 2 + 1 + 2 });
+  });
+  it('Infantry moving along a Woods-Road beside a friendly AFV take its +1 cover, the woods TEM not applying (SK4 7.4, SK1 1.1.1)', () => {
+    const { engine, state } = makeEngine({
+      terrain: { yM4: { terrain: 'woods', features: ['road:dirt', 'woods-road'] } },
+      roadHexsides: [['yM3', 'yM4'], ['yM4', 'yM5']],
+      pieces: [t34('yM4', { vca: 3, ca: 3 }), { id: 'sq', def: 'ru.447', side: 'ru', hex: 'yM3' }, { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM7' }],
+      scenario: RU_VS_GE,
+      extra,
+      startPhase: 'MPh',
+      dice: [5, 5, 3, 3, 3, 3, 3, 3],
+    });
+    let s = act(engine, state, { type: 'move.start', units: ['sq'] }).state;
+    const step = engine.legalActions(s, 'ru').find((a) => a.type === 'move.step' && a['to'] === 'yM4' && !a['woods'])!;
+    s = act(engine, s, step).state;
+    const r = act(engine, s, { type: 'defFire', decl: { units: ['g'], sw: [], target: 'yM4' } });
+    const res = ev(r, 'sk1.fire.result').find((x) => x['unit'] === 'sq')!;
+    expect((res['explain'] as { label: string }[]).map((n) => n.label)).toContain('+1 behind a vehicle or wreck');
+    // 5+5, -1 FFNAM, no woods TEM, +1 vehicle cover (and no FFMO, as the cover negates it).
+    expect(res['finalDr']).toBe(5 + 5 - 1 + 1);
+  });
+  it('a Stunned or Shocked crew fires nothing this Player Turn, whatever the target: the reason the fire menus grey every weapon with (SK4 7.10)', () => {
+    for (const [tags, why] of [[{ stun: 'fresh' }, /Stunned crew cannot fire this Player Turn/], [{ shock: 'shocked' }, /Shocked crew cannot fire/]] as const) {
+      const { engine, state } = makeEngine({ pieces: [t34('yM8', tags), { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM5' }], scenario: RU_VS_GE, extra, startPhase: 'PFPh' });
+      const v = state.pieces['t34']!;
+      expect(vehicleCrewFireRefusal(v)).toMatch(why);
+      // The same reason as the engine gives for any target.
+      const d = engine.currentDecision(state)!;
+      expect(engine.validate(state, { type: 'fire', decl: { units: [], sw: ['t34.bmg', 't34.cmg'], target: 'yM5' }, side: 'ru', decisionId: d.id } as never)).toMatch(why);
+    }
+    expect(vehicleCrewFireRefusal(makeEngine({ pieces: [t34('yM8')], scenario: RU_VS_GE, extra }).state.pieces['t34']!)).toBeNull();
   });
   it('dispenses smoke where it stands for its 1 MP alone, with no start MP', () => {
     const { engine, state } = makeEngine({ pieces: [pziv('yM8', { ce: true })], scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra, startPhase: 'MPh', dice: [3, 3] });

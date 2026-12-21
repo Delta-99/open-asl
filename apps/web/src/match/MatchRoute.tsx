@@ -21,6 +21,7 @@ import { WaitingRoom } from './WaitingRoom';
 import { aarPath } from '../aar/links';
 import type { AarCue } from '../fx/Overlays';
 import { useUndoRequest } from './useUndoRequest';
+import { Warnings } from './Warnings';
 import { useWindowAnswer } from './useWindowAnswer';
 import { useDevFixture } from './useDevFixture';
 import { type HotseatLock, usePersistedGame } from './usePersistedGame';
@@ -181,8 +182,12 @@ function HotseatMatch({ matchId, match, scenario, actions, runtimeId, onReload }
     <>
       <GameScreen scenario={scenario} players={seatNames(match)} session={session} matchId={matchId} onQuit={() => navigate('/app')} aar={aarCue(matchId, match, scored === 'done' || match.status === 'complete', scoreFailure(scored))} awards={myAwards(match, user.uid)} />
       {lock && <LockedBoard lock={lock} onReload={lock !== 'ended' || match.result ? onReload : null} />}
-      {fixtureError && <div className="save-warning">{t('match.matchRoute.devFixture', { error: fixtureError })}</div>}
-      {!lock && (writeError || (scoreFailure(scored) && match.status !== 'complete')) && <div className="save-warning">{writeError ? t('match.matchRoute.notSaved', { error: writeError }) : t('match.matchRoute.resultNotRecorded', { error: scored })}</div>}
+      <Warnings
+        items={[
+          fixtureError && t('match.matchRoute.devFixture', { error: fixtureError }),
+          !lock && (writeError || (scoreFailure(scored) && match.status !== 'complete')) && (writeError ? t('match.matchRoute.notSaved', { error: writeError }) : t('match.matchRoute.resultNotRecorded', { error: scored })),
+        ]}
+      />
     </>
   );
 }
@@ -325,7 +330,7 @@ function ComputerMatch({ matchId, match, scenario, actions, runtimeId, onReload 
           </div>
         </Modal>
       )}
-      {!lock && (writeError || (scoreFailure(scored) && match.status !== 'complete')) && <div className="save-warning">{writeError ? t('match.matchRoute.notSaved', { error: writeError }) : t('match.matchRoute.resultNotRecorded', { error: scored })}</div>}
+      <Warnings items={[!lock && (writeError || (scoreFailure(scored) && match.status !== 'complete')) && (writeError ? t('match.matchRoute.notSaved', { error: writeError }) : t('match.matchRoute.resultNotRecorded', { error: scored }))]} />
     </>
   );
 }
@@ -525,7 +530,7 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
           </button>
         )}
       </div>
-      {(session.sendError || claimError) && <div className="save-warning">{session.sendError ? t('match.matchRoute.refused', { error: session.sendError }) : claimError}</div>}
+      <Warnings items={[session.sendError ? t('match.matchRoute.refused', { error: session.sendError }) : claimError, undo.error]} />
       {undo.dialogs}
       {claiming === 'ask' && (
         <Modal title={t('match.matchRoute.claimTitle')} kicker={t('match.matchRoute.outOfTime')} onClose={() => setClaiming(null)}>

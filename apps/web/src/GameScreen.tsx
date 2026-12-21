@@ -146,6 +146,7 @@ import {
   vehicleEntryTerrain,
   vehicleIfe,
   armamentTurnFor,
+  vehicleCrewFireRefusal,
   ordnanceDirectorIllegal,
   swDirectorIllegal,
   ordnanceOf,
@@ -245,6 +246,7 @@ import { passRefusal } from './game/passRefusal';
 import { recoverRefusal } from './game/recoverRefusal';
 import { routWaitHint } from './game/routWait';
 import { groupRallyRefusals, rallyRefusals, selfRallyRefusals } from './game/rallyRefusal';
+import { twinLabel } from './game/twins';
 import { appearMix, appearWords } from './game/appear';
 import { moverHex, turnSpineToward } from './game/vehicleTurn';
 import { staleFire, weaponHolder } from './game/staleFire';
@@ -972,10 +974,20 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
    * A unit in a Rally Phase list, told apart from others of its type: by its hex (`where`) and its DM counter, which adds
    * +4 to its rally DR (SK1 3.1), so the player can pick the one he means.
    */
+  /**
+   * A unit's wheel name, told apart from a same-named unit of its side in its hex by the SW it holds or its place in the
+   * stack (two 4-2-6s, one with the LMG). `short` drops the nationality, as most wheel entries do.
+   */
+  const twinName = (p: Piece, short = true): string => {
+    const strip = (s: string) => (short ? s.replace(/^\S+ /, '') : s);
+    const hex = p.loc.kind === 'hex' ? p.loc.hex : null;
+    const peers = hex ? Object.values(state.pieces).filter((q) => q.loc.kind === 'hex' && q.loc.hex === hex && !isWeaponDef(defOf(env, q))) : [p];
+    return twinLabel(p, peers, (q) => strip(pieceLabel(env, q)), (q) => swHeldBy(state, q.id).map((w) => pieceLabel(env, w).replace(/^\S+ /, '')));
+  };
   const rallyName = (id: PieceId, where: boolean): string => {
     const p = state.pieces[id];
     const at = where && p ? hexOfId(state, id) : null;
-    const unit = pieceLabel(env, p);
+    const unit = p ? twinName(p, false) : pieceLabel(env, p);
     const dm = !!p && hasDm(p);
     return at ? t(dm ? 'screen.rallyName.inDm' : 'screen.rallyName.in', { unit, hex: hexNamer(env)(at) }) : dm ? t('screen.rallyName.dm', { unit }) : unit;
   };
@@ -6293,7 +6305,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           items.push(action(t('screen.usmc.recombine', { leader: pieceLabel(env, state.pieces[a['leader'] as string]).replace(/^\S+ /, '') }), () => run(a), { icon: '⇇', hint: t('screen.usmc.recombineHint') }));
       } else items.push(...aslDeployItems(unitsHere, owner!));
       // DM (SK1 3.1 g): "Remove DM" (or "Keep DM", to take that back) on every broken unit here under DM.
-      const dms = dmChoices(env, owner!, unitsHere).map((c) => ({ ...dmItem(c), label: t('screen.dm.entry', { label: c.label, unit: pieceLabel(env, state.pieces[c.unit]) }) }));
+      const dms = dmChoices(env, owner!, unitsHere).map((c) => ({ ...dmItem(c), label: t('screen.dm.entry', { label: c.label, unit: twinName(state.pieces[c.unit]!, false) }) }));
       if (dms.length === 1) items.push(dms[0]!);
       else if (dms.length > 1) items.push(group(t('screen.dm.group'), dms, { icon: '⚐' }));
       const deployHere = unitsHere.filter((p) => p.side === owner && p.defId === 'am.768' && !fullAslRules);
@@ -6732,10 +6744,12 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             if (why) items.push(action(vehicleEntry(v, pile, t('screen.vehicleFire.mg', { mg: mgLabel([w]) })), () => {}, { icon: '✦', disabled: true, hint: why }));
           }
           if (!mgs.length) continue;
+          // A Stunned or Shocked crew fires nothing this Player Turn (SK4 7.10): every entry greyed, with the reason.
+          const crew = plain(vehicleCrewFireRefusal(v));
           const err = plain(env.query('fire.illegal', { decl: { units: [], sw: mgs.map((w) => w.id), target: hex }, mode: decision.kind === 'firstFire' ? 'first' : FIRE_MODE[phase]!, side: owner }, null));
           // The vehicle's own hex stands in for a target here: only what stops the MGs at any target greys the entry out
           // (it read "Cannot fire into own hex", which disabled the entry for every vehicle).
-          const arcErr = err && !/Covered Arc|Unknown target|own hex/.test(err) ? err : null;
+          const arcErr = crew ?? (err && !/Covered Arc|Unknown target|own hex/.test(err) ? err : null);
           items.push(action(vehicleEntry(v, pile, t('screen.vehicleFire.mgs', { mgs: mgLabel(mgs) })), () => declareFire(hex, mgs.map((w) => w.id), ''), { icon: '✦', disabled: !!arcErr, hint: arcErr ?? t('screen.vehicleFire.mgsHint') }));
           // The MA's IFE adds to the MGs' FP in one attack; at one target they must fire together (SK4 7.8).
           const ife = vehicleIfe(env, v);
@@ -6743,7 +6757,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             const ma = vehicleDef(env, v)!.ma!;
             const all = [v.id, ...mgs.map((w) => w.id)];
             const ifeErr = plain(env.query('fire.illegal', { decl: { units: [], sw: all, target: hex }, mode: decision.kind === 'firstFire' ? 'first' : FIRE_MODE[phase]!, side: owner }, null));
-            const ifeArcErr = ifeErr && !/Covered Arc|Unknown target|outside|own hex/.test(ifeErr) ? ifeErr : null;
+            const ifeArcErr = crew ?? (ifeErr && !/Covered Arc|Unknown target|outside|own hex/.test(ifeErr) ? ifeErr : null);
             items.push(
               action(vehicleEntry(v, pile, t('screen.vehicleFire.ife', { ma: `${ma.caliber}${ma.barrel ?? ''}`, ife: ife.ife, mgs: mgLabel(mgs) })), () => declareFire(hex, all, ''), {
                 icon: '✦',
@@ -6753,7 +6767,11 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             );
           }
           if (mgs.length > 1)
-            items.push(group(vehicleEntry(v, pile, t('screen.vehicleFire.oneMg')), mgs.map((w) => action(mgLabel([w]), () => declareFire(hex, [w.id], ''))), { icon: '✦' }));
+            items.push(
+              crew
+                ? action(vehicleEntry(v, pile, t('screen.vehicleFire.oneMg')), () => {}, { icon: '✦', disabled: true, hint: crew })
+                : group(vehicleEntry(v, pile, t('screen.vehicleFire.oneMg')), mgs.map((w) => action(mgLabel([w]), () => declareFire(hex, [w.id], ''))), { icon: '✦' }),
+            );
         }
       if (own.length && !declared) {
         // Declare fire with the units here (the ticked ones, or the whole stack), led by a leader or not.
@@ -6764,7 +6782,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         const offboard = units.some((id) => state.pieces[id]?.loc.kind === 'offboard') ? t(OFFBOARD_NO_FIRE) : null;
         // A hero who has used a SW this phase has forfeited his own FP (ASLRB A15.23): alone (or with others who may not fire
         // either) the entry is greyed with that reason; beside others he is left out of their attack (`chosenDecl`).
-        const halted = offboard ?? plain(actionIllegal(env, units)) ?? leaderSwBarred(env, units, decision.kind === 'firstFire' ? 'first' : FIRE_MODE[phase]!) ?? ownFpForfeitBarred(env, units);
+        // A Stunned or Shocked vehicle fires nothing (SK4 7.10): picked alone (or with others that may not fire either), greyed.
+        const crewBarred = units.length && units.every((id) => { const p = state.pieces[id]; return !!p && !!vehicleDef(env, p) && !!vehicleCrewFireRefusal(p); }) ? plain(vehicleCrewFireRefusal(state.pieces[units[0]!]!)) : null;
+        const halted = offboard ?? crewBarred ?? plain(actionIllegal(env, units)) ?? leaderSwBarred(env, units, decision.kind === 'firstFire' ? 'first' : FIRE_MODE[phase]!) ?? ownFpForfeitBarred(env, units);
         const fireMode: FireMode = decision.kind === 'firstFire' ? 'first' : FIRE_MODE[phase]!;
         // Full ASL: a heroic leader directs with his leadership or fires with his heroic -1, never both (ASLRB A15.21): two
         // entries, each greyed with the engine's reason.
@@ -6994,7 +7014,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             if (why) children.push(action(t('screen.routWheel.withLeaderBarred', { leader: pieceLabel(env, p).replace(/^\S+ /, '') }), () => {}, { icon: '➜', disabled: true, hint: why }));
           }
         }
-        items.push(group(r?.must ? t('screen.routWheel.mustRoutUnit', { unit: pieceLabel(env, b).replace(/^\S+ /, '') }) : pieceLabel(env, b).replace(/^\S+ /, ''), children, { icon: '☠', hint: r?.must && r.reason ? t('screen.routWheel.mustRout', { reason: routReason(r.reason) }) : r?.cannot ? t('screen.routWheel.cannotRout', { why: ROUT_BAR_TEXT[r.cannot] }) : t('screen.routWheel.mayRout') }));
+        items.push(group(r?.must ? t('screen.routWheel.mustRoutUnit', { unit: twinName(b) }) : twinName(b), children, { icon: '☠', hint: r?.must && r.reason ? t('screen.routWheel.mustRout', { reason: routReason(r.reason) }) : r?.cannot ? t('screen.routWheel.cannotRout', { why: ROUT_BAR_TEXT[r.cannot] }) : t('screen.routWheel.mayRout') }));
       }
       // The click-to-rout Low Crawl toggle, only where a broken unit here may Low Crawl now.
       if (broken.some((b) => legal.some((a) => a.type === 'rout.step' && a['unit'] === b.id && a['lowCrawl'])))
@@ -7011,7 +7031,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       for (const p of unitsHere.filter((u) => u.side === owner && !u.tags['broken'] && (defOf(env, u).kind === 'leader' || defOf(env, u).kind === 'squad' || defOf(env, u).kind === 'hs' || defOf(env, u).kind === 'crew'))) {
         const why = plain(session.check({ type: 'rout.volBreak', unit: p.id }));
         items.push(
-          action(t('screen.volBreak.label', { unit: pieceLabel(env, p).replace(/^\S+ /, '') }), () => run({ type: 'rout.volBreak', unit: p.id }), {
+          action(t('screen.volBreak.label', { unit: twinName(p) }), () => run({ type: 'rout.volBreak', unit: p.id }), {
             icon: '⇣',
             disabled: !!why,
             hint: why ?? t('screen.volBreak.hint'),
@@ -7276,6 +7296,11 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         // DM (SK1 3.1 g): out of woods and buildings a broken unit keeps it unless its owner has it removed.
         for (const c of dmChoices(env, owner!, [p])) items.push(dmItem(c));
         if (isVehiclePiece(p.id)) for (const it of vehicleRepairItems(p, true)) items.push(it);
+      }
+      // Full ASL Voluntary Break (ASLRB A10.41) on the unit's own counter, as on the hex's wheel, greyed with the reason.
+      if (decision?.kind === VOL_BREAK_DECISION && decision.owner === owner && !p.tags['broken'] && ['leader', 'squad', 'hs', 'crew'].includes(d.kind)) {
+        const why = plain(session.check({ type: 'rout.volBreak', unit: p.id }));
+        items.push(action(t('screen.chit.volBreak'), () => run({ type: 'rout.volBreak', unit: p.id }), { icon: '⇣', disabled: !!why, hint: why ?? t('screen.volBreak.hint') }));
       }
       if (decision?.kind === 'phase' && phase === 'RtPh' && p.tags['broken']) {
         const r = routInfo(p.id);

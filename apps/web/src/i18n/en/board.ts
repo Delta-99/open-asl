@@ -82,6 +82,8 @@ export const board = {
   'board.stackPeek.laborManhandle':
     'Labor {drm} on the next attempt at pushing the Gun out of {hex} (ASLRB B24.8)',
   'board.stackPeek.laborAt': 'Labor {drm} on the next attempt at {hex} (ASLRB B24.8)',
+  /** A hover card cut to the playing area; `setting` is the Settings entry that makes the card stay and scroll. */
+  'board.stackPeek.moreBelow': 'More below: turn on “{setting}” in Settings to scroll this card',
   'board.stackPeek.wreck': 'wreck',
   'board.stackPeek.broken': 'broken',
   /** DM: Desperation Morale. */

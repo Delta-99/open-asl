@@ -587,6 +587,16 @@ export const game = {
   'game.ccWithdrawal.whyAmbush': 'Ambush Withdrawal (ASLRB A11.41)',
   'game.ccWithdrawal.whyMelee': 'Withdrawal from Melee (ASLRB A11.2, A11.21)',
 
+  /** A unit named on the wheel beside a same-named unit of its side (twinLabel): `sw` the weapons it holds, `nth` its place in the stack. */
+  'game.twins.with': '{unit} with {sw}',
+  'game.twins.noSw': '{unit}, no SW',
+  'game.twins.withNth': '{unit} with {sw} ({nth})',
+  'game.twins.nthOnly': '{unit} ({nth})',
+  'game.twins.first': '1st',
+  'game.twins.second': '2nd',
+  'game.twins.third': '3rd',
+  'game.twins.nth': '{n}th',
+
   /** Setup wheel entry; `was` is the leader's numbers ("8-0"), `now` the Commissar's ("9-0"). */
   'game.commissar.makeAgain': 'Make {was} again',
   'game.commissar.makeAgainHint':

@@ -242,6 +242,15 @@ export function vehicleMgUnavailable(env: QueryEnv, id: PieceId): string | null 
   return null;
 }
 
+/**
+ * Why a vehicle's crew may fire nothing this Player Turn, whatever the target: Shocked, or Stunned (SK4 7.10), or null.
+ * The fire menus grey every weapon of the vehicle with it.
+ */
+export function vehicleCrewFireRefusal(v: Piece): string | null {
+  if (crewCanAct(v)) return null;
+  return v.tags[T3.shock] ? 'A Shocked crew cannot fire' : `A ${stunWord(v, 'Stunned')} crew cannot fire this Player Turn`;
+}
+
 /** Why a vehicle's MGs (and its MA's IFE with them) may not fire this declaration, or null. */
 export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side: string, moving?: PieceId[]): string | null {
   const mgs = decl.sw.map((id) => ({ id, mg: vehicleMgOf(env, id) })).filter((x) => x.mg);
@@ -263,7 +272,8 @@ export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: Fir
   const d = vehicle(env, v)!;
   if (v.side !== side) return 'Not your vehicle';
   if (isWreck(v)) return 'A wreck does not fire';
-  if (!crewCanAct(v)) return v.tags[T3.shock] ? 'A Shocked crew cannot fire' : `A ${stunWord(v, 'Stunned')} crew cannot fire this Player Turn`;
+  const crew = vehicleCrewFireRefusal(v);
+  if (crew) return crew;
   const recalled = mode === 'prep' ? recallPrepRefusal(env, v) : null;
   if (recalled) return recalled;
   // "A Motion vehicle may not fire in the PFPh; it must wait until the Movement Phase" (SK4 3.2.5, 3.3.2): its MGs no more

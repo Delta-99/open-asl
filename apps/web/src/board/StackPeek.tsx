@@ -576,11 +576,11 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
   const W = big ? 340 : 240;
   const estH = 44 + rows * 46 + (big ? 300 : 0) + (interactive ? 22 : 0);
   const area = measured?.area ?? { left: 0, top: 0, right: bounds.w, bottom: bounds.h };
-  const { left, top, maxHeight, maxWidth } = placeStackPeek(
-    at,
-    { w: measured && measured.w > 0 ? measured.w : W, h: measured && measured.h > 0 ? measured.h : estH },
-    area,
-  );
+  const cardH = measured && measured.h > 0 ? measured.h : estH;
+  const { left, top, maxHeight, maxWidth } = placeStackPeek(at, { w: measured && measured.w > 0 ? measured.w : W, h: cardH }, area);
+  // A hover card takes no pointer events, so a card cut to the playing area cannot be scrolled: it says what lies below
+  // and how to get a card that scrolls (one that stays while pointed at).
+  const cutShort = !interactive && Number.isFinite(maxHeight) && maxHeight > 0 && cardH > maxHeight;
   const row = (p: Piece, nested: boolean) => {
     const d = defOf(env, p);
     // A prisoner shows its prisoner face (the back of the white Unarmed counter; ASLRB A20.5).
@@ -763,6 +763,7 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
       {interactive && (stack.some((e) => interactive.selectable(e.piece)) || interactive.onClose) && (
         <div className="peek-hint">{[stack.some((e) => interactive.selectable(e.piece)) && t('board.stackPeek.hintSelect'), interactive.onClose && t('board.stackPeek.hintEsc')].filter(Boolean).join(' · ')}</div>
       )}
+      {cutShort && <div className="peek-more">{t('board.stackPeek.moreBelow', { setting: t('settings.board.stackCardHold') })}</div>}
     </div>
   );
 }

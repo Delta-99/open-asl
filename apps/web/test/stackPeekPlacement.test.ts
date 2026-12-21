@@ -87,4 +87,33 @@ describe('StackPeek DOM placement', () => {
     expect(parseFloat(card.style.left)).toBeLessThanOrEqual(800 - 240 - 4);
     expect(parseFloat(card.style.top)).toBeLessThanOrEqual(600 - 46 - 4);
   });
+
+  // A hover card takes no pointer events, so one cut to the playing area cannot scroll: it says so and names the setting
+  // whose card stays and scrolls. A held card scrolls and needs no note.
+  const sixSquads = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, def: 'ge.467', side: 'ge', hex: 'yK5' }));
+  const render = (h: number, interactive: boolean) => {
+    const { engine, state } = makeEngine({ scenario: GE_VS_BR, pieces: sixSquads });
+    act(() =>
+      root.render(
+        createElement(StackPeek, {
+          env: engine.env(state),
+          hex: 'yK5',
+          at: { x: 100, y: 50 },
+          bounds: { w: 800, h },
+          ...(interactive ? { interactive: { selected: new Set<string>(), selectable: () => true, onToggle: () => {}, onClose: () => {} } } : {}),
+        }),
+      ),
+    );
+    return host.querySelector<HTMLDivElement>('.stack-peek')!;
+  };
+
+  it('a hover card cut short ends in a note naming the setting that lets it scroll', () => {
+    const card = render(200, false);
+    expect(card.querySelector('.peek-more')?.textContent).toMatch(/More below: turn on .Stack card stays while pointed at. in Settings/);
+  });
+
+  it('a hover card with room, or a held card that scrolls, has no note', () => {
+    expect(render(1200, false).querySelector('.peek-more')).toBeNull();
+    expect(render(200, true).querySelector('.peek-more')).toBeNull();
+  });
 });

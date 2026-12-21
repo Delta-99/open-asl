@@ -888,7 +888,8 @@ export const onRoadInTheOpen = (env: QueryEnv, moving: FireAttackCtx['moving'], 
   onWoodsRoad(env, moving, firerLocs, target, blind) || onOrchardRoad(env, moving, firerLocs, target, blind);
 
 const attackFirerLocs = (env: QueryEnv, attack: FireAttackCtx) => [...new Set(attack.parts.map((p) => partLoc(env, p)))];
-const attackOnWoodsRoad = (env: QueryEnv, attack: FireAttackCtx) => onWoodsRoad(env, attack.moving, attackFirerLocs(env, attack), attack.target, !!attack.losBlind);
+/** Whether the attack is on units moving along a Woods-Road, who get no Woods TEM (SK1 1.1.1). */
+export const attackOnWoodsRoad = (env: QueryEnv, attack: FireAttackCtx) => onWoodsRoad(env, attack.moving, attackFirerLocs(env, attack), attack.target, !!attack.losBlind);
 
 /** FFNAM (SK1 3.3.1): Defensive First Fire at Infantry not using Assault Movement (nor all pinned there already). */
 export const ffnamApplies = (attack: FireAttackCtx) => !!attack.moving && !attack.moving.assault && !attack.moving.vehicle && !attack.moving.pinned && !attack.moving.noFfnamFfmo;

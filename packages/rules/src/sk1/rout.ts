@@ -1086,11 +1086,16 @@ function headingRefusal(env: QueryEnv, v: RoutView, to: LocId, base: string): st
   const via = firstSteps.length && !firstSteps.some((h) => dests.includes(h)) ? `; the way there is through ${firstSteps.map(hexNamer(env)).join(' or ')}` : '';
   // A shelter next door can be farther in MF than one two hexes off (a building uphill: COT doubled, SK4 1.1.1), and
   // "nearest" is in MF (SK1 3.6): give both costs, or the refusal reads as wrong.
+  // Mid-rout the plan keeps no costs, yet the nearest was judged from the starting hex (ASLRB A10.51 "than its starting
+  // hex"): a shelter as near from here as the destination may still have been farther from there.
   const cost = v.plan.cost;
-  const toMf = cost?.get(to);
-  const destMf = Math.min(...dests.map((d) => cost?.get(d) ?? Infinity));
-  if (toMf !== undefined && destMf < toMf && isShelter(env, to) && !enemyAdjacent(env, v.side, to)) {
-    return `${base} (${names}): ${hexName(env, to)} is a building or woods hex too, but ${toMf} MF away against ${destMf} for ${names} (SK1 3.6: nearest in MF)${via}`;
+  const fromStart = !cost && v.start !== v.at;
+  const mfOf = (h: LocId) => cost?.get(h) ?? (fromStart ? mfToward(env, v, v.start, h) : undefined);
+  const toMf = mfOf(to);
+  const destMf = Math.min(...dests.map((d) => mfOf(d) ?? Infinity));
+  if (toMf !== undefined && Number.isFinite(toMf) && destMf < toMf && isShelter(env, to) && !enemyAdjacent(env, v.side, to)) {
+    const away = fromStart ? `${toMf} MF from ${hexName(env, v.start)}, where the rout began,` : `${toMf} MF away`;
+    return `${base} (${names}): ${hexName(env, to)} is a building or woods hex too, but ${away} against ${destMf} for ${names} (SK1 3.6: nearest in MF)${via}`;
   }
   for (const e of knownEnemyUnits(env, v.side).sort(byId)) {
     const eh = enemyNode(env, e);

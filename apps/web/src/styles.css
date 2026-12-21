@@ -1171,9 +1171,14 @@ p.cc-hint { margin: 0; text-transform: none; letter-spacing: 0.02em; font-size: 
 
 /* interactive stack card: the pointer can move onto it to pick chits */
 .stack-peek.interactive { pointer-events: auto; }
-.stack-peek .peek-close { position: absolute; top: 3px; right: 3px; z-index: 1; padding: 0 6px; min-height: 0; line-height: 20px; font-size: 12px; color: var(--muted); background: transparent; border: 0; box-shadow: none; cursor: pointer; }
+.stack-peek .peek-close { position: sticky; top: 3px; float: right; margin: -5px -7px 0 4px; z-index: 1; padding: 0 6px; min-height: 0; line-height: 20px; font-size: 12px; color: var(--muted); background: transparent; border: 0; box-shadow: none; cursor: pointer; }
 .stack-peek .peek-close:hover { color: var(--text); }
-.stack-peek .peek-close + .peek-top { padding-right: 18px; }
+/* A hover card takes no pointer events, so it never scrolls: cut to the playing area, it ends in a note pinned at its foot. */
+.stack-peek:not(.interactive) { overflow-y: hidden; }
+.stack-peek .peek-more {
+  position: sticky; bottom: 0; z-index: 1; margin: 6px -10px -8px; padding: 14px 10px 6px; font-size: 11px; color: var(--muted);
+  background: linear-gradient(rgba(10, 12, 10, 0), rgba(10, 12, 10, 0.98) 45%);
+}
 .stack-peek.interactive .peek-row > button {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 6px; border-radius: 4px; text-align: left;
   background: transparent; border: 1px solid transparent; color: var(--text); font: inherit; cursor: pointer; box-shadow: none;
@@ -1622,7 +1627,9 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .deploy.person { flex-direction: column; align-items: flex-start; gap: 10px; }
 .side-pick { display: flex; align-items: center; gap: 10px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.save-warning { position: fixed; left: calc((100vw - var(--side-w)) / 2); bottom: 14px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - var(--side-w) - 24px); padding: 8px 14px; background: var(--red); color: #fff; border-radius: 4px; font: 600 12px var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+/* The warning banners stack in one column centred over the playing area: two at once never cover each other. */
+.save-warnings { position: fixed; left: calc((100vw - var(--side-w)) / 2); bottom: 14px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - var(--side-w) - 24px); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.save-warning { padding: 8px 14px; background: var(--red); color: #fff; border-radius: 4px; font: 600 12px var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 
 /* match lists */
 .match-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -1756,12 +1763,12 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .game:has(~ .online-strip) { --strip-clear: 46px; }
 .online-strip { position: fixed; left: calc((100vw - var(--side-w)) / 2); bottom: 14px; transform: translateX(-50%); z-index: 58; display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px 6px; background: color-mix(in srgb, var(--panel) 92%, black); border: 1px solid var(--line-hi); border-radius: 4px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 /* Stack error banners above .online-strip so they do not cover Claim / Concede buttons. */
-.online-strip ~ .save-warning { bottom: 60px; }
+.online-strip ~ .save-warnings { bottom: 60px; }
 /* The collapsed Orders button spans the bottom on phones; keep the status strip and any warning above it. */
 @media (max-width: 900px) {
   :root.side-collapsed .online-strip { bottom: 56px; max-width: calc(100vw - 16px); }
-  :root.side-collapsed .save-warning { bottom: 56px; max-width: calc(100vw - 16px); }
-  :root.side-collapsed .online-strip ~ .save-warning { bottom: 102px; }
+  :root.side-collapsed .save-warnings { bottom: 56px; max-width: calc(100vw - 16px); }
+  :root.side-collapsed .online-strip ~ .save-warnings { bottom: 102px; }
 }
 /* Below the dialogs (.set-backdrop, z-index 60): a briefing or settings dialog is never covered by the strip. Folded,
    it keeps only whose move it is and the button that opens it out again. */

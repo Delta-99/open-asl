@@ -182,7 +182,8 @@ export const screen = {
   'screen.yourCall.rallyBroken':
     'Their Rally Phase passes to you: rally your broken units, then Done',
   'screen.yourCall.rallyMalf': 'Their Rally Phase passes to you: repair your weapons, then Done',
-  'screen.yourCall.rallyNothing': 'Their Rally Phase passes to you: nothing to rally, so just Done',
+  'screen.yourCall.rallyNothing':
+    'Their Rally Phase passes to you: nothing to rally or repair. Pass or recover a weapon if you wish (SK1 3.1), then Done',
   /** `at` is the hex. */
   'screen.yourCall.hwTitle': 'Human Wave Impulse over · {at}',
   /** `hexes` lists the other hexes still to fire at, joined with commas. */
@@ -1659,6 +1660,7 @@ export const screen = {
   'screen.chit.selfRallyMustHint':
     'A broken Commissar must always try to Self-Rally: rolled for at the end of your RPh if not taken (ASLRB A25.221)',
   'screen.chit.selfRally': 'Self-rally',
+  'screen.chit.volBreak': 'Break voluntarily',
   'screen.chit.ralliedBy': 'Rallied by {leader}',
   'screen.chit.routed': 'Routed this phase',
   'screen.chit.routedHint': 'Done for this Rout Phase',

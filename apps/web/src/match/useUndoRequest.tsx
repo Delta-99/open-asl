@@ -10,7 +10,7 @@ import { t } from '../i18n';
  * refuses it. A refusal stands until another action is played (or an allowed undo goes back to
  * the refused action). Returns what the board's Undo button needs and the dialogs to show.
  */
-export function useUndoRequest(matchId: string, match: MatchDoc, session: OnlineSession, opponentName: string): { canUndo: boolean; askUndo(): void; dialogs: ReactNode } {
+export function useUndoRequest(matchId: string, match: MatchDoc, session: OnlineSession, opponentName: string): { canUndo: boolean; askUndo(): void; dialogs: ReactNode; error: string | null } {
   const mySide = session.mySide;
   const undo = match.status === 'active' ? (match.undo ?? null) : null;
   const [asking, setAsking] = useState<'confirm' | 'busy' | null>(null);
@@ -129,11 +129,8 @@ export function useUndoRequest(matchId: string, match: MatchDoc, session: Online
   return {
     canUndo,
     askUndo: () => setAsking('confirm'),
-    dialogs: (
-      <>
-        {dialog}
-        {error && <div className="save-warning">{error}</div>}
-      </>
-    ),
+    dialogs: dialog,
+    /** A refused undo request, shown in the screen's warning banners. */
+    error,
   };
 }
