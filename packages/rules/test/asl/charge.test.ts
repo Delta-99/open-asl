@@ -257,7 +257,7 @@ describe('A15.432: into the enemy Location', () => {
     engine.forceDice(2, 3, 5, 6, 6, 6, 6, 6);
     const t = act(engine, s, { type: 'move.step', to: 'uJ4' });
     expect(ev(t.events, 'asl.ovr.ntc')).toEqual([]);
-    expect(moveState(engine.env(t.state))?.spent['r'] ?? 2).toBe(2);
+    expect(moveState(engine.env(t.state))?.spent['r']).toBe(2);
     expect(engine.currentDecision(t.state)!.kind).not.toBe('ovrEvade');
     let x = t.state;
     const events: Ev = [...t.events];

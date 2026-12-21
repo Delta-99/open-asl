@@ -267,7 +267,7 @@ describe('Bypass movement (ASLRB A4.3, A4.31)', () => {
       const m = ms(engine, r.state);
       expect(m.bypass).toBeUndefined();
       expect(m.hex).toBe('uQ4');
-      expect(m.spent['g'] ?? 0).toBe(0);
+      expect(m.spent['g']).toBe(0);
       expect(engine.currentDecision(r.state)!.owner).toBe('ge');
       // Now known: refused up front, and the stack may still move on normally.
       expect(check(engine, r.state, { type: 'move.step', to: 'uR3', bypass: via })).toMatch(/Wire/);

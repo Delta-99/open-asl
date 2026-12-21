@@ -19,7 +19,7 @@ describe('antithetic dice', () => {
   });
 
   it('leaves other seeds as they were', () => {
-    expect(seedRng('abc')).toEqual(seedRng('abc'));
+    expect(dice(seedRng('abc'), 10)).toEqual([6, 5, 5, 6, 2, 4, 6, 5, 6, 1]);
     expect(seedRng('abc').mirror).toBeUndefined();
   });
 });

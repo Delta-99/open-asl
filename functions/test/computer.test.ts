@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ALL_SCENARIOS, infantryOnly } from '@asl/content';
 
 describe('the computer opponent', () => {
@@ -10,10 +10,20 @@ describe('the computer opponent', () => {
     expect(infantryOnly(byId('sk-s7'))).toBe(true);
   });
 
-  it('is offered no Full ASL scenario, so it is never asked a Full ASL decision (the Sniper\'s, A14.2, A14.4)', async () => {
+  it('keeps Full ASL behind the player gate even when the computer has no scenario restrictions', async () => {
     const { COMPUTER_OPPONENTS } = await import('@asl/platform');
-    const { rulesetOf } = await import('../src/lib/scenarios');
-    // `createMatch` refuses a computer seat outside the Starter Kit as well (functions/src/matches.ts).
+    const { requireRuleset, rulesetOf } = await import('../src/lib/scenarios');
+    const player = { uid: 'u', token: {} } as never;
+    const starter = ALL_SCENARIOS.find((s) => s.id === 'sk-s7')!;
+    const full = ALL_SCENARIOS.find((s) => s.id === 'asl-testbed')!;
+    // createMatch checks the ruleset before assigning a seat, including in computer mode.
+    vi.stubEnv('FUNCTIONS_EMULATOR', undefined);
+    try {
+      expect(requireRuleset(player, starter)).toBe('starter-kit');
+      expect(() => requireRuleset(player, full)).toThrow(/Full ASL is not open/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
     for (const id of Object.keys(COMPUTER_OPPONENTS)) {
       const sc = ALL_SCENARIOS.find((s) => s.id === id);
       expect(sc, id).toBeDefined();

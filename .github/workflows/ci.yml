@@ -23,6 +23,7 @@ jobs:
       - run: node scripts/runtime/check.mjs --artifacts-only
       - run: pnpm exec tsc --noEmit -p scripts/runtime/tsconfig.json
       - run: pnpm typecheck
+      - run: node testing/check-assertions.mjs
       - run: pnpm exec vitest run --exclude '**/test/randomPlay/**'
       - run: pnpm build
   # The weighted random-play runs take most of the test time, so they have a runner (and its 4 cores) to themselves.

@@ -30,7 +30,11 @@ export const SLOW = [
 
 const args = process.argv.slice(2);
 const full = args[0] === '--full';
-if (full) args.shift();
+if (full) {
+  args.shift();
+  const { checkAssertions } = await import('./check-assertions.mjs');
+  checkAssertions();
+}
 const workers = process.env.ASL_TEST_WORKERS ?? String(Math.max(2, Math.floor(availableParallelism() / 4)));
 const vitest = ['vitest', 'run', `--maxWorkers=${workers}`, ...(full ? [] : SLOW.flatMap((g) => ['--exclude', g])), ...args];
 const cmd = process.platform === 'win32' ? ['pnpm', ['exec', ...vitest]] : ['nice', ['-n', '10', 'pnpm', 'exec', ...vitest]];

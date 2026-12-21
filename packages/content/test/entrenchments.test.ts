@@ -81,35 +81,38 @@ describe('Entrenching across the turns', () => {
 });
 
 describe('Foxholes and trenches in the Movement Phase', () => {
-  it('the German is asked to fire at each separate MF: into the hex, beneath its foxhole, out again (B27.4, A8.12)', () => {
+  it('a German squad cannot enter the enemy-occupied P6 trench during movement (A4.14)', () => {
     const f = fixture('foxhole-fight');
-    const ge = (def: string, n = 1) => f.unit('ge', def, n);
-    expect(f.state).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'ge' });
-    // The open 1S foxhole in O10 has been seen; the 4-6-7 in S7 walks to it: S7-R8-Q9-P10... is far, so take the Assault
-    // Moving stack in R5 toward the hidden O6 foxhole (revealed when the Germans saw it) instead: R5-Q6-P6 is the trench.
-    const squad = ge('ge.467', 1);
+    const squad = f.unit('ge', 'ge.467', 1);
     f.act({ type: 'move.start', units: [squad] });
-    f.act({ type: 'move.step', to: 'uR5' });
-    f.settle('ge');
-    if (!moveState(f.engine.env(f.state))) return;
-    f.act({ type: 'move.step', to: 'uQ6' });
-    f.settle('ge');
-    const mover = f.state.pieces[squad]!;
-    if (mover.tags['broken'] === true || mover.tags['pinned'] === true || moveState(f.engine.env(f.state)) === undefined) return;
-    // P6 holds the Russian 4-5-8 beneath its trench: an enemy Location, closed in the MPh (A4.14).
-    expect(f.engine.validate(f.state, { type: 'move.step', to: 'uP6', side: 'ge', decisionId: f.decision.id } as Action)).toMatch(/enemy/);
-    // O10's empty 1S foxhole: the plain step then the separate MF beneath, each with a Russian First Fire question.
-    f.act({ type: 'move.end' });
-    f.settle('ge');
-    const s2 = ge('ge.467', 2);
-    f.act({ type: 'move.start', units: [s2] });
-    const path = ['uR8', 'uQ9', 'uP10'];
-    for (const h of path) {
-      if (f.engine.validate(f.state, { type: 'move.step', to: h, side: 'ge', decisionId: f.decision.id } as Action)) return;
-      f.act({ type: 'move.step', to: h });
+    for (const to of ['uR5', 'uQ6']) {
+      f.act({ type: 'move.step', to });
       f.settle('ge');
-      if (!moveState(f.engine.env(f.state))) return;
+      expect(moveState(f.engine.env(f.state))).toMatchObject({ hex: to });
     }
+    expect(f.engine.validate(f.state, { type: 'move.step', to: 'uP6', side: 'ge', decisionId: f.decision.id } as Action)).toMatch(/enemy/);
+  });
+
+  it('the Russian can fire at each separate MF: into O10, beneath its foxhole, out again (B27.4, A8.12)', () => {
+    const f = fixture('foxhole-fight');
+    const squad = f.unit('ge', 'ge.467', 2);
+    // Start adjacent so the squad has enough MF for all three expenditures.
+    const mover = f.state.pieces[squad]!;
+    f.state = { ...f.state, pieces: { ...f.state.pieces, [squad]: { ...mover, loc: { kind: 'hex', hex: 'uP10' } } } };
+    f.act({ type: 'move.start', units: [squad] });
+    const firstFire = () => {
+      expect(f.decision).toMatchObject({ kind: 'firstFire', owner: 'ru' });
+      f.settle('ge');
+    };
+    f.act({ type: 'move.step', to: 'uO10' });
+    firstFire();
+    expect(locOf(f.state, squad)).toEqual({ kind: 'hex', hex: 'uO10' });
+    f.act({ type: 'move.entrenchment', beneath: true });
+    firstFire();
+    expect(locOf(f.state, squad).pos).toEqual({ ent: 'foxhole' });
+    f.act({ type: 'move.entrenchment', beneath: false });
+    firstFire();
+    expect(locOf(f.state, squad).pos).toBeUndefined();
   });
 
   it('a step from one connecting trench to the other costs one MF, stays beneath and draws no FFNAM (B27.54); the DEFENDER is asked at the climb out', () => {
@@ -130,7 +133,6 @@ describe('Foxholes and trenches in the Movement Phase', () => {
     expect(moveState(f.engine.env(f.state))).toMatchObject({ hex: 'uO7', ent: true, trenchMove: true, spent: { [squad]: 1 } });
     expect(r.events.find((e) => e.type === 'asl.entrench.move')?.payload).toMatchObject({ hex: 'uO7', beneath: true, phase: 'MPh' });
     f.settle('ru');
-    if (!moveState(f.engine.env(f.state))) return;
     // Climbing out is a MF of its own the German may fire at; the stack is then on top of the trench.
     expect(f.engine.legalActions(f.state, 'ru').filter((a) => a.type === 'move.entrenchment')).toEqual([expect.objectContaining({ beneath: false })]);
     f.act({ type: 'move.entrenchment', beneath: false });
@@ -217,7 +219,7 @@ describe('What the other seat sees', () => {
     expect(locOf(f.state, sq).pos).toBeUndefined();
     submit({ type: 'move.entrenchment', beneath: true });
     expect(locOf(f.state, sq).pos).toEqual({ ent: 'foxhole' });
-    expect(moveState(f.engine.env(f.state))?.spent[sq] ?? 0).toBe(0);
+    expect(moveState(f.engine.env(f.state))?.spent[sq]).toBe(0);
     submit({ type: 'move.end' });
     // The rest of the Russian Player Turn, the German one, and into the next Russian MPh.
     passUntil('MPh', 2, 'ru');

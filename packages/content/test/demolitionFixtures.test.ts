@@ -244,7 +244,7 @@ describe('T19 across turns: a Thrown DC and a Set DC, then the next Player Turns
       // Two attacks unless it malfunctioned: the target, then the thrower's own Location (A23.6).
       const attacks = ev.filter((e) => e.type === 'sk1.fire.attack').map((e) => (e.payload as { attack: { target: string } }).attack.target);
       if (!ev.some((e) => e.type === 'asl.dc.malfunction')) expect(attacks).toEqual(['uP3', 'uQ3']);
-      expect(b.s.pieces[dc]?.loc.kind ?? 'eliminated').toBe('eliminated');
+      expect(b.s.pieces[dc]?.loc.kind).toBe('eliminated');
       if (b.s.pieces[g467]?.loc.kind === 'hex') expect(b.s.pieces[g467]!.tags['ftDcUsed']).toBe(dc);
       until(b, 'MPh', 2, 'ru', check);
       until(b, 'MPh', 3, 'ge', check);

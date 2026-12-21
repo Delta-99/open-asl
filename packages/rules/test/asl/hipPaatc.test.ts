@@ -340,7 +340,7 @@ describe('A12.41 across turns: the hidden squad passes, stays hidden beside the 
     s = until(r.engine, s, 'PFPh', 'ge');
     expect(Object.keys(s.pieces['g1']!.tags).filter((k) => k !== 'concealed')).toEqual([]);
     const shot = r.engine.legalActions(s, 'ge').find((a) => a.type === 'fire' || a.type === 'fire.declare');
-    expect(shot ?? r.engine.legalActions(s, 'ge').find((a) => a.type === 'endPhase')).toBeTruthy();
+    expect(shot).toBeDefined();
     s = until(r.engine, s, 'MPh', 'ru');
     expect(r.engine.legalActions(s, 'ru').some((a) => a.type === 'vmove.start' && a['vehicle'] === 't34')).toBe(true);
   });

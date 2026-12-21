@@ -272,7 +272,7 @@ describe('a 5/8" Dummy stack driving across turns (T17; A12.11)', () => {
       check({ ...f.state, phase: 'RPh' });
     }
     const here = czAt(f.engine.env(f.state), at.hex, 'ru');
-    if (!here.length) return;
+    expect(here.length).toBeGreaterThan(0);
     expect(here.every((p) => p.tags['czClaim'] === 'vehicle')).toBe(true);
     expect(f.state.decisions.some((d) => d.kind === 'asl.cz.window')).toBe(false);
     expect(f.engine.validate(f.state, { type: 'cz.movesAs', units: here.map((p) => p.id), as: 'ru.T34M41', side: 'ru', decisionId: f.decision.id } as Action)).toBeNull();

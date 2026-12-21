@@ -72,9 +72,10 @@ describe('the setup exchange on the wheel (A25.22)', () => {
     expect(describeEvents(engine.env(t.state), t.events as LoggedEvent[]).map((l) => l.text).join('\n')).toMatch(/Commissar/);
   });
 
-  it('greyed with the date reason after 10/42 or undated (A25.22)', () => {
-    const { engine, state } = setupBed(undefined);
+  it.each(['1943', undefined])('greyed with the date reason for %s (A25.22)', (date) => {
+    const { engine, state } = setupBed(date);
     const e = commissarSetupEntries(engine.env(state), 'ru', leaders(state), []);
+    expect(e).toHaveLength(3);
     expect(e.every((x) => /10\/42 or earlier \(ASLRB A25\.22\)/.test(x.disabled ?? ''))).toBe(true);
   });
 });

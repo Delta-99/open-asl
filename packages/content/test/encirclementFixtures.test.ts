@@ -42,7 +42,7 @@ describe('Encirclement fixtures (ASLRB A7.7, A7.72)', () => {
     expect(state.pieces[r]!.loc).toMatchObject({ hex: 'uP5' });
     const one = submit(engine, state, { type: 'fire', decl: { units: [unit(state, 'ge', 'ge.447', 1)], sw: [], target: 'uP5' } });
     expect(sealed(one.events)).toBeUndefined();
-    if (one.state.pieces[r]!.loc.kind !== 'hex') return;
+    expect(one.state.pieces[r]!.loc.kind).toBe('hex');
     const two = submit(engine, one.state, { type: 'fire', decl: { units: [unit(state, 'ge', 'ge.447', 2)], sw: [], target: 'uP5' } });
     expect(sealed(two.events)).toMatchObject({ loc: 'uP5', kind: 'fire' });
   });
@@ -58,7 +58,7 @@ describe('Encirclement fixtures (ASLRB A7.7, A7.72)', () => {
       fired.push(...t.events);
     }
     expect(sealed(fired)).toBeUndefined();
-    if (s.pieces[r]!.loc.kind !== 'hex') return;
+    expect(s.pieces[r]!.loc.kind).toBe('hex');
     expect(sealed(submit(engine, s, { type: 'fire', decl: { units: [unit(state, 'ge', 'ge.447', 2)], sw: [], target: 'uP6' } }).events)).toMatchObject({ loc: 'uP6' });
   });
 

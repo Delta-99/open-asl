@@ -362,7 +362,7 @@ describe('into and out of the pillbox (B30.4, B30.33, B30.42, B30.44, B30.6, B26
     let s = place(engine, state, 'ru', [pillbox('uL5', { hidden: true }, )]);
     s = act(engine, s, { type: 'move.start', units: ['r'] }).state;
     s = act(engine, s, { type: 'move.step', to: 'uL5:pb' }).state;
-    expect(moveState(engine.env(s))!.spent['r'] ?? 0).toBe(0);
+    expect(moveState(engine.env(s))!.spent['r']).toBe(0);
     expect(engine.currentDecision(s)!.owner).toBe('ru');
     const theirs = redactState(engine, s, 'ge');
     expect(theirs.pieces['r']!.loc).toEqual({ kind: 'hex', hex: 'uL5' });

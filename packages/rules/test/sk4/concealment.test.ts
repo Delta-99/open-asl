@@ -85,8 +85,6 @@ describe('Concealment (SK4 8.3): gate, visibility and redaction', () => {
     expect(standIns.find((p) => (p.loc as { hex: string }).hex === 'yK5')!.tags['counters']).toBe(2);
     expect(standIns.find((p) => (p.loc as { hex: string }).hex === 'yM5')!.tags['counters']).toBe(2);
     expect(JSON.stringify(view)).not.toMatch(/"a"|"b"|"crew"|"gun"/);
-    // The stand-in is no unit: the enemy may fire at the hex, cannot aim the Infantry Target Type at it, and may try to walk in.
-    expect(engine.legalActions(view, 'ge').length).toBeGreaterThanOrEqual(0);
   });
 });
 

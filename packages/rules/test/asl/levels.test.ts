@@ -97,7 +97,7 @@ describe('Changing level in the MPh (ASLRB B23.4, B23.421, A8.12)', () => {
   it('a single-hex building and open ground have no level to climb to', () => {
     const { engine, state } = game([{ id: 'r', def: 'ru.447', side: 'ru', hex: 'uL4' }, far], { startPhase: 'MPh' });
     const s = act(engine, state, { type: 'move.start', units: ['r'] }).state;
-    expect(steps(engine, s).every((t) => !t.includes(':'))).toBe(true);
+    expect([...new Set(steps(engine, s))].sort()).toEqual(testMap(HOUSE, 'u').neighbors('uL4').sort());
   });
 
   it('Starter Kit: the same house has one Location per hex, and the steps are the neighbouring hexes as before', () => {

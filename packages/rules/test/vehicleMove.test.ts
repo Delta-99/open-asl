@@ -166,7 +166,8 @@ describe('vehicle movement (SK4 3.3.2)', () => {
     const bog = r.events.find((e) => e.type === 'sk3.vehicle.bog')!.payload as { drm: number; bogged: boolean };
     expect(bog).toMatchObject({ drm: 4, bogged: true });
     expect(s.pieces['t34']!.tags[T3.bog]).toBe('bogged');
-    expect(moveState(engine.env(s))?.halted ?? true).toBe(true);
+    expect(s.pieces['t34']!.loc).toMatchObject({ hex: 'yM4' });
+    expect(moveState(engine.env(s))).toBeUndefined();
   });
 
   it('turning the hull in woods costs 2 MP and a Bog Check per hexspine (SK4 3.3.2, 7.6; ASLRB D8.2; tester report 2026-11-06)', () => {

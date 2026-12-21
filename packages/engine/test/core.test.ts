@@ -295,9 +295,13 @@ describe('determinism and replay', () => {
   };
 
   it('produces identical states for identical seeds', () => {
+    expect(hashValue(playOut('alpha').state)).not.toEqual(hashValue(playOut('beta').state));
     fc.assert(
       fc.property(fc.string(), (seed) => {
-        expect(hashValue(playOut(seed).state)).toEqual(hashValue(playOut(seed).state));
+        const first = playOut(seed);
+        const replay = playOut(seed);
+        expect(replay.state).toEqual(first.state);
+        expect(replay.all).toEqual(first.all);
       }),
       { numRuns: 25 },
     );

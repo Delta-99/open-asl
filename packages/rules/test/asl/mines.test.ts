@@ -383,7 +383,6 @@ describe('A DC Placed from a mined hex draws nothing (Q&A to A23.3 & B28.41)', (
     const { engine, state } = game([ge('a', 'uN5'), { id: 'dc', def: 'ge.DC', side: 'ge', heldBy: 'a' }, ru('r', 'uO5'), ...far]);
     let s = place(engine, state, 'ru', [mines('uN5', { ap: 8 })]);
     s = act(engine, s, { type: 'move.start', units: ['a'] }).state;
-    if (check(engine, s, { type: 'move.placeDc', dc: 'dc', target: 'uO5' })) return;
     const r = act(engine, s, { type: 'move.placeDc', dc: 'dc', target: 'uO5' });
     expect(attacks(r.events)).toEqual([]);
   });

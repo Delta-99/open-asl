@@ -1426,15 +1426,18 @@ describe('entering forces: what each unit has already expended', () => {
   // A card's MP for its vehicles ("with AFV having expended half of their MP") are never an Infantry unit's MF: a non-number
   // there made every Infantry step affordable.
   it('in every playable scenario, a unit other than a vehicle enters with a number of MF spent or none', () => {
+    expect(PLAYABLE_SCENARIOS.length).toBeGreaterThan(0);
+    const invalid: string[] = [];
     for (const sc of PLAYABLE_SCENARIOS) {
       const { engine, state } = newGame(sc, `entry-${sc.id}`, { los: 'grid' });
       const env = engine.env(state);
       for (const p of Object.values(state.pieces)) {
         const spent = p.tags['entryMfSpent'];
         if (spent === undefined || defOf(env, p).kind === 'vehicle') continue;
-        expect(typeof spent, `${sc.id} ${p.id}`).toBe('number');
+        if (typeof spent !== 'number') invalid.push(`${sc.id} ${p.id}: ${String(spent)}`);
       }
     }
+    expect(invalid).toEqual([]);
   });
 });
 
@@ -1547,7 +1550,13 @@ describe('S36 Satisfaction and Confidence', () => {
     }
     expect(steps).toBeGreaterThan(0);
     expect(steps).toBeLessThanOrEqual(4);
-    expect(Number.isFinite(moveState(engine.env(s))?.spent[sq.id] ?? 0)).toBe(true);
+    const remainingMove = moveState(engine.env(s));
+    if (remainingMove) {
+      expect(remainingMove.spent[sq.id]).toBeGreaterThanOrEqual(steps);
+      expect(remainingMove.spent[sq.id]).toBeLessThanOrEqual(4);
+    } else {
+      expect(s.pieces[sq.id]!.loc.kind).toBe('hex');
+    }
   });
 
   it('SSR 3: T-34/85 APCR depletion 6; VC: 20 exit VP north (T-34/85 7, IS-2 8, one less without a working MA); balance', () => {
@@ -2262,7 +2271,9 @@ describe('LMA7 Brassard 2: Monte Costello', () => {
     const map = staticsForS20(sc).map;
     expect(map.hex('vO5')).toMatchObject({ terrain: 'open', elevation: 1 });
     expect(map.hex('tS6')).toMatchObject({ terrain: 'open', elevation: 1 });
-    expect(map.hex('vN7')?.elevation ?? 0).toBe(0);
+    const ground = map.hex('vN7');
+    expect(ground).toMatchObject({ terrain: 'open' });
+    expect(ground!.elevation ?? 0).toBe(0);
     // Ground level across the O5 field: the hill blocks.
     expect(map.los('vN2', 'vN9')).toMatchObject({ clear: false, crest: true });
     // From one level-1 field hex to another, over the same hill: clear, no grain hindrance.

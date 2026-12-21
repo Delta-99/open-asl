@@ -24,7 +24,7 @@ describe('the decorations’ view of the scenarios', () => {
 
   it('names the sides the computer opponent plays', () => {
     const [first] = serviceCatalogue();
-    if (!first) return;
+    if (!first) throw new Error('Expected a playable scenario in the service catalogue');
     const withBot = serviceCatalogue({ [first.id]: [first.sides[0]!.side] });
     expect(withBot[0]!.botSides).toEqual([first.sides[0]!.side]);
   });

@@ -573,7 +573,9 @@ describe('vehicle and fortification fixtures (ASLRB B27.43, B27.52, B9.36, C10.3
     expect(state.pieces[unitAt(state, 'ru.458', 2)]!.loc).toEqual({ kind: 'hex', hex: 'uP6', pos: { ent: 'trench' } });
     expect(hullDownToFirer(env, t34, pz)).toMatchObject({ kind: 'trench' });
     expect(env.query('vehicle.cannotTurn', { vehicle: t34 }, null)).toMatch(/B27.52/);
-    expect(env.query('fire.illegal', { decl: { units: [], sw: [`${t34}.bmg`].filter((id) => state.pieces[id]), target: 'uT6' }, mode: 'prep', side: 'ru' }, null) ?? 'none').toBeTruthy();
+    const bmg = `${t34}.bmg`;
+    expect(state.pieces[bmg]).toBeDefined();
+    expect(env.query('fire.illegal', { decl: { units: [], sw: [bmg], target: 'uT6' }, mode: 'prep', side: 'ru' }, null)).toMatch(/Hull Down beneath the trench: the bow MG cannot fire at uT6/);
     expect(legalOf(engine, state, 'fire.ordnance').some((a) => (a['shot'] as { weapon: string; target: string; targetType: string }).weapon === pz && (a['shot'] as { targetType: string }).targetType === 'VTT')).toBe(true);
   });
 

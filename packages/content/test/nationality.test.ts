@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameState } from '@asl/engine';
 import { isSsUnit, underscoredReplacement, type CounterDef, type MmcDef, type ScenarioDef } from '@asl/rules';
-import { AE_BPV, ALL_SCENARIOS, ASSETS, COUNTERS, LATE_WAR_SS_CHAINS, POLISH_COUNTERS, SS_CLASS, engineFor, newGame, scenarioById, staticsFor } from '../src';
+import { AE_BPV, ALL_SCENARIOS, ASSETS, COUNTERS, LATE_WAR_SS_CHAINS, POLISH_COUNTERS, SS_CLASS, engineFor, newGame, scenarioById, sk2Counters, staticsFor } from '../src';
 
 /*
  * The German and Russian counters of the full ASL set (ASLRB A25.01, A25.11, A25.111, A25.13): the Assault Engineers, the
@@ -158,9 +158,10 @@ describe('A25.9: the Allied Minor counters', () => {
     expect(Object.fromEntries(['al.248h', 'al.237h', 'al.227h', 'al.248h.ae', 'al.228c', 'al.127c'].map((id) => [id, mmc(all, id).brokenMorale]))).toEqual({ 'al.248h': 6, 'al.237h': 5, 'al.227h': 5, 'al.248h.ae': 6, 'al.228c': 7, 'al.127c': 6 });
     // The Polish eagle's +1 on the counter (A25.9) over the plain half-squad.
     expect(mmc(all, 'al.248h.po').brokenMorale).toBe(mmc(all, 'al.248h').brokenMorale + 1);
-    const sk = staticsFor(ALL_SCENARIOS.find((s) => s.ruleset !== 'full-asl' && s.id.startsWith('sk'))!).counters;
-    expect((sk['al.458'] as MmcDef | undefined)?.brokenMorale ?? 7).toBe(7);
-    expect((sk['al.248h'] as MmcDef | undefined)?.brokenMorale ?? 6).toBe(6);
+    // Allied Minor infantry enter the Starter Kit counter set in SK2.
+    const sk = sk2Counters();
+    expect(mmc(sk, 'al.458').brokenMorale).toBe(7);
+    expect(mmc(sk, 'al.248h').brokenMorale).toBe(6);
     expect(Object.keys(sk).some((id) => id.endsWith('.po'))).toBe(false);
   });
 });

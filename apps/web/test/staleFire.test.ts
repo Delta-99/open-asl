@@ -26,7 +26,7 @@ describe('lined-up fire the game has overtaken (SK1 1.2.2: only the possessing u
     expect(lined.gunShot.holder).toBe('u');
     expect(staleFire(engine.env(state), lined)).toBeNull();
     const t = act(engine, state, { type: 'sw.destroy', sw: 'm' });
-    expect(t.state.pieces['m']?.loc.kind ?? 'eliminated').toBe('eliminated');
+    expect(t.state.pieces['m']?.loc.kind).toBe('eliminated');
     const fix = staleFire(engine.env(t.state), lined)!;
     expect(fix).toEqual({ selected: new Set(), declared: false, clearGunShot: true, clearPfShot: false });
     // The squad goes on: destroying the Mortar was one SW use (SK1 4.0), so it may still fire the LMG.
