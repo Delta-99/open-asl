@@ -155,9 +155,13 @@ function EmptyWheel({ at, title, onClose, emptyHint }: Props) {
     const r = bd.getBoundingClientRect();
     const w = el.offsetWidth / 2 + EDGE;
     const h = el.offsetHeight / 2 + EDGE;
+    const left = Math.max(r.left, 0) - r.left;
     const right = Math.min(r.right, window.innerWidth) - r.left;
-    const bottom = Math.min(r.bottom, window.innerHeight) - r.top - 64;
-    setPos({ x: Math.min(Math.max(at.x, w), right - w), y: Math.min(Math.max(at.y, h), bottom - h) });
+    const top = Math.max(r.top, 0) - r.top;
+    const strip = parseFloat(getComputedStyle(bd).getPropertyValue('--strip-clear')) || 0;
+    const bottom = Math.min(r.bottom, window.innerHeight) - r.top - strip;
+    const fit = (c: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(Math.max(c, lo), hi));
+    setPos({ x: fit(at.x, left + w, right - w), y: fit(at.y, top + h, bottom - h) });
   }, [at.x, at.y]);
   useEffect(() => {
     const t = setTimeout(onClose, EMPTY_MS);

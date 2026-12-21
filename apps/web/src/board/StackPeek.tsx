@@ -463,19 +463,93 @@ export function hasPeek(env: QueryEnv, hex: HexId): boolean {
 /** The building level a counter stands on (full ASL; 0 at ground level and off the map). */
 const levelOfPiece = (p: Piece): number => (p.loc.kind === 'hex' ? (p.loc.level ?? 0) : 0);
 
+/** Visible playing-area bounds in board-pane pixels. */
+export interface PeekArea {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface PeekPlacement {
+  left: number;
+  top: number;
+  maxHeight: number;
+  maxWidth: number;
+}
+
+const PEEK_GAP = 10;
+const PEEK_EDGE = 4;
+
+/**
+ * Place a StackPeek card beside `at` while keeping the entire card inside the visible
+ * playing area `area` (pane ∩ viewport, clear of `--strip-clear` along the bottom).
+ * Flips horizontally when the right side runs out of room, clamps to all four edges,
+ * and caps `maxHeight`/`maxWidth` to the available area so tall stacks scroll instead
+ * of overflowing outside the playing area.
+ */
+export function placeStackPeek(
+  at: { x: number; y: number },
+  size: { w: number; h: number },
+  area: PeekArea,
+): PeekPlacement {
+  const minLeft = area.left + PEEK_EDGE;
+  const maxRight = area.right - PEEK_EDGE;
+  const minTop = area.top + PEEK_EDGE;
+  const maxBottom = area.bottom - PEEK_EDGE;
+  const availW = Math.max(0, maxRight - minLeft);
+  const availH = Math.max(0, maxBottom - minTop);
+  const clampedW = Math.min(size.w, availW);
+  const clampedH = Math.min(size.h, availH);
+
+  // Just beside the pointer (close enough to slide onto), flipped to stay inside the visible area.
+  const preferRight = at.x + PEEK_GAP;
+  const flippedLeft = at.x - PEEK_GAP - clampedW;
+  const rawLeft = preferRight + clampedW > maxRight ? flippedLeft : preferRight;
+  const maxLeft = Math.max(minLeft, maxRight - clampedW);
+  const left = Math.min(Math.max(rawLeft, minLeft), maxLeft);
+
+  const maxTop = Math.max(minTop, maxBottom - clampedH);
+  const top = Math.min(Math.max(at.y - 12, minTop), maxTop);
+
+  return { left, top, maxHeight: availH, maxWidth: availW };
+}
+
 /** Card listing every counter in a hex; interactive, chits can be picked from it. */
 export function StackPeek({ env, hex, at, bounds, placements, rotation, interactive, lastSeen }: Props) {
-  // The card's drawn height, so a tall card (a vehicle's) is kept on screen; estimated until measured.
+  // The card's drawn size and visible playing area (pane ∩ viewport, clear of `--strip-clear`),
+  // measured so tall or edge-adjacent cards never clip off-screen or behind the match strip.
   const card = useRef<HTMLDivElement>(null);
-  const [drawnH, setDrawnH] = useState<number | null>(null);
-  // The match strip floating over the board's bottom (`--strip-clear`, as the board's own bottom layer keeps clear of
-  // it): the card stays above it, not beneath it.
-  const [clear, setClear] = useState(0);
+  const [measured, setMeasured] = useState<{ w: number; h: number; area: PeekArea } | null>(null);
   useLayoutEffect(() => {
-    const h = card.current?.offsetHeight ?? null;
-    if (h !== drawnH) setDrawnH(h);
-    const c = card.current ? parseFloat(getComputedStyle(card.current).getPropertyValue('--strip-clear')) || 0 : 0;
-    if (c !== clear) setClear(c);
+    const el = card.current;
+    if (!el) return;
+    const pane = el.offsetParent instanceof HTMLElement ? el.offsetParent : el.parentElement;
+    const r = pane?.getBoundingClientRect();
+    const strip = parseFloat(getComputedStyle(el).getPropertyValue('--strip-clear')) || 0;
+    const area: PeekArea =
+      r && (r.width > 0 || r.height > 0)
+        ? {
+            left: Math.max(r.left, 0) - r.left,
+            top: Math.max(r.top, 0) - r.top,
+            right: Math.min(r.right, window.innerWidth) - r.left,
+            bottom: Math.min(r.bottom, window.innerHeight) - r.top - strip,
+          }
+        : { left: 0, top: 0, right: bounds.w, bottom: Math.max(0, bounds.h - strip) };
+    const w = el.offsetWidth;
+    const borderH = Math.max(0, el.offsetHeight - el.clientHeight);
+    const h = Math.max(el.offsetHeight, el.scrollHeight + borderH);
+    setMeasured((old) =>
+      old &&
+      old.w === w &&
+      old.h === h &&
+      old.area.left === area.left &&
+      old.area.top === area.top &&
+      old.area.right === area.right &&
+      old.area.bottom === area.bottom
+        ? old
+        : { w, h, area },
+    );
   });
   const stack = stackIn(env, hex);
   const forts = fortLines(env, hex);
@@ -500,11 +574,13 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
   const vehicles = stack.filter((e) => defOf(env, e.piece).kind === 'vehicle');
   const big = vehicles.length === 1 && vehicles[0]!.piece.loc.kind === 'hex' && !vehicles[0]!.piece.tags['wreck'] ? vehicles[0]!.piece.id : null;
   const W = big ? 340 : 240;
-  const H = drawnH ?? 44 + rows * 46 + (big ? 300 : 0) + (interactive ? 22 : 0);
-  // Just beside the pointer (close enough to slide onto), flipped to stay inside the pane.
-  const GAP = 10;
-  const left = at.x + GAP + W > bounds.w ? Math.max(4, at.x - GAP - W) : at.x + GAP;
-  const top = Math.max(4, Math.min(at.y - 12, bounds.h - clear - H - 4));
+  const estH = 44 + rows * 46 + (big ? 300 : 0) + (interactive ? 22 : 0);
+  const area = measured?.area ?? { left: 0, top: 0, right: bounds.w, bottom: bounds.h };
+  const { left, top, maxHeight, maxWidth } = placeStackPeek(
+    at,
+    { w: measured && measured.w > 0 ? measured.w : W, h: measured && measured.h > 0 ? measured.h : estH },
+    area,
+  );
   const row = (p: Piece, nested: boolean) => {
     const d = defOf(env, p);
     // A prisoner shows its prisoner face (the back of the white Unarmed counter; ASLRB A20.5).
@@ -614,7 +690,13 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
     <div
       ref={card}
       className={`stack-peek ${interactive ? 'interactive' : ''}`}
-      style={{ left, top, width: W }}
+      style={{
+        left,
+        top,
+        width: W,
+        ...(Number.isFinite(maxHeight) && maxHeight > 0 ? { maxHeight } : {}),
+        ...(Number.isFinite(maxWidth) && maxWidth > 0 ? { maxWidth } : {}),
+      }}
       onClick={(e) => e.stopPropagation()}
       onPointerEnter={interactive?.onEnter}
       onPointerLeave={interactive?.onLeave}

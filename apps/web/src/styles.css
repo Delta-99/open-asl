@@ -1147,7 +1147,7 @@ p.cc-hint { margin: 0; text-transform: none; letter-spacing: 0.02em; font-size: 
 
 /* ================================================================== stack peek (hover a stack) */
 .stack-peek {
-  position: absolute; z-index: 7; pointer-events: none;
+  position: absolute; z-index: 7; pointer-events: none; overflow-y: auto; overscroll-behavior: contain;
   background: rgba(10, 12, 10, 0.94); border: 1px solid var(--line-hi); border-left: 3px solid var(--brass); border-radius: 3px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75); padding: 8px 10px; animation: rise 0.15s ease-out;
 }
