@@ -1622,7 +1622,7 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .deploy.person { flex-direction: column; align-items: flex-start; gap: 10px; }
 .side-pick { display: flex; align-items: center; gap: 10px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.save-warning { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 70; padding: 8px 14px; background: var(--red); color: #fff; border-radius: 4px; font: 600 12px var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.save-warning { position: fixed; left: calc((100vw - var(--side-w)) / 2); bottom: 14px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - var(--side-w) - 24px); padding: 8px 14px; background: var(--red); color: #fff; border-radius: 4px; font: 600 12px var(--font-head); letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 
 /* match lists */
 .match-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -1755,9 +1755,13 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
    (hex readout, compass, dice, ROF choice) moves up above it rather than being hidden. */
 .game:has(~ .online-strip) { --strip-clear: 46px; }
 .online-strip { position: fixed; left: calc((100vw - var(--side-w)) / 2); bottom: 14px; transform: translateX(-50%); z-index: 58; display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px 6px; background: color-mix(in srgb, var(--panel) 92%, black); border: 1px solid var(--line-hi); border-radius: 4px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
-/* The collapsed Orders button spans the bottom on phones; keep the status strip above it. */
+/* Stack error banners above .online-strip so they do not cover Claim / Concede buttons. */
+.online-strip ~ .save-warning { bottom: 60px; }
+/* The collapsed Orders button spans the bottom on phones; keep the status strip and any warning above it. */
 @media (max-width: 900px) {
   :root.side-collapsed .online-strip { bottom: 56px; max-width: calc(100vw - 16px); }
+  :root.side-collapsed .save-warning { bottom: 56px; max-width: calc(100vw - 16px); }
+  :root.side-collapsed .online-strip ~ .save-warning { bottom: 102px; }
 }
 /* Below the dialogs (.set-backdrop, z-index 60): a briefing or settings dialog is never covered by the strip. Folded,
    it keeps only whose move it is and the button that opens it out again. */
