@@ -417,7 +417,8 @@ export function applyMatchResult(
       rulesetId: rulesetOf(scenario), scenarioId: match.scenarioId, publicPlays: FieldValue.increment(1),
       rankedResults: FieldValue.increment(ranked ? 1 : 0),
       draws: FieldValue.increment(ranked && !outcome.winner ? 1 : 0),
-      sideWins: outcome.winner && ranked ? { [outcome.winner]: FieldValue.increment(1) } : {},
+      // Only a ranked win names sideWins: a merge write of an empty map replaces the whole field, every side's count.
+      ...(outcome.winner && ranked ? { sideWins: { [outcome.winner]: FieldValue.increment(1) } } : {}),
       updatedAt: now(),
     };
     tx.set(statsRef, stats, { merge: true });

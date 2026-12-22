@@ -26,7 +26,7 @@ declare module '@asl/engine' {
   }
 }
 
-import type { Action, Ctx, HexId, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { byId, hexOf, otherSide, personnelAt, statics, unitsAt, vehiclesAt } from '../common/pieces';
 import { LEVEL_CHANGE_MF, adjacentLocs, hexOfLoc, isGroundLoc, locExists, locKey, locOf, locationAt, type LocId } from '../common/location';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -135,6 +135,12 @@ function advanceIllegal(env: QueryEnv, a: { units: PieceId[]; to: LocId; side: s
   return actionIllegal(env, a.units) ?? env.query('advance.illegal', { units: a.units, to: a.to, side: a.side, ...(a.beneath !== undefined ? { beneath: a.beneath } : {}) }, null);
 }
 
+/** Whether an entering unit the card lets enter "on/after" its turn may still enter on a later Player Turn (ASLRB A2.5). */
+export function mayEnterLater(env: QueryEnv, p: Piece): boolean {
+  const setup = statics(env).scenario.forces[p.tags['force'] as number]?.setup;
+  return setup?.kind === 'enter' && !!setup.orLater;
+}
+
 export const advanceModule: RuleModule = {
   id: 'sk1.advance',
   ref: 'SK1 3.7',
@@ -159,11 +165,13 @@ export const advanceModule: RuleModule = {
         for (const p of Object.values(ctx.state.pieces).filter((x) => x.tags['advanced']).sort(byId)) {
           setTags(ctx, p.id, { advanced: null });
         }
-        // Units due to enter that never did are eliminated (SK1 3.3).
+        // Units due to enter that never did are eliminated (SK1 3.3; ASLRB A2.5 "must enter the mapboard on that turn"),
+        // unless the card lets them enter on or after that turn: they are then due again next Player Turn.
         for (const p of Object.values(ctx.state.pieces)
           .filter((x) => x.side === ctx.state.attacker && x.loc.kind === 'offboard' && x.tags['entryTurn'] === ctx.state.turn)
           .sort(byId)) {
-          ctx.emit('piece.eliminated', { id: p.id, reason: 'failed to enter' });
+          if (mayEnterLater(ctx, p)) setTags(ctx, p.id, { entryTurn: ctx.state.turn + 1 });
+          else ctx.emit('piece.eliminated', { id: p.id, reason: 'failed to enter' });
         }
       },
     });

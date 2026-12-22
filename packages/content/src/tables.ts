@@ -295,12 +295,15 @@ function toHitRow(def: GunDef) {
 function toHit(def: GunDef, targetType: 'ITT' | 'ATT' | 'VTT', range: number): ToHitEntry | null {
   const r = toHitRow(def);
   if (!r) throw new Error(`No To Hit Chart row for ${def.id} (${toHitKey(def)})`);
+  // A shot within its own hex (range 0) takes the first column, as on the full ASL To Hit Table, whose first column
+  // is 0-6; the hex's own penalty is chart case 10 "Fire within hex" (SK4 3.2.4, ASLRB C5.5).
+  const near = Math.max(range, 1);
   if (targetType === 'VTT') {
-    const i = VTT_BANDS.findIndex(([a, b]) => range >= a && range <= b);
+    const i = VTT_BANDS.findIndex(([a, b]) => near >= a && near <= b);
     return i < 0 ? null : (r.vtt?.[i] ?? null);
   }
   if (targetType === 'ITT') {
-    const i = ITT_BANDS.findIndex(([a, b]) => range >= a && range <= b);
+    const i = ITT_BANDS.findIndex(([a, b]) => near >= a && near <= b);
     return i < 0 ? null : (r.itt?.[i] ?? null);
   }
   if (!r.att) return null;

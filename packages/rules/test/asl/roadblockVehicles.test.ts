@@ -190,15 +190,16 @@ describe('B9.36: against non-ordnance the vehicle receives the wall TEM (or in-h
     expect(labels(r)).not.toMatch(/wall TEM/);
   });
 
-  it('in woods (no WA for a vehicle) it takes the better of the woods +1 and the wall +2 against a firer without WA; with the firer holding WA, the woods only', () => {
+  it('in woods (no WA for a vehicle) it takes the better of the woods +1 and the wall +2 against a firer without WA; with the firer holding WA, the better of the woods +1 and the CE +2 (D5.31; Q&A to D.8 & D5.31)', () => {
     const woods = { uN6: { terrain: 'woods' } } as Record<string, HexTerrainSpec>;
     const across = fire([ce(), { id: 'g', def: 'ge.467', side: 'ge', hex: 'uN3' }], 'g', { terrain: woods });
     expect(crewResult(across.r)).toMatchObject({ finalDr: 8 });
     expect(labels(across.r)).toMatch(/\+1 wall TEM \(roadblock N5–N6, \+2 in place of the in-hex TEM\)/);
     const wa = fire([ce(), { id: 'g', def: 'ge.467', side: 'ge', hex: 'uN5' }], 'g', { terrain: woods });
     expect(hasWa(wa.engine.env(wa.state), wa.state.pieces['g']!)).toBe(true);
-    expect(crewResult(wa.r)).toMatchObject({ finalDr: 7 });
-    expect(labels(wa.r)).not.toMatch(/wall TEM|Crew Exposed/);
+    expect(crewResult(wa.r)).toMatchObject({ finalDr: 8 });
+    expect(labels(wa.r)).not.toMatch(/wall TEM/);
+    expect(labels(wa.r)).toMatch(/\+1 Crew Exposed \(\+2 in place of the \+1 TEM\)/);
   });
 
   it('a firer whose elevation advantage beats the range cuts the wall TEM; at 0 the CE DRM is back (B9.33, D5.31)', () => {

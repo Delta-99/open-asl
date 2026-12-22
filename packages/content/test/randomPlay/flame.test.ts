@@ -60,7 +60,7 @@ describe('Flamethrowers and Molotov Cocktails in random play (ASLRB A22)', () =>
         if (a.type === 'endPhase') return state.phase === 'MPh' ? 1 : 3;
         return 1;
       });
-      const runs: [number, string?][] = [[401], [403, 'mol-pbf'], [404, 'mol-dff'], [405, 'mol-afv'], [407, 'mol-kindle'], [408, 'ft-long'], [409, 'ft-afv'], [410, 'ft-hidden-afv']];
+      const runs: [number, string?][] = [[401], [403, 'mol-pbf'], [413, 'mol-pbf'], [404, 'mol-dff'], [405, 'mol-afv'], [407, 'mol-kindle'], [408, 'ft-long'], [409, 'ft-afv'], [410, 'ft-hidden-afv']];
       for (const [seed, fixture] of runs) {
         const where = `${id} seed ${seed}${fixture ? ` ${fixture}` : ''}`;
         const check = turnBoundaryCheck(where);

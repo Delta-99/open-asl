@@ -59,3 +59,67 @@ describe('Anti-Tank Rifles (SK4 4.4.4)', () => {
     expect(env.query('fire.illegal', { decl: { units: [], sw: ['a'], target: 'yY5' }, mode: 'prep', side: 'ru' }, null)).toMatch(/out of range/);
   });
 });
+
+describe('an ATR is no Subsequent First Fire weapon (SK4 3.3.1; ASLRB A8.3, A8.31)', () => {
+  // SK4 3.3.1: a unit marked First Fire may fire again "with its own FP and/or MG"; ASLRB A8.3: "Only Small Arms [EXC:
+  // MOL], MG, and IFE can be used as Subsequent First Fire", Small Arms being inherent FP (Index); FPF is one of its
+  // options (A8.31). A German squad moves zI4 → zJ4 toward a Russian 8-1 in zK5 holding an ATR.
+  const defend = (atrHolder: 'l' | 'q', marks: Record<string, string> = {}) =>
+    makeEngine({
+      board: 'z',
+      scenario: { ...RU_VS_GE, firstSide: 'ge' },
+      extra,
+      tables,
+      startPhase: 'MPh',
+      dice: [4, 3, 4, 3, 4, 3, 4, 3],
+      pieces: [
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'zI4' },
+        { id: 'l', def: 'ru.L81', side: 'ru', hex: 'zK5', tags: marks['l'] ? { fire: marks['l'] } : {} },
+        { id: 'q', def: 'ru.447', side: 'ru', hex: 'zK5', tags: marks['q'] ? { fire: marks['q'] } : {} },
+        { id: 'a', def: 'ru.ATR', side: 'ru', heldBy: atrHolder, tags: marks['a'] ? { fire: marks['a'] } : {} },
+      ],
+    });
+  const step = (engine: Engine, state: GameState) => {
+    let s = act(engine, state, { type: 'move.start', units: ['g1'] }).state;
+    s = act(engine, s, { type: 'move.step', to: 'zJ4' }).state;
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ru' });
+    return s;
+  };
+  const atrShots = (engine: Engine, s: GameState) => engine.legalActions(s, 'ru').filter((a) => a.type === 'defFire' && (a['decl'] as { sw: string[] }).sw.includes('a'));
+
+  it('an ATR that First Fired is neither offered nor allowed to fire again in the MPh', () => {
+    const { engine, state } = defend('l', { a: 'first' });
+    const s = step(engine, state);
+    expect(atrShots(engine, s)).toEqual([]);
+    expect(() => act(engine, s, { type: 'defFire', decl: { units: [], sw: ['a'], target: 'zJ4' } })).toThrow(/Subsequent First Fire/);
+    // The squad beside it, unmarked, still First Fires.
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'defFire' && (a['decl'] as { units: string[] }).units.includes('q'))).toBe(true);
+  });
+
+  it('a squad marked First Fire may not fire its unfired ATR in its Subsequent First Fire', () => {
+    // Its ATR, unfired, may still First Fire on its own (a squad fires one SW apart from its own FP, SK1 4.0).
+    const { engine, state } = defend('q', { q: 'first' });
+    const s = step(engine, state);
+    expect(atrShots(engine, s).every((a) => (a['decl'] as { units: string[] }).units.length === 0)).toBe(true);
+    expect(() => act(engine, s, { type: 'defFire', decl: { units: ['q'], sw: ['a'], target: 'zJ4' } })).toThrow(/Subsequent First Fire/);
+    const own = act(engine, s, { type: 'defFire', decl: { units: ['q'], sw: [], target: 'zJ4' } }).state;
+    expect(own.pieces['q']!.tags['fire']).toBe('final');
+  });
+
+  it('an unmarked ATR First Fires and is marked First Fire; the next Player Turn clears it and it fires again', () => {
+    const { engine, state } = defend('l');
+    let s = step(engine, state);
+    s = act(engine, s, { type: 'defFire', decl: { units: [], sw: ['a'], target: 'zJ4' } }).state;
+    expect(s.pieces['a']!.tags['fire']).toBe('first');
+    // On through the German Player Turn into the Russian one: the marker is gone and the ATR Prep Fires.
+    let i = 0;
+    while (!(s.attacker === 'ru' && s.phase === 'PFPh')) {
+      const d = engine.currentDecision(s)!;
+      const type = d.kind === 'firstFire' ? 'defPass' : 'endPhase';
+      s = engine.submit(s, { type, side: d.owner, decisionId: d.id } as never).state;
+      if (++i > 200) throw new Error(`stuck in ${s.phase}`);
+    }
+    expect(s.pieces['a']!.tags['fire']).toBeUndefined();
+    expect(engine.env(s).query('fire.illegal', { decl: { units: [], sw: ['a'], target: 'zJ4' } as never, mode: 'prep', side: 'ru' }, null)).toBeNull();
+  });
+});

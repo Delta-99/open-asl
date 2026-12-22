@@ -11,12 +11,14 @@ describe('curated leader names', () => {
         const env = engine.env(state);
         const pieces = Object.values(state.pieces);
         const expected = [
+          ['al.L80', `${scenario.nationalityNames?.al ?? 'Allied Minor'} 8-0 leader (Arijs)`],
           ['am.L80', 'American 8-0 leader (Franklund)'],
           ['am.L81', 'American 8-1 leader (Sgt Ulen)'],
           ['am.L91', 'American 9-1 leader (Stewart)'],
           ['am.L92', 'American 9-2 leader (Hagan)'],
           ['br.L80', `${scenario.nationalityNames?.br ?? 'British'} 8-0 leader (Ambrose)`],
           ['ge.L70', 'German 7-0 leader (Wily)'],
+          ['ge.L81', 'German 8-1 leader (Xavier)'],
           ['ge.L91', 'German 9-1 leader (Marell)'],
           ['ru.L80', 'Russian 8-0 leader (Owlx)'],
           ['ru.L81', 'Russian 8-1 leader (Kluykov)'],

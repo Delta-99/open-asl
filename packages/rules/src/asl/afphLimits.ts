@@ -11,7 +11,8 @@ import { setTags } from '../sk1/status';
  *   AFPh—assuming they were Recovered during that MPh (4.44)." A weapon moved only if it was possessed while its holder
  *   expended MF (Q&A [K33] to A4.41: a unit may fire it "only if not having expended any MF while possessing this SW"; a
  *   SMOKE attempt while holding it counts: "the MMG 'moved'"). The MF of the Recovery itself is spent before the weapon is
- *   possessed. The Starter Kit refuses any such weapon whose holder moved (SK1 3.5, SK4 3.5), and keeps doing so.
+ *   possessed. The Starter Kit bars a weapon that moved (SK1 3.4, SK4 3.5): one carried a hex, or held while its holder
+ *   moved, but not one Recovered where it lay (sk1 `recoveredHere`).
  * - Each weapon possessed while MF are spent is tagged `mfHeld` for the rest of the Player Turn (cleared with `moved` at
  *   the end of the CCPh).
  * The one-shot and no-Intensive-Fire limits and Case B are the shared rules (SK1 3.5, C5.2). Not here: a German dm

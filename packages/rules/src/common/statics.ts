@@ -705,7 +705,12 @@ export interface ScenarioDef {
   needs?: string[];
   /** `columns` limits the playable hexrows of a board, e.g. ['A', 'V']. */
   /** `rows`: the playable hex numbers when the card cuts a board across ("hexes A-Q numbered ≤ 6"). */
-  boards: { board: string; position: string; rotation?: 0 | 180; columns?: [string, string]; rows?: [number, number] }[];
+  /**
+   * `art`: board art this scenario's map draws beyond what its rules pick (packages/content/src/boardArt.ts): `base`, a
+   * whole other drawing of the board (a scenario map with a river drawn in); `overlays`, transparent layers laid on it in
+   * order (woods drawn as rubble). Each names one of the board's art layers.
+   */
+  boards: { board: string; position: string; rotation?: 0 | 180; columns?: [string, string]; rows?: [number, number]; art?: { base?: string; overlays?: string[] } }[];
   /**
    * Which board-relative side (row 1 = N, column A = W) each scenario direction names, when the
    * card's north arrow is not the boards' own north. Edges in forces / VC use scenario directions.
@@ -888,6 +893,11 @@ export interface ScenarioForce {
          * it waits until then.
          */
         appear?: boolean;
+        /**
+         * The card lets the force enter "on/after" `turn`: a unit that has not entered by the end of an APh of its side is
+         * due again the next Player Turn instead of being eliminated (ASLRB A2.5 otherwise requires entry on that turn).
+         */
+        orLater?: true;
       }
     /**
      * Placed by a dice roll from a chosen hex (S22 SSR 1: stacks scattered around a "rendezvous" hex); the

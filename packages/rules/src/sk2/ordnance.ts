@@ -64,7 +64,7 @@ import {
 import { isWoodsRoad, smoke58Counters, smoke58Markers, splitHindrance, targetHexHindrance, terrainOf, type TargetHindrance } from '../sk1/terrain';
 import { AMMO_NAME, AMMO_OUT, ammoColumn, ammoKinds, ammoOut, ammoStatus, defaultAmmo, isSmokeAmmo, leavesResidual, specialAmmoOf } from './ammo';
 import { caChangeDrm, inCoveredArc, mountLabel, nearestSpine, spineChange } from './arc';
-import { emplacementThDrm, revealGun } from './guns';
+import { emplacementLabel, emplacementThDrm, revealGun } from './guns';
 import { T2, caTurnedIllegal, coveredArc, isHidden, isMgOrdnance, ACQ_CLEAR, acqClearOf, acqCandidates, acquisitionOf, allOrdnanceHeldBy, ordnanceOf, shotWeaponOf } from './status';
 import { drNeeded, noteOriginalDr } from '../common/dice';
 
@@ -704,7 +704,9 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
   const map = statics(env).map;
   if (!locExists(env, shot.target)) return 'Unknown target hex';
   const sc = shotContext(env, shot, mode, side, moving ? { moving } : {});
-  if (sc.range === 0 && shot.targetType !== 'VTT') return 'Cannot fire into own hex';
+  // A Gun or MA may fire into its own hex, which is part of its Covered Arc (SK4 3.2.4; a vehicle's Bounding First Fire
+  // "including vs units in the AFV's own hex", SK4 3.3.2.2; ASLRB C3.2 and its Q&A). Only the Area Target Type may not.
+  if (sc.range === 0 && shot.targetType === 'ATT') return 'The Area Target Type cannot be used in the firer’s own hex';
   if (shot.targetType === 'VTT') {
     // The Vehicle Target Type is fired at one enemy vehicle that is not a wreck (SK4 3.2.4); never by a Mortar.
     const tv = sc.targetVehicle ? env.state.pieces[sc.targetVehicle] : undefined;
@@ -733,9 +735,9 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
   } else if (shot.ca !== undefined) {
     if (!Number.isInteger(shot.ca) || shot.ca < 0 || shot.ca > 5) return 'Covered Arc is a hexspine 0-5';
     if (isPinned(manner)) return 'A pinned Gun cannot change its Covered Arc';
-    if (!inCoveredArc(map.hex(sc.hex)!.cube, shot.ca, map.hex(hexOfLoc(shot.target))!.cube)) return 'The target is outside the new Covered Arc';
-  } else if (!inCoveredArc(map.hex(sc.hex)!.cube, coveredArc(g), map.hex(hexOfLoc(shot.target))!.cube)) {
-    return 'The target is outside the Covered Arc (turn the Gun first)';
+    if (!inCoveredArc(map.hex(sc.hex)!.cube, shot.ca, map.hex(caAimHex(env, sc.hex, shot.target, side))!.cube)) return 'The target is outside the new Covered Arc';
+  } else if (!inCoveredArc(map.hex(sc.hex)!.cube, coveredArc(g), map.hex(caAimHex(env, sc.hex, shot.target, side))!.cube)) {
+    return sc.range === 0 ? 'It entered this hex from outside the Covered Arc: turn the Gun to the hexside it came through first (SK4 3.2.4)' : 'The target is outside the Covered Arc (turn the Gun first)';
   }
   if (sc.def.minRange !== undefined && sc.range < sc.def.minRange) return 'Inside the minimum range';
   if (sc.def.maxRange !== undefined && sc.range > sc.def.maxRange) return isMgOrdnance(sc.def) ? `A MG fires as ordnance only within its normal range (${sc.def.maxRange} hexes, SK4 4.1)` : 'Beyond the maximum range';
@@ -1371,6 +1373,20 @@ function resolveHitBase(ctx: Ctx, sc: ShotCtx, h: HitInfo, targets: PieceId[], r
  */
 const OUTSIDE_TH = new Set(['sk2.th.latwAfph', 'sk2.th.backblast', 'sk2.th.cx', 'sk2.th.apcr-range', 'sk2.th.hindrance', 'sk2.th.leadership', 'sk2.th.caChange', 'sk2.th.intensive', 'sk2.th.nonQualified', 'sk2.th.captured', 'sk2.th.afph', 'sk2.th.pinned']);
 
+/**
+ * The hex whose place in the Covered Arc decides a shot at `target`: the target hex itself, which for a Gun's own hex is
+ * always in its CA (SK4 3.2.4), except during the enemy MPh, when its own hex is "part of its CA ... only if an entering
+ * unit enters through a hexside of the appropriate weapon's CA or if the weapon changes its CA to encompass the hexside
+ * as the unit enters" (SK4 3.2.4; ASLRB C3.2 Q&A): then the hex the mover came from, whose hexside it crossed.
+ */
+export function caAimHex(env: QueryEnv, firerHex: HexId, target: LocId, side: SideId): HexId {
+  const th = hexOfLoc(target);
+  if (th !== firerHex || env.state.phase !== 'MPh' || side === env.state.attacker) return th;
+  const ms = moveState(env);
+  const from = ms?.hex === th ? ms.from : null;
+  return from && from !== th && statics(env).map.hex(from) ? from : th;
+}
+
 /** Shots the AI/tests can take: one per Gun, target hex and usable Target Type (turning the Gun if it must). */
 export function simpleShots(env: QueryEnv, side: SideId, targets: HexId[], mode: FireMode, moving?: PieceId[]): OrdnanceShot[] {
   const out: OrdnanceShot[] = [];
@@ -1397,11 +1413,11 @@ export function simpleShots(env: QueryEnv, side: SideId, targets: HexId[], mode:
       const th = map.hex(hexOfLoc(t));
       if (!th) continue;
       const vehicleThere = !!vttTargetAt(env, t, side);
-      if (t === hex && !vehicleThere) continue;
       // A Light Mortar has no Covered Arc: every hex is covered; so for a mortar ≤ 82mm a lone SMC fires as one (A21.13).
       const asLight = helper === undefined && !asHero && env.query('ordnance.asLightMortar', { weapon: g.id }, false);
-      const covered = !!def.light || asLight || inCoveredArc(map.hex(hex)!.cube, coveredArc(g), th.cube);
-      const near = covered ? null : nearestSpine(map.hex(hex)!.cube, coveredArc(g), th.cube);
+      const aim = map.hex(caAimHex(env, hex, t, side))!.cube;
+      const covered = !!def.light || asLight || inCoveredArc(map.hex(hex)!.cube, coveredArc(g), aim);
+      const near = covered ? null : nearestSpine(map.hex(hex)!.cube, coveredArc(g), aim);
       if (!covered && near === null) continue;
       const ca = near ?? undefined;
       const types: TargetType[] = [];
@@ -1572,7 +1588,7 @@ export const ordnanceModule: RuleModule = {
     th('intensive', 'case 9', '+2 Intensive Fire', (sc) => !!sc.shot.intensive, () => 2);
     th('backblast', 'SK4 4.4.3', '+2 firing from a building (no Backblast)', (sc, env) => !sc.shot.backblast && shotBackblast(env, sc) === 'choice', () => 2);
     th('tem', 'case 17', (sc, env) => `+${env.query('hex.tem', { hex: sc.target }, 0)} TEM (${terrainOf(env, sc.target).name})`, (sc, env) => temOnToHit(sc) && env.query('hex.tem', { hex: sc.target }, 0) !== 0 && !onWoodsRoad(env, woodsRoadMover(env, sc), [sc.loc ?? sc.hex], sc.target, !!sc.losBlind), (sc, env) => env.query('hex.tem', { hex: sc.target }, 0));
-    th('emplacement', 'SK4 6.3', (sc, env) => `+${emplacementThDrm(env, sc.target, sc.side)} Emplacement TEM`, (sc, env) => sc.shot.targetType === 'ITT' && emplacementThDrm(env, sc.target, sc.side) > 0, (sc, env) => emplacementThDrm(env, sc.target, sc.side), thSecret('emplacement'));
+    th('emplacement', 'SK4 6.3', (sc, env) => emplacementLabel(env, sc.target, emplacementThDrm(env, sc.target, sc.side)), (sc, env) => sc.shot.targetType === 'ITT' && emplacementThDrm(env, sc.target, sc.side) > 0, (sc, env) => emplacementThDrm(env, sc.target, sc.side), thSecret('emplacement'));
     // Case 18 in two parts: the Hindrance outside the target hex lowers Residual FP (`OUTSIDE_TH`); the target hex's own
     // Smoke does not (SK1 3.3.1, ASLRB A8.26).
     th('hindrance', 'case 18', (sc) => `+${splitHindrance(sc.hindrance, sc.targetHindrance).outside} LOS Hindrance`, (sc) => splitHindrance(sc.hindrance, sc.targetHindrance).outside > 0, (sc) => splitHindrance(sc.hindrance, sc.targetHindrance).outside);

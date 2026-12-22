@@ -151,6 +151,34 @@ describe('end-of-phase confirmation', () => {
     expect(t.state.pieces['a2']!.loc.kind).toBe('eliminated');
   });
 
+  // A card's "enter on/after Turn 1" lets the force wait offboard for a later turn (ASLRB A2.5).
+  const onOrAfter = { forces: [{ side: 'am', units: [], setup: { kind: 'enter' as const, turn: 1, orLater: true as const, edge: 'N' } }] };
+  const waiting = (startPhase: string) =>
+    makeEngine({
+      startPhase,
+      scenario: onOrAfter,
+      pieces: [
+        { id: 'a2', def: 'am.747', side: 'am', tags: { force: 0 } },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yP9' },
+      ],
+      extra: [reinforcement('a2', 'N', 1)],
+    });
+
+  it('Movement Phase: a reinforcement that may enter on a later turn is told it may wait', () => {
+    const { engine, state } = waiting('MPh');
+    const w = warn(engine, state)!;
+    expect(w.lines[0]).toMatch(/1 reinforcement is still off board\. The scenario lets it enter on this or a later turn/);
+    expect(w.lines.join(' ')).not.toMatch(/eliminated/);
+  });
+
+  it('Advance Phase: a reinforcement that may enter on a later turn is not about to be eliminated', () => {
+    const { engine, state } = waiting('APh');
+    expect(warn(engine, state)?.severe).toBeFalsy();
+    const t = act(engine, state, { type: 'endPhase' });
+    expect(t.state.pieces['a2']!.loc.kind).toBe('offboard');
+    expect(t.state.pieces['a2']!.tags['entryTurn']).toBe(2);
+  });
+
   it('Advance Phase: asks while units could advance and none has, then not once one has', () => {
     const { engine, state } = makeEngine({
       startPhase: 'APh',

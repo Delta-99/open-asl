@@ -56,6 +56,25 @@ const SIDE_PX = 1;
 const onBothSides = (isObstacle: (x: number, y: number) => boolean, x: number, y: number, nx: number, ny: number): boolean =>
   isObstacle(x + nx * SIDE_PX, y + ny * SIDE_PX) && isObstacle(x - nx * SIDE_PX, y - ny * SIDE_PX);
 
+/**
+ * Steps (half pixels) the thread may run over obstacle art before it has crossed the depiction, art on both sides or not.
+ * The terrain raster is coarser than the printed art: where a thread cuts across a building's corner the raster can show the
+ * art on one side only, though the corner is visible on both sides of the thread on the board. A thread that touches the
+ * art (a step or two) grazes it; one that runs over it for 2 px has gone through it (SK4 3.2.1, ASLRB A6.1).
+ */
+const CROSS_STEPS = 4;
+
+/** Counts the thread's consecutive steps over obstacle art: `onArt(s)` at each step `s` that is on the art, true once it has crossed it. */
+function artRun() {
+  let run = 0;
+  let last = -2;
+  return (s: number): boolean => {
+    run = last === s - 1 ? run + 1 : 1;
+    last = s;
+    return run >= CROSS_STEPS;
+  };
+}
+
 export interface RasterSource {
   w: number;
   h: number;
@@ -264,6 +283,7 @@ export function pixelTracers(
     const orchardEnds = new Set<HexId>();
     const offRoad = orchardRoadTracker();
     let hillRun = 0;
+    const onArt = artRun();
     let sinceHigher = Infinity;
     for (let s = 0; s <= steps; s++) {
       // LOS is reciprocal (ASLRB A6.5): the k-th point from one end is exactly the k-th from the other end's side, to the
@@ -321,7 +341,7 @@ export function pixelTracers(
           continue;
         }
       }
-      if (obstacle.has(code) && onBothSides(isObstacle, x, y, sx, sy)) return { clear: false, crossed, blockedAt: { x, y } };
+      if (obstacle.has(code) && (onArt(s) || onBothSides(isObstacle, x, y, sx, sy))) return { clear: false, crossed, blockedAt: { x, y } };
       // A hindrance depiction under the thread hinders in the hex it is drawn in (SK1 1.1.1: "every
       // grain hex ... in which the LOS crosses the grain depiction"), even when that hex's terrain,
       // taken at its centre, is something else: board y's grain field at M9 runs well into N8. A mere
@@ -456,6 +476,7 @@ function losAtTracer(t: {
       /** Obstacles passed over: the highest per hex and kind, with the last pixel seen (the far edge). */
       const over = new Map<string, HeightObstacle>();
       let hillRun = 0;
+      const onArt = artRun();
       let sinceHigher = Infinity;
       let orchardsOver = 0;
       const blocked = (x: number, y: number, hex: MapHex, terrain: string, crest = false): LosResult => ({
@@ -528,7 +549,7 @@ function losAtTracer(t: {
           continue;
         }
         const inherentObs = t.inherentObstacle ? owners.find(t.inherentObstacle) : undefined;
-        if (inherentObs || (t.obstacle.has(code) && onBothSides(isObstacle, x, y, sx, sy))) {
+        if (inherentObs || (t.obstacle.has(code) && (onArt(s) || onBothSides(isObstacle, x, y, sx, sy)))) {
           const isWoods = !inherentObs && WOODS.has(code);
           const building = inherentObs || isWoods ? undefined : isBuilding(owner) ? owner : isBuilding(o2?.h) ? o2!.h : undefined;
           const hex = inherentObs ?? building ?? owner;

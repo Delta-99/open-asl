@@ -625,7 +625,8 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
     if (step === 'withdraw') return;
     if (step === 'arrange') {
       const m = /^stack:(.+)$/.exec(zone);
-      if (m && m[1] !== id) {
+      // Dropped back on the unit he already sits on: nothing to change, so nothing is sent.
+      if (m && m[1] !== id && m[1] !== u.stackedOn) {
         const err = run({ type: 'stack.leaderOn', leader: id, on: m[1]! });
         setError(err);
         if (!err) playSfx('ui.flip');

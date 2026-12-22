@@ -168,7 +168,9 @@ describe('Emplacement (SK4 6.3)', () => {
       return t.events.find((e) => e.type === 'sk1.fire.result')!.payload as { drm?: number; explain?: { label?: string }[] };
     };
     expect(shoot({})).toMatchObject({ drm: 2, explain: [{ label: '+2 Emplacement TEM' }] });
-    expect(shoot({ yO5: { terrain: 'woods' } })).toMatchObject({ drm: 1, explain: [{ label: '+1 Emplacement TEM' }] });
+    expect(shoot({ yO5: { terrain: 'woods' } })).toMatchObject({ drm: 1, explain: [{ label: '+1 Emplacement TEM (+2 in place of the +1 TEM)' }] });
+    // A hut's +1 (SK4 8.2.1): Emplacement makes it +2 in all, never +3.
+    expect(shoot({ yO5: { terrain: 'hut' } })).toMatchObject({ drm: 1, explain: [{ label: '+1 Emplacement TEM (+2 in place of the +1 TEM)' }] });
     expect(shoot({ yO5: { terrain: 'building-stone' } }).drm).toBeUndefined();
   });
   it('a broken crew with an emplaced Gun need not rout for Open Ground, only for an adjacent enemy', () => {

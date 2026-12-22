@@ -4,7 +4,7 @@ import { hexOfLoc, locExists } from '../common/location';
 import type { DrNeededFire } from '../common/dice';
 import type { IftResult } from '../common/statics';
 import { isKnownTo, isVisibleTo } from '../sk1/known';
-import { areaFireColumn, attackFp, iftColumn, mgLongTargets, opportunityFirer, outsideDrm, residualFpLeft, rofEndedByFinal, withoutSecrets, type FireAttackCtx } from '../sk1/fire';
+import { areaFireColumn, attackFp, iftColumn, mgLongTargets, opportunityFirer, outsideDrm, RESIDUAL_OUTSIDE_DRMS, residualFpLeft, rofEndedByFinal, withoutSecrets, type FireAttackCtx } from '../sk1/fire';
 import { gun, isBroken, isPinned, mmc, pieceOf } from '../sk1/status';
 import { isHidden } from '../sk2/status';
 import { ammoShortage } from './ammoShortage';
@@ -108,7 +108,7 @@ function attackYields(env: QueryEnv, item: DrNeededFire['attacks'][number], f: D
 
   // A Cowering DR leaves less Residual FP than another (A8.2, A7.9): the DR decides how much.
   if (shift > 0 && full !== null && (f.mode === 'first' || f.mode === 'subsequentFirst') && env.query('fire.leavesResidual', { attack }, true)) {
-    const outside = outsideDrm(drmRes, env.query('fire.residualOutside', { attack }, ['sk1.drm.hindrance', 'sk1.drm.cx', 'sk1.drm.leadership']));
+    const outside = outsideDrm(drmRes, env.query('fire.residualOutside', { attack }, [...RESIDUAL_OUTSIDE_DRMS]));
     const bonus = env.query('fire.residualBonus', { target: attack.target, attack }, 0);
     const cowered = iftColumn(env, fp, shift);
     if (residualFpLeft(env, full, outside, bonus) !== (cowered === null ? 0 : residualFpLeft(env, cowered, outside, bonus))) return true;

@@ -1,5 +1,6 @@
 export * from './los';
 export * from './maps';
+export * from './boardArt';
 export * from './buildingLevels';
 export * from './counters';
 export * from './tables';

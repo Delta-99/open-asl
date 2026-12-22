@@ -46,17 +46,30 @@ export function otExposedParts(env: QueryEnv, attack: FireAttackCtx, unit: Piece
 /** A Buttoned Up Open-Topped AFV fired on from its own hex: its crew is still vulnerable (SK4 7.13; ASLRB A7.211). */
 const otOwnHex = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId) => otExposedParts(env, attack, unit).length > 0;
 
-/** Whether an IFT attack on a vehicle's crew takes the CE DRM (SK4 7.7, 7.13): CE, or BU Open-Topped fired on from its own hex, not vs the ATT, never on top of a positive hex TEM (a Snap Shot ignores that TEM, ASLRB A8.15; so does fire at a unit in Bypass, B23.31, when `noHexTem`). */
 /**
- * Whether a Crew Exposed crew (or a BU Open-Topped one fired on from its own hex) takes the +2 CE DRM: "never on top of other
- * positive TEM" (SK4 7.7), judged by the TEM the attack actually takes: none for a vehicle moving along a Woods-Road (SK1
- * 1.1.1), whose woods TEM is struck from the attack.
+ * The hex TEM an attack on a vehicle's crew takes: none for a Snap Shot (ASLRB A8.15), a vehicle moving along a Woods-Road,
+ * whose woods TEM is struck from the attack (SK1 1.1.1), or a unit in Bypass when `noHexTem` (B23.31).
  */
-export const ceDrmApplies = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId, noHexTem = false): boolean =>
-  !!vehicle(env, pieceOf(env, unit)) &&
-  (isCe(pieceOf(env, unit)) || otOwnHex(env, attack, unit)) &&
-  attack.ordnance?.targetType !== 'ATT' &&
-  (noHexTem || !!attack.snap || attackOnWoodsRoad(env, attack) || env.query('hex.tem', { hex: attack.target }, 0) <= 0);
+const crewHexTem = (env: QueryEnv, attack: FireAttackCtx, noHexTem: boolean): number =>
+  noHexTem || !!attack.snap || attackOnWoodsRoad(env, attack) ? 0 : Math.max(0, env.query('hex.tem', { hex: attack.target }, 0));
+
+/**
+ * Whether a Crew Exposed crew (or a BU Open-Topped one fired on from its own hex) takes its CE DRM (SK4 7.7, 7.13), not vs
+ * the ATT. "The CE DRM is not cumulative with other positive TEM" (SK4 7.7; ASLRB D5.31): the crew takes the better of
+ * the two (Q&A to D.8 & D5.31: a CE crew "may claim TEM DRM instead of CE DRM" against an attack on its whole Location), so
+ * the CE DRM applies whenever it exceeds the hex TEM the attack takes, in place of that TEM (`ceDrmOver`).
+ */
+export const ceDrmApplies = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId, noHexTem = false): boolean => {
+  const d = vehicle(env, pieceOf(env, unit));
+  if (!d || !(isCe(pieceOf(env, unit)) || otOwnHex(env, attack, unit)) || attack.ordnance?.targetType === 'ATT') return false;
+  const tem = crewHexTem(env, attack, noHexTem);
+  // An ordnance hit already took the hex TEM on its To Hit DR (SK4 3.2.4): the crew claimed it there, so no CE DRM on top.
+  return attack.ordnance ? tem <= 0 : d.ceDrm > tem;
+};
+
+/** What the CE DRM adds on top of the hex TEM the IFT attack already takes: the CE DRM in place of that TEM. */
+const ceDrmOver = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId): number =>
+  vehicle(env, pieceOf(env, unit))!.ceDrm - (attack.ordnance ? 0 : crewHexTem(env, attack, false));
 
 /*
  * Fire by and at vehicles (SK4 3.2.4, 7.2, 7.7, 7.11, 7.12; To Hit cases 10, 13, 15, 22, 24, 25).
@@ -366,16 +379,20 @@ export const vehicleFireModule: RuleModule = {
     r.suppress<'ordnance.thDrm'>({ id: 'sk3.th.suppress.ffmo-vehicle', query: 'ordnance.thDrm', target: 'sk2.th.ffmo', when: (sc) => !!sc.movingInfo?.vehicle });
 
     // ---------------------------------------------------------------- IFT fire at vehicles
-    // A Crew Exposed crew is protected by +2 (SK4 7.7), never on top of other positive TEM.
+    // A Crew Exposed crew is protected by +2 (SK4 7.7), the better of it and the hex TEM, never both.
     r.contribute({
       id: 'sk3.drm.ce',
       query: 'fire.unitDrm',
       ref: 'SK4 7.7',
-      label: ({ unit }, env) => `+${vehicle(env, pieceOf(env, unit))!.ceDrm} Crew Exposed`,
+      label: ({ unit, attack }, env) => {
+        const ce = vehicle(env, pieceOf(env, unit))!.ceDrm;
+        const over = ceDrmOver(env, attack, unit);
+        return over === ce ? `+${ce} Crew Exposed` : `+${over} Crew Exposed (+${ce} in place of the +${ce - over} TEM)`;
+      },
       // A Buttoned Up Open-Topped crew fired on from its own hex is vulnerable with the same DRM (SK4 7.13 "normal CE DRM
       // applies"; ASLRB A7.211). A full ASL Snap Shot ignores the hex's TEM (ASLRB A8.15), so the CE DRM is not on top of it.
       when: ({ unit, attack }, env) => ceDrmApplies(env, attack, unit),
-      apply: (v, { unit }, env) => v + vehicle(env, pieceOf(env, unit))!.ceDrm,
+      apply: (v, { unit, attack }, env) => v + ceDrmOver(env, attack, unit),
     });
     // Area Target Type vs an AFV (7.11): -1 when all its Armor Factors are ≤ 4, +1 when all are ≥ 8.
     r.contribute({

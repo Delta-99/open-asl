@@ -1,5 +1,6 @@
 import type { HexId, PieceId, QueryEnv, SideId } from '@asl/engine';
 import {
+  caAimHex,
   AMMO_NAME,
   hexName,
   ammoColumn,
@@ -105,7 +106,8 @@ export function caChangeFor(env: QueryEnv, gunId: PieceId, target: HexId, helper
   const g = env.state.pieces[gunId];
   // A target named by its Location (a cave, ASLRB G11; an upper level) is turned to as its hex.
   const from = at ? map.hex(hexOfLoc(at)) : undefined;
-  const to = map.hex(hexOfLoc(target));
+  // Its own hex during the enemy MPh: turned to the hexside the mover came in through (SK4 3.2.4, `caAimHex`).
+  const to = at && g ? map.hex(caAimHex(env, hexOfLoc(at), target, g.side)) : undefined;
   if (!from || !g || !to) return null;
   // A Light Mortar or other SW has no Covered Arc to turn (SK4 4.5); nor a mortar a lone SMC fires as a light mortar (C9.2).
   if (shotWeaponOf(env, g)?.light || env.query('ordnance.asLightMortar', { weapon: gunId, ...(helper !== undefined ? { helper } : {}) }, false)) return null;

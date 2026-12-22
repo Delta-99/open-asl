@@ -191,9 +191,10 @@ export const TABLES: Tables = {
   ccKillHth: (odds) => ({ '1:6': 3, '1:4': 4, '1:3': 5, '1:2': 6, '1:1': 7, '3:2': 8, '2:1': 9, '3:1': 10, '4:1': 11, '6:1': 12, '8:1': 13, '10:1': 14 })[odds] ?? 0,
   leaderCreation: () => null,
   // Fixture To Hit Chart matching the SK4 To Hit Examples: ITT 10(5) 9(4) 8(3) 7(3) 7(3) 6(2) by range
-  // band, red one lower; ATT red 7 to 12 hexes, 9 beyond. Columns by caliber (88 → 16, 75 → 12).
+  // band, red one lower; ATT red 7 to 12 hexes, 9 beyond. Columns by caliber (88 → 16, 75 → 12). Range 0 (within the
+  // hex) takes the first column, as the content tables do (ASLRB C5.5).
   toHit(_def, targetType, range) {
-    if (range > 24 || range < 1) return null;
+    if (range > 24 || range < 0) return null;
     if (targetType === 'VTT') return { black: range <= 6 ? 10 : range <= 12 ? 9 : range <= 18 ? 8 : 7, ch: 2, red: range <= 6 ? 10 : range <= 12 ? 8 : range <= 18 ? 7 : 6, chRed: 2 };
     if (targetType === 'ATT') return { black: range <= 12 ? 7 : 9, ch: 2, red: range <= 12 ? 7 : 9, chRed: 2 };
     const black = range <= 1 ? 10 : range <= 2 ? 9 : range <= 6 ? 8 : range <= 18 ? 7 : 6;

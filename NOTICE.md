@@ -59,8 +59,9 @@ The VASL module's `Credits.txt`, reproduced as required:
 
 ## High-resolution board art
 
-`apps/web/art/boards/<letter>.webp` for boards m, n, o, t, u, v, w, x, y and z are Neal Ulen's
-high-resolution redraws (https://asl-players.net), at twice the VASL board geometry, used with his
+`apps/web/art/boards/<letter>.webp` for boards m, n, o, t, u, v, w, x, y and z, and their variants and
+overlays in `apps/web/art/boards/<letter>/` (PTO, winter, out-of-season grain and orchards, scenario maps), are
+Neal Ulen's high-resolution redraws (https://asl-players.net), at twice the VASL board geometry, used with his
 permission. They may not be redistributed apart from Open ASL without his permission. Each redraw is a
 uniform stretch of the VASL board,
 so the hex grids, the line-of-sight rasters and the per-hex terrain data for these boards are still

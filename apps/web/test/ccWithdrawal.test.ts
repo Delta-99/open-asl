@@ -29,7 +29,7 @@ describe('The Withdraw zone of the CC overlay (ASLRB A11.2, A11.16)', () => {
     expect(withdrawZoneUse(engine.env(state), engine.currentDecision(state))).toBe('announce');
     const l = unit(state, 'ge', 'ge.L81');
     const views = announceViews(engine.env(state), 'ge');
-    expect(views.find((v) => v.unit === l)).toMatchObject({ withdrawWhy: null, status: 'stand', label: '8-1 leader' });
+    expect(views.find((v) => v.unit === l)).toMatchObject({ withdrawWhy: null, status: 'stand', label: '8-1 leader (Xavier)' });
     const s = submit(engine, state, { type: 'cc.announce', unit: l, as: 'withdraw', keep: [] }).state;
     expect(announcedOf(engine.env(s), 'uP5').withdraw).toEqual([l]);
     const t = submit(engine, s, { type: 'cc.announced' });

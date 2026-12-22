@@ -851,6 +851,10 @@ export const game = {
     other:
       '{count} reinforcements are still off board. They can still enter in the Advance Phase, but only one hex deep, and any unit that has not entered by the end of this turn is eliminated (SK1 3.3).',
   },
+  'game.endPhaseGuard.offBoardLater': {
+    one: '{count} reinforcement is still off board. The scenario lets it enter on this or a later turn, so it may wait off board.',
+    other: '{count} reinforcements are still off board. The scenario lets them enter on this or a later turn, so they may wait off board.',
+  },
   'game.endPhaseGuard.notMoved': {
     one: '{count} unit on the map has not moved.',
     other: '{count} units on the map have not moved.',

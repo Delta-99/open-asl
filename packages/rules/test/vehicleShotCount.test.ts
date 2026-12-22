@@ -56,3 +56,22 @@ describe('a vehicle MA shot counts once against the moving unit (SK1 3.3.1)', ()
     expect(validate(engine, after, { type: 'defFire.ordnance', shot: { weapon: 'pz', target: 'yK7', targetType: 'ITT', intensive: true } })).toMatch(/fired on this expenditure|cannot fire again/);
   });
 });
+
+describe('a vehicle MA firing again does not mark its MGs (SK4 7.7)', () => {
+  it('after Intensive Fire in the MPh the MGs wear no counter, and fire in the DFPh (MPh and DFPh count as one)', () => {
+    const { engine, s } = moveInto('yK6');
+    let t = firstShot(engine, s, 'yK6');
+    t = act(engine, t, { type: 'defFire.ordnance', shot: { weapon: 'pz', target: 'yK6', targetType: 'ITT', intensive: true } }).state;
+    expect(t.pieces['pz']!.tags['fire']).toBe('final');
+    const mgs = Object.values(t.pieces).filter((p) => p.loc.kind === 'held' && p.loc.by === 'pz');
+    expect(mgs.length).toBeGreaterThan(0);
+    for (const mg of mgs) expect(mg.tags['fire']).toBeUndefined();
+    for (let n = 0; n < 20 && t.phase !== 'DFPh'; n++) {
+      const d = engine.currentDecision(t)!;
+      t = act(engine, t, { type: d.kind === 'firstFire' ? 'defPass' : t.phase === 'MPh' && d.owner === 'ru' && engine.legalActions(t, 'ru').some((a) => a.type === 'move.end') ? 'move.end' : 'endPhase' }).state;
+    }
+    expect(t.phase).toBe('DFPh');
+    const mgFire = engine.legalActions(t, 'ge').filter((a) => a.type === 'fire' && (a['decl'] as { sw: string[] }).sw.some((id) => mgs.some((m) => m.id === id)));
+    expect(mgFire.length).toBeGreaterThan(0);
+  });
+});

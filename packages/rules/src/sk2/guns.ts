@@ -62,6 +62,15 @@ export function emplacementDrm(env: QueryEnv, unit: PieceId): number {
 }
 
 /**
+ * The Emplacement TEM's label. Where the hex has TEM of its own, Emplacement only tops it up to +2 (SK4 6.3: one or the other,
+ * never both), and the label says so, as "+1" alone reads as the smaller of the two.
+ */
+export function emplacementLabel(env: QueryEnv, hex: HexId | undefined, n: number): string {
+  const tem = hex ? env.query('hex.tem', { hex }, 0) : 0;
+  return tem > 0 && n < 2 ? `+${n} Emplacement TEM (+2 in place of the +${tem} TEM)` : `+${n} Emplacement TEM`;
+}
+
+/**
  * Gunshield (SK4 6.6): +2 to the IFT DR for the Good Order crew of an AT/INF Gun against attacks
  * through the Gun's Covered Arc (not while manhandling); never on top of other TEM, but on top of
  * TEM that went on an ordnance To Hit DR.
@@ -266,7 +275,7 @@ export const gunsModule: RuleModule = {
       id: 'sk2.drm.emplacement',
       query: 'fire.unitDrm',
       ref: 'SK4 6.3',
-      label: ({ unit }, env) => `+${emplacementDrm(env, unit)} Emplacement TEM`,
+      label: ({ unit }, env) => emplacementLabel(env, hexOf(env.state, pieceOf(env, unit)) ?? undefined, emplacementDrm(env, unit)),
       when: ({ unit }, env) => emplacementDrm(env, unit) > 0,
       apply: (v, { unit }, env) => v + emplacementDrm(env, unit),
     });

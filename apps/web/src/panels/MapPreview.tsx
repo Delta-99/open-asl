@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { buildMap } from '@asl/content';
+import { boardArtLayers, buildMap } from '@asl/content';
 import { GEO, hexPixel, objectiveAreas, type ScenarioDef } from '@asl/rules';
 import { drawPlacementArt, playableBounds, type CropPlacement } from '../board/crop';
-import { boardImage } from '../game/assets';
+import { boardLayers } from '../game/assets';
 import { t } from '../i18n';
 
 /** Side colours as the stylesheet has them (canvas cannot read CSS variables). */
@@ -77,7 +77,7 @@ export function MapPreview({ scenario: sc, width = 440, height = 420, onSize }: 
     let live = true;
     const placements: Placement[] = sc.boards.map((b) => {
       const [x, y] = b.position.split(',').map(Number) as [number, number];
-      return { board: b.board, x, y, ...(b.columns ? { columns: b.columns } : {}), ...(b.rows ? { rows: b.rows } : {}), ...(b.rotation ? { rotation: b.rotation } : {}) };
+      return { board: b.board, x, y, ...(b.columns ? { columns: b.columns } : {}), ...(b.rows ? { rows: b.rows } : {}), ...(b.rotation ? { rotation: b.rotation } : {}), art: boardArtLayers(sc, b) };
     });
     const map = buildMap(placements, { los: 'grid', ...(sc.compass ? { compass: sc.compass } : {}) });
     // Map pixel bounds of the playable parts.
@@ -97,7 +97,7 @@ export function MapPreview({ scenario: sc, width = 440, height = 420, onSize }: 
     const ctx = el.getContext('2d')!;
 
     (async () => {
-      const images = await Promise.all(placements.map((p) => (boardImage(p.board) ? load(boardImage(p.board)!) : Promise.resolve(null))));
+      const images = await Promise.all(placements.map((p) => Promise.all(boardLayers(p).map(load))));
       if (!live) return;
       ctx.save();
       ctx.scale(scale, scale);
@@ -108,9 +108,7 @@ export function MapPreview({ scenario: sc, width = 440, height = 420, onSize }: 
       ctx.fillStyle = '#1a1f1a';
       ctx.fillRect(x0, y0, mapW, mapH);
       placements.forEach((p, i) => {
-        const img = images[i];
-        if (!img) return;
-        drawPlacementArt(ctx, img, p);
+        for (const img of images[i] ?? []) if (img) drawPlacementArt(ctx, img, p);
       });
       const at = (id: string) => {
         const h = map.hex(id);

@@ -1,5 +1,5 @@
 import type { Action, PieceId, QueryEnv } from '@asl/engine';
-import { hasLeftMap, moveState } from '@asl/rules';
+import { hasLeftMap, mayEnterLater, moveState } from '@asl/rules';
 import { unfiredOpportunityFirers } from './opportunityFire';
 import { commissarDuties } from './commissar';
 import { t } from '../i18n';
@@ -85,9 +85,10 @@ export function endPhaseWarning(env: QueryEnv, legal: Omit<Action, 'side' | 'dec
     const off = [...units].filter((u) => state.pieces[u]?.loc.kind === 'offboard');
     const on = [...units].filter((u) => state.pieces[u]?.loc.kind === 'hex');
     const lines: string[] = [];
-    if (off.length > 0) {
-      lines.push(t('game.endPhaseGuard.offBoardMph', { count: off.length }));
-    }
+    // Units the card lets enter "on/after" their turn may wait offboard for a later turn (ASLRB A2.5).
+    const lost = off.filter((u) => !mayEnterLater(env, state.pieces[u]!));
+    if (lost.length > 0) lines.push(t('game.endPhaseGuard.offBoardMph', { count: lost.length }));
+    if (off.length > lost.length) lines.push(t('game.endPhaseGuard.offBoardLater', { count: off.length - lost.length }));
     if (on.length > 0) lines.push(t('game.endPhaseGuard.notMoved', { count: on.length }));
     const motion = on.filter((u) => state.pieces[u]?.tags['motion']);
     if (motion.length > 0) lines.push(t('game.endPhaseGuard.motion', { count: motion.length }));
@@ -111,9 +112,10 @@ export function endPhaseWarning(env: QueryEnv, legal: Omit<Action, 'side' | 'dec
   }
 
   if (phase === 'APh') {
-    // Units due this turn that are still offboard are eliminated when the APh ends (SK1 3.3).
+    // Units due this turn that are still offboard are eliminated when the APh ends (SK1 3.3), unless the card lets them
+    // enter on a later turn ("on/after", ASLRB A2.5).
     const units = Object.values(state.pieces)
-      .filter((p) => p.side === state.attacker && p.loc.kind === 'offboard' && p.loc.edge !== 'setup' && !hasLeftMap(p) && p.tags['entryTurn'] === state.turn)
+      .filter((p) => p.side === state.attacker && p.loc.kind === 'offboard' && p.loc.edge !== 'setup' && !hasLeftMap(p) && p.tags['entryTurn'] === state.turn && !mayEnterLater(env, p))
       .map((p) => p.id)
       .sort();
     if (units.length === 0) return noAdvance(env, legal);

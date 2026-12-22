@@ -86,6 +86,25 @@ describe('Manhandling a Gun (SK4 6.5, the Emplacement and Manhandling example)',
     }
   });
 
+  it('a push that moves the Gun (DR below or equal to the M#) may turn it at the same time; one that fails does not (SK4 6.5 and its example)', () => {
+    const open = { yL5: { terrain: 'open' } };
+    for (const [dice, outcome, ca] of [[[2, 2], 'moved', 4], [[5, 5], 'stopped', 4], [[6, 5], 'failed', 1]] as const) {
+      const { engine, state } = makeEngine({ scenario: GE_VS_BR, extra, terrain: open, startPhase: 'MPh', dice: [...dice, ...Array(40).fill(3)], pieces });
+      let s = act(engine, state, { type: 'move.start', units: ['c1', 'sq'], manhandle: 'g75' }).state;
+      const t = act(engine, s, { type: 'move.manhandle', to: 'yL5', ca: 4 });
+      expect(t.events.find((e) => e.type === 'sk2.gun.manhandle')!.payload).toMatchObject({ outcome });
+      expect(t.events.some((e) => e.type === 'sk2.gun.ca')).toBe(outcome !== 'failed');
+      s = settle(engine, t.state);
+      expect(s.pieces['g75']!.tags['ca']).toBe(ca);
+      if (outcome === 'moved') s = settle(engine, act(engine, s, { type: 'move.end' }).state);
+      // Into the next Player Turn: the Gun keeps the arc it was given, and its crew fires it there.
+      for (let i = 0; i < 12 && !(s.turn === 1 && s.attacker === 'br' && s.phase === 'PFPh'); i++) s = settle(engine, act(engine, s, { type: 'endPhase' }).state);
+      expect(s.attacker).toBe('br');
+      expect(s.pieces['g75']!.tags['ca']).toBe(ca);
+      expect(s.pieces['g75']!.tags['manhandled']).toBeUndefined();
+    }
+  });
+
   it('is Hazardous Movement: -2 to fire against the manhandlers, no FFMO/FFNAM; they may not advance afterwards', () => {
     const open = { yL5: { terrain: 'open' } };
     // Push DR 2+2 = 4 (moved); the British 4-5-7 fires: DR 3+3 (cowering would need doubles... it is a squad: directed? no) — use 3+4.

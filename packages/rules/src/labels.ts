@@ -75,12 +75,14 @@ export function leaderName(env: { statics: unknown }, p: Piece | undefined): str
 }
 
 const LEADER_NAMES = [
+  ['al.L80', 'Arijs'],
   ['am.L80', 'Franklund'],
   ['am.L81', 'Sgt Ulen'],
   ['am.L91', 'Stewart'],
   ['am.L92', 'Hagan'],
   ['br.L80', 'Ambrose'],
   ['ge.L70', 'Wily'],
+  ['ge.L81', 'Xavier'],
   ['ge.L91', 'Marell'],
   ['ru.L80', 'Owlx'],
   ['ru.L81', 'Kluykov'],

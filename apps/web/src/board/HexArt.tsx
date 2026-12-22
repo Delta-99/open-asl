@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { HexId, QueryEnv } from '@asl/engine';
 import { GEO, hexPixel } from '@asl/rules';
 import { drawPlacementArt, playableRect, type CropPlacement } from './crop';
-import { boardImage } from '../game/assets';
+import { boardLayers } from '../game/assets';
 import { loadArt } from './boardArt';
 
 export type ArtPlacement = CropPlacement;
@@ -66,7 +66,7 @@ export function HexArt({ env, hex, placements, rotation, size = 76 }: Props) {
     const ctx = el.getContext('2d');
     if (!ctx) return;
     (async () => {
-      const imgs = await Promise.all(under.map((p) => (boardImage(p.board) ? load(boardImage(p.board)!) : Promise.resolve(null))));
+      const imgs = await Promise.all(under.map((p) => Promise.all(boardLayers(p).map(load))));
       if (!live) return;
       const rx = GEO.px.hexWidth * (2 / 3);
       const ry = GEO.px.hexHeight / 2;
@@ -88,9 +88,7 @@ export function HexArt({ env, hex, placements, rotation, size = 76 }: Props) {
       ctx.fillStyle = '#1a1f1a';
       ctx.fillRect(mx - 2 * rx, my - 2 * ry, 4 * rx, 4 * ry);
       under.forEach((p, i) => {
-        const img = imgs[i];
-        if (!img) return;
-        drawPlacementArt(ctx, img, p);
+        for (const img of imgs[i] ?? []) if (img) drawPlacementArt(ctx, img, p);
       });
       ctx.restore();
       ctx.lineWidth = 1.5 / k;

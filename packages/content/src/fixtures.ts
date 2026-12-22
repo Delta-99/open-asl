@@ -696,6 +696,22 @@ export const DEV_FIXTURES: DevFixture[] = [
     },
   },
   {
+    id: 'demo-gun-manhandle',
+    scenarioId: 'demo-gun-line',
+    title: 'Manhandling a Gun',
+    description:
+      'German Turn 1 Movement Phase. Right-click the PaK 40 crew and Manhandle the Gun, then click a green hex: the wheel offers the push as the Gun faces, or the push and a new Covered Arc picked on the ring, which the Gun takes if the push succeeds (SK4 6.5).',
+    build(f) {
+      for (let i = 0; i < 4 && (f.decision.kind === 'setup' || f.decision.kind === 'offboardSetup'); i++) {
+        const dflt = f.engine.legalActions(f.state, f.decision.owner).find((x) => x.type === 'setup.place' || x.type === 'setup.offboard');
+        if (!dflt) throw new Error('Fixture: no default setup');
+        const { side: _s, decisionId: _d, ...rest } = dflt;
+        f.act(rest as Omit<Action, 'side' | 'decisionId'> & Record<string, unknown>);
+      }
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
     id: 's8-exit-q10',
     scenarioId: 'sk-s8',
     title: 'Exit off Q10',
@@ -865,6 +881,31 @@ export const DEV_FIXTURES: DevFixture[] = [
     build(f) {
       f.until('MPh', { turn: 1, attacker: 'am' });
       f.move([f.unit('am', 'am.667'), f.unit('am', 'am.L81')], ['yL6']);
+      f.until('PFPh', { turn: 2, attacker: 'am' });
+    },
+  },
+  {
+    id: 'demo-armor-enemy-in-hex',
+    scenarioId: 'demo-armor',
+    title: 'Tank sharing its hex with enemy Infantry',
+    description:
+      'American Turn 2 Prep Fire Phase. The M4A3E2 drove to Q7 and the German 4-6-7 and 8-1 advanced in with it. The tank may fire only into Q7 (SK4 3.2.2.1): its MA on the Infantry Target Type with the +2 for fire within the hex, not the Area Target Type, and its MGs at x3 TPBF. In the MPh it may start and fire its MA there as Bounding First Fire (SK4 3.3.2.2).',
+    build(f) {
+      f.until('MPh', { turn: 1, attacker: 'am' });
+      const tank = f.unit('am', 'am.M4A3E2');
+      // Open Ground all the way (no Bog check): M8 to Q7.
+      f.act({ type: 'vmove.start', vehicle: tank });
+      f.settle('am');
+      for (const to of ['yN7', 'yO7', 'yP7', 'yQ7']) {
+        f.act({ type: 'move.step', to });
+        f.settle('am');
+      }
+      f.act({ type: 'vmove.stop' });
+      f.settle('am');
+      f.act({ type: 'vmove.end' });
+      f.settle('am');
+      f.until('APh', { turn: 1, attacker: 'ge' });
+      f.advance([f.unit('ge', 'ge.467'), f.unit('ge', 'ge.L81')], 'yQ7');
       f.until('PFPh', { turn: 2, attacker: 'am' });
     },
   },

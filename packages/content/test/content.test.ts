@@ -262,6 +262,10 @@ describe('SK2 counters (VASL import)', () => {
     // Black-only cells up to range 6, red-only beyond (Italian Guns always use the red TH#).
     expect(t.toHit(at47, 'ITT', 2)).toMatchObject({ black: 9, ch: 4 });
     expect(t.toHit(at47, 'ITT', 10)).toMatchObject({ black: 6, ch: 2 });
+    // Within its own hex (range 0) a shot takes the first column, as on the full ASL To Hit Table (ASLRB C5.5); the ATT
+    // is never used there (SK4 3.2.4: `ordnance.illegal` refuses it).
+    expect(t.toHit(at47, 'ITT', 0)).toEqual(t.toHit(at47, 'ITT', 1));
+    expect(t.toHit(at47, 'VTT', 0)).toEqual(t.toHit(at47, 'VTT', 1));
     expect(t.gunColumn(at47, 'ITT')).toBe(4);
     expect(t.gunColumn(COUNTERS['it.AR105'] as GunDef, 'CH')).toBe(36);
     expect(COUNTERS['it.MTR']).toMatchObject({ type: 'MTR', ordnance: { caliber: 45, barrel: '*' } });

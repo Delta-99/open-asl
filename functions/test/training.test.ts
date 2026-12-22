@@ -57,6 +57,8 @@ describe('training scenarios', () => {
     }
     expect(sets.find((s) => s.path === 'publicResults/m1')!.data).toMatchObject({ competition: 'friendly' });
     expect(sets.find((s) => s.path.startsWith('scenarioStats/'))!.data).toMatchObject({ rankedResults: expect.anything() });
+    // A merge write of `sideWins: {}` would replace the scenario's win counts with nothing.
+    expect(sets.find((s) => s.path.startsWith('scenarioStats/'))!.data).not.toHaveProperty('sideWins');
   });
 
   it('a ranked match of a real scenario still moves Elo and the record (the control)', async () => {

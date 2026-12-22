@@ -238,7 +238,9 @@ describe('T20 fixtures', () => {
     const b = build('wp-flame');
     expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual(['MPh', 1, 'am']);
     expect(wpFlameLocs(b.engine.env(b.s))).toEqual(['uS3']);
-    expect(smoke12Counters(b.s.hexMarkers['uS3']).some((c) => c.kind === 'wp')).toBe(true);
+    // The WP is the Mortars' (5/8") or the grenades' (1/2"), as the dice fell: either one rolls the Flame DR.
+    const grenadeWp = smoke12Counters(b.s.hexMarkers['uS3']).some((c) => c.kind === 'wp');
+    expect(grenadeWp || smoke58Counters(b.s.hexMarkers['uS3']).some((c) => c.kind === 'wp')).toBe(true);
     expect(moveState(b.engine.env(b.s))).toBeUndefined();
     const ev = act(b, { type: 'endPhase' });
     const dr = payloads(ev, 'asl.fire.attackFlame').find((x) => x['source'] === 'wp')!;

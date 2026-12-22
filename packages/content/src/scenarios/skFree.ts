@@ -215,7 +215,7 @@ export const SK_S19: ScenarioDef = {
   notes: [
     '(Only hexrows L-CC are playable)',
   ],
-  boards: [{ board: 'y', position: '0,0', columns: ['L', 'CC'] }],
+  boards: [{ board: 'y', position: '0,0', columns: ['L', 'CC'], art: { overlays: ['grain-water'] } }],
   compass: Y_PORTRAIT,
   turns: 6,
   halfFinalTurn: false,
@@ -253,7 +253,7 @@ export const SK_S19: ScenarioDef = {
         { def: 'ge.L91', count: 1 },
         { def: 'ge.L80', count: 1 },
       ],
-      setup: { kind: 'enter', turn: 1, edge: 'S,E,W', hexes: S19_SOUTH_EXITS, description: 'Enter on/after Turn 1 along the south/east/west board edges from Q10-Q1' },
+      setup: { kind: 'enter', turn: 1, orLater: true, edge: 'S,E,W', hexes: S19_SOUTH_EXITS, description: 'Enter on/after Turn 1 along the south/east/west board edges from Q10-Q1' },
     },
     {
       id: 'am-z7',
@@ -282,7 +282,7 @@ export const SK_S19: ScenarioDef = {
         { def: 'am.L91', count: 1 },
         { def: 'am.L81', count: 1 },
       ],
-      setup: { kind: 'enter', turn: 1, edge: 'N', hexes: ['yCC7'], description: 'Enter on/after Turn 1 on hex CC7' },
+      setup: { kind: 'enter', turn: 1, orLater: true, edge: 'N', hexes: ['yCC7'], description: 'Enter on/after Turn 1 on hex CC7' },
     },
   ],
   exits: [{ side: 'ge', hexes: S19_SOUTH_EXITS, fromTurn: 4 }],
@@ -433,7 +433,7 @@ export const SK_S18: ScenarioDef = {
   photo: { src: 'scenarios/sk-s18.jpg' },
   notes: ['(Only hexrows L-X are playable)'],
   // Board z upright (its letter at the bottom left), cut to hexrows L-X.
-  boards: [{ board: 'z', position: '0,0', columns: ['L', 'X'] }],
+  boards: [{ board: 'z', position: '0,0', columns: ['L', 'X'], art: { overlays: ['rubble'] } }],
   turns: 6,
   halfFinalTurn: false,
   month: 10,
@@ -1005,7 +1005,7 @@ export const SK_S32: ScenarioDef = {
         { def: 'ge.468', count: 2 },
         { def: 'ge.L92', count: 1 },
       ],
-      setup: { kind: 'enter', turn: 3, edge: 'W,S', description: 'enter on/after Turn 3 along the west or south edge' },
+      setup: { kind: 'enter', turn: 3, orLater: true, edge: 'W,S', description: 'enter on/after Turn 3 along the west or south edge' },
     },
   ],
   victory: [
@@ -1221,7 +1221,7 @@ export const SK_S34: ScenarioDef = {
         { def: 'ge.stgiiigl', count: 2 },
         { def: 'ge.pziiig', count: 1 },
       ],
-      setup: { kind: 'enter', turn: 1, edge: 'N', description: 'enter on/after Turn 1 along the north edge' },
+      setup: { kind: 'enter', turn: 1, orLater: true, edge: 'N', description: 'enter on/after Turn 1 along the north edge' },
     },
   ],
   victory: [{ kind: 'exitVp', side: 'ge', edge: 'S', vp: 40, immediate: true, afvVp: { ma: 6, noMa: 5 } }],
@@ -1472,7 +1472,7 @@ export const SK_S36: ScenarioDef = {
       group: 'Elements of Panzer-Division 20',
       side: 'ge',
       units: [],
-      setup: { kind: 'enter', turn: 2, edge: 'N', description: 'Enter on/after Turn 2 along north the edge (see SSR 2)' },
+      setup: { kind: 'enter', turn: 2, orLater: true, edge: 'N', description: 'Enter on/after Turn 2 along north the edge (see SSR 2)' },
     },
     {
       id: 'ru',

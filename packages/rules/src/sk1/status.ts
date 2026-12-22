@@ -68,6 +68,11 @@ export const T = {
   swDestroyed: 'swDestroyed',
   /** Moved during the current MPh (for MMG/HMG AFPh restriction etc.). */
   moved: 'moved',
+  /**
+   * On a MMG/HMG Recovered this MPh where it lay, by a unit that then carried it nowhere: the weapon did not move,
+   * though its holder did, so it may still fire in the AFPh (SK1 3.4, SK4 3.5 "if they moved"; ASLRB A4.41).
+   */
+  recoveredHere: 'recoveredHere',
   /** Was pinned during this Player Turn (cannot be pinned again). */
   pinnedThisTurn: 'pinnedThisTurn',
   /** Already attempted to rally this Player Turn. */

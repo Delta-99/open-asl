@@ -4,7 +4,7 @@ import { orderUnits } from './game/orderUnits';
 import { declaredFireMarker } from './game/fireMarkers';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Action, Decision, GameState, HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { fixtureActions } from '@asl/content';
+import { boardArtLayers, fixtureActions } from '@asl/content';
 import {
   adjacentLocs,
   overstackEntryMf,
@@ -521,6 +521,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         ...(b.columns ? { columns: b.columns } : {}),
         ...(b.rows ? { rows: b.rows } : {}),
         ...(b.rotation ? { rotation: b.rotation } : {}),
+        art: boardArtLayers(scenario, b),
       })),
     [scenario],
   );
@@ -2935,6 +2936,36 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
     const ways = smcWayShots(env, gunId, w, mode, intensive);
     return ways.map((t) => action(t.label, () => declareGun(gunId, t.type, intensive, t.ammo, t.backblast, t.director, w.kind === 'pair' ? w.helpers : undefined, w.kind === 'hero'), { hint: t.hint, ...(t.available ? {} : { disabled: true }) }));
   };
+  /**
+   * Pushing the manhandled Gun into a neighbouring `hex`: as it faces, or turned to face a new way, which the push does at
+   * the same time if it succeeds (SK4 6.5 "If successfully manhandled, a Gun may simultaneously change its CA"; its
+   * example allows it on a DR equal to the M# too). Greyed with the engine's reason where the Gun may not go.
+   */
+  const manhandleEntries = (hex: HexId): WheelItem[] => {
+    const gunId = ms?.manhandle?.gun;
+    const gunPiece = gunId ? state.pieces[gunId] : undefined;
+    if (!ms?.hex || !gunPiece || ms.hex === hex || !statics.map.neighbors(ms.hex).includes(hex)) return [];
+    const push = { type: 'move.manhandle', to: hex };
+    const why = plain(session.check(push));
+    const current = coveredArc(gunPiece);
+    const name = hexLabel(hex);
+    return [
+      action(t('screen.manhandle.push', { hex: name }), () => run(push, true), { icon: '➜', ...(why ? { disabled: true } : {}), hint: why ?? t('screen.manhandle.pushHint') }),
+      action(
+        t('screen.manhandle.pushTurn', { hex: name }),
+        () =>
+          setRing({
+            hex,
+            piece: gunPiece.id,
+            what: t('screen.ca.gun'),
+            current,
+            note: t('screen.manhandle.turnNote', { hex: name }),
+            action: (spine) => (spine === current ? push : { ...push, ca: spine }),
+          }),
+        { icon: '◠', ...(why ? { disabled: true } : {}), hint: why ?? t('screen.manhandle.pushTurnHint') },
+      ),
+    ];
+  };
   /** The moving vehicle's MGs picked for Bounding First Fire fire at `at` (SK4 3.3.2.2). */
   const fireBffMgsAt = (at: HexId) => {
     if (!owner) return;
@@ -4690,7 +4721,13 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         return;
       }
       if (legal.some((a) => a.type === 'move.manhandle' && a['to'] === hex)) {
-        run({ type: 'move.manhandle', to: hex }, true);
+        // A successful push may turn the Gun at the same time (SK4 6.5): the wheel asks whether to.
+        const pushes = manhandleEntries(hex);
+        if (e.screen && pushes.length) {
+          setPeek(null);
+          setSelectedHex(hex);
+          setWheel({ hex, at: e.screen, title: t('screen.moveWheel.into', { hex: hexLabel(hex) }), items: pushes });
+        } else run({ type: 'move.manhandle', to: hex }, true);
         return;
       }
       // A moving vehicle: clicking a neighbouring hex it cannot drive into turns the hull toward it (1 MP per hexspine).
@@ -6015,7 +6052,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         // A hex the moving stack would step into: its wheel offers the step itself (a click makes it too), greyed with the
         // engine's reason where it may not, so a right-click on the destination never offers only End move and Cancel move.
         const into = moveIntoEntry(env, ms, hex, stepTarget(ms, hex), legal, (a) => plain(session.check(a as never)));
-        if (into) items.push(action(into.label, () => run({ type: 'move.step', to: hex }, true), { icon: '➜', ...(into.disabled ? { disabled: true } : {}), hint: into.hint }));
+        if (ms.manhandle) items.push(...manhandleEntries(hex));
+        else if (into) items.push(action(into.label, () => run({ type: 'move.step', to: hex }, true), { icon: '➜', ...(into.disabled ? { disabled: true } : {}), hint: into.hint }));
         // Full ASL: beneath the foxhole or trench of the stack's hex, or out of it, for a MF of its own (ASLRB B27.4).
         const se = !elsewhere && fullAslRules ? stackEntrenchment(env, ms) : null;
         if (se) {
@@ -8820,7 +8858,12 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                     groups={trayGroups}
                     pending={trayPending}
                     picked={picked}
-                    onPick={setPicked}
+                    onPick={(id) => {
+                      setPicked(id);
+                      // A counter taken in hand puts the last one's facing ring away: the ring reaches over the
+                      // neighbouring hexes' centres, where a click would turn that vehicle instead of placing this one.
+                      if (id) setCaFor(null);
+                    }}
                     note={(id) => (swAssign[id] ? t('screen.setupTray.with', { unit: pieceLabel(env, state.pieces[swAssign[id]!]).replace(/^\S+ /, '') }) : null)}
                     onUnplace={(id) => unplace(id, false)}
                   />

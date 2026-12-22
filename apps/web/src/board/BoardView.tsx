@@ -8,7 +8,7 @@ import { cubeDistance, cubeNeighbors, type GameState, type HexId, type Piece, ty
 import { GEO, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, ordnanceOf, SMOKE12, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey, smoke12Counters } from '@asl/rules';
 import { CAVE_GONE, CZ5_DEF_ID, CZ_CA, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
 import { clipPolygonToRect, mapClipRect, playableBounds, playableRect, printedRect, segmentInRect, type CropPlacement } from './crop';
-import { assetUrl, boardImage, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
+import { assetUrl, boardLayers, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
 import { qmarkArt } from '../game/cz58Entries';
 import { identColor } from './ident';
 import { useTurretArtwork } from '../settings/turretArtwork';
@@ -1936,7 +1936,7 @@ export function BoardView({
       art.rotation = t.angle;
       art.position.set(t.origin.x, t.origin.y);
       w.addChild(art);
-      const placeArt = (p: (typeof placements)[number], tex: Texture) => {
+      const placeArt = (p: (typeof placements)[number], tex: Texture, slot: Container) => {
         // Board art may be drawn at a multiple of the VASL geometry (the high-resolution boards);
         // crop in the art's own pixels and scale the sprite back onto the 1800×645 board.
         const k = tex.width / GEO.px.width;
@@ -1952,25 +1952,26 @@ export function BoardView({
           const at = playableRect(p);
           s.position.set(p.x * GEO.px.width + at.x0, p.y * GEO.px.height + at.y0);
         } else s.position.set(p.x * GEO.px.width + src.x0, p.y * GEO.px.height + src.y0);
-        art.addChild(s);
+        slot.addChild(s);
       };
       // Board art is waited for a moment so the counters do not first appear on a blank map, but never longer: a
       // stalled image must not keep the grid and counters from being drawn (see boardArt.ts). Art that lands later
       // is placed under the counters then; art that never lands leaves the map drawn without it, with a notice.
-      const arts = placements.flatMap((p) => {
-        const url = boardImage(p.board);
-        if (!url) return [];
-        return [
-          loadArt(url, (src) => Assets.load<Texture>(src), { onMiss: (src, n) => console.warn(`Board art stalled or failed (attempt ${n + 1}): ${src}`) }).then((tex) => {
+      // A board's layers (its drawing, then overlays such as grain out of season) each get a slot made now, in order,
+      // so a layer that loads first still lies at its own depth.
+      const arts = placements.flatMap((p) =>
+        boardLayers(p).map((url) => {
+          const slot = art.addChild(new Container());
+          return loadArt(url, (src) => Assets.load<Texture>(src), { onMiss: (src, n) => console.warn(`Board art stalled or failed (attempt ${n + 1}): ${src}`) }).then((tex) => {
             if (!tex) return false;
             if (!destroyed) {
-              placeArt(p, tex);
+              placeArt(p, tex, slot);
               wakeRef.current();
             }
             return true;
-          }),
-        ];
-      });
+          });
+        }),
+      );
       const allArt = Promise.all(arts);
       await Promise.race([allArt, new Promise((r) => setTimeout(r, ART_ATTEMPT_MS))]);
       if (destroyed) return;

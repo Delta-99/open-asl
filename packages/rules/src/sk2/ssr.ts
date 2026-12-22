@@ -3,6 +3,7 @@ import { defOf, statics } from '../common/pieces';
 import { mmc, pieceOf, smc } from '../sk1/status';
 import type { SetupAction } from '../sk1/scenario';
 import { gunsOf } from './status';
+import type { ScenarioDef } from '../common/statics';
 
 /*
  * Scenario special rules the SK2 cards use, as general modules switched on by a scenario's `ssr`
@@ -236,13 +237,22 @@ export const seasonOverrideModule: RuleModule = {
 };
 
 /** Whether a scenario's orchards are in season (April–October, or as an SSR says). */
-export function orchardsInSeason(env: QueryEnv): boolean {
-  for (const s of statics(env).scenario.ssr) {
+export const orchardsInSeason = (env: QueryEnv): boolean => scenarioOrchardsInSeason(statics(env).scenario);
+
+/** `orchardsInSeason` from the scenario alone. */
+export function scenarioOrchardsInSeason(sc: Pick<ScenarioDef, 'ssr' | 'month'>): boolean {
+  for (const s of sc.ssr) {
     const p = s.module === 'season-override' ? (s.params as SeasonOverrideParams | undefined) : undefined;
     if (p?.orchard !== undefined) return p.orchard;
   }
-  const m = statics(env).scenario.month;
-  return m >= 4 && m <= 10;
+  return sc.month >= 4 && sc.month <= 10;
+}
+
+/** Whether a scenario's grain is in season: June–September (SK1 grain season), or as a `season-override` SSR says. */
+export function scenarioGrainInSeason(sc: Pick<ScenarioDef, 'ssr' | 'month'>): boolean {
+  let out: boolean | undefined;
+  for (const s of sc.ssr) if (s.module === 'season-override') out = (s.params as SeasonOverrideParams | undefined)?.grain ?? out;
+  return out ?? (sc.month >= 6 && sc.month <= 9);
 }
 
 export interface RainParams {

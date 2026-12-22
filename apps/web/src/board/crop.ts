@@ -11,6 +11,8 @@ export interface CropPlacement {
   rows?: [number, number];
   /** The board turned 180° in place (its art drawn upside down). */
   rotation?: 0 | 180;
+  /** The board's art layers as asset paths, bottom first (`boardArtLayers`); without it, the board's base art. */
+  art?: string[];
 }
 
 /** A pixel rectangle in board coordinates. */

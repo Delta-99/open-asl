@@ -2333,8 +2333,15 @@ export const screen = {
     'Leave the map here (costs the MF of entering the offboard hex)',
   /** Manhandling a Gun: `gun` and `end` are bold, `m` the Gun's manhandling number. */
   'screen.moveComposer.manhandle':
-    'Manhandling {gun}: click a green hex to push it there (double MF, a DR against M{m}). Right-click the stack to {end}.',
+    'Manhandling {gun}: click a green hex to push it there, as it faces or turned a new way (double MF, a DR against M{m}). Right-click the stack to {end}.',
   'screen.moveComposer.endItsMove': 'end its move',
+  /** Pushing a manhandled Gun into the next hex (SK4 6.5); `hex` names it. */
+  'screen.manhandle.push': 'Push the Gun into {hex}',
+  'screen.manhandle.pushHint': 'The Gun keeps its Covered Arc. Double MF, a DR against its M# (SK4 6.5)',
+  'screen.manhandle.pushTurn': 'Push the Gun into {hex} and turn it',
+  'screen.manhandle.pushTurnHint':
+    'Pick its new Covered Arc on the ring, then the push is made: the Gun turns only if the push succeeds (SK4 6.5)',
+  'screen.manhandle.turnNote': 'push it into {hex} facing this way, if the push succeeds',
   /** `drms` lists the DRM every push takes, joined by ", ". */
   'screen.moveComposer.everyPush': 'Every push here: {drms}.',
   'screen.moveComposer.noLaborCx': 'no Labor or CX',

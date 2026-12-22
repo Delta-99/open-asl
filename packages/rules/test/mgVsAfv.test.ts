@@ -89,6 +89,15 @@ describe('Machine Guns vs AFV (SK4 4.1)', () => {
     expect(r2.state.pieces['pz']!.tags).toMatchObject({ stunRecall: true, recall: true });
   });
 
+  it('a Stun stops a DEFENDER in Motion: it is no longer a Moving Target this Player Turn (SK4 7.10, glossary)', () => {
+    // As above, the TK DR 3 equals the Final TK# 3: Stun. The Pz IV ended its own MPh in Motion.
+    const { engine, state } = game([{ id: 'q', def: 'ru.447', side: 'ru', hex: 'yK5' }, { id: 'm', def: 'ru.LMG', side: 'ru', heldBy: 'q' }, { id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'yK8', tags: { vca: 3, ca: 3, motion: true, movingTarget: true } }], [2, 1, 1, 2]);
+    const r = act(engine, state, { type: 'fire.ordnance', shot: { weapon: 'm', target: 'yK8', targetType: 'VTT' } });
+    expect(ev(r, 'sk3.toKill')[0]).toMatchObject({ result: 'stun' });
+    expect(r.state.pieces['pz']!.tags['motion']).toBeUndefined();
+    expect(r.state.pieces['pz']!.tags['movingTarget']).toBeUndefined();
+  });
+
   it('a malfunction on an original TH DR at or above its B#', () => {
     const { engine, state } = mgGame('yK8', [6, 5]);
     const r = act(engine, state, { type: 'fire.ordnance', shot: { weapon: 'm', target: 'yK8', targetType: 'VTT' } });

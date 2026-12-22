@@ -303,6 +303,29 @@ describe('dev fixtures on other scenarios', () => {
     const pak = Object.values(state.pieces).find((p) => p.defId === 'ge.AT75L')!;
     expect(ordnanceWeaponIllegal(engine.env(state), pak.id, 'advancing', 'ge')).toBeNull();
   });
+  it('demo-gun-manhandle: the PaK 40 crew may start manhandling, and a push may give the Gun a new Covered Arc (SK4 6.5)', () => {
+    const { engine, state } = loadOn('demo-gun-manhandle');
+    expect(state).toMatchObject({ phase: 'MPh', attacker: 'ge', turn: 1 });
+    const pak = Object.values(state.pieces).find((p) => p.defId === 'ge.AT75L')!;
+    const crew = pak.loc.kind === 'held' ? pak.loc.by : '';
+    const d = engine.currentDecision(state)!;
+    const s = engine.submit(state, { type: 'move.start', units: [crew], manhandle: pak.id, side: 'ge', decisionId: d.id } as Action).state;
+    const push = engine.legalActions(s, 'ge').find((a) => a.type === 'move.manhandle')!;
+    const ca = ((Number(pak.tags['ca'] ?? 0) + 3) % 6) as number;
+    expect(engine.validate(s, { ...push, ca } as Action)).toBeNull();
+  });
+  it('demo-armor-enemy-in-hex: the tank fires its MA only into its own hex, on the Infantry Target Type (SK4 3.2.2.1, 3.2.4)', () => {
+    const { engine, state } = loadOn('demo-armor-enemy-in-hex');
+    expect(state).toMatchObject({ phase: 'PFPh', attacker: 'am', turn: 2 });
+    const tank = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3E2')!;
+    expect(tank.loc).toEqual({ kind: 'hex', hex: 'yQ7' });
+    expect(Object.values(state.pieces).filter((p) => p.side === 'ge' && p.loc.kind === 'hex' && p.loc.hex === 'yQ7').map((p) => p.defId).sort()).toEqual(['ge.467', 'ge.L81']);
+    const d = engine.currentDecision(state)!;
+    const shot = (target: string, targetType: string) => engine.validate(state, { type: 'fire.ordnance', shot: { weapon: tank.id, target, targetType }, side: 'am', decisionId: d.id } as Action);
+    expect(shot('yQ7', 'ITT')).toBeNull();
+    expect(shot('yQ7', 'ATT')).toMatch(/Area Target Type cannot be used/);
+    expect(shot('yR6', 'ITT')).toMatch(/may only fire at that hex/);
+  });
 });
 
 describe('minefield fixtures (B28, B24.74)', () => {

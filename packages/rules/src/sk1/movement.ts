@@ -595,6 +595,17 @@ const RECOVER_TRIED = 'recoverTried_';
 /** SW tag: carried into a hex this MPh (SK1 4.0: portaged at most once per MPh); cleared at the end of the MPh. */
 const PORTAGED = 'portaged';
 
+/**
+ * Marks the weapons `u` holds as moved once its move ends, except one it Recovered this MPh where the weapon lay and has
+ * not carried a hex since: that weapon stayed put (SK1 3.4, SK4 3.5 bar a MMG/HMG "if they moved"; ASLRB A4.41).
+ */
+function markHeldSwMoved(ctx: Ctx, u: PieceId) {
+  for (const sw of swHeldBy(ctx.state, u)) {
+    const still = sw.tags[RECOVER_TRIED + u] === true && !sw.tags[PORTAGED];
+    setTags(ctx, sw.id, still ? { [T.recoveredHere]: true } : { [T.moved]: true });
+  }
+}
+
 const isLeader = (env: QueryEnv, id: PieceId) => !!smc(env, pieceOf(env, id));
 /** A leader whose presence earns `unit` the leader MF bonus (SK1 3.3, ASLRB A4.12). */
 const bonusLeader = (env: QueryEnv, leader: PieceId, unit: PieceId) => isLeader(env, leader) && env.query('move.leaderBonusFrom', { leader, unit }, true);
@@ -2045,7 +2056,7 @@ function pruneMovers(ctx: Ctx) {
     if ((ms.spent[u] ?? 0) <= capped[u]!) return true;
     if ((ms.spent[u] ?? 0) > cap) ctx.proc<UnitFn>(MP.pin)(ctx, u, 'wound');
     setTags(ctx, u, { [T.moved]: true });
-    for (const sw of swHeldBy(ctx.state, u)) setTags(ctx, sw.id, { [T.moved]: true });
+    markHeldSwMoved(ctx, u);
     return false;
   });
   if (ms.dcPlacedHere && !placerStands(ctx, ms.dcPlacedHere.placer)) {
@@ -2092,7 +2103,7 @@ function withoutLeaderBonus(ctx: Ctx, ms: MoveState, units: PieceId[], allowance
   const split = leaderBonusSplit(ctx, ms, units, allowance);
   for (const u of split.stopped) {
     setTags(ctx, u, { [T.moved]: true });
-    for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
+    markHeldSwMoved(ctx, u);
   }
   return { units: split.units, allowance: split.allowance };
 }
@@ -2126,7 +2137,7 @@ function splitUnits(ctx: Ctx, ms: MoveState, waiting: PieceId[]) {
   };
   for (const u of held.stopped) {
     setTags(ctx, u, { [T.moved]: true });
-    for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
+    markHeldSwMoved(ctx, u);
   }
   if (deferred.units.length) ctx.emit('sk1.move.waiting', { stacks: [deferred, ...waitingMovers(ctx)] });
   ctx.emit('sk1.move.state', { state: { ...ms, ...going, cancel: undefined } });
@@ -2153,7 +2164,7 @@ function resumeWaitingMovers(ctx: Ctx) {
 function stopUnits(ctx: Ctx, ms: MoveState, stopping: PieceId[]): boolean {
   for (const u of stopping) {
     setTags(ctx, u, { [T.moved]: true });
-    for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
+    markHeldSwMoved(ctx, u);
   }
   const { units: remaining, allowance } = withoutLeaderBonus(ctx, ms, ms.units.filter((u) => !stopping.includes(u)));
   if (remaining.length === 0) {
@@ -2190,7 +2201,7 @@ function finishStackBase(ctx: Ctx) {
     const p = ctx.state.pieces[u];
     if (!p || p.loc.kind === 'eliminated') continue;
     setTags(ctx, u, { [T.moved]: true });
-    for (const s of swHeldBy(ctx.state, u)) setTags(ctx, s.id, { [T.moved]: true });
+    markHeldSwMoved(ctx, u);
   }
   ctx.emit('sk1.move.state', { state: null });
 }

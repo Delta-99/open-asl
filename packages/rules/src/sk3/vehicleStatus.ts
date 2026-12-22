@@ -34,6 +34,13 @@ export function stunOutcome(env: QueryEnv, p: Piece): 'stun' | 'STUN' {
 }
 
 /** Apply an effect to a vehicle and say so (`by`: what caused it). */
+/**
+ * A Stunned, Shocked or Immobilized vehicle "immediately Stops ... if moving/in Motion" (SK4 7.10). A DEFENDER's vehicle
+ * was a Moving Target only by being in Motion (glossary: "moved into a new hex this Player Turn, or that is in Motion, or
+ * that started its MPh in Motion"), so it stops being one; the ATTACKER's moved or started its MPh this Player Turn.
+ */
+const stopped = (ctx: Ctx, p: Piece): Record<string, null> => ({ [T3.motion]: null, ...(p.side !== ctx.state.attacker && p.tags[T3.movingTarget] ? { [T3.movingTarget]: null } : {}) });
+
 export function applyVehicleEffect(ctx: Ctx, vehicleId: PieceId, effect: VehicleEffect, by: string) {
   const p = pieceOf(ctx, vehicleId);
   if (isWreck(p)) return;
@@ -48,13 +55,13 @@ export function applyVehicleEffect(ctx: Ctx, vehicleId: PieceId, effect: Vehicle
       break;
     }
     case 'immobilized':
-      setTags(ctx, vehicleId, { [T3.immob]: true, [T3.motion]: null, [T3.bog]: null });
+      setTags(ctx, vehicleId, { [T3.immob]: true, ...stopped(ctx, p), [T3.bog]: null });
       ctx.emit('sk3.vehicle.status', { vehicle: vehicleId, status: 'immobilized', by });
       haltMover(ctx, vehicleId);
       break;
     case 'shock':
       // A Shocked AFV's crew can do nothing; if CE they Button Up at once (7.10). Shocked again: a UK counter flips back to Shock.
-      setTags(ctx, vehicleId, { [T3.shock]: 'shock', [T3.ce]: null, [T3.motion]: null });
+      setTags(ctx, vehicleId, { [T3.shock]: 'shock', [T3.ce]: null, ...stopped(ctx, p) });
       ctx.emit('sk3.vehicle.status', { vehicle: vehicleId, status: 'shock', by });
       haltMover(ctx, vehicleId);
       break;
@@ -64,13 +71,13 @@ export function applyVehicleEffect(ctx: Ctx, vehicleId: PieceId, effect: Vehicle
         applyVehicleEffect(ctx, vehicleId, 'STUN', by);
         return;
       }
-      setTags(ctx, vehicleId, { [T3.stun]: 'fresh', [T3.ce]: null, [T3.motion]: null });
+      setTags(ctx, vehicleId, { [T3.stun]: 'fresh', [T3.ce]: null, ...stopped(ctx, p) });
       ctx.emit('sk3.vehicle.status', { vehicle: vehicleId, status: 'stun', by });
       haltMover(ctx, vehicleId);
       break;
     }
     case 'STUN':
-      setTags(ctx, vehicleId, { [T3.stun]: 'fresh', [T3.stunRecall]: true, [T3.recall]: true, [T3.ce]: null, [T3.motion]: null });
+      setTags(ctx, vehicleId, { [T3.stun]: 'fresh', [T3.stunRecall]: true, [T3.recall]: true, [T3.ce]: null, ...stopped(ctx, p) });
       ctx.emit('sk3.vehicle.status', { vehicle: vehicleId, status: 'STUN', by });
       haltMover(ctx, vehicleId);
       break;

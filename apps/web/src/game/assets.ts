@@ -24,6 +24,8 @@ let extraMarkers: Record<string, string> = {};
 /** The CX marker of a unit's own army when the HD set has one, else the plain one (after `loadTurrets`). */
 export const cxMarker = (nationality: string | undefined) => (nationality && extraMarkers[`cx-${nationality}`] ? `cx-${nationality}` : 'cx');
 export const boardImage = (board: string) => (ASSETS.boards[board] ? assetUrl(ASSETS.boards[board]!.image) : null);
+/** The URLs of a placed board's art layers, bottom first: its scenario's choice (`art`), else the board's base art. */
+export const boardLayers = (p: { board: string; art?: string[] }): string[] => (p.art ? p.art.map(assetUrl) : boardImage(p.board) ? [boardImage(p.board)!] : []);
 
 /**
  * A vehicle whose HD art splits into hull and turret (tools/counter-art): the hull counter, the

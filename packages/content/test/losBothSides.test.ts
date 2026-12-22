@@ -24,6 +24,15 @@ describe('a thread grazing obstacle art (A6.1)', () => {
     expect(turned.los('wS4', 'wQ6').clear).toBe(true);
   });
 
+  it('a thread cutting across a building corner for 2 px or more is blocked, though the raster shows the art on one side', () => {
+    // M6 to P5 on board y runs across the corner of N6's building: on the board the corner shows on both sides of the
+    // thread, but the coarser terrain raster puts the art under the thread and to one side only.
+    const y = buildMap([{ board: 'y', x: 0, y: 0 }]);
+    expect(y.los('yM6', 'yP5').clear).toBe(false);
+    expect(y.los('yP5', 'yM6').clear).toBe(false);
+    expect(y.losAt(at('yM6', 0), at('yP5', 0)).clear).toBe(false);
+  });
+
   it('a thread through the middle of the same building is still blocked', () => {
     // R4 to R6 runs through the middle of R5's building depiction, with the art on both sides of the thread.
     const r = w.losAt(at('wR4', 0), at('wR6', 0), AUGUST);

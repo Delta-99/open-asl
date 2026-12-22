@@ -246,7 +246,7 @@ export const firePhasesModule: RuleModule = {
           case 'CCPh':
             clear(
               (p) =>
-                [T.pinned, T.pinnedThisTurn, T.ownFpForfeit, T.ftDcUsed, T.rallyTried, T.rphAction, T.moved, T.advancedInto].some(
+                [T.pinned, T.pinnedThisTurn, T.ownFpForfeit, T.ftDcUsed, T.rallyTried, T.rphAction, T.moved, T.recoveredHere, T.advancedInto].some(
                   (k) => p.tags[k] !== undefined,
                 ),
               {
@@ -257,6 +257,7 @@ export const firePhasesModule: RuleModule = {
                 [T.rallyTried]: null,
                 [T.rphAction]: null,
                 [T.moved]: null,
+                [T.recoveredHere]: null,
                 [T.advancedInto]: null,
               },
             );

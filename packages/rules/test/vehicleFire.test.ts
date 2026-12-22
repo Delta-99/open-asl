@@ -823,6 +823,38 @@ describe('a stopped vehicle acting in its MPh without starting (ASLRB D3.3, D2.1
     // The crew's own result: 2+1, no woods TEM, +2 CE.
     expect(ev(r, 'sk1.fire.result').find((x) => x['unit'] === 't34')).toMatchObject({ finalDr: 2 + 1 + 2 });
   });
+  it('a CE crew in woods takes its +2 CE DRM in place of the +1 woods TEM, not the lesser TEM (SK4 7.7; Q&A to D.8 & D5.31)', () => {
+    // A German squad in M7 fires 4 FP at the CE T-34 standing in woods in M4, in the Russian PFPh's return: DFPh fire.
+    const { engine, state } = makeEngine({
+      terrain: { yM4: { terrain: 'woods' } },
+      pieces: [t34('yM4', { vca: 3, ca: 3, ce: true }), { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM7' }],
+      scenario: RU_VS_GE,
+      extra,
+      startPhase: 'DFPh',
+      // Fire dice 2+1; crew check dice 3+3.
+      dice: [2, 1, 3, 3, 3, 3, 3, 3],
+    });
+    const r = act(engine, state, { type: 'fire', decl: { units: ['g'], sw: [], target: 'yM4' } });
+    expect(((ev(r, 'sk1.fire.attack')[0]!['explain'] as { label: string }[]) ?? []).map((n) => n.label)).toContain('+1 TEM (Woods)');
+    const res = ev(r, 'sk1.fire.result').find((x) => x['unit'] === 't34')!;
+    expect((res['explain'] as { label: string }[]).map((n) => n.label)).toContain('+1 Crew Exposed (+2 in place of the +1 TEM)');
+    // 2+1, +2 in all: never +1 TEM and +2 CE both.
+    expect(res['finalDr']).toBe(2 + 1 + 2);
+  });
+  it('a CE crew in a stone building keeps the +3 TEM and takes no CE DRM on top (SK4 7.7 "not cumulative")', () => {
+    const { engine, state } = makeEngine({
+      terrain: { yM4: { terrain: 'building-stone' } },
+      pieces: [t34('yM4', { vca: 3, ca: 3, ce: true }), { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM7' }],
+      scenario: RU_VS_GE,
+      extra,
+      startPhase: 'DFPh',
+      dice: [2, 1, 3, 3, 3, 3, 3, 3],
+    });
+    const r = act(engine, state, { type: 'fire', decl: { units: ['g'], sw: [], target: 'yM4' } });
+    const res = ev(r, 'sk1.fire.result').find((x) => x['unit'] === 't34')!;
+    expect(((res['explain'] as { id: string }[] | undefined) ?? []).map((n) => n.id)).not.toContain('sk3.drm.ce');
+    expect(res['finalDr']).toBe(2 + 1 + 3);
+  });
   it('Infantry moving along a Woods-Road beside a friendly AFV take its +1 cover, the woods TEM not applying (SK4 7.4, SK1 1.1.1)', () => {
     const { engine, state } = makeEngine({
       terrain: { yM4: { terrain: 'woods', features: ['road:dirt', 'woods-road'] } },

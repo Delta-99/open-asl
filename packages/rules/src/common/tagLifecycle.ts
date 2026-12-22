@@ -75,6 +75,8 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   rofFired: 'playerTurn',
   swDestroyed: 'playerTurn',
   moved: 'playerTurn',
+  /** A MMG/HMG Recovered where it lay this MPh (sk1/status T.recoveredHere); off with `moved` as the CCPh ends. */
+  recoveredHere: 'playerTurn',
   pinnedThisTurn: 'playerTurn',
   // A leader relieved of command by SSR (LMA5 SSR 4): Pinned for the rest of the game.
   relieved: 'lasting',

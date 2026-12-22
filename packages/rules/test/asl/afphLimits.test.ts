@@ -58,8 +58,40 @@ describe('A4.41 AFPh limits: a weapon Recovered where it lay', () => {
     expect(check(engine, s, fireMmg)).toBeNull();
   });
 
-  it('the Starter Kit refuses it: its holder moved (SK1 3.5)', () => {
+  it('the Starter Kit lets it fire too: the MMG itself did not move (SK1 3.4, SK4 3.5 "if they moved")', () => {
     const { engine, s } = recoverInPlace(false);
+    expect(s.pieces['mmg']!.tags['recoveredHere']).toBe(true);
+    expect(s.pieces['mmg']!.tags['moved']).toBeUndefined();
+    expect(check(engine, s, fireMmg)).toBeNull();
+    // The shot resolves; the mark is gone when the next Player Turn begins, and the MMG fires again as usual.
+    let t = act(engine, s, fireMmg).state;
+    for (let i = 0; i < 60 && t.attacker === 'ge'; i++) {
+      const d = engine.currentDecision(t)!;
+      const legal = engine.legalActions(t, d.owner);
+      t = act(engine, t, legal.find((x) => x.type === 'endPhase') ?? legal.find((x) => x.type === 'defPass') ?? legal[0]!).state;
+    }
+    expect(t.attacker).toBe('ru');
+    expect(t.pieces['mmg']!.tags['recoveredHere']).toBeUndefined();
+    expect(t.pieces['mmg']!.tags['moved']).toBeUndefined();
+  });
+
+  it('in the Starter Kit one Recovered and then carried a hex has moved', () => {
+    const { engine, state } = game([{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uQ5' }, { id: 'mmg', def: 'ge.MMG', side: 'ge', hex: 'uQ5' }], { asl: false, dice: [1] });
+    let s = act(engine, state, { type: 'move.start', units: ['g'] }).state;
+    s = passAll(engine, act(engine, s, { type: 'move.recover', unit: 'g', sw: 'mmg' }).state);
+    s = passAll(engine, act(engine, s, { type: 'move.step', to: 'uQ6' }).state);
+    s = passAll(engine, act(engine, s, { type: 'move.end' }).state);
+    expect(s.pieces['mmg']!.tags['moved']).toBe(true);
+    s = toAfph(engine, s);
+    expect(check(engine, s, fireMmg)).toMatch(/moved cannot fire in the AFPh/);
+  });
+
+  it('in the Starter Kit one carried a hex may not fire', () => {
+    const { engine, state } = game([{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uQ5' }, { id: 'mmg', def: 'ge.MMG', side: 'ge', heldBy: 'g' }], { asl: false });
+    let s = act(engine, state, { type: 'move.start', units: ['g'] }).state;
+    s = passAll(engine, act(engine, s, { type: 'move.step', to: 'uQ6' }).state);
+    s = passAll(engine, act(engine, s, { type: 'move.end' }).state);
+    s = toAfph(engine, s);
     expect(check(engine, s, fireMmg)).toMatch(/moved cannot fire in the AFPh/);
   });
 

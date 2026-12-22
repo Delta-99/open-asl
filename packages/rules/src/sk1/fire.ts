@@ -1574,6 +1574,10 @@ export function refiring(env: QueryEnv, attack: FireAttackCtx, mode: FireMode): 
     const again = mode === 'final' ? flips(p.kind === 'inherent' ? p.firer : p.piece) : flips(p.firer) || flips(p.piece);
     if (!again) continue;
     flipped.add(p.firer);
+    // A vehicle's MA firing again (Intensive Fire) flips only itself: its MGs are separate weapons that may still fire in
+    // the same fire phase as the MA, the MPh and DFPh counting as one (SK4 7.7). "With all its SW" is Infantry's (SK1 3.3.1).
+    const firer = env.state.pieces[p.firer];
+    if (firer && isVehicleDef(defOf(env, firer))) continue;
     for (const s of swHeldBy(env.state, p.firer)) flipped.add(s.id);
   }
   return flipped;
@@ -1725,6 +1729,18 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
   // SK4 3.3.3 is silent: "Only Small Arms [EXC: MOL], MG, and IFE can be used as Subsequent First Fire", FPF
   // being one of its options (ASLRB A8.3, A8.31). A FT marked First Fire may still Final Fire at an adjacent hex (A8.4).
   if (hasFt && (mode === 'subsequentFirst' || mode === 'fpf')) return 'A FT cannot use Subsequent First Fire or FPF';
+  // The same for every other non-MG SW (an ATR): a unit marked First Fire fires again "with its own FP and/or MG" (SK4
+  // 3.3.1), "Only Small Arms [EXC: MOL], MG, and IFE can be used as Subsequent First Fire" (ASLRB A8.3; Small Arms is
+  // inherent FP, Index), and FPF is a form of it (A8.31). Such a weapon fires again only if it, or its holder, has not yet
+  // fired: then it is not using Subsequent First Fire.
+  if (mode === 'subsequentFirst' || mode === 'fpf') {
+    for (const id of decl.sw) {
+      if (isMg(env, id) || isFt(env, id)) continue;
+      const s = pieceOf(env, id);
+      const holder = s.loc.kind === 'held' ? env.state.pieces[s.loc.by] : undefined;
+      if (fireMarker(s) || (holder && fireMarker(holder))) return `${sw(env, s)?.type ?? 'This weapon'} cannot use Subsequent First Fire or FPF: only inherent FP and MG can (SK4 3.3.1; ASLRB A8.3)`;
+    }
+  }
 
   // A MOL thrower outside `units` (a HS, crew or SMC: ASLRB A22.611) is a firer of the attack all the same.
   if (decl.mol !== undefined && env.state.pieces[decl.mol]) firers.add(decl.mol);
@@ -1805,7 +1821,9 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
       const at = pieceOf(env, id).loc;
       const holder = at.kind === 'held' ? pieceOf(env, at.by) : pieceOf(env, id);
       const heavy = d?.kind === 'gun' || d?.type === 'MMG' || d?.type === 'HMG';
-      if (heavy && env.query('fire.weaponMovedForAfph', { sw: id, holder: holder.id }, !!(holder.tags[T.moved] || pieceOf(env, id).tags[T.moved]))) {
+      // The weapon moved if it was tagged so, or its holder moved with it; one Recovered where it lay did not (T.recoveredHere).
+      const w = pieceOf(env, id);
+      if (heavy && env.query('fire.weaponMovedForAfph', { sw: id, holder: holder.id }, !!(w.tags[T.moved] || (holder.tags[T.moved] && !w.tags[T.recoveredHere])))) {
         return `${id}: a ${d?.kind === 'gun' ? 'Gun' : 'MMG/HMG'} that moved cannot fire in the AFPh`;
       }
     }
@@ -2199,7 +2217,7 @@ export function leaveResidual(
     const atrs = attack.parts.filter((p) => p.kind === 'sw' && isAtr(ctx, p.piece)).map((p) => p.piece);
     // `sk1.drm.hindrance` is the Hindrance outside the target hex only; the target hex's own Smoke (`sk1.drm.target-smoke`)
     // leaves the Residual FP alone (SK1 3.3.1, ASLRB A8.26).
-    const outside = outsideDrm(drmRes, ctx.query('fire.residualOutside', { attack }, ['sk1.drm.hindrance', 'sk1.drm.cx', 'sk1.drm.leadership']));
+    const outside = outsideDrm(drmRes, ctx.query('fire.residualOutside', { attack }, [...RESIDUAL_OUTSIDE_DRMS]));
     const bonus = ctx.query('fire.residualBonus', { target: attack.target, attack }, 0);
     // "Half ... of the highest IFT FP column used for that attack" (SK4 3.3.5; ASLRB A8.2). Where every target was attacked
     // only as Area Fire (concealed, SK4 8.3.2; a MG beyond 16 hexes, SK1 4.1), the halved column is the highest used: a
@@ -2390,6 +2408,27 @@ function applyBreakdown(ctx: Ctx, malfunctioned: PieceId[], removed: PieceId[]) 
   for (const id of malfunctioned) setTags(ctx, id, { [T.malf]: true });
   for (const id of removed) ctx.emit('piece.eliminated', { id, reason: 'SW removed (breakdown)' });
 }
+
+/**
+ * The `fire.drm` contributions caused solely by conditions outside the target hex, each positive one of which lowers the
+ * Residual FP left by one IFT column (SK1 3.3.1: "positive leadership modifiers, CX status, and LOS Hindrances"; ASLRB
+ * A8.26 adds BU and Stun). Every Covered Arc change of the firing Gun, turret or hull is the firer's own (SK4 3.2.4 case 8,
+ * 6.8, 7.8; ASLRB D3.51), as are Non-Qualified Use (SK4 3.2.4 case 3), a CX firer by SSR and directing another nationality
+ * by SSR. A Fixed Mount BMG's +1 is left out: it turns on the target moving.
+ */
+export const RESIDUAL_OUTSIDE_DRMS: readonly string[] = [
+  'sk1.drm.hindrance',
+  'sk1.drm.cx',
+  'sk1.drm.leadership',
+  'sk2.drm.ife-ca-change',
+  'sk2.drm.ife-non-qualified',
+  'sk3.drm.turret-turn',
+  'sk3.drm.hull-turn',
+  'sk3.drm.maintain-ca',
+  'sk3.drm.maintain-vca',
+  'ssr.considered-cx.fire',
+  'ssr.cross-nationality.fire',
+];
 
 /**
  * The Residual FP an attack leaves (SK1 3.3.1, ASLRB A8.2, A8.26): half the IFT column used (at most

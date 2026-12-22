@@ -1,0 +1,63 @@
+{
+  "m": [
+    "grain-oos",
+    "orchard-oos",
+    "pto",
+    "winter"
+  ],
+  "n": [
+    "grain-oos",
+    "orchard-oos",
+    "pto",
+    "river",
+    "winter"
+  ],
+  "o": [
+    "grain-oos",
+    "orchard-oos",
+    "pto",
+    "winter"
+  ],
+  "t": [
+    "grain-oos",
+    "orchard-oos",
+    "pto",
+    "winter"
+  ],
+  "u": [
+    "orchard-oos",
+    "pto",
+    "winter"
+  ],
+  "v": [
+    "grain-oos",
+    "orchard-oos",
+    "pto",
+    "winter"
+  ],
+  "w": [
+    "grain-oos",
+    "orchard-oos",
+    "pto",
+    "winter"
+  ],
+  "x": [
+    "grain-oos",
+    "orchard-oos",
+    "pto",
+    "winter"
+  ],
+  "y": [
+    "grain-oos",
+    "grain-water",
+    "orchard-oos",
+    "pto",
+    "winter"
+  ],
+  "z": [
+    "orchard-oos",
+    "pto",
+    "rubble",
+    "winter"
+  ]
+}
