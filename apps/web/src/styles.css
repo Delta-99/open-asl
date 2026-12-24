@@ -1396,15 +1396,23 @@ kbd { display: inline-block; min-width: 1.6em; padding: 2px 6px; text-align: cen
 .hud button.title-block:hover .scenario-code { color: var(--brass-hi); }
 .hud button.title-block:hover .briefing-tag { color: var(--brass-hi); }
 .hud .briefing-tag { font: 600 10px var(--font-head); letter-spacing: 0.16em; text-transform: uppercase; color: var(--brass); opacity: 0.85; }
-/* Victory conditions, always at hand at the top of the side panel. */
-.victory-panel { padding: 0; }
-.victory-head { width: 100%; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 10px 14px; display: flex; align-items: center; gap: 10px; text-align: left; text-transform: none; letter-spacing: 0; cursor: pointer; }
+/* Right sidebar sections use the same header and chevron treatment as Victory. */
+.collapsible-panel { padding: 0; }
+.victory-head { width: 100%; min-width: 0; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 10px 14px; display: flex; align-items: center; gap: 10px; text-align: left; text-transform: none; letter-spacing: 0; cursor: pointer; }
 .victory-head:hover { filter: none; background: #1f251f; }
 .victory-head h3 { margin: 0; flex: none; }
 .victory-head h3::after { display: none; }
 .victory-peek { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12.5px var(--font-body); color: var(--muted); }
-.victory-chev { margin-left: auto; color: var(--muted); font-size: 12px; }
-.victory-list { margin: 0; padding: 0 14px 12px 32px; max-height: 26vh; overflow-y: auto; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.45; font-weight: 600; }
+.victory-chev { flex: none; margin-left: auto; color: var(--muted); font-size: 12px; }
+.collapsible-body { padding: 0 14px 12px; }
+.victory-list { margin: 0; padding: 0 0 0 18px; max-height: 26vh; overflow-y: auto; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.45; font-weight: 600; }
+.collapsible-panel.reinforcements .collapsible-body { display: grid; gap: 4px; }
+.collapsible-panel.inspector { max-height: 50vh; overflow: hidden; }
+.collapsible-panel.inspector .collapsible-body { max-height: calc(50vh - 42px); overflow: auto; }
+.collapsible-panel.decision { position: relative; padding: 0; }
+.collapsible-panel.decision .decision-head-copy { flex: 1; min-width: 0; }
+.collapsible-panel.decision h2 { margin: 2px 0 0; }
+.collapsible-panel.decision .collapsible-body { padding-top: 0; }
 @media (max-width: 720px) {
   .brief-photo { float: none; width: 100%; margin: 0 0 12px; }
   .brief-map-backdrop { padding: 6px; }

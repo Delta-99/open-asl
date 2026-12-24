@@ -13,6 +13,7 @@ import { grenadeChits, smoke58Chits } from '../game/smoke';
 import { StunCase } from '../game/StunCase';
 import { isUninspectedStandIn, type LastSeenBook } from '../game/lastSeen';
 import { UninspectedRow } from './UninspectedCard';
+import { CollapsiblePanel } from './CollapsiblePanel';
 import { sniperCounters } from '../game/sniper';
 import { t, tx, type MessageKey } from '../i18n';
 import { spineCompass } from '../game/weatherView';
@@ -114,10 +115,9 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
     });
   if (!hex) {
     return (
-      <section className="panel inspector">
-        <h3>{t('panels.stackInspector.title')}</h3>
+      <CollapsiblePanel storageKey="asl.stackOpen" className="inspector" title={<h3>{t('panels.stackInspector.title')}</h3>}>
         <p className="muted">{t('panels.stackInspector.noHex')}</p>
-      </section>
+      </CollapsiblePanel>
     );
   }
   const map = (env.statics as Statics).map;
@@ -323,10 +323,9 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
   });
 
   return (
-    <section className="panel inspector">
-      <h3>
+    <CollapsiblePanel storageKey="asl.stackOpen" className="inspector" title={<h3>
         {hexName(env, hex)} <span className="muted">{off ? t('panels.stackInspector.offboard') : h ? terrainOf(env, h.id).name : ''}{h?.features.length ? ` · ${h.features.join(', ')}` : ''}{h?.elevation ? ` · ${t('panels.stackInspector.hexLevel', { level: h.elevation })}` : ''}{locs.some(isCaveLoc) ? ` · ${t('panels.stackInspector.caveHex')}` : locs.length > 1 ? ` · ${t(h?.building?.upper === 2 ? 'panels.stackInspector.multiStory' : 'panels.stackInspector.twoStory')}` : ''}</span>
-      </h3>
+      </h3>}>
       {!off && controlLine(env, hex) && <p className="muted small hex-control">{controlLine(env, hex)}</p>}
       {!!h && fortified.some((f) => hexOfLoc(f.loc) === h.id) && (
         <div className="hexmarkers">
@@ -440,6 +439,6 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
           }),
         ]
       )}
-    </section>
+    </CollapsiblePanel>
   );
 }

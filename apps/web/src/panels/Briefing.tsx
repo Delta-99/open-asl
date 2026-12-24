@@ -9,6 +9,7 @@ import { NATION, defLabel } from '../game/describe';
 import { Emblem } from '../fx/TurnChit';
 import { MapPreview } from './MapPreview';
 import { counterNotes } from '../game/counterNotes';
+import { CollapsiblePanel } from './CollapsiblePanel';
 import { t, tx, type MessageKey } from '../i18n';
 
 /** The months' names, by number (1: January). */
@@ -975,8 +976,6 @@ export function BriefingDialog({ scenario, onClose }: { scenario: ScenarioDef; o
   );
 }
 
-const VICTORY_KEY = 'asl.victoryOpen';
-
 /** The VP a chart roll made in the game gave a side (S20 SSR 1). */
 export interface RolledChartVp {
   side: SideId;
@@ -986,40 +985,12 @@ export interface RolledChartVp {
 
 /** The victory conditions, always at hand in the side panel; folds to a single line. */
 export function VictoryPanel({ scenario, rolled = null }: { scenario: ScenarioDef; rolled?: RolledChartVp | null }) {
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(VICTORY_KEY) !== '0';
-    } catch {
-      return true;
-    }
-  });
-  const toggle = () => {
-    setOpen((o) => {
-      try {
-        localStorage.setItem(VICTORY_KEY, o ? '0' : '1');
-      } catch {
-        /* ignore */
-      }
-      return !o;
-    });
-  };
   const lines = scenario.victory.map((v) => describeVictory(v, scenario, rolled));
   return (
-    <section className={`panel victory-panel ${open ? 'open' : ''}`}>
-      <button className="victory-head" onClick={toggle} aria-expanded={open}>
-        <h3>{t('panels.briefing.victory')}</h3>
-        {!open && <span className="victory-peek">{lines[0]}</span>}
-        <span className="victory-chev" aria-hidden>
-          {open ? '▾' : '▸'}
-        </span>
-      </button>
-      {open && (
-        <ul className="victory-list">
-          {lines.map((l, i) => (
-            <li key={i}>{l}</li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <CollapsiblePanel storageKey="asl.victoryOpen" className="victory-panel" title={<h3>{t('panels.briefing.victory')}</h3>} peek={lines[0]}>
+      <ul className="victory-list">
+        {lines.map((l, i) => <li key={i}>{l}</li>)}
+      </ul>
+    </CollapsiblePanel>
   );
 }

@@ -280,6 +280,7 @@ import { ConnectionBox } from './panels/ConnectionBox';
 import { CloseCombat } from './panels/CloseCombat';
 import { gurkhaHthEntry } from './game/gurkha';
 import { BriefingDialog, EDGE_NAME, VictoryPanel, edgeWords, setupRule } from './panels/Briefing';
+import { CollapsiblePanel } from './panels/CollapsiblePanel';
 import { CasualtyLedger, sideTally } from './panels/CasualtyLedger';
 import { Hud } from './hud/Hud';
 import { PhaseWheel, resetWheel } from './fx/PhaseWheel';
@@ -8196,9 +8197,11 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             <button className="ghost small" onClick={fx.skip} title={t('screen.resolving.skipHint')}>{t('screen.resolving.skip')}</button>
           </section>
         ) : waitingOn ? (
-          <section className={`panel decision waiting side-${waitingOn}`}>
-            <div className="who">{t(session.mySide === null ? 'screen.panel.theirOrders' : 'screen.panel.waitingOrders', { side: sideName(waitingOn) })}</div>
-            <h2>{(fullAslRules ? hwPanel(env, decision!.kind, session.mySide ?? null)?.title : undefined) ?? decisionTitle(decision!.kind, phase, fortOpen, decision!.data?.['ending'] === true && !banzaiState(env)?.dff, fortByLoc, appearing)}</h2>
+          <CollapsiblePanel
+            storageKey={`asl.rightDecision.waiting.${decision!.kind}.${phase}`}
+            className={`decision waiting side-${waitingOn}`}
+            title={<div className="decision-head-copy"><div className="who">{t(session.mySide === null ? 'screen.panel.theirOrders' : 'screen.panel.waitingOrders', { side: sideName(waitingOn) })}</div><h2>{(fullAslRules ? hwPanel(env, decision!.kind, session.mySide ?? null)?.title : undefined) ?? decisionTitle(decision!.kind, phase, fortOpen, decision!.data?.['ending'] === true && !banzaiState(env)?.dff, fortByLoc, appearing)}</h2></div>}
+          >
             {theirPlacing ? (
               <>
                 <p className="hint">
@@ -8230,12 +8233,14 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             ) : (
               <p className="hint">{session.mySide === null ? t('screen.panel.watching') : t('screen.panel.theyAct')}</p>
             )}
-          </section>
+          </CollapsiblePanel>
         ) : (
           decision && (
-            <section className={`panel decision side-${decision.owner}`}>
-              <div className="who">{t('screen.panel.yourOrders', { side: sideName(decision.owner) })}</div>
-              <h2>{(fullAslRules ? hwPanel(env, decision.kind, decision.owner)?.title : undefined) ?? decisionTitle(decision.kind, phase, fortOpen, decision.data?.['ending'] === true && !banzaiState(env)?.dff, fortByLoc, appearing)}</h2>
+            <CollapsiblePanel
+              storageKey={`asl.rightDecision.${decision.kind}.${phase}`}
+              className={`decision side-${decision.owner}`}
+              title={<div className="decision-head-copy"><div className="who">{t('screen.panel.yourOrders', { side: sideName(decision.owner) })}</div><h2>{(fullAslRules ? hwPanel(env, decision.kind, decision.owner)?.title : undefined) ?? decisionTitle(decision.kind, phase, fortOpen, decision.data?.['ending'] === true && !banzaiState(env)?.dff, fortByLoc, appearing)}</h2></div>}
+            >
               {error && <div className="error">{error}</div>}
               {sniperUi?.mine && <p className="hint wheel-hint">{sniperUi.note}</p>}
               {sniperChoice?.mine && <p className="hint wheel-hint">{sniperChoice.note}</p>}
@@ -9761,7 +9766,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                   {endBlocked ? <span className="must">{endBlocked}</span> : tx('screen.endHint.press', { label: <b>{phase === 'RPh' || phase === 'RtPh' ? t('screen.phase.done') : t('screen.phase.end')}</b> })}
                 </p>
               )}
-            </section>
+            </CollapsiblePanel>
           )
         )}
 
@@ -9967,8 +9972,7 @@ function Reinforcements({ env, sideName, viewer }: { env: QueryEnv; sideName(s?:
     groups.set(k, [...(groups.get(k) ?? []), p]);
   }
   return (
-    <section className="panel reinforcements">
-      <h3>{t('screen.reinf.title')}</h3>
+    <CollapsiblePanel storageKey="asl.reinforcementsOpen" className="reinforcements" title={<h3>{t('screen.reinf.title')}</h3>}>
       {[...groups].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, list]) => {
         const [turn, side, edge] = k.split('|');
         const counts = new Map<string, number>();
@@ -10059,7 +10063,7 @@ function Reinforcements({ env, sideName, viewer }: { env: QueryEnv; sideName(s?:
           </div>
         );
       })}
-    </section>
+    </CollapsiblePanel>
   );
 }
 
