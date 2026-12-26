@@ -2,6 +2,9 @@ import type { Catalog } from '..';
 
 /** The English text of the shared interface pieces (src/ui). */
 export const ui = {
+  /** The computer opponent, as a sentence names it: "against {computer}", "{computer} is thinking…". */
+  'ui.computer': 'the computer',
+
   /** A part of the screen failed to draw. `what` is the caller's: "the app", "the top bar". */
   'ui.errorBoundary.failed': 'Something went wrong in {what}.',
   'ui.errorBoundary.reportHint':

@@ -15,7 +15,7 @@ import {
 } from '@asl/rules';
 import { counterImage } from '../game/assets';
 import { hexNamer, pieceLabel } from '../game/describe';
-import { t, tx } from '../i18n';
+import { listAnd, t, tx } from '../i18n';
 
 /*
  * The scatter setup's two steps on screen (S22 SSR 1 and 3). The plan: every unit and SW of the side's
@@ -158,7 +158,7 @@ export function useScatterPlanner({ env, decision, owner, viewer, run, setError,
             smc: params.stack.smc,
             sw: params.stack.sw,
             confirm: <b>{t('panels.scatterPlanner.confirm')}</b>,
-            groups: params.groups.filter((g) => !g.later).map((g) => g.label).join(' and '),
+            groups: listAnd(params.groups.filter((g) => !g.later).map((g) => g.label)),
           })}
         </p>
         {params.groups.map((g, gi) => (

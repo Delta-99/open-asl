@@ -2115,6 +2115,8 @@ export const screen = {
   'screen.onceDr.answerFirst': 'Answer this choice before continuing the phase.',
   'screen.onceDr.rule':
     'Game Turn {turn}: the dr must be < {turn}. It may be made once per game; not making it now keeps it for a later turn.',
+  /** The card's rule, named, then its text. */
+  'screen.onceDr.ruleText': '{rule}: {text}',
   'screen.onceDr.skip': 'Not this turn',
   'screen.onceDr.roll': 'Make the dr',
 

@@ -2,6 +2,7 @@ import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/f
 import { useEffect, useState } from 'react';
 import { COL, type AnnouncementDoc } from '@asl/platform';
 import { db } from '../firebase';
+import { dateLocale } from '../i18n';
 import { toDate } from '../ui/time';
 
 export interface NewsRow {
@@ -24,7 +25,7 @@ export function useAnnouncements(max: number): NewsRow[] {
 }
 
 export function newsDate(row: NewsRow): string {
-  return toDate(row.data.publishAt)?.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) ?? '';
+  return toDate(row.data.publishAt)?.toLocaleDateString(dateLocale, { year: 'numeric', month: 'short', day: 'numeric' }) ?? '';
 }
 
 export function VideoEmbed({ url, title }: { url: string; title: string }) {

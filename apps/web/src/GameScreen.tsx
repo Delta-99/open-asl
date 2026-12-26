@@ -297,7 +297,7 @@ import { StackInspector } from './panels/StackInspector';
 import { ConnectionBox } from './panels/ConnectionBox';
 import { CloseCombat } from './panels/CloseCombat';
 import { gurkhaHthEntry } from './game/gurkha';
-import { BriefingDialog, EDGE_NAME, VictoryPanel, edgeWords, setupRule } from './panels/Briefing';
+import { BriefingDialog, EDGE_NAME, VictoryPanel, anyEdge, edgeWords, setupRule } from './panels/Briefing';
 import { CasualtyLedger, sideTally } from './panels/CasualtyLedger';
 import { Hud } from './hud/Hud';
 import { PhaseWheel, resetWheel } from './fx/PhaseWheel';
@@ -8953,7 +8953,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
                       <h3>{t('screen.onceDr.title', { rule: q?.rule ?? t('screen.scenarioChoice.fallback') })}</h3>
                       <p className="hint">{t('screen.onceDr.answerFirst')}</p>
                       <p className="hint">
-                        <b>{q?.rule ?? t('screen.setupHide.ssr')}</b>: {r?.text}
+                        {tx('screen.onceDr.ruleText', { rule: <b>{q?.rule ?? t('screen.setupHide.ssr')}</b>, text: r?.text ?? '' })}
                       </p>
                       <p className="hint">
                         {t('screen.onceDr.rule', { turn: state.turn })}
@@ -10828,7 +10828,7 @@ function Reinforcements({ env, sideName, viewer }: { env: QueryEnv; sideName(s?:
               {bySsr ? t('screen.setupHide.ssr') : orderTurns ? t('screen.reinf.turnDr', { turn: orderTurns.join('/') }) : provisional ? t('screen.reinf.fromDr', { from: String(from) }) : waitsOnFire ? t('screen.reinf.afterFire') : t('screen.reinf.turn', { turn: turn ?? '' })}
             </span>
             <span>
-              <b className={`nat nat-${side}`}>{sideName(side)}</b> · {edge!.startsWith('@') ? appearWords(edge!.slice(1)) : edgeWords(edge!) === 'any' ? t('screen.reinf.anyEdge') : t('screen.reinf.edge', { edge: edgeWords(edge!) })}:{' '}
+              <b className={`nat nat-${side}`}>{sideName(side)}</b> · {edge!.startsWith('@') ? appearWords(edge!.slice(1)) : anyEdge(edge!) ? t('screen.reinf.anyEdge') : t('screen.reinf.edge', { edge: edgeWords(edge!) })}:{' '}
               <span className="muted">{[...counts].map(([l, n]) => (n > 1 ? `${n}× ${l}` : l)).join(', ')}</span>
             </span>
           </div>

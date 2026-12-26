@@ -4,7 +4,7 @@ import type { SeenPiece } from './lastSeen';
 import { oppDesignatedText } from './opportunityFire';
 import { sprayText } from './sprayingFire';
 import { strayHitText } from './overstacking';
-import { t, type MessageKey } from '../i18n';
+import { listAnd, listOr, t, type MessageKey } from '../i18n';
 import { batteryName, bombardAreaName, missionName } from '../fx/oba/obaLabels';
 import { irSource } from '../fx/night/nightToast';
 
@@ -1596,7 +1596,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({
           seq: e.seq,
           kind: 'info',
-          text: `  ↓ ${receivers.length ? t('game.describe.hobSurrenders', { unit: name(p['unit'] as string), receivers: receivers.map(name).join(' or ') }) : t('game.describe.hobSurrenderNoOne', { unit: name(p['unit'] as string) })}`,
+          text: `  ↓ ${receivers.length ? t('game.describe.hobSurrenders', { unit: name(p['unit'] as string), receivers: listOr(receivers.map(name)) }) : t('game.describe.hobSurrenderNoOne', { unit: name(p['unit'] as string) })}`,
         });
         break;
       }
@@ -1617,7 +1617,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.charge': {
         const units = (p['units'] as string[]).map(name).join(', ');
         const targets = (p['targets'] as string[]).map(locText);
-        const to = targets.length > 1 ? t('game.describe.chargeToEquidistant', { locs: targets.join(' and ') }) : t('game.describe.chargeToNearest', { loc: targets[0] ?? '?' });
+        const to = targets.length > 1 ? t('game.describe.chargeToEquidistant', { locs: listAnd(targets) }) : t('game.describe.chargeToNearest', { loc: targets[0] ?? '?' });
         const count = (p['units'] as string[]).length;
         const text =
           p['why'] === 'picked'
@@ -1713,7 +1713,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const among = selectionLogged(at, 'Cowering') ? [] : (p['among'] as string[]);
         const units = p['units'] as string[];
         const sw = p['sw'] as string[];
-        const params = { units: units.map(name).join(' and ') };
+        const params = { units: listAnd(units.map(name)) };
         const withSw = { ...params, sw: sw.map(name).join(', ') };
         out.push({ seq: e.seq, kind: 'fire', text: `  ${among.length > 1 ? (sw.length ? t('game.describe.cowerMarkedRandomSw', { ...withSw, among: among.map(name).join(', ') }) : t('game.describe.cowerMarkedRandom', { ...params, among: among.map(name).join(', ') })) : sw.length ? t('game.describe.cowerMarkedSw', withSw) : t('game.describe.cowerMarked', params)}` });
         break;
@@ -1777,7 +1777,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       case 'asl.sniper.compared': {
         const tem = p['tem'] as Record<string, number>;
-        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.sniperCompared', { hexes: Object.entries(tem).map(([l, v]) => `${sniperLoc(l)} +${v}`).join(', '), lowest: (p['lowest'] as string[]).map(sniperLoc).join(' or ') })}` });
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.sniperCompared', { hexes: Object.entries(tem).map(([l, v]) => `${sniperLoc(l)} +${v}`).join(', '), lowest: listOr((p['lowest'] as string[]).map(sniperLoc)) })}` });
         break;
       }
       case 'asl.sniper.declared': {
@@ -1787,7 +1787,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       case 'asl.sniper.selection': {
         const rolls = (p['rolls'] as { target: string; dr: number }[]).map((r) => `${sniperTarget(r.target, p['side'])} ${r.dr}`).join(', ');
-        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.sniperSelection', { rolls, chosen: (p['chosen'] as string[]).map((x) => sniperTarget(x, p['side'])).join(' and ') })}` });
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.sniperSelection', { rolls, chosen: listAnd((p['chosen'] as string[]).map((x) => sniperTarget(x, p['side']))) })}` });
         break;
       }
       case 'asl.sniper.target': {
@@ -2013,7 +2013,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       case 'sk1.reserve': {
         const r = p as { side: string; pieces: string[]; turn: number; edges: string[]; label: string | null };
-        const edges = r.edges.map((e) => ({ N: t('game.describe.edgeNorth'), E: t('game.describe.edgeEast'), S: t('game.describe.edgeSouth'), W: t('game.describe.edgeWest') })[e] ?? e).join(' or ');
+        const edges = listOr(r.edges.map((e) => ({ N: t('game.describe.edgeNorth'), E: t('game.describe.edgeEast'), S: t('game.describe.edgeSouth'), W: t('game.describe.edgeWest') })[e] ?? e));
         const reserve = { count: r.pieces.length, side: sideNameOf(env, r.side), turn: r.turn, edges };
         out.push({ seq: e.seq, kind: 'info', text: r.label ? t('game.describe.reserveKeptLabel', { ...reserve, label: r.label }) : t('game.describe.reserveKept', reserve) });
         break;
@@ -2955,7 +2955,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const d = p['detonator'] as string | null;
         const c = p['choose'] as string[] | undefined;
         const text = `  ${c
-          ? t('game.describe.dcDetonatorChoose', { units: c.map((h) => name(h)).join(' or ') })
+          ? t('game.describe.dcDetonatorChoose', { units: listOr(c.map((h) => name(h))) })
           : d
             ? t('game.describe.dcDetonatorRecorded', { unit: name(d) })
             : t('game.describe.dcDetonatorNone')}`;

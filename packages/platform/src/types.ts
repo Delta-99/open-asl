@@ -105,6 +105,11 @@ export interface UserDoc {
   activeMatchId: string | null;
   /** The player is not taking challenges: no one may send them one (they still show online and chat). */
   notAvailable?: boolean;
+  /**
+   * The language of the interface, as the player picked it in Settings (a key of `LANGUAGES` in apps/web/src/i18n);
+   * absent until they pick one. Not the public profile's `language`, which tells other players the language they speak.
+   */
+  interfaceLanguage?: string;
   createdAt: Timestamp;
   lastSeenAt: Timestamp;
   updatedAt: Timestamp;

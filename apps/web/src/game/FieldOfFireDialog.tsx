@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FireDeclaration, MgCa } from '@asl/rules';
 import { Modal } from '../ui/Modal';
-import { t } from '../i18n';
+import { listAnd, t } from '../i18n';
 import type { FieldOfFireChoice } from './mgRules';
 
 /** The declaration stays unsubmitted until every ambiguous MG arc is explicitly selected. */
@@ -22,7 +22,7 @@ export function FieldOfFireDialog({ decl, choices, name, hexName, onFire, onCanc
       {c.arcs.map((a) => <label className="check" key={a.value}>
         <input type="radio" name={`mg-ca-${c.weapon}`} checked={selected[c.weapon] === a.value}
           onChange={() => setSelected({ ...selected, [c.weapon]: a.value })} />
-        {t('game.fieldOfFireDialog.arc', { hexes: a.hexes.map(hexName).join(' and ') })}
+        {t('game.fieldOfFireDialog.arc', { hexes: listAnd(a.hexes.map(hexName)) })}
       </label>)}
     </fieldset>)}
     <div className="row">

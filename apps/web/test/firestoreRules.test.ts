@@ -37,6 +37,27 @@ describe.skipIf(!up)('firestore.rules', () => {
     expect(await canRead('rules-test-prod', 'lobby_other')).toBe(false);
   });
 
+  it("lets a player set their own interface language, to one the app offers, and nothing else of their record", async () => {
+    const project = 'demo-rules-language';
+    await fetch(`${HOST}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: RULES }] } }) });
+    const root = `projects/${project}/databases/(default)/documents`;
+    for (const uid of ['u1', 'u2']) {
+      await fetch(`${HOST}/v1/${root}/users/${uid}`, { method: 'PATCH', headers: { authorization: 'Bearer owner' }, body: JSON.stringify({ fields: { displayName: { stringValue: uid }, xp: { integerValue: '0' } } }) });
+    }
+    /** The player u1 writes `fields` to `uid`'s record, as updateDoc does; the HTTP status. */
+    const write = async (uid: string, fields: Record<string, unknown>) => {
+      const mask = Object.keys(fields).map((f) => `updateMask.fieldPaths=${f}`).join('&');
+      const res = await fetch(`${HOST}/v1/${root}/users/${uid}?${mask}&currentDocument.exists=true`, { method: 'PATCH', headers: { authorization: `Bearer ${token(project, { member: true })}` }, body: JSON.stringify({ fields }) });
+      return res.status;
+    };
+    expect(await write('u1', { interfaceLanguage: { stringValue: 'fr' } })).toBe(200);
+    expect(await write('u1', { interfaceLanguage: { stringValue: 'fr-integral' } })).toBe(200);
+    expect(await write('u1', { interfaceLanguage: { stringValue: 'de' } })).toBe(403);
+    expect(await write('u1', { interfaceLanguage: { integerValue: '1' } })).toBe(403);
+    expect(await write('u1', { interfaceLanguage: { stringValue: 'en' }, xp: { integerValue: '9999' } })).toBe(403);
+    expect(await write('u2', { interfaceLanguage: { stringValue: 'fr' } })).toBe(403);
+  });
+
   it('lets the client re-send a hotseat action it already stored (a lost acknowledgement), but never change one', async () => {
     const project = 'demo-rules-resend';
     await fetch(`${HOST}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: RULES }] } }) });

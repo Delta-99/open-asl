@@ -9,7 +9,7 @@ import regionalAtlasUrl from 'world-atlas/countries-50m.json?url';
 import tacticalAtlasUrl from 'world-atlas/countries-10m.json?url';
 import type { FeatureCollection, LineString, Point, Position } from 'geojson';
 import { SCENARIO_CATALOG, THEATERS, scenarioById, type ScenarioCatalogEntry, type TheaterId } from '@asl/content';
-import { COL, COMPUTER_AVAILABLE, COMPUTER_NAME, COMPUTER_OPPONENTS, balanceLabel, type RulesetId, type ScenarioStatsDoc } from '@asl/platform';
+import { COL, COMPUTER_AVAILABLE, COMPUTER_OPPONENTS, balanceLabel, type RulesetId, type ScenarioStatsDoc } from '@asl/platform';
 import { useLobbyRuleset } from './ruleset';
 
 /** Scenarios the computer opponent can sit down at. */
@@ -20,6 +20,7 @@ import { Emblem as NationalEmblem } from '../fx/TurnChit';
 import { NATION } from '../game/describe';
 import { addMatchupBadges, badgeId, matchupOf } from './matchupBadge';
 import { byScenarioNumber } from './scenarioOrder';
+import { computerName } from '../computerName';
 import { t, tx, type MessageKey } from '../i18n';
 
 function clipRingAtLongitude(ring: Position[], longitude: number, keepGreater: boolean): Position[] {
@@ -531,11 +532,11 @@ export function ScenarioExplorer() {
         </div>
         <div className="atlas-checks">
           <label className="check-row"><input type="checkbox" checked={playableOnly} onChange={(e) => setPlayableOnly(e.target.checked)} /> {t('lobby.scenarioExplorer.playable')}</label>
-          {COMPUTER_AVAILABLE && ruleset === 'starter-kit' && <label className="check-row" title={t('lobby.scenarioExplorer.botTip', { computer: COMPUTER_NAME })}><input type="checkbox" checked={botOnly} onChange={(e) => setBotOnly(e.target.checked)} /> {t('lobby.scenarioExplorer.botPlays', { computer: COMPUTER_NAME })}</label>}
+          {COMPUTER_AVAILABLE && ruleset === 'starter-kit' && <label className="check-row" title={t('lobby.scenarioExplorer.botTip', { computer: computerName() })}><input type="checkbox" checked={botOnly} onChange={(e) => setBotOnly(e.target.checked)} /> {t('lobby.scenarioExplorer.botPlays', { computer: computerName() })}</label>}
         </div>
         <p className="atlas-hint">{t('lobby.scenarioExplorer.hint')}</p>
         <div className="atlas-result-head">{tx('lobby.scenarioExplorer.count', { n: <b>{filtered.length}</b> })} <button onClick={() => { setSearch(''); setRegion(''); setAlliedNation(''); setAxisNation(''); setProduct(''); setMonth(''); setYearFrom(''); setYearTo(''); setPlayableOnly(false); setBotOnly(false); }}>{t('lobby.scenarioExplorer.clear')}</button></div>
-        <div className="atlas-results" aria-label={t('lobby.scenarioExplorer.results')}>{filtered.map((entry) => <button key={entry.id} className={locatedId === entry.id || selectedIds.includes(entry.id) ? 'on' : ''} onClick={() => locateAndOpen(entry)}><b><span className="result-title">{entry.name}</span><span className="result-code">{entry.number}</span></b><small>{[entry.place, entry.year].filter(Boolean).join(' · ')}{botPlays(entry.id) && <span className="result-bot">{COMPUTER_NAME}</span>}</small></button>)}</div>
+        <div className="atlas-results" aria-label={t('lobby.scenarioExplorer.results')}>{filtered.map((entry) => <button key={entry.id} className={locatedId === entry.id || selectedIds.includes(entry.id) ? 'on' : ''} onClick={() => locateAndOpen(entry)}><b><span className="result-title">{entry.name}</span><span className="result-code">{entry.number}</span></b><small>{[entry.place, entry.year].filter(Boolean).join(' · ')}{botPlays(entry.id) && <span className="result-bot">{computerName()}</span>}</small></button>)}</div>
       </aside>
       <section className="atlas-map-wrap" aria-label={t('lobby.scenarioExplorer.globe')}>
         <div ref={mapNode} className="atlas-map" />

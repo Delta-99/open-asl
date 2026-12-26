@@ -3,6 +3,7 @@ import { onAuthStateChanged, signOut as fbSignOut, type User } from 'firebase/au
 import { doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { COL, type UserDoc } from '@asl/platform';
 import { api, auth, db, errorOf } from '../firebase';
+import { followProfileLanguage } from '../i18n';
 
 export type AuthState =
   | { status: 'loading' }
@@ -63,11 +64,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (mine !== run) return;
         let seen = false;
+        let languageFollowed = false;
         stopProfile = onSnapshot(
           doc(db, COL.users, user.uid),
           (snap) => {
             const profile = snap.data() as UserDoc | undefined;
             if (!profile) return;
+            // The language the player picked, on whichever device: once a page, from the server's copy of the profile,
+            // the page reloads in it if it is not already in it. A change made on another device waits for this page's
+            // next visit, so that a page in use is never reloaded under the player; Settings reloads its own page.
+            if (!languageFollowed && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+              languageFollowed = true;
+              followProfileLanguage(profile.interfaceLanguage);
+            }
             setState({ status: 'member', user, profile });
             if (!seen) {
               seen = true;

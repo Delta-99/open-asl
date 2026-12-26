@@ -14,7 +14,7 @@ import { RankInsignia } from './RankInsignia';
 import { Emblem } from '../ui/Emblem';
 import { ScenarioLink } from '../lobby-v2/ScenarioLink';
 import { aarPath, replayPath } from '../aar/links';
-import { t, tx } from '../i18n';
+import { dateLocale, t, tx } from '../i18n';
 
 
 /** The public profile a nickname names, live; follows a renamed player's old name. Undefined while loading, null if none. */
@@ -153,7 +153,7 @@ function BattleHistory({ uid }: { uid: string }) {
         const friendly = (r.competition ?? 'ranked') === 'friendly';
         const vs = opponent ? (opponent.uid === COMPUTER_UID ? opponent.nickname : <Link to={`/profile/${opponent.nickname.toLowerCase()}`}>{opponent.nickname}</Link>) : null;
         return <li key={r.matchId} className={`battle-row ${outcome}`}>
-          <span className="battle-when">{when?.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+          <span className="battle-when">{when?.toLocaleDateString(dateLocale, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
           <span className="battle-what"><ScenarioLink scenarioId={r.scenarioId}>{r.scenarioTitle}</ScenarioLink><small>{opponent ? tx(friendly ? 'profile.publicProfile.asSideVsFriendly' : 'profile.publicProfile.asSideVs', { side: sideName(mySide), opponent: vs }) : t(friendly ? 'profile.publicProfile.asSideFriendly' : 'profile.publicProfile.asSide', { side: sideName(mySide) })}</small></span>
           <span className="battle-outcome"><b>{outcome === 'won' ? t('profile.publicProfile.victory') : outcome === 'lost' ? t('profile.publicProfile.defeat') : t('profile.publicProfile.draw')}</b><small>{r.result.reason}{r.result.eloDelta ? ` · ${outcome === 'won' ? '+' : outcome === 'lost' ? '−' : '±'}${r.result.eloDelta} Elo` : ''}</small></span>
           <BattleLinks matchId={r.matchId} />
@@ -188,7 +188,7 @@ function HotseatHistory({ uid }: { uid: string }) {
       const when = toDate(match.completedAt);
       const r = match.result;
       return <li key={id} className={`battle-row mine ${r?.winner ? 'won' : 'drew'}`}>
-        <span className="battle-when">{when?.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+        <span className="battle-when">{when?.toLocaleDateString(dateLocale, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
         <span className="battle-what"><ScenarioLink scenarioId={match.scenarioId}>{match.scenarioTitle}</ScenarioLink><small>{tx('profile.publicProfile.hotseatBoth', { note: <span className="only-you">{t('profile.publicProfile.onlyYouNote')}</span> })}</small></span>
         <span className="battle-outcome"><b>{r?.winner ? t('profile.publicProfile.sideVictory', { side: sideName(r.winner) }) : t('profile.publicProfile.draw')}</b><small>{r?.reason ?? ''}</small></span>
         <BattleLinks matchId={id} />

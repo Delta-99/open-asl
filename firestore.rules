@@ -34,8 +34,11 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if member() && uid == me();
+      // The interface language is one the web app offers (LANGUAGES in apps/web/src/i18n).
       allow update: if member() && uid == me()
-        && only(['photoURL', 'lastSeenAt', 'updatedAt']);
+        && only(['photoURL', 'interfaceLanguage', 'lastSeenAt', 'updatedAt'])
+        && (!('interfaceLanguage' in request.resource.data)
+          || request.resource.data.interfaceLanguage in ['en', 'fr', 'fr-integral']);
       allow create, delete: if false;
       // A player's season campaigns: theirs to read, the server's to write (functions/src/seasons.ts).
       match /seasons/{seasonId} {

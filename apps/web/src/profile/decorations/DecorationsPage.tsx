@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { scenarioById } from '@asl/content';
-import { COMPUTER_NAME, MEDALS, THEATRES, TIERS, betaOpen, emptyServiceRecord, isMedalId, measureShare, type ChecklistRow, type Measure, type Medal, type PublicProfileDoc, type UserDoc } from '@asl/platform';
+import { MEDALS, THEATRES, TIERS, betaOpen, emptyServiceRecord, isMedalId, measureShare, type ChecklistRow, type Measure, type Medal, type PublicProfileDoc, type UserDoc } from '@asl/platform';
 import { useAuth } from '../../auth/AuthProvider';
 import { ScenarioLink } from '../../lobby-v2/ScenarioLink';
 import { SideBadge } from '../../lobby-v2/SideBadge';
 import { PublicProfileFrame, useProfileByNickname } from '../PublicProfilePage';
 import { DecorationThumb, PartBars, awardedOn, deployLink, heldById, levelLabel, nationName, useOwnMeasures } from './shared';
+import { computerName } from '../../computerName';
 import { t, type MessageKey } from '../../i18n';
 
 type Filter = 'all' | 'earned' | 'open' | 'human' | 'bot';
@@ -18,7 +19,7 @@ const FILTERS = [
   { id: 'bot', label: 'profile.decorationsPage.againstComputer' },
 ] as const satisfies readonly { id: Filter; label: MessageKey }[];
 
-const poolLabel = (m: Medal) => (m.pool === 'bot' ? t('profile.decorationsPage.againstComputer', { computer: COMPUTER_NAME }) : m.pool === 'human' ? t('profile.decorationsPage.againstPlayers') : t('profile.decorationsPage.beta'));
+const poolLabel = (m: Medal) => (m.pool === 'bot' ? t('profile.decorationsPage.againstComputer', { computer: computerName() }) : m.pool === 'human' ? t('profile.decorationsPage.againstPlayers') : t('profile.decorationsPage.beta'));
 
 /**
  * Every decoration a player can earn, by tier, with how far along they are: on their own record the full counts and,
@@ -59,9 +60,9 @@ function AwardList({ profile, own, base }: { profile: PublicProfileDoc; own: Use
     <header className="decorations-head">
       <Link className="decorations-back" to={base}>{t('profile.decorationsPage.back', { name: profile.nickname })}</Link>
       <h1>{t('profile.decorationsPage.title')}</h1>
-      <p>{own ? t('profile.decorationsPage.countOwn', { earned, total, computer: COMPUTER_NAME }) : t('profile.decorationsPage.countOther', { earned, total, name: profile.nickname })}</p>
+      <p>{own ? t('profile.decorationsPage.countOwn', { earned, total, computer: computerName() }) : t('profile.decorationsPage.countOther', { earned, total, name: profile.nickname })}</p>
       <div className="seg decorations-filter" role="tablist" aria-label={t('profile.decorationsPage.show')}>
-        {FILTERS.map((f) => <button key={f.id} role="tab" aria-selected={filter === f.id} className={filter === f.id ? 'on' : ''} onClick={() => setFilter(f.id)}>{t(f.label, { computer: COMPUTER_NAME })}</button>)}
+        {FILTERS.map((f) => <button key={f.id} role="tab" aria-selected={filter === f.id} className={filter === f.id ? 'on' : ''} onClick={() => setFilter(f.id)}>{t(f.label, { computer: computerName() })}</button>)}
       </div>
     </header>
     {TIERS.map((tier) => {
@@ -153,7 +154,7 @@ function Checklist({ rows, vsComputer, complete }: { rows: ChecklistRow[]; vsCom
   const shown = rows.filter((r) => (show === 'all' || (show === 'done') === r.done) && (!theatre || r.scenario.theatre === theatre));
   return <section className="profile-section award-checklist">
     <header>
-      <div><h2>{t('profile.decorationsPage.scenarios')}</h2><p className="muted">{vsComputer ? t('profile.decorationsPage.doneComputer', { done: rows.length - todo.length, total: rows.length, computer: COMPUTER_NAME }) : t('profile.decorationsPage.donePlayers', { done: rows.length - todo.length, total: rows.length })}</p></div>
+      <div><h2>{t('profile.decorationsPage.scenarios')}</h2><p className="muted">{vsComputer ? t('profile.decorationsPage.doneComputer', { done: rows.length - todo.length, total: rows.length, computer: computerName() }) : t('profile.decorationsPage.donePlayers', { done: rows.length - todo.length, total: rows.length })}</p></div>
       <div className="award-checklist-tools">
         <div className="seg" role="tablist" aria-label={t('profile.decorationsPage.show')}>
           {(['todo', 'done', 'all'] as const).map((s) => <button key={s} role="tab" aria-selected={show === s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>{s === 'todo' ? t('profile.decorationsPage.todoCount', { n: todo.length }) : s === 'done' ? t('profile.decorationsPage.doneCount', { n: rows.length - todo.length }) : t('profile.decorationsPage.all')}</button>)}
@@ -171,7 +172,7 @@ function Checklist({ rows, vsComputer, complete }: { rows: ChecklistRow[]; vsCom
             {r.sides.map((s) => <span key={s.side} className={`award-side ${s.wins ? 'won' : ''}`}>
               <SideBadge scenario={def} side={s.side} />
               <b>{t('profile.decorationsPage.winCount', { count: s.wins })}</b>
-              {!s.wins && !complete && <Link className="btn small" to={deployLink(r.scenario.id, s.side, vsComputer)}>{vsComputer ? t('profile.decorationsPage.playComputer', { computer: COMPUTER_NAME }) : t('profile.decorationsPage.findGame')}</Link>}
+              {!s.wins && !complete && <Link className="btn small" to={deployLink(r.scenario.id, s.side, vsComputer)}>{vsComputer ? t('profile.decorationsPage.playComputer', { computer: computerName() }) : t('profile.decorationsPage.findGame')}</Link>}
             </span>)}
           </span>
         </li>;

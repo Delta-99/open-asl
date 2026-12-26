@@ -125,6 +125,17 @@ export const game = {
   'game.logText.whiteDieKeepsRof': 'white die: {value}: keeps ROF',
   /** Why a die in the log is ringed in green. */
   'game.logText.keepsRof': 'keeps ROF',
+  /**
+   * The words the log writes before a die, for the log to draw the die (LogText): every spelling the log's messages use,
+   * separated by "|". A translation gives the words its own messages use. `wordsColoredDr` and `wordsDr` stay on screen
+   * before the die; `wordsColored` and `wordsWhite` (a die named on its own, "colored 3, white 4") give way to it.
+   */
+  'game.logText.wordsColoredDr': 'colored dr|coloured dr',
+  'game.logText.wordsDr': 'dr|third die',
+  'game.logText.wordsColored': 'colored|coloured',
+  'game.logText.wordsWhite': 'white',
+  /** What a ROF line writes just before the colored dr that kept the ROF: that die is ringed in green. */
+  'game.logText.wordsKeepsRof': 'keeps ROF (',
 
   'game.cz58Move.movesAs': 'Moves as …',
   'game.cz58Move.noType': 'No vehicle type to move as',

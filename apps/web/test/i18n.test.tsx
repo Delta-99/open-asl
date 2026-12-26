@@ -1,7 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { t, tx, type Message } from '../src/i18n';
+import {
+  LANGUAGES,
+  followProfileLanguage,
+  language,
+  languageOf,
+  t,
+  tx,
+  type Catalog,
+  type Message,
+} from '../src/i18n';
 import { areas, en } from '../src/i18n/en';
+import { fr } from '../src/i18n/fr';
+import { frIntegral } from '../src/i18n/fr-integral';
 
 const forms = (m: Message): string[] => (typeof m === 'string' ? [m] : Object.values(m));
 
@@ -19,6 +30,55 @@ describe('the English catalog', () => {
     for (const [key, message] of Object.entries(en)) {
       for (const text of forms(message))
         expect(text.replace(/\{\w+\}/g, ''), key).not.toMatch(/[{}]/);
+    }
+  });
+});
+
+const names = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
+
+describe.each([
+  ['fr', fr],
+  ['fr-integral', frIntegral],
+] as const)('the French catalog %s', (lang, french) => {
+  it('fills the same placeholders as the English, form by form', () => {
+    for (const [key, message] of Object.entries(french as Catalog)) {
+      const english = (en as Catalog)[key]!;
+      if (typeof message === 'string') {
+        expect(names(message), key).toEqual(names(english as string));
+        continue;
+      }
+      for (const [form, text] of Object.entries(message)) {
+        const source =
+          typeof english === 'string'
+            ? english
+            : (english[form as keyof typeof english] ?? english.other);
+        expect(names(text), `${key}.${form}`).toEqual(names(source));
+      }
+    }
+  });
+
+  it('writes no brace but its placeholders, and no empty message', () => {
+    for (const [key, message] of Object.entries(french as Catalog)) {
+      for (const text of forms(message)) {
+        expect(text.replace(/\{\w+\}/g, ''), key).not.toMatch(/[{}]/);
+        expect(text.trim(), key).not.toBe('');
+      }
+    }
+  });
+
+  it('is the catalog its language loads', async () => {
+    expect(await LANGUAGES[lang].load?.()).toBe(french);
+  });
+});
+
+describe('the fully French catalog', () => {
+  it('gives every message, in French where the traditional French keeps a term in English', () => {
+    expect(Object.keys(frIntegral)).toEqual(Object.keys(fr));
+    for (const [key, message] of Object.entries(frIntegral as Catalog)) {
+      for (const text of forms(message)) {
+        // The rulebook's title and the phases' English abbreviations are the plainest marks of the traditional text.
+        expect(text, key).not.toMatch(/\bASLRB\b|\b(?:PFPh|MPh|DFPh|AFPh|RPh|RtPh|APh|CCPh)\b/);
+      }
     }
   });
 });
@@ -54,5 +114,52 @@ describe('tx', () => {
 
   it('gives the plain text of a message with no placeholders', () => {
     expect(renderToStaticMarkup(<p>{tx('settings.title')}</p>)).toBe('<p>Settings</p>');
+  });
+});
+
+describe('the language of the profile', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** This browser's storage, and a reload that only counts; `broken` storage keeps nothing. */
+  function browser(broken = false) {
+    const kept = new Map<string, string>();
+    const reload = vi.fn();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (broken) throw new Error('QuotaExceededError');
+        kept.set(key, value);
+      },
+    });
+    vi.stubGlobal('location', { reload });
+    return { kept, reload };
+  }
+
+  it('knows only the languages it offers', () => {
+    expect(languageOf('fr-integral')).toBe('fr-integral');
+    expect(languageOf('de')).toBeUndefined();
+    expect(languageOf(undefined)).toBeUndefined();
+    expect(languageOf(42)).toBeUndefined();
+  });
+
+  it("keeps the profile's language in this browser and reloads the page in it", () => {
+    expect(language).toBe('en');
+    const { kept, reload } = browser();
+    followProfileLanguage('fr');
+    expect(kept.get('asl.language')).toBe('fr');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the page alone when the profile has the page's language, none, or one it does not offer", () => {
+    const { kept, reload } = browser();
+    for (const value of ['en', undefined, 'de']) followProfileLanguage(value);
+    expect(kept.size).toBe(0);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('does not reload when this browser cannot keep the language, which would reload it again and again', () => {
+    const { reload } = browser(true);
+    followProfileLanguage('fr');
+    expect(reload).not.toHaveBeenCalled();
   });
 });

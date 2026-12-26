@@ -20,7 +20,7 @@ import {
   statics,
   type MoveState,
 } from '@asl/rules';
-import { t } from '../i18n';
+import { listOr, t } from '../i18n';
 
 /*
  * The wheel entries and labels of the full ASL movement options (ASLRB A4.134, A4.5, A4.63, A4.15, A4.151, A8.312): what
@@ -261,7 +261,7 @@ export function evadeEntries(env: QueryEnv, smc: PieceId): { stay: string; slip:
 export function tpbfPanel(env: QueryEnv, loc: string): { required: string; optional: PieceId[]; text: string } | null {
   const m = mandatoryTpbfOf(env, loc);
   if (!m) return null;
-  const required = [...m.units.map((u) => shortName(env, u)), ...m.sw.map((w) => shortName(env, w)), ...Object.entries(m.pickOne).map(([l, ws]) => t('game.movementEntries.with', { leader: shortName(env, l), sw: ws.map((w) => shortName(env, w)).join(' or ') }))].join(', ');
+  const required = [...m.units.map((u) => shortName(env, u)), ...m.sw.map((w) => shortName(env, w)), ...Object.entries(m.pickOne).map(([l, ws]) => t('game.movementEntries.with', { leader: shortName(env, l), sw: listOr(ws.map((w) => shortName(env, w))) }))].join(', ');
   return { required, optional: m.optional, text: t('game.movementEntries.tpbf', { required, hex: hexName(loc) }) };
 }
 

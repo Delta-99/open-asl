@@ -5,7 +5,7 @@ import { COL, type AnnouncementDoc } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
 import { api, db, errorOf, storage } from '../firebase';
 import { toDate } from '../ui/time';
-import { t, type MessageKey } from '../i18n';
+import { dateLocale, t, type MessageKey } from '../i18n';
 
 /** An announcement's status as the list of announcements shows it (an unknown status shows as stored). */
 const STATUS_TAG = {
@@ -33,7 +33,7 @@ export function AdminAnnouncements() {
   }, [admin]);
   if (admin === null) return <main className="page-frame"><p>{t('lobby.adminAnnouncements.checking')}</p></main>;
   if (!admin) return <main className="page-frame"><h1>{t('lobby.adminAnnouncements.restricted')}</h1><p className="warn">{t('lobby.adminAnnouncements.adminOnly')}</p></main>;
-  return <main className="page-frame admin-news"><header className="page-heading"><div><p className="eyebrow">{t('lobby.adminAnnouncements.eyebrow')}</p><h1>{t('lobby.adminAnnouncements.title')}</h1><p>{t('lobby.adminAnnouncements.intro')}</p></div><button className="btn primary" onClick={() => setEditing({})}>{t('lobby.adminAnnouncements.new')}</button></header><div className="admin-news-list">{rows.map(({ id, data }) => <article key={id}><div><span className={`status-${data.status}`}>{data.pinned ? t('lobby.adminAnnouncements.tagPinned', { status: statusTag(data.status) }) : statusTag(data.status)}</span><h2>{data.title}</h2><p>{data.summary}</p><small>{toDate(data.publishAt)?.toLocaleString()}</small></div><button className="btn" onClick={() => setEditing({ id, data })}>{t('lobby.adminAnnouncements.edit')}</button></article>)}</div>{editing && <AnnouncementEditor value={editing} onClose={() => setEditing(null)} />}</main>;
+  return <main className="page-frame admin-news"><header className="page-heading"><div><p className="eyebrow">{t('lobby.adminAnnouncements.eyebrow')}</p><h1>{t('lobby.adminAnnouncements.title')}</h1><p>{t('lobby.adminAnnouncements.intro')}</p></div><button className="btn primary" onClick={() => setEditing({})}>{t('lobby.adminAnnouncements.new')}</button></header><div className="admin-news-list">{rows.map(({ id, data }) => <article key={id}><div><span className={`status-${data.status}`}>{data.pinned ? t('lobby.adminAnnouncements.tagPinned', { status: statusTag(data.status) }) : statusTag(data.status)}</span><h2>{data.title}</h2><p>{data.summary}</p><small>{toDate(data.publishAt)?.toLocaleString(dateLocale)}</small></div><button className="btn" onClick={() => setEditing({ id, data })}>{t('lobby.adminAnnouncements.edit')}</button></article>)}</div>{editing && <AnnouncementEditor value={editing} onClose={() => setEditing(null)} />}</main>;
 }
 
 function AnnouncementEditor({ value, onClose }: { value: { id?: string; data?: AnnouncementDoc }; onClose(): void }) {

@@ -13,7 +13,7 @@ import { SideBadge } from './SideBadge';
 import { Avatar } from '../profile/Avatar';
 import { usePublicProfiles } from '../profile/usePublicProfiles';
 import { useLobbyRuleset } from './ruleset';
-import { t, tx, type MessageKey } from '../i18n';
+import { dateLocale, t, tx, type MessageKey } from '../i18n';
 
 /** A game's type and visibility as words inside a line ("ranked · public"); an unknown value shows as stored. */
 const COMPETITION_TAG = { ranked: 'lobby.gameListings.ranked', friendly: 'lobby.gameListings.friendly' } as const satisfies Record<Competition, MessageKey>;
@@ -186,10 +186,10 @@ function MyListing({ id: _id, listing, onOpen, onWithdraw }: { id: string; listi
   }
   return <article className="my-listing">
     <b><ScenarioLink scenarioId={listing.scenarioId} balance={listing.balance}>{listing.scenarioTitle}</ScenarioLink></b>
-    <small>{scheduled ? t('lobby.gameListings.scheduledWith', { date: new Date(scheduled).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), name: other ?? '' }) : t('lobby.gameListings.posted')}</small>
+    <small>{scheduled ? t('lobby.gameListings.scheduledWith', { date: new Date(scheduled).toLocaleString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), name: other ?? '' }) : t('lobby.gameListings.posted')}</small>
     <div>{table}<button className="btn" onClick={() => (scheduled && !played ? setAsk(true) : onWithdraw())}>{played ? t('lobby.gameListings.remove') : scheduled ? t('lobby.matchList.cancel') : t('lobby.matchList.withdraw')}</button></div>
     {ask && scheduled && <Modal kicker={listing.scenarioTitle} title={t('lobby.gameListings.cancelTitle')} onClose={() => setAsk(false)}>
-      <p>{t('lobby.gameListings.expecting', { name: other ?? '', date: new Date(scheduled).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })} {listing.hostUid === user.uid ? t('lobby.gameListings.cancelHost') : t('lobby.gameListings.cancelGuest', { name: other ?? '' })}</p>
+      <p>{t('lobby.gameListings.expecting', { name: other ?? '', date: new Date(scheduled).toLocaleString(dateLocale, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })} {listing.hostUid === user.uid ? t('lobby.gameListings.cancelHost') : t('lobby.gameListings.cancelGuest', { name: other ?? '' })}</p>
       <div className="buttons">
         <button className="ghost" onClick={() => setAsk(false)}>{t('lobby.matchList.keepIt')}</button>
         <button className="primary" onClick={() => { setAsk(false); onWithdraw(); }}>{t('lobby.gameListings.cancelSession')}</button>
@@ -247,8 +247,8 @@ export function ListingComposer({ scenarioId, competition, visibility, side, bal
   </form>;
 }
 
-const dayLabel = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-const timeLabel = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayLabel = (d: Date) => d.toLocaleDateString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric' });
+const timeLabel = (d: Date) => d.toLocaleTimeString(dateLocale, { hour: 'numeric', minute: '2-digit' });
 /** Two times on one calendar day where the viewer is: a window or a list of starts that runs past midnight names the new day. */
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 

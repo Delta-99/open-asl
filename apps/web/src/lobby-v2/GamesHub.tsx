@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router';
 import { SCENARIO_CATALOG, isPlayable, scenarioById, scenarioName, scenarioNumber } from '@asl/content';
 import { scenarioRuleset } from '@asl/rules';
-import { COMPUTER_AVAILABLE, COMPUTER_NAME, rankFor } from '@asl/platform';
+import { COMPUTER_AVAILABLE, rankFor } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
 import { MatchList } from '../lobby/MatchList';
 import { useLiveMatchPages, useMyMatches, useRecentResults } from '../lobby/useMatches';
@@ -16,6 +16,7 @@ import { ListingBoard } from './GameListings';
 import { ScenarioLink } from './ScenarioLink';
 import { SideBadge } from './SideBadge';
 import { useLobbyRuleset } from './ruleset';
+import { computerName } from '../computerName';
 import { t } from '../i18n';
 
 /**
@@ -73,7 +74,7 @@ function StartPrompt({ challengeUid, atlasLink, unplayable }: { challengeUid?: s
     <div>
       {target
         ? <><div className="challenge-target"><Avatar profile={{ ...target, displayName: target.nickname, gravatarHash: '' }} size={40} xp={target.xp} /><div><b>{t('lobby.deployPanel.challengeName', { name: target.nickname })}</b><small>{t('lobby.userPicker.record', { rank: rankFor(target.xp).title, elo: target.elo, wins: target.wins, losses: target.losses, draws: target.draws })}</small></div></div><p>{target.notAvailable ? t('lobby.deployPanel.targetNotAvailable', { name: target.nickname }) : t('lobby.gamesHub.pickForChallenge')}</p></>
-        : <><h2>{t('lobby.gamesHub.startGame')}</h2><p>{unplayable ? t('lobby.gamesHub.unplayable') : withComputer ? t('lobby.gamesHub.chooseWithComputer', { computer: COMPUTER_NAME }) : t('lobby.gamesHub.choose')}</p></>}
+        : <><h2>{t('lobby.gamesHub.startGame')}</h2><p>{unplayable ? t('lobby.gamesHub.unplayable') : withComputer ? t('lobby.gamesHub.chooseWithComputer', { computer: computerName() }) : t('lobby.gamesHub.choose')}</p></>}
     </div>
     <Link className="btn primary" to={atlasLink}>{t('lobby.gamesHub.openAtlas')}</Link>
   </section>;

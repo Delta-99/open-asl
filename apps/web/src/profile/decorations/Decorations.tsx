@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { COMPUTER_NAME, MEDALS, measureShare, type AwardedMedal, type Medal, type MedalId, type UserDoc } from '@asl/platform';
+import { MEDALS, measureShare, type AwardedMedal, type Medal, type MedalId, type UserDoc } from '@asl/platform';
 import { Modal } from '../../ui/Modal';
 import { DecorationThumb, MedalImage, PartBars, Ribbon, awardedOn, heldById, levelLabel, nationName, useOwnMeasures } from './shared';
+import { computerName } from '../../computerName';
 import { t, tx } from '../../i18n';
 
 /** Ribbons to a row on the rack; the short row is worn on top, centred. */
@@ -38,7 +39,7 @@ export function Decorations({ medals, base, own }: { medals: AwardedMedal[]; bas
       {rows.length > 0 && <div className="rack" role="list" aria-label={t('profile.decorations.rack')}>
         {rows.map((row, i) => <div className="rack-row" key={i}>{row.map((m) => <button key={m.id} type="button" role="listitem" className="ribbon-btn" title={m.name} onClick={() => setOpen(held.get(m.id)!)}><Ribbon medal={m} level={held.get(m.id)!.level ?? 1} /></button>)}</div>)}
       </div>}
-      {!worn.length && <p className="rack-empty">{t('profile.decorations.none', { computer: COMPUTER_NAME })}</p>}
+      {!worn.length && <p className="rack-empty">{t('profile.decorations.none', { computer: computerName() })}</p>}
     </div>
     <div className="decor-foot">
       <span className="decor-count">{tx('profile.decorations.count', { earned: <b>{earned}</b>, total })}</span>

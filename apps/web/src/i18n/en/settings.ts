@@ -8,6 +8,11 @@ export const settings = {
   'settings.tab.general': 'General',
   'settings.tab.visuals': 'Visuals',
 
+  'settings.language.title': 'Language',
+  'settings.language.label': 'Interface',
+  'settings.language.help':
+    'The page reloads in the language you pick. "Français ASL traditionnel" keeps the abbreviations and game terms in English, as the French translation of the rules does; "Français intégral" puts everything in French, for beginners. The names the rules engine gives (phases, nationalities, counters) and the scenario cards stay in English.',
+
   'settings.sound.title': 'Sound',
   'settings.sound.mute': 'Mute everything',
   'settings.sound.master': 'Master',

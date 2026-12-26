@@ -4,7 +4,7 @@ import { scenarioRuleset } from '@asl/rules';
 import { COMPUTER_OPPONENTS, NATIONS, SEASON_RIBBONS, emptyServiceRecord, measureAll, type AwardContext, type AwardedMedal, type Medal, type MeasurePart, type ServiceScenario, type UserDoc } from '@asl/platform';
 import ribbonSources from '../../../art/ribbons/sources.json';
 import { toDate } from '../../ui/time';
-import { t } from '../../i18n';
+import { dateLocale, t } from '../../i18n';
 
 // A deployment's season ribbons are listed with its seasons, not in sources.json.
 const RIBBON_FILES = new Map([...(ribbonSources as { id: string; file: string }[]).map((r) => [r.id, r.file] as const), ...Object.entries(SEASON_RIBBONS)]);
@@ -26,7 +26,7 @@ export function useOwnMeasures(user: Pick<UserDoc, 'service' | 'betaScenarios'> 
 export const heldById = (medals: readonly AwardedMedal[], known: readonly Medal[]) =>
   new Map(medals.filter((m) => known.some((k) => k.id === m.id)).map((m) => [m.id, m]));
 
-export const awardedOn = (at: unknown) => toDate(at)?.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) ?? t('profile.shared.recently');
+export const awardedOn = (at: unknown) => toDate(at)?.toLocaleDateString(dateLocale, { year: 'numeric', month: 'long', day: 'numeric' }) ?? t('profile.shared.recently');
 
 export const nationName = (m: Medal) => NATIONS[m.nation];
 

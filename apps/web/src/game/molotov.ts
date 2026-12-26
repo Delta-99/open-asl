@@ -1,6 +1,6 @@
 import type { HexId, PieceId, QueryEnv, SideId } from '@asl/engine';
 import { FT_CONCEALED_VEHICLE, MOL_TK, defOf, facingOf, inMelee, isBroken, isPinned, isPrisoner, isUnarmedDef, ftVehicleTargets, hexOfLoc, inMotion, isMovingTarget, isVehicleDef, locOf, molCapable, molCheckDrm, molThrowerChoices, molTk, statics, tcaOf, vcaOf, vehicle, type Facing, type FireDeclaration, type FireMode, type MolThrowerChoice } from '@asl/rules';
-import { t, type MessageKey } from '../i18n';
+import { listOr, t, type MessageKey } from '../i18n';
 
 /*
  * The Molotov Cocktail on the wheel and the map (ASLRB A22.611, A22.612): one "Fire with a MOL" entry on the target hex's
@@ -128,7 +128,7 @@ export function molEntries(
   const unit = (p: (typeof shown)[number]) => ['squad', 'hs', 'crew', 'leader', 'unknown'].includes(defOf(env, p).kind) || isVehicleDef(defOf(env, p));
   if (shown.some(armored) && !shown.some((p) => unit(p) && !armored(p))) {
     const only = out[0]!;
-    out[0] = { ...only, live: [], disabled: true, hint: t('game.molotov.onlyAfvs', { entries: shown.filter(armored).map((p) => `"${t('game.molotov.molAt', { vehicle: name(p.id) })}"`).join(' or ') }) };
+    out[0] = { ...only, live: [], disabled: true, hint: t('game.molotov.onlyAfvs', { entries: listOr(shown.filter(armored).map((p) => `"${t('game.molotov.molAt', { vehicle: name(p.id) })}"`)) }) };
   }
   // The AFVs it may predesignate there (A22.612): one it sees (not unarmored, A7.308), or the 5/8" "?" (Q&A [K33] to A22.34).
   for (const v of ftVehicleTargets(env, plain.target, side)) {

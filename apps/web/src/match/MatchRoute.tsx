@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { collection, doc, getDocsFromServer, onSnapshot, orderBy, query } from 'firebase/firestore';
 import type { Action } from '@asl/engine';
 import type { CzChoice, ScenarioDef } from '@asl/rules';
-import { COL, COMPUTER_AVAILABLE, COMPUTER_NAME, WINDOW_CLOSE_GRACE_MS, officialProgressFrom, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
+import { COL, COMPUTER_AVAILABLE, WINDOW_CLOSE_GRACE_MS, officialProgressFrom, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
 import { Splash } from '../auth/RequireMember';
 import { api, db, errorOf } from '../firebase';
@@ -31,6 +31,7 @@ import { ChatDock } from '../chat/ChatDock';
 import { SUPPORT_NAME } from '../siteConfig';
 import { SsSettings } from '../superSpectator/SsSettings';
 import { boardShown, playBar, type ShownReport } from './matchBar';
+import { computerName } from '../computerName';
 import { t, tx } from '../i18n';
 
 type Loaded = { match: MatchDoc; scenario: ScenarioDef; actions: Action[]; runtimeId?: string };
@@ -92,7 +93,7 @@ export function MatchRoute() {
   }
   if (loaded.match.mode === 'computer') {
     if (!COMPUTER_AVAILABLE) return <Gate title={t('match.matchRoute.noComputer')} text={t('match.matchRoute.noComputerText')} />;
-    if (loaded.match.createdBy !== user.uid) return <Gate title={t('match.matchRoute.notYours')} text={t('match.matchRoute.notYoursComputer', { computer: COMPUTER_NAME })} />;
+    if (loaded.match.createdBy !== user.uid) return <Gate title={t('match.matchRoute.notYours')} text={t('match.matchRoute.notYoursComputer', { computer: computerName() })} />;
     return <ComputerMatch key={generation} matchId={id} match={loaded.match} scenario={loaded.scenario} actions={loaded.actions} runtimeId={loaded.runtimeId} onReload={reload} />;
   }
   if (loaded.match.createdBy !== user.uid) return <Gate title={t('match.matchRoute.notYours')} text={t('match.matchRoute.notYoursHotseat')} />;
@@ -280,12 +281,12 @@ function ComputerMatch({ matchId, match, scenario, actions, runtimeId, onReload 
         <div className={`online-strip ${computer.thinking ? '' : 'mine'} ${folded ? 'folded' : ''}`}>
           <StripFold folded={folded} onToggle={toggleFold} />
           <span>
-            {tx('match.matchRoute.vsComputer', { side: <b className={`side-${mySide}`}>{sideName(mySide ?? undefined)}</b>, computer: COMPUTER_NAME, computerSide: <small className="muted">({sideName(ai?.side)})</small> })}
+            {tx('match.matchRoute.vsComputer', { side: <b className={`side-${mySide}`}>{sideName(mySide ?? undefined)}</b>, computer: computerName(), computerSide: <small className="muted">({sideName(ai?.side)})</small> })}
           </span>
           <span className="status">
-            {theirTurn ? (computer.caption ? `${sideName(ai?.side)} ${computer.caption}` : t('match.matchRoute.thinking', { computer: COMPUTER_NAME })) : computer.caption ? t('match.matchRoute.yourMoveLast', { move: `${sideName(ai?.side)} ${computer.caption}` }) : t('match.matchBar.yourMove')}
+            {theirTurn ? (computer.caption ? `${sideName(ai?.side)} ${computer.caption}` : t('match.matchRoute.thinking', { computer: computerName() })) : computer.caption ? t('match.matchRoute.yourMoveLast', { move: `${sideName(ai?.side)} ${computer.caption}` }) : t('match.matchBar.yourMove')}
           </span>
-          <span className="seg small" title={t('match.matchRoute.speedTip', { computer: COMPUTER_NAME })}>
+          <span className="seg small" title={t('match.matchRoute.speedTip', { computer: computerName() })}>
             {(['slow', 'normal', 'fast'] as const).map((s) => (
               <button key={s} className={speed === s ? 'on' : ''} onClick={() => pickSpeed(s)}>
                 {s === 'slow' ? t('match.matchRoute.slow') : s === 'normal' ? t('match.matchRoute.normal') : t('match.matchRoute.fast')}
@@ -307,7 +308,7 @@ function ComputerMatch({ matchId, match, scenario, actions, runtimeId, onReload 
         <Modal title={t('match.matchRoute.concedeGame')} kicker={t('match.matchRoute.surrender')} onClose={conceding === 'ask' ? () => setConceding(null) : undefined}>
           {match.campaign
             ? <p>{tx('match.matchRoute.campaignConcede', { lost: <b>{t('match.matchRoute.lostForGood')}</b> })}</p>
-            : <p>{t('match.matchRoute.computerConcede', { computer: COMPUTER_NAME })}</p>}
+            : <p>{t('match.matchRoute.computerConcede', { computer: computerName() })}</p>}
           {concedeError && <p className="warn">{concedeError}</p>}
           <div className="buttons">
             <button className="ghost" disabled={conceding === 'busy'} onClick={() => setConceding(null)}>
@@ -321,8 +322,8 @@ function ComputerMatch({ matchId, match, scenario, actions, runtimeId, onReload 
       )}
       {lock && <LockedBoard lock={lock} onReload={lock !== 'ended' || match.result ? onReload : null} />}
       {!lock && computer.stalled && (
-        <Modal title={t('match.matchRoute.stalledTitle', { computer: COMPUTER_NAME })} kicker={t('match.matchRoute.siteUpdated')}>
-          <p>{t('match.matchRoute.stalledText', { computer: COMPUTER_NAME })}</p>
+        <Modal title={t('match.matchRoute.stalledTitle', { computer: computerName() })} kicker={t('match.matchRoute.siteUpdated')}>
+          <p>{t('match.matchRoute.stalledText', { computer: computerName() })}</p>
           <div className="buttons">
             <button className="primary" onClick={() => window.location.reload()}>
               {t('match.matchRoute.reload')}

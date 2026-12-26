@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { Link, useLocation, useParams } from 'react-router';
-import { COL, COMPUTER_NAME, type AarCasualty, type AarDoc, type AarExit, type AarFire, type AarRollKind, type AarHighlight, type AarSide, type MatchDoc } from '@asl/platform';
+import { COL, type AarCasualty, type AarDoc, type AarExit, type AarFire, type AarRollKind, type AarHighlight, type AarSide, type MatchDoc } from '@asl/platform';
 import { useAuth } from '../auth/AuthProvider';
 import { db } from '../firebase';
 import { Emblem as NationEmblem } from '../fx/TurnChit';
@@ -12,7 +12,8 @@ import { toDate } from '../ui/time';
 import { DiceChart, FireChart, LuckChart, RaceChart, StrengthChart } from './charts';
 import { SITE_HOST } from '../siteConfig';
 import { loginPath, replayPath } from './links';
-import { t, tx, type MessageKey } from '../i18n';
+import { computerName } from '../computerName';
+import { dateLocale, t, tx, type MessageKey } from '../i18n';
 
 /*
  * The after action report of a finished match, at /aar/:matchId. Public: anyone with the link
@@ -90,7 +91,7 @@ function MissingReport({ matchId, signedIn }: { matchId: string; signedIn: boole
     <section className="aar-card aar-hero aar-missing">
       <span className="eyebrow">{t('aar.aarPage.title')}</span>
       <h1>{t('aar.aarPage.missingTitle')}</h1>
-      <p>{t('aar.aarPage.missingBody', { computer: COMPUTER_NAME })}</p>
+      <p>{t('aar.aarPage.missingBody', { computer: computerName() })}</p>
       <Link to="/" className="btn">Open ASL</Link>
     </section>
   );
@@ -107,7 +108,7 @@ function Report({ report }: { report: AarDoc }) {
   const played = toDate(report.playedAt);
   const hrs = report.durationMin === null ? null : Math.floor(report.durationMin / 60);
   const mins = report.durationMin === null ? null : report.durationMin % 60;
-  const kind = report.competition === 'ranked' ? t('aar.aarPage.kindRanked') : report.mode === 'hotseat' ? t('aar.aarPage.kindHotseat') : report.mode === 'computer' ? t('aar.aarPage.kindComputer', { computer: COMPUTER_NAME }) : t('aar.aarPage.friendly');
+  const kind = report.competition === 'ranked' ? t('aar.aarPage.kindRanked') : report.mode === 'hotseat' ? t('aar.aarPage.kindHotseat') : report.mode === 'computer' ? t('aar.aarPage.kindComputer', { computer: computerName() }) : t('aar.aarPage.friendly');
   const highlights = [...report.highlights]
     .sort((a, b) => b.weight - a.weight)
     .slice(0, SHOWN_HIGHLIGHTS)
@@ -118,7 +119,7 @@ function Report({ report }: { report: AarDoc }) {
       <section className="aar-card aar-hero">
         <div className="aar-head">
           <div className="scenario">
-            <span className="eyebrow">{played ? t('aar.aarPage.eyebrowDate', { kind, date: played.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) }) : t('aar.aarPage.eyebrow', { kind })}</span>
+            <span className="eyebrow">{played ? t('aar.aarPage.eyebrowDate', { kind, date: played.toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' }) }) : t('aar.aarPage.eyebrow', { kind })}</span>
             <h1>{report.scenario.number} {report.scenario.title}</h1>
             <div className="meta">
               <span>{[report.scenario.place, report.scenario.date].filter(Boolean).join(', ')}</span>
@@ -282,7 +283,7 @@ function Who({ side, competition }: { side: AarSide; competition: string }) {
   const p = side.player;
   const delta = p.eloDelta !== undefined
     ? <span className={`delta ${p.eloDelta > 0 ? 'up' : p.eloDelta < 0 ? 'down' : ''}`}>{p.eloDelta > 0 ? '+' : p.eloDelta < 0 ? '−' : '±'}{Math.abs(p.eloDelta)} Elo</span>
-    : competition === 'ranked' ? null : <span className="delta">{p.computer ? COMPUTER_NAME : t('aar.aarPage.friendly')}</span>;
+    : competition === 'ranked' ? null : <span className="delta">{p.computer ? computerName() : t('aar.aarPage.friendly')}</span>;
   const name = p.computer || !p.uid ? <span className="nick">{p.nickname}</span> : <Link className="nick" to={`/profile/${p.nickname.toLowerCase()}`}>{p.nickname}</Link>;
   return (
     <div className={`who side-${side.side}`}>

@@ -9,7 +9,7 @@ import { NATION, defLabel } from '../game/describe';
 import { Emblem } from '../fx/TurnChit';
 import { MapPreview } from './MapPreview';
 import { counterNotes } from '../game/counterNotes';
-import { t, tx, type MessageKey } from '../i18n';
+import { listAnd, listOr, t, tx, type MessageKey } from '../i18n';
 
 /** The months' names, by number (1: January). */
 const MONTH = [
@@ -47,13 +47,13 @@ export const EDGE_NAME: Readonly<Record<string, string>> = {
   },
 };
 /** A comma list of edges that names all four: any edge. */
-const anyEdge = (edge: string) => edge.split(',').length >= 4;
+export const anyEdge = (edge: string) => edge.split(',').length >= 4;
 /** "north", "north or east", or "any" for a comma list of edges naming all four. */
 export function edgeWords(edge: string): string {
   const edges = edge.split(',');
   if (anyEdge(edge)) return t('panels.briefing.edgeAny');
   // A staging edge inside the map is named by its direction and a tag (S36's 'S45': the south edge of a smaller area).
-  return edges.map((e) => EDGE_NAME[e] ?? EDGE_NAME[e[0]!] ?? e).join(' or ');
+  return listOr(edges.map((e) => EDGE_NAME[e] ?? EDGE_NAME[e[0]!] ?? e));
 }
 
 
@@ -98,7 +98,7 @@ export function describeVictory(v: ScenarioDef['victory'][number], sc: ScenarioD
   const hex = (h: string) => scenarioHexName(sc, h);
   const name = (s: string) => sc.sides.find((x) => x.side === s)?.name ?? s;
   const hexes = (h: string[]) => (h.length > 12 ? t('panels.briefing.vcHexCount', { n: h.length }) : h.map(hex).join(', '));
-  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs.join(''));
+  const list = (xs: string[]) => listAnd(xs);
   /** Clauses joined by a message that takes two of them (`a` and `b`): "A, and B, and C". */
   const join = (key: JoinKey, xs: string[]) => (xs.length ? xs.reduce((a, b) => t(key, { a, b })) : '');
   /** "all of P5, P6", "at least 5 of 9 buildings". */
