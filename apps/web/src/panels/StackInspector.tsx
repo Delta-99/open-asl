@@ -21,11 +21,12 @@ interface Props {
   env: QueryEnv;
   hex: HexId | null;
   selected: Set<PieceId>;
+  selectable?(p: Piece): boolean;
   onToggle(id: PieceId): void;
   actingSide?: string;
   /**
    * A carried SW goes wherever its holder goes (movement, advance, rout), so its row shows the holder's tick;
-   * only when firing is it ticked on its own (fired with its holder's FP or held back).
+   * during setup and firing it can be ticked on its own.
    */
   swWithHolder?: boolean;
   /** The fortified Locations this viewer may know of, with the hexes their Breaches face (ASLRB B23.9, B23.9221). */
@@ -106,7 +107,7 @@ const FIRE_LABEL = { prep: 'panels.stackInspector.prepFire', adv: 'panels.stackI
 
 const NONE: ReadonlySet<PieceId> = new Set();
 
-export function StackInspector({ env, hex, selected, onToggle, actingSide, swWithHolder = false, fortified = [], lastSeen }: Props) {
+export function StackInspector({ env, hex, selected, selectable, onToggle, actingSide, swWithHolder = false, fortified = [], lastSeen }: Props) {
   // Counters turned over to look at their other side: a view only, never the piece's state, and forgotten with the hex.
   const [turned, setTurned] = useState<{ hex: HexId | null; ids: ReadonlySet<PieceId> }>({ hex, ids: NONE });
   // A new hex starts every counter face up again, and coming back to this one does not turn them over again.
@@ -215,7 +216,7 @@ export function StackInspector({ env, hex, selected, onToggle, actingSide, swWit
     // Full ASL: a limbered Gun shows its limbered side, as on the board (ASLRB C10.2).
     const img = counterFace(p.defId, showsBack, p.tags['limbered'] === true);
     const fire = shownFireMarker(p);
-    const mine = p.side === actingSide;
+    const mine = selectable ? selectable(p) : p.side === actingSide;
     const holder = swWithHolder && nested && p.loc.kind === 'held' ? p.loc.by : undefined;
     const ticked = selected.has(holder ?? p.id);
     return (

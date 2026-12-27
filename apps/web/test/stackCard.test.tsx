@@ -4,6 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { GE_VS_BR, makeEngine } from '../../../packages/rules/test/fixtures';
 import { StackPeek } from '../src/board/StackPeek';
+import { toggleSetupPiece } from '../src/game/setupSelection';
 import { SettingsPanel } from '../src/settings/SettingsPanel';
 import { useStackCard } from '../src/fx/settings';
 
@@ -105,4 +106,26 @@ describe('the stack card on hover is a setting', () => {
     act(() => box.click());
     expect(set).toBe(false);
   });
+});
+
+it('setup hover card checks the squad and its LMG together and allows leaving the LMG behind', () => {
+  const { engine, state } = makeEngine({ scenario: GE_VS_BR, pieces: [
+    { id: 'sq', def: 'ge.467', side: 'ge', hex: 'yK5' },
+    { id: 'lmg', def: 'ge.LMG', side: 'ge', heldBy: 'sq' },
+  ] });
+  const assigned = { lmg: 'sq' };
+  let selected = toggleSetupPiece(new Set(), 'sq', assigned);
+  const render = () => {
+    const selection = { selected, selectable: () => true, onToggle: (id: string) => { selected = toggleSetupPiece(selected, id, assigned); } };
+    act(() => root.render(<StackPeek env={engine.env(state)} hex="yK5" at={{ x: 10, y: 10 }}
+      bounds={{ w: 800, h: 600 }} interactive={{ ...interactive(), ...selection }} />));
+  };
+  render();
+  expect(host.querySelectorAll('li.sel')).toHaveLength(2);
+  act(() => host.querySelector<HTMLButtonElement>('li.nested > button')!.click());
+  expect([...selected]).toEqual(['sq']);
+  render();
+  expect(host.querySelectorAll('li.sel')).toHaveLength(1);
+  act(() => host.querySelector<HTMLButtonElement>('li.sel > button')!.click());
+  expect(selected.size).toBe(0);
 });

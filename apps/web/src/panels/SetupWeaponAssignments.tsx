@@ -1,5 +1,6 @@
 import type { Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { hexName, mmc, pieceLabel, smc, weaponDropIllegal } from '@asl/rules';
+import { hexName, mmc, pieceLabel, smc } from '@asl/rules';
+import { setupWeaponIllegal } from '../game/setupSelection';
 import { humanize } from '../game/describe';
 import { t } from '../i18n';
 
@@ -34,7 +35,7 @@ export function SetupWeaponAssignments({ env, side, units, weapons, placements, 
               <option value="">{t('panels.setupWeaponAssignments.inTray')}</option>
               {carriers.map((p) => {
                 const at = placements[p.id];
-                const why = !at ? t('panels.setupWeaponAssignments.placeFirst') : weaponDropIllegal(env, side, units, placements, assignments, w.id, p.id);
+                const why = !at ? t('panels.setupWeaponAssignments.placeFirst') : setupWeaponIllegal(env, side, units, placements, assignments, w.id, p.id);
                 return <option key={p.id} value={p.id} disabled={!!why}>{name(p, carriers)}{at ? ` — ${hexName(env, at)}` : ''}{why ? ` (${humanize(env, why)})` : ''}</option>;
               })}
             </select>

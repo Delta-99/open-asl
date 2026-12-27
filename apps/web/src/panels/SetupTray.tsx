@@ -31,6 +31,8 @@ interface Props {
   /** Where each placed counter sits (a weapon: the hex of the unit it was given to). */
   pending: Record<PieceId, HexId>;
   picked: PieceId | null;
+  selected?: ReadonlySet<PieceId>;
+  onToggle?(id: PieceId): void;
   onPick(id: PieceId | null): void;
   onUnplace(id: PieceId): void;
   /** Extra words for a placed counter's tooltip, e.g. which unit carries a placed weapon. */
@@ -49,7 +51,7 @@ const acceptDrag = (e: DragEvent) => {
  * Placed counters stay listed with their hex so they can be taken back. Support weapons are
  * counters like any other: dropped in a hex, they are carried by a unit of their group there.
  */
-export function SetupTray({ env, title, hint, todo, groups, pending, picked, onPick, onUnplace, note, readOnly }: Props) {
+export function SetupTray({ env, title, hint, todo, groups, pending, picked, selected, onToggle, onPick, onUnplace, note, readOnly }: Props) {
   const left = todo.filter((p) => !pending[p.id]);
   const placed = todo.filter((p) => pending[p.id]);
   const counter = (p: Piece) => {
@@ -69,16 +71,16 @@ export function SetupTray({ env, title, hint, todo, groups, pending, picked, onP
     return (
       <button
         key={p.id}
-        className={`tray-counter ${picked === p.id ? 'picked' : ''} ${pending[p.id] ? 'placed' : ''}`}
+        className={`tray-counter ${(selected?.has(p.id) ?? (picked === p.id)) ? 'picked' : ''} ${pending[p.id] ? 'placed' : ''}`}
         title={tip}
         draggable={!readOnly}
         onDragStart={(e) => {
           if (readOnly) return;
           e.dataTransfer.setData(DRAG_TYPE, p.id);
           e.dataTransfer.effectAllowed = 'move';
-          onPick(p.id);
+          if (!selected?.has(p.id)) onPick(p.id);
         }}
-        onClick={() => !readOnly && onPick(picked === p.id ? null : p.id)}
+        onClick={() => !readOnly && (onToggle ? onToggle(p.id) : onPick(picked === p.id ? null : p.id))}
       >
         {img ? <CounterPortrait env={env} piece={p} src={img} size={52} alt={pieceLabel(env, p)} /> : <span className="noimg">{defOf(env, p).kind}</span>}
         {pending[p.id] && readOnly && <span className="tray-hex static">{humanize(env, pending[p.id]!)}</span>}

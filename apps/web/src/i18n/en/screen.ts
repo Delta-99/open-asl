@@ -79,6 +79,8 @@ export const screen = {
 
   /** A force's card in the setup tray, when the scenario does not name it: `n` counts from 1. */
   'screen.setup.group': 'Group {n}',
+  'screen.setup.missingCarrier': 'No eligible unit can carry {weapon} at {hex}. Nothing moved.',
+  'screen.setup.noOtherCarrier': 'No other eligible unit here can carry this weapon. It must move with its carrier.',
   'screen.setup.weaponNeedsUnit':
     'A weapon must be set up with a unit of its group: place one in that hex first',
   /** `why` is the rules' reason. */
@@ -980,6 +982,7 @@ export const screen = {
   'screen.connection.rout': 'Rout {unit} into {loc}',
   /** The connection box (caves, S70): set up the picked unit there. */
   'screen.connection.setUpHere': 'Set up {unit} here',
+  'screen.connection.setUpGroup': 'Set up {n} units here',
 
   'screen.move.end': 'End move',
   'screen.move.cancel': 'Cancel move',
@@ -1035,6 +1038,7 @@ export const screen = {
   'screen.setupLevel.ground': 'Set up on the ground',
   /** `who` is a unit's name or screen.setupLevel.theseUnits; `where` one of the screen.setupLevel.in… / on… phrases. */
   'screen.setupLevel.hint': '{who} {where}; tick units in the stack card to move only some',
+  'screen.setupLevel.pickedHint': '{who} {where}. Only this hex changes. All counters are then deselected.',
   'screen.setupLevel.theseUnits': 'These {n} units',
   'screen.setupLevel.inCave': 'in the Cave Location, under the Cave counter (+2 TEM; S70 SSR 2)',
   'screen.setupLevel.inPillbox': 'inside the pillbox, a Location of its own (ASLRB B30.1, B30.111)',
@@ -2368,9 +2372,9 @@ export const screen = {
   /** The setup tray. */
   'screen.setupTray.title': 'Units to place',
   'screen.setupTray.setupHint':
-    'Drag each counter onto a green hex, or click it and then a hex. A weapon goes in a hex with a unit of its group, which then carries it (a leader alone will). Drag placed counters to move them, or back here to return them; a unit takes its weapons along. Click a stack again to pick its next counter, a weapon on its own.',
+    'Select counters in the tray or stack card, then click a green hex. Picking a unit includes its weapons. Untick the unit to move just its weapons. Click a stack repeatedly to cycle counters. Esc clears the selection.',
   'screen.setupTray.setupGunHint':
-    'Drag each counter onto a green hex, or click it and then a hex. A weapon goes in a hex with a unit of its group, which then carries it (a leader alone will). Drag placed counters to move them, or back here to return them; a unit takes its weapons along. Click a stack again to pick its next counter, a weapon on its own. A Gun goes with a crew; once it is down, click a segment of the ring around its hex to set its Covered Arc (or right-click its hex).',
+    'Select counters in the tray or stack card, then click a green hex. Picking a unit includes its weapons. Untick the unit to move just its weapons. Click a stack repeatedly to cycle counters. Esc clears the selection. Picking a Gun also selects its crew. Untick either to separate them. Click the ring around a placed Gun to set its Covered Arc.',
   'screen.setupTray.appearHint':
     'Set up each unit that appears this turn in a green hex: the map hexes its card names (it appears there, with no edge to enter by). A weapon goes in a hex with a unit of its group, which then carries it.',
   'screen.setupTray.appearSome':
