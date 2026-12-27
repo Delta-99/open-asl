@@ -15,5 +15,5 @@ export const settings = {
   'settings.board.stackCardHoldHelp':
     'Si l’option est activée, amener le pointeur sur la fiche la garde ouverte, pour que vous puissiez y cocher des unités et faire un clic droit dessus. Si elle est désactivée, la fiche n’est qu’un affichage : elle se ferme dès que le pointeur quitte l’hexagone, même pour aller sur la fiche, et vous cochez les unités dans le panneau des ordres.',
   'settings.language.help':
-    'La page se recharge dans la langue choisie. Le « Français ASL traditionnel » garde en anglais les sigles et les termes de jeu, comme la traduction française des règles ; le « Français intégral » met tout en français, pour les débutants. Les noms donnés par le moteur de règles (phases, nationalités, pions) et les cartes de scénario restent en anglais.',
+    'La page se recharge dans la langue choisie. Le « Français ASL traditionnel » garde en anglais les sigles et les termes de jeu, comme la traduction française des règles, et il en va de même en Italiano, Español, Deutsch et 日本語 ; le « Français intégral » met tout en français, pour les débutants. Les noms donnés par le moteur de règles (phases, nationalités, pions) et les cartes de scénario restent en anglais.',
 } satisfies TranslationOf<typeof english>;

@@ -374,9 +374,13 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
         </div>
       </div>
       {endPhase && (
-        <button className={`end-btn primary${endPhase.attention ? ' attention' : ''}`} onClick={endPhase.onClick} disabled={!!endPhase.blocked} title={endPhase.blocked ?? endPhase.hint ?? t('hud.hud.endPhaseTitle', { action: endPhase.label })}>
-          {endPhase.label}
-        </button>
+        <div className="end-wrap">
+          <button className={`end-btn primary${endPhase.attention ? ' attention' : ''}`} onClick={endPhase.onClick} disabled={!!endPhase.blocked} title={endPhase.blocked ?? endPhase.hint ?? t('hud.hud.endPhaseTitle', { action: endPhase.label })}>
+            {endPhase.label}
+          </button>
+          {/* Why the phase cannot end, under the greyed button: a tooltip never shows on a touch screen. */}
+          {endPhase.blocked && <span className="end-blocked" role="status">{endPhase.blocked}</span>}
+        </div>
       )}
       <div className="hud-tools">
         <div className="map-ctl">

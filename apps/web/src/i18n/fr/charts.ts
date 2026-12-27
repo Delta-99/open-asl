@@ -719,6 +719,7 @@ export const charts = {
   'charts.afvRead.ammoApds': 'APDS',
   'charts.afvRead.ammoSmoke': 'Smoke',
   'charts.afvRead.ammoWp': 'WP',
+  'charts.afvRead.ammoCanister': 'Canister',
   'charts.afvRead.machineGuns': 'Mitrailleuses',
   'charts.afvRead.bmgFixed': 'BMG fixe',
   'charts.afvRead.rearMg': 'MG arrière {fp}',

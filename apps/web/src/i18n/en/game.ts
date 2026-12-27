@@ -1896,6 +1896,8 @@ export const game = {
   /** The IFT column an attack used (SK1 3.2, 5.4); `column` is a number, or "—". */
   'game.describe.strengthColumn': '{column} column',
   'game.describe.strengthCowered': '{from} column, cowers to the {column} column',
+  /** Appended to a cowering Defensive First Fire's column text: its firers are marked Final Fire (SK1 3.2). */
+  'game.describe.strengthCowerFinal': ', firers marked Final Fire',
   /** An Inexperienced unit that made a cowering attack shift two columns. */
   'game.describe.strengthConscript': '{unit} Conscript',
   'game.describe.strengthGreen': '{unit} Green, no Good Order leader with it',

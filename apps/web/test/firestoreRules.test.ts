@@ -50,9 +50,10 @@ describe.skipIf(!up)('firestore.rules', () => {
       const res = await fetch(`${HOST}/v1/${root}/users/${uid}?${mask}&currentDocument.exists=true`, { method: 'PATCH', headers: { authorization: `Bearer ${token(project, { member: true })}` }, body: JSON.stringify({ fields }) });
       return res.status;
     };
-    expect(await write('u1', { interfaceLanguage: { stringValue: 'fr' } })).toBe(200);
-    expect(await write('u1', { interfaceLanguage: { stringValue: 'fr-integral' } })).toBe(200);
-    expect(await write('u1', { interfaceLanguage: { stringValue: 'de' } })).toBe(403);
+    for (const language of ['fr', 'fr-integral', 'it', 'es', 'de', 'ja', 'en']) {
+      expect(await write('u1', { interfaceLanguage: { stringValue: language } }), language).toBe(200);
+    }
+    expect(await write('u1', { interfaceLanguage: { stringValue: 'pt' } })).toBe(403);
     expect(await write('u1', { interfaceLanguage: { integerValue: '1' } })).toBe(403);
     expect(await write('u1', { interfaceLanguage: { stringValue: 'en' }, xp: { integerValue: '9999' } })).toBe(403);
     expect(await write('u2', { interfaceLanguage: { stringValue: 'fr' } })).toBe(403);

@@ -1260,6 +1260,8 @@ export const screen = {
   'screen.vehicleMove.endInMotion': 'End move (in Motion)',
   'screen.vehicleMove.endStoppedHint': 'MP left are spent here as Delay',
   'screen.vehicleMove.endInMotionHint': 'A vehicle that does not stop stays in Motion',
+  'screen.vehicleMove.endShortOf': 'End move in Motion, short of {hex}',
+  'screen.vehicleMove.endShortOfHint': '{why}. Without the MP to enter the hex it wishes to enter, a vehicle may end its move in Motion ({rule})',
   'screen.vehicleMove.cancelHint': 'Nothing spent yet: the vehicle may still act later this phase',
 
   /** S71 SSR 2: a Japanese unit with a DC charges an AFV (CCV 5, -3). */
@@ -1764,8 +1766,9 @@ export const screen = {
   /** `contact` is the Contact number, or "?". */
   'screen.obaCall.hint':
     "Contact on a dr ≤ {contact}; the salvo lands at the start of the AFPh, perhaps off target. The observer is marked Prep Fire. His LOS to the hex is checked when you call: without one, this phase's attempt is spent.",
-  'screen.obaCall.oneObserver': '{label}: {observer} observes',
-  'screen.obaCall.observer': '{observer} observes',
+  /** `hex` is where the observing leader stands. */
+  'screen.obaCall.oneObserver': '{label}: {observer} in {hex} observes',
+  'screen.obaCall.observer': '{observer} in {hex} observes',
   /** Full ASL Offboard Artillery (ASLRB C1.2, C1.22, C1.63): calling a battery at the start of the PFPh/DFPh. */
   'screen.obaContact.contact': 'Radio Contact ({battery})',
   'screen.obaContact.phone': 'Field Phone Contact ({battery})',
@@ -1930,6 +1933,7 @@ export const screen = {
   'screen.wheelEmpty.waiting': 'Waiting for the {side}.',
   'screen.wheelEmpty.endPhase': 'When you are finished, {label} is in the top bar.',
   'screen.wheelEmpty.answer': 'Answer in the panel on the right.',
+  'screen.wheelEmpty.answerOnMap': 'Answer on the map at {hex}, outlined in amber.',
 
   /** The hex readout under the pointer. */
   'screen.readout.offboard': 'offboard',
@@ -2038,6 +2042,7 @@ export const screen = {
   'screen.panel.theirOrders': '{side} — their orders',
   'screen.panel.waitingOrders': '{side} — waiting for their orders',
   'screen.panel.yourOrders': '{side} — your orders',
+  'screen.panel.czAnswerOnMap': '{title}. Answer on the map at {hex}: its choices sit on the hex, outlined in amber.',
   /** `placed` is "placed/total", in bold. */
   'screen.panel.theirPlaced':
     '{placed} placed so far. Their counters appear as they put them down, faded until they confirm.',

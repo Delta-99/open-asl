@@ -19,6 +19,7 @@ import { screen } from './screen';
 import { settings } from './settings';
 import { superSpectator } from './superSpectator';
 import { ui } from './ui';
+import { site } from './site';
 
 /** The French catalog: the Cote 1664 convention, ASL terms of art in English, the rest in French. */
 export const fr: Translation = {
@@ -42,4 +43,5 @@ export const fr: Translation = {
   ...settings,
   ...superSpectator,
   ...ui,
+  ...site,
 };

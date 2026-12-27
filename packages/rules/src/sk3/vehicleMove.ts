@@ -25,6 +25,7 @@ import { OP, simpleShots, type OrdnanceFireFn, type OrdnancePauseFn, type Ordnan
 import { T3, abandonedReason, crewCanAct, inMotion, isBogged, isCe, isImmobile, isMobile, isAbandoned, isWreck, moverDef, moverVca, smokeDispenser, stunWord, tcaOf, vcaOf, vehicle } from './status';
 import { applyVehicleEffect } from './vehicleStatus';
 import { installRecall } from './recall';
+import { enemyAfvStopBar } from './enemyAfvHex';
 
 /*
  * Vehicle movement (SK4 3.3.2, 7.6, 1.1.1 MP costs). A vehicle rides in the SK1 move state
@@ -75,7 +76,7 @@ export type VehicleMoveAction =
   | (Action & { type: 'vmove.delay'; mp?: number })
   | (Action & { type: 'vmove.turn'; vca: number })
   | (Action & { type: 'vmove.turret'; tca: number })
-  | (Action & { type: 'vmove.end' })
+  | (Action & { type: 'vmove.end'; toward?: HexId })
   | (Action & { type: 'vmove.ce'; vehicle: PieceId; ce: boolean })
   | (Action & { type: 'vmove.wreck'; vehicle: PieceId });
 
@@ -209,7 +210,7 @@ function vehicleStepCost(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveSt
 const nonTrackedName = (d: { movementType?: 'halftrack' | 'truck' }): string => (d.movementType === 'truck' ? 'A truck' : d.movementType === 'halftrack' ? 'A halftrack' : 'An Armored Car');
 
 /** Why the moving vehicle may not step into `to` (SK4 3.3.2, 1.1.1). */
-function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId, declared?: number): string | null {
+function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId, declared?: number, ignoreMp = false): string | null {
   const p = pieceOf(env, ms.units[0]!);
   const d = moverDef(env, p)!;
   const v = ms.vehicle;
@@ -235,6 +236,8 @@ function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMov
   const woods = vehicleEntryTerrain(env, ms, to) === 'woods';
   if (woods && !d.tracked && !allMpOpen(ms)) return `${nonTrackedName(d)} enters woods only at all its MP, as its one hex of the MPh: it has already moved (SK4 1.1.1; ASLRB B13.41, D2.7)`;
   if (!Number.isFinite(cost)) return 'The vehicle cannot enter that terrain';
+  // Whether the hex could be entered at all, MP apart (the hex a vehicle wishes to enter, SK4 3.3.2).
+  if (ignoreMp) return null;
   const left = remaining(ms);
   // A declared expenditure above the terrain's rate (SK4 3.3.2) is not open in woods or a building: the Bog Check DRM
   // follows the choice the rule offers, not the MP spent (SK4 1.1.1, 7.6; ASLRB B13.41-.42, B23.41).
@@ -260,6 +263,23 @@ function cheapestStep(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState
     if (best === null || c < best) best = c;
   }
   return best;
+}
+
+/**
+ * Why `to` is not a hex the moving vehicle lacks the MP to enter, as the next hex it wishes to enter (SK4 3.3.2: it "may end
+ * its MPh in Motion without using all its MP only if it has insufficient MP remaining to enter the next hex it wishes to
+ * enter"), or null. An adjacent hex of its VCA it could enter but for its MP, judged at the cheapest way in: a higher MP
+ * expenditure may not be declared to qualify, nor a Bypass cost claimed it could avoid (Q&A to D2.1 & D2.4).
+ */
+function wishIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId): string | null {
+  const map = statics(env).map;
+  const cands = ms.hex ? map.neighbors(ms.hex) : moveInternals.offboardTargets(env, ms);
+  if (!cands.includes(to)) return 'Name an adjacent hex the vehicle wishes to enter';
+  const barred = env.query('vehicle.stepIllegal', { ms, to, ignoreMp: true }, null);
+  if (barred) return barred;
+  const cost = vehicleStepCost(env, ms, to);
+  const left = remaining(ms);
+  return cost <= left ? `It has the ${cost} MP to enter ${to} (${left} left): move on, stop (1 MP) or spend them all` : null;
 }
 
 /**
@@ -592,7 +612,7 @@ export const vehicleMoveModule: RuleModule = {
       query: 'vehicle.stepIllegal',
       layer: 0,
       // A concealed vehicle coming on is hidden in the other side's redacted view (A12.2, SK4 8.3): no step of it to judge.
-      apply: (_v, { ms, to, declared }, env) => (env.state.pieces[ms.units[0]!] ? vehicleStepIllegal(env, ms as MoveState & { vehicle: VehicleMoveState }, to, declared) : 'The moving vehicle is not in view'),
+      apply: (_v, { ms, to, declared, ignoreMp }, env) => (env.state.pieces[ms.units[0]!] ? vehicleStepIllegal(env, ms as MoveState & { vehicle: VehicleMoveState }, to, declared, !!ignoreMp) : 'The moving vehicle is not in view'),
     });
     // Bog Check DRM (ASLSK chart p.3): ground pressure, entering woods/a building at half MP, higher terrain.
     const bog = (id: string, label: string | ((c: { vehicle: PieceId; hex: HexId; halfMp: boolean }, env: QueryEnv) => string), when: (c: { vehicle: PieceId; hex: HexId; halfMp: boolean }, env: QueryEnv) => boolean, drm: (c: { vehicle: PieceId; hex: HexId; halfMp: boolean }, env: QueryEnv) => number) =>
@@ -698,7 +718,7 @@ export const vehicleMoveModule: RuleModule = {
       decisionKinds: [PHASE_DECISION],
       legal: (env) => {
         const m = movingVehicle(env);
-        return m && m.ms.vehicle.started && !m.ms.vehicle.stopped && !m.ms.halted && (m.ms.vehicle.freeStop || remaining(m.ms) >= 1) && !env.query('vehicle.mustMoveOn', { ms: m.ms }, null) ? [{ type: 'vmove.stop' }] : [];
+        return m && m.ms.vehicle.started && !m.ms.vehicle.stopped && !m.ms.halted && (m.ms.vehicle.freeStop || remaining(m.ms) >= 1) && !env.query('vehicle.mustMoveOn', { ms: m.ms }, null) && !enemyAfvStopBar(env, m.ms, m.p) ? [{ type: 'vmove.stop' }] : [];
       },
       validate(env) {
         const m = movingVehicle(env);
@@ -706,7 +726,7 @@ export const vehicleMoveModule: RuleModule = {
         if (!m.ms.vehicle.started || m.ms.vehicle.stopped) return 'The vehicle is already stopped';
         if (m.ms.halted) return 'The vehicle has already come to a halt';
         if (!m.ms.vehicle.freeStop && remaining(m.ms) < 1) return 'Stopping costs 1 MP';
-        return env.query('vehicle.mustMoveOn', { ms: m.ms }, null);
+        return env.query('vehicle.mustMoveOn', { ms: m.ms }, null) ?? enemyAfvStopBar(env, m.ms, m.p);
       },
       resolve(ctx) {
         const m = movingVehicle(ctx)!;
@@ -811,12 +831,16 @@ export const vehicleMoveModule: RuleModule = {
       decisionKinds: [PHASE_DECISION],
       legal: (env) => {
         const m = movingVehicle(env);
-        return m && !endIllegal(env, m.ms, m.p) ? [{ type: 'vmove.end' }] : [];
+        if (!m) return [];
+        if (!endIllegal(env, m.ms, m.p)) return [{ type: 'vmove.end' }];
+        // Short of the MP for the hex it wishes to enter (SK4 3.3.2): one way to end in Motion per such hex.
+        const cands = m.ms.hex ? statics(env).map.neighbors(m.ms.hex) : moveInternals.offboardTargets(env, m.ms);
+        return cands.filter((to) => !endIllegal(env, m.ms, m.p, to)).map((toward) => ({ type: 'vmove.end' as const, toward }));
       },
-      validate(env) {
+      validate(env, a) {
         const m = movingVehicle(env);
         if (!m) return 'No vehicle is moving';
-        return endIllegal(env, m.ms, m.p);
+        return endIllegal(env, m.ms, m.p, a.toward);
       },
       resolve(ctx) {
         const m = movingVehicle(ctx)!;
@@ -1032,22 +1056,21 @@ export const vehicleMoveModule: RuleModule = {
         const success = dr <= mp;
         setTags(ctx, a.vehicle, { [MOTION_TRIED]: true });
         ctx.emit('sk3.vehicle.motionAttempt', { vehicle: a.vehicle, dr, mp, success });
-        // A vehicle already in Motion is attempting to change its facing (3.3.2.1): it is running, so only
-        // one that starts now takes the Mechanical Reliability DR, and a stall means the attempt has failed.
-        let moving = inMotion(p);
-        if (success && !moving) {
+        // "Each time a vehicle with a red MP number expends a start MP or makes a successful Motion Attempt, its owner must
+        // make a DR" (SK4 3.3.2), a vehicle already in Motion that attempts to change its facing among them (3.3.2.1: "A
+        // vehicle already in Motion may also attempt"; ASLRB D2.401 "In any case"). A 12 Immobilizes it and a stall (11 for a
+        // Russian Vehicle Note M AFV) fails the attempt: "neither Motion nor VCA change" (D2.401).
+        let moving = false;
+        if (success) {
           const d = vehicle(ctx, p)!;
-          if (d.redMp) {
-            const roll = ctx.roll(`Mechanical Reliability for ${a.vehicle}`);
-            if (roll.total === 12) {
-              setTags(ctx, a.vehicle, { [T3.immob]: true });
-              ctx.emit('sk3.vehicle.reliability', { vehicle: a.vehicle, dr: roll.dice as [number, number], result: 'immobilized' });
-            } else {
-              ctx.emit('sk3.vehicle.reliability', { vehicle: a.vehicle, dr: roll.dice as [number, number], result: 'ok' });
-              setTags(ctx, a.vehicle, { [T3.motion]: true, [T3.movingTarget]: true });
-              moving = true;
-            }
+          const roll = d.redMp ? ctx.roll(`Mechanical Reliability for ${a.vehicle}`) : null;
+          if (roll && roll.total === 12) {
+            setTags(ctx, a.vehicle, { [T3.immob]: true, [T3.motion]: null });
+            ctx.emit('sk3.vehicle.reliability', { vehicle: a.vehicle, dr: roll.dice as [number, number], result: 'immobilized' });
+          } else if (roll && roll.total === 11 && d.stallOn11) {
+            ctx.emit('sk3.vehicle.reliability', { vehicle: a.vehicle, dr: roll.dice as [number, number], result: 'stall' });
           } else {
+            if (roll) ctx.emit('sk3.vehicle.reliability', { vehicle: a.vehicle, dr: roll.dice as [number, number], result: 'ok' });
             setTags(ctx, a.vehicle, { [T3.motion]: true, [T3.movingTarget]: true });
             moving = true;
           }
@@ -1257,13 +1280,20 @@ function turretIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveStat
   return null;
 }
 
-function endIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, p: Piece): string | null {
+function endIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, p: Piece, toward?: HexId): string | null {
   if (ms.vehicle.ending) return 'The move is ending';
   if (ms.halted) return null;
   const left = remaining(ms);
   if (!ms.vehicle.stopped && left > 0 && !ms.vehicle.freeStop) {
     const cheapest = cheapestStep(env, ms);
-    if (cheapest !== null && cheapest <= left) return `A moving vehicle spends all its MP, stops (1 MP) or ends in Motion only when it cannot enter another hex (${left} MP left)`;
+    const free = cheapest === null || cheapest > left;
+    if (toward !== undefined && !free) {
+      const why = wishIllegal(env, ms, toward);
+      if (why) return why;
+      // A vehicle that could still move on ends in Motion by choice: not in an enemy AFV's hex it may not stop in (SK4 3.3.2).
+      const bar = enemyAfvStopBar(env, ms, p);
+      if (bar) return bar;
+    } else if (!free) return `A moving vehicle spends all its MP, stops (1 MP) or ends in Motion only when it cannot enter another hex (${left} MP left), or short of the MP for the hex it wishes to enter: name that hex`;
   }
   const onward = env.query('vehicle.mustMoveOn', { ms }, null);
   if (onward) return onward;
@@ -1281,6 +1311,9 @@ function ceIllegal(env: QueryEnv, id: PieceId, ce: boolean): string | null {
   if (isWreck(p)) return 'A wreck has no crew';
   const never = ce ? env.query('vehicle.cannotCe', { vehicle: id }, null) : null;
   if (never) return never;
+  // "A 1MT AFV that has been Stunned is automatically Recalled and may not become CE for the remainder of its time onboard"
+  // (SK4 7.10; ASLRB D1.322): the Stun counter, fresh or flipped to +1, stays with it for the rest of the game.
+  if (ce && d.turret === '1MT' && p.tags[T3.stun] !== undefined) return `A One Man Turret AFV that has been ${stunWord(p, 'Stunned')} may not become CE again (SK4 7.10)`;
   if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('change its CE status') : p.tags[T3.shock] ? 'A Shocked crew stays Buttoned Up' : `A ${stunWord(p, 'Stunned')} crew stays Buttoned Up`;
   if (isCe(p) === ce) return ce ? 'Already Crew Exposed' : 'Already Buttoned Up';
   if (p.tags[T3.ceChanged] === `${env.state.turn}:${env.state.attacker}:${env.state.phase}`) return 'CE/BU may change once per phase';

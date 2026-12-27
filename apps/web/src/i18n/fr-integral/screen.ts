@@ -36,8 +36,25 @@ export const screen = {
   'screen.setup.gunNeedsCa':
     'Le canon doit avoir un arc de tir : choisissez un sommet d’hexagone sur la carte',
   'screen.setup.gunCa': 'Arc de tir : {spine} · choisissez un sommet d’hexagone sur la carte',
+  'screen.setup.inTheOpenHint':
+    'Annuler le placement initial caché : le canon et son équipage sont placés sur la carte, où l’ennemi peut les voir',
   'screen.setup.hipHintFull':
     'Le canon et son équipage restent hors de la carte jusqu’à ce qu’ils agissent, soient découverts, ou qu’une unité ennemie en bon ordre les voie hors d’un terrain de dissimulation (A12.34)',
+  'screen.setup.notEmplacedHint':
+    'Un canon n’est pas obligé d’être placé en emplacement : il n’a alors pas le modificateur de terrain d’emplacement et ne peut pas utiliser le placement initial caché (C11.3, A12.34)',
+  'screen.setup.emplacedHint':
+    'Le canon est de nouveau placé en emplacement, comme l’est par défaut un canon qui y a droit (C11.3)',
+  'screen.setup.hipNotEmplaced':
+    'Un canon placé sans emplacement ne peut pas utiliser le placement initial caché (A12.34)',
+  'screen.setup.hipCarried':
+    'Un canon en remorque ou embarqué est dans son véhicule : il n’est pas caché à part',
+  'screen.setup.hookSetupHint':
+    'Le canon commence en remorque, en avant-train et jamais en emplacement ; son véhicule le remorque dès sa première phase de mouvement (C10.1, C11.3)',
+  'screen.setup.porteeSetup': 'Charger le {gun} sur le {vehicle}',
+  'screen.setup.porteeSetupHint':
+    'Le canon commence transporté sur le véhicule, son arc de tir vers l’avant ou l’arrière du véhicule (C10.5, C10.53)',
+  'screen.setup.porteeFacingHint':
+    'Un canon embarqué a pour arc de tir l’arc du véhicule ou son arrière (C10.53)',
   'screen.setup.deploy': 'Déployer {unit} en deux demi-groupes',
   'screen.setup.deployHint':
     'Remplacer ce groupe de combat par deux demi-groupes : le premier garde son hexagone et ses armes, le second rejoint le bandeau (SK4 8.4 ; A2.9)',
@@ -154,6 +171,16 @@ export const screen = {
     'Poser la charge de démolition ici : {mf} mouv., contre {afv} (test avant attaque contre un blindé d’abord)',
   'screen.moveHover.friendlyVehicle':
     '{hex} : {mp} PM, reste {left}. {vehicle} s’y trouve : repartez avant la fin de la phase de mouvement, ou l’un des deux sera retourné côté épave (SK4 3.3.2)',
+  'screen.canister.vertex': 'Mitraille au sommet {vertex} : aperçu',
+  'screen.canister.vertexTurn': 'Mitraille au sommet {vertex} (en pivotant le canon) : aperçu',
+  'screen.canister.fire': 'Tirer la mitraille sur {vertex}',
+  'screen.canister.turnFire': 'Pivoter le canon et tirer la mitraille sur {vertex}',
+  'screen.canister.fireHint':
+    'Pas de jet pour toucher : un seul jet de deux dés sur la table des tirs d’infanterie attaque chaque emplacement du sommet',
+  'screen.canister.preview': 'Aperçu de la mitraille sur {vertex}',
+  'screen.canister.none': 'Aucun sommet de mitraille ici',
+  'screen.canister.noneHint':
+    'La mitraille se tire sur un sommet à deux côtés d’hexagone : choisissez l’un des coins numérotés',
   'screen.bypass.traceTo': 'Tracer la ligne de vue de {hex} vers le coin {corner}',
   'screen.bypass.bypass':
     'Contourner {hex} le long de {along} jusqu’au coin {corner} · {mf} mouv. (reste {left})',
@@ -183,6 +210,25 @@ export const screen = {
     'Pile repoussée en {hex} : les facteurs de mouvement y sont dépensés et la phase de mouvement se termine ; la pile perd son « ? » (A12.15)',
   'screen.cz.stripHint':
     'Une de vos unités dissimulées ou cachées voit ce « ? » agir à 16 hexagones ou moins : elle est montrée un instant (en gardant son « ? ») et l’unité en mouvement perd son « ? » (A12.14)',
+  'screen.bombard.hint':
+    'Cliquez sur la carte pour choisir la zone à bombarder : un plateau entier, ou deux demi-plateaux adjacents ({count} zones). Cliquez de nouveau pour parcourir les zones qui contiennent cet hexagone.',
+  'screen.bombard.hintChosen':
+    '{area} : {count} hexagones, en rouge. Six jets d’un dé épargneront les rangées qu’ils désignent ; chaque autre hexagone subit ses tests. Cliquez de nouveau pour une autre zone contenant cet hexagone.',
+  'screen.bombard.fireHint':
+    'Lancer le bombardement : six jets d’un dé épargnent leurs rangées, puis chaque autre hexagone de la zone subit ses tests (C1.81, C1.82)',
+  'screen.bombard.notInArea':
+    'Cet hexagone n’est dans aucune zone que le bombardement peut couvrir (C1.81)',
+  'screen.boreSight.hint':
+    'En tant que défenseur du scénario, vous pouvez faire un pointage préréglé sur un emplacement pour chaque canon, armement principal de véhicule, mitrailleuse moyenne, mitrailleuse lourde et mortier léger ({count} ici, en orange) : choisissez-en un sur la carte, puis cliquez sur un emplacement vert. Un tir de son propre équipage sur celui-ci reçoit le cas M -2 (C6.4-C6.42)',
+  'screen.boreSight.hintPicked':
+    '{weapon} : cliquez sur un emplacement vert pour y faire le pointage préréglé (hors de son hexagone, dans sa ligne de vue, à sa portée normale, 16 hexagones au plus) ; cliquez sur un autre hexagone orange pour une autre arme (C6.42)',
+  'screen.boreSight.recorded':
+    'Pointages préréglés (vous seul les voyez tant qu’ils ne sont pas revendiqués) : {list}',
+  'screen.boreSight.badge': 'Pointage {weapon}',
+  'screen.boreSight.clearHint': 'Effacer l’emplacement de pointage préréglé de cette arme',
+  'screen.boreSight.chooseGreen': 'Cliquez sur un emplacement vert pour l’arme choisie',
+  'screen.boreSight.pickWeapon': 'Choisissez d’abord une arme : cliquez sur un hexagone orange',
+  'screen.boreSight.done': 'Pointage préréglé terminé',
   'screen.sniper.chooseGreenTied':
     'Choisissez un hexagone vert : un hexagone équidistant au modificateur de terrain le plus bas (A14.21)',
   'screen.sniper.chooseGreen': 'Choisissez un hexagone vert (A14.2)',
@@ -238,6 +284,8 @@ export const screen = {
     'Les hexagones du côté gauche de l’alignement alterné des hexagones (A9.221)',
   'screen.lane.rightHint':
     'Les hexagones du côté droit de l’alignement alterné des hexagones (A9.221)',
+  'screen.latw.desperation': 'Souffle arrière : puissance 1 sur tous ici',
+  'screen.rcl.backblastZone': 'Zone de souffle arrière : unités amies en tâche exclusive (C12.3)',
   'screen.moveBadge.smokeTried': '{badge} · Fumée tentée',
   'screen.moveBadge.smokeTriedSome': '{badge} · Fumée tentée {tried}/{of}',
   'screen.ccWithdraw.tagCx': 'N{level} · épuisé',
@@ -329,6 +377,12 @@ export const screen = {
   'screen.woodsEntry.all': 'Entrer avec tous les points de mouvement ({mp} PM)',
   'screen.woodsEntry.allHint':
     '{bog} ; utilise tous les points de mouvement qui lui restent, et peut encore s’arrêter (SK4 1.1.1)',
+  'screen.pushWheel.push': 'Pousser {where}({mf} mouv., modif. {drm})',
+  'screen.pushWheel.lowAmmo':
+    'Placer « munitions basses » sur {gun}, puis pousser {where}({mf} mouv., modif. {drm})',
+  'screen.pushWheel.pushHint': 'Faites le jet de déplacement à bras pour cet hexagone.',
+  'screen.pushWheel.lowAmmoHint':
+    'Un marqueur de munitions basses est placé sur le canon avant le jet : -2 à ce jet de déplacement à bras et à tous les suivants, et son facteur de panne devient un facteur d’élimination avec un nouveau facteur de panne inférieur d’un (C10.3, D3.71).',
   'screen.roadOrWoods.road': 'Par la route ({mf} mouv.)',
   'screen.roadOrWoods.orchardRoadHint':
     'Garde le bonus de route. Contre le tir défensif initial : -1 (à découvert) de la part d’un tireur dont la ligne de vue reste sur la route dans cet hexagone (SK4 1.1.1 Verger-route)',
@@ -500,6 +554,7 @@ export const screen = {
   'screen.setupLevel.inPillbox': 'dans la casemate, un emplacement à part entière (B30.1, B30.111)',
   'screen.setupLevel.onLevel': 'au niveau {level} du bâtiment (pion de niveau, B23.421)',
   'screen.setupHide.ssr': 'Règles spéc.',
+  'screen.setupHide.fieldPhone': 'C1.23 : un téléphone de campagne et son observateur',
   'screen.setupHide.showUnit':
     'Montrer {unit} et ses armes : les unités cachées sont placées sur la carte quand elles tirent ou se déplacent, ou qu’une unité ennemie entre ou tente d’entrer dans l’hexagone ({rule})',
   'screen.setupHide.hideUnit':
@@ -510,6 +565,8 @@ export const screen = {
     'Cacher cette pile et ses armes : les unités cachées sont placées sur la carte quand elles tirent ou se déplacent, ou qu’une unité ennemie entre ou tente d’entrer dans l’hexagone ({rule})',
   'screen.setupHide.gunHip':
     '{hint} ; un canon se cache en placement initial caché avec son équipage (SK4 6.4), hors quota',
+  'screen.setupHide.gunHipFull':
+    '{hint} ; un canon en emplacement se cache en placement initial caché avec son équipage servant (A12.34), hors du quota',
   'screen.setupHide.quota': {
     one: '{hint} ; {se} sur {count} équivalent groupe caché pour l’instant',
     other: '{hint} ; {se} sur {count} équivalents groupe cachés pour l’instant',
@@ -590,6 +647,36 @@ export const screen = {
   'screen.vehicleMove.startHint':
     'Cliquez ensuite sur un hexagone vert devant ; tournez la caisse pour aller ailleurs',
   'screen.vehicleMove.stayPut': 'rester sur place (pas de point de mouvement de démarrage)',
+  'screen.towing.limberHint':
+    'Son équipage le met en avant-train pour le remorquer (C10.2) : aucun des deux ne peut tirer pendant le reste du tour de joueur ; choisissez ensuite son arc de tir sur la carte (l’axe actuel le conserve)',
+  'screen.towing.unlimberHint':
+    'Son équipage le met en batterie pour tirer de nouveau normalement (C10.2) : aucun des deux ne peut tirer pendant le reste du tour de joueur ; choisissez ensuite son arc de tir sur la carte',
+  'screen.towing.hookHint':
+    'La moitié des points de mouvement du véhicule, les deux tiers pour un facteur de mise en mouvement cerclé (C10.11) ; effectué après le tir défensif initial, si l’équipage est toujours non cloué et en bon ordre ; canon, équipage et véhicule sont alors en tâche exclusive. Choisissez l’arc de tir du canon sur la carte',
+  'screen.towing.unhookHint':
+    'La moitié des points de mouvement du véhicule, les deux tiers pour un facteur de mise en mouvement cerclé (C10.12) : un équipage ou un demi-groupe à bord descend avec le canon, qui est en tâche exclusive et ne peut pas être poussé ce tour de joueur. Choisissez son arc de tir sur la carte',
+  'screen.towing.abandonHint':
+    'L’équipage intégré évacue en bon ordre et le véhicule est abandonné (D5.41) ; ses passagers descendent sous lui',
+  'screen.towing.abandonUnhookHint':
+    'L’équipage évacue et dételle au passage le canon remorqué (D5.41, C10.12) ; choisissez l’arc de tir du canon sur la carte',
+  'screen.towing.portee': 'Charger {gun} sur {vehicle}',
+  'screen.towing.porteeHint':
+    'L’équipage dépense toute sa phase de mouvement (C10.51) ; s’il est toujours non cloué et en bon ordre, le canon est chargé dans le véhicule, orienté vers l’avant, et l’équipage et le véhicule sont en tâche exclusive',
+  'screen.towing.porteeRear': 'Charger {gun} sur {vehicle}, orienté vers l’arrière',
+  'screen.towing.porteeRearHint':
+    'Comme un chargement sur le véhicule, le canon orienté vers l’arrière du véhicule (C10.53)',
+  'screen.towing.unporteeHint':
+    'L’équipage dépense toute sa phase de mouvement (C10.51) pour poser le canon à côté du véhicule',
+  'screen.towing.reenterHint':
+    'L’équipage dépense toute sa phase de mouvement et devient l’équipage intégré du véhicule (D5.42) ; le véhicule pourra se déplacer au prochain tour de joueur',
+  'screen.towing.reenterHookHint':
+    'Comme y entrer, en attelant aussi le canon (D5.42, C10.11) ; choisissez l’arc de tir du canon sur la carte',
+  'screen.passengers.boardHint':
+    'Un facteur de mouvement pour monter (D6.4) : ils sont à bord à la fin du mouvement, s’ils sont toujours non cloués et en bon ordre ; le véhicule conserve un quart de ses points de mouvement pour chaque facteur de mouvement qui leur reste',
+  'screen.passengers.unloadHint':
+    'Débarquer {units} sous le véhicule (D6.5) : un quart de ses points de mouvement ; ils peuvent continuer avec ce qui reste de quatre facteurs de mouvement avant que toute autre unité se déplace',
+  'screen.passengers.routBeneathHint':
+    'Un passager démoralisé peut rester à bord, libre des obligations de déroute, ou dérouter sous son véhicule stoppé, ce qui prend toute sa déroute (D6.1, D5.311)',
   'screen.vehicleMove.stayPutHint':
     'Commencer sa phase de mouvement stoppé, là où il se trouve : attendre, pointer la tourelle, faire un tir après déplacement ou utiliser son dispositif fumigène, puis démarrer (1 point de mouvement) ou finir son mouvement (D3.3 ; SK4 3.3.2.2)',
   'screen.vehicleMove.wreckHint':
@@ -627,6 +714,9 @@ export const screen = {
     'Les points de mouvement restants sont dépensés ici en attente',
   'screen.vehicleMove.endInMotionHint':
     'Un véhicule qui ne s’arrête pas garde le statut « en mouvement »',
+  'screen.vehicleMove.endShortOf': 'Finir le mouvement en mouvement, avant {hex}',
+  'screen.vehicleMove.endShortOfHint':
+    '{why}. Sans les points de mouvement pour entrer dans l’hexagone souhaité, un véhicule peut finir son mouvement en restant en mouvement ({rule})',
   'screen.dcCharge.group': 'Charge de démolition contre…',
   'screen.dcCharge.entryHint':
     'Une charge Banzai isolée contre le blindé ; si l’unité est encore non démoralisée dans son hexagone après le tir défensif initial, elle l’attaque en combat rapproché avec une valeur de combat rapproché de 5 et -3 aux dés, et la charge de démolition est consommée (règle spéciale 2). L’unité doit voir le blindé : c’est vérifié à la déclaration',
@@ -788,6 +878,12 @@ export const screen = {
   'screen.reaction.hintLeaderFpf':
     'Valeur de combat rapproché {ccv} : un jet de deux dés inférieur à cette valeur détruit le véhicule, un jet égal l’immobilise ; +2 tant qu’il n’est pas stoppé, −1 si son équipage est exposé ; tir final de protection : un test de moral normal sur le même jet',
   'screen.reaction.withLabel': '{unit} avec {leader} : tir de réaction en combat rapproché',
+  'screen.reaction.atmmLabel':
+    '{unit} : tir de réaction en combat rapproché avec une mine magnétique antichar',
+  'screen.reaction.withAtmmLabel':
+    '{unit} avec {leader} : tir de réaction en combat rapproché avec une mine magnétique antichar',
+  'screen.reaction.atmmHint':
+    'D’abord un test d’un dé de mine magnétique antichar (C13.7) : +1 demi-groupe/équipage, +1 épuisé, +1 véhicule non blindé ; sur 1-3, l’attaque reçoit -3 (pas sur un 12 original), un 6 original cloue (valeur de combat rapproché -1)',
   'screen.reaction.ccvLeader': '{ccv} (+1 pour le chef)',
   'screen.reaction.ccvLeaderFired': '{ccv} (+1 pour le chef) −1 (déjà tiré)',
   'screen.reaction.withHint':
@@ -801,6 +897,10 @@ export const screen = {
     'Sur de l’infanterie dans un bâtiment ou un canon · +2 au jet pour toucher',
   'screen.pfWay.infantryBackblast':
     'Sur de l’infanterie dans un bâtiment ou un canon · retour de flamme',
+  'screen.pfWay.desperationOnly':
+    'D’ici, seulement avec la pénalité de désespoir : l’attaque du souffle arrière sur tous ceux de l’emplacement (C13.8, C13.81)',
+  'screen.pfWay.pinnedBackblast':
+    'Un tireur cloué ne peut pas prendre le +2 au lieu du souffle arrière (C13.8)',
   'screen.pfWay.directedHint':
     'Son modificateur de commandement s’applique au jet pour toucher ; il ne dirige aucun autre tir dans cette phase',
   'screen.pfWay.left': {
@@ -816,6 +916,8 @@ export const screen = {
     'L’unité qui porte {sw} reçoit le marqueur de tir initial, et {sw} avec elle ({rule}) ; une arme de soutien ne peut pas faire de tir intensif',
   'screen.gunFire.ifeFpf': '{name} : {ife} en tir final de protection',
   'screen.gunFire.ifeSff': '{name} : {ife} en tir initial subséquent',
+  'screen.gunFire.rclPairHint':
+    'Deux pions d’un seul homme de sa nationalité tirent au canon sans recul sans pénalité ; aucun des deux ne peut diriger d’autre tir ce tour de joueur, et aucun chef ne dirige le tir (C12.21)',
   'screen.gunFire.intensive': 'Tir intensif : {name}',
   'screen.gunFire.intensiveHint':
     'Un tir de plus après la perte de la cadence de tir : +2 au jet pour toucher, facteur de panne -2 (SK4 3.2.4)',
@@ -862,6 +964,8 @@ export const screen = {
   'screen.vehicleFire.ifeHint':
     'Une seule attaque sur la table des tirs d’infanterie avec les puissances de feu additionnées ; la cible doit être dans l’arc de tir de l’armement principal et de chaque mitrailleuse. Choisissez ensuite la cible',
   'screen.vehicleFire.oneMg': 'tirer avec une mitrailleuse…',
+  'screen.gunTurn.hintFull':
+    'Arc de tir : {spine} · pivoter sans tirer à la fin de cette phase de tir, tant que l’équipage pourrait encore tirer : le canon et l’équipage ont fini de tirer pour cette phase ; en phase de tir d’appui, ils ne peuvent pas se déplacer ce tour de joueur, mais le canon peut encore tirer en phase de tir d’exploitation (C3.22).',
   'screen.motionFacing.vcaHint':
     'Arc de tir du véhicule : {spine} · choisissez un sommet d’hexagone sur la carte (Q/E)',
   'screen.motionFacing.tcaHint':
@@ -918,6 +1022,183 @@ export const screen = {
     'Saboter une arme de soutien ou un canon pour que l’ennemi ne puisse pas s’en servir ; compte comme l’usage d’une arme (SK1 4.0 ; canons comme armes de soutien, SK4 1.2.6)',
   'screen.obaCall.hint':
     'Contact sur un jet d’un dé ≤ {contact} ; la salve tombe au début de la phase de tir d’exploitation, peut-être hors cible. L’observateur reçoit le marqueur de tir d’appui. Sa ligne de vue vers l’hexagone est vérifiée à l’appel : sans ligne de vue, la tentative de cette phase est perdue.',
+  'screen.obaContact.contact': 'Contact radio ({battery})',
+  'screen.obaContact.phone': 'Contact par téléphone de campagne ({battery})',
+  'screen.obaContact.maintain': 'Maintenir le contact ({battery})',
+  'screen.obaContact.hint':
+    'Jet de deux dés ≤ {need}{drm} ; en cas de réussite, un jeton d’accès à la batterie est tiré devant les deux joueurs. Un 12 original met la radio en panne. L’observateur ne peut rien faire d’autre pendant cette phase{noMove} (C1.2, C1.6).',
+  'screen.obaContact.hintMission':
+    'Jet de deux dés ≤ {need}{drm} ; en cas de réussite, aucun jeton d’accès à la batterie n’est tiré, car la batterie a un coup de réglage ou un tir d’efficacité sur la carte. Un 12 original met la radio en panne. L’observateur ne peut rien faire d’autre pendant cette phase{noMove} (C1.2, C1.21, C1.6).',
+  'screen.obaContact.hintPhoneMission':
+    'Jet de deux dés ≤ 11{drm} ; en cas de réussite, aucun jeton d’accès à la batterie n’est tiré, car la batterie a un coup de réglage ou un tir d’efficacité sur la carte. Un 12 original élimine le téléphone de campagne. L’observateur ne peut rien faire d’autre pendant cette phase{noMove} (C1.21, C1.23, C1.6).',
+  'screen.obaContact.hintPhone':
+    'Jet de deux dés ≤ 11{drm} ; en cas de réussite, un jeton d’accès à la batterie est tiré devant les deux joueurs. Un 12 original élimine le téléphone de campagne. L’observateur ne peut rien faire d’autre pendant cette phase{noMove} (C1.23, C1.6).',
+  'screen.obaContact.hintOffboard':
+    'Le contact est automatique (C1.63) ; un jeton d’accès à la batterie est tiré devant les deux joueurs.',
+  'screen.obaContact.noMove': ', ni se déplacer en phase de mouvement',
+  'screen.obaContact.drm': ' ({drm} de maintien)',
+  'screen.obaContact.plane': 'Avion d’observation : appeler la {battery}',
+  'screen.obaContact.hintPlane':
+    'Jet de deux dés ≤ {need}{drm} ; en cas de réussite, un jeton d’accès à la batterie est tiré devant les deux joueurs. L’avion doit d’abord repérer une cible (E7.61).',
+  'screen.obaContact.ir': 'Contact pour une mission de tir d’obus éclairants ({battery})',
+  'screen.obaContact.irHint':
+    'Jet de contact aux deux dés ≤ {need}{drm}, en déclarant une mission de tir d’obus éclairants : avec l’accès, l’observateur tire un obus éclairant au lieu d’une demande de tir, trois en tout, un par phase (E1.931).',
+  'screen.ir.mortar': 'Tirer un obus éclairant ({mortar})…',
+  'screen.ir.mortarHint':
+    'Un jet d’utilisation d’un dé ≤ 4, puis son jet pour toucher aux deux dés : choisissez l’hexagone sur la carte, puis sa méthode (E1.931, E1.932).',
+  'screen.ir.oba': 'Tirer un obus éclairant…',
+  'screen.ir.obaHint':
+    'Obus éclairant {n} sur les trois de la mission de tir : choisissez l’hexagone sur la carte, puis sa méthode (E1.931, E1.932).',
+  'screen.plane.sight': 'Avion d’observation ({battery})…',
+  'screen.plane.sightHint':
+    'Un test de tâche de repérage : choisissez son hexagone du bord de carte ami, puis l’hexagone de la zone d’impact prévue (E7.61).',
+  'screen.plane.sightHereHint':
+    'Un test de tâche de repérage depuis cet hexagone de bord : choisissez l’hexagone de la zone d’impact prévue (E7.61).',
+  'screen.planeMistake.hint':
+    '{battery} : une attaque par erreur tombe sur l’une des unités les plus proches dans la ligne de vue de l’avion : cliquez sur son hexagone sur la carte, ou choisissez-la ici (E7.62).',
+  'screen.obaMission.group': 'Mission de tir ({battery})',
+  'screen.obaMission.groupHint':
+    'La demande de tir, le coup de réglage et le tir d’efficacité (C1.3-C1.4)',
+  'screen.obaMission.choiceHint':
+    'Avec un coup de réglage ou un tir d’efficacité sur la carte, l’une de ces options doit être choisie avant que le camp tire ou termine la phase (C1.33, C1.34)',
+  'screen.obaMission.mustHint':
+    'Il ne voit ni sa hauteur d’explosion ni une unité ennemie connue à côté : corrigez-le ou annulez-le (C1.335)',
+  'screen.obaMission.rocketAr': 'Tir d’efficacité de roquettes…',
+  'screen.obaMission.rocketArHint':
+    'Cliquez sur un hexagone que l’observateur voit : la demande de tir n’est pas vérifiée pour la précision, son erreur est automatique, et un tir d’efficacité 1 tombe là où elle s’arrête, avec la zone d’impact de 19 hexagones du tir de harcèlement à pleine puissance (C1.9)',
+  'screen.obaMission.rocketMissions': 'Autres missions de tir',
+  'screen.obaMission.rocketMissionsHint':
+    'L’artillerie à roquettes ne tire qu’en concentration explosive (C1.9)',
+  'screen.obaMission.ar': 'Placer une demande de tir…',
+  'screen.obaMission.arHint':
+    'Cliquez sur n’importe quel hexagone de la carte. Sa ligne de vue est vérifiée une fois la demande de tir posée ; puis le jet de précision d’un dé (≤ {need}) ou un jet d’erreur aux deux dés, et le coup de réglage tombe. Ses actions d’artillerie hors carte prennent fin pour la phase (C1.3, C1.31, C1.322).',
+  'screen.obaMission.leaveSr': 'Laisser le réglage',
+  'screen.obaMission.leaveSrHint':
+    'Le coup de réglage reste où il est ; la batterie ne fait plus rien pendant cette phase (C1.331).',
+  'screen.obaMission.leaveFfe': 'Laisser le tir d’efficacité',
+  'screen.obaMission.leaveFfeHint':
+    'Le tir d’efficacité reste et est résolu pendant cette phase (C1.334, C1.5).',
+  'screen.obaMission.ffeNow': 'Tirer sans contact',
+  'screen.obaMission.ffeNowHint':
+    'Pas de tentative de contact pendant cette phase : le tir d’efficacité est résolu maintenant, et un contact en cours est perdu (C1.5, C1.22).',
+  'screen.obaMission.ffeWaitGroup': 'Tir d’efficacité ({battery})',
+  'screen.obaMission.ffeWaitHint':
+    'Le tir d’efficacité est résolu au début de cette phase : tentez d’abord le contact, ou tirez-le sans (C1.5, C1.22).',
+  'screen.obaMission.correctSr': 'Corriger le réglage…',
+  'screen.obaMission.correctSrHint':
+    'Cliquez sur un hexagone à 18 hexagones au plus du coup de réglage pour la nouvelle demande de tir ; une erreur dévie d’au plus un hexagone par tranche de trois hexagones de correction (C1.4).',
+  'screen.obaMission.correctFfe': 'Corriger le tir d’efficacité…',
+  'screen.obaMission.correctFfeHint':
+    'Cliquez sur un hexagone à 3 hexagones au plus du tir d’efficacité pour la nouvelle demande de tir (C1.4).',
+  'screen.obaMission.correctMistaken': 'Corriger le tir de l’attaque par erreur…',
+  'screen.obaMission.correctMistakenHint':
+    'Cliquez sur un hexagone à 3 hexagones au plus du tir d’efficacité et plus proche de l’unité sur laquelle il est tombé, ou de la demande de tir d’origine (E7.62, C1.4).',
+  'screen.obaMission.movePlane': 'Déplacer l’avion d’observation…',
+  'screen.plane.move': 'Déplacer l’avion d’observation ({battery})…',
+  'screen.plane.moveHint':
+    'Cliquez sur l’hexagone du bord de carte ami depuis lequel il observe : ses vérifications de ligne de vue aérienne se font désormais depuis cet hexagone. Une cible déjà repérée le reste (E7.61).',
+  'screen.obaMission.movePlaneHint':
+    'Vous contrôlez l’avion pour cette mission de tir : cliquez sur l’hexagone du bord de carte ami du propriétaire depuis lequel il observe ; votre demande de tir de correction a besoin de sa ligne de vue depuis cet hexagone (E7.61, E7.62, C1.3).',
+  'screen.obaMission.mistakenHint':
+    'Un tir d’efficacité d’attaque par erreur mal placé : il doit être corrigé vers l’unité sur laquelle il est tombé ou vers la demande de tir d’origine avant d’attaquer (E7.62)',
+  'screen.obaMission.correctConvertHint':
+    'Conversion désignée d’avance : corrigez le coup de réglage (+1 au modificateur de précision de 7 à 12 hexagones, +2 de 13 à 18), puis il devient un tir d’efficacité 1 de la mission de tir annoncée maintenant (C1.332, C1.7).',
+  'screen.obaMission.convert': 'Convertir en tir d’efficacité 1',
+  'screen.obaMission.convertHint':
+    'Le coup de réglage devient un tir d’efficacité 1 dans son hexagone, résolu pendant cette phase ; sa mission de tir est annoncée maintenant (C1.333, C1.5, C1.7).',
+  'screen.obaMission.missionHint.he':
+    'Concentration explosive : l’hexagone et les six qui l’entourent sont attaqués à la puissance de feu de la batterie (C1.5).',
+  'screen.obaMission.missionHint.harass':
+    'Tir de harcèlement : 19 hexagones sur la colonne de harcèlement, un tir d’efficacité bleu ; pas de gêne visuelle pour la ligne de vue (C1.72).',
+  'screen.obaMission.missionHint.smoke':
+    'Fumée : pas d’attaque explosive, un pion de fumée dans chaque hexagone de la zone d’impact, dispersé en phase de tir défensif (C1.71).',
+  'screen.obaMission.missionHint.wp':
+    'Phosphore : du phosphore blanc dans chaque hexagone de la zone d’impact ; chaque unité vulnérable qui s’y trouve effectue un test de moral normal (C1.71, C3.76).',
+  'screen.obaMission.missionHint.barrage':
+    'Barrage : neuf hexagones le long de la rangée d’hexagones préenregistrée, sur la colonne de puissance du barrage ; +1 de gêne visuelle ; seulement depuis un hexagone apte au barrage (E12.1, E12.5).',
+  'screen.obaMission.missionHint.smokeBarrage':
+    'Barrage de fumée : un pion de fumée dans chacun des neuf hexagones du barrage ; seulement depuis un hexagone apte au barrage (E12.6).',
+  'screen.obaMission.missionHint.wpBarrage':
+    'Barrage au phosphore : du phosphore blanc dans chacun des neuf hexagones du barrage ; seulement depuis un hexagone apte au barrage (E12.6, C1.71).',
+  'screen.obaMission.preRegDirect': 'Tir d’efficacité 1 sur un hexagone préenregistré',
+  'screen.obaMission.preRegDirectHint':
+    'Pas de coup de réglage : la demande de tir placée sur un hexagone préenregistré devient un tir d’efficacité 1 de la mission de tir annoncée ; précis sur un jet d’un dé ≤ 4 (C1.731, C1.732).',
+  'screen.obaMission.preRegNone':
+    'Il ne reste aucun hexagone préenregistré à cette batterie (C1.73)',
+  'screen.obaMission.cancelSr': 'Annuler le réglage',
+  'screen.obaMission.cancelSrHint':
+    'Le coup de réglage est retiré ; une demande de tir peut être placée de nouveau (C1.336).',
+  'screen.obaMission.cancelFfe': 'Annuler le tir d’efficacité',
+  'screen.obaMission.cancelFfeHint':
+    'Le tir d’efficacité est retiré et la mission de tir prend fin ; il faudra tirer de nouveau pour l’accès à la batterie (C1.337, C1.35).',
+  'screen.obaMission.ffeCSr': 'Remplacer l’Eff. C par un réglage',
+  'screen.obaMission.ffeCSrHint':
+    'Un coup de réglage prend sa place, à laisser ou à corriger (C1.341).',
+  'screen.obaMission.ffeCConvert': 'Convertir l’Eff. C en Eff. 1',
+  'screen.obaMission.ffeCConvertHint':
+    'Un nouveau tir d’efficacité 1 dans son hexagone, de la mission de tir annoncée maintenant (C1.342, C1.7).',
+  'screen.obaMission.ffeCRemove': 'Retirer l’Eff. C',
+  'screen.obaMission.ffeCRemoveHint':
+    'Il est retiré ; une demande de tir peut être placée (C1.343).',
+  'screen.obaMission.doneHint':
+    'Les actions d’artillerie hors carte de cette batterie et de son observateur sont terminées pour la phase (C1.21, C1.3, C1.322).',
+  'screen.obaMission.stopPick': 'Ne plus choisir d’hexagone',
+  'screen.obaMission.stopPickHint': 'Rangez la demande de tir pour l’instant (Échap)',
+  'screen.obaCancel.hint':
+    'La demande de tir de {battery} en {hex} n’est pas dans la ligne de vue de son observateur. Vous pouvez annuler la mission de tir en cours de cette batterie : son coup de réglage ou son tir d’efficacité est retiré et son accès à la batterie est perdu (C1.3).',
+  'screen.obaCancel.cancel': 'Annuler la mission de tir',
+  'screen.obaPreReg.hint':
+    'Avant que l’un ou l’autre camp ne se déploie, cliquez sur la carte les hexagones que connaîtront vos batteries préenregistrées. Ils restent secrets jusqu’à ce qu’une mission de tir en utilise un (C1.73). Cliquez de nouveau sur un hexagone choisi pour le reprendre.',
+  'screen.obaPreReg.recordHint': 'Enregistrer ces hexagones, en secret (C1.73)',
+  'screen.obaPreReg.recordNotYet':
+    'Choisissez d’abord les hexagones préenregistrés de chaque batterie',
+  'screen.obaPreReg.barrage': '{hex} : hexagone de barrage ({n} sur 2)',
+  'screen.obaPreReg.barrageHint':
+    'Rendre cet hexagone apte au barrage : cliquez sur la carte deux hexagones adjacents à lui mais pas l’un à l’autre (E12.2). Cliquez de nouveau pour arrêter.',
+  'screen.obaPreReg.barrageRocket':
+    'Une batterie d’artillerie à roquettes ne peut servir à aucun type de barrage (E12.1)',
+  'screen.obaPreReg.barragePicking':
+    'Cliquez deux hexagones adjacents à {hex} mais pas l’un à l’autre : l’alignement de son barrage (E12.2). Tous les hexagones aptes au barrage d’une batterie ont le même alignement.',
+  'screen.obaPreReg.barrageNotAdjacent':
+    'Un hexagone de barrage est adjacent à l’hexagone préenregistré (E12.2)',
+  'screen.obaPreReg.barrageTwo':
+    'Deux hexagones de barrage : cliquez d’abord de nouveau sur l’un d’eux pour le retirer (E12.2)',
+  'screen.obaPreReg.barrageAdjacentPair':
+    'Les deux hexagones de barrage ne peuvent pas être adjacents l’un à l’autre (E12.2)',
+  'screen.obaPreReg.barrageHalf':
+    'Choisissez le second hexagone de barrage, ou retirez le premier (E12.2)',
+  'screen.creepRecord.hint':
+    'Avant tout déploiement, enregistrez votre barrage roulant sur la carte, en secret : son hexagone préenregistré, l’alignement de son barrage parallèle au bord par lequel entrent vos unités, son hexagone de visée sur le bord opposé le long d’une rangée d’hexagones de cet hexagone, quand il se corrige et pendant combien de tours de jeu (E12.71).',
+  'screen.creepRecord.battery': '{battery} : de {hex} vers {aim}, {turns} tours de jeu',
+  'screen.creepRecord.pickHex': 'Hex. préenregistré',
+  'screen.creepRecord.pickHexHint':
+    'Cliquez l’hexagone sur lequel il tombe d’abord ; l’hexagone de visée passe au plus proche qu’il peut avoir (E12.71)',
+  'screen.creepRecord.pickGrain': 'Alignement du barrage',
+  'screen.creepRecord.pickGrainHint':
+    'Cliquez deux hexagones adjacents à l’hexagone préenregistré, pas l’un à l’autre, sur une ligne parallèle à votre bord d’entrée (E12.2, E12.71)',
+  'screen.creepRecord.pickAim': 'Hex. de visée',
+  'screen.creepRecord.pickAimHint':
+    'Cliquez un hexagone du bord opposé le long d’une rangée d’hexagones ou d’une rangée alternée de l’hexagone préenregistré (E12.71)',
+  'screen.creepRecord.pickingHex': 'Cliquez l’hexagone préenregistré sur la carte.',
+  'screen.creepRecord.pickingGrain':
+    'Cliquez les hexagones de barrage à côté de l’hexagone préenregistré ({n} sur 2).',
+  'screen.creepRecord.pickingAim': 'Cliquez l’hexagone de visée sur le bord opposé.',
+  'screen.creepRecord.noAim':
+    'Aucun hexagone du bord opposé ne se trouve le long d’une rangée d’hexagones de cet hexagone (E12.71)',
+  'screen.creepRecord.notParallel':
+    'L’alignement de son barrage doit être parallèle au bord par lequel entrent vos unités (E12.71)',
+  'screen.creepRecord.modeFfe12': 'Se corrige en tir d’appui et en tir défensif (« Eff. 1-2 »)',
+  'screen.creepRecord.modeFfe1': 'Se corrige en tir d’appui seulement (« Eff. 1 »)',
+  'screen.creepRecord.modeHint':
+    'Basculer entre des corrections dans votre phase de tir d’appui seulement et dans vos phases de tir d’appui et de tir défensif (E12.71, E12.731)',
+  'screen.creepRecord.turns': '{n} tours de jeu',
+  'screen.creepRecord.turnsHint':
+    'Les tours de jeu pendant lesquels il est utilisé, tours préliminaires compris (E12.71, E12.76)',
+  'screen.creepRecord.turnsMin': 'Il est utilisé pendant au moins un tour de jeu (E12.71)',
+  'screen.creepRecord.turnsMax': 'Pas plus de tours de jeu que n’en compte le scénario',
+  'screen.creepRecord.recordHint': 'Enregistrer le barrage roulant, en secret (E12.71)',
+  'screen.creepCorrect.hint':
+    '{battery} se corrige de deux hexagones le long de sa rangée d’hexagones vers son hexagone de visée ; deux hexagones conviennent : cliquez-en un sur la carte (E12.74).',
   'screen.chit.dropHint': 'Le laisser dans cet hexagone',
   'screen.chit.destroyHint':
     'Mettre hors d’usage pour que l’ennemi ne puisse pas s’en servir ; compte comme l’utilisation d’une arme (SK1 4.0 ; les canons comme les armes de soutien, SK4 1.2.6)',
@@ -944,6 +1225,8 @@ export const screen = {
   'screen.deploySplit.second': 'Demi-groupe 2',
   'screen.deploySplit.roll': 'Lancer le test de tâche normal',
   'screen.fortConfirm.kicker': 'Mise en place',
+  'screen.panel.czAnswerOnMap':
+    '{title}. Répondez sur la carte en {hex} : ses choix se trouvent sur l’hexagone, entouré d’ambre.',
   'screen.panel.theirTrayHint':
     'Ce qu’il reste à poser à l’adversaire. Un pion déjà placé est estompé et indique son hexagone.',
   'screen.panel.theirFortifyLocations':
@@ -1069,6 +1352,43 @@ export const screen = {
     'Le modificateur de terrain de l’hexagone comme modificateur au jet pour toucher (cas Q) ; un coup sur la caisse compte aussi (B9.36, D4.2)',
   'screen.hdChoice.tem': 'Terrain {terrain} +{tem}',
   'screen.hdChoice.temNeed': 'Terrain {terrain} +{tem} (touche sur {need} ou moins)',
+  'screen.gunDuel.hint':
+    '{firer} déclare un tir sur {vehicle} (modificateur de duel {drm}). Répondre par un duel de canons contre le tireur ? Le modificateur de duel le plus bas tire en premier ; en cas d’égalité, on départage aux dés, les deux jets pour toucher étant faits d’abord (C2.2401).',
+  'screen.gunDuel.hintAgain':
+    '{firer} déclare un autre tir sur {vehicle} (modificateur de duel {drm}, sa cadence de tir comptée). Répondre par un autre duel de canons ? La cadence de tir imprimée de chaque camp compte comme un modificateur négatif (C2.2401).',
+  'screen.gunDuel.declareFirst': 'Duel de canons, {ammo} ({drm}) : tirer en premier',
+  'screen.gunDuel.declareSecond': 'Duel de canons, {ammo} ({drm}) : tirer après lui',
+  'screen.gunDuel.declareDrOff': 'Duel de canons, {ammo} ({drm}) : départage aux dés',
+  'screen.gunDuel.declareHint':
+    'Tir après déplacement sur le tireur sans changement d’arc de tir ; le tir qui part en second est annulé si son tireur est d’abord éliminé, démoralisé, secoué ou en état de choc (C2.2401)',
+  'screen.gunDuel.declareMgFirst': 'Duel de canons, {mgs} ({drm}) : tirer en premier',
+  'screen.gunDuel.declareMgSecond': 'Duel de canons, {mgs} ({drm}) : tirer après lui',
+  'screen.gunDuel.declareMgDrOff': 'Duel de canons, {mgs} ({drm}) : départage aux dés',
+  'screen.gunDuel.hintBff':
+    '{vehicle} déclare un tir après déplacement avant de dépenser le moindre point de mouvement (modificateur de duel {drm}). Déclarer un duel de canons avec les unités qu’il vise ? Le modificateur de duel le plus bas tire en premier ; en cas d’égalité, on départage aux dés (C5.33).',
+  'screen.gunDuel.attackPf': 'Panzerfaust ({unit})',
+  'screen.gunDuel.bffFirst': 'Duel de canons, {attack} ({drm}) : tirer en premier',
+  'screen.gunDuel.bffDrOff': 'Duel de canons, {attack} ({drm}) : départage aux dés',
+  'screen.gunDuel.declareBffHint':
+    'Tir défensif initial sur le véhicule avant qu’il ne dépense le moindre point de mouvement ; le tir qui part en second est annulé si son tireur est d’abord éliminé, démoralisé, secoué ou en état de choc (C5.33, C2.2401)',
+  'screen.gunDuel.declineBffHint': 'Le tir après déplacement du véhicule est résolu maintenant',
+  'screen.gunDuel.decline': 'Pas de duel de canons',
+  'screen.gunDuel.declineHint':
+    'Le tir défensif initial est résolu maintenant ; le véhicule pourra encore tirer plus tard pendant son mouvement',
+  'screen.multipleHit.hintRoll':
+    '{weapon} a touché {target} sur des doubles originaux : deux coups au but (C3.8). Lancer le second jet de deux dés sur la table des tirs d’infanterie et utiliser l’un ou l’autre, ou garder le premier ? Un jet égal au numéro d’activation du tireur d’élite ennemi active celui-ci même s’il n’est pas utilisé (A14.1).',
+  'screen.multipleHit.hintPick':
+    '{weapon} a touché {target} sur des doubles originaux : deux coups au but (C3.8). Quel jet d’effets le tir utilise-t-il ?',
+  'screen.multipleHit.roll': 'Lancer le second jet',
+  'screen.multipleHit.rollHint':
+    'Lancer un second jet de deux dés sur la table des tirs d’infanterie, puis utiliser l’un ou l’autre (C3.8)',
+  'screen.multipleHit.keepHint':
+    'Utiliser le premier jet sur la table des tirs d’infanterie sans en lancer de second (questions-réponses sur A14.1 et C3.8)',
+  'screen.multipleHit.optionVtt': '2 dés {dr}, {location} {facing}, destruction {tk} : {result}',
+  'screen.multipleHit.optionItt': '2 dés {dr} : {result}',
+  'screen.multipleHit.tk.shock': 'Choc',
+  'screen.multipleHit.tk.possibleShock': 'Choc possible',
+  'screen.multipleHit.tk.stun': 'Secoué',
   'screen.waRph.hintAttacker':
     'Fin de la phase de ralliement : revendiquez ou abandonnez l’avantage du mur depuis le menu d’hexagone de vos unités voisines d’un barrage routier, puis continuez (l’ATTAQUANT d’abord, puis le DÉFENSEUR ; B9.322).',
   'screen.waRph.hintDefender':
@@ -1138,6 +1458,7 @@ export const screen = {
     'Orientation de la tourelle de {unit} en {hex} : cliquez sur un segment de l’anneau autour de son hexagone pour orienter l’arc de tir de sa tourelle le long de ce sommet d’hexagone (pointez-en un pour voir l’aperçu de l’arc).',
   'screen.setupVehicles.makeBu': 'passer en équipage protégé',
   'screen.setupVehicles.makeCe': 'passer en équipage exposé',
+  'screen.setupGuns.enPortee': 'embarqué',
   'screen.setupGuns.hip': 'placement initial caché',
   'screen.hiddenSetup.forces':
     '{rule} : {groups} se mettent en place cachés : le moteur les garde, eux et leurs armes, hors de la carte de l’ennemi jusqu’à ce qu’ils tirent ou bougent, ou qu’une unité ennemie entre ou tente d’entrer dans leur hexagone (ou les voie en terrain dégagé).',
@@ -1253,6 +1574,8 @@ export const screen = {
     'Quitter la carte ici (coûte les facteurs de mouvement d’entrée dans l’hexagone hors carte)',
   'screen.moveComposer.manhandle':
     'Déplacement à bras de {gun} : cliquez sur un hexagone vert pour l’y pousser (facteurs de mouvement doublés, un jet de deux dés contre le facteur de mise en mouvement {m}). Faites un clic droit sur la pile pour {end}.',
+  'screen.manhandle.pushHint':
+    'Le canon garde son arc de tir. Facteurs de mouvement doublés, un jet de deux dés contre son facteur de mise en mouvement (SK4 6.5)',
   'screen.moveComposer.noLaborCx': 'ni travaux ni épuisement',
   'screen.moveComposer.pushRoadblock':
     'Franchir un côté d’hexagone de barrage routier connu ajoute +2 (C10.3).',
@@ -1340,9 +1663,18 @@ export const screen = {
   'screen.decisionTitle.czOvr': 'Détection : écraser le pion d’un seul homme ou revenir ?',
   'screen.decisionTitle.ovrEvade': 'Écrasement : rester ou s’esquiver ?',
   'screen.decisionTitle.ovrPlace': 'Écrasement : où va le pion d’un seul homme ?',
+  'screen.decisionTitle.boreSight': 'Emplacements de pointage préréglé (C6.42)',
+  'screen.decisionTitle.bombard': 'Bombardement : désignez la zone (C1.81)',
   'screen.decisionTitle.tpbf': 'Tir à bout portant triple obligatoire (A8.312)',
   'screen.decisionTitle.scatterPlan': 'Piles et hexagones de rendez-vous',
+  'screen.decisionTitle.obaCancel': 'Annuler la mission de tir ?',
+  'screen.decisionTitle.obaPreReg': 'Hexagones préenregistrés',
+  'screen.decisionTitle.creepRecord': 'Enregistrement du barrage roulant',
+  'screen.decisionTitle.creepCorrect': 'Correction du barrage roulant',
+  'screen.decisionTitle.planeMistake': 'Attaque par erreur',
   'screen.decisionTitle.ccArrange': 'Placer les chefs pour le combat rapproché',
+  'screen.decisionTitle.multipleHit': 'Coups multiples : quel jet d’effets ? (C3.8)',
+  'screen.decisionTitle.gunDuel': 'Duel de canons ? (C2.2401)',
   'screen.decisionTitle.hobHarden': 'Feu de l’action : aguerrissement, ou refus ? (A15.3)',
   'screen.decisionTitle.integrity':
     'Intégrité du champ de bataille : tenter de regagner un niveau d’expérience ? (A16.3)',

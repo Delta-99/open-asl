@@ -564,7 +564,11 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const directors = ((a as { directors?: string[] }).directors ?? []).filter((d) => !hiddenFrom(d));
         const drmNotesOf = [...noteLabels(p['explain']), ...secretFort];
         const signedDrm = `${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`;
-        const strength = strengthText(p);
+        // A cowering Defensive First Fire marks its firers Final Fire, not First Fire (SK1 3.2: "marked with a Prep Fire or Final
+        // Fire counter (as appropriate)"); full ASL says whom it marked in its own line (asl.cower.marked).
+        const nextAttack = events.findIndex((x, k) => k > at && x.type === 'sk1.fire.attack');
+        const fullCower = events.slice(at + 1, nextAttack < 0 ? undefined : nextAttack).some((x) => x.type === 'asl.cower.marked');
+        const strength = `${strengthText(p)}${p['cowered'] && a.mode === 'first' && !fullCower ? t('game.describe.strengthCowerFinal') : ''}`;
         // Full ASL: a Thrown DC's two attacks (ASLRB A23.6): its thrower names it, and which Location it is.
         const thrown = (a as { dcThrown?: { thrower: string; loc: 'target' | 'thrower' } }).dcThrown;
         // Full ASL: a Set DC's detonation (ASLRB A23.71): 36 FP at -3, no TEM, in its own Location.
@@ -696,8 +700,11 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           if (env.state.pieces[p['unit'] as string]?.tags['concealed'] === true) out.push({ seq: e.seq, kind: 'fire', text: `  ${t('game.describe.resultConcealed', { result: resultText(p['result'] as IftResult), dr: String(p['finalDr']) })}` });
           break;
         }
-        // A unit's own modifier to the attack's DR (-1 vs a FT possessor) is why its final DR differs.
-        const own = noteLabels(p['explain']).join(', ');
+        // A unit's own modifier to the attack's DR (-1 vs a FT possessor; +2 for a pinned mover, its FFNAM and FFMO gone) is why
+        // its final DR differs from the attack's: shown signed, with what made it.
+        const ownDrm = (p['drm'] as number | undefined) ?? 0;
+        const ownNotes = noteLabels(p['explain']).join(', ');
+        const own = ownNotes && ownDrm ? `${ownDrm > 0 ? '+' : ''}${ownDrm} ${ownNotes}` : ownNotes;
         if (p['critical']) {
           out.push({ seq: e.seq, kind: 'fire', text: `  ${t('game.describe.resultCritical', { unit: name(p['unit'] as string) })}` });
           break;
@@ -761,7 +768,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const leaderLoss = /^LL[MT]C$/.test(String(p['reason']));
         const notes = (p['explain'] as { id?: string; label?: string }[] | undefined) ?? [];
         const reversed = leaderLoss ? notes.find((n) => n.id === 'mc.mod')?.label?.match(/^\+\d+/)?.[0] : undefined;
-        // What raised the Morale it rolled against (full ASL: a Commissar's +1, ASLRB A25.221).
+        // What raised the Morale it rolled against (a Japanese leader's +1, SK4 8.1.7; a Commissar's, ASLRB A25.221).
         const raised = ((p['targetExplain'] as { label?: string }[] | undefined) ?? []).map((n) => n.label).filter(Boolean);
         const vsText = `${p['target']}${raised.length ? ` (${raised.join(', ')})` : ''}`;
         const fpf = p['reason'] === 'FPF';

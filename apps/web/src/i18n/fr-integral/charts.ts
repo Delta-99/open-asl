@@ -536,6 +536,7 @@ export const charts = {
   'charts.afvRead.ammoApds': 'Sabot',
   'charts.afvRead.ammoSmoke': 'Fumée',
   'charts.afvRead.ammoWp': 'Phosphore',
+  'charts.afvRead.ammoCanister': 'Mitraille',
   'charts.afvRead.bmgFixed': 'Mitrailleuse de caisse fixe',
   'charts.afvRead.rearMg': 'Mitrailleuse arrière {fp}',
   'charts.afvRead.rearMgClock': 'Mitrailleuse arrière {fp} (à {clock} h de l’armement principal)',

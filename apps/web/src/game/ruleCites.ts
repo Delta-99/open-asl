@@ -28,6 +28,8 @@ const CITES = {
   swHolderFirstFire: ['SK4 3.3.3', 'ASLRB A8.1, A8.4'],
   /** IFE as Subsequent First Fire: like a MG, Sustained Fire (ASLRB A8.3, C2.29). */
   ifeSff: ['SK4 6.8', 'ASLRB A8.3, C2.29'],
+  /** Ending in Motion with MP left, short of the MP to enter the hex the vehicle wishes to enter (ASLRB D2.4). */
+  endShortOf: ['SK4 3.3.2', 'ASLRB D2.4'],
 } as const;
 
 export type RuleCite = keyof typeof CITES;

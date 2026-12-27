@@ -1,4 +1,4 @@
-import type { PieceId, QueryEnv, RuleModule } from '@asl/engine';
+import type { Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { isVehicleDef, defOf, statics, vehiclesInHex } from '../common/pieces';
 import { pieceOf } from '../sk1/status';
 import { attackOnWoodsRoad, onWoodsRoad } from '../sk1/fire';
@@ -6,9 +6,18 @@ import { woodsRoadMover, type ShotCtx } from '../sk2/ordnance';
 import { hexOfLoc } from '../common/location';
 import { inMotion, isMovingTarget, isWreck, vehicle } from './status';
 
+import { heightOf } from '../sk2/elevation';
+
 /** The phases of a Player Turn after its Advancing Fire Phase. */
 const AFTER_AFPH = new Set(['RtPh', 'APh', 'CCPh']);
-import { heightOf } from '../sk2/elevation';
+
+/**
+ * Whether a vehicle or wreck stands as cover and Hindrance now as far as its movement goes: "unless the wreck/AFV is a Moving
+ * Target. If it is a Moving Target, then there is no TEM until it stops and then only after the AFPh" (SK4 7.4, 7.4.1). A
+ * wreck left by a vehicle that moved this Player Turn is such a Moving Target too (ASLRB D9.3, D9.4: "a Stopped AFV or wreck
+ * which has moved/was in Motion during the current Player Turn's MPh" gives its +1 in the phases after the AFPh).
+ */
+export const standsAsTerrain = (env: QueryEnv, v: Piece): boolean => !isMovingTarget(v) || (!inMotion(v) && AFTER_AFPH.has(env.state.phase));
 
 /*
  * AFVs and wrecks as terrain (SK4 7.4, 7.4.1): Infantry in a hex with a friendly AFV or a wreck get
@@ -38,12 +47,12 @@ export const wrecksModule: RuleModule = {
   requires: ['sk1.terrain', 'sk1.fire', 'sk2.ordnance', 'sk3.vehicles'],
   install(r) {
     /**
-     * A vehicle or wreck in `hex` that counts as cover/hindrance now. A Moving Target gives none "until it stops and then
-     * only after the AFPh" (SK4 7.4): one that has stopped (not in Motion) counts again from the Rout Phase of the Player
-     * Turn it moved in.
+     * A vehicle or wreck in `hex` that counts as cover/hindrance now. A Moving Target, or the wreck of one, gives none "until it
+     * stops and then only after the AFPh" (SK4 7.4): one that has stopped (not in Motion) counts again from the Rout Phase of
+     * the Player Turn it moved in (`standsAsTerrain`).
      */
     const coverAt = (env: Parameters<typeof vehiclesInHex>[0], hex: string, side?: string) =>
-      vehiclesInHex(env, hex, side).filter((v) => (isWreck(v) || !isMovingTarget(v) || (!inMotion(v) && AFTER_AFPH.has(env.state.phase))) && env.query('vehicle.isTerrain', { vehicle: v.id }, true));
+      vehiclesInHex(env, hex, side).filter((v) => standsAsTerrain(env, v) && env.query('vehicle.isTerrain', { vehicle: v.id }, true));
     /** The vehicles and wrecks of `hex` that give the +1 TEM: those of `coverAt` a rule does not exclude. */
     const tem = (env: Parameters<typeof vehiclesInHex>[0], hex: string) => coverAt(env, hex).filter((v) => env.query('vehicle.givesCover', { vehicle: v.id }, true));
     r.contribute({

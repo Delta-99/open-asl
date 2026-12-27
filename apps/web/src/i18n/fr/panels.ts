@@ -215,6 +215,8 @@ export const panels = {
   'panels.gunComposer.ammunition': 'Munitions',
   'panels.gunComposer.depletion':
     'Depletion Number {n} : le canon en dispose sur un DR TH original inférieur à {n}, pour ce seul tir sur {n}, jamais au-dessus',
+  'panels.gunComposer.depletionCan':
+    'Depletion {n} : le canon en a sur un DR d’IFT original inférieur à {n}, pour ce tir seulement sur {n}, jamais au-dessus (il n’a alors pas tiré)',
   'panels.gunComposer.target': 'Cible',
   'panels.gunComposer.th': 'TH {th}',
   'panels.gunComposer.red': '(rouge)',
@@ -225,6 +227,14 @@ export const panels = {
   'panels.gunComposer.iftFp': 'Un coup au but attaque sur l’IFT avec {fp}',
   'panels.gunComposer.fp': '{n} FP',
   'panels.gunComposer.chFp': 'un coup critique avec {n} FP',
+  'panels.gunComposer.basicTh': 'Basic TH# {basic} (C3) · {mods}',
+  'panels.gunComposer.noC4': 'aucune modification de canon ni de munitions (C4)',
+  'panels.gunComposer.improbable':
+    'Aucun DR final ne peut toucher : un 2 original touche quand même sur un dr suivant de 1 (coup critique), 2 (tourelle) ou 3 (caisse) (ASLRB C3.6)',
+  'panels.gunComposer.lowestOnly':
+    'Seul un 2 original touche : coup critique seulement sur un dr suivant de 1, sinon coup normal en caisse (coup en tourelle contre une cible Hull Down ; ASLRB C3.7)',
+  'panels.gunComposer.originalTwoItt':
+    'Un 2 original qui n’est pas un coup critique le devient sur un dr suivant de 1 ou d’au plus {half} (ASLRB C3.7)',
   'panels.gunComposer.turns': {
     one: 'Le canon pivote d’abord de {count} sommet d’hex pour pointer',
     other: 'Le canon pivote d’abord de {count} sommets d’hex pour pointer',
@@ -234,6 +244,8 @@ export const panels = {
   'panels.gunComposer.concealed':
     'Cible dissimulée : ce qui se trouve sous le « ? » n’apparaît qu’à la résolution d’un coup au but (ASLRB C3.31, A12.2)',
   'panels.gunComposer.noVehicle': 'Aucun véhicule ennemi à viser ici',
+  'panels.gunComposer.deliberateImmobilization':
+    'Deliberate Immobilization : un coup en caisse immobilise le véhicule, un coup en tourelle est sans effet ; pas de DR To Kill (ASLRB C5.72)',
   'panels.gunComposer.toKill':
     'To Kill {tk} (arrière +1, coup critique ×2) moins le facteur de blindage touché',
   'panels.gunComposer.toKillNone': 'To Kill —',
@@ -246,6 +258,18 @@ export const panels = {
     'TK final contre caisse avant {front} / flanc {side} · tourelle avant {turretFront} / flanc {turretSide} : un DR TK inférieur détruit, un DR égal immobilise (caisse) ou choque (tourelle)',
   'panels.gunComposer.losChecked': 'LOS et Hindrances vérifiées au moment du tir',
   'panels.gunComposer.fireAt': 'Tirer sur {target}',
+  'panels.gunComposer.canisterPick':
+    'Choisissez le sommet sur la carte : les coins numérotés à deux côtés d’hex',
+  'panels.gunComposer.canisterLoc': '{loc} : {fp} FP → col. {column} · DRM {drm}',
+  'panels.gunComposer.canisterNoLos': '{loc} : pas de LOS — pas attaqué',
+  'panels.gunComposer.canisterNotes': 'Canister {fp} FP',
+  'panels.gunComposer.canisterUnseen':
+    'Les unités HIP/« ? » sont attaquées à demi-FP ; seules les unités ennemies sont affectées',
+  'panels.gunComposer.canisterFire': 'Tirer le Canister sur {vertex}',
+  'panels.gunComposer.hintCan':
+    'Le Canister n’a pas de jet To Hit : son DR d’IFT décide aussi de la Depletion, de la panne et de la ROF.',
+  'panels.gunComposer.hintCanPick':
+    'Cliquez sur un coin numéroté de la carte, ou faites un clic droit sur un hex voisin : tirez le Canister sur ce sommet. Un sommet hors de l’arc de tir fait d’abord pivoter le canon, avec un DRM sur l’IFT.',
   'panels.gunComposer.hintAtt':
     'Cliquez sur l’hex cible (n’importe lequel : l’Area Target Type n’exige pas d’ennemi), puis tirez, ou faites un clic droit dessus : {action}).',
   'panels.gunComposer.hintVtt':
@@ -329,6 +353,10 @@ export const panels = {
   'panels.stackInspector.statusTi': 'TI',
   'panels.stackInspector.statusWa': 'Wall Advantage',
   'panels.stackInspector.statusManhandled': 'Manhandling',
+  'panels.stackInspector.statusLimbered': 'En avant-train',
+  'panels.stackInspector.statusInTow': 'En remorque',
+  'panels.stackInspector.statusPortee': 'En portee',
+  'panels.stackInspector.statusAbandoned': 'Abandonné',
   'panels.stackInspector.statusRphAction': 'A agi pendant cette RPh',
   'panels.stackInspector.statusCe': 'CE',
   'panels.stackInspector.statusMotion': 'En Motion',
@@ -378,6 +406,11 @@ export const panels = {
   'panels.stackInspector.disassembled': 'démontée',
   'panels.stackInspector.mp': '{n} MP',
   'panels.stackInspector.af': 'AF {front}/{side}',
+  'panels.stackInspector.unarmored': 'non blindé',
+  'panels.stackInspector.ppCapacity': 'transporte {n} PP',
+  'panels.stackInspector.aboard': 'Passager',
+  'panels.stackInspector.aboardTitle':
+    'À bord du véhicule en dessous : il se déplace avec lui et débarque sous lui (ASLRB D6.1, D6.5)',
   'panels.stackInspector.vca': 'VCA {dir}',
   'panels.stackInspector.tca': 'TCA {dir}',
   'panels.stackInspector.acquiredHex': 'a acquis {hex} (-{level})',
@@ -776,6 +809,10 @@ export const panels = {
   'panels.closeCombat.captureTitle':
     'Tentative de capture (ASLRB A20.22) : +1 par cible, -1 contre inexpérimenté ; sous le facteur de destruction, capture ; égal, une unité (pour un squad : un HS) au choix du défenseur',
   'panels.closeCombat.dragFirst': 'Glissez d’abord les attaquants et les cibles',
+  'panels.closeCombat.atmm': 'ATMM',
+  'panels.closeCombat.atmmOn': 'ATMM : oui',
+  'panels.closeCombat.atmmTitle':
+    'Mine magnétique antichar (ATMM, ASLRB C13.7) : un dr de test d’ATMM avant l’attaque, +1 HS/équipage, +2 SMC, +1 CX, +1 véhicule non blindé ; sur 1-3, l’attaque reçoit -3 (pas sur un 12 original), un 6 original rend l’unité PIN (CCV -1)',
   'panels.closeCombat.capturePlusOne': '+1 {unit}',
   'panels.closeCombat.captureVsInexperienced': '-1 contre inexpérimenté (A19.35) {unit}',
   'panels.closeCombat.captureVsItalians': 'aucun contre les Italiens non élites (A25.63) {unit}',

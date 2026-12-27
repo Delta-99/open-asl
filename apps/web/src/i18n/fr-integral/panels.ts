@@ -122,6 +122,8 @@ export const panels = {
   'panels.gunComposer.intensive': 'Tir intensif',
   'panels.gunComposer.depletion':
     'Facteur de disponibilité {n} : le canon en dispose sur un jet pour toucher original inférieur à {n}, pour ce seul tir sur {n}, jamais au-dessus',
+  'panels.gunComposer.depletionCan':
+    'Épuisement {n} : le canon en a sur un jet original de deux dés sur la table des tirs d’infanterie inférieur à {n}, pour ce tir seulement sur {n}, jamais au-dessus (il n’a alors pas tiré)',
   'panels.gunComposer.th': 'Toucher {th}',
   'panels.gunComposer.drm': 'Modif. {drm}',
   'panels.gunComposer.hitsOn': 'touche sur un jet ≤ {n} aux deux dés',
@@ -131,6 +133,13 @@ export const panels = {
   'panels.gunComposer.iftFp': 'Un coup au but attaque sur la table des tirs d’infanterie : {fp}',
   'panels.gunComposer.fp': 'Puissance {n}',
   'panels.gunComposer.chFp': 'un coup critique avec une puissance de feu de {n}',
+  'panels.gunComposer.basicTh': 'Seuil pour toucher de base {basic} (C3) · {mods}',
+  'panels.gunComposer.improbable':
+    'Aucun jet final ne peut toucher : un 2 original touche quand même sur un jet d’un dé suivant de 1 (coup critique), 2 (tourelle) ou 3 (caisse) (C3.6)',
+  'panels.gunComposer.lowestOnly':
+    'Seul un 2 original touche : coup critique seulement sur un jet d’un dé suivant de 1, sinon coup normal en caisse (coup en tourelle contre une cible en défilement de caisse ; C3.7)',
+  'panels.gunComposer.originalTwoItt':
+    'Un 2 original qui n’est pas un coup critique le devient sur un jet d’un dé suivant de 1 ou d’au plus {half} (C3.7)',
   'panels.gunComposer.turns': {
     one: 'Le canon pivote d’abord de {count} sommet d’hexagone pour pointer',
     other: 'Le canon pivote d’abord de {count} sommets d’hexagone pour pointer',
@@ -139,6 +148,8 @@ export const panels = {
     'Les unités sous le « ? » ne sont touchées que sur un jet ≤ {n} aux deux dés : cas K +2 (A12.13, C6.2)',
   'panels.gunComposer.concealed':
     'Cible dissimulée : ce qui se trouve sous le « ? » n’apparaît qu’à la résolution d’un coup au but (C3.31, A12.2)',
+  'panels.gunComposer.deliberateImmobilization':
+    'Immobilisation délibérée : un coup en caisse immobilise le véhicule, un coup en tourelle est sans effet ; pas de jet pour détruire (C5.72)',
   'panels.gunComposer.toKill':
     'Facteur de destruction {tk} (arrière +1, coup critique ×2) moins le facteur de blindage touché',
   'panels.gunComposer.toKillNone': 'Détruire —',
@@ -150,6 +161,18 @@ export const panels = {
   'panels.gunComposer.finalTkTurret':
     'Facteur de destruction final contre caisse avant {front} / flanc {side} · tourelle avant {turretFront} / flanc {turretSide} : un jet pour détruire inférieur détruit, un jet égal immobilise (caisse) ou choque (tourelle)',
   'panels.gunComposer.losChecked': 'Ligne de vue et gênes visuelles vérifiées au moment du tir',
+  'panels.gunComposer.canisterPick':
+    'Choisissez le sommet sur la carte : les coins numérotés à deux côtés d’hexagone',
+  'panels.gunComposer.canisterLoc': '{loc} : puissance {fp} → col. {column} · modif. {drm}',
+  'panels.gunComposer.canisterNoLos': '{loc} : pas de ligne de vue — pas attaqué',
+  'panels.gunComposer.canisterNotes': 'Mitraille, puissance {fp}',
+  'panels.gunComposer.canisterUnseen':
+    'Les unités cachées ou sous « ? » sont attaquées à demi-puissance ; seules les unités ennemies sont affectées',
+  'panels.gunComposer.canisterFire': 'Tirer la mitraille sur {vertex}',
+  'panels.gunComposer.hintCan':
+    'La mitraille n’a pas de jet pour toucher : son jet de deux dés sur la table des tirs d’infanterie décide aussi de l’épuisement, de la panne et de la cadence de tir.',
+  'panels.gunComposer.hintCanPick':
+    'Cliquez sur un coin numéroté de la carte, ou faites un clic droit sur un hexagone voisin : tirez la mitraille sur ce sommet. Un sommet hors de l’arc de tir fait d’abord pivoter le canon, avec un modificateur sur la table des tirs d’infanterie.',
   'panels.gunComposer.hintAtt':
     'Cliquez sur l’hexagone cible (n’importe lequel : le type de cible zone n’exige pas d’ennemi), puis tirez, ou faites un clic droit dessus : {action}).',
   'panels.gunComposer.hintVtt':
@@ -191,6 +214,7 @@ export const panels = {
   'panels.stackInspector.statusTi': 'Tâche exclusive',
   'panels.stackInspector.statusWa': 'Avantage du mur',
   'panels.stackInspector.statusManhandled': 'Déplacé à bras',
+  'panels.stackInspector.statusPortee': 'Embarqué',
   'panels.stackInspector.statusRphAction': 'A agi pendant cette phase de ralliement',
   'panels.stackInspector.statusCe': 'Équipage exposé',
   'panels.stackInspector.statusMotion': 'En mouvement',
@@ -222,6 +246,9 @@ export const panels = {
   'panels.stackInspector.pp': 'Portage {n}',
   'panels.stackInspector.mp': '{n} PM',
   'panels.stackInspector.af': 'Blindage {front}/{side}',
+  'panels.stackInspector.ppCapacity': 'transporte {n} points de portage',
+  'panels.stackInspector.aboardTitle':
+    'À bord du véhicule en dessous : il se déplace avec lui et débarque sous lui (D6.1, D6.5)',
   'panels.stackInspector.vca': 'Arc véhicule {dir}',
   'panels.stackInspector.tca': 'Arc tourelle {dir}',
   'panels.stackInspector.ife': 'Équiv. inf. {n}',
@@ -414,6 +441,10 @@ export const panels = {
     'Seule l’infanterie qui tend l’embuscade peut refuser le combat rapproché en se repliant, avant sa résolution (A11.41)',
   'panels.closeCombat.captureTitle':
     'Tentative de capture (A20.22) : +1 par cible, -1 contre inexpérimenté ; sous le facteur de destruction, capture ; égal, une unité (pour un groupe de combat : un demi-groupe) au choix du défenseur',
+  'panels.closeCombat.atmm': 'Mine magn.',
+  'panels.closeCombat.atmmOn': 'Mine magn. : oui',
+  'panels.closeCombat.atmmTitle':
+    'Mine magnétique antichar (C13.7) : un test d’un dé avant l’attaque, +1 demi-groupe/équipage, +2 pion d’un seul homme, +1 épuisé, +1 véhicule non blindé ; sur 1-3, l’attaque reçoit -3 (pas sur un 12 original), un 6 original cloue l’unité (valeur de combat rapproché -1)',
   'panels.closeCombat.dr': '2 dés : {dr}',
   'panels.closeCombat.withdrawZonePick':
     '{side} · Repli : cliquez sur une unité, puis sur son emplacement',

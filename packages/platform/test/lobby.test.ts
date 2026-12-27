@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOOKING_LEAD_MS, RULESETS, balanceLabel, bookableStarts, hasBookableStart, defaultScenarioDuration, lobbyChannelId, reachedOfficialProgress, rulesetOfLobbyChannel, rulesetsFor } from '../src';
+import { BOOKING_LEAD_MS, RULESETS, balanceOf, bookableStarts, hasBookableStart, defaultScenarioDuration, lobbyChannelId, reachedOfficialProgress, rulesetOfLobbyChannel, rulesetsFor } from '../src';
 
 describe('lobby policies', () => {
   it('opens Full ASL only behind the development gate', () => {
@@ -23,10 +23,10 @@ describe('lobby policies', () => {
   });
 
   it('withholds balance until ten ranked results', () => {
-    expect(balanceLabel({ rankedResults: 9, draws: 0, sideWins: { ge: 9 } })).toBeNull();
-    expect(balanceLabel({ rankedResults: 10, draws: 0, sideWins: { ge: 5, am: 5 } })).toBe('Balanced');
-    expect(balanceLabel({ rankedResults: 10, draws: 0, sideWins: { ge: 6, am: 4 } })).toBe('Leans ge');
-    expect(balanceLabel({ rankedResults: 10, draws: 0, sideWins: { ge: 7, am: 3 } })).toBe('ge favored');
+    expect(balanceOf({ rankedResults: 9, draws: 0, sideWins: { ge: 9 } })).toBeNull();
+    expect(balanceOf({ rankedResults: 10, draws: 0, sideWins: { ge: 5, am: 5 } })).toEqual({ kind: 'balanced' });
+    expect(balanceOf({ rankedResults: 10, draws: 0, sideWins: { ge: 6, am: 4 } })).toEqual({ kind: 'leans', side: 'ge' });
+    expect(balanceOf({ rankedResults: 10, draws: 0, sideWins: { ge: 7, am: 3 } })).toEqual({ kind: 'favored', side: 'ge' });
   });
 
   it('requires half of the scheduled player-turns for early endings', () => {

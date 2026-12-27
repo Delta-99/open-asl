@@ -210,6 +210,21 @@ describe('Japanese leaders (SK4 8.1.7)', () => {
     expect(piece(t, 'c').loc.kind).toBe('eliminated');
   });
 
+  it('a rally by a Japanese leader tells the log the +1 Morale and the DM ignored', () => {
+    const pieces: PieceSpec[] = [
+      { id: 'l', def: 'ja.L80', side: 'ja', hex: 'yK5' },
+      { id: 'f', def: 'ja.237h', side: 'ja', hex: 'yK5', tags: { broken: true, dm: true } },
+    ];
+    // Original 9, -1 jungle (woods), no +4 DM: 8 against Morale 7 + 1 = 8, rallied.
+    const { engine, state } = game(pieces, { startPhase: 'RPh', firstSide: 'ja', dice: [3, 6] });
+    const r = act(engine, state, { type: 'test.rally', unit: 'f', leader: 'l' });
+    const ev = r.events.find((e) => e.type === 'sk1.check')!;
+    const p = ev.payload as { final: number; target: number; outcome: string; explain: { label?: string }[]; targetExplain?: { label?: string }[] };
+    expect([p.final, p.target, p.outcome]).toEqual([8, 8, 'rallied']);
+    expect(p.targetExplain?.map((n) => n.label)).toContain('+1 Japanese leader present');
+    expect(p.explain.map((n) => n.label)).toContain('no DM');
+  });
+
   it('must attempt to rally every broken Japanese unit with them before the Rally Phase ends', () => {
     const { engine, state: s0 } = game([{ id: 'l', def: 'ja.L91', side: 'ja', hex: 'yK5' }, { id: 'f', def: 'ja.237h', side: 'ja', hex: 'yK5', tags: { broken: true, dm: true } }], { startPhase: 'RPh', firstSide: 'ja', dice: [2, 2] });
     events = [];

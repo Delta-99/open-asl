@@ -115,7 +115,7 @@ declare module '@asl/engine' {
      */
     'stack.cap': { ctx: { hex: LocId; side: SideId; limit: StackLimit; offboard?: boolean }; value: StackLimit | null };
     /** Why a moving vehicle may not step into `to`, or null (SK3; the Infantry checks do not apply to it). */
-    'vehicle.stepIllegal': { ctx: { ms: MoveState; to: HexId; declared?: number }; value: string | null };
+    'vehicle.stepIllegal': { ctx: { ms: MoveState; to: HexId; declared?: number; /** Judge the hex apart from the MP it costs (a hex the vehicle wishes to enter, SK4 3.3.2). */ ignoreMp?: boolean }; value: string | null };
     /** Whether the defender has any legal, plausible Defensive First Fire shot at the moving stack (so it is asked); `hex` is its Location. */
     'move.firstFireAvailable': { ctx: { hex: LocId; units: PieceId[]; side: SideId }; value: boolean };
     /**

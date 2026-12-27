@@ -262,6 +262,8 @@ interface Props {
   animate?: boolean;
   /** Whether the map follows (pans to show) a move or shot by this side; absent, it never does. */
   follow?(side: SideId): boolean;
+  /** A prompt answered on the map: the map pans to show its hexes once, when its `key` first appears. */
+  focus?: { key: string; hexes: HexId[] } | null;
   /**
    * A counter whose face is about to be animated by a `face` effect keeps its old face (or stays
    * on the board, if eliminated) until that effect plays, so the change lands with its dice.
@@ -1329,6 +1331,7 @@ export function BoardView({
   fx = [],
   animate = true,
   follow,
+  focus,
   objectives = [],
   control = {},
   fortified = [],
@@ -2307,6 +2310,15 @@ export function BoardView({
   }, [hideObjectives, hideControlMarkers]);
   // Any new props may have changed the picture (overlay, ink, highlights, a LOS check): render it.
   useEffect(() => wakeRef.current());
+
+  // A prompt on the map that may open out of view (a Sniper Check at the target Location): brought into view once.
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready.current || !focus || focused.current === focus.key) return;
+    focused.current = focus.key;
+    followAction(focus.hexes.map((h) => fxPos(h)).filter((v): v is { x: number; y: number } => !!v));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.key]);
 
   // Play newly arrived effects (after the redraw, so positions are current).
   useEffect(() => {

@@ -13,6 +13,7 @@ import { panels } from './panels';
 import { screen } from './screen';
 import { settings } from './settings';
 import { superSpectator } from './superSpectator';
+import { site } from './site';
 
 /**
  * The fully French catalog, for newcomers: the traditional French, with every ASL term of art and abbreviation
@@ -33,4 +34,5 @@ export const frIntegral: Translation = {
   ...screen,
   ...settings,
   ...superSpectator,
+  ...site,
 };

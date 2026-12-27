@@ -75,7 +75,6 @@ import {
   ssrHexAttacks,
   artilleryMissions,
   artilleryImpact,
-  artilleryObservers,
   setupAnchorProgress,
   isGoodOrder,
   iftColumn,
@@ -232,6 +231,7 @@ import { advanceNote, overstackBadges, overstackStepNote, vehicleTargets } from 
 import { ccStateOf, isGroundLoc, arcSpine, bunkerTrenches, inPillboxCa, pillboxCcUnits, pillboxKnownToSide, pillboxLoc, pillboxMf, possiblePillbox } from '@asl/rules';
 import { BoardView, type BoardOverlay, type FireHex, type FortHex, type FortifiedHex, type HexBadge, type HexControl, type Placement, type RubbleHex } from './board/BoardView';
 import { ActionWheel, action, group, type WheelItem } from './board/ActionWheel';
+import { ssrObaCallItems } from './fx/oba/obaWheel';
 import { mgAfvInReach } from './game/mgAfv';
 import { StackPeek, hasPeek, stackIn } from './board/StackPeek';
 import { NATION, PHASE_NAME, defLabel, describeEvents, hexNamer, humanize, phaseSections, pieceLabel } from './game/describe';
@@ -2598,6 +2598,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   const czMine = !!czWin && czMySides.includes(czWin.owner);
   /** The window's prompt is shown to its owner in "Ask each time"; "Don't ask" shows nothing (but the Sniper Check's, A14.4). */
   const czAsk = czMine && (czModeOf(czWin!.owner) === 'ask' || czAlwaysAsks(czWin));
+  /** The hex a window asked on the map is about (a Sniper Check's target Location): the map shows it, the panel names it. */
+  const czHex = czWin ? ((at) => (at ? hexOfLoc(at) : null))(czWindowData(czWin).loc ?? czWindowData(czWin).stacks?.[0]) : null;
   /** A hotseat prompt's toggles (the Sniper Check's units) are kept here until a handle that answers is clicked. */
   const [czLocalHeld, setCzLocalHeld] = useState<{ id: string; choice: CzChoice } | null>(null);
   const czHeld: CzChoice | null = czOnline ? (czOnline.held ?? null) : czWin && czLocalHeld?.id === czWin.id ? czLocalHeld.choice : null;
@@ -5102,6 +5104,20 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           run({ type: 'vmove.turn', vca: spine }, true);
           return;
         }
+      }
+      // A moving vehicle short of the MP for the hex it wishes to enter may end its move in Motion (SK4 3.3.2; ASLRB D2.4):
+      // the wheel on that hex offers it, with the step's own refusal for the reason.
+      if (ms.vehicle && e.screen && session.check({ type: 'vmove.end', toward: hex }) === null) {
+        const why = plain(session.check({ type: 'move.step', to: hex })) ?? '';
+        setPeek(null);
+        setSelectedHex(hex);
+        setWheel({
+          hex,
+          at: e.screen,
+          title: t('screen.moveWheel.into', { hex: hexLabel(hex) }),
+          items: [action(t('screen.vehicleMove.endShortOf', { hex: hexLabel(hex) }), () => run({ type: 'vmove.end', toward: hex }), { icon: '■', hint: t('screen.vehicleMove.endShortOfHint', { why, rule: ruleCite('endShortOf', fullAslRules) }) })],
+        });
+        return;
       }
       // A hex the stack could step into but may not (stacking limit, MF, enemy units, Bog ...):
       // say why, then carry on to look at the hex as any other click would.
@@ -7779,15 +7795,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       }
     // Off-board artillery (SSR): at the start of the PFPh, a leader calls a fire mission on a hex. His LOS to it is checked
     // once the call is made (ASLRB A6.11), so every leader who may observe is offered at every hex.
-    const oba = decision.kind === 'phase' && phase === 'PFPh' ? artilleryMissions(env, owner) : null;
-    if (oba) {
-      const spotters = artilleryObservers(env, owner, hex);
-      const label = t('screen.obaCall.label', { mission: oba.label, left: oba.left });
-      const hint = t('screen.obaCall.hint', { contact: String(scenario.ssr.find((r) => r.module === 'offboard-artillery' && (r.params as { side?: string } | undefined)?.side === owner)?.params?.['contact'] ?? '?') });
-      const call = (observer: PieceId) => run({ type: 'ssr.oba', hex, observer }, true);
-      if (spotters.length === 1) items.push(action(t('screen.obaCall.oneObserver', { label, observer: pieceLabel(env, spotters[0]!) }), () => call(spotters[0]!.id), { icon: '✸', hint }));
-      else if (spotters.length > 1) items.push(group(label, spotters.map((l) => action(t('screen.obaCall.observer', { observer: pieceLabel(env, l) }), () => call(l.id), { hint })), { icon: '✸', hint }));
-    }
+    if (decision.kind === 'phase' && phase === 'PFPh') items.push(...ssrObaCallItems(env, owner, hex, (observer) => run({ type: 'ssr.oba', hex, observer }, true)));
     // Full ASL Offboard Artillery (ASLRB C1.2, C1.22, C1.63): at the start of his PFPh, or of the DFPh, the side calls each
     // battery whose Observer (or Offboard Observer) is in this hex; greyed with the reason once the start has passed.
     if (decision.kind === 'phase' && decision.owner === owner) items.push(...obaContactItems(env, owner, hex, (a) => plain(session.check(a)), (a) => run(a, true)));
@@ -8183,7 +8191,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           : decision.kind === 'phase'
             ? // A phase that cannot end yet (units still to rout) says what holds it up, naming the units.
               (plain(endBlocked) ?? t('screen.wheelEmpty.endPhase', { label: endLabel }))
-            : t('screen.wheelEmpty.answer');
+            : czWin && czAsk && czHex
+              ? t('screen.wheelEmpty.answerOnMap', { hex: hexLabel(czHex) })
+              : t('screen.wheelEmpty.answer');
 
   // The held Sniper toast and its card keep clear of the sequence they tell (ASLRB A14.2-A14.4): the tray moves to the other
   // side of the pane when the Sniper counters, the line, the target ring, the words or the choice handles lie under it.
@@ -8244,6 +8254,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           holdFades={!!fx.wheel}
           hexToClient={hexToClient}
           {...(followAction && session.mySide !== undefined ? { follow: (side: SideId) => side !== session.mySide } : {})}
+          focus={czWin && czAsk && czHex ? { key: czWin.id, hexes: [czHex] } : null}
           holdFace={fx.holdsFace}
           objectives={objectives}
           control={control}
@@ -8804,6 +8815,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
               {error && <div className="error">{error}</div>}
               {sniperUi?.mine && <p className="hint wheel-hint">{sniperUi.note}</p>}
               {sniperChoice?.mine && <p className="hint wheel-hint">{sniperChoice.note}</p>}
+              {czWin && czAsk && czHex && <p className="hint wheel-hint">{t('screen.panel.czAnswerOnMap', { title: czWindowTitle(czWin), hex: hexLabel(czHex) })}</p>}
               {(() => {
                 const q = hardenQuestion(env, decision, decision.owner);
                 return q && <p className="hint wheel-hint">{hardenCauseText(env, q)} Accept or refuse on its wheel.</p>;

@@ -296,7 +296,16 @@ describe('game log', () => {
     const { engine, state } = makeEngine({ terrain, pieces: [{ id: 'a1', def: 'am.747', side: 'am', hex: 'yN5' }, { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yO5' }] });
     const ev = { seq: 1, type: 'sk1.fire.attack', payload: { attack: { mode: 'first', target: 'yO5', parts: ['a1'] }, from: ['yN5'], fp: 10, column: 6, dr: [6, 6], drm: 1, cowered: true, explain: [] } };
     const lines = describeEvents(engine.env(state), [ev] as never).map((l) => l.text.trim());
-    expect(lines[0]).toMatch(/: 10 FP → 8 column, cowers to the 6 column, DR /);
+    // Defensive First Fire that cowers marks its firers Final Fire (SK1 3.2); Prep Fire says nothing more.
+    expect(lines[0]).toMatch(/: 10 FP → 8 column, cowers to the 6 column, firers marked Final Fire, DR /);
+    const prep = { ...ev, payload: { ...ev.payload, attack: { ...ev.payload.attack, mode: 'prep' } } };
+    expect(describeEvents(engine.env(state), [prep] as never)[0]!.text).toMatch(/cowers to the 6 column, DR /);
+  });
+
+  it('a unit\'s own DRM on an attack is shown signed with its reason (a pinned mover: +2, no FFNAM/FFMO, SK1 3.3.1)', () => {
+    const { engine, state } = makeEngine({ terrain, pieces: [{ id: 'g1', def: 'ge.447', side: 'ge', hex: 'yO5', tags: { pinned: true } }] });
+    const ev = { seq: 1, type: 'sk1.fire.result', payload: { unit: 'g1', result: { kind: 'none' }, finalDr: 8, drm: 2, explain: [{ id: 'sk1.drm.pinned-mover', label: 'pinned: no FFNAM/FFMO' }] } };
+    expect(describeEvents(engine.env(state), [ev] as never)[0]!.text).toMatch(/: no effect \(final DR 8: \+2 pinned: no FFNAM\/FFMO\)/);
   });
 
   it('says how many columns an attack cowers and why, and that a shift below the 1 column has no effect (SK1 3.2, 5.4)', () => {

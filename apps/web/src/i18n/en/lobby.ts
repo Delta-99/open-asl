@@ -467,6 +467,9 @@ export const lobby = {
   'lobby.scenarioExplorer.rankedResults': 'Ranked results',
   'lobby.scenarioExplorer.balance': 'Perceived balance',
   /** How many more ranked results the scenario needs before its balance is shown. */
+  'lobby.scenarioExplorer.balanced': 'Balanced',
+  'lobby.scenarioExplorer.leans': 'Leans {side}',
+  'lobby.scenarioExplorer.favored': '{side} favored',
   'lobby.scenarioExplorer.needed': '{n} more ranked results needed',
   'lobby.scenarioExplorer.awaiting': 'Awaiting play',
   /** A side's wins in the scenario's community record: `side` is its name, in bold. */

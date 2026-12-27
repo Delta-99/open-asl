@@ -20,12 +20,14 @@ const spellings = (key: WordsKey) =>
  *  - "dr 4", "colored dr 4" (or "coloured dr 4", as the MOL lines say): a single die, the colored one when it says so
  *    (ROF, MOL), its words kept;
  *  - "colored 3", "white 4", "third die 2": a die named on its own (scatter, Bog removal, CC vs a vehicle).
+ * The match starts where no letter, digit or underscore comes before it: a word boundary for Latin words, and one that also
+ * lets a word in another script (Japanese 色付きdr) start right after a letter of its own script.
  * Built on first use, once the catalog is there.
  */
 let roll: RegExp | undefined;
 const rollPattern = () =>
   (roll ??= new RegExp(
-    `\\b(?:([1-6])\\+([1-6])=(\\d{1,2})|(${spellings('game.logText.wordsColoredDr')}) ([1-6])|(${spellings('game.logText.wordsDr')}) ([1-6])|(${spellings('game.logText.wordsColored')}) ([1-6])|(${spellings('game.logText.wordsWhite')}) ([1-6]))\\b`,
+    `(?<!\\w)(?:([1-6])\\+([1-6])=(\\d{1,2})|(${spellings('game.logText.wordsColoredDr')}) ([1-6])|(${spellings('game.logText.wordsDr')}) ([1-6])|(${spellings('game.logText.wordsColored')}) ([1-6])|(${spellings('game.logText.wordsWhite')}) ([1-6]))\\b`,
     'g',
   ));
 

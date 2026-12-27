@@ -9,7 +9,8 @@
 // Needs `pnpm dev` up (web 5173, auth emulator 9099, functions 5001) and the seeded account
 // (`pnpm seed alice@example.com`). Uses $CHROMIUM, else `chromium`, `chromium-browser` or
 // `google-chrome`. Options: SCENARIO (default lma-9: both sides set up on board), SHOTS=<dir>
-// to save screenshots, WEB=<url> for another dev server.
+// to save screenshots, WEB=<url> for another dev server, UI_LANG=<language> (a key of LANGUAGES, e.g. ja) to play it
+// in that interface language.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,6 +20,7 @@ const WEB = process.env.WEB ?? 'http://localhost:5173';
 const SC = process.env.SCENARIO ?? 'lma-9';
 const PORT = 9333;
 const SHOTS = process.env.SHOTS ?? null;
+const LANG = process.env.UI_LANG ?? null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (msg) => {
   throw new Error(msg);
@@ -120,6 +122,12 @@ const token = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/
 }).then((r) => r.json()).catch(() => null);
 if (!token?.idToken) fail('cannot sign in to the auth emulator as alice@example.com: is `pnpm dev` up and `pnpm seed alice@example.com` done?');
 
+if (LANG) {
+  // The page reads its language from this browser's copy when it loads (src/i18n): keep it, then load again.
+  await send('Page.navigate', { url: `${WEB}/login` });
+  await waitFor(`document.readyState === 'complete'`, 'the first page load');
+  await evaluate(`localStorage.setItem('asl.language', ${JSON.stringify(LANG)})`);
+}
 await send('Page.navigate', { url: `${WEB}/login` });
 await waitFor(`document.querySelector('input[type=email]') || location.pathname.startsWith('/app')`, 'the login page');
 if (await evaluate(`!!document.querySelector('input[type=email]')`)) {

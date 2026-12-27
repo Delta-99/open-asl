@@ -185,14 +185,19 @@ export function defaultScenarioDuration(turns: number, unitCount: number): numbe
   return Math.max(120, Math.min(480, Math.ceil(estimate / 30) * 30));
 }
 
-export function balanceLabel(stats: Pick<ScenarioStatsDoc, 'rankedResults' | 'draws' | 'sideWins'>): string | null {
+/**
+ * How the ranked results lean, once there are ten: balanced, or leaning toward or favoring the side (its id) with the
+ * most wins, counting a draw as half a win. The interface names the side.
+ */
+export type Balance = { kind: 'balanced' } | { kind: 'leans' | 'favored'; side: string };
+export function balanceOf(stats: Pick<ScenarioStatsDoc, 'rankedResults' | 'draws' | 'sideWins'>): Balance | null {
   if (stats.rankedResults < 10) return null;
   const [leader, wins = 0] = Object.entries(stats.sideWins).sort((a, b) => b[1] - a[1])[0] ?? [];
-  if (!leader) return 'Balanced';
+  if (!leader) return { kind: 'balanced' };
   const share = (wins + stats.draws * 0.5) / stats.rankedResults;
-  if (share <= 0.55) return 'Balanced';
-  if (share <= 0.65) return `Leans ${leader}`;
-  return `${leader} favored`;
+  if (share <= 0.55) return { kind: 'balanced' };
+  if (share <= 0.65) return { kind: 'leans', side: leader };
+  return { kind: 'favored', side: leader };
 }
 
 /**

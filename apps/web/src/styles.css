@@ -389,6 +389,12 @@ input[type='checkbox'] { accent-color: var(--brass); width: 16px; height: 16px; 
 .hud .hud-tools { grid-column: 1 / -1; justify-self: end; display: flex; align-items: center; }
 .hud .end-btn { min-height: 40px; margin-left: 10px; padding: 5px 12px; font-family: var(--font-head); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
 .hud .end-btn:disabled { opacity: 0.45; }
+.hud .end-wrap { position: relative; display: flex; }
+.hud .end-blocked {
+  position: absolute; top: calc(100% + 4px); right: 0; width: max-content; max-width: 300px; padding: 5px 8px;
+  font-size: 12px; line-height: 1.3; color: var(--ink); background: rgba(16, 20, 16, 0.95);
+  border: 1px solid var(--line-hi); border-left: 3px solid var(--red-hi); pointer-events: none; z-index: 2;
+}
 .hud .map-ctl { display: flex; align-items: center; gap: 6px; padding-left: 12px; }
 .hud .map-ctl .seg button { font-size: 14px; line-height: 1; padding: 3px 8px; }
 /* the weather in play: sky icon, ground tag when it matters, wind arrow */

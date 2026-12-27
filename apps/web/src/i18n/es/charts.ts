@@ -1,0 +1,793 @@
+import type { TranslationOf } from '..';
+import type { charts as english } from '../en/charts';
+
+/** The Spanish text of src/charts: ASL's terms of art and abbreviations stay in English. */
+export const charts = {
+  'charts.binder.title': 'Tablas',
+  'charts.binder.windowTitle': 'Tablas · Open ASL',
+  'charts.binder.kicker': 'Referencia rápida',
+  'charts.binder.sections': 'Secciones de las tablas',
+  'charts.binder.tabTitle': '{section} ({n})',
+  'charts.binder.hintTurn': '{first}–{last} {back} {forward} pasar página',
+  'charts.binder.hintCloseWindow': '{esc} cerrar la ventana',
+  'charts.binder.hintClose': '{c} {esc} cerrar',
+  'charts.binder.escKey': 'Esc',
+  'charts.binder.popOut': 'Separar',
+  'charts.binder.popOutTitle':
+    'Abrir las tablas en una ventana propia, para tenerlas junto a la partida o en una segunda pantalla',
+  'charts.binder.close': 'Cerrar',
+  'charts.binder.closeWindow': 'Cerrar la ventana',
+  'charts.section.fire': 'Fuego de infantería',
+  'charts.section.fireBlurb': 'IFT, DRM, FP',
+  'charts.section.cc': 'Combate cuerpo a cuerpo',
+  'charts.section.ccBlurb': 'Kill #, mano a mano, Ambush',
+  'charts.section.morale': 'Moral y reagrupamiento',
+  'charts.section.moraleBlurb': 'MC, reagrupamiento, heridas, leaders',
+  'charts.section.move': 'Movimiento y huida',
+  'charts.section.moveBlurb': 'MF, PP, huida',
+  'charts.section.terrain': 'Terreno',
+  'charts.section.terrainBlurb': 'TEM, MF, LOS',
+  'charts.section.guns': 'Guns',
+  'charts.section.gunsBlurb': 'To Hit, LATW, DRM de TH, Manhandling',
+  'charts.section.vehicles': 'Vehículos',
+  'charts.section.vehiclesBlurb': 'To Kill, destrucción de AFV, Bog, MP',
+  'charts.section.afv': 'Ficha de AFV',
+  'charts.section.afvBlurb': 'Cómo leer una ficha de vehículo',
+  'charts.section.sequence': 'Secuencia de juego',
+  'charts.section.sequenceBlurb': 'Fase a fase',
+  'charts.common.notAllowed': 'NA',
+  'charts.common.notes': 'Notas',
+  'charts.common.nationality': 'Nacionalidad',
+  'charts.common.gun': 'Gun',
+  'charts.common.fpColumn': 'Columna de FP',
+  'charts.fire.iftTitle': 'Tabla de fuego de infantería',
+  'charts.fire.iftHe': 'HE',
+  'charts.fire.iftFp': 'FP',
+  'charts.fire.iftDr': 'DR',
+  'charts.fire.diceTitle': 'Dados a vigilar',
+  'charts.iftResult.kia':
+    '# objetivos (al azar) eliminados; el resto queda desmoralizado, o sufre reducción por bajas si ya lo estaba.',
+  'charts.iftResult.k':
+    'Un objetivo (al azar) sufre reducción por bajas; todos los demás hacen un chequeo de moral a +#.',
+  'charts.iftResult.mc': 'Cada objetivo hace un chequeo de moral, sumando # al DR.',
+  'charts.iftResult.nmc': 'Cada objetivo hace un chequeo de moral sin modificar.',
+  'charts.iftResult.ptc':
+    'Cada objetivo no desmoralizado ni pinned tira contra su moral o queda pinned.',
+  'charts.iftResult.none':
+    'Sin efecto (los objetivos desmoralizados del hexágono aún pueden recibir DM).',
+  'charts.iftDrm.title': 'DRM de la IFT',
+  'charts.iftDrm.leader': 'Leader que dirige el fuego',
+  'charts.iftDrm.leaderNote': 'Una unidad o Fire Group por turno de jugador; nunca con un FT',
+  'charts.iftDrm.tem': 'Terreno del hexágono objetivo',
+  'charts.iftDrm.hindrance': 'Por cada hexágono de Hindrance entre el tirador y el objetivo',
+  'charts.iftDrm.hindranceNote':
+    'Huerto, cereal, maleza; no el hexágono del propio tirador ni el del objetivo',
+  'charts.iftDrm.smoke': 'Por cada hexágono de Smoke en la LOS o a lo largo de ella',
+  'charts.iftDrm.smokeNote': '+3 al disparar desde un hexágono de Smoke',
+  'charts.iftDrm.ffmo': 'FFMO: objetivo en movimiento en Open Ground',
+  'charts.iftDrm.ffmoNote': 'Lo anula cualquier Hindrance',
+  'charts.iftDrm.ffnam': 'FFNAM: objetivo en movimiento sin Assault Move',
+  'charts.iftDrm.cx': 'El tirador o el leader que dirige está CX',
+  'charts.iftDrm.flamethrower': 'El objetivo lleva un lanzallamas (cada uno)',
+  'charts.iftDrm.manhandling': 'El objetivo mueve un Gun a brazo',
+  'charts.iftDrm.manhandlingNote': 'Hazardous Movement: tampoco FFMO/FFNAM',
+  'charts.iftDrm.heightAdvantage': 'Height Advantage: disparado desde más abajo',
+  'charts.iftDrm.heightAdvantageNote': 'Solo si no hay otro TEM positivo; no contra morteros',
+  'charts.iftDrm.emplaced': 'Gun emplazado y su crew',
+  'charts.iftDrm.gunshield': 'Escudo: crew disparada a través de su arco cubierto',
+  'charts.iftDrm.gunshieldNote': '+1 contra morteros; nada contra FT',
+  'charts.iftDrm.losBlocked': 'Hindrance + Smoke que suman +6 bloquean la LOS',
+  'charts.iftDrm.ffmoPhases': 'FFMO/FFNAM: solo Defensive First Fire y Residual FP',
+  'charts.iftDrm.ftNoTem': 'El FT ignora el liderazgo y el TEM',
+  'charts.fpMods.title': 'Modificadores de FP',
+  'charts.fpMods.pointBlank': 'Point Blank Fire: objetivo adyacente',
+  'charts.fpMods.longRange': 'Largo alcance: más allá del alcance normal, hasta el doble',
+  'charts.fpMods.advancingFire': 'Disparo en la AFPh',
+  'charts.fpMods.pinned': 'Tirador pinned',
+  'charts.fpMods.subsequentFirst': 'Subsequent First Fire',
+  'charts.fpMods.finalFire': 'Final Fire de una unidad con First Fire (solo adyacente)',
+  'charts.fpMods.loneSmc': 'SMC solo disparando una MG',
+  'charts.fpMods.longMg':
+    'MG de SW a más de 16 hexágonos (debe dirigirla un leader) contra infantería no desmoralizada',
+  'charts.fpMods.concealed': 'Objetivo oculto, o un Gun en HIP',
+  'charts.fpMods.assaultFire': 'Assault Fire: unidad con FP subrayado en la AFPh',
+  'charts.fpMods.assaultFireNote':
+    'Se suma al final, a su propio FP; no más allá del alcance normal',
+  'charts.fpMods.coweringShift': '−1 col.',
+  'charts.fpMods.cowering': 'Cowering: dobles originales, sin leader que dirija',
+  'charts.fpMods.coweringInexperiencedShift': '−2 col.',
+  'charts.fpMods.coweringInexperienced': 'Cowering con un MMC inexperto en el ataque',
+  'charts.fpMods.columnValue': 'col.',
+  'charts.fpMods.column': 'Se dispara en la columna más alta que no supere el FP total',
+  'charts.fpMods.halvings':
+    'Las reducciones a la mitad conservan sus fracciones y se acumulan todas',
+  'charts.fpMods.residualValue': '½ col.',
+  'charts.fpMods.residual': 'Residual FP: la mitad de la columna de disparo, máximo 12',
+  'charts.fpMods.residualNote': 'Una columna menos por cada DRM positivo desde fuera del hexágono',
+  'charts.fpMods.fpf': 'Final Protective Fire: SFF y PBF a la vez',
+  'charts.fpMods.fpfNote': 'Después los tiradores hacen un NMC con el mismo DR',
+  'charts.fireDice.cowerLead': 'Dobles',
+  'charts.fireDice.cower':
+    '{lead} en el fuego de un MMC sin leader que lo dirija: el ataque sufre Cowering.',
+  'charts.fireDice.mc12':
+    '{lead} en un chequeo de moral: reducción por bajas además de desmoralizarse (eliminada si ya estaba desmoralizada).',
+  'charts.fireDice.rally12': '{lead} en un DR de reagrupamiento: reducción por bajas.',
+  'charts.fireDice.newLeader':
+    '{lead} en un primer autorreagrupamiento de MMC o en cualquier DR de CC de un MMC: tirada para un nuevo leader.',
+  'charts.fireDice.exactPassLead': 'Éxito exacto',
+  'charts.fireDice.exactPass':
+    '{lead} en un chequeo de moral (DR = moral): la unidad queda pinned.',
+  'charts.fireDice.elrLead': '> ELR',
+  'charts.fireDice.elr':
+    '{lead} al fallar un MC por más que el ELR: la unidad se sustituye por otra de menor calidad.',
+  'charts.fireDice.rofLead': 'ROF',
+  'charts.fireDice.rof':
+    '{lead} dado de color ≤ ROF: el arma puede volver a disparar, igual en la PFPh que en la DFPh; en la MPh hasta que ella o la unidad que la maneja reciba el marcador Final Fire (SFF, FPF).',
+  'charts.fireDice.breakdownLead': 'B#',
+  'charts.fireDice.breakdown':
+    '{lead} DR original ≥ B# (12 si no hay ninguno impreso): el arma se avería. −2 en SFF o en Final Fire tras First Fire.',
+  'charts.fireDice.removalLead': 'X#',
+  'charts.fireDice.removal':
+    '{lead} el FT se retira tras un DR original ≥ 10; la DC se gasta tras atacar.',
+  'charts.fireDice.molLead': 'MOL',
+  'charts.fireDice.mol':
+    '{lead} ASL completo, solo por regla especial: cualquier unidad de personal, solo PBF/TPBF; primero un dr de chequeo de MOL ≤ 3 (+1 HS o crew, +2 SMC, +1 CX, +1 contra un no AFV), luego +4 FP tras todas las modificaciones. En el dr de color del ataque, un 1 pone una llama en la Location objetivo; un 6 desmoraliza al lanzador y anula su FP y el MOL (una llama en la suya).',
+  'charts.fireDice.thrownDcLead': 'DC lanzada',
+  'charts.fireDice.thrownDc':
+    '{lead} ASL completo: por una unidad en Good Order no pinned (o Berserk) a una Location ADYACENTE en su LOS, nunca un nivel más arriba ni a su propia Location, en la PFPh, DFF, DFPh o AFPh (nunca SFF/FPF, nunca por una unidad marcada First Fire). 30 FP +2 contra el objetivo, luego su propia Location atacada a +3 (+1 a cada uno en la AFPh salvo Fuego de oportunidad); un DR original ≥ X# en el primero es una avería, sin ataque; contra un AFV designado de antemano, un DR de posición +2.',
+  'charts.fireDice.setDcLead': 'DC colocada',
+  'charts.fireDice.setDc':
+    '{lead} ASL completo: se coloca gastando todos los MF como Hazardous Movement y con un dr ≤ US# (drm del leader); su unidad la detona desde un turno de jugador posterior a 2–6 hexágonos y en LOS con un NTC: columna 36+ (16 contra ocultos) a -3, sin TEM; DR + 1 por unidad enemiga allí ≥ X# es una avería; un KIA final convierte en escombros la Location de edificio; 12 de Residual FP en DFF. Se retira por despeje; nunca se recupera.',
+  'charts.fireDice.dcPositionLead': 'Posición de la DC',
+  'charts.fireDice.dcPosition':
+    '{lead} ASL completo contra un AFV: ≤ 5 su AF aéreo, 6–8 su AF (TK 16, +1 trasero), 9–11 un nuevo DR contra su crew vulnerable, ≥ 12 Area Fire contra las demás unidades no blindadas. DRM +2 lanzada, +2 no detenido/Motion/oculto, +1 frontal del casco, +1 CE, +1 CX, +1 lanzada en la AFPh, -1 trasera del casco, -2 inmóvil, -2 OT, -1/-2 desde más arriba (caso B).',
+  'charts.fireDice.ftLead': 'FT',
+  'charts.fireDice.ft':
+    '{lead} ASL completo: ningún ataque contra un objetivo más de dos niveles por encima o por debajo, FP a la mitad a exactamente dos; un FT o DC por unidad y turno de jugador.',
+  'charts.fireDice.wpNmcLead': 'NMC de WP',
+  'charts.fireDice.wpNmc':
+    '{lead} ASL completo: cada unidad en la Location del WP, amiga o enemiga, hace un NMC (no un AFV cerrado sin CE; WP de artillería disparado como First Fire a una pila en movimiento: solo las unidades que mueven), con liderazgo y CE como en cualquier MC, restando su TEM; el NMC de una granada WP con un 6 de color, o el WP de artillería con impacto crítico o Air Burst, suma el TEM en su lugar. Una unidad que se desmoraliza por él recibe DM; el "?" se pierde en la LOS de un enemigo en Good Order.',
+  'charts.fireDice.wpFireLead': 'Llamas de WP',
+  'charts.fireDice.wpFire':
+    '{lead} ASL completo, EC secas o muy secas: al final de su MPh quien lo colocó hace un DR de llamas por cada una de sus Locations de WP en terreno combustible: sin DRM de EC, -1 salvo que las EC sean muy secas, -2 en un edificio.',
+  'charts.fireDice.repairLead': 'Reparación',
+  'charts.fireDice.repair': '{lead} dr ≤ # de reparación; un dr 6 la destruye.',
+  'charts.fireDice.inexperiencedLead': 'Inexperto',
+  'charts.fireDice.inexperienced':
+    '{lead} o capturada: B#/X# de la SW reducidos (−1 / −2), ROF −1 si es capturada.',
+  'charts.cc.cctTitle': 'Tabla de combate cuerpo a cuerpo',
+  'charts.cc.hthTitle': 'Tabla de CC mano a mano',
+  'charts.cc.odds': 'Proporción',
+  'charts.cc.kill': 'Kill #',
+  'charts.ccResolution.belowLead': 'Menor',
+  'charts.ccResolution.below': '{lead} que el Kill #: cada unidad atacada queda eliminada.',
+  'charts.ccResolution.equalLead': 'Igual',
+  'charts.ccResolution.equal':
+    '{lead} al Kill #: una unidad atacada (al azar) sufre reducción por bajas.',
+  'charts.ccResolution.aboveLead': 'Mayor',
+  'charts.ccResolution.above': '{lead} que el Kill #: sin efecto.',
+  'charts.ccResolution.odds':
+    'La proporción es FP del atacante contra FP del defensor; un SMC cuenta 1. Sin TEM, sin SW, sin PBF.',
+  'charts.ccResolution.simultaneous':
+    'Simultáneo salvo que haya Ambush: el ATACANTE declara, el DEFENSOR declara y luego se resuelven todos los ataques.',
+  'charts.ccResolution.once':
+    'Ninguna unidad ataca, ni es atacada, más de una vez por CCPh. Si quedan unidades no desmoralizadas de ambos bandos en el hexágono: melé.',
+  'charts.hth.japaneseLead': 'Japoneses',
+  'charts.hth.japanese':
+    '{lead}: si su infantería es el ATACANTE en un CC o melé, o tiende una Ambush, ese CC pasa a ser (y sigue siendo) mano a mano.',
+  'charts.hth.revertsLead': 'Vuelve',
+  'charts.hth.reverts':
+    '{lead} a la tabla normal cuando todas las unidades japonesas en él han sufrido Ambush y/o están pinned.',
+  'charts.hth.drmLead': 'DRM −1',
+  'charts.hth.drm':
+    '{lead} a cada ataque japonés mano a mano contra infantería, salvo que toda la infantería japonesa en él esté pinned.',
+  'charts.hth.noAfv':
+    'Nunca por ni contra un AFV. Una unidad japonesa de fuerza reducida conserva la CCV de fuerza completa (su valor de combate cuerpo a cuerpo contra un AFV).',
+  'charts.hth.results':
+    'Los resultados se leen como en la tabla de combate cuerpo a cuerpo: por debajo del Kill # elimina, igual es reducción por bajas.',
+  'charts.hthGurkha.gurkhasLead': 'Gurkhas',
+  'charts.hthGurkha.gurkhas':
+    '{lead} ASL completo: cuando la infantería gurkha no desmoralizada es el ATACANTE en un CC o melé, o en una Ambush, el jugador gurkha puede hacerlo mano a mano (la entrada de la rueda "Mano a mano (Gurkha)"), salvo que todos los gurkhas en él hayan sufrido Ambush, estén pinned o se estén retirando. Sigue siendo mano a mano para ambos bandos mientras dure la melé.',
+  'charts.hthGurkha.drmLead': 'DRM −1',
+  'charts.hthGurkha.drm':
+    '{lead} ASL completo: a cada ataque gurkha mano a mano contra infantería, salvo que todos los gurkhas en él estén pinned o desarmados. Nunca por ni contra un vehículo o el ocupante de un búnker: usan los números de eliminación normales.',
+  'charts.ccDrm.title': 'DRM de CC',
+  'charts.ccDrm.leader': 'Leader que se suma al ataque de su MMC (no cuando está solo)',
+  'charts.ccDrm.broken': 'Atacar unidades desmoralizadas',
+  'charts.ccDrm.brokenNote': 'Las unidades desmoralizadas solo defienden',
+  'charts.ccDrm.cxAttacker': 'El atacante está CX',
+  'charts.ccDrm.cxTarget': 'Atacar una unidad CX',
+  'charts.ccDrm.ambusher': 'Ataca quien tendió la Ambush',
+  'charts.ccDrm.ambushed': 'Atacar a quien tendió la Ambush',
+  'charts.ccDrm.pinned': 'FP de una unidad pinned',
+  'charts.ambush.title': 'Ambush',
+  'charts.ambush.foot':
+    'Se comprueba al avanzar al CC en bosque o en un edificio (en cualquier terreno si un bando está oculto). Cada bando tira un dr; el que saque al menos 3 menos tiende una Ambush y resuelve sus ataques primero.',
+  'charts.ambush.cx': 'CX',
+  'charts.ambush.pinned': 'Pinned',
+  'charts.ambush.inexperienced': 'Inexperto',
+  'charts.ambush.leader': 'Un leader (si no está solo)',
+  'charts.ambush.concealed': 'Oculto',
+  'charts.morale.commissarTitle': 'Comisario político (ASL completo)',
+  'charts.morale.leaderCreationTitle': 'Creación de leaders',
+  'charts.morale.finalDr': 'dr final',
+  'charts.morale.leader': 'Leader',
+  'charts.morale.noLeader': 'Ninguno',
+  'charts.mc.title': 'Chequeo de moral',
+  'charts.mc.pass': 'Superado: tirada igual o inferior a la moral actual',
+  'charts.mc.fail': 'fallo',
+  'charts.mc.break': 'Desmoralización: voltear la ficha, poner DM; se retiran PIN y CX',
+  'charts.mc.breakNote': 'Unidad desmoralizada que falla: reducción por bajas en su lugar',
+  'charts.mc.leader': 'Modificador del leader para los demás, si lo superó sin quedar pinned',
+  'charts.mc.leaderNote': 'Chequea primero el mejor leader; nunca se aplica a sí mismo',
+  'charts.mc.llmc': 'Leader muerto: las unidades de moral inferior hacen un NMC',
+  'charts.mc.lltc': 'Leader desmoralizado: las unidades de moral inferior hacen un PTC',
+  'charts.mc.pinnedGroup': 'Pinned',
+  'charts.mc.pinned': 'FP a la mitad, sin movimiento, sin ROF, sin liderazgo',
+  'charts.mc.pinnedNote': 'Se retira al final de la CCPh',
+  'charts.rally.title': 'Reagrupamiento',
+  'charts.rally.foot':
+    'Un intento por unidad y turno de jugador. Las unidades con moral recuadrada pueden autorreagruparse, y el ATACANTE puede intentarlo con otro MMC; no hay autorreagrupamiento junto a un leader en Good Order (ASL A10.63).',
+  'charts.rally.leader': 'Leader que reagrupa',
+  'charts.rally.cover': 'En bosque o en un edificio',
+  'charts.rally.dm': 'Bajo Desperation Morale (DM)',
+  'charts.rally.selfRally': 'Autorreagrupamiento (un leader no puede usar su propio modificador)',
+  'charts.rally.dmRemoved': 'DM retirado al final de la RPh salvo junto a un enemigo conocido',
+  'charts.commissar.setupLead': 'Despliegue',
+  'charts.commissar.setup':
+    '{lead} en un escenario fechado en 10/42 o antes, un 8-0 puede convertirse en un comisario político 9-0 y un 8-1 en un comisario político 10-0, nunca más comisarios que otros leaders; un 8+1 solo por el OB.',
+  'charts.commissar.checksLead': 'Chequeos',
+  'charts.commissar.checks':
+    '{lead} hace primero un MC en su Location; nunca hace él mismo un LLMC/LLTC; su pérdida provoca uno a cada unidad allí, sea cual sea su moral.',
+  'charts.commissar.morale':
+    '{lead} a la moral de cada otra unidad de infantería amiga en su Location mientras no esté pinned ni desmoralizado (no a un comisario ni a una unidad de moral 10); ningún DRM de otro leader a sus MC, TC o reagrupamiento.',
+  'charts.commissar.rallyLead': 'Reagrupamiento',
+  'charts.commissar.rally':
+    '{lead} debe intentar reagrupar cada unidad desmoralizada de su Location (su acción de la RPh, tirada al final de la RPh si no se hizo), sin DM; la que falle se sustituye por la unidad inmediatamente inferior, o si no, se reduce o se elimina. Desmoralizado, debe autorreagruparse.',
+  'charts.commissar.berserkLead': 'Berserk',
+  'charts.commissar.berserk':
+    '{lead} cada unidad de infantería amiga en su Location se vuelve Berserk con él (salvo las inmunes al Heat of Battle). Nunca se sustituye ni queda desorganizado.',
+  'charts.leaderDrm.group': 'drm',
+  'charts.leaderDrm.majors': 'Estadounidenses, británicos o alemanes',
+  'charts.leaderDrm.minors': 'Rusos o italianos',
+  'charts.leaderDrm.odds': 'Por columna de proporción de CC por debajo de 1-1',
+  'charts.leaderDrm.morale': 'Moral de la unidad creadora ≤ 6',
+  'charts.leaderDrm.broken': 'La unidad creadora estaba desmoralizada',
+  'charts.wounds.title': 'Heridas',
+  'charts.wounds.foot':
+    'Herido: 3 MF, sin portar, sin Double Time, moral y liderazgo un punto peores.',
+  'charts.wounds.wounded': 'Herido: coloca una ficha Wound',
+  'charts.wounds.eliminated': 'Eliminado',
+  'charts.wounds.already': 'Ya herido',
+  'charts.move.humanWaveTitle': 'Oleada humana (ASL completo)',
+  'charts.move.mfPpTitle': 'MF según portaje',
+  'charts.move.ppCarried': 'PP portados',
+  'charts.move.movingTitle': 'Movimiento',
+  'charts.move.routingTitle': 'Huida',
+  'charts.mfPp.alone': 'Sola',
+  'charts.mfPp.aloneCx': 'Sola CX',
+  'charts.mfPp.withLeader': 'Con leader',
+  'charts.mfPp.cxLeader': 'CX + leader',
+  'charts.mfPp.foot':
+    'Una MMC porta 3 PP gratis (2 si está CX) y gasta 1 MF por cada PP por encima. Un leader que se mueve con ella añade su 1 PP (ninguno si él también está CX). «CX + leader» supone que ambos están CX. MMC inexperta: 1 MF menos. SMC: 6 MF (8 CX), 1 PP gratis, 2 PP como máximo.',
+  'charts.movement.mmcLead': '4 MF',
+  'charts.movement.mmc': '{lead} MMC; 6 MF SMC (3 herido); 3 MF MMC inexperta.',
+  'charts.movement.leaderBonusLead': '+2 MF',
+  'charts.movement.leaderBonus':
+    '{lead} MMC que empieza y termina con un leader, moviéndose como una sola pila.',
+  'charts.movement.doubleTimeLead': 'Double Time',
+  'charts.movement.doubleTime': '{lead} +2 MF, declarado al inicio; la unidad pasa a CX.',
+  'charts.movement.roadLead': 'Carretera',
+  'charts.movement.road':
+    '{lead} +1 MF si todos los lados de hexágono cruzados en esta fase son de carretera.',
+  'charts.movement.assaultMoveLead': 'Assault Move',
+  'charts.movement.assaultMove': '{lead} un solo hexágono, sin gastar todos los MF: sin FFNAM.',
+  'charts.movement.smokeLead': 'Smoke',
+  'charts.movement.smoke':
+    '{lead} +1 MF para entrar. Granadas: 1 MF en el propio hexágono, 2 en uno adyacente; dr ≤ exponente.',
+  'charts.movement.grenadesLead': 'Granadas',
+  'charts.movement.grenades':
+    '{lead} ASL completo: a una Location, 1 MF la propia, 2 MF cualquier otra; escalera arriba o sobre una sola Crest Line solo con un dr posterior de 1–3 (si no, en su propia Location); nunca dos niveles arriba, nunca desde un nivel superior a otro hexágono; no en los tres hexágonos a barlovento con brisa suave (Mild Breeze); con vientos fuertes (Heavy Winds) solo dentro de un edificio.',
+  'charts.movement.wpGrenadesLead': 'Granadas WP',
+  'charts.movement.wpGrenades':
+    '{lead} ASL completo: Squads estadounidenses, y británicos desde 1944; se anuncian antes del dr, exponente un punto menor (0: ninguna); una ficha WP +1 de ½" de cuatro niveles de altura; un solo intento de SMOKE de cualquier tipo por unidad y MPh.',
+  'charts.movement.driftLead': 'Deriva',
+  'charts.movement.drift':
+    '{lead} ASL completo, brisa suave: cada ficha SMOKE original de ⅝" o incendio (Blaze) deriva a sotavento tantas fichas grises como su DRM (WP gris +1 para el WP), en la primera RPh y en cada AFPh; desaparecen con su origen o con un cambio de viento, la más alejada cuando su origen se dispersa.',
+  'charts.movement.stackingLead': 'Apilamiento',
+  'charts.movement.stacking': '{lead} 3 Squads (o equivalente) más 4 SMC por bando y hexágono.',
+  'charts.movement.advanceLead': 'Avance',
+  'charts.movement.advance':
+    '{lead} un hexágono en la APh, también a hexágonos enemigos; pasa a CX si le cuesta todos sus MF.',
+  'charts.humanWave.declareLead': 'Declarar',
+  'charts.humanWave.declare':
+    '{lead} en la MPh, desde la rueda de un leader: ≥ 1 MMC de cada hexágono de una cadena de ≥ 3 hexágonos adyacentes (una media de 2 MMC por hexágono) y un leader, en Good Order, sin haberse movido, ninguno junto a una unidad enemiga; uno de ellos ve el objetivo a 8 hexágonos o menos.',
+  'charts.humanWave.grainLead': 'Hex Grain',
+  'charts.humanWave.grain':
+    '{lead} el Hex Grain (o alterno) que pasa por el objetivo más cercano a una de esas unidades, elegido en el mapa; su ficha HW Direction indica el sentido.',
+  'charts.humanWave.impulseLead': 'Impulso',
+  'charts.humanWave.impulse':
+    '{lead} 8 MF; cada unidad hace una sola cosa por impulso: una Location delantera, una Location lateral con una unidad enemiga, subir/bajar, alambrada o un atrincheramiento; debe entrar en una Location delantera con una unidad enemiga conocida. No puede volver a entrar en una Location que abandonó ni en una contigua a ella.',
+  'charts.humanWave.rangeLead': 'Alcance',
+  'charts.humanWave.range':
+    '{lead} una unidad que se apartó del Hex Grain lleva una ficha HW Range y no puede alejarse más de él.',
+  'charts.humanWave.fireLead': 'Fuego',
+  'charts.humanWave.fire':
+    '{lead} el defensor solo dispara al final de cada impulso, Location por Location en cualquier orden; TPBF obligatorio contra las unidades que entraron en su Location.',
+  'charts.humanWave.statusLead': 'Estado',
+  'charts.humanWave.status':
+    '{lead} sin PIN, PAATC, Heat of Battle ni LLTC mientras sea unidad HW; +1 a la moral (salvo desmoralizada) y Lax durante el turno de jugador.',
+  'charts.rout.who':
+    'Solo huyen las unidades bajo DM. Una unidad desmoralizada debe huir si está adyacente a un enemigo conocido, o en Open Ground donde podría sufrir Interdiction.',
+  'charts.rout.mfLead': '6 MF',
+  'charts.rout.mf': '{lead} (3 SMC herido), nunca más.',
+  'charts.rout.shelter':
+    'Dirígete al bosque o edificio más cercano a 6 MF o menos y detente allí; se puede ignorar uno que no esté más lejos del enemigo.',
+  'charts.rout.never':
+    'Nunca más cerca de un enemigo conocido en LOS, y nunca de nuevo adyacente a uno junto al que ya está.',
+  'charts.rout.lowCrawlLead': 'Low Crawl',
+  'charts.rout.lowCrawl': '{lead} un hexágono por todos los MF; no puede sufrir Interdiction.',
+  'charts.rout.cannot':
+    'Una unidad que debe huir y no puede queda eliminada. Antes se sueltan los SW que excedan su portaje.',
+  'charts.rout.interdictionLead': 'Interdiction',
+  'charts.rout.interdiction':
+    '{lead} huir a Open Ground en la LOS y al alcance normal de un enemigo en Good Order: NMC; si falla, reducción por bajas.',
+  'charts.terrain.tecTitle': 'Efectos del terreno',
+  'charts.terrain.terrain': 'Terreno',
+  'charts.terrain.mf': 'MF',
+  'charts.terrain.tem': 'TEM',
+  'charts.terrain.los': 'LOS',
+  'charts.terrain.losHindrance': 'Hindrance +1',
+  'charts.terrain.losObstacle': 'Obstáculo',
+  'charts.terrainNotes.open': 'Se aplican FFMO e Interdiction.',
+  'charts.terrainNotes.woods':
+    'Refugio para huida y reagrupamiento. Morteros: Air Burst −1 en lugar de +1.',
+  'charts.terrainNotes.orchard': 'Inherente: los lados de hexágono cuentan. Sin FFMO.',
+  'charts.terrainNotes.grain':
+    'Solo de junio a septiembre; Open Ground el resto del año. Sin FFMO.',
+  'charts.terrainNotes.brush': 'Sin FFMO.',
+  'charts.terrainNotes.buildingStone':
+    'Refugio para huida y reagrupamiento. No se puede disparar mortero desde dentro.',
+  'charts.terrainNotes.buildingWood': 'Refugio para huida y reagrupamiento.',
+  'charts.terrainNotes.jungle':
+    'Límite de apilamiento de dos equivalentes de squad (más SMC), salvo que el hexágono tenga también carretera o edificio.',
+  'charts.terrainExtra.road': 'Carretera',
+  'charts.terrainExtra.roadNotes': 'Open Ground. Bonificación de carretera de +1 MF.',
+  'charts.terrainExtra.woodsRoad': 'Bosque-carretera',
+  'charts.terrainExtra.woodsRoadNotes':
+    'En la carretera: coste de carretera, sin TEM de bosque, FFMO posible.',
+  'charts.terrainExtra.orchardRoad': 'Huerto-carretera',
+  'charts.terrainExtra.orchardRoadLos': 'Hindrance',
+  'charts.terrainExtra.orchardRoadNotes':
+    'Una LOS a lo largo de la carretera no sufre Hindrance. En la carretera: FFMO posible; el huerto, en cambio, hace perder la bonificación de carretera.',
+  'charts.terrainExtra.hill': 'Colina (cuesta arriba)',
+  'charts.terrainExtra.hillNotes':
+    'Cruzar una Crest Line hacia arriba duplica el coste. Una colina despejada es Open Ground.',
+  'charts.terrainExtra.smoke': 'Smoke',
+  'charts.terrainExtra.smokeNotes': 'Hindrance inherente.',
+  'charts.hills.title': 'Colinas',
+  'charts.hills.heightAdvantage': 'Height Advantage: atacado desde un nivel inferior',
+  'charts.hills.heightAdvantageNote':
+    'Solo sin otro TEM positivo; no contra morteros. Anula FFMO e Interdiction.',
+  'charts.hills.blocks': 'Una colina bloquea la LOS de toda unidad que no esté sobre ella',
+  'charts.hills.seeOver': 'Dos unidades en colinas ven por encima del terreno a nivel del suelo',
+  'charts.hills.obstacle': 'Un obstáculo de un nivel sobre una colina cuenta como dos',
+  'charts.hills.lookingDown':
+    'Mirando hacia abajo: sale por una Crest Line y no cruza ninguna otra',
+  'charts.los.title': 'Línea de visión',
+  'charts.los.traced': 'Se traza de punto central a punto central',
+  'charts.los.ownHexes': 'Los hexágonos del tirador y del objetivo nunca bloquean',
+  'charts.los.blocked': 'Hindrances que suman +6 bloquean la LOS',
+  'charts.los.rally': 'Bosque o edificio: DRM de reagrupamiento',
+  'charts.guns.toHitTitle': 'Tabla To Hit',
+  'charts.guns.fpColumnSub': 'ITT / ATT / CH',
+  'charts.guns.ittBand': 'Infantry Target · TH# (CH#)',
+  'charts.guns.attBand': 'Area Target · TH#',
+  'charts.guns.naRanges': 'NA {ranges}',
+  'charts.guns.firingTitle': 'Disparar un Gun',
+  'charts.latw.title': 'To Hit de LATW',
+  'charts.latw.latw': 'LATW',
+  'charts.latw.thByRange': 'TH# según alcance',
+  'charts.latw.fpColumnSub': 'Infantería en un edificio',
+  'charts.latw.removal': 'Retirada',
+  'charts.latw.heatTk': 'TK HEAT',
+  'charts.latw.backblast': 'Backblast',
+  'charts.latw.oneShot': 'un disparo',
+  'charts.latw.backblastNone': 'ninguno',
+  'charts.latw.backblastEffect': '+2 o 1 FP',
+  'charts.thKey.hitLead': 'Impacto',
+  'charts.thKey.hit':
+    '{lead} cuando el DR TH final es ≤ TH#. Impacto crítico contra ITT cuando es ≤ el CH# entre paréntesis; contra ATT con un 2 original.',
+  'charts.thKey.redLead': 'Rojos',
+  'charts.thKey.red':
+    '{lead}: los números (tras la barra) se usan para Area Target Type, uso capturado o no cualificado, y Guns rusos, italianos y estadounidenses anteriores a 1944.',
+  'charts.thKey.fpColumnLead': 'Columna de FP',
+  'charts.thKey.fpColumn':
+    '{lead}: columna de la IFT de un impacto: Infantry Target / Area Target / impacto crítico.',
+  'charts.latwKey.ownTableLead': 'Tabla propia',
+  'charts.latwKey.ownTable':
+    '{lead} un LATW tira en la tabla To Hit del dorso de su ficha, no en la de Guns. Contra infantería solo cuando esta puede reclamar el TEM de un edificio (o contra un Gun), en la columna de FP indicada, duplicada con un impacto crítico (un 2 original).',
+  'charts.latwKey.vehicleLead': 'Vehículo',
+  'charts.latwKey.vehicle':
+    '{lead} el mismo TH#, luego To Kill HEAT menos el factor de blindaje alcanzado; el alcance no lo modifica.',
+  'charts.latwKey.removalLead': 'X#',
+  'charts.latwKey.removal': '{lead} un BAZ o PSK se retira con un DR TH original ≥ su X#.',
+  'charts.latwKey.piatLead': 'PIAT',
+  'charts.latwKey.piat':
+    '{lead} B10 en lugar de X#: se repara con un dr de 1–2, se retira con un 6. Efecto completo para un SMC; nunca contra una unidad un nivel más abajo en un hexágono adyacente.',
+  'charts.latwKey.pfLead': 'PF',
+  'charts.latwKey.pf':
+    '{lead} TH 10, menos 2 por hexágono; alcance 1 antes de junio de 1944, 2 durante 1944, 3 desde 1945. Un disparo tras un chequeo de PF; un DR TH original de 12 también aplica reducción por bajas al tirador.',
+  'charts.latwKey.backblastLead': 'Backblast',
+  'charts.latwKey.backblast':
+    '{lead} un BAZ, PSK o PF disparado desde dentro de un edificio sufre +2 To Hit, o dispara sin él y ataca a todos en su hexágono en la columna de 1 FP (dr de color, sin TEM). Un PIAT no tiene.',
+  'charts.thDrm.title': 'DRM To Hit',
+  'charts.thDrm.firer': 'Tirador',
+  'charts.thDrm.afph': 'Disparo en la AFPh (Gun que no se ha movido)',
+  'charts.thDrm.pinned': 'crew PIN',
+  'charts.thDrm.nonQualified': 'Uso no cualificado (disparado por un Squad o HS)',
+  'charts.thDrm.captured': 'Gun capturado',
+  'charts.thDrm.cx': 'Tirador CX',
+  'charts.thDrm.intensive': 'Intensive Fire',
+  'charts.thDrm.coveredArc': 'Cambio de arco cubierto, primer disparo tras él',
+  'charts.thDrm.coveredArcNote':
+    'Por vértice de hexágono: montaje 360° +1 cada uno; otros +3, luego +1 cada uno. ×2 en bosque o en un edificio.',
+  'charts.thDrm.latw':
+    'LATW (Bazooka): para evitar el Backblast en un edificio; disparo en la AFPh (cada uno)',
+  'charts.thDrm.target': 'Objetivo',
+  'charts.thDrm.tem': 'Terreno del objetivo (solo Infantry Target Type)',
+  'charts.thDrm.hindrances': 'Hindrances',
+  'charts.thDrm.ffmo': 'FFMO, FFNAM (cada uno)',
+  'charts.thDrm.acquired': 'Objetivo adquirido (no para un LATW)',
+  'charts.thDrm.hazardous': 'Objetivo en Hazardous Movement',
+  'charts.thDrm.size': 'Objetivo grande −1, objetivo pequeño +1',
+  'charts.thDrm.concealed':
+    'Oculto, escondido o disparo a un hexágono vacío (Smoke/WP: solo oculto)',
+  'charts.manhandling.title': 'Manhandling de Guns',
+  'charts.manhandling.foot':
+    'DR menor que el M#: entra y continúa. Igual: entra y se detiene. Mayor: sin movimiento. Coste de MF doble, sin Assault Move, sin bonificación de carretera; el Gun pierde el emplazamiento.',
+  'charts.manhandling.tem': 'TEM del hexágono al que entra',
+  'charts.manhandling.mf': 'MF gastados para entrar',
+  'charts.manhandling.crew': 'Por cada crew o HS adicional que ayuda',
+  'charts.manhandling.squad': 'Por cada Squad adicional que ayuda (−4 como máximo)',
+  'charts.manhandling.road': 'Cruzar un lado de hexágono de carretera',
+  'charts.gunProcess.infantryTargetLead': 'Infantry Target',
+  'charts.gunProcess.infantryTarget':
+    '{lead} HE: el TEM se aplica al DR To Hit; un impacto ataca el hexágono en la columna ITT.',
+  'charts.gunProcess.areaTargetLead': 'Area Target',
+  'charts.gunProcess.areaTarget':
+    '{lead} TH# rojo, sin TEM en el DR To Hit (se aplica en la IFT), FP reducida a la mitad; no a alcance 0.',
+  'charts.gunProcess.criticalHitLead': 'Impacto crítico',
+  'charts.gunProcess.criticalHit':
+    '{lead} FP HE duplicada; un TEM positivo pasa a negativo. Destruye un Gun directamente.',
+  'charts.gunProcess.rofLead': 'ROF',
+  'charts.gunProcess.rof':
+    '{lead} se pierde con SFF, fuego en la AFPh, una crew PIN o fuego de Area Target que no sea de mortero.',
+  'charts.gunProcess.intensiveLead': 'Intensive Fire',
+  'charts.gunProcess.intensive':
+    '{lead} un disparo más tras perder el ROF: +2 TH, B# −2. No en la AFPh.',
+  'charts.gunProcess.malfunctionLead': 'Avería',
+  'charts.gunProcess.malfunction':
+    '{lead} DR TH original ≥ B# (12 si no tiene). Reparación con dr 1; un dr 6 lo retira.',
+  'charts.gunProcess.gunHitLead': 'Gun alcanzado',
+  'charts.gunProcess.gunHit':
+    '{lead} KIA: Gun y crew destruidos. K: el Gun se avería y la crew se reduce. Si no, Near Miss (se aplica el escudo).',
+  'charts.gunProcess.emplacedLead': 'Emplazado',
+  'charts.gunProcess.emplaced':
+    '{lead} un Gun que no se ha movido: +2 TEM y puede desplegarse oculto (HIP).',
+  'charts.vehicles.vttTitle': 'Vehicle Target Type · To Hit',
+  'charts.vehicles.vttBand': 'Vehicle Target · TH# (impacto crítico con un 2 original)',
+  'charts.vehicles.tkTitle': 'To Kill AP',
+  'charts.vehicles.tkBand': 'TK# (APCR / APDS)',
+  'charts.vehicles.tkRow': '{gun} ({nation})',
+  'charts.vehicles.polish': 'Polaco',
+  'charts.vehicleThDrm.title': 'DRM To Hit, vehículos',
+  'charts.vehicleThDrm.firing': 'Vehículo que dispara',
+  'charts.vehicleThDrm.buttonedUp': 'Escotillas cerradas',
+  'charts.vehicleThDrm.stunned': 'Tripulación aturdida (ficha +1)',
+  'charts.vehicleThDrm.bounding':
+    'Bounding First Fire, torreta: más de 3 / 2½–3 / ≤ 2 MP gastados en la LOS del objetivo',
+  'charts.vehicleThDrm.boundingNote':
+    'Sin torreta +5/+6/+7. El fuego en la AFPh tras moverse y el fuego en Motion usan la primera columna.',
+  'charts.vehicleThDrm.motion': 'Tirador no detenido o en Motion: el dado menor se duplica',
+  'charts.vehicleThDrm.motionNote':
+    'Más +2 a 1 hexágono, +1 a 2 hexágonos en el Infantry Target Type. Sin adquisición.',
+  'charts.vehicleThDrm.coveredArc': 'Cambio de arco cubierto, primer disparo tras él',
+  'charts.vehicleThDrm.coveredArcNote':
+    'Por vértice de hexágono: T +1 cada uno; ST, RST, 1MT +2 y luego +1; NT +3 y luego +1. Nunca en Bounding First Fire.',
+  'charts.vehicleThDrm.target': 'Vehículo objetivo',
+  'charts.vehicleThDrm.size':
+    'Tamaño del objetivo: grande −1, muy grande −2, pequeño +1, muy pequeño +2',
+  'charts.vehicleThDrm.moving': 'Objetivo en Motion, o que gastó más de 3 MP en la LOS del tirador',
+  'charts.vehicleThDrm.movedLittle': 'Objetivo que gastó ≤ 3 / ≤ 1 MP en la LOS del tirador',
+  'charts.vehicleThDrm.stopped': 'Vehículo detenido a 1 / 2 hexágonos',
+  'charts.vehicleThDrm.stoppedNote':
+    'No desde un tirador no detenido o en Motion, no en el Area Target Type, no para un LATW distinto de un ATR.',
+  'charts.vehicleThDrm.crewExposed':
+    'Vehículo con tripulación expuesta atacado en la IFT (solo la tripulación)',
+  'charts.vehicleThDrm.sharing':
+    'Infantería que comparte hexágono con un AFV amigo o un Wreck, cuando no se aplica otro TEM positivo',
+  'charts.afvDestruction.title': 'Tabla de destrucción de AFV',
+  'charts.afvDestruction.foot':
+    'TK# final = TK# (+1 contra la parte trasera) × 2 con impacto crítico, menos el AF del aspecto alcanzado. Casco o torreta: dado de color < dado blanco impacta en la torreta. Un 12 original es un fallo de munición.',
+  'charts.afvDestruction.eliminated': 'Eliminado: el vehículo arde como Wreck',
+  'charts.afvDestruction.equal': 'Impacto en el casco: inmovilizado. Impacto en la torreta: Shock',
+  'charts.afvDestruction.equalNote':
+    'Un impacto de MG igual a su TK# aturde (Stun) a la tripulación en su lugar.',
+  'charts.afvDestruction.plusOne':
+    'HE: inmovilizado (casco) o Shock (torreta). AP, APCR, HEAT: Shock posible, un NTC sobre la moral de la tripulación',
+  'charts.afvDestruction.crewGroup': 'Tripulación expuesta: mismo DR en la IFT',
+  'charts.afvDestruction.stun':
+    'STUN: escotillas cerradas el resto de la partida y Recall; +1 a su fuego desde entonces',
+  'charts.afvDestruction.mcFailed': 'MC fallado',
+  'charts.afvDestruction.stunned':
+    'Stun: escotillas cerradas, ni movimiento ni fuego en este turno de jugador, luego +1 a su fuego',
+  'charts.afvDestruction.ptcFailed': 'PTC fallado',
+  'charts.afvDestruction.buttonedUp': 'Escotillas cerradas el resto del turno de jugador',
+  'charts.vehicleCc.title': 'Combate cuerpo a cuerpo con vehículos',
+  'charts.vehicleCc.foot':
+    'Los ataques se declaran de uno en uno (primero el jugador sin vehículos). Una MMC que avanza al hexágono de un AFV enemigo, le coloca una DC o le hace Reaction Fire debe superar antes un PAATC: DR ≤ moral (DRM del leader; +1 inexperta, italiana no de élite, Allied o Axis Minor); si falla, queda PIN.',
+  'charts.vehicleCc.infantryGroup':
+    'Infantería contra un vehículo: DR < CCV lo destruye, = CCV lo inmoviliza',
+  'charts.vehicleCc.ccv':
+    'CCV de un Squad / crew / Half-Squad / SMC; +1 cuando un SMC se une a una MMC (dos unidades como máximo, una de ellas SMC)',
+  'charts.vehicleCc.areaFire':
+    'CCV por cada motivo de Area Fire (PIN); CC Reaction Fire de una unidad que ya disparó',
+  'charts.vehicleCc.crewExposed': 'contra AFV con tripulación expuesta',
+  'charts.vehicleCc.motion': 'contra vehículo en Motion o no detenido',
+  'charts.vehicleCc.immobile':
+    'contra AFV inmóvil; contra un vehículo sin MG utilizable (una BMG cuenta)',
+  'charts.vehicleCc.openTopped': 'contra AFV descubierto',
+  'charts.vehicleCc.leadership': 'Liderazgo (un SMC que ataca con la MMC); Ambush ∓1',
+  'charts.vehicleCc.third':
+    'Un 2 original que no podía tener éxito tira un tercer dado: 1-2 destruido, 3 inmovilizado; un 12 original es reducción por bajas para el atacante',
+  'charts.vehicleCc.vehicleGroup':
+    'Un vehículo contra infantería: FP de MG/IFE en proporción contra su CCV',
+  'charts.vehicleCc.mgFp':
+    'CMG (con torreta), AAMG si está CE, RMG, IFE de torreta ≤ 15mm; ½ en Motion; nada con Shock o Stun',
+  'charts.vehicleCc.stunned': 'Tripulación aturdida (ficha +1)',
+  'charts.vehicleCc.meleeGroup': 'Melé',
+  'charts.vehicleCc.melee':
+    'Un vehículo nunca queda retenido en melé; retiene a la infantería enemiga salvo en Motion, y solo dispara a su hexágono mientras permanece en él. Los AFV nunca se atacan entre sí en CC.',
+  'charts.bog.title': 'Bog Check',
+  'charts.bog.foot':
+    'DR + DRM ≥ 12 deja el vehículo en Bog: se detiene en el acto. Para liberarse al comienzo de un movimiento posterior: dado de color × dado blanco MP gastados; 1–4 liberado, 5 atascado (Mired), 6 inmovilizado.',
+  'charts.bog.pressure': 'Presión sobre el suelo normal / alta (ninguno para baja)',
+  'charts.bog.notTracked': 'No totalmente oruga',
+  'charts.bog.woods': 'Bosque o edificio de madera entrado con la mitad de los MP',
+  'charts.bog.stone': 'Edificio de piedra entrado con la mitad de los MP',
+  'charts.bog.elevation': 'Ganar elevación al entrar en bosque',
+  'charts.vehicleMp.title': 'Costes en MP de vehículos',
+  'charts.vehicleMp.foot':
+    'Un vehículo siempre puede moverse un hexágono gastando todos sus MP. 1 MP para arrancar, 1 para detenerse; 1 MP por vértice de giro del casco (2 y un Bog Check en bosque o edificio); girar la torreta no cuesta MP, el primer disparo tras ello recibe el DRM de cambio de arco cubierto.',
+  'charts.vehicleMp.open': 'Open Ground, huerto, cereal (autoblindado 3, cereal 4)',
+  'charts.vehicleMp.brush': 'Matorral (autoblindado 4)',
+  'charts.vehicleMp.woodsCost': '½ / todos',
+  'charts.vehicleMp.woods':
+    'Bosque: la mitad de sus MP con un Bog Check, o todos los MP que le queden (autoblindado: todos)',
+  'charts.vehicleMp.building':
+    'Edificio: solo totalmente oruga y con escotillas cerradas, con un Bog Check',
+  'charts.vehicleMp.road':
+    'Lado de hexágono de carretera, tripulación expuesta / escotillas cerradas',
+  'charts.vehicleMp.crest': 'Subir una Crest Line (+2 por carretera)',
+  'charts.vehicleMp.crowded':
+    'Por cada otro vehículo o Wreck en el hexágono (+2 por carretera; doble en bosque); +1 por Smoke',
+  'charts.tkKey.apLead': 'AP',
+  'charts.tkKey.ap':
+    '{lead} el número negro; APCR o APDS entre paréntesis. El 76L ruso tiene su propia fila; una MG como MA usa la fila de MG a cualquier alcance.',
+  'charts.tkKey.heLead': 'HE',
+  'charts.tkKey.he':
+    '{lead} según calibre: 20+ 3, 30+ 4, 40+ 5, 50+ 6, 70+ 7, 80+ 8, 100+ 10, 120+ 12, 150+ 16. Un lanzallamas 8 (un DR igual a su TK# final también destruye el AFV, ASLRB C7.5; si no, ataca a una tripulación CE, SK4 7.12), una DC 16 (colocada contra un AFV).',
+  'charts.tkKey.molLead': 'MOL',
+  'charts.tkKey.mol':
+    '{lead} ASL completo: 6, +2 descubierto o +1 CE, −2 contra un AFV en movimiento, +1 contra su parte trasera (siempre desde su propio hexágono), +1 (OT +2) desde más arriba. El propio DR del ataque es el DR To Kill: por debajo del TK# final, Wreck en llamas; igual, eliminado; si no, su tripulación vulnerable recibe la FP de armas ligeras + 4 con el mismo DR.',
+  'charts.tkKey.heatLead': 'HEAT',
+  'charts.tkKey.heat':
+    '{lead} según calibre, sin contar el alcance: 37 26, 75–76 13, 95 16, 105 15, 122 17; un LATW lleva el suyo (BAZ43 13, BAZ44/45 16, PIAT 15, PSK 26, PF 31).',
+  'charts.tkKey.areaTargetLead': 'Impacto de Area Target',
+  'charts.tkKey.areaTarget':
+    '{lead} en la IFT a la mitad de la columna de FP, DRM −1 contra un vehículo con todos sus AF ≤ 4 y +1 cuando todos sus AF son ≥ 8; KIA destruye, un resultado K o el inmediatamente superior causa Shock (torreta) o inmoviliza (casco).',
+  'charts.afv.anatomyTitle': 'Anatomía de una ficha de AFV',
+  'charts.afv.diagram': 'Una ficha de vehículo, con sus zonas numeradas como las claves de abajo',
+  'charts.afv.mgArcs': 'Direcciones de las MG del vehículo',
+  'charts.afv.turretTraverse': 'Giro de torreta',
+  'charts.afv.turretTraverseExample':
+    'La línea alrededor de la ilustración: círculo fino, giro rápido',
+  'charts.afv.foot':
+    'Lo que no muestra el anverso (munición especial, lanzadores de humo, Crew Survival) está en el reverso de la ficha o en las Vehicle Notes.',
+  'charts.afvKey.identifierTitle': 'Identificador del vehículo',
+  'charts.afvKey.identifierExample': 'Identificador, presión sobre el suelo baja',
+  'charts.afvKey.pressureNormal': 'Presión sobre el suelo normal',
+  'charts.afvKey.pressureLow': 'Presión sobre el suelo baja',
+  'charts.afvKey.pressureHigh': 'Presión sobre el suelo alta',
+  'charts.afvKey.movementTitle': 'Movimiento',
+  'charts.afvKey.movementExample': '13 MP, totalmente oruga',
+  'charts.afvKey.tracked': 'Totalmente oruga',
+  'charts.afvKey.halfTrack': 'Semioruga',
+  'charts.afvKey.truck': 'Camión',
+  'charts.afvKey.armoredCar': 'Autoblindado',
+  'charts.afvKey.airSledge': 'Trineo de hélice',
+  'charts.afvKey.mp': 'Puntos de movimiento (MP) del vehículo',
+  'charts.afvKey.breakdown': 'Avería mecánica (SK: DR de fiabilidad mecánica en cada arranque)',
+  'charts.afvKey.amphibious': 'MP anfibios',
+  'charts.afvKey.armorTitle': 'Factores de blindaje',
+  'charts.afvKey.armorExample':
+    'AF frontal 8, objetivo grande · AF lateral/trasero 4, AF de torreta superior',
+  'charts.afvKey.af': 'Factor de blindaje (AF)',
+  'charts.afvKey.larger': 'DRM To Hit −1 por cada aparición (objetivo mayor)',
+  'charts.afvKey.smaller': 'DRM To Hit +1 por cada aparición (objetivo menor)',
+  'charts.afvKey.inferior': 'Torreta inferior: el AF inmediatamente inferior en la escala',
+  'charts.afvKey.superior': 'Torreta superior: el AF inmediatamente superior en la escala',
+  'charts.afvKey.unarmored': 'Sin blindaje',
+  'charts.afvKey.ladder': 'Escala de AF: 0, 1, 2, 3, 4, 6, 8, 11, 14, 18, 26',
+  'charts.afvKey.breakdownTitle': 'Avería del MA',
+  'charts.afvKey.breakdownExample': 'El MA se avería con un DR TH de 11+',
+  'charts.afvKey.breakdownNumber': 'Número de avería del MA; si no hay ninguno impreso, B12',
+  'charts.afvKey.lowAmmo': 'Penalización por munición escasa',
+  'charts.afvKey.rofTitle': 'Cadencia de tiro del MA',
+  'charts.afvKey.rofExample': 'ROF del MA de 1',
+  'charts.afvKey.rof': 'ROF del MA',
+  'charts.afvKey.multipleHits': 'MA capaz de impactos múltiples',
+  'charts.afvKey.maTitle': 'Armamento principal',
+  'charts.afvKey.maExample': 'Cañón principal de 75mm con IFE de 20',
+  'charts.afvKey.size': 'Calibre del MA en mm',
+  'charts.afvKey.heOnly': 'Solo munición HE',
+  'charts.afvKey.apOnly': 'Solo munición AP',
+  'charts.afvKey.lowVelocity': 'Velocidad inicial baja',
+  'charts.afvKey.highVelocity': 'Velocidad inicial alta',
+  'charts.afvKey.veryHighVelocity': 'Velocidad inicial muy alta',
+  'charts.afvKey.ife': 'Potencia de fuego equivalente de infantería',
+  'charts.afvKey.specialAmmo':
+    'Consulta el reverso de la ficha para la munición especial y sus Depletion Numbers.',
+  'charts.afvKey.mgTitle': 'Ametralladoras',
+  'charts.afvKey.mgExample': 'BMG de 2 FP y AAMG de 4 FP, sin CMG',
+  'charts.afvKey.mgPositions': 'BMG / CMG / AAMG',
+  'charts.afvKey.rearMg': 'MG orientada hacia atrás',
+  'charts.afvKey.mgFp': 'Factor de FP en esa posición',
+  'charts.afvKey.noMg': 'Sin MG en esa posición',
+  'charts.afvKey.fixedBmg': 'BMG fija',
+  'charts.afvKey.bmg': 'MG de casco (trasera): alcance de 8 hexágonos',
+  'charts.afvKey.cmg': 'MG coaxial (trasera): alcance de 12 hexágonos',
+  'charts.afvKey.aamg': 'MG antiaérea: alcance de 8 hexágonos',
+  'charts.afvKey.noRof': 'Sin ROF salvo que la MG sea el MA.',
+  'charts.afvKey.mgBreakdown': 'DR B12; se repara con un dr de 1, un 6 original la inutiliza.',
+  'charts.afvKey.aamgCe': 'La AAMG solo dispara estando CE.',
+  'charts.afvKey.noAamg': '#/# significa sin AAMG.',
+  'charts.turret.nt': 'Sin torreta',
+  'charts.turret.ntText': 'Sin símbolo: el MA va montado en el casco y dispara por el VCA.',
+  'charts.turret.t': 'Giro rápido (T)',
+  'charts.turret.tText': 'Círculo blanco fino.',
+  'charts.turret.st': 'Giro lento (ST)',
+  'charts.turret.stText': 'Cuadrado blanco fino.',
+  'charts.turret.rst': 'Giro lento restringido (RST)',
+  'charts.turret.rstText':
+    'Cuadrado blanco grueso. Se trata como ST; no puede disparar el MA ni la CMG estando CE.',
+  'charts.turret.oneMan': 'Torreta unipersonal (1MT)',
+  'charts.turret.oneManText':
+    'Cuadrado blanco grueso sin esquinas. Se trata como RST; no puede disparar el MA ni la CMG estando CE; un solo Stun provoca su Recall.',
+  'charts.afvRead.title': 'Leer una ficha',
+  'charts.afvRead.source': 'según los datos de fichas del juego',
+  'charts.afvRead.vehicle': 'Vehículo',
+  'charts.afvRead.groundPressure': 'Presión sobre el suelo',
+  'charts.afvRead.pressureLow': 'Baja',
+  'charts.afvRead.pressureNormal': 'Normal',
+  'charts.afvRead.pressureHigh': 'Alta',
+  'charts.afvRead.identifier': 'identificador {id}',
+  'charts.afvRead.movement': 'Movimiento',
+  'charts.afvRead.mpTracked': '{mp} MP, totalmente oruga',
+  'charts.afvRead.mpArmoredCar': '{mp} MP, autoblindado',
+  'charts.afvRead.redMp': 'MP en rojo: DR de fiabilidad mecánica en cada arranque',
+  'charts.afvRead.stalls': '{text} (se cala con 11)',
+  'charts.afvRead.armor': 'Blindaje',
+  'charts.afvRead.hull': 'Casco {front} frontal, {side} lateral/trasero',
+  'charts.afvRead.turretSuperior': 'torreta {front}/{side} (superior)',
+  'charts.afvRead.turretInferior': 'torreta {front}/{side} (inferior)',
+  'charts.afvRead.sizeVeryLarge': 'Objetivo muy grande (−2 To Hit)',
+  'charts.afvRead.sizeLarge': 'Objetivo grande (−1 To Hit)',
+  'charts.afvRead.sizeNormal': 'Objetivo medio',
+  'charts.afvRead.sizeSmall': 'Objetivo pequeño (+1 To Hit)',
+  'charts.afvRead.sizeVerySmall': 'Objetivo muy pequeño (+2 To Hit)',
+  'charts.afvRead.openTopped': 'Descubierto',
+  'charts.afvRead.maBreakdown': 'Avería del MA',
+  'charts.afvRead.b12NonePrinted': 'B12 (ninguno impreso)',
+  'charts.afvRead.lowAmmo': 'en círculo: munición escasa',
+  'charts.afvRead.maRof': 'ROF del MA',
+  'charts.afvRead.rofNone': 'Ninguno',
+  'charts.afvRead.mainArmament': 'Armamento principal',
+  'charts.afvRead.maNone': 'Ninguno',
+  'charts.afvRead.mgIsMa': 'Su {mg} es el MA',
+  'charts.afvRead.highVelocity': '{gun}, velocidad alta',
+  'charts.afvRead.veryHighVelocity': '{gun}, velocidad muy alta',
+  'charts.afvRead.lowVelocity': '{gun}, velocidad baja',
+  'charts.afvRead.heAndAp': 'HE y AP',
+  'charts.afvRead.heOnly': 'Solo HE',
+  'charts.afvRead.apOnly': 'Solo AP',
+  'charts.afvRead.noHeOrAp': 'sin HE ni AP',
+  'charts.afvRead.ife': 'IFE {ife}',
+  'charts.afvRead.noIntensive': 'sin Intensive Fire',
+  'charts.afvRead.specialAmmo': '{ammo} {steps}',
+  'charts.afvRead.ammoFrom': '{n} desde {date}',
+  'charts.afvRead.ammoTheater': '{steps} (solo {theater})',
+  'charts.afvRead.ammoHe': 'HE',
+  'charts.afvRead.ammoAp': 'AP',
+  'charts.afvRead.ammoHeat': 'HEAT',
+  'charts.afvRead.ammoApcr': 'APCR',
+  'charts.afvRead.ammoApds': 'APDS',
+  'charts.afvRead.ammoSmoke': 'Smoke',
+  'charts.afvRead.ammoWp': 'WP',
+  'charts.afvRead.ammoCanister': 'Canister',
+  'charts.afvRead.machineGuns': 'Ametralladoras',
+  'charts.afvRead.bmgFixed': 'BMG fija',
+  'charts.afvRead.rearMg': 'MG trasera {fp}',
+  'charts.afvRead.rearMgClock': 'MG trasera {fp} (a las {clock}:00 respecto al MA)',
+  'charts.afvRead.turret': 'Torreta',
+  'charts.afvRead.smokeDispensers': 'Lanzadores de humo',
+  'charts.afvRead.vehicleNote': 'Vehicle Note',
+  'charts.afvRead.crewSurvival': 'Crew Survival {cs}',
+  'charts.sequence.rally': 'Rally Phase',
+  'charts.sequence.prepFire': 'Prep Fire',
+  'charts.sequence.movement': 'Movement',
+  'charts.sequence.defensiveFire': 'Defensive Fire',
+  'charts.sequence.advancingFire': 'Advancing Fire',
+  'charts.sequence.rout': 'Rout',
+  'charts.sequence.advance': 'Advance',
+  'charts.sequence.closeCombat': 'Close Combat',
+  'charts.sequence.turnRecord': 'Registro de turnos',
+  'charts.sequence.turnAbbr': 'Turno',
+  'charts.sequence.whoBothAttackerFirst': 'Ambos, primero el ATACANTE',
+  'charts.sequence.whoAttacker': 'ATACANTE',
+  'charts.sequence.whoAttackerMoves': 'El ATACANTE mueve',
+  'charts.sequence.whoDefender': 'DEFENSOR',
+  'charts.sequence.whoAttackerFirst': 'Primero el ATACANTE',
+  'charts.sequence.whoBoth': 'Ambos',
+  'charts.sequence.rallyReinforcements': 'Los refuerzos se despliegan fuera del mapa.',
+  'charts.sequence.rallyRecover':
+    'Recuperar SW (dr < 6), reparar los averiados, transferir SW dentro de una pila.',
+  'charts.sequence.rallySelf':
+    'Autorreagrupamiento, luego reagrupan los leaders. Se retira el DM donde no haya ningún enemigo conocido adyacente.',
+  'charts.sequence.prepFireMark':
+    'Dispara y marca Prep Fire: esas unidades no pueden moverse este turno.',
+  'charts.sequence.prepFireGuns':
+    'Los Guns disparan con la tabla To Hit; primero la Smoke de artillería. La Smoke propia se dispersa o se retira.',
+  'charts.sequence.movementStacks':
+    'Mueve una pila cada vez; granadas de Smoke y recuperación de SW por el camino.',
+  'charts.sequence.movementDefender':
+    'El DEFENSOR puede hacer Defensive First Fire, luego Subsequent First Fire y luego Final Protective Fire.',
+  'charts.sequence.movementResidual':
+    'La Residual FP ataca todo lo que entra. La Smoke de granadas se retira al final.',
+  'charts.sequence.defensiveFinal':
+    'Final Fire: cualquier unidad que aún no haya disparado; las unidades de First Fire solo a hexágonos adyacentes, con la mitad de FP.',
+  'charts.sequence.defensiveCounters':
+    'Sin FFMO ni FFNAM. Las fichas de First Fire y Final Fire se retiran al final.',
+  'charts.sequence.advancingHalf':
+    'Las unidades que no hicieron Prep Fire disparan con la mitad de FP; se aplica el Assault Fire.',
+  'charts.sequence.advancingMoved':
+    'Las MMG/HMG, Guns y morteros que se movieron no pueden disparar. Artillería +2 TH, sin ROF.',
+  'charts.sequence.advancingCounters': 'Se retiran las fichas de Prep Fire.',
+  'charts.sequence.routSteps':
+    'Marca DM en las unidades que deben huir; las unidades desmoralizadas huyen, arriesgándose a la Interdiction.',
+  'charts.sequence.advanceSteps':
+    'Transfiere SW y luego avanza un hexágono, también a hexágonos enemigos. CX si le cuesta todos los MF. Los Guns no se mueven.',
+  'charts.sequence.closeCombatSteps':
+    'Ambush, declarar, resolver; melé donde queden ambos bandos. Los PIN se retiran al final.',
+  'charts.sequence.turnRecordSteps':
+    'Los bandos intercambian los papeles de ATACANTE y DEFENSOR; el marcador de turno avanza tras el segundo turno de jugador.',
+  'charts.victoryPoints.title': 'Puntos de victoria (ASL completo)',
+  'charts.victoryPoints.infantryLead': 'Infantería',
+  'charts.victoryPoints.infantry':
+    '{lead} un Squad o crew, dos; un HS, uno; un leader, uno más uno por cada modificador de liderazgo negativo; una reducción, uno.',
+  'charts.victoryPoints.gunsLead': 'Guns',
+  'charts.victoryPoints.guns': '{lead} un Gun no montado en vehículo, dos, también desmontado.',
+  'charts.victoryPoints.vehiclesLead': 'Vehículos',
+  'charts.victoryPoints.vehicles':
+    '{lead} uno, más uno por un MA ni averiado ni inutilizado, más uno por cada cinco de su AF más alto (FRU), más dos por su tripulación inherente.',
+  'charts.victoryPoints.prisonersLead': 'Prisioneros',
+  'charts.victoryPoints.prisoners':
+    '{lead} sus CVP normales para el captor mientras los retenga; se pierden si escapan o son liberados; dobles al final si siguen bajo custodia. Un prisionero abandonado conserva sus CVP pero no se duplican.',
+  'charts.victoryPoints.capturedGunLead': 'Gun capturado',
+  'charts.victoryPoints.capturedGun':
+    '{lead} recuperado por el enemigo: dos CVP para el captor de inmediato, que se pierden si su dueño lo recupera, dobles al final; si se destruye mientras está capturado, el captor conserva los dos normales.',
+  'charts.victoryPoints.exitLead': 'Salida',
+  'charts.victoryPoints.exit':
+    '{lead} los prisioneros que salen por la zona de salida con su guardia son VP de salida del captor, dobles al final. Una guardia en su borde de tablero amigo puede escoltarlos fuera: sin VP, siguen capturados.',
+} satisfies TranslationOf<typeof english>;

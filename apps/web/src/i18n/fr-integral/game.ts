@@ -25,6 +25,8 @@ export const game = {
     'Pivoter sans point de mouvement en fin de phase, au lieu de tirer ({rule}) ; {after}',
   'game.vehicleEntries.turnAndFire':
     'Pour pivoter et tirer, choisissez « {entry} » et cliquez sur la cible hors de l’arc : le tir commence par le pivotement (modificateur supplémentaire au jet pour toucher, dû à ce changement, SK4 3.2.4).',
+  'game.vehicleEntries.turnAndFireFull':
+    'Pour pivoter et tirer, choisissez « {entry} » et cliquez la cible hors de l’arc : le tir le fait d’abord pivoter (modificateur pour toucher du cas A pour le changement, C5.1).',
   'game.pillboxRout.chipEnd': 'FIN DE DÉROUTE +{mf} mouv.',
   'game.pillboxRout.chipMf': '+{mf} mouv.',
   'game.pillboxRout.farEnd': 'Casemate : FIN DE DÉROUTE, +{mf} mouv. pour y entrer (B30.5, B30.41)',
@@ -157,6 +159,8 @@ export const game = {
   'game.deployEntries.hintKeepSecond':
     'Test de tâche normal : jet des deux dés {drm} ≤ moral {morale}. Réussi ou non, le groupe de combat et le {leader} ne font rien d’autre pendant cette phase de ralliement (A1.31) ; le groupe peut faire sauter une charge posée : le nouveau demi-groupe garde cette capacité, l’autre non (FAQ sur A23.7)',
   'game.deployEntries.noLeader': 'Aucun chef requis (désarmé) : test normal ≤ {ntc}',
+  'game.deployEntries.spotterKeepSecond':
+    '{option}, le nouveau demi-groupe gardant la désignation d’observateur',
   'game.deployEntries.noLeaderKeepFirst':
     'Aucun chef requis (désarmé) : test normal ≤ {ntc} · ce pion pourra faire sauter la charge posée',
   'game.deployEntries.noLeaderKeepSecond':
@@ -253,6 +257,10 @@ export const game = {
   'game.counterNotes.latwToHit': 'Toucher {th} à portée 0–{max}',
   'game.counterNotes.repairOne': 'réparation sur un jet d’un dé de 1',
   'game.counterNotes.repair': 'réparation sur un jet d’un dé ≤ {repair}',
+  'game.counterNotes.rclSw':
+    'canon sans recul de {caliber}mm : tire sur la table pour toucher, utilisation non qualifiée par un groupe de combat ou un demi-groupe, jamais par un pion d’un seul homme isolé (C12.1, C12.2)',
+  'game.counterNotes.rclBackblast':
+    'Souffle arrière : ne tire jamais depuis un bâtiment, des décombres, une casemate, une grotte ou un véhicule, ni (sauf le 57mm américain) depuis un retranchement ; les unités amies de son emplacement et de l’hexagone arrière passent en tâche exclusive (C12.23, C12.3)',
   'game.counterNotes.pp': 'Portage {pp}',
   'game.counterNotes.fp': 'Puissance {fp}',
   'game.counterNotes.rof': 'Cadence {rof}',
@@ -784,9 +792,20 @@ export const game = {
     'Facteur de panne {b} : panne sur un jet original pour toucher ≥ {b}',
   'game.ordnance.directedHint':
     '{hint} ; le modificateur de commandement du {leader} modifie le jet pour toucher, et il ne dirige aucun autre tir pendant cette phase',
+  'game.spotters.entry': 'Désigner un observateur pour le {mortar}…',
+  'game.spotters.entryOne': 'Désigner le {spotter} comme observateur du {mortar}',
+  'game.spotters.entrySpotted': 'Observateur du {mortar} : {spotter}',
+  'game.spotters.hint':
+    'Une unité en bon ordre dans l’hexagone du mortier ou adjacente sert d’observateur : le mortier peut alors tirer sur toute cible dans la ligne de vue de l’observateur, à +2 pour toucher et avec une cadence de tir de moins, et cette observation compte comme l’utilisation d’une arme de soutien par l’observateur (C9.3)',
+  'game.spotters.none':
+    'Aucune unité en bon ordre dans l’hexagone du mortier ou adjacente ne peut être son observateur (C9.3)',
+  'game.spotters.tagHint': 'Désigner le {unit} comme observateur du {mortar} (C9.3)',
+  'game.spotters.spottedHint':
+    '{hint} ; tracé depuis la ligne de vue du {spotter} et ses gênes visuelles, +2 pour toucher et une cadence de tir de moins, le {spotter} utilisant une arme de soutien cette phase (C9.3, C9.31)',
   'game.ordnance.infantry': 'Infanterie',
   'game.ordnance.area': 'Zone',
   'game.ordnance.ife': 'Équiv. inf.',
+  'game.ordnance.canister': 'Mitraille',
   'game.ordnance.vehicle': 'Véhicule',
   'game.ordnance.shotLabelDepletion': '{type} · {ammo} (dispo. {depletion})',
   'game.ordnance.heatTable': 'Charge creuse · table pour toucher {type}',
@@ -820,9 +839,23 @@ export const game = {
     'Visez un blindé ennemi sur la ligne « toutes mitrailleuses » de la table pour toucher, dans la portée normale de la mitrailleuse ({range} hexagones) et sans puissance de feu réduite de moitié (SK4 4.1) : un coup au but fait un jet pour détruire (facteur de destruction {tk1} à 1 hexagone, {tk6} à 6) moins le facteur de blindage touché ; pas de coup critique',
   'game.ordnance.vehicleHint':
     'Visez un véhicule ennemi : un coup au but fait un jet pour détruire ({ammo}, facteur de destruction {tk1} à 1 hexagone, {tk6} à 6, {tk12} à 12) moins le facteur de blindage touché ; coup critique sur un 2 original',
+  'game.ordnance.deliberateImmobilization': 'Véhicule · {ammo} · immobilisation délibérée',
+  'game.ordnance.deliberateImmobilizationHint':
+    'Cas G +5 pour toucher, à 6 hexagones ou moins, seulement si le facteur de destruction de base ({tk}) dépasse le blindage de caisse le plus faible de la cible et qu’elle n’est ni en défilement de caisse ni immobilisée : un coup sur la caisse l’immobilise, un coup sur la tourelle n’a aucun effet ; pas de jet pour détruire, pas de modificateur d’acquisition (C5.7-C5.72)',
+  'game.ordnance.mpSplit': '{shot} · un point de mouvement',
+  'game.ordnance.mpSplitHint':
+    'Utilise un point de mouvement dépensé ici par le véhicule, quel que soit le cas J qui en résulte, et garde les autres pour d’autres tirs (C6.17 : p. ex. J2, J1, J1, J, J sur cinq points de mouvement) ; le tir simple utilise le moins de points de mouvement pour le meilleur cas J',
+  'game.ordnance.latwWpEffect':
+    'Type de cible zone sur sa propre table pour toucher ({toHit}) ; le modificateur de terrain de la cible ne compte que dans le test de moral normal du phosphore ; phosphore épuisé sur un jet original de deux dés ≥ {depletion} (C13.46, C8.9)',
+  'game.ordnance.wpNoBackblast':
+    'Phosphore (épuis. {depletion}) · +2 pour toucher (sans souffle arrière)',
+  'game.ordnance.wpBackblast': 'Phosphore (épuis. {depletion}) · subir le souffle arrière',
   'game.ordnance.ifeLabel': 'Équiv. inf. (puissance {fp})',
   'game.ordnance.ifeHint':
     'Sur la table des tirs d’infanterie comme une mitrailleuse : pas de jet pour toucher, cadence de tir réduite de 1',
+  'game.ordnance.canisterLabel': 'Mitraille (C{depletion}, puissance {fp})',
+  'game.ordnance.canisterHint':
+    'Pas de jet pour toucher : tirée vers un sommet d’hexagone à deux côtés d’hexagone, elle attaque chaque emplacement de ce point sur la table des tirs d’infanterie ; choisissez le sommet d’hexagone sur la carte',
   'game.sniper.san': 'Numéro d’activation du tireur d’élite {san} (A14.1)',
   'game.sniper.sanBelow2':
     'Numéro d’activation du tireur d’élite {san} : inférieur à 2, ce camp n’a donc pas de tireur d’élite (A14.01, A14.1)',
@@ -1078,8 +1111,16 @@ export const game = {
     other:
       'Mouvement minimum vers {hex} ({cost} facteurs de mouvement) : {units} finissent cloués et épuisés (A4.134)',
   },
+  'game.movementEntries.moveIntoMf': 'Entrer en {hex} · {cost} mouv.',
+  'game.movementEntries.moveIntoMp': 'Entrer en {hex} · {cost} PM',
+  'game.movementEntries.moveIntoHint':
+    '{movers} entrent en {hex} (un clic sur l’hexagone fait de même)',
   'game.movementEntries.notEnoughMf':
     'Facteurs de mouvement insuffisants : coût double {cost} (A4.15)',
+  'game.movementEntries.shellholeOgCost':
+    'Entrer en {hex} (comme terrain découvert) · {cost} mouv.',
+  'game.movementEntries.shellholeOgHint':
+    'Entrer au coût du terrain découvert au lieu de celui des trous d’obus : dans l’hexagone, pour le reste de cette phase de mouvement, pas de modificateur de terrain de trous d’obus, et tir sur mouvement à découvert jusqu’à être cloué (B2.4, B1.13)',
   'game.movementEntries.ntc': 'Test normal',
   'game.movementEntries.ntcDrm': 'Test normal {drm}',
   'game.movementEntries.ntcDrmTerms': 'Test normal {drm} {terms}',
@@ -1119,6 +1160,7 @@ export const game = {
   'game.describe.ammoApds': 'Sabot',
   'game.describe.ammoSmoke': 'Fumée',
   'game.describe.ammoWp': 'Phosphore',
+  'game.describe.ammoCanister': 'Mitraille',
   'game.describe.clearSetDc': 'charge posée',
   'game.describe.rofCowered':
     'l’attaque a cédé à la panique (double original, sans chef pour la diriger) et son unité est marquée',
@@ -1134,6 +1176,7 @@ export const game = {
     'le canon d’un équipage cloué ne peut pas conserver sa cadence de tir',
   'game.describe.gunRofArea':
     'un tir sur le type de cible zone consomme toute la cadence de tir d’un canon (il peut encore faire un tir intensif)',
+  'game.describe.manhandleRoll': 'Déplacement à bras de {gun} vers {hex}',
   'game.describe.modeFirst': 'Tir défensif initial',
   'game.describe.modeSubsequentFirst': 'Tir initial subséquent',
   'game.describe.modeFpf': 'Tir final de protection',
@@ -1141,6 +1184,7 @@ export const game = {
   'game.describe.modeBounding': 'Tir après déplacement',
   'game.describe.hobBerserk': 'furieux',
   'game.describe.strengthCowered': 'colonne {from}, recul par panique jusqu’à la colonne {column}',
+  'game.describe.strengthCowerFinal': ', tireurs sous marqueur de tir final',
   'game.describe.strengthGreen': '{unit} bleu, sans chef en bon ordre avec lui',
   'game.describe.strengthCowerOne': 'recul d’une colonne par panique',
   'game.describe.strengthCowerTwo': 'recul de deux colonnes par panique',
@@ -1200,6 +1244,7 @@ export const game = {
   'game.describe.sniperEffectPinned': 'cloué',
   'game.describe.sniperEffectStun': 'son équipage exposé secoué (D5.34)',
   'game.describe.sniperEffectStunRecall': 'son équipage exposé secoué, véhicule rappelé (D5.34)',
+  'game.describe.sniperEffectCrewPinned': 'son équipage intégré cloué (A14.33)',
   'game.describe.sniperAttackResult':
     'Attaque du tireur d’élite {side} (jet d’un dé : {dr}) sur {target} en {location} : {result}',
   'game.describe.sniperCheck':
@@ -1381,6 +1426,87 @@ export const game = {
     'Ligne de tir rasant {lane} : panne de {mg} (jet original des deux dés {dr}, A9.223)',
   'game.describe.wreckBurning':
     '{vehicle} brûle : le jet pour détruire de {dr} vaut au plus la moitié du facteur de destruction final {limit} (C7.6)',
+  'game.describe.wreckBurningFt':
+    '{vehicle} brûle : le jet de destruction du lance-flammes, {dr}, est inférieur au facteur de destruction {limit} (C7.6)',
+  'game.describe.wreckBurningFt2':
+    '{vehicle} brûle : un jet original pour détruire de 2 au lance-flammes (C7.344)',
+  'game.describe.wreckBurningMol':
+    '{vehicle} brûle : le jet de destruction du cocktail Molotov, {dr}, est inférieur au facteur de destruction {limit} (A22.612)',
+  'game.describe.wreckBurningArea':
+    '{vehicle} brûle : le jet final {dr} est au plus la moitié du seuil de destruction {limit} (C1.55)',
+  'game.describe.wreckBurningCc':
+    '{vehicle} brûle : le jet de combat rapproché {dr} est au plus la moitié de la valeur de combat rapproché {limit} (A11.5)',
+  'game.describe.wreckBurningMines':
+    '{vehicle} brûle : une attaque de mines antichars à 4 élim. (B28.52)',
+  'game.describe.wreckBurningVehicleLine':
+    '{vehicle} brûle : le jet final {dr} est au plus la moitié du seuil de destruction {limit} (A7.308)',
+  'game.describe.wreckBurningVehicleLineUnlikely':
+    '{vehicle} brûle : un 1 au jet d’un dé de destruction improbable (A7.309)',
+  'game.describe.towHooked':
+    '{vehicle} attelle {gun} ({crew}) ; tous sont en tâche exclusive (C10.11)',
+  'game.describe.towHookedLoad':
+    '{vehicle} attelle {gun} et embarque {crew} ; tous sont en tâche exclusive (C10.11)',
+  'game.describe.towHookFailed':
+    '{vehicle} n’arrive pas à atteler {gun} : {crew} n’est plus adjacent, non cloué et en bon ordre (D5.43)',
+  'game.describe.towHookFailedMany':
+    '{vehicle} n’arrive pas à atteler {gun} : {crew} ne sont plus tous adjacents, non cloués et en bon ordre (D5.43)',
+  'game.describe.porteeLoaded': '{crew} charge {gun} sur {vehicle} (C10.51)',
+  'game.describe.porteeFailed':
+    '{crew} n’arrive pas à (dé)charger {gun} : cloué ou démoralisé pendant sa phase de mouvement (C10.51)',
+  'game.describe.vehicleReenterFailed':
+    '{crew} n’arrive pas à entrer dans {vehicle} : cloué ou démoralisé pendant sa phase de mouvement (D5.42)',
+  'game.describe.passengerForcedRout':
+    '{unit}, démoralisé à bord du {vehicle} abandonné, fait sa déroute sous lui, en moral désespéré (D6.1)',
+  'game.describe.passengerSurvived':
+    '{unit} : jet de survie {dice} ≤ survie {cs} : sort sous l’épave de {vehicle} (D6.9)',
+  'game.describe.passengerLost':
+    '{unit} : jet de survie {dice} > survie {cs} : perdu avec {vehicle} (D6.9)',
+  'game.describe.passengerNoSurvival':
+    '{unit} est perdu avec {vehicle} : pas de jet de survie (D6.9)',
+  'game.describe.vehicleLineKill':
+    '{vehicle} sur la ligne ★ véhicule, puissance {column} : jet final {dr} < destruction {kill}, éliminé (A7.308)',
+  'game.describe.vehicleLineBurning':
+    '{vehicle} sur la ligne ★ véhicule, puissance {column} : jet final {dr} ≤ moitié de la destruction {kill}, une épave en feu (A7.308)',
+  'game.describe.vehicleLineImmobilized':
+    '{vehicle} sur la ligne ★ véhicule, puissance {column} : jet final {dr} = destruction {kill}, immobilisé (A7.308)',
+  'game.describe.vehicleLineNone':
+    '{vehicle} sur la ligne ★ véhicule, puissance {column} : jet final {dr} > destruction {kill}, sans effet (A7.308)',
+  'game.describe.vehicleLineUnlikely': '(jet d’un dé de destruction improbable {dr}, A7.309)',
+  'game.describe.unarmoredTkKill':
+    'Coup {ammo} sur {vehicle} non blindé : jet pour détruire {dice} < {tk}, détruit (D6.71)',
+  'game.describe.unarmoredTkImmobilized':
+    'Coup {ammo} sur {vehicle} non blindé : jet pour détruire {dice} = {tk}, immobilisé (D6.71)',
+  'game.describe.unarmoredTkMiss':
+    'Coup {ammo} sur {vehicle} non blindé : jet pour détruire {dice} > {tk}, sans effet (D6.71, C7.311)',
+  'game.describe.unarmoredTkDud':
+    'Coup {ammo} sur {vehicle} non blindé : jet pour détruire {dice}, un raté (C7.35)',
+  'game.describe.generalCollateral':
+    'Attaque collatérale générale contre l’équipage et les passagers de {vehicle} : puissance {column}, jet de deux dés {dr} : {result} (D.8B)',
+  'game.describe.specificCollateral':
+    'Attaque collatérale spécifique contre l’équipage et les passagers de {vehicle} : puissance {column}, jet de deux dés {dr} : {result} (D.8A)',
+  'game.describe.wreckBurningRedCs': '(chiffre de survie rouge : -1 aux dés)',
+  'game.describe.crewSurvivalYes':
+    '{vehicle} : jet de survie de l’équipage {dice} ≤ survie {cs} : son équipage survit, sous l’épave, en mouvement hasardeux (D5.6)',
+  'game.describe.crewSurvivalNo':
+    '{vehicle} : jet de survie de l’équipage {dice} > survie {cs} : son équipage est perdu (D5.6)',
+  'game.describe.crewSurvivalNone':
+    '{vehicle} : un chiffre de survie en minuscule ne donne à son équipage aucun jet de survie (D5.6)',
+  'game.describe.immobTcPassed':
+    '{vehicle} : test de tâche d’immobilisation {dice} contre {morale} : l’équipage reste (D5.5)',
+  'game.describe.immobTcFailed':
+    '{vehicle} : test de tâche d’immobilisation {dice} contre {morale} : l’équipage évacue sous le véhicule ; celui-ci est abandonné (D5.5)',
+  'game.describe.immobTcWouldHave':
+    'Un jet original de 5 aux deux dés l’aurait détruit ou mis en état de choc :',
+  'game.describe.wreckSpreadFlame':
+    '{vehicle} en feu propage le feu à {to} : jet de deux dés {dice} ≥ {needed}, une flamme (B25.6)',
+  'game.describe.wreckSpreadNone':
+    '{vehicle} en feu ne propage pas le feu à {to} : jet de deux dés {dice} < {needed} (B25.6)',
+  'game.describe.wreckSpreadHeavy':
+    'Vents violents : {vehicle} en feu propage le feu à {to}, une flamme (B25.63)',
+  'game.describe.wreckSpreadGust':
+    'Rafales : {vehicle} en feu propage le feu à {to}, une flamme (B25.651)',
+  'game.describe.wreckBlazeGone':
+    '{loc} est un incendie : l’épave en feu de {vehicle} est retirée (B25.14)',
   'game.describe.onceDrNmcConcealment':
     'chaque pion de plusieurs hommes en bon ordre non empilé avec un chef en bon ordre fait un test de moral normal',
   'game.describe.onceDrHaltedLeader':
@@ -1465,9 +1591,55 @@ export const game = {
     'coup au but en caisse sur {target} : aucun effet, il est en défilement de caisse dans la tranchée (B27.52, D4.2)',
   'game.describe.hdHullHitRoadblock':
     'coup au but en caisse sur {target} : aucun effet, il est en défilement de caisse derrière le barrage routier (B9.36, D4.2)',
+  'game.describe.caseGImmobilized':
+    '{target} : coup sur la caisse, immobilisé par la tentative d’immobilisation délibérée (C5.72)',
+  'game.describe.caseGTurret':
+    '{target} : coup sur la tourelle, sans effet sur une tentative d’immobilisation délibérée (C5.72)',
+  'game.describe.boreSightSet': '{weapon} fait un pointage préréglé sur {loc} (C6.42)',
+  'game.describe.boreSightCleared': '{weapon} : pointage préréglé effacé',
+  'game.describe.bombardArea':
+    'Bombardement par le camp {side} : {area} désignée, {count} hexagones (C1.81)',
+  'game.describe.bombardSpared':
+    'Bombardement : les six jets d’un dé sont {dr} (finals {finals}) ; rangées {coords} épargnées ({spared} hexagones), {attacked} hexagones bombardés (C1.81)',
+  'game.describe.bombardCheck':
+    'Test de moral normal de bombardement : {what} en {hex}, jet de deux dés {dr} contre {ml} : {outcome} (C1.82)',
+  'game.describe.shellholeFfe':
+    'Trous d’obus en {hex} : une élimination directe originale d’un tir d’efficacité explosif de 150+mm (B2.1)',
+  'game.describe.boreSightDone': 'Pointage préréglé noté ({side}, C6.42)',
+  'game.describe.boreSightRevealed':
+    '{weapon} avait fait un pointage préréglé sur {loc} : cas M -2 (C6.4)',
+  'game.describe.boreSightLost': '{weapon} : pointage préréglé perdu, {reason} (C6.43)',
   'game.describe.hdChosenTem':
     '{vehicle} : le modificateur de terrain de l’hexagone est retenu à la place du défilement de caisse pour ce tir (B9.36, D4.2)',
+  'game.describe.gunDuelVehicle':
+    'Duel de canons (C2.2401) : {vehicle} répond à {weapon} ; modificateurs de duel {vDrm} contre {dDrm} : {vehicle} tire en premier',
+  'game.describe.gunDuelDefender':
+    'Duel de canons (C2.2401) : {vehicle} répond à {weapon} ; modificateurs de duel {vDrm} contre {dDrm} : {weapon} tire en premier',
+  'game.describe.gunDuelDrOffVehicle':
+    'Duel de canons (C2.2401) : {vehicle} répond à {weapon} ; modificateurs de duel égaux ({vDrm}), jet final pour toucher {vFinal} contre {dFinal} : {vehicle} tire en premier',
+  'game.describe.gunDuelDrOffDefender':
+    'Duel de canons (C2.2401) : {vehicle} répond à {weapon} ; modificateurs de duel égaux ({vDrm}), jet final pour toucher {vFinal} contre {dFinal} : {weapon} tire en premier',
+  'game.describe.gunDuelSimultaneous':
+    'Duel de canons (C2.2401) : {vehicle} répond à {weapon} ; modificateurs de duel égaux ({vDrm}) et jets finals pour toucher égaux ({vFinal}) : les deux tirs sont simultanés',
+  'game.describe.gunDuelBffDefender':
+    'Duel de canons (C5.33) : {weapon} répond au tir après déplacement de {vehicle} ; modificateurs de duel {dDrm} contre {vDrm} : {weapon} tire en premier',
+  'game.describe.gunDuelBffDrOffVehicle':
+    'Duel de canons (C5.33) : {weapon} répond au tir après déplacement de {vehicle} ; modificateurs de duel égaux ({vDrm}), jet final {dFinal} contre {vFinal} : {vehicle} tire en premier',
+  'game.describe.gunDuelBffDrOffDefender':
+    'Duel de canons (C5.33) : {weapon} répond au tir après déplacement de {vehicle} ; modificateurs de duel égaux ({vDrm}), jet final {dFinal} contre {vFinal} : {weapon} tire en premier',
+  'game.describe.gunDuelBffSimultaneous':
+    'Duel de canons (C5.33) : {weapon} répond au tir après déplacement de {vehicle} ; modificateurs de duel égaux ({vDrm}) et jets finals égaux ({vFinal}) : les deux tirs sont simultanés',
+  'game.describe.gunDuelVoidVehicle':
+    'Le tir en duel de canons de {vehicle} est annulé : il ne peut plus tirer (C2.2401)',
   'game.describe.hdChosenHullDown': '{vehicle} : en défilement de caisse pour ce tir (B9.36, D4.2)',
+  'game.describe.rclBackblast':
+    'Souffle arrière de {weapon} en {zone} : personne n’y est touché (C12.3, C12.31)',
+  'game.describe.rclBackblastTi':
+    'Souffle arrière de {weapon} en {zone} : {units} en tâche exclusive pour le reste du tour de joueur (C12.31)',
+  'game.describe.rclFlame':
+    'Souffle arrière du canon sans recul en {hex} : jet de flamme aux deux dés {dice} contre seuil d’inflammation {needed} : pas de feu (C12.4)',
+  'game.describe.rclFlameFlame':
+    'Souffle arrière du canon sans recul en {hex} : jet de flamme aux deux dés {dice} contre seuil d’inflammation {needed} : une flamme (C12.4)',
   'game.describe.manhandleTi':
     '{units} : tâche exclusive pour le reste du tour de joueur, la poussée est terminée (C10.3, A4.8)',
   'game.describe.vehicleRecuperationShockRecovers':
@@ -1946,6 +2118,14 @@ export const game = {
     '{unit}, test de Panzerfaust : jet d’un dé {roll} (un jet final de 1 à 3 trouve un Panzerfaust) → pas de Panzerfaust',
   'game.describe.pfCheckPinned':
     '{unit}, test de Panzerfaust : jet d’un dé {roll} (un jet final de 1 à 3 trouve un Panzerfaust) → pas de Panzerfaust, cloué (6 original)',
+  'game.describe.pfCheckReduced':
+    '{unit} test de Panzerfaust : jet d’un dé {roll} → un 6 original en étant cloué : réduction par perte (furieux ou héroïque, C13.31)',
+  'game.describe.atmmPlaced':
+    '{unit} test de mine antichar magnétique contre {vehicle} : jet d’un dé {roll} (un final de 1-3 en place une) → -3 à l’attaque en combat rapproché',
+  'game.describe.atmmNone':
+    '{unit} test de mine antichar magnétique contre {vehicle} : jet d’un dé {roll} → personne en position ; l’attaque en combat rapproché se poursuit sans',
+  'game.describe.atmmPinned':
+    '{unit} test de mine antichar magnétique contre {vehicle} : jet d’un dé {roll} → un 6 original : cloué (valeur de combat rapproché -1), l’attaque se poursuit',
   'game.describe.pfCheckBroken':
     '{unit}, test de Panzerfaust : jet d’un dé {roll} (un jet final de 1 à 3 trouve un Panzerfaust) → pas de Panzerfaust, démoralisé (6 original alors qu’il était cloué)',
   'game.describe.rowToHit': 'Pour toucher',
@@ -1958,6 +2138,17 @@ export const game = {
     '{weapon} (tiré par {firer} et {helper} comme un pion de plusieurs hommes non qualifié, A21.13)',
   'game.describe.shotFiredAsLightMortar':
     '{weapon} (tiré par {firer} seul, comme mortier léger : pas de cadence de tir multiple, C9.2)',
+  'game.describe.spotterDesignated': '{spotter} est l’observateur de {mortar} (C9.3)',
+  'game.describe.spotterPassed':
+    '{spotter} garde la désignation d’observateur de {mortar} (A1.31, C9.3)',
+  'game.describe.spotterLost':
+    '{mortar} a perdu son observateur {spotter} ({reason}) : un nouveau à partir du début de la prochaine phase de mouvement de son propriétaire (C9.3)',
+  'game.describe.spotterDue':
+    'Un nouvel observateur peut maintenant être désigné pour {mortars} (C9.3)',
+  'game.describe.spotterAcqLost':
+    '{mortar} perd l’acquisition obtenue par son observateur (C9.31, C6.5)',
+  'game.describe.spotterBreakdown':
+    '{mortar}, désigné pour un tir d’opportunité, n’avait aucun observateur capable d’observer ni aucune cible dans sa ligne de vue : panne {dr} contre facteur de panne {b}, {result} (C9.3)',
   'game.describe.shot':
     '{weapon} sur {target} ({type}, portée {range}) : seuil pour toucher {th}, jet de deux dés {dr} {drm} → {final} : {result}',
   'game.describe.shotRed':
@@ -1972,6 +2163,20 @@ export const game = {
   'game.describe.shotRowTh': 'Toucher {th}',
   'game.describe.shotRowThRed': 'Toucher {th} (rouge)',
   'game.describe.shotRowResult': 'jet final {final} contre seuil {th}',
+  'game.describe.rowBasicTh': 'Seuil de base',
+  'game.describe.shotRowBasicTh':
+    'Seuil pour toucher de base {basic} (C3), seuil modifié {th} (C4)',
+  'game.describe.rowSubDr': 'jet d’un dé suivant',
+  'game.describe.shotSubDrImprobable':
+    'jet d’un dé {dr} : coup improbable (1 coup critique, 2 tourelle, 3 caisse, 4-6 raté ; C3.6)',
+  'game.describe.shotSubDr': 'jet d’un dé {dr} après le 2 original (C3.7)',
+  'game.describe.shotSubDrText': ' (jet d’un dé suivant {dr})',
+  'game.describe.multipleHit':
+    '{weapon} : coups multiples (C3.8) : jets d’effet aux deux dés {first} et {second}, le tireur utilise le jet {n}',
+  'game.describe.multipleHitDeclined':
+    '{weapon} : coups multiples (C3.8) : jet d’effet aux deux dés {first} ; le tireur ne lance pas le second',
+  'game.describe.multipleHitForfeited':
+    '{weapon} : coups multiples (C3.8) : le second coup, sur la caisse d’une cible en défilement de caisse, est sans effet',
   'game.describe.depletionKept':
     '{ammo}, facteur de disponibilité {n}, jet original {dr} : le canon dispose de {ammo} et pourra de nouveau tenter d’en tirer',
   'game.describe.depletionLast':
@@ -2005,6 +2210,10 @@ export const game = {
     'Coup au but de phosphore blanc : test de moral normal pour {units} ({mod}, coup critique : modificateur de terrain ajouté)',
   'game.describe.wpHitTem':
     'Coup au but de phosphore blanc : test de moral normal pour {units} ({mod} : modificateur de terrain soustrait)',
+  'game.describe.canister':
+    '{weapon} tire à mitraille sur {at} : jet de deux dés sur la table des tirs d’infanterie {dr}, valable aussi pour l’épuisement, la panne et la cadence de tir',
+  'game.describe.canisterNoAmmo':
+    '{weapon} sur {at} : jet de deux dés {dr} au-dessus du seuil d’épuisement de la mitraille — pas de mitraille : il n’a pas tiré',
   'game.describe.noLosNoAmmo':
     '{weapon} sur {target} : pas de ligne de vue ({blockedBy}) — et pas de munitions : aucun tir',
   'game.describe.noLosFired':
@@ -2334,6 +2543,19 @@ export const game = {
     one: '{gun} pivote de {count} sommet d’hexagone en étant poussé',
     other: '{gun} pivote de {count} sommets d’hexagone en étant poussé',
   },
+  'game.describe.gunCaLimber': {
+    one: '{gun} pivote de {count} sommet d’hexagone lors de sa mise en avant-train ou en batterie',
+    other:
+      '{gun} pivote de {count} sommets d’hexagone lors de sa mise en avant-train ou en batterie',
+  },
+  'game.describe.gunCaTow': {
+    one: '{gun} pivote de {count} sommet d’hexagone lorsqu’il est attelé ou dételé',
+    other: '{gun} pivote de {count} sommets d’hexagone lorsqu’il est attelé ou dételé',
+  },
+  'game.describe.gunCaVehicle': {
+    one: '{gun} pivote de {count} sommet d’hexagone avec son véhicule (embarqué)',
+    other: '{gun} pivote de {count} sommets d’hexagone avec son véhicule (embarqué)',
+  },
   'game.describe.gunCaEndOfPhase': {
     one: '{gun} pivote de {count} sommet d’hexagone (fin de la phase de tir : il ne peut plus bouger pendant ce tour de joueur)',
     other:
@@ -2343,6 +2565,26 @@ export const game = {
     '{vehicle} fait pivoter {parts} sans point de mouvement (fin de la phase de tir : il ne tire plus pendant cette phase)',
   'game.describe.vehicleFacedNoMove':
     '{vehicle} fait pivoter {parts} sans point de mouvement (fin de la phase de tir : il ne tire plus pendant cette phase et ne bouge pas pendant ce tour de joueur)',
+  'game.describe.gunDirectHitElim':
+    'Coup direct : {gun} subit le {result} aux deux dés {dr}, éliminé avec l’infanterie qui le sert (C11.4, C11.6)',
+  'game.describe.gunDirectHitMalf':
+    'Coup direct : {gun} subit une réduction aux deux dés {dr}, en panne, et l’infanterie qui le sert subit une réduction par perte (C11.4, C11.6)',
+  'game.describe.gunDirectHitCh':
+    'Coup critique : {gun} détruit avec l’infanterie qui le sert (C3.7, C11.4)',
+  'game.describe.gunThMissed':
+    'Manqués selon leur propre seuil pour toucher ({th} pour le tir) : {missed} (C11.2)',
+  'game.describe.gunThMissedConcealed':
+    'les unités dissimulées (+{extra} taille de cible et emplacement, A12.2)',
+  'game.describe.gunRandomKia':
+    '{gun} : jet d’un dé de destruction du canon {dr} : élimination directe, éliminé (A9.74, C11.6)',
+  'game.describe.gunRandomK':
+    '{gun} : jet d’un dé de destruction du canon {dr} : réduction, en panne (éliminé s’il l’était déjà) (A9.74, C11.6)',
+  'game.describe.gunRandomNone':
+    '{gun} : jet d’un dé de destruction du canon {dr} : sans effet (A9.74, C11.6)',
+  'game.describe.gunEmplacementLost':
+    '{gun} perd son emplacement : {unit} a renoncé à l’avantage du mur (C11.3, B9.322)',
+  'game.describe.gunManhandleLowAmmo':
+    '{gun} : un marqueur de munitions basses est placé dessus avant de le pousser (-2)',
   'game.describe.gunManhandleMoved':
     'Déplacement à bras de {gun} vers {hex} : jet de deux dés {dr} contre facteur de mise en mouvement {m} — déplacé, peut continuer',
   'game.describe.gunManhandleStopped':
@@ -2475,6 +2717,8 @@ export const game = {
     'cible d’un jet d’un dé de tireur d’élite dans la ligne de vue d’un ennemi en bon ordre (A12.121, cas A/E ; A14.3)',
   'game.describe.concealLostWhyDetected': 'révélation par la détection (A12.15)',
   'game.describe.concealLostWhyFire': 'tir dans la ligne de vue d’un ennemi en bon ordre',
+  'game.describe.concealLostWhyRcl':
+    'a tiré au canon sans recul dans la ligne de vue d’un ennemi en bon ordre, à n’importe quelle portée (C12.22)',
   'game.describe.concealLostWhySmoke': 'tentative de fumée',
   'game.describe.concealLostWhyDc': 'tentative de placement de charge de démolition',
   'game.describe.concealLostWhyDcThrow':
@@ -2679,6 +2923,144 @@ export const game = {
     'Un « ? » est placé en {hex} : une unité cachée hors du terrain de dissimulation s’y trouve dans la ligne de vue d’une unité terrestre ennemie en bon ordre (A12.34)',
   'game.describe.hipBeneathCz':
     '{unit} caché en {hex} passe sous un « ? » : hors du terrain de dissimulation, il est dans la ligne de vue d’une unité terrestre ennemie en bon ordre (A12.34)',
+  'game.describe.c1obaContact':
+    '{battery} : {what}, jet de deux dés {dr}{drm}, il faut ≤ {need} : {result}',
+  'game.describe.c1obaContactBy':
+    '{battery} : {by} fait un jet de deux dés de {what} {dr}{drm}, il faut ≤ {need} : {result}',
+  'game.describe.c1obaContactAuto':
+    '{battery} : l’observateur hors carte établit le contact (automatique, C1.63)',
+  'game.describe.c1obaWhatContact': 'Contact radio',
+  'game.describe.c1obaWhatMaintenance': 'Maintien',
+  'game.describe.c1obaWhatPhone': 'Contact par téléphone de campagne',
+  'game.describe.c1obaFailed': 'pas de contact',
+  'game.describe.c1obaPhoneBroke': '12 original : le téléphone de campagne est éliminé (C1.23)',
+  'game.describe.c1obaDrawBlack':
+    '{battery} : jeton d’accès à la batterie tiré : noir, accès (C1.21)',
+  'game.describe.c1obaDrawRed':
+    '{battery} : jeton d’accès à la batterie tiré : rouge, pas d’accès (C1.21)',
+  'game.describe.c1obaDrawLost':
+    '{battery} : deuxième jeton rouge tiré : accès à la batterie perdu pour le scénario (C1.21)',
+  'game.describe.c1obaLostVoluntary':
+    '{battery} : contact abandonné volontairement ({why}) : accès à la batterie perdu (C1.22)',
+  'game.describe.c1obaLostInvoluntary':
+    '{battery} : contact perdu ({why}) ; accès à la batterie conservé (C1.22)',
+  'game.describe.c1obaWhyNotGoodOrder': 'l’observateur n’est plus en bon ordre, C1.61',
+  'game.describe.c1obaLineCut':
+    '{battery} : la ligne du téléphone de campagne est coupée et le téléphone retiré (C1.23)',
+  'game.describe.e12CreepBlack':
+    '{battery} : le tirage d’accès du barrage roulant est noir : il commence au premier tour de jeu (E12.72)',
+  'game.describe.e12CreepTiming':
+    '{battery} : le tirage d’accès du barrage roulant est rouge ; jet d’un dé de délai {dr} : {n} tour(s) d’avant-partie (E12.72)',
+  'game.describe.e12CreepLiftTurns':
+    '{battery} : le barrage roulant se lève, ses {n} tours de jeu écoulés (E12.76)',
+  'game.describe.e12CreepLiftNone':
+    '{battery} : le barrage roulant se lève : aucun hexagone plus proche de son hexagone de visée vers lequel le corriger (E12.76)',
+  'game.describe.e1IrUsageOk':
+    '{weapon} : jet d’un dé d’utilisation de l’obus éclairant {dr} : réussi (E1.931)',
+  'game.describe.e1IrUsageFail':
+    '{weapon} : jet d’un dé d’utilisation de l’obus éclairant {dr} : échec, pas d’obus éclairant (E1.931)',
+  'game.describe.e1IrMalf':
+    '{weapon} : jet pour toucher aux deux dés de l’obus éclairant {dr} ≥ facteur de panne {b} : panne, pas d’obus éclairant (E1.932)',
+  'game.describe.e1IrFired': {
+    one: '{weapon} : obus éclairant par la méthode {method} sur {from} ; 2 dés {white}+{coloured} : {count} hexagone vers {hex} (E1.932)',
+    other:
+      '{weapon} : obus éclairant par la méthode {method} sur {from} ; 2 dés {white}+{coloured} : {count} hexagones vers {hex} (E1.932)',
+  },
+  'game.describe.e1IrDone':
+    '{battery} : mission de tir d’obus éclairants terminée ; {n} jeton(s) noir(s) remis dans la pioche (E1.931)',
+  'game.describe.e1Gunflash': 'Lueur de départ en {hexes} (E1.8)',
+  'game.describe.e1ClearedFlash':
+    'Fin de la phase de tir d’exploitation : les lueurs de départ du tir initial et du tir final sont retirées (E1.8)',
+  'game.describe.e1ClearedTurn':
+    'Nouveau tour de joueur : les lueurs de départ et les obus éclairants sont retirés (E1.8, E1.923)',
+  'game.describe.e7Sighted':
+    '{battery} : avion d’observation au-dessus de {edge} : test de tâche de repérage aux deux dés {dr}{drm} = {final} : cible repérée vers {hex} (E7.61)',
+  'game.describe.e7NotSighted':
+    '{battery} : avion d’observation au-dessus de {edge} : test de tâche de repérage aux deux dés {dr}{drm} = {final} : aucune cible repérée vers {hex} (E7.61)',
+  'game.describe.e7MistakeTail': ' ; une attaque par erreur (E7.62)',
+  'game.describe.e7RecallTail': ' ; l’avion est rappelé à la fin de la phase (E7.31)',
+  'game.describe.e7EdgeOwn':
+    '{battery} : l’avion d’observation observe désormais depuis {hex} (E7.61)',
+  'game.describe.e7Edge':
+    '{battery} : le camp {side} déplace l’avion d’observation en {hex} pour son attaque par erreur (E7.62)',
+  'game.describe.e7Recall': '{battery} : l’avion d’observation est rappelé (E7.31)',
+  'game.describe.e7Mistake': '{battery} : attaque par erreur sur {unit} en {hex} (E7.62)',
+  'game.describe.c1obaAr': '{battery} : demande de tir placée en {hex} (C1.3)',
+  'game.describe.c1obaArCorrect':
+    '{battery} : demande de tir placée en {hex} pour une correction (C1.4)',
+  'game.describe.c1obaArMistaken':
+    '{battery} : la demande de tir {side} en {hex} corrige le tir d’efficacité de l’attaque par erreur (E7.62)',
+  'game.describe.c1obaNoLos':
+    '{battery} : pas de ligne de vue vers {hex} ; la demande de tir est retirée et l’observateur a terminé pour la phase (C1.3)',
+  'game.describe.c1obaAccHit':
+    '{battery} : jet de précision d’un dé {dr}{drm}, il faut ≤ {need} : précis (C1.3)',
+  'game.describe.c1obaAccMiss':
+    '{battery} : jet de précision d’un dé {dr}{drm}, il faut ≤ {need} : imprécis (C1.3)',
+  'game.describe.c1obaAccImpossible':
+    '{battery} : modif. {drm} contre ≤ {need} ; il ne peut pas être précis, donc pas de jet d’un dé (C1.4)',
+  'game.describe.c1obaAccNever':
+    '{battery} : l’artillerie hors carte russe n’est jamais précise (A25.212)',
+  'game.describe.c1obaAccRocket':
+    '{battery} : l’artillerie à roquettes n’a pas de jet de précision ; son erreur est automatique (C1.9)',
+  'game.describe.c1obaAccMust':
+    '{battery} : il devait être corrigé, donc pas de jet de précision (C1.335)',
+  'game.describe.c1obaError': {
+    one: '{battery} : jet d’erreur aux deux dés, coloré {coloured}, blanc {white} : {count} hexagone vers le côté d’hexagone {coloured}, jusqu’en {to} (C1.31)',
+    other:
+      '{battery} : jet d’erreur aux deux dés, coloré {coloured}, blanc {white} : {count} hexagones vers le côté d’hexagone {coloured}, jusqu’en {to} (C1.31)',
+  },
+  'game.describe.c1obaErrorCreep':
+    '{battery} : jet d’un dé d’erreur {dr} : un hexagone vers le côté d’hexagone {dr}, jusqu’en {to} (E12.74)',
+  'game.describe.c1obaOffMap': 'un hexagone hors de la carte',
+  'game.describe.c1obaSr': '{battery} : le coup de réglage tombe en {hex}',
+  'game.describe.c1obaSrNoConvert':
+    '{battery} : le coup de réglage tombe en {hex} ; il reste un coup de réglage, faute d’y remplir les conditions pour le convertir (C1.332, C1.333)',
+  'game.describe.c1obaSrFromFfeC':
+    '{battery} : le tir d’efficacité C est remplacé par un coup de réglage en {hex} (C1.341)',
+  'game.describe.c1obaFfeType':
+    '{battery} : tir d’efficacité 1 ({mission}) en {hex} (C1.333, C1.7)',
+  'game.describe.c1obaFfeDirect':
+    '{battery} : tir d’efficacité 1 ({mission}) en {hex}, sans coup de réglage : sa demande de tir était dans un hexagone préenregistré (C1.731)',
+  'game.describe.c1obaFfeMistaken':
+    '{battery} : tir d’efficacité 1 ({mission}) en {hex}, une attaque par erreur sans coup de réglage (E7.62)',
+  'game.describe.c1obaFfeRocket':
+    '{battery} : tir d’efficacité 1 ({mission}) en {hex}, là où sa demande de tir s’est arrêtée : l’artillerie à roquettes ne place pas de coup de réglage (C1.9)',
+  'game.describe.c1obaPreReg':
+    '{battery} : la demande de tir en {hex} est dans un hexagone préenregistré (C1.73)',
+  'game.describe.c1obaPreRegDirect':
+    '{battery} : la demande de tir en {hex} est dans un hexagone préenregistré ; un tir d’efficacité 1 de {mission} y tombe directement (C1.731)',
+  'game.describe.c1obaAccPreRegHit':
+    '{battery} : jet de précision d’un dé {dr}, il faut ≤ 4 dans un hexagone préenregistré : précis (C1.732)',
+  'game.describe.c1obaAccPreRegMiss':
+    '{battery} : jet de précision d’un dé {dr}, il faut ≤ 4 dans un hexagone préenregistré : imprécis (C1.732)',
+  'game.describe.c1obaErrorHalved': {
+    one: '{battery} : jet d’erreur aux deux dés, coloré {coloured}, blanc {white} divisé par deux : {count} hexagone vers le côté d’hexagone {coloured}, jusqu’en {to} (C1.31, C1.732)',
+    other:
+      '{battery} : jet d’erreur aux deux dés, coloré {coloured}, blanc {white} divisé par deux : {count} hexagones vers le côté d’hexagone {coloured}, jusqu’en {to} (C1.31, C1.732)',
+  },
+  'game.describe.c1obaFfeSmoke':
+    '{battery} : {stage} en {hex} résolu : fumée en {smoke} ; {barred} hexagone(s) exclu(s) (C1.71)',
+  'game.describe.c1obaFfeWp':
+    '{battery} : {stage} en {hex} résolu : phosphore en {smoke} ; {rolls} (C1.71, C3.76)',
+  'game.describe.c1obaFfeMoved': '{battery} : le tir d’efficacité est corrigé vers {hex} (C1.4)',
+  'game.describe.c1obaFfeFire':
+    '{battery} : {stage} en {hex} résolu, puissance {fp} par hexagone : {rolls} (C1.5)',
+  'game.describe.c1obaFfeFireNone':
+    '{battery} : {stage} en {hex} résolu : rien à attaquer dans la zone d’impact (C1.5)',
+  'game.describe.c1obaFfeRoll': '{hex} 2 dés {dr}{ch} : {results}',
+  'game.describe.c1obaFfeFlip': '{battery} : le tir d’efficacité en {hex} devient {to} (C1.5)',
+  'game.describe.c1obaFfeEnter':
+    '{battery} : le tir d’efficacité attaque les unités qui entrent en {hex} : jet de deux dés {dr}, final {final}, {result} (C1.51)',
+  'game.describe.c1obaLeftSr': '{battery} : le coup de réglage est laissé en place (C1.331)',
+  'game.describe.c1obaLeftFfe': '{battery} : le tir d’efficacité est laissé en place (C1.334)',
+  'game.describe.c1obaRemoved':
+    '{battery} : ses pions de demande de tir, de réglage et d’efficacité sont retirés',
+  'game.describe.c1obaRemovedMistaken':
+    '{battery} : le tir d’efficacité C de l’attaque par erreur est retiré : cette mission de tir est terminée (E7.62)',
+  'game.describe.c1obaCancelled':
+    '{battery} : la mission de tir est annulée ; l’accès à la batterie est perdu',
+  'game.describe.c1obaKept':
+    '{battery} : l’adversaire laisse la mission de tir se poursuivre (C1.3)',
   'game.logText.wordsColoredDr': 'jet du dé coloré|jet d’un dé coloré',
   'game.logText.wordsDr':
     'jet du dé blanc|jet d’un dé|Jet d’un dé|jet d’un dé :|1 dé :|1 dé|troisième dé|troisième dé :',

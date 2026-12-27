@@ -7,6 +7,7 @@ import { OP, shotLosFrom, type OrdnanceSecretDecidedFn, type ResolveHitFn, type 
 import { heightOf } from '../sk2/elevation';
 import { isHidden } from '../sk2/status';
 import { isMovingTarget, isWreck } from '../sk3/status';
+import { standsAsTerrain } from '../sk3/wrecks';
 import { isConcealed } from '../sk4/status';
 import { PHASE_DECISION } from '../common/turn';
 import { moveState } from '../sk1/movement';
@@ -140,7 +141,7 @@ export const AFV_HINDRANCE_TH = 'asl.cz.afvHindranceTh';
 
 /** An AFV or wreck in `hex` whose Hindrance every LOS through it takes (`sk3.wrecks`): the step is hindered already. */
 const openHinderer = (env: QueryEnv, hex: HexId) =>
-  vehiclesInHex(env, hex).some((v) => (isWreck(v) || !isMovingTarget(v)) && env.query('vehicle.isTerrain', { vehicle: v.id }, true) && env.query('vehicle.hindersOpenly', { vehicle: v.id }, true));
+  vehiclesInHex(env, hex).some((v) => standsAsTerrain(env, v) && env.query('vehicle.isTerrain', { vehicle: v.id }, true) && env.query('vehicle.hindersOpenly', { vehicle: v.id }, true));
 
 /** The secret AFV Hindrances a same-level LOS from `from` to `to` passes through, once per hex (D9.4; SK4 7.4.1). */
 export function secretHinderers(env: QueryEnv, from: LocId, to: LocId): SecretHinderer[] {
@@ -153,7 +154,7 @@ export function secretHinderers(env: QueryEnv, from: LocId, to: LocId): SecretHi
   for (const p of Object.values(env.state.pieces).sort(byId)) {
     if (p.loc.kind !== 'hex' || p.loc.hex === fromHex || p.loc.hex === toHex) continue;
     const loc = locKey(p.loc);
-    if (isVehicleDef(defOf(env, p)) && !isWreck(p) && (isConcealed(p) || isHidden(p)) && !isMovingTarget(p) && env.query('vehicle.isTerrain', { vehicle: p.id }, true)) {
+    if (isVehicleDef(defOf(env, p)) && !isWreck(p) && (isConcealed(p) || isHidden(p)) && standsAsTerrain(env, p) && env.query('vehicle.isTerrain', { vehicle: p.id }, true)) {
       if (!cands.get(p.loc.hex)?.vehicle) cands.set(p.loc.hex, { loc, side: p.side, vehicle: p.id });
     } else if (isCz5(p) && !cands.has(p.loc.hex) && dummyClaim(env, loc, p.side) === 'vehicle' && !czAt(env, loc, p.side).some(isMovingTarget)) {
       cands.set(p.loc.hex, { loc, side: p.side, vehicle: null });

@@ -56,6 +56,10 @@ export const board = {
   'board.stackPeek.moreBelow':
     'Suite plus bas : activez « {setting} » dans les Réglages pour faire défiler cette fiche',
   'board.stackPeek.wreck': 'épave',
+  'board.stackPeek.burningWreck': 'épave en feu : +2 fumée, +1 MF/MP pour y entrer',
+  'board.stackPeek.abandoned': 'Abandonné : aucun équipage à bord, ne peut ni bouger ni tirer',
+  'board.stackPeek.bailedOut':
+    'hors de son véhicule : mouvement hasardeux (-2) pendant cette phase',
   'board.stackPeek.broken': 'démoralisé',
   'board.stackPeek.dmRemove': 'DM (retiré à la fin de la phase de ralliement)',
   'board.stackPeek.dm': 'DM',
@@ -100,6 +104,11 @@ export const board = {
   'board.stackPeek.caLocked': 'pivoté (ne peut pas bouger)',
   'board.stackPeek.hazardous': 'mouvement hasardeux',
   'board.stackPeek.manhandled': 'Manhandling effectué',
+  'board.stackPeek.limbered':
+    'en avant-train : ne tire que s’il a le Limbered Fire (ASLRB C10.2, C10.24)',
+  'board.stackPeek.inTow':
+    'en remorque : se déplace et disparaît avec son véhicule, aucun tir (ASLRB C10.1)',
+  'board.stackPeek.enPortee': 'en portee : son CA tourne avec le véhicule (ASLRB C10.5, C10.53)',
   'board.stackPeek.preparedPosition': 'retranché (+TEM)',
   'board.stackPeek.inMotion': 'en Motion',
   'board.stackPeek.movingTarget': 'cible en mouvement',
@@ -136,6 +145,11 @@ export const board = {
   'board.stackPeek.mpRed': '{mp} MP (rouge : fiabilité mécanique)',
   'board.stackPeek.fullyTracked': 'Entièrement chenillé',
   'board.stackPeek.armoredCar': 'Voiture blindée',
+  'board.stackPeek.truck': 'Camion',
+  'board.stackPeek.halftrack': 'Semi-chenillé',
+  'board.stackPeek.pp': 'transporte {pp} PP',
+  'board.stackPeek.tow': 'remorque T{tow}',
+  'board.stackPeek.unarmored': 'Non blindé',
   'board.stackPeek.groundPressure': 'GP {gp}',
   'board.stackPeek.rowArmor': 'Blindage',
   'board.stackPeek.armorHull': 'caisse {front} avant / {side} flanc',

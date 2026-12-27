@@ -38,7 +38,7 @@ service cloud.firestore {
       allow update: if member() && uid == me()
         && only(['photoURL', 'interfaceLanguage', 'lastSeenAt', 'updatedAt'])
         && (!('interfaceLanguage' in request.resource.data)
-          || request.resource.data.interfaceLanguage in ['en', 'fr', 'fr-integral']);
+          || request.resource.data.interfaceLanguage in ['en', 'fr', 'fr-integral', 'it', 'es', 'de', 'ja']);
       allow create, delete: if false;
       // A player's season campaigns: theirs to read, the server's to write (functions/src/seasons.ts).
       match /seasons/{seasonId} {

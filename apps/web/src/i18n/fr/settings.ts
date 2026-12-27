@@ -57,5 +57,5 @@ export const settings = {
   'settings.language.title': 'Langue',
   'settings.language.label': 'Interface',
   'settings.language.help':
-    'La page se recharge dans la langue choisie. Le « Français ASL traditionnel » garde en anglais les sigles et les termes de jeu, comme la traduction française des règles ; le « Français intégral » met tout en français, pour les débutants. Les noms donnés par le moteur de règles (phases, nationalités, pions) et les cartes de scénario restent en anglais.',
+    'La page se recharge dans la langue choisie. Le « Français ASL traditionnel » garde en anglais les sigles et les termes de jeu, comme la traduction française des règles, et il en va de même en Italiano, Español, Deutsch et 日本語 ; le « Français intégral » met tout en français, pour les débutants. Les noms donnés par le moteur de règles (phases, nationalités, pions) et les cartes de scénario restent en anglais.',
 } satisfies TranslationOf<typeof english>;

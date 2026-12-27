@@ -9,7 +9,8 @@ import regionalAtlasUrl from 'world-atlas/countries-50m.json?url';
 import tacticalAtlasUrl from 'world-atlas/countries-10m.json?url';
 import type { FeatureCollection, LineString, Point, Position } from 'geojson';
 import { SCENARIO_CATALOG, THEATERS, scenarioById, type ScenarioCatalogEntry, type TheaterId } from '@asl/content';
-import { COL, COMPUTER_AVAILABLE, COMPUTER_OPPONENTS, balanceLabel, type RulesetId, type ScenarioStatsDoc } from '@asl/platform';
+import { balanceText } from './balanceText';
+import { COL, COMPUTER_AVAILABLE, COMPUTER_OPPONENTS, balanceOf, type RulesetId, type ScenarioStatsDoc } from '@asl/platform';
 import { useLobbyRuleset } from './ruleset';
 
 /** Scenarios the computer opponent can sit down at. */
@@ -565,7 +566,7 @@ function ScenarioAtlasDialog({ entries, ruleset, challenge, onClose }: { entries
   const entry = entries.find((e) => e.id === activeId) ?? entries[0]!;
   const scenario = scenarioById(entry.id);
   const stats = useScenarioStats(ruleset, entry.id);
-  const label = stats ? balanceLabel(stats) : null;
+  const label = balanceText(stats ? balanceOf(stats) : null, scenario?.sides ?? []);
 
   return <div className="atlas-brief-backdrop" onMouseDown={onClose}>
     <section className="atlas-brief-dialog" role="dialog" aria-modal="true" aria-label={`${entry.number} ${entry.name}`} onMouseDown={(event) => event.stopPropagation()}>

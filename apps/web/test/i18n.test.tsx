@@ -13,6 +13,11 @@ import {
 import { areas, en } from '../src/i18n/en';
 import { fr } from '../src/i18n/fr';
 import { frIntegral } from '../src/i18n/fr-integral';
+import { it as italian } from '../src/i18n/it';
+import { es } from '../src/i18n/es';
+import { de } from '../src/i18n/de';
+import { ja } from '../src/i18n/ja';
+import { readFileSync } from 'node:fs';
 
 const forms = (m: Message): string[] => (typeof m === 'string' ? [m] : Object.values(m));
 
@@ -39,7 +44,11 @@ const names = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m)
 describe.each([
   ['fr', fr],
   ['fr-integral', frIntegral],
-] as const)('the French catalog %s', (lang, french) => {
+  ['it', italian],
+  ['es', es],
+  ['de', de],
+  ['ja', ja],
+] as const)('the %s catalog', (lang, french) => {
   it('fills the same placeholders as the English, form by form', () => {
     for (const [key, message] of Object.entries(french as Catalog)) {
       const english = (en as Catalog)[key]!;
@@ -68,6 +77,24 @@ describe.each([
 
   it('is the catalog its language loads', async () => {
     expect(await LANGUAGES[lang].load?.()).toBe(french);
+  });
+
+  it("gives only the plural forms its language's rules pick", () => {
+    const rules = new Intl.PluralRules(LANGUAGES[lang].locale);
+    const used = new Set<string>(['other']);
+    for (let n = 0; n <= 1_000_001; n += n < 200 ? 1 : 99_999) used.add(rules.select(n));
+    for (const [key, message] of Object.entries(french as Catalog)) {
+      if (typeof message === 'string') continue;
+      for (const form of Object.keys(message)) expect(used.has(form), `${key}.${form}`).toBe(true);
+    }
+  });
+});
+
+describe('the languages', () => {
+  it('are the ones the database lets a player keep in their profile', () => {
+    const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
+    const allowed = /interfaceLanguage in \[([^\]]*)\]/.exec(rules)?.[1];
+    expect(allowed?.split(',').map((s) => s.trim().replace(/'/g, ''))).toEqual(Object.keys(LANGUAGES));
   });
 });
 
@@ -137,7 +164,7 @@ describe('the language of the profile', () => {
 
   it('knows only the languages it offers', () => {
     expect(languageOf('fr-integral')).toBe('fr-integral');
-    expect(languageOf('de')).toBeUndefined();
+    expect(languageOf('pt')).toBeUndefined();
     expect(languageOf(undefined)).toBeUndefined();
     expect(languageOf(42)).toBeUndefined();
   });
@@ -152,7 +179,7 @@ describe('the language of the profile', () => {
 
   it("leaves the page alone when the profile has the page's language, none, or one it does not offer", () => {
     const { kept, reload } = browser();
-    for (const value of ['en', undefined, 'de']) followProfileLanguage(value);
+    for (const value of ['en', undefined, 'pt']) followProfileLanguage(value);
     expect(kept.size).toBe(0);
     expect(reload).not.toHaveBeenCalled();
   });

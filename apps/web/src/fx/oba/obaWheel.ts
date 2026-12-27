@@ -1,8 +1,9 @@
-import type { Action, HexId, QueryEnv, SideId } from '@asl/engine';
-import { irDeclareIllegal, isNight, mortarIr, mortarIrIllegal, obaIrIllegal, pieceLabel, planeBatteries, planeEdgeHexes, planeEdgeIllegal, planeHex, planeOf, planeSightIllegal } from '@asl/rules';
+import type { Action, HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
+import { artilleryMissions, artilleryObservers, statics, irDeclareIllegal, isNight, mortarIr, mortarIrIllegal, obaIrIllegal, pieceLabel, planeBatteries, planeEdgeHexes, planeEdgeIllegal, planeHex, planeOf, planeSightIllegal } from '@asl/rules';
 import { MANDATORY_STEPS, MISSION_TYPES, OBA_CANCEL_ACTION, OBA_CONTACT_ACTION, OBA_CONVERT_ACTION, OBA_FFEC_REMOVE_ACTION, OBA_FFEC_SR_ACTION, OBA_FFE_NOW_ACTION, OBA_LEAVE_ACTION, accuracyOf, arIllegal, batteryState, correctIllegal, currentObserver, ffesAwaitingContact, isBarrageType, isPhoneDef, missionIllegal, obaContactOptions, obaMissionViews, onboardMission, preRegCount, preRegDirectIllegal, preRegHexes, type ObaMissionType } from '@asl/rules';
 import { action, group, type WheelItem } from '../../board/ActionWheel';
 import { t } from '../../i18n';
+import { hexNamer, pieceLabel as unitLabel } from '../../game/describe';
 import { batteryName } from './obaLabels';
 import { allHexes } from './obaGeom';
 import { missionName, type ObaPick } from './ObaMission';
@@ -219,4 +220,23 @@ export function obaMissionItems(env: QueryEnv, owner: SideId, hex: HexId, check:
     if (items.length) out.push(group(t('screen.obaMission.group', { battery }), items, { icon: '💥', hint: v.ffe?.mistaken && v.step === 'options' ? t('screen.obaMission.mistakenHint') : v.must ? t('screen.obaMission.mustHint') : MANDATORY_STEPS.includes(v.step) ? t('screen.obaMission.choiceHint') : t('screen.obaMission.groupHint') }));
   }
   return out;
+}
+
+/**
+ * Off-board artillery a card gives the side (SSR): at the start of its PFPh a leader calls a fire mission on `hex`. His LOS to
+ * it is checked once the call is made (ASLRB A6.11), so every leader who may observe is offered at every hex, each with the
+ * hex he stands in: two leaders of one kind (two 9-2s) are told apart only by where they are.
+ */
+export function ssrObaCallItems(env: QueryEnv, owner: SideId, hex: HexId, call: (observer: PieceId) => void): WheelItem[] {
+  const oba = artilleryMissions(env, owner);
+  if (!oba) return [];
+  const spotters = artilleryObservers(env, owner, hex);
+  const hexLabel = hexNamer(env);
+  const label = t('screen.obaCall.label', { mission: oba.label, left: oba.left });
+  const ssr = statics(env).scenario.ssr.find((r) => r.module === 'offboard-artillery' && (r.params as { side?: string } | undefined)?.side === owner);
+  const hint = t('screen.obaCall.hint', { contact: String(ssr?.params?.['contact'] ?? '?') });
+  const where = (l: Piece) => (l.loc.kind === 'hex' ? hexLabel(l.loc.hex) : '?');
+  if (spotters.length === 1) return [action(t('screen.obaCall.oneObserver', { label, observer: unitLabel(env, spotters[0]!), hex: where(spotters[0]!) }), () => call(spotters[0]!.id), { icon: '✸', hint })];
+  if (spotters.length > 1) return [group(label, spotters.map((l) => action(t('screen.obaCall.observer', { observer: unitLabel(env, l), hex: where(l) }), () => call(l.id), { hint })), { icon: '✸', hint })];
+  return [];
 }

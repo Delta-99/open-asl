@@ -133,6 +133,14 @@ export const aslWreckBlazeModule: RuleModule = {
       },
     });
 
+    // "A burning wreck does not provide the +1 TEM of 9.3 to Infantry in the same hex" (D10.3; D9.3 "the wreck is burning").
+    r.contribute({
+      id: 'asl.wreckBlaze.noCover',
+      query: 'vehicle.givesCover',
+      ref: 'ASLRB D9.3, D10.3',
+      apply: (v, { vehicle: id }, env) => v && env.state.pieces[id]?.tags[WRECK_BURNING_TAG] !== true,
+    });
+
     // ---------------------------------------------------------------- smoke on the LOS (B25.14, B25.2, A24.2, A24.4)
     r.contribute({
       id: 'asl.los.wreckBlaze',

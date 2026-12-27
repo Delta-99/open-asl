@@ -55,6 +55,8 @@ export const game = {
     'Pivoter sans MP en fin de phase, au lieu de tirer ({rule}) ; {after}',
   'game.vehicleEntries.turnAndFire':
     'Pour pivoter et tirer, choisissez « {entry} » et cliquez sur la cible hors de l’arc : le tir commence par le pivotement (DRM To Hit supplémentaire pour ce changement, SK4 3.2.4).',
+  'game.vehicleEntries.turnAndFireFull':
+    'Pour pivoter et tirer, choisissez « {entry} » et cliquez la cible hors de l’arc : le tir le fait d’abord pivoter (DRM To Hit du Case A pour le changement, ASLRB C5.1).',
   'game.pillboxRout.chipEnd': 'FIN DE DÉROUTE +{mf} MF',
   'game.pillboxRout.chipMf': '+{mf} MF',
   'game.pillboxRout.chipBarred': 'DÉROUTE INTERDITE',
@@ -220,6 +222,8 @@ export const game = {
   'game.deployEntries.hintKeepSecond':
     'NTC : DR {drm} ≤ moral {morale}. Réussi ou non, le squad et le {leader} ne font rien d’autre pendant cette RPh (ASLRB A1.31) ; le squad peut faire sauter une DC posée : le nouveau HS garde cette capacité, l’autre non (Q&A sur ASLRB A23.7)',
   'game.deployEntries.noLeader': 'Aucun leader requis (désarmé) : NTC ≤ {ntc}',
+  'game.deployEntries.spotterKeepSecond':
+    '{option}, le nouveau HS gardant la désignation de Spotter',
   'game.deployEntries.noLeaderKeepFirst':
     'Aucun leader requis (désarmé) : NTC ≤ {ntc} · ce pion pourra faire sauter la DC posée',
   'game.deployEntries.noLeaderKeepSecond':
@@ -359,6 +363,10 @@ export const game = {
   'game.counterNotes.repairOne': 'réparation sur un dr de 1',
   'game.counterNotes.repair': 'réparation sur un dr ≤ {repair}',
   'game.counterNotes.lightMortar': 'mortier léger de {caliber}mm',
+  'game.counterNotes.rclSw':
+    'canon sans recul de {caliber}mm : tire sur la table To Hit, utilisation non qualifiée par un Squad ou un Half-Squad, jamais par un SMC seul (ASLRB C12.1, C12.2)',
+  'game.counterNotes.rclBackblast':
+    'Backblast : ne tire jamais depuis un bâtiment, des décombres, une casemate, une grotte ou un véhicule, ni (sauf le 57mm américain) depuis un retranchement ; les unités amies de sa Location et de l’hex arrière passent en TI (ASLRB C12.23, C12.3)',
   'game.counterNotes.lightMortarBarrel': 'mortier léger de {caliber}mm ({barrel})',
   'game.counterNotes.rangeSpan': 'portée {min}–{max}',
   'game.counterNotes.range': 'portée {range}',
@@ -708,6 +716,11 @@ export const game = {
     one: '{count} renfort est encore hors carte. Il peut encore entrer pendant la phase de progression, mais d’un seul hex, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée (SK1 3.3).',
     other:
       '{count} renforts sont encore hors carte. Ils peuvent encore entrer pendant la phase de progression, mais d’un seul hex, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée (SK1 3.3).',
+  },
+  'game.endPhaseGuard.offBoardLater': {
+    one: '{count} renfort est encore hors carte. Le scénario lui permet d’entrer à ce tour ou à un tour ultérieur : il peut donc attendre hors carte.',
+    other:
+      '{count} renforts sont encore hors carte. Le scénario leur permet d’entrer à ce tour ou à un tour ultérieur : ils peuvent donc attendre hors carte.',
   },
   'game.endPhaseGuard.notMoved': {
     one: '{count} unité sur la carte n’a pas bougé.',
@@ -1132,9 +1145,23 @@ export const game = {
   'game.ordnance.directedBy': '{shot} · dirigé par {leader}',
   'game.ordnance.directedHint':
     '{hint} ; le DRM de leadership du {leader} modifie le DR de To Hit, et il ne dirige aucun autre tir pendant cette phase',
+  'game.spotters.entry': 'Désigner un Spotter pour le {mortar}…',
+  'game.spotters.entryOne': 'Désigner le {spotter} comme Spotter du {mortar}',
+  'game.spotters.entrySpotted': 'Spotter du {mortar} : {spotter}',
+  'game.spotters.hint':
+    'Une unité en Good Order dans l’hex du mortier ou adjacente sert de Spotter : le mortier peut alors tirer sur toute cible dans la LOS du Spotter, à +2 To Hit et avec une ROF de moins, et cette observation compte comme l’utilisation d’une SW par le Spotter (ASLRB C9.3)',
+  'game.spotters.none':
+    'Aucune unité en Good Order dans l’hex du mortier ou adjacente ne peut être son Spotter (ASLRB C9.3)',
+  'game.spotters.tag': '{unit} observe',
+  'game.spotters.tagHint': 'Désigner le {unit} comme Spotter du {mortar} (ASLRB C9.3)',
+  'game.spotters.pickWho': 'Qui observe pour le {mortar} ?',
+  'game.spotters.spottedBy': '{shot} · observé par {spotter} (+2)',
+  'game.spotters.spottedHint':
+    '{hint} ; tracé depuis la LOS du {spotter} et ses Hindrances, +2 To Hit et une ROF de moins, le {spotter} utilisant une SW cette phase (ASLRB C9.3, C9.31)',
   'game.ordnance.infantry': 'Infantry',
   'game.ordnance.area': 'Area',
   'game.ordnance.ife': 'IFE',
+  'game.ordnance.canister': 'Canister',
   'game.ordnance.vehicle': 'Vehicle',
   'game.ordnance.shotLabel': '{type} · {ammo}',
   'game.ordnance.shotLabelDepletion': '{type} · {ammo} (depl. {depletion})',
@@ -1169,9 +1196,22 @@ export const game = {
     'Visez un AFV ennemi sur la ligne « All MG » de la table To Hit, dans la portée normale de la MG ({range} hex) et sans FP réduite de moitié (SK4 4.1) : un coup au but fait un jet de To Kill (TK {tk1} à 1 hex, {tk6} à 6) moins le facteur de blindage touché ; pas de coup critique',
   'game.ordnance.vehicleHint':
     'Visez un véhicule ennemi : un coup au but fait un jet de To Kill ({ammo} TK {tk1} à 1 hex, {tk6} à 6, {tk12} à 12) moins le facteur de blindage touché ; coup critique sur un 2 original',
+  'game.ordnance.deliberateImmobilization': 'Véhicule · {ammo} · Deliberate Immobilization',
+  'game.ordnance.deliberateImmobilizationHint':
+    'Case G +5 To Hit, à 6 hex ou moins, seulement si le TK# de base ({tk}) dépasse l’AF de caisse le plus faible de la cible et qu’elle n’est ni Hull Down ni immobilisée : un coup sur la caisse l’immobilise, un coup sur la tourelle n’a aucun effet ; pas de DR To Kill, pas de DRM d’acquisition (ASLRB C5.7-C5.72)',
+  'game.ordnance.mpSplit': '{shot} · un MP',
+  'game.ordnance.mpSplitHint':
+    'Utilise un MP dépensé ici par le véhicule, quel que soit le Case J qui en résulte, et garde les autres pour d’autres tirs (ASLRB C6.17 : p. ex. J2, J1, J1, J, J sur cinq MP) ; le tir simple utilise le moins de MP pour le meilleur Case J',
+  'game.ordnance.latwWpEffect':
+    'Area Target Type sur sa propre table To Hit ({toHit}) ; le TEM de la cible ne compte que dans le NMC du WP ; WP épuisé sur un DR original ≥ {depletion} (ASLRB C13.46, C8.9)',
+  'game.ordnance.wpNoBackblast': 'WP (épuis. {depletion}) · +2 To Hit (sans Backblast)',
+  'game.ordnance.wpBackblast': 'WP (épuis. {depletion}) · subir le Backblast',
   'game.ordnance.ifeLabel': 'IFE ({fp} FP)',
   'game.ordnance.ifeHint':
     'Sur l’IFT comme une mitrailleuse : pas de jet de To Hit, ROF réduite de 1',
+  'game.ordnance.canisterLabel': 'Canister (C{depletion}, {fp} FP)',
+  'game.ordnance.canisterHint':
+    'Pas de jet To Hit : tiré vers un sommet d’hex à deux côtés d’hex, il attaque chaque Location de ce point sur l’IFT ; choisissez le sommet d’hex sur la carte',
   'game.sniper.sanNone':
     'Numéro d’activation du tireur d’élite : le Starter Kit n’a pas de tireur d’élite, aucun jet ne s’y rapporte donc',
   'game.sniper.san': 'Numéro d’activation du tireur d’élite {san} (ASLRB A14.1)',
@@ -1215,6 +1255,7 @@ export const game = {
   'game.sniper.randomSelection': 'Sélection aléatoire',
   'game.sniper.concealedUnit': 'unité dissimulée {n}',
   'game.sniper.unseenUnit': 'unité hors de vue {n}',
+  'game.sniper.inherentCrew': 'l’équipage intégré de {vehicle}',
   'game.sniper.sideSniper': 'le tireur d’élite du camp {side}',
   'game.sniper.enemySniper': 'le tireur d’élite ennemi',
   'game.sniper.locLevel': '{hex} niveau {level}',
@@ -1468,7 +1509,15 @@ export const game = {
     one: 'Mouvement minimum vers {hex} ({cost} MF) : {units} finit PIN et CX (A4.134)',
     other: 'Mouvement minimum vers {hex} ({cost} MF) : {units} finissent PIN et CX (A4.134)',
   },
+  'game.movementEntries.moveInto': 'Entrer en {hex}',
+  'game.movementEntries.moveIntoMf': 'Entrer en {hex} · {cost} MF',
+  'game.movementEntries.moveIntoMp': 'Entrer en {hex} · {cost} MP',
+  'game.movementEntries.moveIntoHint': '{movers} entrent en {hex} (un clic sur l’hex fait de même)',
   'game.movementEntries.notEnoughMf': 'MF insuffisants : coût double {cost} (A4.15)',
+  'game.movementEntries.shellholeOg': 'Entrer en {hex} (comme terrain découvert)',
+  'game.movementEntries.shellholeOgCost': 'Entrer en {hex} (comme terrain découvert) · {cost} MF',
+  'game.movementEntries.shellholeOgHint':
+    'Entrer au coût du terrain découvert au lieu de celui des trous d’obus : dans l’hex, pour le reste de cette MPh, pas de TEM de trous d’obus, et FFMO jusqu’à être PIN (B2.4, B1.13)',
   'game.movementEntries.ntc': 'NTC',
   'game.movementEntries.ntcDrm': 'NTC {drm}',
   'game.movementEntries.ntcDrmTerms': 'NTC {drm} {terms}',
@@ -1511,6 +1560,7 @@ export const game = {
   'game.describe.ammoApds': 'APDS',
   'game.describe.ammoSmoke': 'Smoke',
   'game.describe.ammoWp': 'WP',
+  'game.describe.ammoCanister': 'Canister',
   'game.describe.clearWire': 'barbelés',
   'game.describe.clearRubble': 'décombres',
   'game.describe.clearRoadblock': 'barrage routier',
@@ -1533,6 +1583,7 @@ export const game = {
     'un tir sur l’Area Target Type consomme toute la ROF d’un canon (il peut encore faire un Intensive Fire)',
   'game.describe.sniperAttackCause': 'attaque de tireur d’élite, {rule}, A17.11',
   'game.describe.woundSeverity': 'Gravité de blessure ({cause})',
+  'game.describe.manhandleRoll': 'Manhandling de {gun} vers {hex}',
   'game.describe.sniperAttackRule': 'Attaque de tireur d’élite ({rule})',
   'game.describe.modePrep': 'Tir d’appui',
   'game.describe.modeFirst': 'Defensive First Fire',
@@ -1563,6 +1614,7 @@ export const game = {
   'game.describe.sniperTargetUnseen': 'unité hors de vue {n}',
   'game.describe.strengthColumn': 'colonne {column}',
   'game.describe.strengthCowered': 'colonne {from}, Cowering jusqu’à la colonne {column}',
+  'game.describe.strengthCowerFinal': ', tireurs marqués Final Fire',
   'game.describe.strengthConscript': '{unit} conscrit',
   'game.describe.strengthGreen': '{unit} bleu, sans leader en Good Order avec lui',
   'game.describe.strengthCowerOne': 'Cowering d’une colonne',
@@ -1639,6 +1691,9 @@ export const game = {
   'game.describe.sniperEffectPinned': 'PIN',
   'game.describe.sniperEffectStun': 'son équipage CE secoué (D5.34)',
   'game.describe.sniperEffectStunRecall': 'son équipage CE marqué STUN, véhicule rappelé (D5.34)',
+  'game.describe.sniperEffectImmobilized': 'immobilisé (A14.33)',
+  'game.describe.sniperEffectCrewBroken': 'son équipage intégré démoralisé (A14.33)',
+  'game.describe.sniperEffectCrewPinned': 'son équipage intégré PIN (A14.33)',
   'game.describe.sniperEffectNone': 'aucun autre effet',
   'game.describe.sniperEffectDummy': 'une pile de leurres, éliminée',
   'game.describe.sniperEffectDummies': 'des leurres, éliminés',
@@ -1859,6 +1914,112 @@ export const game = {
   'game.describe.dmReassembled': '{unit} remonte {sw} (A9.8)',
   'game.describe.wreckBurning':
     '{vehicle} brûle : le DR To Kill {dr} vaut au plus la moitié du TK# final {limit} (C7.6)',
+  'game.describe.wreckBurningFt':
+    '{vehicle} brûle : le DR de destruction du FT, {dr}, est inférieur au TK# {limit} (C7.6)',
+  'game.describe.wreckBurningFt2': '{vehicle} brûle : un DR To Kill original de 2 au FT (C7.344)',
+  'game.describe.wreckBurningMol':
+    '{vehicle} brûle : le DR de destruction du MOL, {dr}, est inférieur au TK# {limit} (A22.612)',
+  'game.describe.wreckBurningArea':
+    '{vehicle} brûle : le Final DR {dr} est au plus la moitié du DR K/# {limit} (C1.55)',
+  'game.describe.wreckBurningCc':
+    '{vehicle} brûle : le DR de CC {dr} est au plus la moitié de la CCV {limit} (A11.5)',
+  'game.describe.wreckBurningCcUnlikely':
+    '{vehicle} brûle : un 1 au dé après un 2 original (A11.501)',
+  'game.describe.wreckBurningMines': '{vehicle} brûle : une attaque de mines A-T à 4KIA (B28.52)',
+  'game.describe.wreckBurningVehicleLine':
+    '{vehicle} brûle : le Final DR {dr} est au plus la moitié du Kill Number {limit} (A7.308)',
+  'game.describe.wreckBurningVehicleLineUnlikely':
+    '{vehicle} brûle : un 1 au dr d’Unlikely Kill (A7.309)',
+  'game.describe.passengersBoarded': '{units} sont montés à bord de {vehicle} (D6.4)',
+  'game.describe.gunLimbered':
+    '{unit} met {gun} en avant-train : ni l’un ni l’autre ne tire plus pendant ce tour de joueur (C10.2)',
+  'game.describe.gunUnlimbered':
+    '{unit} met {gun} en batterie : ni l’un ni l’autre ne tire plus pendant ce tour de joueur (C10.2)',
+  'game.describe.gunLimberedMany':
+    '{unit} mettent {gun} en avant-train : ni le canon ni eux ne tirent plus pendant ce tour de joueur (C10.2, C10.111)',
+  'game.describe.gunUnlimberedMany':
+    '{unit} mettent {gun} en batterie : ni le canon ni eux ne tirent plus pendant ce tour de joueur (C10.2, C10.111)',
+  'game.describe.towHooked': '{vehicle} attelle {gun} ({crew}) ; tous sont en TI (C10.11)',
+  'game.describe.towHookedLoad':
+    '{vehicle} attelle {gun} et embarque {crew} ; tous sont en TI (C10.11)',
+  'game.describe.towHookFailed':
+    '{vehicle} n’arrive pas à atteler {gun} : {crew} n’est plus adjacent, non PIN et en Good Order (D5.43)',
+  'game.describe.towHookFailedMany':
+    '{vehicle} n’arrive pas à atteler {gun} : {crew} ne sont plus tous adjacents, non PIN et en Good Order (D5.43)',
+  'game.describe.towUnhooked': '{vehicle} dételle {gun} ; {crew} le prend en charge (C10.12)',
+  'game.describe.towUnhookedMany':
+    '{vehicle} dételle {gun} ; {crew} le prennent en charge (C10.12, C10.111)',
+  'game.describe.towUnhookFailed':
+    '{vehicle} n’arrive pas à dételer {gun} : {crew} n’est plus en état de le prendre en charge (D5.43)',
+  'game.describe.towUnhookFailedMany':
+    '{vehicle} n’arrive pas à dételer {gun} : {crew} ne sont plus tous en état de le prendre en charge (D5.43)',
+  'game.describe.porteeLoaded': '{crew} charge {gun} en portee sur {vehicle} (C10.51)',
+  'game.describe.porteeUnloaded': '{crew} décharge {gun} de {vehicle} (C10.51)',
+  'game.describe.porteeFailed':
+    '{crew} n’arrive pas à (dé)charger {gun} : PIN ou démoralisé pendant sa MPh (C10.51)',
+  'game.describe.vehicleAbandoned': 'L’équipage de {vehicle} l’abandonne : {crew} à pied (D5.41)',
+  'game.describe.vehicleAbandonedUnhook':
+    'L’équipage de {vehicle} l’abandonne en dételant {gun} : {crew} à pied (D5.41)',
+  'game.describe.vehicleReentered': '{crew} entre dans {vehicle} comme équipage (D5.42)',
+  'game.describe.vehicleReenteredHook':
+    '{crew} entre dans {vehicle} comme équipage et attelle {gun} (D5.42, C10.11)',
+  'game.describe.vehicleReenterFailed':
+    '{crew} n’arrive pas à entrer dans {vehicle} : PIN ou démoralisé pendant sa MPh (D5.42)',
+  'game.describe.passengersUnloaded': '{units} ont débarqué sous {vehicle} (D6.5)',
+  'game.describe.passengerForcedRout':
+    '{unit}, démoralisé à bord du {vehicle} abandonné, fait sa déroute sous lui, sous DM (D6.1)',
+  'game.describe.passengerSurvived':
+    '{unit} : DR de survie {dice} ≤ CS {cs} : sort sous l’épave de {vehicle} (D6.9)',
+  'game.describe.passengerLost':
+    '{unit} : DR de survie {dice} > CS {cs} : perdu avec {vehicle} (D6.9)',
+  'game.describe.passengerBurned': '{unit} est perdu avec l’épave en feu de {vehicle} (A7.308)',
+  'game.describe.passengerCc':
+    '{unit} est perdu avec {vehicle}, éliminé en combat rapproché (A11.611)',
+  'game.describe.passengerNoSurvival':
+    '{unit} est perdu avec {vehicle} : pas de DR de survie (D6.9)',
+  'game.describe.vehicleLineKill':
+    '{vehicle} sur la ligne ★ Vehicle, {column} FP : Final DR {dr} < Kill {kill}, éliminé (A7.308)',
+  'game.describe.vehicleLineBurning':
+    '{vehicle} sur la ligne ★ Vehicle, {column} FP : Final DR {dr} ≤ moitié du Kill {kill}, une épave en feu (A7.308)',
+  'game.describe.vehicleLineImmobilized':
+    '{vehicle} sur la ligne ★ Vehicle, {column} FP : Final DR {dr} = Kill {kill}, immobilisé (A7.308)',
+  'game.describe.vehicleLineNone':
+    '{vehicle} sur la ligne ★ Vehicle, {column} FP : Final DR {dr} > Kill {kill}, sans effet (A7.308)',
+  'game.describe.vehicleLineUnlikely': '(dr d’Unlikely Kill {dr}, A7.309)',
+  'game.describe.unarmoredTkKill':
+    'Coup {ammo} sur {vehicle} non blindé : DR TK {dice} < {tk}, détruit (D6.71)',
+  'game.describe.unarmoredTkImmobilized':
+    'Coup {ammo} sur {vehicle} non blindé : DR TK {dice} = {tk}, immobilisé (D6.71)',
+  'game.describe.unarmoredTkMiss':
+    'Coup {ammo} sur {vehicle} non blindé : DR TK {dice} > {tk}, sans effet (D6.71, C7.311)',
+  'game.describe.unarmoredTkDud':
+    'Coup {ammo} sur {vehicle} non blindé : DR TK {dice}, un raté (C7.35)',
+  'game.describe.generalCollateral':
+    'General Collateral Attack contre l’équipage et les passagers de {vehicle} : {column} FP, DR {dr} : {result} (D.8B)',
+  'game.describe.specificCollateral':
+    'Specific Collateral Attack contre l’équipage et les passagers de {vehicle} : {column} FP, DR {dr} : {result} (D.8A)',
+  'game.describe.wreckBurningRedCs': '(CS# rouge : -1 au DR)',
+  'game.describe.crewSurvivalYes':
+    '{vehicle} : DR de Crew Survival {dice} ≤ CS {cs} : son équipage survit, sous l’épave, en mouvement hasardeux (D5.6)',
+  'game.describe.crewSurvivalNo':
+    '{vehicle} : DR de Crew Survival {dice} > CS {cs} : son équipage est perdu (D5.6)',
+  'game.describe.crewSurvivalNone':
+    '{vehicle} : un cs# en minuscule ne donne à son équipage aucun DR de Crew Survival (D5.6)',
+  'game.describe.immobTcPassed':
+    '{vehicle} : TC d’immobilisation {dice} contre {morale} : l’équipage reste (D5.5)',
+  'game.describe.immobTcFailed':
+    '{vehicle} : TC d’immobilisation {dice} contre {morale} : l’équipage évacue sous le véhicule ; celui-ci est abandonné (D5.5)',
+  'game.describe.immobTcWouldHave': 'Un DR original de 5 l’aurait détruit ou mis en Shock :',
+  'game.describe.wreckSpreadFlame':
+    '{vehicle} en feu propage le feu à {to} : DR {dice} ≥ {needed}, une Flame (B25.6)',
+  'game.describe.wreckSpreadNone':
+    '{vehicle} en feu ne propage pas le feu à {to} : DR {dice} < {needed} (B25.6)',
+  'game.describe.wreckSpreadHeavy':
+    'Heavy Winds : {vehicle} en feu propage le feu à {to}, une Flame (B25.63)',
+  'game.describe.wreckSpreadGust':
+    'Rafales : {vehicle} en feu propage le feu à {to}, une Flame (B25.651)',
+  'game.describe.wreckBlazeGone':
+    '{loc} est un Blaze : l’épave en feu de {vehicle} est retirée (B25.14)',
   'game.describe.swAssembled': '{rule} : {unit} assemble {sw}',
   'game.describe.onceDrNmcConcealment':
     'chaque MMC en Good Order non empilé avec un leader en Good Order fait un NMC',
@@ -1981,10 +2142,75 @@ export const game = {
     'coup au but en caisse sur {target} : aucun effet, il est en défilement de caisse dans la tranchée (ASLRB B27.52, D4.2)',
   'game.describe.hdHullHitRoadblock':
     'coup au but en caisse sur {target} : aucun effet, il est en défilement de caisse derrière le barrage routier (ASLRB B9.36, D4.2)',
+  'game.describe.caseGImmobilized':
+    '{target} : coup sur la caisse, immobilisé par la tentative de Deliberate Immobilization (ASLRB C5.72)',
+  'game.describe.caseGTurret':
+    '{target} : coup sur la tourelle, sans effet sur une tentative de Deliberate Immobilization (ASLRB C5.72)',
+  'game.describe.boreSightSet': '{weapon} fait un Bore Sighting sur {loc} (ASLRB C6.42)',
+  'game.describe.boreSightCleared': '{weapon} : Bore Sighting effacé',
+  'game.describe.bombardArea':
+    'Bombardement par le camp {side} : {area} désignée, {count} hex (C1.81)',
+  'game.describe.bombardSpared':
+    'Bombardement : les six dr sont {dr} (finals {finals}) ; rangées {coords} épargnées ({spared} hex), {attacked} hex bombardés (C1.81)',
+  'game.describe.bombardCheck':
+    'NMC de bombardement : {what} en {hex}, DR {dr} contre {ml} : {outcome} (C1.82)',
+  'game.describe.bombardWhat.building': 'le bâtiment',
+  'game.describe.bombardWhat.pillbox': 'la casemate',
+  'game.describe.bombardWhat.wire': 'les barbelés',
+  'game.describe.bombardWhat.roadblock': 'le barrage routier',
+  'game.describe.bombardWhat.mines': 'le champ de mines',
+  'game.describe.bombardWhat.vehicle': 'un véhicule',
+  'game.describe.bombardWhat.weapon': 'une arme',
+  'game.describe.bombardWhat.dummy': 'une pile « ? »',
+  'game.describe.bombardOutcome.passed': 'réussi',
+  'game.describe.bombardOutcome.rubbled': 'réduit en décombres',
+  'game.describe.bombardOutcome.rubbledFrom': 'réduit en décombres à partir du niveau {level}',
+  'game.describe.bombardOutcome.destroyed': 'détruit avec son contenu',
+  'game.describe.bombardOutcome.eliminated': 'éliminé',
+  'game.describe.bombardOutcome.immobilized': 'immobilisé',
+  'game.describe.bombardOutcome.malfunctioned': 'en panne',
+  'game.describe.bombardDone': 'Bombardement terminé : la partie commence (C1.8)',
+  'game.describe.shellholeFfe':
+    'Trous d’obus en {hex} : un KIA original d’un FFE HE de 150+mm (B2.1)',
+  'game.describe.shellholeBombard': 'Trous d’obus en {hex} dus au bombardement (C1.823)',
+  'game.describe.boreSightDone': 'Bore Sighting noté ({side}, ASLRB C6.42)',
+  'game.describe.boreSightRevealed':
+    '{weapon} avait fait un Bore Sighting sur {loc} : Case M -2 (ASLRB C6.4)',
+  'game.describe.boreSightLost': '{weapon} : Bore Sighting perdu, {reason} (ASLRB C6.43)',
   'game.describe.hdChosenTem':
     '{vehicle} : le TEM de l’hex est retenu à la place du défilement de caisse pour ce tir (ASLRB B9.36, D4.2)',
+  'game.describe.gunDuelVehicle':
+    'Gun Duel (C2.2401) : {vehicle} répond à {weapon} ; DRM de Gun Duel {vDrm} contre {dDrm} : {vehicle} tire en premier',
+  'game.describe.gunDuelDefender':
+    'Gun Duel (C2.2401) : {vehicle} répond à {weapon} ; DRM de Gun Duel {vDrm} contre {dDrm} : {weapon} tire en premier',
+  'game.describe.gunDuelDrOffVehicle':
+    'Gun Duel (C2.2401) : {vehicle} répond à {weapon} ; DRM de Gun Duel égaux ({vDrm}), DR To Hit final {vFinal} contre {dFinal} : {vehicle} tire en premier',
+  'game.describe.gunDuelDrOffDefender':
+    'Gun Duel (C2.2401) : {vehicle} répond à {weapon} ; DRM de Gun Duel égaux ({vDrm}), DR To Hit final {vFinal} contre {dFinal} : {weapon} tire en premier',
+  'game.describe.gunDuelSimultaneous':
+    'Gun Duel (C2.2401) : {vehicle} répond à {weapon} ; DRM de Gun Duel égaux ({vDrm}) et DR To Hit finals égaux ({vFinal}) : les deux tirs sont simultanés',
+  'game.describe.gunDuelBffDefender':
+    'Gun Duel (C5.33) : {weapon} répond au Bounding First Fire de {vehicle} ; DRM de Gun Duel {dDrm} contre {vDrm} : {weapon} tire en premier',
+  'game.describe.gunDuelBffDrOffVehicle':
+    'Gun Duel (C5.33) : {weapon} répond au Bounding First Fire de {vehicle} ; DRM de Gun Duel égaux ({vDrm}), Final DR {dFinal} contre {vFinal} : {vehicle} tire en premier',
+  'game.describe.gunDuelBffDrOffDefender':
+    'Gun Duel (C5.33) : {weapon} répond au Bounding First Fire de {vehicle} ; DRM de Gun Duel égaux ({vDrm}), Final DR {dFinal} contre {vFinal} : {weapon} tire en premier',
+  'game.describe.gunDuelBffSimultaneous':
+    'Gun Duel (C5.33) : {weapon} répond au Bounding First Fire de {vehicle} ; DRM de Gun Duel égaux ({vDrm}) et Final DR égaux ({vFinal}) : les deux tirs sont simultanés',
+  'game.describe.gunDuelVoidVehicle':
+    'Le tir de Gun Duel de {vehicle} est annulé : il ne peut plus tirer (C2.2401)',
+  'game.describe.gunDuelVoidDefender':
+    'Le tir de {weapon} est annulé : il ne peut plus tirer (C2.2401)',
   'game.describe.hdChosenHullDown':
     '{vehicle} : en défilement de caisse pour ce tir (ASLRB B9.36, D4.2)',
+  'game.describe.rclBackblast':
+    'Backblast de {weapon} en {zone} : personne n’y est touché (ASLRB C12.3, C12.31)',
+  'game.describe.rclBackblastTi':
+    'Backblast de {weapon} en {zone} : {units} en TI pour le reste du tour de joueur (ASLRB C12.31)',
+  'game.describe.rclFlame':
+    'Backblast de RCL en {hex} : DR de Flame {dice} contre Kindle # {needed} : pas de feu (ASLRB C12.4)',
+  'game.describe.rclFlameFlame':
+    'Backblast de RCL en {hex} : DR de Flame {dice} contre Kindle # {needed} : une Flame (ASLRB C12.4)',
   'game.describe.manhandleTi':
     '{units} : TI pour le reste du tour de joueur, la poussée est terminée (ASLRB C10.3, A4.8)',
   'game.describe.vehicleRecuperationShockRecovers':
@@ -2540,6 +2766,14 @@ export const game = {
     '{unit}, test de Panzerfaust : dr {roll} (un dr final de 1 à 3 trouve un PF) → pas de PF',
   'game.describe.pfCheckPinned':
     '{unit}, test de Panzerfaust : dr {roll} (un dr final de 1 à 3 trouve un PF) → pas de PF, PIN (6 original)',
+  'game.describe.pfCheckReduced':
+    '{unit} test de Panzerfaust : dr {roll} → un 6 original en étant PIN : Casualty Reduction (Berserk ou héroïque, ASLRB C13.31)',
+  'game.describe.atmmPlaced':
+    '{unit} test d’ATMM contre {vehicle} : dr {roll} (un final de 1-3 en place une) → -3 à l’attaque en CC',
+  'game.describe.atmmNone':
+    '{unit} test d’ATMM contre {vehicle} : dr {roll} → personne en position ; l’attaque en CC se poursuit sans',
+  'game.describe.atmmPinned':
+    '{unit} test d’ATMM contre {vehicle} : dr {roll} → un 6 original : PIN (CCV -1), l’attaque se poursuit',
   'game.describe.pfCheckBroken':
     '{unit}, test de Panzerfaust : dr {roll} (un dr final de 1 à 3 trouve un PF) → pas de PF, démoralisé (6 original alors qu’il était PIN)',
   'game.describe.rowTarget': 'Cible',
@@ -2557,6 +2791,24 @@ export const game = {
     '{weapon} (tiré par {firer} et {helper} comme un MMC non qualifié, A21.13)',
   'game.describe.shotFiredAsLightMortar':
     '{weapon} (tiré par {firer} seul, comme mortier léger : pas de ROF multiple, C9.2)',
+  'game.describe.shotSpottedBy': '{weapon} (observé par {spotter}, C9.3)',
+  'game.describe.spotterDesignated': '{spotter} est le Spotter de {mortar} (C9.3)',
+  'game.describe.spotterPassed':
+    '{spotter} garde la désignation de Spotter de {mortar} (A1.31, C9.3)',
+  'game.describe.spotterLost':
+    '{mortar} a perdu son Spotter {spotter} ({reason}) : un nouveau à partir du début de la prochaine MPh de son propriétaire (C9.3)',
+  'game.describe.spotterLostEliminated': 'éliminé',
+  'game.describe.spotterLostBroken': 'démoralisé',
+  'game.describe.spotterLostCaptured': 'capturé',
+  'game.describe.spotterDue':
+    'Un nouveau Spotter peut maintenant être désigné pour {mortars} (C9.3)',
+  'game.describe.spotterAcqLost':
+    '{mortar} perd l’acquisition obtenue par son Spotter (C9.31, C6.5)',
+  'game.describe.spotterBreakdown':
+    '{mortar}, désigné pour un tir d’opportunité, n’avait aucun Spotter capable d’observer ni aucune cible dans sa LOS : panne {dr} contre B{b}, {result} (C9.3)',
+  'game.describe.spotterBreakdownNone': 'sans effet',
+  'game.describe.spotterBreakdownMalf': 'en panne',
+  'game.describe.spotterBreakdownRemoved': 'retiré',
   'game.describe.shotFiredByHero':
     '{weapon} (tiré par {firer} en héros, comme une arme capturée tirée par un équipage ennemi, A15.23)',
   'game.describe.shot':
@@ -2574,6 +2826,20 @@ export const game = {
   'game.describe.shotRowTh': 'TH {th}',
   'game.describe.shotRowThRed': 'TH {th} (rouge)',
   'game.describe.shotRowResult': 'DR final {final} contre TH {th}',
+  'game.describe.rowBasicTh': 'TH# de base',
+  'game.describe.shotRowBasicTh': 'TH# de base {basic} (C3), TH# modifié {th} (C4)',
+  'game.describe.shotRowBasicThNone': 'aucune modification C4',
+  'game.describe.rowSubDr': 'dr suivant',
+  'game.describe.shotSubDrImprobable':
+    'dr {dr} : Improbable Hit (1 CH, 2 tourelle, 3 caisse, 4-6 raté ; C3.6)',
+  'game.describe.shotSubDr': 'dr {dr} après le 2 original (C3.7)',
+  'game.describe.shotSubDrText': ' (dr suivant {dr})',
+  'game.describe.multipleHit':
+    '{weapon} : Multiple Hits (C3.8) : DR d’effet {first} et {second}, le tireur utilise le DR {n}',
+  'game.describe.multipleHitDeclined':
+    '{weapon} : Multiple Hits (C3.8) : DR d’effet {first} ; le tireur ne lance pas le second',
+  'game.describe.multipleHitForfeited':
+    '{weapon} : Multiple Hits (C3.8) : le second coup, sur la caisse d’une cible Hull Down, est sans effet',
   'game.describe.depletionKept':
     '{ammo}, Depletion Number {n}, DR original {dr} : le canon dispose de {ammo} et pourra de nouveau tenter d’en tirer',
   'game.describe.depletionLast':
@@ -2600,6 +2866,10 @@ export const game = {
   'game.describe.wpHitCh':
     'Coup au but de WP : NMC pour {units} ({mod}, coup critique : TEM ajouté)',
   'game.describe.wpHitTem': 'Coup au but de WP : NMC pour {units} ({mod} : TEM soustrait)',
+  'game.describe.canister':
+    '{weapon} tire en Canister sur {at} : DR IFT {dr}, valable aussi pour l’épuisement, la panne et la ROF',
+  'game.describe.canisterNoAmmo':
+    '{weapon} sur {at} : DR IFT {dr} au-dessus du Depletion Number du Canister — pas de Canister : il n’a pas tiré',
   'game.describe.noLosNoAmmo':
     '{weapon} sur {target} : pas de LOS ({blockedBy}) — et pas de munitions : aucun tir',
   'game.describe.noLosFired':
@@ -3052,6 +3322,18 @@ export const game = {
     one: '{gun} pivote de {count} sommet d’hex en étant poussé',
     other: '{gun} pivote de {count} sommets d’hex en étant poussé',
   },
+  'game.describe.gunCaLimber': {
+    one: '{gun} pivote de {count} sommet d’hex lors de sa mise en avant-train ou en batterie',
+    other: '{gun} pivote de {count} sommets d’hex lors de sa mise en avant-train ou en batterie',
+  },
+  'game.describe.gunCaTow': {
+    one: '{gun} pivote de {count} sommet d’hex lorsqu’il est attelé ou dételé',
+    other: '{gun} pivote de {count} sommets d’hex lorsqu’il est attelé ou dételé',
+  },
+  'game.describe.gunCaVehicle': {
+    one: '{gun} pivote de {count} sommet d’hex avec son véhicule (en portee)',
+    other: '{gun} pivote de {count} sommets d’hex avec son véhicule (en portee)',
+  },
   'game.describe.gunCaEndOfPhase': {
     one: '{gun} pivote de {count} sommet d’hex (fin de la phase de tir : il ne peut plus bouger pendant ce tour de joueur)',
     other:
@@ -3066,6 +3348,27 @@ export const game = {
   'game.describe.vehicleFacedHullAndTurret': 'sa caisse et sa tourelle',
   'game.describe.gunCaptured': '{gun} capturé par {by}',
   'game.describe.gunDestroyed': '{gun} détruit ({reason})',
+  'game.describe.gunDirectHitElim':
+    'Coup direct : {gun} subit le {result} au DR {dr}, éliminé avec l’infanterie qui le sert (ASLRB C11.4, C11.6)',
+  'game.describe.gunDirectHitMalf':
+    'Coup direct : {gun} subit le K au DR {dr}, en panne, et l’infanterie qui le sert subit une Casualty Reduction (ASLRB C11.4, C11.6)',
+  'game.describe.gunDirectHitCh':
+    'Coup critique : {gun} détruit avec l’infanterie qui le sert (ASLRB C3.7, C11.4)',
+  'game.describe.gunThMissed':
+    'Manqués selon leur propre nombre To Hit ({th} pour le tir) : {missed} (ASLRB C11.2)',
+  'game.describe.gunThMissedUnit': '{unit} (+{extra})',
+  'game.describe.gunThMissedConcealed':
+    'les unités dissimulées (+{extra} Target Size et emplacement, ASLRB A12.2)',
+  'game.describe.gunRandomKia':
+    '{gun} : dr de destruction du canon {dr} : KIA, éliminé (ASLRB A9.74, C11.6)',
+  'game.describe.gunRandomK':
+    '{gun} : dr de destruction du canon {dr} : K, en panne (éliminé s’il l’était déjà) (ASLRB A9.74, C11.6)',
+  'game.describe.gunRandomNone':
+    '{gun} : dr de destruction du canon {dr} : sans effet (ASLRB A9.74, C11.6)',
+  'game.describe.gunEmplacementLost':
+    '{gun} perd son emplacement : {unit} a renoncé au Wall Advantage (ASLRB C11.3, B9.322)',
+  'game.describe.gunManhandleLowAmmo':
+    '{gun} : un marqueur Low Ammo est placé dessus avant de le pousser (-2)',
   'game.describe.gunManhandleMoved':
     'Manhandling de {gun} vers {hex} : DR {dr} contre M{m} — déplacé, peut continuer',
   'game.describe.gunManhandleStopped':
@@ -3223,6 +3526,8 @@ export const game = {
   'game.describe.concealLostWhySetupUnseen': 'mise en place hors de vue',
   'game.describe.concealLostWhyEndOfTurn': 'hors de vue à la fin de son tour de joueur',
   'game.describe.concealLostWhyFire': 'tir dans la LOS d’un ennemi en Good Order',
+  'game.describe.concealLostWhyRcl':
+    'a tiré au canon sans recul dans la LOS d’un ennemi en Good Order, à n’importe quelle portée (ASLRB C12.22)',
   'game.describe.concealLostWhyHit': 'résultat d’une attaque subi',
   'game.describe.concealLostWhySmoke': 'tentative de Smoke',
   'game.describe.concealLostWhyDc': 'tentative de placement de DC',
@@ -3463,6 +3768,147 @@ export const game = {
   'game.describe.hipBeneathCz':
     '{unit} caché en {hex} passe sous un « ? » : hors du terrain de Concealment, il est dans la LOS d’une unité terrestre ennemie en Good Order (ASLRB A12.34)',
   'game.describe.hipRevealed': '{unit} caché révélé en {hex} : {why}',
+  'game.describe.c1obaContact': '{battery} : {what} DR {dr}{drm}, il faut ≤ {need} : {result}',
+  'game.describe.c1obaContactBy':
+    '{battery} : {by} fait un DR de {what} {dr}{drm}, il faut ≤ {need} : {result}',
+  'game.describe.c1obaContactAuto':
+    '{battery} : l’observateur hors carte établit le Contact (automatique, C1.63)',
+  'game.describe.c1obaWhatContact': 'Radio Contact',
+  'game.describe.c1obaWhatMaintenance': 'Maintenance',
+  'game.describe.c1obaWhatPhone': 'Field Phone Contact',
+  'game.describe.c1obaMade': 'Contact',
+  'game.describe.c1obaMaintained': 'Contact maintenu',
+  'game.describe.c1obaFailed': 'pas de Contact',
+  'game.describe.c1obaBroke': '12 original : la radio tombe en panne (C1.22)',
+  'game.describe.c1obaPhoneBroke': '12 original : le Field Phone est éliminé (C1.23)',
+  'game.describe.c1obaDrawBlack': '{battery} : jeton de Battery Access tiré : noir, Access (C1.21)',
+  'game.describe.c1obaDrawRed':
+    '{battery} : jeton de Battery Access tiré : rouge, pas d’Access (C1.21)',
+  'game.describe.c1obaDrawLost':
+    '{battery} : deuxième jeton rouge tiré : Battery Access perdu pour le scénario (C1.21)',
+  'game.describe.c1obaDrawExtra':
+    '{battery} : jeton supplémentaire tiré ({chit}) et remélangé dans la pioche (C1.21, C1.211)',
+  'game.describe.c1obaChitBlack': 'noir',
+  'game.describe.c1obaChitRed': 'rouge',
+  'game.describe.c1obaLostVoluntary':
+    '{battery} : Contact abandonné volontairement ({why}) : Battery Access perdu (C1.22)',
+  'game.describe.c1obaLostInvoluntary':
+    '{battery} : Contact perdu ({why}) ; Battery Access conservé (C1.22)',
+  'game.describe.c1obaWhyNoRoll': 'aucun jet au début de la phase',
+  'game.describe.c1obaWhyRout': 'l’observateur a accompagné une déroute, A10.711',
+  'game.describe.c1obaWhyGone': 'l’observateur n’est plus là',
+  'game.describe.c1obaWhyNotGoodOrder': 'l’observateur n’est plus en Good Order, C1.61',
+  'game.describe.c1obaWhyRadio': 'l’observateur n’a pas de radio en état de marche',
+  'game.describe.c1obaLineCut':
+    '{battery} : la ligne du Field Phone est coupée et le téléphone retiré (C1.23)',
+  'game.describe.e12CreepBlack':
+    '{battery} : le tirage d’Access du Creeping Barrage est noir : il commence au premier tour de jeu (E12.72)',
+  'game.describe.e12CreepTiming':
+    '{battery} : le tirage d’Access du Creeping Barrage est rouge ; dr de Timing {dr} : {n} tour(s) d’avant-partie (E12.72)',
+  'game.describe.e12CreepExchanged':
+    '{battery} : ses tours d’avant-partie terminés, le jeton rouge est échangé contre un noir (E12.72)',
+  'game.describe.e12CreepPreGame': '{battery} : tour d’avant-partie {n}, {phase} (E12.72)',
+  'game.describe.e12CreepLiftTurns':
+    '{battery} : le Creeping Barrage se lève (Lift), ses {n} tours de jeu écoulés (E12.76)',
+  'game.describe.e12CreepLiftNone':
+    '{battery} : le Creeping Barrage se lève (Lift) : aucun hex plus proche de son Aiming Hex vers lequel le corriger (E12.76)',
+  'game.describe.e1IrUsageOk': '{weapon} : dr d’utilisation IR {dr} : réussi (E1.931)',
+  'game.describe.e1IrUsageFail': '{weapon} : dr d’utilisation IR {dr} : échec, pas d’IR (E1.931)',
+  'game.describe.e1IrMalf': '{weapon} : DR To Hit d’IR {dr} ≥ B{b} : panne, pas d’IR (E1.932)',
+  'game.describe.e1IrFired': {
+    one: '{weapon} : IR par la méthode {method} sur {from} ; DR {white}+{coloured} : {count} hex vers {hex} (E1.932)',
+    other:
+      '{weapon} : IR par la méthode {method} sur {from} ; DR {white}+{coloured} : {count} hex vers {hex} (E1.932)',
+  },
+  'game.describe.e1IrDone':
+    '{battery} : Fire Mission IR terminée ; {n} jeton(s) noir(s) remis dans la pioche (E1.931)',
+  'game.describe.e1Gunflash': 'Gunflash en {hexes} (E1.8)',
+  'game.describe.e1ClearedFlash':
+    'Fin de l’AFPh : les Gunflashes de First Fire et de Final Fire sont retirés (E1.8)',
+  'game.describe.e1ClearedTurn':
+    'Nouveau tour de joueur : les Gunflashes et les IR sont retirés (E1.8, E1.923)',
+  'game.describe.e7Sighted':
+    '{battery} : Observation Plane au-dessus de {edge} : DR de Sighting TC {dr}{drm} = {final} : cible repérée vers {hex} (E7.61)',
+  'game.describe.e7NotSighted':
+    '{battery} : Observation Plane au-dessus de {edge} : DR de Sighting TC {dr}{drm} = {final} : aucune cible repérée vers {hex} (E7.61)',
+  'game.describe.e7MistakeTail': ' ; une Mistaken Attack (E7.62)',
+  'game.describe.e7RecallTail': ' ; l’avion est rappelé (Recall) à la fin de la phase (E7.31)',
+  'game.describe.e7EdgeOwn':
+    '{battery} : l’Observation Plane observe désormais depuis {hex} (E7.61)',
+  'game.describe.e7Edge':
+    '{battery} : le camp {side} déplace l’Observation Plane en {hex} pour sa Mistaken Attack (E7.62)',
+  'game.describe.e7Recall': '{battery} : l’Observation Plane est rappelé (Recall) (E7.31)',
+  'game.describe.e7Mistake': '{battery} : Mistaken Attack sur {unit} en {hex} (E7.62)',
+  'game.describe.c1obaAr': '{battery} : AR placé en {hex} (C1.3)',
+  'game.describe.c1obaArCorrect': '{battery} : AR placé en {hex} pour une correction (C1.4)',
+  'game.describe.c1obaArMistaken':
+    '{battery} : l’AR {side} en {hex} corrige le FFE de la Mistaken Attack (E7.62)',
+  'game.describe.c1obaNoLos':
+    '{battery} : pas de LOS vers {hex} ; l’AR est retiré et l’observateur a terminé pour la phase (C1.3)',
+  'game.describe.c1obaAccHit':
+    '{battery} : Accuracy dr {dr}{drm}, il faut ≤ {need} : précis (C1.3)',
+  'game.describe.c1obaAccMiss':
+    '{battery} : Accuracy dr {dr}{drm}, il faut ≤ {need} : imprécis (C1.3)',
+  'game.describe.c1obaAccImpossible':
+    '{battery} : drm{drm} contre ≤ {need} ; il ne peut pas être précis, donc pas de dr (C1.4)',
+  'game.describe.c1obaAccNever': '{battery} : l’OBA russe n’est jamais précis (A25.212)',
+  'game.describe.c1obaAccRocket':
+    '{battery} : la Rocket OBA n’a pas d’Accuracy dr ; son erreur est automatique (C1.9)',
+  'game.describe.c1obaAccMust':
+    '{battery} : il devait être corrigé, donc pas d’Accuracy dr (C1.335)',
+  'game.describe.c1obaError': {
+    one: '{battery} : Error DR coloré {coloured}, blanc {white} : {count} hex vers le côté d’hex {coloured}, jusqu’en {to} (C1.31)',
+    other:
+      '{battery} : Error DR coloré {coloured}, blanc {white} : {count} hex vers le côté d’hex {coloured}, jusqu’en {to} (C1.31)',
+  },
+  'game.describe.c1obaErrorCreep':
+    '{battery} : dr d’erreur {dr} : un hex vers le côté d’hex {dr}, jusqu’en {to} (E12.74)',
+  'game.describe.c1obaOffMap': 'un hex hors de la carte',
+  'game.describe.c1obaSr': '{battery} : le SR tombe en {hex}',
+  'game.describe.c1obaSrNoConvert':
+    '{battery} : le SR tombe en {hex} ; il reste un SR, faute d’y remplir les conditions pour le convertir (C1.332, C1.333)',
+  'game.describe.c1obaSrFromFfeC': '{battery} : le FFE:C est remplacé par un SR en {hex} (C1.341)',
+  'game.describe.c1obaFfeType': '{battery} : FFE:1 ({mission}) en {hex} (C1.333, C1.7)',
+  'game.describe.c1obaFfeDirect':
+    '{battery} : FFE:1 ({mission}) en {hex}, sans SR : son AR était dans un hex Pre-Registered (C1.731)',
+  'game.describe.c1obaFfeMistaken':
+    '{battery} : FFE:1 ({mission}) en {hex}, une Mistaken Attack sans SR (E7.62)',
+  'game.describe.c1obaFfeRocket':
+    '{battery} : FFE:1 ({mission}) en {hex}, là où son AR s’est arrêté : la Rocket OBA ne place pas de SR (C1.9)',
+  'game.describe.c1obaPreReg': '{battery} : l’AR en {hex} est dans un hex Pre-Registered (C1.73)',
+  'game.describe.c1obaPreRegDirect':
+    '{battery} : l’AR en {hex} est dans un hex Pre-Registered ; un FFE:1 de {mission} y tombe directement (C1.731)',
+  'game.describe.c1obaAccPreRegHit':
+    '{battery} : Accuracy dr {dr}, il faut ≤ 4 dans un hex Pre-Registered : précis (C1.732)',
+  'game.describe.c1obaAccPreRegMiss':
+    '{battery} : Accuracy dr {dr}, il faut ≤ 4 dans un hex Pre-Registered : imprécis (C1.732)',
+  'game.describe.c1obaErrorHalved': {
+    one: '{battery} : Error DR coloré {coloured}, blanc {white} divisé par deux : {count} hex vers le côté d’hex {coloured}, jusqu’en {to} (C1.31, C1.732)',
+    other:
+      '{battery} : Error DR coloré {coloured}, blanc {white} divisé par deux : {count} hex vers le côté d’hex {coloured}, jusqu’en {to} (C1.31, C1.732)',
+  },
+  'game.describe.c1obaFfeSmoke':
+    '{battery} : {stage} en {hex} résolu : SMOKE en {smoke} ; {barred} hex exclu(s) (C1.71)',
+  'game.describe.c1obaFfeWp':
+    '{battery} : {stage} en {hex} résolu : WP en {smoke} ; {rolls} (C1.71, C3.76)',
+  'game.describe.c1obaFfeMoved': '{battery} : le FFE est corrigé vers {hex} (C1.4)',
+  'game.describe.c1obaFfeFire':
+    '{battery} : {stage} en {hex} résolu, {fp} FP par hex : {rolls} (C1.5)',
+  'game.describe.c1obaFfeFireNone':
+    '{battery} : {stage} en {hex} résolu : rien à attaquer dans la Blast Area (C1.5)',
+  'game.describe.c1obaFfeRoll': '{hex} DR {dr}{ch} : {results}',
+  'game.describe.c1obaFfeCh': ' (coup critique)',
+  'game.describe.c1obaFfeFlip': '{battery} : le FFE en {hex} devient {to} (C1.5)',
+  'game.describe.c1obaFfeEnter':
+    '{battery} : le FFE attaque les unités qui entrent en {hex} : DR {dr}, final {final}, {result} (C1.51)',
+  'game.describe.c1obaLeftSr': '{battery} : le SR est laissé en place (C1.331)',
+  'game.describe.c1obaLeftFfe': '{battery} : le FFE est laissé en place (C1.334)',
+  'game.describe.c1obaRemoved': '{battery} : ses pions AR/SR/FFE sont retirés',
+  'game.describe.c1obaRemovedMistaken':
+    '{battery} : le FFE:C de la Mistaken Attack est retiré : cette Fire Mission est terminée (E7.62)',
+  'game.describe.c1obaCancelled':
+    '{battery} : la Fire Mission est annulée ; le Battery Access est perdu',
+  'game.describe.c1obaKept': '{battery} : l’adversaire laisse la Fire Mission se poursuivre (C1.3)',
   'game.logText.wordsColoredDr': 'dr coloré',
   'game.logText.wordsDr': 'dr blanc|dr|troisième dé',
   'game.logText.wordsColored': 'dé coloré',

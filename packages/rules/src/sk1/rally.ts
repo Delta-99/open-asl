@@ -635,11 +635,11 @@ function rallyOne(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean
   const moraleRes = ctx.explain('unit.morale', { unit }, d.brokenMorale);
   const morale = moraleRes.value;
   const drmRes = ctx.explain('rally.drm', { unit, leader, self }, 0);
-  // Full ASL modules' say on the roll, for the log: what raised the Morale (a Commissar's +1, ASLRB A25.221) and the DRM
-  // they cancelled (his "no DM", A25.222). The Starter Kit's own notes are left as they were.
-  const aslMorale = drmNotes(moraleRes).filter((n) => n.id.startsWith('asl.'));
-  const aslCancelled = drmRes.trace
-    .filter((t) => t.suppressedBy?.startsWith('asl.'))
+  // For the log: what raised the Morale rolled against (a Japanese leader's +1, SK4 8.1.7; a Commissar's, ASLRB A25.221)
+  // and the DRM cancelled (DM, with either of them rallying: SK4 8.1.7, A25.222).
+  const raised = drmNotes(moraleRes);
+  const cancelled = drmRes.trace
+    .filter((t) => !!t.suppressedBy)
     .map((t) => ({ id: t.suppressedBy!, label: t.id === 'sk1.rally.dm' ? 'no DM' : `no ${t.label ?? t.id}` }));
   const drm = drmRes.value;
   const roll = ctx.roll(`Rally ${unit}`);
@@ -659,8 +659,8 @@ function rallyOne(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean
     outcome,
     reason: self ? 'self-rally' : `rally by ${leader}`,
     drm,
-    explain: [...drmNotes(drmRes), ...aslCancelled],
-    ...(aslMorale.length ? { targetExplain: aslMorale } : {}),
+    explain: [...drmNotes(drmRes), ...cancelled],
+    ...(raised.length ? { targetExplain: raised } : {}),
     leader: self ? null : leader,
   });
   if (roll.total === 12) {

@@ -375,7 +375,7 @@ describe('smoke dispensers and Motion attempts (SK4 7.5, 3.3.2.1)', () => {
     expect(engine.currentDecision(s)!.kind).toBe('firstFire');
     expect(engine.currentDecision(s)!.owner).toBe('ge');
   });
-  it('a vehicle already in Motion may attempt too, to change its facing, without a Mechanical Reliability DR', () => {
+  it('a vehicle already in Motion may attempt too, to change its facing (no Mechanical Reliability DR without a red MP allotment)', () => {
     const { engine, state } = game([t34('yM9'), pziv('yM4', { motion: true })], [1]);
     const s0 = act(engine, state, { type: 'vmove.start', vehicle: 't34' }).state;
     expect(engine.legalActions(s0, 'ge').some((a) => a.type === 'defMotion')).toBe(true);

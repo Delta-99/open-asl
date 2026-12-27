@@ -75,7 +75,7 @@ export interface LanguageInfo {
   readonly load: (() => Promise<Translation>) | undefined;
 }
 
-export type Language = 'en' | 'fr' | 'fr-integral';
+export type Language = 'en' | 'fr' | 'fr-integral' | 'it' | 'es' | 'de' | 'ja';
 
 /** The languages a player can pick. */
 export const LANGUAGES: Readonly<Record<Language, LanguageInfo>> = {
@@ -92,6 +92,14 @@ export const LANGUAGES: Readonly<Record<Language, LanguageInfo>> = {
     locale: 'fr',
     load: () => import('./fr-integral').then((m) => m.frIntegral),
   },
+  /*
+   * The other languages follow the traditional French: ASL's terms of art and abbreviations stay in English, as the
+   * English rulebook and counters print them, and everyday words are translated.
+   */
+  it: { name: 'Italiano', locale: 'it', load: () => import('./it').then((m) => m.it) },
+  es: { name: 'Español', locale: 'es', load: () => import('./es').then((m) => m.es) },
+  de: { name: 'Deutsch', locale: 'de', load: () => import('./de').then((m) => m.de) },
+  ja: { name: '日本語', locale: 'ja', load: () => import('./ja').then((m) => m.ja) },
 };
 
 /**

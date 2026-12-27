@@ -32,6 +32,8 @@ export const board = {
   'board.stackPeek.laborManhandle':
     'Travaux {drm} pour la prochaine tentative de sortir le canon de {hex} (B24.8)',
   'board.stackPeek.laborAt': 'Travaux {drm} pour la prochaine tentative en {hex} (B24.8)',
+  'board.stackPeek.burningWreck':
+    'épave en feu : +2 fumée, +1 facteur ou point de mouvement pour y entrer',
   'board.stackPeek.dmRemove': 'Moral désespéré (retiré à la fin de la phase de ralliement)',
   'board.stackPeek.dm': 'Moral désespéré',
   'board.stackPeek.pinned': 'cloué',
@@ -62,6 +64,11 @@ export const board = {
   'board.stackPeek.lax':
     'Négligent : +1 à ses jets d’un dé d’embuscade, de gain de dissimulation et de fouille (A11.18)',
   'board.stackPeek.manhandled': 'déplacé à bras',
+  'board.stackPeek.limbered':
+    'en avant-train : ne tire que s’il peut tirer en avant-train (C10.2, C10.24)',
+  'board.stackPeek.inTow':
+    'en remorque : se déplace et disparaît avec son véhicule, aucun tir (C10.1)',
+  'board.stackPeek.enPortee': 'embarqué : son arc de tir tourne avec le véhicule (C10.5, C10.53)',
   'board.stackPeek.preparedPosition': 'retranché (bonus de terrain)',
   'board.stackPeek.inMotion': 'en mouvement',
   'board.stackPeek.bogged': 'enlisé',
@@ -74,6 +81,7 @@ export const board = {
   'board.stackPeek.sizeVerySmall': 'Très petite (+2 pour toucher)',
   'board.stackPeek.mp': '{mp} PM',
   'board.stackPeek.mpRed': '{mp} PM (rouge : fiabilité mécanique)',
+  'board.stackPeek.pp': 'transporte {pp} points de portage',
   'board.stackPeek.groundPressure': 'Pression au sol {gp}',
   'board.stackPeek.rowMa': 'Arm. princ.',
   'board.stackPeek.rof': 'Cadence {rof}',

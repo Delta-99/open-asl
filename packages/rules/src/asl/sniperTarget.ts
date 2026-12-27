@@ -6,7 +6,8 @@ import { smokeDrmAt } from '../sk1/terrain';
 import { fortifiedKnownTo, fortifiedRevealed, fortifiedState, isFortified, revealFortified } from '../sk1/fortified';
 import { fortifiedPossibleTo } from './fortified';
 import { isHidden } from '../sk2/status';
-import { isAbandoned, isCe, isMovingTarget, isWreck } from '../sk3/status';
+import { isAbandoned, isCe, isWreck } from '../sk3/status';
+import { standsAsTerrain } from '../sk3/wrecks';
 import { isConcealed } from '../sk4/status';
 import { czAt, realConcealedAt, removeDummies, removeDummyStack } from './concealment';
 import { CZ_START_ANSWER, type CzStartAnswerFn, type CzWindowData } from './czWindow';
@@ -419,7 +420,7 @@ export function sniperTem(env: QueryEnv, side: SideId, loc: LocId, token: Sniper
     const tem = Math.max(0, env.query('hex.tem', { hex: loc }, 0));
     const fort = isFortified(env, loc) && fortifiedKnownTo(env, loc, side) ? 1 : 0;
     const cover =
-      tem <= 0 && vehiclesInHex(env, hex).some((v) => sniperSees(env, v, side) && (isWreck(v) || (v.side === enemy && !isMovingTarget(v))) && env.query('vehicle.givesCover', { vehicle: v.id }, true)) ? 1 : 0;
+      tem <= 0 && vehiclesInHex(env, hex).some((v) => sniperSees(env, v, side) && (isWreck(v) || v.side === enemy) && standsAsTerrain(env, v) && env.query('vehicle.givesCover', { vehicle: v.id }, true)) ? 1 : 0;
     return tem + fort + cover;
   };
   let tem: number;

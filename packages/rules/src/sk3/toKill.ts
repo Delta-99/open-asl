@@ -1,5 +1,5 @@
 import type { Ctx, PieceId, QueryEnv, RuleModule } from '@asl/engine';
-import { hexOf, statics } from '../common/pieces';
+import { defOf, hexOf, statics } from '../common/pieces';
 import type { AmmoKind, GunDef, IftResult } from '../common/statics';
 import { iftColumn } from '../sk1/fire';
 import { pieceOf } from '../sk1/status';
@@ -92,6 +92,14 @@ export function toKillNumbers(env: QueryEnv, sc: ShotCtx): { tk: number | null; 
   return { tk, hull: d.af.hull, turret: d.af.turret };
 }
 
+/** The printed IFT FP of a SW (a MG or ATR) firing as ordnance, or null when the weapon is no SW. */
+function swIftFp(env: QueryEnv, weapon: PieceId): number | null {
+  const p = env.state.pieces[weapon];
+  if (!p) return null;
+  const d = defOf(env, p);
+  return d.kind === 'sw' && d.fp > 0 ? d.fp : null;
+}
+
 function resolveToKill(ctx: Ctx, sc: ShotCtx, h: HitInfo, results: Record<PieceId, IftResult>): number[] {
   const target = sc.targetVehicle!;
   const p = pieceOf(ctx, target);
@@ -138,7 +146,10 @@ function resolveToKill(ctx: Ctx, sc: ShotCtx, h: HitInfo, results: Record<PieceI
   }
   // Collateral Attack (7.12): a hit that did not destroy, Shock or Stun the AFV attacks its CE crew with the same DR.
   if ((result === 'none' || result === 'dud' || result === 'immobilized' || (result === 'possibleShock' && !out.shocked)) && isCe(pieceOf(ctx, target))) {
-    const column = ammoColumn(ctx, sc.def, ammo as Exclude<AmmoKind, 'SMOKE' | 'WP'>, 'ITT', false);
+    // "using the IFT firepower of the attacking weapon and ammo type" (SK4 7.12; ASLRB D.8): a MG or ATR, a SW with its own
+    // printed FP, attacks on that FP's column; ordnance on its ammunition's column.
+    const swFp = sc.def.type === 'MG' || sc.def.type === 'ATR' ? swIftFp(ctx, sc.weapon) : null;
+    const column = swFp ?? ammoColumn(ctx, sc.def, ammo as Exclude<AmmoKind, 'SMOKE' | 'WP'>, 'ITT', false);
     const col = column === null ? null : iftColumn(ctx, column);
     if (col !== null) {
       const final = dr + d.ceDrm;
