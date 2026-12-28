@@ -6,7 +6,7 @@ import { Avatar } from '../profile/Avatar';
 import { Emblem } from '../ui/Emblem';
 import { GearIcon } from '../ui/GearIcon';
 import { SettingsPanel } from '../settings/SettingsPanel';
-import { useFollowAction, useFxLevel, useStackCard, useWeatherFx, useYourCallStrip } from '../fx/settings';
+import { useCounterFade, useFollowAction, useFxLevel, useStackCard, useWeatherFx, useYourCallStrip } from '../fx/settings';
 import { usePublicProfile } from '../profile/usePublicProfile';
 import { LobbyIdleGuard } from './LobbyIdleGuard';
 import { OutgoingInvites } from '../invites/InviteListener';
@@ -34,6 +34,7 @@ export function LobbyShell() {
   const [callStrip, setCallStrip] = useYourCallStrip();
   const [stackCard, setStackCard] = useStackCard();
   const [followAction, setFollowAction] = useFollowAction();
+  const [, , counterFadeAmount, setCounterFadeAmount] = useCounterFade();
   const rank = rankFor(profile.xp);
   const publicRecord = usePublicProfile(user.uid, true).profile;
   // Full ASL is open only behind the development gate; anything else unknown goes back to the choice.
@@ -65,7 +66,7 @@ export function LobbyShell() {
         <span>{t('lobby.lobbyShell.ruleset')}</span><b>{rulesetName(ruleset)}</b>{ruleset === 'full-asl' && <small className="ruleset-dev">{t('lobby.lobbyShell.inDevelopment')}</small>}
         <Link to="/app?change=1">{t('lobby.lobbyShell.change')}</Link>
       </div>
-      {settings && <SettingsPanel fx={fx} onFx={setFx} weatherFx={weatherFx} onWeatherFx={setWeatherFx} callStrip={callStrip} onCallStrip={setCallStrip} stackCard={stackCard} onStackCard={setStackCard} followAction={followAction} onFollowAction={setFollowAction} onClose={() => setSettings(false)} />}
+      {settings && <SettingsPanel fx={fx} onFx={setFx} weatherFx={weatherFx} onWeatherFx={setWeatherFx} callStrip={callStrip} onCallStrip={setCallStrip} stackCard={stackCard} onStackCard={setStackCard} followAction={followAction} onFollowAction={setFollowAction} counterFadeAmount={counterFadeAmount} onCounterFadeAmount={setCounterFadeAmount} onClose={() => setSettings(false)} />}
       <div className="shell-notices"><OutgoingInvites /><SeasonStrip ruleset={ruleset} /></div>
       <Outlet />
       <LobbyChatDock />

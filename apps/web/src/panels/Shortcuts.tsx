@@ -18,6 +18,7 @@ const KEYS: Row[] = [
   [['P'], 'panels.shortcuts.pass'],
   [['T'], 'panels.shortcuts.terrain'],
   [['M'], 'panels.shortcuts.markers'],
+  [['F'], 'panels.shortcuts.fade'],
   [['L'], 'panels.shortcuts.diceLog'],
   [['B'], 'panels.shortcuts.briefing'],
   [['C'], 'panels.shortcuts.charts'],

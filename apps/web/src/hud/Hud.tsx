@@ -62,6 +62,8 @@ interface Props {
   /** Markers are left off the counters so the counters can be read. */
   markersHidden: boolean;
   onToggleMarkers(): void;
+  countersFaded: boolean;
+  onToggleCounterFade(): void;
   objectivesHidden: boolean;
   onToggleObjectives(): void;
   controlMarkersHidden: boolean;
@@ -267,7 +269,7 @@ export function northWords(north: number): string {
   return n === 0 ? t('hud.hud.northUp') : n === 90 ? t('hud.hud.northRight') : n === 180 ? t('hud.hud.northDown') : n === 270 ? t('hud.hud.northLeft') : t('hud.hud.northAngle', { degrees: n });
 }
 
-export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, objectivesHidden, onToggleObjectives, controlMarkersHidden, onToggleControlMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, sanNow, sniperMarks, integrity }: Props) {
+export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, countersFaded, onToggleCounterFade, objectivesHidden, onToggleObjectives, controlMarkersHidden, onToggleControlMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, sanNow, sniperMarks, integrity }: Props) {
   const [code, ...rest] = scenario.title.split(' ');
   const defender = scenario.sides.find((s) => s.side !== attacker)?.side ?? attacker;
   const attackerNat = scenario.sides.find((s) => s.side === attacker)?.nationality ?? attacker;
@@ -399,6 +401,10 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
             objectivesHidden={objectivesHidden} onToggleObjectives={onToggleObjectives}
             controlMarkersHidden={controlMarkersHidden} onToggleControlMarkers={onToggleControlMarkers}
           />
+          <button type="button" className={`units-btn counter-fade-btn${countersFaded ? ' on' : ''}`} onClick={onToggleCounterFade}
+            title={t('hud.counterFade.title')} aria-label={t('hud.counterFade.title')} aria-pressed={countersFaded}>
+            {t('hud.counterFade.label')}
+          </button>
         </div>
         <div className="fx-ctl">
           <span className="lbl muted small">{t('hud.hud.fx')}</span>

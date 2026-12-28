@@ -30,13 +30,15 @@ interface Props {
   /** The map pans to the other side's moves and fire. */
   followAction: boolean;
   onFollowAction(on: boolean): void;
+  counterFadeAmount: number;
+  onCounterFadeAmount(amount: number): void;
   /** Settings of this screen alone, shown last (a commentator's switch for the match). */
   extra?: ReactNode;
   onClose(): void;
 }
 
 /** Settings: sound volumes and mute, how much motion the interface plays, and the weather on the map. */
-export function SettingsPanel({ fx, onFx, weatherFx, onWeatherFx, callStrip, onCallStrip, stackCard, onStackCard, followAction, onFollowAction, extra, onClose }: Props) {
+export function SettingsPanel({ fx, onFx, weatherFx, onWeatherFx, callStrip, onCallStrip, stackCard, onStackCard, followAction, onFollowAction, counterFadeAmount, onCounterFadeAmount, extra, onClose }: Props) {
   const [audio, setAudio] = useAudioSettings();
   const samples = useSampleStatus();
   const [tab, setTab] = useState<'General' | 'Visuals'>('General');
@@ -205,6 +207,13 @@ export function SettingsPanel({ fx, onFx, weatherFx, onWeatherFx, callStrip, onC
           </section>
           <section>
             <h3>{t('settings.board.title')}</h3>
+            <label className="set-row">
+              <span className="set-label">{t('settings.board.counterTransparency')}</span>
+              <input type="range" min={20} max={100} step={1} value={counterFadeAmount}
+                onChange={(e) => onCounterFadeAmount(Number(e.target.value))} aria-label={t('settings.board.counterTransparency')} />
+              <span className="set-val">{counterFadeAmount}%</span>
+            </label>
+            <p className="muted small">{t('settings.board.counterFadeHelp')}</p>
             <label className="set-row">
               <span className="set-label">{t('settings.board.hexSize')}</span>
               <input

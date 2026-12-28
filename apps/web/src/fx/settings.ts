@@ -126,3 +126,44 @@ export function useWeatherFx(): [boolean, (on: boolean) => void] {
   }, []);
   return [on, set];
 }
+
+const COUNTER_FADE_KEY = 'asl.counterFade';
+const COUNTER_FADE_AMOUNT_KEY = 'asl.counterTransparency';
+const LEGACY_COUNTER_FADE_AMOUNT_KEY = 'asl.counterFadeAmount';
+const LEGACY_COUNTER_OPACITY_KEY = 'asl.counterOpacity';
+
+/** Counter transparency while Fade is on, from 20% to fully transparent. */
+export function useCounterFade(): [boolean, (on: boolean) => void, number, (amount: number) => void] {
+  const [on, setOn] = useState(() => {
+    try { return localStorage.getItem(COUNTER_FADE_KEY) === 'on'; } catch { return false; }
+  });
+  const [amount, setAmount] = useState(() => {
+    try {
+      let stored = localStorage.getItem(COUNTER_FADE_AMOUNT_KEY);
+      if (stored === null) {
+        const legacy = localStorage.getItem(LEGACY_COUNTER_FADE_AMOUNT_KEY);
+        if (legacy !== null) {
+          const oldAmount = Number(legacy);
+          stored = String(Number.isFinite(oldAmount) ? Math.max(20, Math.min(100, oldAmount)) : 20);
+        } else {
+          const oldOpacity = localStorage.getItem(LEGACY_COUNTER_OPACITY_KEY);
+          if (oldOpacity === null) return 20;
+          const value = Number(oldOpacity);
+          stored = String(Number.isFinite(value) ? 100 - Math.max(20, Math.min(100, value)) : 20);
+        }
+      }
+      const value = Number(stored);
+      return Number.isFinite(value) ? Math.max(20, Math.min(100, value)) : 20;
+    } catch { return 20; }
+  });
+  const setFade = useCallback((value: boolean) => {
+    setOn(value);
+    try { localStorage.setItem(COUNTER_FADE_KEY, value ? 'on' : 'off'); } catch { /* ignore */ }
+  }, []);
+  const setFadeAmount = useCallback((value: number) => {
+    const next = Math.max(20, Math.min(100, value));
+    setAmount(next);
+    try { localStorage.setItem(COUNTER_FADE_AMOUNT_KEY, String(next)); } catch { /* ignore */ }
+  }, []);
+  return [on, setFade, amount, setFadeAmount];
+}

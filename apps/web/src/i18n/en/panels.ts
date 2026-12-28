@@ -92,6 +92,7 @@ export const panels = {
   'panels.shortcuts.terrain': 'Hold to hide the counters and see the terrain',
   'panels.shortcuts.markers':
     'Hold to take the markers off the counters (Motion, CE, fire, Smoke…) and read the counters underneath',
+  'panels.shortcuts.fade': 'Toggle counter transparency',
   'panels.shortcuts.diceLog': 'Dice log: the last rolls',
   'panels.shortcuts.briefing': 'Mission briefing',
   'panels.shortcuts.charts': 'Charts: IFT, Close Combat, To Hit, terrain, sequence of play',

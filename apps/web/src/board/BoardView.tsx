@@ -285,6 +285,8 @@ interface Props {
   outOfPlay?: HexId[];
   /** Hide every counter and marker so the terrain underneath can be seen. */
   hidePieces?: boolean;
+  /** Opacity of counter sprites (0–1); other map layers are unaffected. */
+  pieceAlpha?: number;
   /** Leave the markers off (status, Motion, CE, Smoke, Acquired Target…) so the counters under them can be read. */
   hideMarkers?: boolean;
   /** Hide victory objective stars, outlines and tints independently of Control chits. */
@@ -1340,6 +1342,7 @@ export function BoardView({
   rubble = [],
   outOfPlay = [],
   hidePieces = false,
+  pieceAlpha = 1,
   hideMarkers = false,
   hideObjectives = false,
   hideControlMarkers = false,
@@ -2045,6 +2048,7 @@ export function BoardView({
       inkLayer.eventMode = penLayer.eventMode = losLayer.eventMode = heatLayer.eventMode = 'none';
       w.addChild(fort, fortLabels, highlights, control, ca, lanes, ground, pieces, laneTop, fxLayer, top, threads, controls, barLayer, heatLayer, inkLayer, losLayer, penLayer);
       layers.current = { objectives: objLayer, highlights, fort, fortLabels, control, ca, lanes, ground, pieces, laneTop, fx: fxLayer, top, threads, controls };
+      pieces.alpha = Math.max(0, Math.min(1, pieceAlphaRef.current));
       inkLayers.current = { ink: inkLayer, pen: penLayer, los: losLayer, heat: heatLayer };
       // The danger map stays on the boards' printed area: a half hex at a cropped edge is not washed past the art.
       const heatMask = new Graphics();
@@ -2291,6 +2295,8 @@ export function BoardView({
 
   const hideRef = useRef(hidePieces);
   hideRef.current = hidePieces;
+  const pieceAlphaRef = useRef(pieceAlpha);
+  pieceAlphaRef.current = pieceAlpha;
   useEffect(() => {
     redrawInk();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2303,6 +2309,11 @@ export function BoardView({
     const L = layers.current;
     if (L) showUnitLayers(L, !hidePieces);
   }, [hidePieces]);
+
+  useEffect(() => {
+    const L = layers.current;
+    if (L) L.pieces.alpha = Math.max(0, Math.min(1, pieceAlpha));
+  }, [pieceAlpha]);
   const objectiveViewRef = useRef({ hideObjectives, hideControlMarkers });
   objectiveViewRef.current = { hideObjectives, hideControlMarkers };
   useEffect(() => {

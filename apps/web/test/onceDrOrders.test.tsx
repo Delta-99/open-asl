@@ -45,7 +45,7 @@ async function mountGame() {
   const orders: string[] = [];
   function Game() {
     const [current, setCurrent] = useState(latest);
-    send = (a) => { orders.push(a.type); latest = act(engine, current, a).state; setCurrent(latest); };
+    send = (a) => { orders.push(a.type as string); latest = act(engine, current, a).state; setCurrent(latest); };
     const session: Session = {
       state: current, engine, log: [], undo: () => {}, canUndo: false, actionCount: 1, replayError: null, mySide: 'am',
       check: (a) => { const d = engine.currentDecision(current)!; return engine.validate(current, { ...a, side: d.owner, decisionId: d.id } as Action); },
@@ -88,6 +88,30 @@ it('directs the hex menu to the pending SSR, then permits repair when the Americ
   await reactAct(() => choice.click());
   expect(g.orders.at(-1)).toBe('rally.repair');
   expect(g.state().pieces['mg']!.tags['malf']).toBeUndefined();
+});
+
+it('toggles counter Fade with F, while ignoring typing and modified shortcuts', async () => {
+  const g = await mountGame();
+  const fade = g.host.querySelector<HTMLButtonElement>('[aria-label="Toggle counter transparency"]')!;
+  const press = (key: string, options: KeyboardEventInit = {}) => reactAct(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
+  });
+
+  expect(fade.getAttribute('aria-pressed')).toBe('false');
+  press('f');
+  expect(fade.getAttribute('aria-pressed')).toBe('true');
+  press('F');
+  expect(fade.getAttribute('aria-pressed')).toBe('false');
+
+  press('f', { ctrlKey: true });
+  press('f', { metaKey: true });
+  press('f', { altKey: true });
+  expect(fade.getAttribute('aria-pressed')).toBe('false');
+
+  const input = document.createElement('input');
+  g.host.append(input);
+  reactAct(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true })));
+  expect(fade.getAttribute('aria-pressed')).toBe('false');
 });
 
 it('directs the individual MG counter menu to the same pending SSR', async () => {

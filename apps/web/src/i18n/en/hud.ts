@@ -21,6 +21,8 @@ export const hud = {
   'hud.mapDisplayMenu.label': 'Map display',
   'hud.mapDisplayMenu.showOnMap': 'Show on map',
   'hud.mapDisplayMenu.hint': 'Hold T to peek at terrain; hold M to hide status markers.',
+  'hud.counterFade.label': 'Fade',
+  'hud.counterFade.title': 'Toggle counter transparency',
 
   /**
    * The hexsides round a Blaze, by compass point, in the Spreading Fire DRM ring ("SE +2 · S +1 ·

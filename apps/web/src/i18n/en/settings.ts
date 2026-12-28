@@ -51,6 +51,8 @@ export const settings = {
     'Falling snow, rain and fog drawn over the map when the scenario has them. Off with cinematics off.',
 
   'settings.board.title': 'Board',
+  'settings.board.counterTransparency': 'Counter transparency',
+  'settings.board.counterFadeHelp': 'Counter transparency when Fade is on (20–100%).',
   'settings.board.hexSize': 'Hex size',
   'settings.board.hexSizeHelp':
     'Larger hexes leave more room around the counters in a crowded hex. The counters keep their size on screen; the map is zoomed in to match.',

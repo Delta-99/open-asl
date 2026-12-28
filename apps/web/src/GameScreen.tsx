@@ -316,7 +316,7 @@ import { playSfx } from './audio/engine';
 import { SettingsPanel } from './settings/SettingsPanel';
 import { ShortcutsDialog } from './panels/Shortcuts';
 import { ChartsDialog } from './panels/Charts';
-import { useFollowAction, useFxLevel, useStackCard, useWeatherFx, useYourCallStrip } from './fx/settings';
+import { useCounterFade, useFollowAction, useFxLevel, useStackCard, useWeatherFx, useYourCallStrip } from './fx/settings';
 import { hexsideScreenAngle, northScreenAngle, weatherFxKind, windScreenAngle } from './game/weatherView';
 import { CompassRose } from './hud/CompassRose';
 import { HudTools } from './deployment';
@@ -571,6 +571,9 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   // Markers left off the counters (M held, or the HUD toggle), so the counter underneath can be read.
   const [markersHidden, setMarkersHidden] = useState(false);
   const [peekBare, setPeekBare] = useState(false);
+  const [countersFaded, setCountersFaded, counterFadeAmount, setCounterFadeAmount] = useCounterFade();
+  const countersFadedRef = useRef(countersFaded);
+  countersFadedRef.current = countersFaded;
   const [objectivesHidden, setObjectivesHidden] = useState(false);
   const [controlMarkersHidden, setControlMarkersHidden] = useState(false);
   // The dice log: the last rolls, pulled back up over the tray. The briefing: the scenario card, over the board.
@@ -586,7 +589,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
   const closePeekRef = useRef<(() => boolean) | null>(null);
   const [shortcuts, setShortcuts] = useState(false);
   const [charts, setCharts] = useState(false);
-  // Keyboard: [ and ] turn the map a quarter turn; T (held) hides the counters; M (held) hides the markers on them; L toggles the dice log; B the briefing; C the charts; P passes a First Fire opportunity; ? lists these (ignored while typing in a field).
+  // Keyboard: [ and ] turn the map a quarter turn; T (held) hides the counters; M (held) hides the markers on them; F toggles counter Fade; L toggles the dice log; B the briefing; C the charts; P passes a First Fire opportunity; ? lists these (ignored while typing in a field).
   useEffect(() => {
     const typing = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -598,6 +601,11 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
       else if (e.key === ']') setQuarterTurns((q) => q + 1);
       else if (e.key === 't' || e.key === 'T') setPeekTerrain(true);
       else if (e.key === 'm' || e.key === 'M') setPeekBare(true);
+      else if (e.key === 'f' || e.key === 'F') {
+        const next = !countersFadedRef.current;
+        countersFadedRef.current = next;
+        setCountersFaded(next);
+      }
       else if (e.key === 'l' || e.key === 'L') setDiceLog((o) => !o);
       else if (e.key === 'b' || e.key === 'B') setBriefing((o) => !o);
       else if (e.key === 'c' || e.key === 'C') setCharts((o) => !o);
@@ -8376,6 +8384,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           fortifications={fortHexesShown}
           outOfPlay={outOfPlay}
           hidePieces={unitsHidden || peekTerrain || !!ss?.hideUnits}
+          pieceAlpha={countersFaded ? 1 - counterFadeAmount / 100 : 1}
           hideMarkers={markersHidden || peekBare || !!ss?.hideMarkers}
           hideObjectives={objectivesHidden}
           hideControlMarkers={controlMarkersHidden}
@@ -8427,6 +8436,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
             onToggleControlMarkers={() => setControlMarkersHidden((h) => !h)}
             markersHidden={markersHidden || peekBare}
             onToggleMarkers={() => setMarkersHidden((h) => !h)}
+            countersFaded={countersFaded}
+            onToggleCounterFade={() => setCountersFaded(!countersFaded)}
             onRotate={(dir) => setQuarterTurns((q) => q + dir)}
             // Not on a commentator's board: a bug report posts its picture of the board publicly, and that board may show
             // either side's hidden units in a match still being played.
@@ -8603,7 +8614,7 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         {result && !reviewing && !ccShown && !resolving && (
           <GameOver winner={result.winner} reason={gameOver?.reason ?? result.reason} decidedBy={gameOver?.decidedBy} sideName={sideName} onLobby={onQuit} lobbyLabel={quitLabel} onReview={() => setReviewing(true)} aar={aar} awards={awards} />
         )}
-        {settings && <SettingsPanel fx={fxLevel} onFx={setFxLevel} weatherFx={weatherFx} onWeatherFx={setWeatherFx} callStrip={callStrip} onCallStrip={setCallStrip} stackCard={stackCard} onStackCard={setStackCard} followAction={followAction} onFollowAction={setFollowAction} extra={<>{fullAslRules && czMySides.length > 0 && (
+        {settings && <SettingsPanel fx={fxLevel} onFx={setFxLevel} weatherFx={weatherFx} onWeatherFx={setWeatherFx} callStrip={callStrip} onCallStrip={setCallStrip} stackCard={stackCard} onStackCard={setStackCard} followAction={followAction} onFollowAction={setFollowAction} counterFadeAmount={counterFadeAmount} onCounterFadeAmount={setCounterFadeAmount} extra={<>{fullAslRules && czMySides.length > 0 && (
           <section>
             <h3>{t('screen.czSettings.title')}</h3>
             <div className="set-row toggle">
