@@ -8885,6 +8885,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
         ) : waitingOn ? (
           <CollapsiblePanel
             storageKey={`asl.rightDecision.waiting.${decision!.kind}.${phase}`}
+            remember={false}
+            openOnChange={state}
             className={`decision waiting side-${waitingOn}`}
             title={<div className="decision-head-copy"><div className="who">{t(session.mySide === null ? 'screen.panel.theirOrders' : 'screen.panel.waitingOrders', { side: sideName(waitingOn) })}</div><h2>{(fullAslRules ? hwPanel(env, decision!.kind, session.mySide ?? null)?.title : undefined) ?? decisionTitle(decision!.kind, phase, fortOpen, decision!.data?.['ending'] === true && !banzaiState(env)?.dff, fortByLoc, appearing)}</h2></div>}
           >
@@ -8924,6 +8926,8 @@ function GameScreenView({ scenario, session, matchId, viewKey, onQuit, onResolvi
           decision && (
             <CollapsiblePanel
               storageKey={`asl.rightDecision.${decision.kind}.${phase}`}
+              remember={false}
+              openOnChange={state}
               className={`decision side-${decision.owner}`}
               title={<div className="decision-head-copy"><div className="who">{t('screen.panel.yourOrders', { side: sideName(decision.owner) })}</div><h2>{(fullAslRules ? hwPanel(env, decision.kind, decision.owner)?.title : undefined) ?? decisionTitle(decision.kind, phase, fortOpen, decision.data?.['ending'] === true && !banzaiState(env)?.dff, fortByLoc, appearing)}</h2></div>}
             >

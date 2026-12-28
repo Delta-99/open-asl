@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 type Props = {
   storageKey: string;
@@ -7,11 +7,14 @@ type Props = {
   className?: string;
   peek?: ReactNode;
   defaultOpen?: boolean;
+  remember?: boolean;
+  openOnChange?: unknown;
 };
 
 /** A right sidebar section whose open state is remembered in this browser. */
-export function CollapsiblePanel({ storageKey, title, children, className = '', peek, defaultOpen = true }: Props) {
+export function CollapsiblePanel({ storageKey, title, children, className = '', peek, defaultOpen = true, remember = true, openOnChange }: Props) {
   const [open, setOpen] = useState(() => {
+    if (!remember) return defaultOpen;
     try {
       const saved = localStorage.getItem(storageKey);
       return saved === null ? defaultOpen : saved === '1';
@@ -19,9 +22,14 @@ export function CollapsiblePanel({ storageKey, title, children, className = '', 
       return defaultOpen;
     }
   });
+  useEffect(() => {
+    if (openOnChange !== undefined) setOpen(true);
+  }, [openOnChange]);
   const toggle = () => setOpen((wasOpen) => {
     const next = !wasOpen;
-    try { localStorage.setItem(storageKey, next ? '1' : '0'); } catch { /* storage may be unavailable */ }
+    if (remember) {
+      try { localStorage.setItem(storageKey, next ? '1' : '0'); } catch { /* storage may be unavailable */ }
+    }
     return next;
   });
   return (
