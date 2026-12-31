@@ -26,6 +26,16 @@ import { victoryGuns } from '../sk2/guns';
 import { gunHex } from '../sk2/status';
 import { afvLeadTally, afvMobile } from '../sk3/scenario';
 
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * The observation of a custom condition, from the rule module that decides it (its metrics and targets, as for the
+     * built-in kinds); null where no module knows it.
+     */
+    'vc.observe': { ctx: { vc: VictoryCondition }; value: { metrics: Omit<VictoryMetric, 'scope'>[]; targets: Omit<VictoryTarget, 'units'>[] } | null };
+  }
+}
+
 /** A count in the condition's own units; strict inequalities retain their boundary. */
 export interface VictoryMetric {
   id: string;
@@ -328,8 +338,13 @@ export function observeCondition(
       metric('groupsTogether', best, vc.groups.length, 'groups');
       break;
     }
-    case 'custom':
-      throw new Error(`No victory observation adapter for custom module ${vc.module}`);
+    case 'custom': {
+      const seen = env.query('vc.observe', { vc }, null);
+      if (!seen) throw new Error(`No victory observation adapter for custom module ${vc.module}`);
+      for (const m of seen.metrics) metric(m.id, m.current, m.required ?? Infinity, m.unit, m.comparison);
+      for (const t of seen.targets) target(t.id, t.hexes, t.owner, t.value);
+      break;
+    }
     default: {
       const exhaustive: never = vc;
       throw new Error(`Unknown victory condition ${String(exhaustive)}`);

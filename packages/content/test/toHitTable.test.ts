@@ -47,6 +47,11 @@ describe('the C3 To Hit Table plus C4 against the Starter Kit chart (ASLRB C3.3,
     }
     // The one difference: the chart's Russian 122L row takes no L modification beyond 12 hexes, which C4.12 gives every
     // L barrel; full ASL follows C4.12 (one more on the Modified TH# at 13-24 hexes).
+    // An ATR Main Armament (the Carrier B's BATR, British Vehicle Note Q) is on C3's table (C13.2), whose black Vehicle number
+    // at 7-12 hexes is 9 where the chart's ATR row prints 8 (below).
+    const atrMa = new Set([...defs.values()].filter((d) => d.type === 'ATR').map((d) => d.id));
+    expect(mismatches.filter((m) => atrMa.has(m.split(' ')[0]!))).toEqual([7, 8, 9, 10, 11, 12].map((r) => `br.carrb VTT ${r}: chart 8, C3+C4 9`));
+    mismatches.splice(0, mismatches.length, ...mismatches.filter((m) => !atrMa.has(m.split(' ')[0]!)));
     const other = mismatches.filter((m) => !/^ru\.(AR122L|IS2) \w+ (1[3-9]|2[0-4]) red: chart (\d+), C3\+C4 (\d+)$/.test(m) || Number(/C3\+C4 (\d+)/.exec(m)![1]) - Number(/chart (\d+)/.exec(m)![1]) !== 1);
     expect(other).toEqual([]);
     expect(mismatches.length).toBe(72);

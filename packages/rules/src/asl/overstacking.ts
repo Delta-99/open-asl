@@ -12,6 +12,7 @@ import { isHidden } from '../sk2/status';
 import { dropConcealment } from '../sk4/concealment';
 import { isConcealed } from '../sk4/status';
 import { terrainOf } from '../sk1/terrain';
+import { cycleRiders, isMotorcycle } from './cycles';
 
 /*
  * Overstacking (ASLRB A5.1, A5.11, A5.5, A5.6). Full ASL only: the Starter Kit has a hard cap ("Each side may have up to
@@ -64,7 +65,8 @@ const offboard = (env: QueryEnv, loc: LocId) => {
 
 /** A side's Personnel in Location `loc` (an offboard hex included); `viewer`: only those Known to that side. */
 function occupants(env: QueryEnv, loc: LocId, side: SideId, viewer?: SideId): Piece[] {
-  const all = offboard(env, loc) ? offboardOccupants(env, loc, side) : personnelAt(env, loc, side);
+  // D15.3: "Only the Riders of a motorcycle count for stacking purposes": they count as Infantry in its Location.
+  const all = offboard(env, loc) ? offboardOccupants(env, loc, side) : [...personnelAt(env, loc, side), ...vehiclesAt(env, loc, side, true).filter((v) => isMotorcycle(env, v.id)).flatMap((v) => cycleRiders(env, v.id))];
   return viewer === undefined || viewer === side ? all : all.filter((p) => isKnownTo(env, p, viewer));
 }
 
@@ -81,7 +83,7 @@ function excessOf(env: QueryEnv, loc: LocId, side: SideId, pieces: Piece[]): num
  * and vehicles beyond one (wrecks never count, A5.2).
  */
 export function overstackBy(env: QueryEnv, loc: LocId, side: SideId, viewer?: SideId): { personnel: number; vehicles: number } {
-  const vs = offboard(env, loc) ? [] : vehiclesAt(env, loc, side, true).filter((p) => viewer === undefined || viewer === side || isKnownTo(env, p, viewer));
+  const vs = offboard(env, loc) ? [] : vehiclesAt(env, loc, side, true).filter((p) => !isMotorcycle(env, p.id) && (viewer === undefined || viewer === side || isKnownTo(env, p, viewer)));
   return { personnel: excessOf(env, loc, side, occupants(env, loc, side, viewer)), vehicles: Math.max(0, vs.length - 1) };
 }
 

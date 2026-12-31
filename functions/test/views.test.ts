@@ -30,6 +30,30 @@ describe('per-viewer views of an online match', () => {
     expect(usesViews({ mode: 'hotseat', model: 'views' })).toBe(false);
   });
 
+  it("keys a move's number the same in the move state and in the fire log's keys built from its expenditure (A7.55)", () => {
+    const state = { ext: { 'sk1.move': { stack: 12, trail: [] }, 'sk1.fireLog': { pairs: { 'uA1>uB2@m12#3': ['a'], 'uA1>uB2': ['b'] }, exp: 'm12#3' } }, pieces: {}, decisions: [] } as unknown as GameState;
+    const v = viewState(KEY, state);
+    const stack = (v.ext['sk1.move'] as { stack: string }).stack;
+    expect(stack).not.toBe(12);
+    // What a client's `expenditureKey` builds from its view (`m<stack>#<count>`) finds the fire log's record.
+    const log = v.ext['sk1.fireLog'] as { pairs: Record<string, string[]>; exp: string };
+    expect(log.pairs[`uA1>uB2@m${stack}#3`]).toEqual(['a']);
+    expect(log.pairs['uA1>uB2']).toEqual(['b']);
+    expect(log.exp).toBe(`m${stack}#3`);
+    expect(JSON.stringify(v)).not.toContain('m12#');
+  });
+
+  it("keys a platoon member's move number as the movement record's (D14.31)", () => {
+    const state = { ext: { 'sk1.move': { stack: 12, trail: [] }, 'asl.platoonMove': { platoon: 'P1', vms: { a: { stack: 12, trail: [] }, b: { stack: 7, trail: [] } } } }, pieces: {}, decisions: [] } as unknown as GameState;
+    const v = viewState(KEY, state);
+    const stack = (v.ext['sk1.move'] as { stack: string }).stack;
+    const vms = (v.ext['asl.platoonMove'] as { vms: Record<string, { stack: string }> }).vms;
+    expect(vms['a']!.stack).toBe(stack);
+    expect(vms['b']!.stack).not.toBe(7);
+    expect(vms['b']!.stack).not.toBe(stack);
+    expect((v.ext['asl.platoonMove'] as { platoon: string }).platoon).toBe('P1');
+  });
+
   for (const scenario of [S34, S7]) {
     it(`${scenario.id}: each viewer's steps fold from the opening snapshot into every later one, and a seat never receives a hidden enemy id`, () => {
       const g = newSk1Game(scenario, 'views-test', { los: 'grid' });

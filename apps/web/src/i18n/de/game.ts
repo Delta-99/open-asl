@@ -3309,11 +3309,11 @@ export const game = {
   'game.describe.vehicleBogCheckBogged': '{vehicle} Bog Check in {hex}: DR {dr} → festgefahren',
   'game.describe.vehicleBogCheckPasses': '{vehicle} Bog Check in {hex}: DR {dr} → bestanden',
   'game.describe.vehicleUnbogFreed':
-    '{vehicle} Bog-Befreiung: farbiger Würfel {colored} × weißer Würfel {white} → befreit ({mp} MP zum Anfahren)',
+    '{vehicle} Bog-Befreiung: farbiger Würfel {colored} × weißer Würfel {white}{mod} → befreit ({mp} MP zum Anfahren)',
   'game.describe.vehicleUnbogMired':
-    '{vehicle} Bog-Befreiung: farbiger Würfel {colored} × weißer Würfel {white} → eingesunken (Mired)',
+    '{vehicle} Bog-Befreiung: farbiger Würfel {colored} × weißer Würfel {white}{mod} → eingesunken (Mired)',
   'game.describe.vehicleUnbogImmobilized':
-    '{vehicle} Bog-Befreiung: farbiger Würfel {colored} × weißer Würfel {white} → Immobilized',
+    '{vehicle} Bog-Befreiung: farbiger Würfel {colored} × weißer Würfel {white}{mod} → Immobilized',
   'game.describe.vehicleCeExposed': '{vehicle}: Besatzung exponiert (CE)',
   'game.describe.vehicleCeButtonsUp': '{vehicle}: Luken dicht (BU)',
   'game.describe.gunCaToFire': {

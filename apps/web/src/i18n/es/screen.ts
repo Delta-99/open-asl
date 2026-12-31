@@ -70,11 +70,20 @@ export const screen = {
   'screen.cc.pillboxScreened':
     'Las unidades del búnker no participan: las cubre {unit} desde fuera (ASLRB B30.6).',
   'screen.setup.group': 'Grupo {n}',
+  'screen.setup.enterBy': 'Entra en el turno {turn}: {where}',
   'screen.setup.weaponNeedsUnit':
     'Un arma debe desplegarse con una unidad de su grupo: coloca primero una en ese hexágono',
+  'screen.setup.missingCarrier': 'Ninguna unidad puede llevar {weapon} en {hex}. No se ha movido nada.',
+  'screen.setup.pickFirst': 'Elige primero una ficha de la bandeja y luego haz clic en un hexágono verde',
+  'screen.setup.waitOffboard': 'Las unidades que entran este turno esperan fuera del mapa: haz clic en un hexágono verde más allá del borde por el que entran',
+  'screen.setup.noOtherCarrier': 'Ninguna otra unidad aquí puede llevar esta arma. Debe moverse con quien la lleva.',
   'screen.setup.autoPlaceRefused': 'No se puede colocar automáticamente el resto: {why}',
   'screen.setup.autoPlaceNoFit': 'No caben las unidades restantes alrededor de las ya colocadas',
   'screen.setup.confirm': 'Confirmar despliegue',
+  'screen.setup.heldForStart':
+    'Tu despliegue queda fijado cuando empieza la partida ({time}). Hasta entonces es un borrador que tu rival puede revisar, y puedes cambiarlo.',
+  'screen.setup.heldUnbooked':
+    'Tu despliegue queda fijado cuando empieza la partida. Hasta entonces es un borrador que puedes cambiar.',
   'screen.setup.setDcFirst':
     'Coloca primero las DC ("Colocar las DC" en el panel de órdenes), o retíralas',
   'screen.setup.unitsLeft': '{n} unidad(es) aún por colocar',
@@ -129,7 +138,7 @@ export const screen = {
   'screen.setup.deployHint':
     'Sustituye este squad por dos half-squads: el primero conserva su hexágono y sus armas, el segundo pasa a la bandeja (SK4 8.4; ASLRB A2.9)',
   'screen.vehicle.repairMa': 'MA de {vehicle}',
-  'screen.vehicle.repairHint': 'Un dr de 1 lo repara; un 6 lo inutiliza para siempre (SK4 3.1)',
+  'screen.vehicle.repairHint': 'Un dr de 1 lo repara; un 6 lo inutiliza para siempre ({rule})',
   'screen.vehicle.chooseHint': 'Dar órdenes a este {vehicle} (pasa a lo alto de la pila)',
   'screen.vehicle.chooserCurrent': 'Vehículo: {vehicle}',
   'screen.vehicle.chooser': 'Qué vehículo…',
@@ -138,7 +147,7 @@ export const screen = {
   'screen.vehicle.goCe': 'Pasar a tripulación expuesta',
   'screen.vehicle.buIcon': 'BU',
   'screen.vehicle.ceIcon': 'CE',
-  'screen.vehicle.ceHint': 'Una vez por fase (SK4 7.7)',
+  'screen.vehicle.ceHint': 'Una vez por fase ({rule})',
   'screen.vehicle.pointTurret': 'Apuntar la torreta hacia…',
   'screen.vehicle.turnHull': 'Girar el casco hacia…',
   'screen.vehicle.repairChitMa': 'Reparar MA',
@@ -218,8 +227,6 @@ export const screen = {
   'screen.facing.turretMoving': 'gratis, tanto como quieras, una vez por MP gastado',
   'screen.facing.hullMotion': 'gratis, en Motion; antes un Bog Check en bosque o edificio',
   'screen.facing.turretMotion': 'gratis, en Motion',
-  'screen.motion.attemptHint':
-    'dr ≤ {mp}: los MP/MF que el que mueve ha gastado en la LOS de este vehículo en esta MPh',
   'screen.fortify.building': '{hex} ({n} hexágonos)',
   'screen.fortify.locLevel': '{hex} nivel {level}',
   'screen.fortify.locGround': '{hex} planta baja',
@@ -249,6 +256,7 @@ export const screen = {
   'screen.fire.severalAfvsFt':
     'Varios AFV aquí: clic derecho en el hexágono para elegir a cuál ataca el lanzallamas',
   'screen.fire.noVehicle': 'No hay ningún vehículo enemigo allí al que apuntar',
+  'screen.fire.needsVehicleShot': 'El disparo preparado es contra infantería: cancélalo y elige el disparo contra vehículo para disparar a este vehículo',
   'screen.fire.atLoc': 'Disparar a {loc}',
   'screen.fire.atLocNames': 'Disparar a {loc}: {names}',
   'screen.fire.caveHint':
@@ -595,10 +603,10 @@ export const screen = {
   'screen.woodsEntry.noBog': 'sin Bog Check (una pila de señuelos)',
   'screen.woodsEntry.bog': 'Bog Check DRM {drm}',
   'screen.woodsEntry.half': 'Entrar con la mitad de MP ({mp} MP)',
-  'screen.woodsEntry.halfHint': '{bog}; le quedan {left} MP después (SK4 1.1.1)',
+  'screen.woodsEntry.halfHint': '{bog}; le quedan {left} MP después ({rule})',
   'screen.woodsEntry.all': 'Entrar con todos los MP ({mp} MP)',
   'screen.woodsEntry.allHint':
-    '{bog}; usa todos los MP que le quedan, y aun así puede detenerse (SK4 1.1.1)',
+    '{bog}; usa todos los MP que le quedan, y aun así puede detenerse ({rule})',
   'screen.pushWheel.title': 'Empujar hacia {hex}',
   'screen.pushWheel.push': 'Empujar {where}({mf} MF, DRM {drm})',
   'screen.pushWheel.lowAmmo':
@@ -610,18 +618,18 @@ export const screen = {
     'Se pone una ficha de munición escasa en el Gun antes del DR: -2 a este y a todo DR de Manhandling posterior, y su B# pasa a ser un X# con un nuevo B# uno menor (ASLRB C10.3, D3.71).',
   'screen.roadOrWoods.road': 'Por la carretera ({mf} MF)',
   'screen.roadOrWoods.orchardRoadHint':
-    'Conserva la bonificación de carretera. Contra el Defensive First Fire: -1 FFMO de un tirador cuya LOS sigue sobre la carretera en este hexágono (SK4 1.1.1 Orchard-Road)',
+    'Conserva la bonificación de carretera. Contra el Defensive First Fire: -1 FFMO de un tirador cuya LOS sigue sobre la carretera en este hexágono ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': 'Por el huerto ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
     'No es Open Ground: sin FFMO; renuncia a la bonificación de carretera (SK4 1.1.1 Roads, ASLRB B3.43)',
   'screen.roadOrWoods.roadRoutHint':
-    'Expuesto a Interdiction aquí, salvo que el enemigo vea el hexágono a través de sus árboles (SK1 1.1.1, 3.6)',
+    'Expuesto a Interdiction aquí, salvo que el enemigo vea el hexágono a través de sus árboles ({rule})',
   'screen.roadOrWoods.roadHint':
-    'Conserva la bonificación de carretera. Contra el Defensive First Fire: sin TEM de bosque y -1 FFMO, salvo que el tirador vea el hexágono a través de sus árboles (SK1 1.1.1)',
+    'Conserva la bonificación de carretera. Contra el Defensive First Fire: sin TEM de bosque y -1 FFMO, salvo que el tirador vea el hexágono a través de sus árboles ({rule})',
   'screen.roadOrWoods.woods': 'Por el bosque ({mf} MF)',
-  'screen.roadOrWoods.woodsRoutHint': 'No expuesto a Interdiction aquí (SK1 1.1.1)',
+  'screen.roadOrWoods.woodsRoutHint': 'No expuesto a Interdiction aquí ({rule})',
   'screen.roadOrWoods.woodsHint':
-    '+1 TEM de bosque contra el Defensive First Fire; renuncia a la bonificación de carretera (SK1 1.1.1, 3.3)',
+    '+1 TEM de bosque contra el Defensive First Fire; renuncia a la bonificación de carretera ({rule})',
   'screen.firstFire.wireExit':
     'Unidades enemigas hicieron su dr de salida de la alambrada en {where}: {drs} (ASLRB B26.4).',
   'screen.firstFire.mines':
@@ -791,6 +799,7 @@ export const screen = {
   'screen.connection.advance': 'Avanzar a {loc}',
   'screen.connection.rout': 'Huir con {unit} a {loc}',
   'screen.connection.setUpHere': 'Desplegar {unit} aquí',
+  'screen.connection.setUpGroup': 'Desplegar {n} unidades aquí',
   'screen.move.end': 'Terminar movimiento',
   'screen.move.cancel': 'Cancelar movimiento',
   'screen.move.cancelHint':
@@ -833,10 +842,13 @@ export const screen = {
   'screen.setupLevel.ground': 'Desplegar en la planta baja',
   'screen.setupLevel.hint':
     '{who} {where}; marca unidades en la tarjeta de la pila para mover solo algunas',
+  'screen.setupLevel.pickedHint': '{who} {where}. Solo cambia este hexágono. Después se desmarcan todas las fichas.',
   'screen.setupLevel.theseUnits': 'Estas {n} unidades',
   'screen.setupLevel.inCave': 'en la Location de cueva, bajo la ficha de cueva (+2 TEM; S70 SSR 2)',
   'screen.setupLevel.inPillbox':
     'dentro del búnker, una Location por sí mismo (ASLRB B30.1, B30.111)',
+  'screen.setup.concealLevel': '{label}: nivel {level}',
+  'screen.setup.concealGround': '{label}: planta baja',
   'screen.setupLevel.onLevel': 'en el nivel {level} del edificio (ficha de nivel, ASLRB B23.421)',
   'screen.setupLevel.onGround': 'en la planta baja',
   'screen.setupHide.ssr': 'SSR',
@@ -1018,12 +1030,14 @@ export const screen = {
     'Un pasajero desmoralizado puede quedarse a bordo, libre de los requisitos de huida, o huir bajo su vehículo detenido, lo que consume toda su huida (ASLRB D6.1, D5.311)',
   'screen.vehicleMove.stayPutHint':
     'Empieza su MPh detenido donde está: demora, apuntar la torreta, Bounding First Fire o usar su lanzador de humo, y luego arrancar (1 MP) o terminar su movimiento (ASLRB D3.3; SK4 3.3.2.2)',
+  'screen.vehicleMove.stayPutHintAsl':
+    'Empezar su MPh detenido donde está: Delay, orientar la torreta, hacer Bounding First Fire o usar su lanzador de humo, y luego arrancar (1 MP) o terminar su movimiento (ASLRB D3.3)',
   'screen.vehicleMove.wreck': 'pasar a Wreck',
   'screen.vehicleMove.wreckHint':
     'Solo un vehículo por bando puede terminar la MPh en un hexágono: haz que uno siga, o convierte uno en Wreck (SK4 3.3.2)',
   'screen.vehicleMove.enterAll': 'Entrar con todos los MP ({mp} MP)',
   'screen.vehicleMove.enterAllHint':
-    'Gasta todos los MP restantes en entrar en este hexágono sin detenerte, para que el vehículo pueda terminar su movimiento en Motion (SK4 3.3.2)',
+    'Gasta todos los MP restantes en entrar en este hexágono sin detenerte, para que el vehículo pueda terminar su movimiento en Motion ({rule})',
   'screen.vehicleMove.stopFree': 'Detenerse (gratis)',
   'screen.vehicleMove.stop': 'Detenerse (1 MP)',
   'screen.vehicleMove.stopHint':
@@ -1220,7 +1234,7 @@ export const screen = {
     'Pasa primero a este hexágono Banzai y luego elige los tiradores; {hex} vuelve a aparecer después (SK4 8.1.8.6)',
   'screen.fireWheel.blind': 'Disparar a este hexágono (sin enemigos a la vista)',
   'screen.fireWheel.blindHint':
-    'Area Fire contra un hexágono donde no ves enemigos: cualquier cosa oculta allí es atacada a la mitad de FP y revelada si resulta afectada (SK4 6.4); si no, el fuego se pierde',
+    'Area Fire contra un hexágono donde no ves enemigos: cualquier cosa oculta allí es atacada a la mitad de FP y revelada si resulta afectada ({rule}); si no, el fuego se pierde',
   'screen.fireWheel.ftAfvHint':
     'Predesigna el AFV: una tirada To Kill en la tabla HE & Flame (TK 8, ½ a 2 hexágonos, +1 CE, +2 descubierto), sin tener en cuenta el blindaje; igual o por debajo del TK queda destruido (ASLRB C7.5); si no, una tripulación CE sufre un ataque colateral (SK4 4.2, 7.12)',
   'screen.fireWheel.ftAt': 'Lanzallamas contra {vehicle}',
@@ -1242,11 +1256,11 @@ export const screen = {
   'screen.fireWheel.rofAgain': 'Volver a disparar {weapons} (ROF)',
   'screen.fireWheel.rofHint':
     'El arma sola, con el Rate of Fire que conservó; un leader que la dirigió puede volver a dirigirla (SK4 1.2.3)',
-  'screen.fireWheel.ftPinned': 'Una unidad pinned no puede disparar un FT (SK1 4.2)',
+  'screen.fireWheel.ftPinned': 'Una unidad pinned no puede disparar un FT ({rule})',
   'screen.fireWheel.ftBy': 'Disparar lanzallamas ({unit})',
   'screen.fireWheel.ft': 'Disparar lanzallamas',
   'screen.fireWheel.ftHint':
-    'El FT dispara solo, sin grupo de fuego ni leader (SK1 4.2): elige el objetivo, 24 FP a 1 hexágono o 12 a 2',
+    'El FT dispara solo, sin grupo de fuego ni leader ({rule}): elige el objetivo, 24 FP a 1 hexágono o 12 a 2',
   'screen.fireWheel.addToGroup': 'Añadir al grupo de fuego',
   'screen.fireWheel.noLeaderUndirected': 'Sin leader (no dirigido)',
   'screen.fireWheel.addToGroupHint':
@@ -1966,8 +1980,6 @@ export const screen = {
   'screen.gunDuel.declareMgFirst': 'Duelo de cañones, {mgs} ({drm}): disparar primero',
   'screen.gunDuel.declareMgSecond': 'Duelo de cañones, {mgs} ({drm}): disparar después',
   'screen.gunDuel.declareMgDrOff': 'Duelo de cañones, {mgs} ({drm}): desempatar a dados',
-  'screen.gunDuel.hintBff':
-    '{vehicle} declara Bounding First Fire antes de gastar ningún MP (DRM de duelo de cañones {drm}). ¿Declarar un duelo de cañones con las unidades contra las que dispara? Dispara primero un DRM de duelo de cañones más bajo; si son iguales se desempata a dados (ASLRB C5.33).',
   'screen.gunDuel.attackShot': '{weapon} {ammo}',
   'screen.gunDuel.attackPf': 'PF ({unit})',
   'screen.gunDuel.bffFirst': 'Duelo de cañones, {attack} ({drm}): disparar primero',
@@ -2027,9 +2039,9 @@ export const screen = {
   'screen.breach.side': 'El lado de {hex}',
   'screen.setupTray.title': 'Unidades por colocar',
   'screen.setupTray.setupHint':
-    'Arrastra cada ficha a un hexágono verde, o haz clic en ella y luego en un hexágono. Un arma va en un hexágono con una unidad de su grupo, que la lleva (un leader solo también). Arrastra las fichas colocadas para moverlas, o de vuelta aquí para retirarlas; una unidad se lleva sus armas. Haz clic otra vez en una pila para elegir su siguiente ficha, o un arma por separado.',
+    'Selecciona fichas en la bandeja o en la tarjeta de la pila y luego haz clic en un hexágono verde, o arrástralas allí. Tomar una unidad incluye sus armas. Desmarca la unidad para mover solo sus armas. Haz clic varias veces en una pila para recorrer sus fichas. Arrastra aquí una ficha colocada para retirarla. Esc borra la selección.',
   'screen.setupTray.setupGunHint':
-    'Arrastra cada ficha a un hexágono verde, o haz clic en ella y luego en un hexágono. Un arma va en un hexágono con una unidad de su grupo, que la lleva (un leader solo también). Arrastra las fichas colocadas para moverlas, o de vuelta aquí para retirarlas; una unidad se lleva sus armas. Haz clic otra vez en una pila para elegir su siguiente ficha, o un arma por separado. Un Gun va con una crew; una vez colocado, haz clic en un segmento del anillo alrededor de su hexágono para fijar su arco cubierto (o clic derecho en su hexágono).',
+    'Selecciona fichas en la bandeja o en la tarjeta de la pila y luego haz clic en un hexágono verde, o arrástralas allí. Tomar una unidad incluye sus armas. Desmarca la unidad para mover solo sus armas. Haz clic varias veces en una pila para recorrer sus fichas. Arrastra aquí una ficha colocada para retirarla. Esc borra la selección. Tomar un Gun selecciona también su crew; desmarca uno de los dos para separarlos. Haz clic en el anillo alrededor de un Gun colocado para fijar su arco cubierto.',
   'screen.setupTray.appearHint':
     'Despliega cada unidad que aparece este turno en un hexágono verde: los hexágonos del mapa que nombra su tarjeta (aparece allí, sin borde por el que entrar). Un arma va en un hexágono con una unidad de su grupo, que la lleva.',
   'screen.setupTray.appearSome':
@@ -2085,18 +2097,8 @@ export const screen = {
   'screen.caFacing.turret':
     'Orientando la torreta de {unit} en {hex}: haz clic en un segmento del anillo alrededor de su hexágono para apuntar el arco cubierto de su torreta a lo largo de ese vértice (pasa el puntero por uno para previsualizar el arco).',
   'screen.caFacing.later': 'Más tarde',
-  'screen.setupVehicles.faces': '{vehicle} en {hex}: orientado a {spine}',
-  'screen.setupVehicles.dugIn': 'atrincherado',
-  'screen.setupVehicles.face': 'orientar…',
-  'screen.setupVehicles.makeBu': 'poner BU',
-  'screen.setupVehicles.makeCe': 'poner CE',
-  'screen.setupVehicles.digIn': 'atrincherar',
   'screen.setupGuns.entry': '{gun} en {hex}: {arc}',
-  'screen.setupGuns.ca': 'Arco cubierto {spine}',
   'screen.setupGuns.needsCa': 'necesita un arco cubierto',
-  'screen.setupGuns.inTow': 'remolcado',
-  'screen.setupGuns.enPortee': 'en portee',
-  'screen.setupGuns.hip': 'oculto (HIP)',
   'screen.hiddenSetup.forces':
     '{rule}: {groups} se despliegan ocultos: el motor mantiene a ellos y sus armas fuera del mapa enemigo hasta que disparen o se muevan, o una unidad enemiga entre o intente entrar en su hexágono (o los vea en Open Ground).',
   'screen.hiddenSetup.forcesTerrain':

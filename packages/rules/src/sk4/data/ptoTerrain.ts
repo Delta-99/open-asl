@@ -25,10 +25,24 @@ export const PTO_TERRAIN: Record<string, TerrainDef> = {
   'hut-collapsed': { id: 'hut-collapsed', name: 'Collapsed Hut', mf: 2, tem: 0, los: 'hindrance', openGround: false, concealment: true, artHindrance: true, building: true },
 };
 
+/**
+ * Full ASL Water Obstacles (ASLRB B21; Terrain Chart row 21): one level beneath the surrounding terrain (B21.2, set on the
+ * map), Open Ground for TEM and rout where a LOS reaches them (B21.3), no Fortifications (B21.5), no Kindling; entered only
+ * by bridge, boat or amphibian (B21.4), or by fording a fordable river (B21.41), so no MF pays their entry. None is printed
+ * on boards t–z: they come by SSR redraw or on a test map.
+ */
+const WATER_TERRAIN: Record<string, TerrainDef> = {
+  pond: { id: 'pond', name: 'Pond', mf: Infinity, tem: 0, los: 'none', openGround: true, waterObstacle: 'pond' },
+  river: { id: 'river', name: 'River', mf: Infinity, tem: 0, los: 'none', openGround: true, waterObstacle: 'river' },
+  canal: { id: 'canal', name: 'Canal', mf: Infinity, tem: 0, los: 'none', openGround: true, waterObstacle: 'canal' },
+  lake: { id: 'lake', name: 'Lake', mf: Infinity, tem: 0, los: 'none', openGround: true, waterObstacle: 'lake' },
+};
+
 /** Every terrain the Starter Kits know: SK1–3's plus the PTO's. A superset of `SK1_TERRAIN`, so any scenario may use it. */
 export const SK4_TERRAIN: Record<string, TerrainDef> = {
   ...Object.fromEntries(Object.entries(SK1_TERRAIN).map(([k, t]) => [k, k === 'building-stone' || k === 'building-wood' ? { ...t, concealment: true as const } : t])),
   ...PTO_TERRAIN,
   // Full ASL: the Location inside a pillbox counter (ASLRB B30); only a pillbox's own Location ever has it.
   pillbox: PILLBOX_TERRAIN,
+  ...WATER_TERRAIN,
 };

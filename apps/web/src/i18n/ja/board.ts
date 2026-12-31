@@ -92,6 +92,8 @@ export const board = {
   'board.stackPeek.concealed': '隠蔽',
   'board.stackPeek.banzaiCharge': 'Banzai突撃',
   'board.stackPeek.banzaiCharged': 'Banzai (突撃済み)',
+  'board.stackPeek.humanWaveCharge': '人海突撃',
+  'board.stackPeek.humanWaveCharged': '人海突撃 (突撃済み)',
   'board.stackPeek.lax': '油断状態: Ambush dr、隠蔽獲得dr、捜索drに+1 (ASLRB A11.18)',
   'board.stackPeek.caLocked': '旋回済み (移動不可)',
   'board.stackPeek.hazardous': 'Hazardous Movement',

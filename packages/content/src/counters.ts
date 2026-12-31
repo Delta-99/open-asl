@@ -1,6 +1,8 @@
-import { CZ_DEF, CZ_DEF_ID, CZ5_DEF, CZ5_DEF_ID, UNKNOWN_DEF, UNKNOWN_DEF_ID, vehicleMgDefs, type CounterDef, type GunDef, type MmcDef, type SmcDef, type SpecialAmmoDef } from '@asl/rules';
+import { CZ_DEF, CZ_DEF_ID, CZ5_DEF, CZ5_DEF_ID, UNKNOWN_DEF, UNKNOWN_DEF_ID, vehicleMgDefs, type CounterDef, type GunDef, type MmcDef, type SmcDef, type SpecialAmmoDef, type VehicleDef } from '@asl/rules';
 import generated from './generated/counters.json';
 import assets from './generated/assets.json';
+import { MODULE_COUNTER_ART, MODULE_GUNS } from './commercial/counters';
+import { chapterHFields, withListedSa } from './chapterH';
 
 /** Guns the ASLSK To Hit charts mark "AP only" ("British 40L is AP only"): no Area Target Type, no Residual FP (SK4 6.2). */
 const AP_ONLY_GUNS = new Set(['br.AA40L', 'br.AT40L']);
@@ -13,6 +15,10 @@ const SK_PRINTED: Record<string, (d: CounterDef) => CounterDef> = {
   // The SK Sherman III(a) prints MG 2/4: no AAMG. Its "*75" is a notice asterisk (ASLRB C2.9), not a short barrel: the
   // counter back reads "Red TH#s (Pre44)" (SK3 Russian Vehicle Note 50); its AP stays on the 75 row of the To Kill Table.
   'ru.ShermanIII': (d) => (d.kind === 'vehicle' && d.mg ? { ...d, mg: { bmg: d.mg.bmg, cmg: d.mg.cmg }, redThBefore: 1944 } : d),
+  // The British Sherman II(a) prints the same "*75".
+  'br.sheriia': (d) => (d.kind === 'vehicle' ? { ...d, redThBefore: 1944 } : d),
+  // The SK Sherman IIA(a) prints MG 2/4/4 where VASL's has no AAMG.
+  'br.sheriiaa': (d) => (d.kind === 'vehicle' && d.mg ? { ...d, mg: { ...d.mg, aamg: 4 } } : d),
   // The 88L AA Gun's M# is printed in red: a large target (SK4 6.7); the VASL piece leaves it normal.
   'ge.AA88L': (d) => (d.kind === 'gun' ? { ...d, targetSize: 'large' } : d),
   'ge.psw2341': (d) =>
@@ -120,6 +126,27 @@ export function withCanister(counters: Record<string, CounterDef>): Record<strin
   return out;
 }
 
+/**
+ * Full ASL Main Armament the VASL pieces do not carry: the Carrier B's "BATR†" MA (Chapter H British listing; British
+ * Vehicle Note Q: "[12]TH", and "If listed as MA, it has a '1' Multiple ROF"). The Boys rifle is .55-in. (14mm). Against
+ * Personnel it attacks "with one FP as Small Arms Fire" (ASLRB C13.24): its `ife` of 1. Note Q: it "may be Scrounged/Removed"
+ * (`FULL_ASL_REMOVABLE`).
+ */
+const FULL_ASL_MA: Record<string, NonNullable<Extract<CounterDef, { kind: 'vehicle' }>['ma']>> = {
+  'br.carrb': { type: 'ATR', caliber: 14, rof: 1, b: 12, ammo: { he: false, ap: true }, maxRange: 12, noIntensive: true, ife: 1 },
+};
+/** Full ASL armament a Vehicle Note makes Removable beyond Chapter H's `removable` data: the Carrier B's BATR as an ATR (Note Q). */
+const FULL_ASL_REMOVABLE: Record<string, NonNullable<Extract<CounterDef, { kind: 'vehicle' }>['removable']>> = {
+  'br.carrb': [{ weapon: 'MA', sw: 'ATR' }],
+};
+
+/** A vehicle's full ASL armament the counter does not print (`FULL_ASL_MA`, `FULL_ASL_REMOVABLE`). */
+function withFullAslArmament<T extends Extract<CounterDef, { kind: 'vehicle' }>>(id: string, d: T): T {
+  const ma = FULL_ASL_MA[id] && !d.ma ? { ma: FULL_ASL_MA[id] } : {};
+  const removable = FULL_ASL_REMOVABLE[id] ? { removable: [...(d.removable ?? []), ...FULL_ASL_REMOVABLE[id].filter((r) => !d.removable?.some((x) => x.weapon === r.weapon))] } : {};
+  return { ...d, ...ma, ...removable };
+}
+
 export const COUNTERS: Record<string, CounterDef> = Object.fromEntries(
   Object.entries(generated as unknown as Record<string, CounterDef>).map(([id, raw]) => {
     const d = withoutCanister(raw);
@@ -129,9 +156,19 @@ export const COUNTERS: Record<string, CounterDef> = Object.fromEntries(
         : BPV[id] !== undefined && (d.kind === 'squad' || d.kind === 'hs' || d.kind === 'crew')
           ? { ...d, bpv: BPV[id] }
           : d;
-    return [id, SK4_PRINTED(id, SK_PRINTED[id]?.(def) ?? def)];
+    // Chapter H's values (class, weight, SA, optional armament, Riders, ESB…) fill fields the counter does not print, and no
+    // Starter Kit rule reads them.
+    const withH = def.kind === 'vehicle' ? withFullAslArmament(id, { ...withListedSa(id, def), ...chapterHFields(id, def) }) : def;
+    return [id, SK4_PRINTED(id, SK_PRINTED[id]?.(withH) ?? withH)];
   }),
 );
+
+/**
+ * American counters a card hands to the British: the same vehicle with a British inherent crew (morale 8, SK4 7.9). Each
+ * keeps the American counter's Chapter H values, so it has no Chapter H entry of its own.
+ */
+export const BRITISH_CREWED: Record<string, string> = { 'br.M4A2L': 'am.M4A2L' };
+for (const [id, from] of Object.entries(BRITISH_CREWED)) COUNTERS[id] = { ...(COUNTERS[from] as VehicleDef), id, nationality: 'br', crewMorale: 8 };
 
 /**
  * Full ASL Prisoners (ASLRB A20.5, A20.51): the white Unarmed counters, printed "(1)-0-6", a squad and a HS. A captured
@@ -152,6 +189,25 @@ export const UNARMED_COUNTERS: Record<string, CounterDef> = {
 export const HERO_NATIONS = ['ge', 'ru', 'am', 'br', 'it', 'al'] as const;
 export const HERO_COUNTERS: Record<string, CounterDef> = Object.fromEntries(
   HERO_NATIONS.map((n) => [`${n}.hero`, { id: `${n}.hero`, nationality: n, kind: 'leader', morale: 9, brokenMorale: 9, leadership: 0, selfRally: true, hero: { fp: 1, range: 4 } } as CounterDef]),
+);
+
+/**
+ * Full ASL Armor Leaders (ASLRB D3.4: "depicted in counter form by the silhouette of an exposed tank commander with rank,
+ * and a Strength Factor ranging from 8-1 to 10-2"): each nationality's VASL "AL" counters, morale and leadership as
+ * printed. Never a piece in play (D3.41: "The Armor Leader counter remains out of play"); no broken side, no ELR or Battle
+ * Hardening chain. A side record names the AFV each is assigned to (`asl/armorLeaders`). The 6+1 of an Inexperienced Crew
+ * (D3.45) "is not shown in counter form".
+ */
+export const ARMOR_LEADER_GRADES = [
+  ['al102', 10, -2],
+  ['al92', 9, -2],
+  ['al91', 9, -1],
+  ['al81', 8, -1],
+] as const;
+export const ARMOR_LEADER_COUNTERS: Record<string, CounterDef> = Object.fromEntries(
+  HERO_NATIONS.flatMap((n) =>
+    ARMOR_LEADER_GRADES.map(([g, morale, leadership]) => [`${n}.${g}`, { id: `${n}.${g}`, nationality: n, kind: 'leader', morale, brokenMorale: morale, leadership, selfRally: true, noBrokenSide: true, armorLeader: true } as CounterDef]),
+  ),
 );
 
 /**
@@ -259,11 +315,11 @@ export const POLISH_COUNTERS: Record<string, { bpv: number }> = {
  * troops (A25.11: "SS squads/HS (6-5-8/3-4-8) are elite Class troops"; VASL gives them Class 1) with their BPV and the other
  * SS counters (`SS_CLASS`), the Assault Engineers (`AE_BPV`, A25.01), the Volksgrenadiers (`VG_COUNTERS`, A25.13), the 10-3
  * leaders (a 10-2 Battle Hardens to one, A15.3; ELR Replacement takes him to a 10-2, A19.13), the heroes, the Commissars
- * (A25.22), and the Battle Hardening exchange of every Personnel counter.
+ * (A25.22), the Armor Leaders (D3.4), and the Battle Hardening exchange of every Personnel counter.
  */
 export const aslExtraCounters = (base: Record<string, CounterDef> = {}): Record<string, CounterDef> => {
   // The "?" counter (A12.1): a piece of its own in full ASL, Dummies included.
-  const out: Record<string, CounterDef> = { ...UNARMED_COUNTERS, ...HERO_COUNTERS, [CZ_DEF_ID]: { ...CZ_DEF }, [CZ5_DEF_ID]: { ...CZ5_DEF } };
+  const out: Record<string, CounterDef> = { ...UNARMED_COUNTERS, ...HERO_COUNTERS, ...ARMOR_LEADER_COUNTERS, [CZ_DEF_ID]: { ...CZ_DEF }, [CZ5_DEF_ID]: { ...CZ5_DEF } };
   // The SS, with the chart's BPV: A16 tallies them (A1.4).
   for (const [id, [quality, bpv]] of Object.entries(SS_CLASS)) out[id] = { ...(COUNTERS[id] as MmcDef), quality, bpv };
   // The Assault Engineers (A25.01): elite. One without an underscore is Replaced as its counter without the DC symbol is,
@@ -294,6 +350,10 @@ export const aslExtraCounters = (base: Record<string, CounterDef> = {}): Record<
   for (const d of Object.values(COUNTERS)) if (isRcl(d)) out[d.id] = { ...d };
   // The PFk (C13.3, by SSR) and the Russian Molotov Projector (C13.6).
   for (const d of Object.values(COUNTERS)) if (isAslLatw(d)) out[d.id] = { ...d };
+  // The OP tanks with armament of their own (H1.464, H1.4641).
+  Object.assign(out, OP_TANK_COUNTERS);
+  // Horses (A13.1) and bicycles (D15.8): the shared counters VASL draws for every nationality.
+  for (const d of Object.values(COUNTERS)) if (d.kind === 'horse' || (d.kind === 'sw' && d.bicycle)) out[d.id] = { ...d };
   return out;
 };
 
@@ -342,7 +402,39 @@ export interface AssetManifest {
   markers: Record<string, string>;
   boards: Record<string, { image: string; width: number; height: number; hasHills?: boolean }>;
 }
-export const ASSETS = assets as AssetManifest;
+const PLACEHOLDER_ART: Record<string, string> = { ...MODULE_COUNTER_ART, ...BRITISH_CREWED };
+export const ASSETS: AssetManifest = {
+  ...(assets as AssetManifest),
+  counters: {
+    ...(assets as AssetManifest).counters,
+    ...Object.fromEntries(Object.entries(PLACEHOLDER_ART).flatMap(([id, from]) => ((assets as AssetManifest).counters[from] ? [[id, (assets as AssetManifest).counters[from]!]] : []))),
+  },
+};
+
+/**
+ * The OP tanks whose armament differs from the counter's (ASLRB H1.46: "a normal tank counter ... is used, with its true
+ * function noted on the Roster"): a counter of their own, drawn with the base counter's art. H1.4641: "The Cromwell OP is
+ * treated exactly like a Sherman (U.K.) OP except that a Cromwell IV counter is used"; H1.464: "Its MA is its printed CMG FP,
+ * with a T Gun Type and a 1 ROF (it has no 75 Gun); it retains its BMG and also has a 4 FP AAMG". The MA MG fires on the IFT
+ * with its ROF (`maMg`); the turret (T) is the counter's. "An OP tank never has any optional armament" (H1.461): the
+ * Cromwell IV has none. It "also carries an extra radio" that its Observer may take when he leaves it (`opExtraRadio`). The PzKpfw IV OP (H1.462) is a PzKpfw IVJ "retaining all normal characteristics": no counter of its
+ * own. The set has no PzKpfw IIIJ/IIIL (H1.462 PzKpfw III OP), M4/M4A1 (H1.463 Sherman (U.S.) OP), British Sherman I/III
+ * (H1.464) or Sherman II (H1.465 Ram OP) counter.
+ */
+export const OP_TANK_BASE: Record<string, string> = { 'br.cromivop': 'br.cromiv' };
+function opTankCounter(id: string, base: string): CounterDef | null {
+  const d = COUNTERS[base];
+  if (d?.kind !== 'vehicle' || !d.mg?.cmg) return null;
+  const { ma: _gun, optionalArmament: _optional, ...rest } = d;
+  return { ...rest, id, name: `${d.name ?? base} OP`, mg: { ...d.mg, aamg: 4 }, maMg: { mg: 'cmg', rof: 1 }, opExtraRadio: true };
+}
+export const OP_TANK_COUNTERS: Record<string, CounterDef> = Object.fromEntries(
+  Object.entries(OP_TANK_BASE).flatMap(([id, base]) => {
+    const d = opTankCounter(id, base);
+    return d ? [[id, d]] : [];
+  }),
+);
+for (const [id, base] of Object.entries(OP_TANK_BASE)) if (!ASSETS.counters[id] && ASSETS.counters[base]) ASSETS.counters[id] = ASSETS.counters[base]!;
 
 /** SK1 Nationality Chart (rules p.12): ELR replacement chains, best to worst. */
 export const SK1_NATIONALITY_CHART: Record<string, string[][]> = {
@@ -412,7 +504,7 @@ export const SK4_NATIONALITY_CHART: Record<string, string[][]> = {
 const SW_TYPES = ['LMG', 'MMG', 'HMG', 'FT', 'DC'];
 
 /** Counter ids of a kit: every chart unit, plus leaders and SW for each nationality, plus `extra`. */
-function counterIds(chart: Record<string, string[][]>, nations: string[], extra: string[] = []): string[] {
+export function counterIds(chart: Record<string, string[][]>, nations: string[], extra: string[] = []): string[] {
   return [
     ...Object.entries(chart)
       .filter(([k]) => k !== 'leaders')
@@ -425,6 +517,7 @@ function counterIds(chart: Record<string, string[][]>, nations: string[], extra:
 
 /** Counters in the SK1 counter mix (nationality chart + leaders + SW, and the American .50 cal HMG). */
 export const SK1_COUNTER_IDS: string[] = counterIds(SK1_NATIONALITY_CHART, ['ge', 'ru', 'am'], ['am.HMG50']);
+
 
 /** A recoilless rifle counter (full ASL, ASLRB C12): a German Gun or a U.S. SW. */
 const isRcl = (d: CounterDef): boolean => (d.kind === 'gun' || d.kind === 'sw') && d.type === 'RCL';
@@ -441,6 +534,8 @@ export const SK2_COUNTER_IDS: string[] = counterIds(
   ['br', 'al', 'it'],
   Object.values(COUNTERS)
     .filter((d) => !(d.id in POLISH_COUNTERS))
+    // The Chinese, and the Guns a historical module brings, belong to that module's own set.
+    .filter((d) => d.nationality !== 'ch' && !MODULE_GUNS.includes(d.id))
     // Recoilless rifles, the PFk and the Molotov Projector are full ASL's alone (ASLRB C12, C13.3, C13.6; `aslExtraCounters`).
     .filter((d) => (d.kind === 'crew' || d.kind === 'gun' || (d.kind === 'sw' && (d.type === 'MTR' || !!d.latw))) && !isRcl(d) && !isAslLatw(d))
     .map((d) => d.id)
@@ -451,7 +546,7 @@ export const SK2_COUNTER_IDS: string[] = counterIds(
  * The listed counters with a nationality chart applied: leader ELR chains are capped at 10-2
  * and units the chart lists without a replacement have none.
  */
-function countersFor(ids: string[], charts: Record<string, string[][]>[], nations: string[]): Record<string, CounterDef> {
+export function countersFor(ids: string[], charts: Record<string, string[][]>[], nations: string[]): Record<string, CounterDef> {
   const out: Record<string, CounterDef> = {};
   for (const id of ids) {
     const d = COUNTERS[id];
@@ -536,3 +631,4 @@ export const SK4_COUNTER_IDS: string[] = counterIds(SK4_NATIONALITY_CHART, ['ja'
 
 /** SK1 + SK2 + SK3 + SK4 counters, with the SK4 chart applied to the Japanese and early U.S. Army chains. */
 export const sk4Counters = (): Record<string, CounterDef> => ({ ...sk3Counters(), ...countersFor(SK4_COUNTER_IDS, [SK4_NATIONALITY_CHART], ['ja']) });
+

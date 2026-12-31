@@ -27,6 +27,18 @@ import { noteOriginalDr } from '../common/dice';
  * (the rule names no state; a wounded leader still counts).
  */
 
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * Whether a unit takes part in Hand-to-Hand CC as the Japanese do (SK4 8.1.8.4): `auto` makes a CC it attacks or
+     * ambushes in Hand-to-Hand at once, `participant` keeps one in force while it is not ambushed or all pinned, `drm` lends
+     * the -1 Hand-to-Hand DRM. Japanese Infantry by default; a module may add others (its own elite MMC, or units
+     * that take part in a Hand-to-Hand their owner chose).
+     */
+    'cc.hthUnit': { ctx: { unit: PieceId; role: 'auto' | 'participant' | 'drm' }; value: boolean };
+  }
+}
+
 export const JAPANESE_MODULE = 'sk4.japanese';
 const HTH = 'hth';
 const MG_TYPES = new Set(['MMG', 'HMG', 'ATR']);
@@ -78,16 +90,19 @@ export function stepReduce(ctx: Ctx, unit: PieceId, reason: string, broken = fal
   if (breaks) setTags(ctx, unit, { [T.broken]: true, [T.dm]: true, [T.pinned]: null, [T.cx]: null });
 }
 
+/** Whether `p` fights Hand-to-Hand as the Japanese do in the given role (`cc.hthUnit`; SK4 8.1.8.4). */
+export const hthUnit = (env: QueryEnv, p: Piece, role: 'auto' | 'participant' | 'drm'): boolean => env.query('cc.hthUnit', { unit: p.id, role }, jaInfantry(env, p));
+
 /** Whether a Hand-to-Hand CC is in force in a hex now (SK4 8.1.8.4): declared HtH, not reverted by ambush or pins. */
 export function hthActive(env: QueryEnv, hex: HexId): boolean {
   if (env.state.hexMarkers[hex]?.[HTH] !== true) return false;
   const st = ccStateOf(env);
-  const ja = personnelAt(env, hex).filter((p) => jaInfantry(env, p));
-  if (ja.length === 0) return false;
-  const jaSide = ja[0]!.side;
-  // Reverts when every Japanese participant was ambushed and/or is pinned.
-  if (st?.hex === hex && st.ambusher && st.ambusher !== jaSide) return false;
-  return !ja.every(isPinned);
+  const units = personnelAt(env, hex).filter((p) => hthUnit(env, p, 'participant'));
+  // Reverts when every participant of a side was ambushed and/or is pinned (each side's own, where both have some).
+  return [...new Set(units.map((p) => p.side))].some((side) => {
+    if (st?.hex === hex && st.ambusher && st.ambusher !== side) return false;
+    return !units.filter((p) => p.side === side).every(isPinned);
+  });
 }
 
 export const japaneseModule: RuleModule = {
@@ -364,10 +379,8 @@ export const japaneseModule: RuleModule = {
         if (!st?.hex || !st.step || st.step === 'arrange' || ctx.state.hexMarkers[st.hex]?.[HTH] === true) return;
         if (Object.values(st.declared ?? {}).some((d) => d.length > 0)) return;
         const hex = st.hex;
-        const ja = personnelAt(ctx, hex).filter((p) => jaInfantry(ctx, p));
-        if (ja.length === 0) return;
-        const jaSide = ja[0]!.side;
-        if (jaSide === ctx.state.attacker || st.ambusher === jaSide) {
+        const sides = new Set(personnelAt(ctx, hex).filter((p) => hthUnit(ctx, p, 'auto')).map((p) => p.side));
+        if (sides.has(ctx.state.attacker) || (!!st.ambusher && sides.has(st.ambusher))) {
           ctx.emit('hex.marker', { hex, key: HTH, value: true });
           ctx.emit('sk4.ja.handToHand', { hex });
         }
@@ -398,7 +411,7 @@ export const japaneseModule: RuleModule = {
       label: '-1 Japanese Hand-to-Hand',
       when: ({ hex, attackers, targets }, env) => {
         if (!hthActive(env, hex)) return false;
-        const ja = attackers.map((a) => pieceOf(env, a)).filter((p) => jaInfantry(env, p));
+        const ja = attackers.map((a) => pieceOf(env, a)).filter((p) => hthUnit(env, p, 'drm'));
         return ja.length > 0 && !ja.every(isPinned) && targets.some((t) => !!mmc(env, pieceOf(env, t)) || !!smc(env, pieceOf(env, t)));
       },
       apply: (v) => v - 1,

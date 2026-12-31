@@ -25,8 +25,9 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
       if (a.type === 'cc.withdraw') return 40;
       if (a.type === 'cc.stay') return 4;
       if (a.type === 'reactionFire.street') return 200;
-      // A squad and its leader attacking a vehicle together (SK4 3.3.4, 3.8; D7.21).
-      if (a.type === 'reactionFire') return a['with'] !== undefined ? 400 : 20;
+      // A squad and its leader attacking a vehicle together (SK4 3.3.4, 3.8; D7.21): taken whenever it is offered, so the
+      // pair does not hang on how many other choices the moving vehicle happens to have.
+      if (a.type === 'reactionFire') return a['with'] !== undefined ? 1_000_000 : 20;
       if (a.type === 'cc.declare') return (a['attacks'] as unknown[]).length ? 20 : 1;
       if (a.type === 'advance') {
         const to = String(a['to']);

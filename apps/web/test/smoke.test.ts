@@ -25,11 +25,11 @@ const far: PieceSpec = { id: 'far', def: 'ge.467', side: 'ge', hex: 'zA10' };
 const am768 = (id: string, level?: number): PieceSpec => ({ id, def: 'am.768', side: 'am', hex: 'zK4', ...(level ? { level } : {}) });
 const am666 = (id: string): PieceSpec => ({ id, def: 'am.666', side: 'am', hex: 'zK4' });
 
-function moving(pieces: PieceSpec[], o: { asl?: boolean; date?: string; sides?: unknown; dice?: number[]; first?: string } = {}) {
+function moving(pieces: PieceSpec[], o: { asl?: boolean; date?: string; sides?: unknown; dice?: number[]; first?: string; ground?: string } = {}) {
   const { engine, state } = makeEngine({
     board: 'z',
     terrain: TERRAIN,
-    scenario: { firstSide: o.first ?? 'am', ...(o.date ? { date: o.date } : {}), ...(o.sides ? { sides: o.sides } : {}) } as never,
+    scenario: { firstSide: o.first ?? 'am', ...(o.date ? { date: o.date } : {}), ...(o.sides ? { sides: o.sides } : {}), ...(o.ground ? { weather: { ground: o.ground, wind: { from: 'W', force: 'calm' } } } : {}) } as never,
     modules: o.asl === false ? SK : ASL,
     startPhase: 'MPh',
     pieces: [...pieces, far],
@@ -51,6 +51,18 @@ describe('the "Smoke…" and "WP…" wheel entries (ASLRB A24.1, A24.3, A25.34, 
       ['wp', 'WP… · 7³-6-8 dr ≤ 2', false],
     ]);
     expect(entries[1]!.hint).toMatch(/every unit in that Location, friend or foe, takes a NMC/);
+  });
+
+  it('in Mud or Deep Snow, greyed up front outside a building (E3.734); inside one still offered', () => {
+    for (const ground of ['mud', 'deepSnow']) {
+      const out = moving([{ ...am768('a1'), hex: 'zK5' }], { ground });
+      for (const e of grenadeEntries(out.env, out.ms, { fullAsl: true, plan: [] })) {
+        expect(e.disabled, `${ground} ${e.kind}`).toBe(true);
+        expect(e.hint).toMatch(/outside a building \(ASLRB E3\.734\)/);
+      }
+      const inside = moving([am768('a1')], { ground });
+      expect(grenadeEntries(inside.env, inside.ms, { fullAsl: true, plan: [] }).find((e) => e.kind === 'smoke')!.disabled).toBe(false);
+    }
   });
 
   it('greyed with the engine\'s reason when no mover may place WP: WP exponent 0', () => {

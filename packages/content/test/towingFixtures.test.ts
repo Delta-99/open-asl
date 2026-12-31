@@ -55,7 +55,7 @@ describe('T28 towing test bed fixtures (ASLRB C10)', () => {
     const ar = unit(state, 'ge.AR105')[0]!;
     expect(inf.tags['limbered']).toBe(true);
     let s = settle(engine, play(engine, state, { type: 'vmove.begin', vehicle: opel2!.id }));
-    expect(engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook').map((a) => a['gun'])).toEqual([inf.id]);
+    expect(engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook' && !a['load']).map((a) => a['gun'])).toEqual([inf.id]);
     s = settle(engine, play(engine, s, { type: 'tow.hook', vehicle: opel2!.id, gun: inf.id, load: true }));
     if (moveState(engine.env(s))) s = settle(engine, play(engine, s, { type: 'vmove.end' }));
     expect(s.pieces[inf.id]!.loc).toEqual({ kind: 'aboard', by: opel2!.id });
@@ -106,39 +106,41 @@ describe('T28 towing test bed fixtures (ASLRB C10)', () => {
     expect(unit(state, 'ge.INF75')[0]!.tags['limbered']).toBe(true);
     expect(unit(state, 'ge.AR105')[0]!.tags['limbered']).toBe(true);
     let s = settle(engine, play(engine, state, { type: 'vmove.begin', vehicle: opel.id }));
-    expect(engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook').map((a) => s.pieces[a['gun'] as string]!.defId)).toEqual(['ge.INF75']);
+    expect(engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook' && !a['load']).map((a) => s.pieces[a['gun'] as string]!.defId)).toEqual(['ge.INF75']);
     s = settle(engine, play(engine, s, { type: 'vmove.end' }));
     s = settle(engine, play(engine, s, { type: 'vmove.begin', vehicle: sdk.id }));
-    expect(engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook').map((a) => s.pieces[a['gun'] as string]!.defId)).toEqual(['ge.AR105']);
+    expect(engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook' && !a['load']).map((a) => s.pieces[a['gun'] as string]!.defId)).toEqual(['ge.AR105']);
   });
 });
 
-describe('tow-two-crews (C10.51, D5.41, D5.42)', () => {
-  it('the Opel abandoned in Turn 1: in Turn 2 its crew and the PaK crew stand in C5, each with its own crew actions', () => {
+describe('tow-two-crews (D5.41, D5.42)', () => {
+  it('the SPW abandoned in Turn 1: in Turn 2 its crew and the PaK crew stand in C5, each with its own crew actions', () => {
     const { engine, state } = load('tow-two-crews');
     expect([state.phase, state.turn, state.attacker]).toEqual(['MPh', 2, 'ge']);
     const env = engine.env(state);
-    const opel = unit(state, 'ge.opel')[0]!;
-    expect(opel.loc).toEqual({ kind: 'hex', hex: 'uC5' });
-    expect(opel.tags['abandoned']).toBe(true);
-    // The empty Abandoned Opel did not gain "?" at the end of Turn 1: it counts as broken for "?" gain (A12.1, A12.12).
-    expect(isConcealed(opel)).toBe(false);
+    const spw = unit(state, 'ge.spw2511')[0]!;
+    expect(spw.loc).toEqual({ kind: 'hex', hex: 'uC5' });
+    expect(spw.tags['abandoned']).toBe(true);
+    // The empty Abandoned SPW did not gain "?" at the end of Turn 1: it counts as broken for "?" gain (A12.1, A12.12).
+    expect(isConcealed(spw)).toBe(false);
     const crews = Object.values(state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === 'uC5' && mmc(env, p)?.kind === 'crew');
     expect(crews).toHaveLength(2);
     const pak = unit(state, 'ge.AT37L')[0]!;
     const pakCrew = crews.find((c) => c.id === (pak.loc as { by: string }).by)!;
-    const opelCrew = crews.find((c) => c !== pakCrew)!;
+    const spwCrew = crews.find((c) => c !== pakCrew)!;
     expect(pakCrew).toBeDefined();
     const check = (a: Record<string, unknown>) => {
       const d = engine.currentDecision(state)!;
       return engine.validate(state, { side: d.owner, decisionId: d.id, ...a } as Action);
     };
-    // The Opel's crew may enter it again (D5.42: not in the Player Turn it left), hooking up the PaK as it does.
-    expect(check({ type: 'move.reenter', crew: opelCrew.id, vehicle: opel.id })).toBeNull();
-    expect(check({ type: 'move.reenter', crew: opelCrew.id, vehicle: opel.id, hook: pak.id })).toBeNull();
-    // The PaK's crew has the same actions, refused with their reasons, and the en portee one (C10.51).
-    expect(check({ type: 'move.reenter', crew: pakCrew.id, vehicle: opel.id })).toMatch(/drop/);
-    expect(check({ type: 'move.reenter', crew: pakCrew.id, vehicle: opel.id, hook: pak.id })).toMatch(/drop/);
-    expect(check({ type: 'move.portee', crew: pakCrew.id, vehicle: opel.id })).toMatch(/Abandoned/);
+    // The SPW's crew may enter it again (D5.42: not in the Player Turn it left), hooking up the PaK as it does.
+    expect(check({ type: 'move.reenter', crew: spwCrew.id, vehicle: spw.id })).toBeNull();
+    expect(check({ type: 'move.reenter', crew: spwCrew.id, vehicle: spw.id, hook: pak.id })).toBeNull();
+    // The PaK's crew has the same actions, refused with their reasons.
+    expect(check({ type: 'move.reenter', crew: pakCrew.id, vehicle: spw.id })).toMatch(/drop/);
+    expect(check({ type: 'move.reenter', crew: pakCrew.id, vehicle: spw.id, hook: pak.id })).toMatch(/drop/);
+    // The Opels' Drivers never leave them (D5.1).
+    const opel = unit(state, 'ge.opel')[0]!;
+    expect(opel.tags['abandoned']).toBeUndefined();
   });
 });

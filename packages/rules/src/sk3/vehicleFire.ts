@@ -6,21 +6,45 @@ import { FP, attackFp, attackOnWoodsRoad, iftColumn, type ApplyResultFn, type Fi
 import { hasLos, isFireTargetFor } from '../sk1/known';
 import { moveState } from '../sk1/movement';
 import { fireMarker, inMelee, pieceOf, setTags } from '../sk1/status';
-import { terrainOf } from '../sk1/terrain';
+import { terrainOf, type LosPoint } from '../sk1/terrain';
 import { woodsBuildingOrRubble, type OrdnanceShot, type ShotCtx } from '../sk2/ordnance';
-import { BOW_TURN, T3, abandonedReason, crewCanAct, firedThisPhase, inMotion, isCe, isMovingTarget, isAbandoned, isWreck, stunWord, vehicle } from './status';
+import { BOW_TURN, T3, abandonedReason, crewBrokenReason, crewCanAct, firedThisPhase, inMotion, isCe, isMovingTarget, isAbandoned, isWreck, stunWord, vehicle } from './status';
 import { recallPrepRefusal } from './recall';
 import { T } from '../sk1/status';
-import { applyVehicleEffect, crewTakesResult } from './vehicleStatus';
+import { applyVehicleEffect, ceDrmOf, crewTakesResult, prcCollateralOf } from './vehicleStatus';
 import { closeTerrain, hullTurnRefusal, turnRiskingBog } from './vehicleMove';
 import { T2, caTurnedIllegal } from '../sk2/status';
-import { hitLocation } from './facing';
+import { hitLocation, type Facing } from './facing';
 import { installVehicleFacing } from './vehicleFacing';
 import { confiningEnemies } from './vehicleCc';
 import { hexName } from '../labels';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /** Whether `weapon` is an ordnance weapon the moving `vehicle` fires as Bounding First Fire: its MA (SK4 3.3.2.2); full ASL, its SA too (ASLRB D3.3). */
+    'vehicle.bffWeapon': { ctx: { vehicle: PieceId; weapon: PieceId }; value: boolean };
+    /**
+     * Why none of the moving `vehicle`'s weapons (nor its Passengers'/Riders') may fire Bounding First Fire now, whatever
+     * the target, or null. The engine refuses each shot with it and the fire menus grey the whole Bounding First Fire
+     * entry with it. None in the Starter Kit; full ASL: after an Overrun (ASLRB D7.13).
+     */
+    'vehicle.weaponsBarred': { ctx: { vehicle: PieceId }; value: string | null };
+    /** Full ASL: whether the vehicle's Gun(s) are Stabilized (ASLRB D11.1, by SSR); never in the Starter Kit. */
+    'vehicle.stabilized': { ctx: { vehicle: PieceId }; value: boolean };
+    /** The point of its hex a vehicle's fire is traced to and from: null for the centre dot (full ASL: its CAFP in Bypass, ASLRB D2.32). */
+    'vehicle.losPoint': { ctx: { vehicle: PieceId }; value: LosPoint | null };
+    /**
+     * Whether an IFT attack strikes `vehicle` through an unarmored Target Facing or Aspect, so the AFV is attacked as an
+     * unarmored vehicle (full ASL: a Partially Armored AFV, ASLRB D1.22, A7.308). The Starter Kit has none: false.
+     */
+    'vehicle.unarmoredAspect': { ctx: { attack: FireAttackCtx; vehicle: PieceId }; value: boolean };
+    /**
+     * The CE DRM `vehicle`'s Vulnerable crew takes from an attack (SK4 7.7: the counter's, usually +2): `attack` for an IFT
+     * attack, `from` the hex of a firer when there is no IFT attack (a Thrown DC, a MOL), `facing` the Target Facing an
+     * ordnance hit came through. Full ASL varies it by the Target Facing fired through (ASLRB D5.31; German Note G "CE: +3"),
+     * and lowers an Open-Topped AFV's by Elevation Effects (D5.31, D6.61).
+     */
+    'vehicle.ceDrm': { ctx: { vehicle: PieceId; attack?: FireAttackCtx; from?: HexId; facing?: Facing }; value: number };
     /**
      * The parts of an IFT attack a Buttoned Up Open-Topped crew is vulnerable to (SK4 7.13 "fire from its own hex"): by
      * default all of them when every part fires from its hex, else none; full ASL takes the parts that do (A7.211).
@@ -39,9 +63,10 @@ declare module '@asl/engine' {
     'vehicle.areaHit': { ctx: { attack: FireAttackCtx; vehicle: PieceId }; value: { location: 'hull' | 'turret'; spared?: string } };
     /**
      * The MP a Defensive First Fire shot counts the moving vehicle `vehicle` as having spent in its continuous LOS for Cases
-     * J1/J2 (`mp`: all of them by default; full ASL credits those of its present Location per shot, ASLRB C6.17).
+     * J1/J2 (`mp`: all of them by default; full ASL credits those of its present Location per shot, ASLRB C6.17); null: Case J
+     * alone applies (a wagon, Q&A to D2.4, D2.401, D12.1 & E11.535).
      */
-    'ordnance.caseJMp': { ctx: { sc: ShotCtx; vehicle: PieceId; mp: number }; value: number };
+    'ordnance.caseJMp': { ctx: { sc: ShotCtx; vehicle: PieceId; mp: number }; value: number | null };
   }
 }
 
@@ -74,12 +99,12 @@ export const ceDrmApplies = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId
   if (!d || !(isCe(pieceOf(env, unit)) || otOwnHex(env, attack, unit)) || attack.ordnance?.targetType === 'ATT') return false;
   const tem = crewHexTem(env, attack, noHexTem);
   // An ordnance hit already took the hex TEM on its To Hit DR (SK4 3.2.4): the crew claimed it there, so no CE DRM on top.
-  return attack.ordnance ? tem <= 0 : d.ceDrm > tem;
+  return attack.ordnance ? tem <= 0 : ceDrmOf(env, unit, { attack }) > tem;
 };
 
 /** What the CE DRM adds on top of the hex TEM the IFT attack already takes: the CE DRM in place of that TEM. */
 const ceDrmOver = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId): number =>
-  vehicle(env, pieceOf(env, unit))!.ceDrm - (attack.ordnance ? 0 : crewHexTem(env, attack, false));
+  ceDrmOf(env, unit, { attack }) - (attack.ordnance ? 0 : crewHexTem(env, attack, false));
 
 /*
  * Fire by and at vehicles (SK4 3.2.4, 7.2, 7.7, 7.11, 7.12; To Hit cases 10, 13, 15, 22, 24, 25).
@@ -120,13 +145,17 @@ export function maRmgRefusal(env: QueryEnv, vehicleId: PieceId): string | null {
 
 /** Why a vehicle's Main Armament may not fire now (SK4 7.2, 7.10, 3.2.5, 3.5), or null. */
 export function maIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode): string | null {
-  const p = env.state.pieces[shot.weapon];
+  const w = env.state.pieces[shot.weapon];
+  // Full ASL: a vehicle's Secondary Armament is a weapon piece it holds (ASLRB D1.34); its own malfunction and disablement
+  // are on that piece, the rest is the vehicle's as for its MA. The Starter Kit fires only the vehicle itself.
+  const sa = w?.loc.kind === 'held' ? w : undefined;
+  const p = sa ? env.state.pieces[(sa.loc as { by: PieceId }).by] : w;
   const d = p && vehicle(env, p);
-  if (!p || !d || !d.ma) return 'The vehicle has no Main Armament';
+  if (!p || !d || (!sa && !d.ma)) return 'The vehicle has no Main Armament';
   if (isWreck(p)) return 'A wreck does not fire';
-  if (p.tags[T3.maDisabled]) return 'The Main Armament is disabled';
-  if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('fire') : p.tags[T3.shock] ? 'A Shocked crew cannot fire' : `A ${stunWord(p, 'Stunned')} crew cannot fire this Player Turn`;
-  if (isCe(p) && (d.turret === 'RST' || d.turret === '1MT')) return 'A Restricted Slow Traverse or One Man Turret cannot fire its MA while Crew Exposed: Button Up first';
+  if (sa ? sa.tags[T3.mgDisabled] : p.tags[T3.maDisabled]) return sa ? 'The Secondary Armament is disabled' : 'The Main Armament is disabled';
+  if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('fire') : p.tags[T3.crewBroken] === true ? crewBrokenReason('fire') : p.tags[T3.shock] ? 'A Shocked crew cannot fire' : `A ${stunWord(p, 'Stunned')} crew cannot fire this Player Turn`;
+  if (isCe(p) && (d.turret === 'RST' || d.turret === '1MT') && (!sa || (defOf(env, sa) as { vehicleSa?: { mount: string } }).vehicleSa?.mount === 'T')) return 'A Restricted Slow Traverse or One Man Turret cannot fire its MA while Crew Exposed: Button Up first';
   if (mode === 'prep' && inMotion(p)) return 'A vehicle in Motion may not Prep Fire: it must move first';
   const recalled = mode === 'prep' ? recallPrepRefusal(env, p) : null;
   if (recalled) return recalled;
@@ -137,7 +166,7 @@ export function maIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode): st
   if (rmg) return rmg;
   // An NT vehicle's MA turns its hull to fire outside the CA, so the hull must be free to turn: not Immobilized, Bogged or
   // dug in (SK4 glossary "Immobilized: ... may not change hexes, turn its VCA, or start"; 7.6).
-  if (shot.ca !== undefined && d.turret === 'NT' && shot.ca !== (p.tags[T2.ca] as number | undefined)) {
+  if (shot.ca !== undefined && (sa ? (defOf(env, sa) as { vehicleSa?: { mount: string } }).vehicleSa?.mount === 'B' : d.turret === 'NT') && shot.ca !== ((sa ?? p).tags[T2.ca] as number | undefined)) {
     const never = hullTurnRefusal(env, p);
     if (never) return never;
   }
@@ -145,7 +174,8 @@ export function maIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode): st
   // ASLRB A7.212).
   const at = locOf(env.state, p);
   if (at && shot.target !== at && (inMelee(env, at) || confiningEnemies(env, at, otherSide(env.state, p.side)).length > 0)) return 'An enemy unit is in its hex: the Main Armament may only fire at that hex';
-  if (mode === 'advancing' && p.tags[T3.bff] && !p.tags[T3.bffRof]) return 'The vehicle fired Bounding First Fire this MPh (and lost ROF or fired another weapon)';
+  // Full ASL: an SA that kept its ROF carries its own `bffRof` (ASLRB D3.32 "that Multiple ROF weapon (only)").
+  if (mode === 'advancing' && p.tags[T3.bff] && !(sa ?? p).tags[T3.bffRof]) return 'The vehicle fired Bounding First Fire this MPh (and lost ROF or fired another weapon)';
   // A vehicle fires in both the MPh and the AFPh only if it fired just its MA in the MPh and kept ROF (SK4 3.3.2.2): MGs
   // that fired first and an MA that kept ROF after them do not qualify.
   if (mode === 'advancing' && p.tags[T3.bff] && swHeldBy(env.state, p.id).some((w) => fireMarker(w) === 'bff')) return 'The vehicle fired its MGs as Bounding First Fire this MPh: no Advancing Fire';
@@ -153,7 +183,8 @@ export function maIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode): st
   const mgClass = swHeldBy(env.state, p.id).map((w) => fireMarker(w)).filter(Boolean).map((m) => (m === 'prep' ? 'PFPh' : m === 'adv' ? 'AFPh' : 'DF'))[0];
   const myClass = mode === 'prep' ? 'PFPh' : mode === 'advancing' ? 'AFPh' : 'DF';
   if (mgClass && mgClass !== myClass) return 'The Main Armament fires in the same fire phase as the vehicle\'s MGs';
-  if (mode === 'bounding') return maBffRefusal(env, p.id);
+  // Full ASL: the SA's own Bounding First Fire checks are its module's (`asl/secondaryArmament.ts`).
+  if (mode === 'bounding') return sa ? null : maBffRefusal(env, p.id);
   return null;
 }
 
@@ -176,12 +207,14 @@ export function maBffRefusal(env: QueryEnv, vehicleId: PieceId): string | null {
   return null;
 }
 
+/** Whether the firing Gun is NT for Case C: its vehicle's turret type, or (full ASL) a bow-mounted Secondary Armament's NT mount (ASLRB D1.33, C5.3). */
+const ntGun = (sc: ShotCtx, env: QueryEnv): boolean => (sc.def.sa ? sc.def.mount : vehicle(env, firerVehicleOf(sc, env)!)!.turret) === 'NT';
+
 /** Case 14: the Bounding (First) Fire DRM by turret type and the MP spent in the target's LOS; a Motion firer counts as ≤ 2 MP. */
 export function boundingDrm(sc: ShotCtx, env: QueryEnv): number {
   const f = firerVehicleOf(sc, env);
   if (!f) return 0;
-  const d = vehicle(env, f)!;
-  const nt = d.turret === 'NT' ? 1 : 0;
+  const nt = ntGun(sc, env) ? 1 : 0;
   const bff = sc.mode === 'bounding' || (sc.mode === 'advancing' && !!f.tags[T.moved]) || inMotion(f);
   if (!bff) return 0;
   // The MP rows are Bounding First Fire's; Bounding Fire in the AFPh and a Motion vehicle's fire in any
@@ -207,12 +240,16 @@ export function continuousMpInLos(env: QueryEnv, sc: ShotCtx, v: Piece): number 
   if (!DEFENSIVE_FIRST_FIRE.includes(sc.mode)) return null;
   const ms = moveState(env);
   const moving = !!ms && movesNow(env, v);
-  const trail: { hex: HexId; mp: number }[] = moving ? (ms.trail ?? []) : JSON.parse((v.tags[T3.mpTrail] as string | undefined) ?? '[]');
-  const seen = (hex: HexId) => !!statics(env).map.hex(hex) && (!!sc.losBlind || hasLos(env, sc.hex, hex));
+  const trail: { hex: HexId; mp: number; at?: number }[] = moving ? (ms.trail ?? []) : JSON.parse((v.tags[T3.mpTrail] as string | undefined) ?? '[]');
+  // Centre dot to centre dot; full ASL, a vehicle in Bypass at its CAFP, firer or target (ASLRB C6.15, D2.32).
+  const fromAt = env.query('vehicle.losPoint', { vehicle: sc.firerVehicle ?? sc.firer }, null);
+  const seen = (hex: HexId, at?: number) =>
+    !!statics(env).map.hex(hex) &&
+    (!!sc.losBlind || (at === undefined && !fromAt ? hasLos(env, sc.hex, hex) : env.query('los.trace', { from: sc.loc ?? sc.hex, to: hex, ...(fromAt ? { fromAt } : {}), ...(at !== undefined ? { toAt: { vertex: at } } : {}) }, { clear: true, hindrance: 0, parts: [] }).clear));
   const origin = moving && !sc.losBlind ? ms.vehicle?.origin : undefined;
-  let mp: number | null = origin && seen(origin) ? null : 0;
+  let mp: number | null = origin && seen(origin, ms?.vehicle?.originAt) ? null : 0;
   for (const t of trail) {
-    if (!seen(t.hex)) mp = 0;
+    if (!seen(t.hex, t.at)) mp = 0;
     else if (mp !== null) mp += t.mp;
   }
   return mp;
@@ -290,7 +327,7 @@ export const vehicleFireModule: RuleModule = {
       apply: (v, { attack, unit }, env) => {
         const p = env.state.pieces[unit];
         const d = p && vehicle(env, p);
-        return v || (!!d && !d.unarmored && !isCe(p) && otExposedParts(env, attack, unit).length === 0);
+        return v || (!!d && !d.unarmored && !isCe(p) && otExposedParts(env, attack, unit).length === 0 && !env.query('vehicle.unarmoredAspect', { attack, vehicle: unit }, false));
       },
     });
 
@@ -358,10 +395,12 @@ export const vehicleFireModule: RuleModule = {
     // ---------------------------------------------------------------- To Hit cases
     const th = (id: string, ref: string, label: string | ((sc: ShotCtx, env: QueryEnv) => string), when: (sc: ShotCtx, env: QueryEnv) => boolean, drm: (sc: ShotCtx, env: QueryEnv) => number, secret?: (sc: ShotCtx, env: QueryEnv) => boolean) =>
       r.contribute({ id: `sk3.th.${id}`, query: 'ordnance.thDrm', ref, label, when, ...(secret ? { secret } : {}), apply: (v, sc, env) => v + drm(sc, env) });
-    th('withinHex', 'case 10', (sc, env) => `+${woodsBuildingOrRubble(env, sc.hex) ? 4 : 2} fire within the hex`, (sc) => sc.range === 0, (sc, env) => (woodsBuildingOrRubble(env, sc.hex) ? 4 : 2));
+    // Doubled for a firer in woods, a building or rubble, unless it is in Bypass there (full ASL, ASLRB C5.5).
+    const closeFirer = (sc: ShotCtx, env: QueryEnv) => woodsBuildingOrRubble(env, sc.hex) && !env.query('vehicle.inBypass', { vehicle: sc.firer, hex: sc.hex }, false);
+    th('withinHex', 'case 10', (sc, env) => `+${closeFirer(sc, env) ? 4 : 2} fire within the hex`, (sc) => sc.range === 0, (sc, env) => (closeFirer(sc, env) ? 4 : 2));
     th('bu', 'case 13', '+1 Buttoned Up', (sc, env) => !!firerVehicleOf(sc, env) && !isCe(firerVehicleOf(sc, env)!), () => 1);
     th('stun', 'case 15', (sc, env) => `+1 ${stunWord(firerVehicleOf(sc, env)!, 'Stun')}`, (sc, env) => firerVehicleOf(sc, env)?.tags[T3.stun] === 'plus1', () => 1);
-    th('bounding', 'case 14', (sc, env) => `+${boundingDrm(sc, env)} Bounding ${sc.mode === 'bounding' ? 'First ' : ''}Fire (${vehicle(env, firerVehicleOf(sc, env)!)!.turret === 'NT' ? 'NT' : 'turret'}${sc.mode === 'bounding' ? (sc.losBlind ? `, ${mpInLosOf(env, firerVehicleOf(sc, env)!, sc.target, true)} MP spent; those in the target's LOS count when you fire` : `, ${mpInLosOf(env, firerVehicleOf(sc, env)!, sc.target)} MP in the target's LOS`) : ''})`, (sc, env) => boundingDrm(sc, env) > 0, boundingDrm);
+    th('bounding', 'case 14', (sc, env) => `+${boundingDrm(sc, env)} Bounding ${sc.mode === 'bounding' ? 'First ' : ''}Fire (${ntGun(sc, env) ? 'NT' : 'turret'}${sc.mode === 'bounding' ? (sc.losBlind ? `, ${mpInLosOf(env, firerVehicleOf(sc, env)!, sc.target, true)} MP spent; those in the target's LOS count when you fire` : `, ${mpInLosOf(env, firerVehicleOf(sc, env)!, sc.target)} MP in the target's LOS`) : ''})`, (sc, env) => boundingDrm(sc, env) > 0, boundingDrm);
     // Case 8 never applies to Bounding First Fire (SK4 3.3.2.2).
     r.suppress<'ordnance.thDrm'>({ id: 'sk3.th.suppress.ca-bff', query: 'ordnance.thDrm', target: 'sk2.th.caChange', when: (sc) => sc.mode === 'bounding' });
     // Case 16: Motion/Non-Stopped fire adds the lower die again, and +2/+1 on the ITT at 1/2 hexes.
@@ -400,7 +439,7 @@ export const vehicleFireModule: RuleModule = {
       query: 'fire.unitDrm',
       ref: 'SK4 7.7',
       label: ({ unit, attack }, env) => {
-        const ce = vehicle(env, pieceOf(env, unit))!.ceDrm;
+        const ce = ceDrmOf(env, unit, { attack });
         const over = ceDrmOver(env, attack, unit);
         return over === ce ? `+${ce} Crew Exposed` : `+${over} Crew Exposed (+${ce} in place of the +${ce - over} TEM)`;
       },
@@ -437,28 +476,7 @@ export const vehicleFireModule: RuleModule = {
         const extra = ctx.explain('fire.unitDrm', { attack, unit: v.id }, 0);
         const final = baseFinal + extra.value;
         if (attack.ordnance?.targetType === 'ATT') {
-          // 7.11: a KIA destroys; a K/# or the result one above it Shocks (turret) or Immobilizes (hull); the crew takes the rest.
-          const res = tables.ift(column, final);
-          out[v.id] = res;
-          const [white, colored] = attack.ordnance.thDice ?? [1, 1];
-          const aim = ctx.query('vehicle.areaHit', { attack, vehicle: v.id }, { location: hitLocation(white, colored) });
-          const location = aim.location;
-          if (aim.spared) {
-            out[v.id] = { kind: 'none' };
-            ctx.emit('sk3.areaHit', { vehicle: v.id, column, dr: [white, colored], drm: extra.value, location, result: { kind: 'none' }, effect: 'none', spared: aim.spared });
-            continue;
-          }
-          const kDr = kResultDr(tables, column);
-          const effect = res.kind === 'KIA' ? 'kill' : kDr !== null && final <= kDr + 1 ? (location === 'turret' ? 'shock' : 'immobilized') : 'none';
-          ctx.emit('sk3.areaHit', { vehicle: v.id, column, dr: [white, colored], drm: extra.value, location, result: res, effect });
-          const crewDrm = effect === 'kill' || effect === 'shock' ? 0 : ctx.query('vehicle.areaCrewDrm', { attack, vehicle: v.id, trace: extra.trace }, 0);
-          const crewRes = crewDrm ? tables.ift(column, final + crewDrm) : res;
-          if (effect === 'kill') applyVehicleEffect(ctx, v.id, 'wreck', 'Area Target Type hit (KIA)');
-          else if (effect === 'shock') applyVehicleEffect(ctx, v.id, 'shock', 'Area Target Type turret hit');
-          else if (effect === 'immobilized') {
-            applyVehicleEffect(ctx, v.id, 'immobilized', 'Area Target Type hull hit');
-            crewTakesResult(ctx, v.id, crewRes, 'Area Target Type hit');
-          } else crewTakesResult(ctx, v.id, crewRes, 'Area Target Type hit');
+          attOnVehicle(ctx, attack, column, baseFinal, v.id, extra, out);
           continue;
         }
         // Infantry fire, MG fire and the Infantry Target Type: no effect on a BU AFV; a CE crew takes the result (3.2.3, 7.7).
@@ -469,15 +487,22 @@ export const vehicleFireModule: RuleModule = {
         // parts alone reach, any column shift the attack took (cowering) kept.
         const partial = otExposed && exposedParts.length < attack.parts.length;
         const crewColumn = partial ? partsColumn(ctx, attack, column, exposedParts) : column;
+        // Full ASL: a General Collateral Attack on its Vulnerable PRC (ASLRB D.8B, D.8 table note 3: the AFV unaffected); none
+        // in the Starter Kit. The CE crew is Vulnerable PRC taking that one attack with them, so its Stun or Recall from it
+        // spares no Passenger (D.8's "are/become shocked or stunned" is by the attack on the vehicle, which has none here):
+        // the Passengers' and Riders' part is resolved before the crew's.
+        const prc = () => prcCollateralOf(ctx, { vehicle: v.id, column, originalDr: baseFinal, finalDr: baseFinal, kind: 'general', reason: 'General Collateral Attack (ASLRB D.8B)', attack, out });
         if ((!isCe(v) && !otExposed) || crewColumn === null) {
           out[v.id] = { kind: 'none' };
           ctx.emit('sk1.fire.result', { unit: v.id, result: { kind: 'none' }, finalDr: final, explain: [{ id: 'sk3.bu', label: crewColumn === null ? 'Buttoned Up: the FP from its own hex is below the first column' : 'Buttoned Up: no effect' }] });
+          prc();
           continue;
         }
         const res = tables.ift(crewColumn, final);
         out[v.id] = res;
         const notes = [...(partial ? [{ id: 'sk3.ot-own-hex', label: `only the FP fired from its own hex (${crewColumn} column)` }] : []), ...extra.trace.filter((t) => !t.suppressedBy && t.label).map((t) => ({ id: t.id, label: t.label! }))];
         ctx.emit('sk1.fire.result', { unit: v.id, result: res, finalDr: final, ...(extra.value || partial ? { drm: extra.value, explain: notes } : {}) });
+        prc();
         crewTakesResult(ctx, v.id, res, otExposed ? 'fire from its own hex on the Open-Topped crew' : 'fire on the CE crew', otExposed);
       }
       const rest = attack.targets.filter((u) => !vs.some((v) => v.id === u));
@@ -489,15 +514,6 @@ export const vehicleFireModule: RuleModule = {
       const base = iftColumn(env, attackFp(env, attack));
       const shift = base === null ? 0 : Math.max(0, cols.indexOf(base) - cols.indexOf(column));
       return iftColumn(env, attackFp(env, attack, attack.parts.filter((p) => !pieces.includes(p.piece)).map((p) => p.piece)), shift);
-    }
-    /** The highest final DR that is still a K (or KIA) result on a column, or null when the column has none. */
-    function kResultDr(tables: { ift(column: number, dr: number): IftResult }, column: number): number | null {
-      let best: number | null = null;
-      for (let dr = -4; dr <= 20; dr++) {
-        const k = tables.ift(column, dr).kind;
-        if (k === 'K' || k === 'KIA') best = dr;
-      }
-      return best;
     }
 
     // ---------------------------------------------------------------- Bounding First Fire bookkeeping
@@ -612,3 +628,54 @@ export const vehicleFireModule: RuleModule = {
     void hexOf;
   },
 };
+
+/** The highest final DR that is still a K (or KIA) result on a column, or null when the column has none. */
+function kResultDr(tables: { ift(column: number, dr: number): IftResult }, column: number): number | null {
+  let best: number | null = null;
+  for (let dr = -4; dr <= 20; dr++) {
+    const k = tables.ift(column, dr).kind;
+    if (k === 'K' || k === 'KIA') best = dr;
+  }
+  return best;
+}
+
+/**
+ * An Area Target Type hit on a vehicle (SK4 7.11): a KIA destroys; a K/# or the result one above it Shocks (turret) or
+ * Immobilizes (hull); the crew takes the rest. `extra`: the `fire.unitDrm` of the vehicle (and any DRM added to it).
+ */
+function attOnVehicle(ctx: Ctx, attack: FireAttackCtx, column: number, baseFinal: number, vid: PieceId, extra: { value: number; trace: TraceEntry[] }, out: Record<PieceId, IftResult>) {
+  const tables = statics(ctx).tables;
+  const final = baseFinal + extra.value;
+  const res = tables.ift(column, final);
+  out[vid] = res;
+  const [white, colored] = attack.ordnance!.thDice ?? [1, 1];
+  const aim = ctx.query('vehicle.areaHit', { attack, vehicle: vid }, { location: hitLocation(white, colored) });
+  const location = aim.location;
+  if (aim.spared) {
+    out[vid] = { kind: 'none' };
+    ctx.emit('sk3.areaHit', { vehicle: vid, column, dr: [white, colored], drm: extra.value, location, result: { kind: 'none' }, effect: 'none', spared: aim.spared });
+    return;
+  }
+  const kDr = kResultDr(tables, column);
+  const effect = res.kind === 'KIA' ? 'kill' : kDr !== null && final <= kDr + 1 ? (location === 'turret' ? 'shock' : 'immobilized') : 'none';
+  ctx.emit('sk3.areaHit', { vehicle: vid, column, dr: [white, colored], drm: extra.value, location, result: res, effect });
+  const crewDrm = effect === 'kill' || effect === 'shock' ? 0 : ctx.query('vehicle.areaCrewDrm', { attack, vehicle: vid, trace: extra.trace }, 0);
+  const crewRes = crewDrm ? tables.ift(column, final + crewDrm) : res;
+  if (effect === 'kill')
+    applyVehicleEffect(ctx, vid, 'wreck', 'Area Target Type hit (KIA)', {
+      // Full ASL (U.S. Vehicle Note 51 SURVIVAL): an AFV aboard the LVT4 it destroyed takes the same attack, its Original DR
+      // with that AFV's own DRM and `more` (+2 "IFT for non-ordnance" DRM: an Area Target Type hit is resolved on the IFT, as
+      // is OBA's). Nothing in the Starter Kit.
+      repeat: (c, afv, more) => {
+        const own = c.explain('fire.unitDrm', { attack, unit: afv }, 0);
+        attOnVehicle(c, attack, column, baseFinal, afv, { value: own.value + more, trace: own.trace }, {});
+      },
+    });
+  else if (effect === 'shock') applyVehicleEffect(ctx, vid, 'shock', 'Area Target Type turret hit');
+  else if (effect === 'immobilized') applyVehicleEffect(ctx, vid, 'immobilized', 'Area Target Type hull hit');
+  // Full ASL: a General Collateral Attack on its Vulnerable PRC (ASLRB D.8B); none in the Starter Kit. The crew takes the
+  // same attack with them, so its own Stun or Recall from it does not spare them (D.8: only a Shock or Stun by the
+  // attack on the vehicle does): the PRC's part first.
+  if (effect !== 'kill') prcCollateralOf(ctx, { vehicle: vid, column, originalDr: final, finalDr: baseFinal, kind: 'general', reason: 'General Collateral Attack (Area Target Type, ASLRB D.8B)', attack, out });
+  if (effect !== 'kill' && effect !== 'shock') crewTakesResult(ctx, vid, crewRes, 'Area Target Type hit');
+}

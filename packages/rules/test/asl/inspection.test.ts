@@ -71,6 +71,17 @@ describe('A12.16 Right of Inspection', () => {
     expect(ge2.pieces['?u:ru:zK5']!.tags['counters']).toBe(1);
   });
 
+  it("a vehicle's inherent MGs are part of its counter: hidden with it, never counted in the stack's height (A12.16)", () => {
+    // A 4-4-7 on top of a T-34 M43 (its BMG and CMG are pieces it holds): one counter beneath the top one, the T-34.
+    const { engine, state } = bed([G('g1', 'zK2')], { ru: [{ id: 'r1', def: 'ru.447', side: 'ru', hex: 'zK5', tags: { onTop: 1 } }, { id: 't', def: 'ru.T34M43', side: 'ru', hex: 'zK5', tags: { vca: 0, ca: 0 } }] });
+    const inherent = Object.values(state.pieces).filter((p) => p.loc.kind === 'held' && p.loc.by === 't').map((p) => p.id);
+    expect(inherent.length).toBeGreaterThan(0);
+    const ge = redactState(engine, state, 'ge');
+    expect(ids(ge)).toEqual(['?u:ru:zK5', 'r1']);
+    expect(ge.pieces['?u:ru:zK5']!.tags['counters']).toBe(1);
+    for (const id of inherent) expect(JSON.stringify(ge)).not.toContain(`"${id}"`);
+  });
+
   it('a Hindrance on the LOS does not prevent inspection, and range does not matter (A12.16)', () => {
     const smoke = { zK4: { smoke: true } };
     const { engine, state } = bed([G('g1', 'zK2')], { terrain: {}, hexMarkers: smoke });

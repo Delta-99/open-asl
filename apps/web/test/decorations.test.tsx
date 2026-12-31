@@ -42,7 +42,7 @@ describe('the decorations on a service record', () => {
       [name('us-bronze-star'), name('de-iron-cross-2nd-class')],
       [name('us-purple-heart'), name('uk-italy-star'), name('us-good-conduct'), name('beta-service')],
     ]);
-    expect(el.textContent).toContain('6 of 50 decorations earned');
+    expect(el.textContent).toContain('6 of 52 decorations earned');
   });
 
   it('does not wear a retired decoration still on the record', () => {

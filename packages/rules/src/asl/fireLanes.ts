@@ -7,7 +7,10 @@ import { P as MP, type FlushFn } from '../sk1/morale';
 import { FIRST_FIRE, MOVE_AFTER_DEFENSIVE_FIRE, MOVE_BEFORE_FIRST_FIRE, MOVE_BEFORE_RESUME, movingInfo, pruneAfterAttack, resumeFirstFire, type MoveHoldFn } from '../sk1/movement';
 import { firstFireTargets, moveLoc, moveState } from '../sk1/moveState';
 import { drmNotes, fireMarker, isBroken, isGoodOrder, isMalf, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
-import { isCe } from '../sk3/status';
+import { T3, isCe, isShocked, isStunned } from '../sk3/status';
+import { isArmoredCupola } from './dugIn';
+import { vulnerablePrcOf } from './prc';
+import { prcOf } from './passengers';
 import { heightOf } from '../sk2/elevation';
 import { noteOriginalDr } from '../common/dice';
 
@@ -49,14 +52,17 @@ import { noteOriginalDr } from '../common/dice';
  *   DEFENDER's First Fire decision against the in-hex attack (taken when he passes); NA if the lane already attacked that unit
  *   in the Location it leaves; after it no in-hex attack by that lane unless the unit spends more MF there.
  * - Cancellation (A9.223, the chart): when the MG malfunctions or is eliminated, its manning Infantry is broken, pinned or
- *   eliminated or no longer holds it, an enemy unit enters its Location (an armored vehicle with no Vulnerable PRC excepted,
- *   A9.223 EXC), or the MPh ends; never voluntarily. Meanwhile the MG fires no more and its crew uses no Subsequent First Fire
+ *   eliminated or no longer holds it, an enemy unit enters its Location (A9.223 EXC: an unarmored vehicle with no PRC, D7.212,
+ *   or an armored vehicle with no Vulnerable PRC), its manning Infantry makes a CC Reaction Fire attack (D7.21: the "freedom
+ *   to fire elsewhere"), or the MPh ends; never voluntarily. Meanwhile the MG fires no more and its crew uses no Subsequent First Fire
  *   or FPF (official Q&A [An97] to A9.223: a squad that fired only the MG may still First Fire its own FP).
  * - Pillboxes (B30.34; A8.22): a lane exerts its FP in the non-pillbox Location of a pillbox hex only.
  * - Impulse movement (A9.222; Q&A [K33]): a lane laid during a Human Wave Impulse's end also attacks that Impulse's other
  *   Locations in its path whose First Fire window has passed (`asl/humanWave.ts`); those still to come meet it as they open.
- * Not here: Continuous Slopes (no board has them), night, Bore Sighting, Impulse movement of vehicles (Armored Assault, D14.33),
- * CC Reaction Fire (no vehicle Overrun), the CE DRM of the facing toward the MG (D5.3). Ammunition Shortage is
+ *   The same for a platoon's members (D14.2, `asl/platoonMove.ts`): against a vehicle, as any IFT attack, only its Vulnerable
+ *   PRC.
+ * Not here: Continuous Slopes (no board has them), night, Bore Sighting,
+ * the CE DRM of the facing toward the MG (D5.3). Ammunition Shortage is
  * `asl/ammoShortage.ts`'s.
  */
 
@@ -161,6 +167,18 @@ export function laneGrains(env: QueryEnv, mgHex: HexId, targetHex: HexId): { gra
   return out;
 }
 
+/**
+ * A MG of an Armored Cupola (its turret's CMG): manned by the cupola's Infantry crew, it may lay a Fire Lane (Q&A [Cocke] to
+ * A9.22 & D9.5, Q&A [K33] to A7.9 & D9.5), though a Dug-In tank's may not.
+ */
+export const isCupolaMg = (env: QueryEnv, mg: PieceId): boolean => {
+  const w = env.state.pieces[mg];
+  const by = w && w.loc.kind === 'held' ? env.state.pieces[w.loc.by] : undefined;
+  return !!by && isArmoredCupola(env, by) && (defOf(env, w!) as { type?: string }).type !== undefined && /MG$/.test((defOf(env, w!) as { type: string }).type);
+};
+/** A MG that may lay a Fire Lane: a SW MG (A9.22), or an Armored Cupola's (Q&A to A9.22 & D9.5). */
+export const isLaneMg = (env: QueryEnv, mg: PieceId): boolean => isSwMg(env, mg) || isCupolaMg(env, mg);
+
 const holderOf = (env: QueryEnv, mg: PieceId): Piece | null => {
   const w = env.state.pieces[mg];
   return w && w.loc.kind === 'held' ? (env.state.pieces[w.loc.by] ?? null) : null;
@@ -170,7 +188,7 @@ const holderOf = (env: QueryEnv, mg: PieceId): Piece | null => {
 export function mgLaneIllegal(env: QueryEnv, decl: FireDeclaration, mg: PieceId, mode: FireMode): string | null {
   if (env.state.phase !== 'MPh' || !moveState(env)) return 'A Fire Lane is declared only with Defensive First Fire at a moving unit (ASLRB A9.22)';
   if (mode !== 'first') return 'A Fire Lane comes only with an original Defensive First Fire attack, never Subsequent First Fire or FPF (ASLRB A9.22)';
-  if (!decl.sw.includes(mg) || !isSwMg(env, mg)) return `${mg}: only a SW MG firing in the attack lays a Fire Lane (ASLRB A9.22)`;
+  if (!decl.sw.includes(mg) || !isLaneMg(env, mg)) return `${mg}: only a SW MG firing in the attack lays a Fire Lane (ASLRB A9.22)`;
   const w = pieceOf(env, mg);
   if (isMalf(w)) return `${mg} is malfunctioned (ASLRB A9.22)`;
   const m = fireMarker(w);
@@ -178,7 +196,10 @@ export function mgLaneIllegal(env: QueryEnv, decl: FireDeclaration, mg: PieceId,
   const holder = holderOf(env, mg);
   if (!holder) return `${mg} is not manned`;
   if (isBroken(holder) || !isGoodOrder(env, holder) || isPinned(holder)) return `${mg}: its manning Infantry must be Good Order and unpinned (ASLRB A9.22, A7.81)`;
-  if (smc(env, holder)) {
+  if (isArmoredCupola(env, holder)) {
+    // Its Infantry crew mans it (D9.51): not while Abandoned, broken, Stunned or Shocked.
+    if (holder.tags[T3.abandoned] === true || holder.tags[T3.crewBroken] === true || isStunned(holder) || isShocked(holder)) return `${mg}: the Armored Cupola's crew must be Good Order, not Stunned or Shocked (ASLRB A9.22, D9.51)`;
+  } else if (smc(env, holder)) {
     const helper = decl.mgHelpers?.[mg];
     if (!helper) return `${mg}: a lone SMC does not fully man a MG (ASLRB A9.22)`;
     if (isPinned(pieceOf(env, helper))) return `${mg}: its manning Infantry must be unpinned (ASLRB A9.22, A7.81)`;
@@ -274,7 +295,9 @@ export function lanePlacements(env: QueryEnv): { mg: PieceId; grain: LaneGrain; 
 /** The Hard Hindrances between the lane's MG and `loc`, each with its DRM (A9.222: Soft Hindrances and SMOKE are no DRM to it). */
 export function laneHindrances(env: QueryEnv, lane: Pick<FireLane, 'from'>, loc: LocId): { terrain: string; drm: number }[] {
   const los = env.query('los.trace', { from: lane.from, to: loc }, { clear: true, hindrance: 0, parts: [] });
-  return los.parts.filter((p) => !!p.terrain && !SOFT.test(p.terrain) && p.drm > 0).map((p) => ({ terrain: p.terrain!, drm: p.drm }));
+  // AFV and wreck counters are Hard Hindrances too (A9.222, the Index), a burning wreck's included (D10.3 EXC).
+  const counters = env.query('fireLane.counterHindrances', { from: lane.from, to: loc }, []);
+  return [...los.parts.filter((p) => !!p.terrain && !SOFT.test(p.terrain) && p.drm > 0).map((p) => ({ terrain: p.terrain!, drm: p.drm })), ...counters];
 }
 
 /** The lane Hard Hindrance DRM between the MG and `loc` (A9.222). */
@@ -301,6 +324,7 @@ function lanePlan(env: QueryEnv, laneId: string, loc: LocId, units: PieceId[], s
     moving: movingInfo(env, ms),
     hindrance: hardHindrance(env, lane, loc),
     residual: true,
+    laneFrom: hexOfLoc(lane.from),
     ...(snap ? { snap } : {}),
   };
   if (attack.targets.length === 0 || attack.targets.every((unit) => env.query('fire.immune', { attack, unit }, false))) return null;
@@ -378,9 +402,10 @@ function checkLanes(ctx: Ctx) {
         }
       }
       if (!why) {
-        // An enemy unit entering its Location: a TPBF situation (A8.312), except an armored vehicle with no Vulnerable PRC.
+        // An enemy unit entering its Location: a TPBF/CC-Reaction-Fire situation (A8.312, D7.21) [EXC: an unarmored vehicle
+        // with no PRC (D7.212) or an armored vehicle with no Vulnerable PRC]. Either ending its MPh there cancels it anyway.
         const at = locOf(ctx.state, w);
-        const enemy = Object.values(ctx.state.pieces).find((p) => p.side !== l.side && p.loc.kind === 'hex' && locOf(ctx.state, p) === at && !(isVehicleDef(defOf(ctx, p)) && !isCe(p)));
+        const enemy = Object.values(ctx.state.pieces).find((p) => p.side !== l.side && p.loc.kind === 'hex' && locOf(ctx.state, p) === at && !laneExemptVehicle(ctx, p));
         if (enemy) {
           why = `${enemy.id} entered its Location`;
           unit = enemy.id;
@@ -392,6 +417,23 @@ function checkLanes(ctx: Ctx) {
   }
   if (keep.length !== st.lanes.length) setState(ctx, { ...st, lanes: keep, ...(st.offers ? { offers: st.offers.filter((o) => keep.some((l) => l.id === o.lane)) } : {}) });
 }
+
+/**
+ * A9.223 EXC: a vehicle entering the MG's Location that does not cancel its lane: an unarmored vehicle with no PRC (D7.212:
+ * no Passengers or Riders), or an armored vehicle with no Vulnerable PRC (a BU crew, no Rider, no Passenger exposed).
+ */
+function laneExemptVehicle(env: QueryEnv, p: Piece): boolean {
+  const d = defOf(env, p);
+  if (!isVehicleDef(d)) return false;
+  if (d.unarmored) return prcOf(env, p.id).length === 0;
+  return !isCe(p) && vulnerablePrcOf(env, p.id).length === 0;
+}
+
+/**
+ * The lanes a CC Reaction Fire by `unit` cancels (A9.223: the manning Infantry gains its "freedom to fire elsewhere" only
+ * if a TPBF/CC-Reaction-Fire situation occurs, "in which case the Fire Lane must be cancelled").
+ */
+export const lanesCancelledByReaction = (env: QueryEnv, unit: PieceId): string[] => laneState(env).lanes.filter((l) => l.crew.includes(unit)).map((l) => l.id);
 
 /** The Snap Shot offers of the stack's latest step across an Alternate Hex Grain lane's LOF (A9.221). */
 function snapOffers(env: QueryEnv, units: PieceId[]): SnapOffer[] {
@@ -490,7 +532,7 @@ export const aslFireLanesModule: RuleModule = {
       apply: (v, { decl, mode }, env) => {
         if (mode !== 'first' || decl.fireLane) return v;
         const out = [...v];
-        for (const mg of decl.sw) if (isSwMg(env, mg) && !laneIllegal(env, { ...decl, fireLane: [mg] }, mode)) out.push({ ...decl, fireLane: [mg] });
+        for (const mg of decl.sw) if (isLaneMg(env, mg) && !laneIllegal(env, { ...decl, fireLane: [mg] }, mode)) out.push({ ...decl, fireLane: [mg] });
         return out;
       },
     });
@@ -589,7 +631,8 @@ export const aslFireLanesModule: RuleModule = {
     r.procedure<MoveHoldFn>(MOVE_BEFORE_FIRST_FIRE, (next) => (ctx) => {
       checkLanes(ctx);
       const ms = moveState(ctx);
-      if (!ms?.hex || !laneState(ctx).lanes.length) return next!(ctx);
+      // Held with the Location's Residual FP (`move.residualHeld`: an Impulse's expenditure, or a window come back to).
+      if (!ms?.hex || !laneState(ctx).lanes.length || ctx.query('move.residualHeld', { ms }, false)) return next!(ctx);
       const here = moveLoc(ms)!;
       const prior = laneState(ctx).order;
       const order: LaneOrder = prior && prior.loc === here ? { ...prior } : { loc: here, done: [], offers: snapOffers(ctx, firstFireTargets(ctx, ms)) };
@@ -665,6 +708,20 @@ export const aslFireLanesModule: RuleModule = {
       return next!(ctx);
     });
 
+    // The manning Infantry's CC Reaction Fire cancels its lane (A9.223).
+    r.on<{ attackers: PieceId[]; reaction: boolean }>({
+      id: 'asl.fireLane.ccReaction',
+      event: 'sk3.cc.vsVehicle',
+      handler(ctx, ev) {
+        if (!ev.payload.reaction) return;
+        const st = laneState(ctx);
+        const gone = st.lanes.filter((l) => ev.payload.attackers.some((u) => l.crew.includes(u)));
+        if (!gone.length) return;
+        for (const l of gone) ctx.emit('asl.fireLane.cancelled', { lane: l.id, mg: l.mg, reason: `${ev.payload.attackers.find((u) => l.crew.includes(u))} made a CC Reaction Fire attack`, unit: ev.payload.attackers.find((u) => l.crew.includes(u))! });
+        const keep = st.lanes.filter((l) => !gone.includes(l));
+        setState(ctx, { ...st, lanes: keep, ...(st.offers ? { offers: st.offers.filter((o) => keep.some((l) => l.id === o.lane)) } : {}) });
+      },
+    });
     // Cancellation as things happen (A9.223), and at the end of the MPh.
     for (const event of ['piece.tagged', 'piece.eliminated', 'piece.moved']) {
       r.on({ id: `asl.fireLane.check.${event}`, event, handler: (ctx) => checkLanes(ctx) });

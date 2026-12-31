@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { HudToolsProps } from './types';
+import type { PrivateSheet } from '../game/privateBoards';
 
 export type { HudGame, HudToolsProps } from './types';
 
@@ -7,6 +8,9 @@ export type { HudGame, HudToolsProps } from './types';
 export function HudTools(_props: HudToolsProps) {
   return null;
 }
+
+/** This build has no boards beyond those in the app's assets. */
+export const loadPrivateBoard = async (_board: string): Promise<PrivateSheet | null> => null;
 
 /** This build adds no pages of its own. */
 export const lobbyRoutes = (): ReactNode => null;

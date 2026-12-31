@@ -37,7 +37,7 @@ const inRuleset = (ruleset: RulesetId) => where('rulesetId', '==', ruleset);
 
 /** The signed-in player's unfinished games: hotseat games to resume and online matches. */
 export function useMyMatches(uid: string, ruleset: RulesetId) {
-  return useQuery(query(matches(), inRuleset(ruleset), where('playerIds', 'array-contains', uid), where('status', 'in', ['open', 'active']), orderBy('updatedAt', 'desc')));
+  return useQuery(query(matches(), inRuleset(ruleset), where('playerIds', 'array-contains', uid), where('status', 'in', ['open', 'active', 'postponed']), orderBy('updatedAt', 'desc')));
 }
 
 /** Every vs-human match in progress, open seats first in the UI. Idle matches are left out. */

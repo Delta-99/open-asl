@@ -3302,11 +3302,11 @@ export const game = {
   'game.describe.vehicleBogCheckBogged': '{vehicle}, Bog Check en {hex} : DR {dr} → enlisé',
   'game.describe.vehicleBogCheckPasses': '{vehicle}, Bog Check en {hex} : DR {dr} → réussi',
   'game.describe.vehicleUnbogFreed':
-    '{vehicle}, sortie de Bog : dé coloré {colored} × dé blanc {white} → libéré ({mp} MP pour démarrer)',
+    '{vehicle}, sortie de Bog : dé coloré {colored} × dé blanc {white}{mod} → libéré ({mp} MP pour démarrer)',
   'game.describe.vehicleUnbogMired':
-    '{vehicle}, sortie de Bog : dé coloré {colored} × dé blanc {white} → embourbé',
+    '{vehicle}, sortie de Bog : dé coloré {colored} × dé blanc {white}{mod} → embourbé',
   'game.describe.vehicleUnbogImmobilized':
-    '{vehicle}, sortie de Bog : dé coloré {colored} × dé blanc {white} → immobilisé',
+    '{vehicle}, sortie de Bog : dé coloré {colored} × dé blanc {white}{mod} → immobilisé',
   'game.describe.vehicleCeExposed': '{vehicle} passe en équipage exposé',
   'game.describe.vehicleCeButtonsUp': '{vehicle} passe en équipage protégé',
   'game.describe.gunCaToFire': {

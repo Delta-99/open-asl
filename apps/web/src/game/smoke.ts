@@ -1,5 +1,5 @@
-import type { HexId, QueryEnv } from '@asl/engine';
-import { driftChains, hexOfLoc, smoke12Counters, smoke58Counters } from '@asl/rules';
+import type { HexId, PieceId, QueryEnv } from '@asl/engine';
+import { driftChains, hexOfLoc, smoke12Counters, smoke58Counters, type SmokeDrms } from '@asl/rules';
 import { t } from '../i18n';
 
 /**
@@ -44,4 +44,20 @@ export function grenadeChits(m: Record<string, unknown> | undefined): { marker: 
   for (const g of smoke12Counters(m))
     out.push({ marker: g.kind === 'wp' ? 'WP12' : 'Smk12', label: g.kind === 'wp' ? (g.level ? t('game.smoke.wpGrenadeOnLevel', { level: g.level }) : t('game.smoke.wpGrenade')) : g.level ? t('game.smoke.smokeGrenadeOnLevel', { level: g.level }) : t('game.smoke.smokeGrenade'), level: g.level });
   return out;
+}
+
+/**
+ * A Smoke Mortar's wheel hint for firing at `hex` (SK4 7.5; ASLRB D13.32): the usage DR it needs with this hex's DRM
+ * item by item (BU, moving, the Hindrance on the way, Case A to turn the turret to it).
+ */
+export function smokeMortarHint(env: QueryEnv, vehicle: PieceId, hex: HexId, n: number, rule: string): string {
+  const d = env.query('vehicle.smokeDrms', { vehicle, target: hex, kind: 'sM' }, {} as SmokeDrms);
+  const items = [
+    d.bu ? t('game.describe.smokeDrm.bu', { drm: d.bu }) : null,
+    d.moving ? t('game.describe.smokeDrm.moving', { drm: d.moving }) : null,
+    d.hindrance ? t('game.describe.smokeDrm.hindrance', { drm: d.hindrance }) : null,
+    d.caseA ? t('game.smoke.smCaseA', { drm: d.caseA }) : null,
+  ].filter((x): x is string => !!x);
+  const drm = (d.bu ?? 0) + (d.moving ?? 0) + (d.hindrance ?? 0) + (d.caseA ?? 0);
+  return items.length ? t('game.smoke.smHintDrm', { n, drm, items: items.join(', '), rule }) : t('game.smoke.smHintNone', { n, rule });
 }

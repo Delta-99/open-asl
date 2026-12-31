@@ -1,8 +1,9 @@
+import { GAME_EXTENSION as ext } from '../commercial';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { SideId } from '@asl/engine';
 import { COUNTERS, availableBoards, boardHexes, productById, scenarioName, scenarioNumber, turnsLabel } from '@asl/content';
-import { chartLabel, forceChartVp, forcePieceIds, scenarioLeaderName, scenarioHexName, type CounterDef, type ForceChartParams, type ScenarioDef, type ScenarioForce, type SpecialAmmoDef, type VariableReinforcementsParams, type VehicleDef } from '@asl/rules';
+import { mpText, chartLabel, forceChartVp, forcePieceIds, scenarioLeaderName, scenarioHexName, type CounterDef, type ForceChartParams, type ScenarioDef, type ScenarioForce, type SpecialAmmoDef, type VariableReinforcementsParams, type VehicleDef } from '@asl/rules';
 import { assetUrl, counterImage } from '../game/assets';
 import { NamedCounterPortrait } from '../game/CounterPortrait';
 import { NATION, defLabel } from '../game/describe';
@@ -119,7 +120,7 @@ export function describeVictory(v: ScenarioDef['victory'][number], sc: ScenarioD
               ? c.mmcOnly ? 'panels.briefing.vcUnbrokenEnemyMmc' : 'panels.briefing.vcUnbrokenEnemyUnits'
               : c.mmcOnly ? 'panels.briefing.vcGoodOrderEnemyMmc' : 'panels.briefing.vcGoodOrderEnemyUnits',
         );
-        const where = c.hexesLabel ? t('panels.briefing.vcTheLabel', { n: c.hexes.filter((h) => /^[a-z][A-Z]+\d+$/.test(h)).length, label: c.hexesLabel }) : hexes(c.hexes);
+        const where = c.hexesLabel ? t('panels.briefing.vcTheLabel', { n: c.hexes.filter((h) => /^[a-z]+[A-Z]+\d+$/.test(h)).length, label: c.hexesLabel }) : hexes(c.hexes);
         const place = c.buildings ? t('panels.briefing.vcBuildingsIn', { place: where }) : where;
         return c.atMost ? t('panels.briefing.vcNoMoreThanRemain', { n: c.atMost, units, place }) : t('panels.briefing.vcNoneRemain', { units, place });
       }
@@ -199,9 +200,28 @@ export function describeVictory(v: ScenarioDef['victory'][number], sc: ScenarioD
       case 'mobileAfv':
         return t('panels.briefing.vcMobileAfv', { n: c.atLeast });
       case 'losFirepower': {
-        const fire = t(c.noSmoke ? 'panels.briefing.vcLosFirepowerNoSmoke' : 'panels.briefing.vcLosFirepower', { n: c.hexes.length, label: c.hexesLabel ?? t('panels.briefing.vcHexes'), fp: c.fp });
+        const enemy = name(sc.sides.find((x) => x.side !== c.side)?.side ?? '');
+        const fire = c.versus
+          ? t('panels.briefing.vcLosFirepowerVersus', {
+              units: t(c.mmcOnly ? 'panels.briefing.vcUnitsInfantryMmc' : 'panels.briefing.vcUnitsAll'),
+              n: c.hexes.length,
+              label: c.hexesLabel ?? t('panels.briefing.vcHexes'),
+              margin: c.versus.margin,
+              fp: t(c.inherentOnly ? 'panels.briefing.vcInherentFp' : 'panels.briefing.vcFp'),
+              enemy,
+            })
+          : t(c.noSmoke ? 'panels.briefing.vcLosFirepowerNoSmoke' : 'panels.briefing.vcLosFirepower', { n: c.hexes.length, label: c.hexesLabel ?? t('panels.briefing.vcHexes'), fp: c.fp });
         const counts = [c.mortarFp !== undefined ? t('panels.briefing.vcMortarFp', { fp: c.mortarFp }) : '', c.latw ? t('panels.briefing.vcBazookaFp', { range: c.latw.maxRange, fp: c.latw.fp }) : ''].filter(Boolean).join(', ');
-        const limits = [c.noAreaFire ? t('panels.briefing.vcNoAreaFire') : '', c.pbf ? t('panels.briefing.vcPbf') : '', c.tpbf ? t('panels.briefing.vcTpbf') : ''].filter(Boolean).join(', ');
+        const limits = [
+          c.noAreaFire ? t('panels.briefing.vcNoAreaFire') : '',
+          c.normalRange ? t('panels.briefing.vcNormalRange') : '',
+          c.pbf ? t('panels.briefing.vcPbf') : '',
+          c.tpbf ? t('panels.briefing.vcTpbf') : '',
+          c.hindranceReduces ? t('panels.briefing.vcHindranceReduces') : '',
+          c.versus?.perControlledHex ? t('panels.briefing.vcPerControlledHex', { enemy, fp: c.versus.perControlledHex }) : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
         return `${fire}${counts ? ` (${counts})` : ''}${limits ? ` (${limits})` : ''}`;
       }
       case 'vpTally': {
@@ -223,6 +243,10 @@ export function describeVictory(v: ScenarioDef['victory'][number], sc: ScenarioD
         );
       case 'fewerLosses':
         return t('panels.briefing.vcFewerLosses', { side: name(sc.sides.find((s) => s.side !== c.side)?.side ?? '') });
+      case 'custom': {
+        // A module's own victory condition, in its own words.
+        return ext.victoryText(c as { module?: string }, sc) ?? t('panels.briefing.vcSpecial');
+      }
       default:
         return t('panels.briefing.vcSpecial');
     }
@@ -326,12 +350,22 @@ export function setupRule(f: ScenarioForce, sc: Pick<ScenarioDef, 'boards'>): st
   // Appearing on map hexes rather than entering by an edge (ASLRB A2.51).
   if (s.appear) return t('panels.briefing.appears', { turn: s.turn, hexes: (s.hexes ?? []).map(hex).join(', ') });
   const where = s.hexes?.length ? (s.hexes.length <= 4 ? t('panels.briefing.enterAt', { hexes: s.hexes.map(hex).join(', ') }) : t('panels.briefing.enterBetween', { from: hex(s.hexes[0]!), to: hex(s.hexes[s.hexes.length - 1]!) })) : '';
-  const spent = s.mpSpent !== undefined ? (s.mpSpent === 'half' ? t('panels.briefing.spentHalfMp') : t('panels.briefing.spentMp', { n: s.mpSpent })) : s.mfSpent ? t('panels.briefing.spentMf', { n: s.mfSpent }) : '';
+  const spent = s.mpSpent !== undefined ? (s.mpSpent === 'half' ? t('panels.briefing.spentHalfMp') : t('panels.briefing.spentMp', { n: mpText(s.mpSpent) })) : s.mfSpent ? t('panels.briefing.spentMf', { n: mpText(s.mfSpent) }) : '';
   const enter = anyEdge(s.edge) ? t('panels.briefing.enterAnyEdge', { turn: s.turn }) : t('panels.briefing.enterEdge', { turn: s.turn, edge: edgeWords(s.edge) });
   return [enter, where, spent].filter(Boolean).join(' ');
 }
 
-const KIND_ORDER: Record<CounterDef['kind'], number> = { vehicle: -1, squad: 0, hs: 1, crew: 2, leader: 3, sw: 4, gun: 5, unknown: 6 };
+/**
+ * The setup instruction as it stands on game turn `turn`: an entering force still offboard after its entry turn (kept
+ * offboard, D16.8, or held back) enters in a later friendly MPh, so its card line ("enter on Turn 1") no longer fits.
+ */
+export function setupRuleNow(f: ScenarioForce, sc: Pick<ScenarioDef, 'boards'>, turn: number): string {
+  const s = f.setup;
+  if (s.kind !== 'enter' || s.appear || turn <= s.turn) return setupRule(f, sc);
+  return anyEdge(s.edge) ? t('panels.briefing.enterLaterAnyEdge', { turn: s.turn }) : t('panels.briefing.enterLater', { turn: s.turn, edge: edgeWords(s.edge) });
+}
+
+const KIND_ORDER: Record<CounterDef['kind'], number> = { vehicle: -1, squad: 0, hs: 1, crew: 2, leader: 3, sw: 4, gun: 5, horse: 6, unknown: 7 };
 
 /** Every distinct counter a side fields, squads first, then half-squads, leaders and weapons. */
 function sideCounters(sc: ScenarioDef, side: SideId): CounterDef[] {
@@ -377,7 +411,7 @@ function Chit({ def, count, name }: { def: string; count: number | string; name?
 }
 
 /** Text with blank lines between paragraphs; the first paragraph may carry a dateline lead-in. */
-function Paragraphs({ text, lead }: { text: string; lead?: string }) {
+export function Paragraphs({ text, lead }: { text: string; lead?: string }) {
   const parts = text.split(/\n\s*\n/);
   return (
     <>

@@ -2,6 +2,7 @@ import type { Translation } from '..';
 import { fr } from '../fr';
 import { aar } from './aar';
 import { board } from './board';
+import { commercial } from './commercial';
 import { charts } from './charts';
 import { fx } from './fx';
 import { game } from './game';
@@ -35,4 +36,5 @@ export const frIntegral: Translation = {
   ...settings,
   ...superSpectator,
   ...site,
+  ...commercial,
 };

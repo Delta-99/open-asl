@@ -8,6 +8,25 @@ import { isWreck } from '../sk3/status';
 import { blazeAt, blazeSmokeLevels, burnable, columnOnLos, fireNumbers, placeFlame } from './fire';
 import { WRECK_BURNING_TAG } from './mgVehicles';
 import { downwind, ecDrm, gustDir, noWindHex, windAt, windOf } from './wind';
+import { acrossSide } from '../common/hexCorners';
+import { VBM, type VbmPos } from './vbm';
+
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /** Whether Heavy Winds (B25.63) blow at `hex` now: false unless the scenario's wind says so (full ASL `asl/wind.ts`). */
+    'weather.heavyWinds': { ctx: { hex: HexId }; value: boolean };
+    /**
+     * The AFV and wreck counters hindering a Fire Lane from `from` to `to` (A9.222: "Hard" Hindrances), each with its DRM. A
+     * burning wreck's counter is among them though its smoke replaces it on any other LOS (D10.3 EXC: Fire Lane).
+     */
+    'fireLane.counterHindrances': { ctx: { from: LocId; to: LocId }; value: { terrain: string; drm: number }[] };
+  }
+}
+
+/** Whether Heavy Winds blow at `hex` (B25.63; `'weather.heavyWinds'`). */
+export const heavyWindsAt = (env: QueryEnv, hex: HexId): boolean => env.query('weather.heavyWinds', { hex }, false);
+/** A LOS part that is an AFV's or a wreck's own +1 Hindrance (`sk3/wrecks.ts`). */
+const COUNTER_PART = /^\+1 (wreck|vehicle) hindrance$/;
 
 /*
  * A Wreck Blaze (ASLRB B25.14, B25.141, B25.6, B25.63, B25.651, A24.61; D9.3, D9.4): the burning wreck `asl/vehicleKills.ts`
@@ -29,9 +48,15 @@ import { downwind, ecDrm, gustDir, noWindHex, windAt, windOf } from './wind';
  *   places a Flame (B25.62). EC DRM only: the Location is its own. Heavy Winds: "Fire from a Wreck Blaze spreads automatically
  *   to Burnable terrain in its Location" (B25.63). Gusts: it spreads automatically to its own Location and one hex downwind
  *   (B25.651, Q&A [K33] to B25.14 & B25.651: not the two-hex spread). Not the burner's Fire for Control (accidental, A26.161).
- * - "Should a Location containing a Burning Wreck become a Blaze terrain Fire, the Burning Wreck is removed" (B25.14).
- * Not here: a Burning Wreck in Bypass "may spread to Burnable Terrain in either/both of the two hexes it straddles" (B25.6):
- * a vehicle's Bypass position is not kept once its move ends, so no wreck is in Bypass.
+ * - "Should a Location containing a Burning Wreck become a Blaze terrain Fire, the Burning Wreck is removed" (B25.14), and so
+ *   is any other wreck: "Any wreck in a terrain Blaze is removed" (D10.41). An Abandoned vehicle is no wreck (B25.4 instead).
+ * - Cover (D9.3, D10.3): "A burning wreck does not provide the +1 TEM of 9.3 to Infantry in the same hex, nor does the burning
+ *   wreck create a LOS Hindrance due to the wreck counter [EXC: Fire Lane (A9.22); Heavy Winds (B25.63)]": in Heavy Winds it
+ *   keeps its +1 TEM (Q&A [K33-ML] to D9.3) as it keeps its +1 Hindrance (no smoke then), and a Fire Lane, which no SMOKE
+ *   modifies, is still hindered by the wreck counter (an AFV or wreck is a Fire Lane "Hard" Hindrance, A9.222 and the Index).
+ * - Bypass: "A Burning Wreck in Bypass may spread to Burnable Terrain in either/both of the two hexes it straddles" (B25.6): a
+ *   wreck keeps its Bypass position (`vbm`, D2.31, D10.2), so its Spreading Fire DR is made for its own Location and for the
+ *   ground Location of the hex across the hexside it straddles, each on its own (as are the Gust and Heavy Winds spreads).
  */
 
 export const BURNING_SINCE = 'burningSince';
@@ -47,6 +72,8 @@ export interface BurningWreck {
   hex: HexId;
   loc: LocId;
   since?: string;
+  /** In Bypass (D2.3, `vbm`): the hex across the hexside it straddles, whose Burnable Terrain it may also spread to (B25.6). */
+  across?: HexId;
 }
 /** Every burning wreck on the map, by id. */
 export function burningWrecks(env: QueryEnv): BurningWreck[] {
@@ -55,7 +82,9 @@ export function burningWrecks(env: QueryEnv): BurningWreck[] {
     if (p.tags[WRECK_BURNING_TAG] !== true || !isWreck(p) || p.loc.kind !== 'hex') continue;
     const loc = locOf(env.state, p);
     if (!loc) continue;
-    out.push({ id: p.id, hex: p.loc.hex, loc, ...(typeof p.tags[BURNING_SINCE] === 'string' ? { since: p.tags[BURNING_SINCE] as string } : {}) });
+    const vbm = p.tags[VBM] as VbmPos | undefined;
+    const across = vbm && vbm.hex === p.loc.hex ? acrossSide(statics(env).map, vbm.hex, vbm.side) : undefined;
+    out.push({ id: p.id, hex: p.loc.hex, loc, ...(typeof p.tags[BURNING_SINCE] === 'string' ? { since: p.tags[BURNING_SINCE] as string } : {}), ...(across && statics(env).map.hex(across) ? { across } : {}) });
   }
   return out;
 }
@@ -82,10 +111,13 @@ function wreckSpread(ctx: Ctx) {
   const gust = wind.gusts ? gustDir(wind) : undefined;
   const done = new Set<LocId>();
   for (const w of burningWrecks(ctx)) {
-    const own = burnable(ctx, w.loc) && !blazeAt(ctx, w.loc) ? w.loc : undefined;
+    // Its own Location, and in Bypass the other hex it straddles too: "A Burning Wreck in Bypass may spread to Burnable
+    // Terrain in either/both of the two hexes it straddles" (B25.6), a Spreading Fire DR for each.
+    const into = [w.loc, ...(w.across ? [w.across as LocId] : [])].filter((l) => burnable(ctx, l) && !blazeAt(ctx, l));
     const old = w.since !== key;
     if (gust !== undefined && !noWindHex(ctx, w.hex)) {
-      if (own && !done.has(own)) {
+      for (const own of into) {
+        if (done.has(own)) continue;
         done.add(own);
         ctx.emit(WRECK_SPREAD, { wreck: w.id, to: own, auto: 'gust', flame: true });
         placeFlame(ctx, own, { kindledBy: null, source: 'wreck', from: w.loc });
@@ -98,31 +130,34 @@ function wreckSpread(ctx: Ctx) {
       }
       continue;
     }
-    if (!own || !old || done.has(own)) continue;
-    done.add(own);
-    if (windAt(ctx, w.hex).force === 'heavy') {
-      ctx.emit(WRECK_SPREAD, { wreck: w.id, to: own, auto: 'heavy', flame: true });
-      placeFlame(ctx, own, { kindledBy: null, source: 'wreck', from: w.loc });
-      continue;
+    if (!old) continue;
+    for (const own of into) {
+      if (done.has(own)) continue;
+      done.add(own);
+      if (windAt(ctx, w.hex).force === 'heavy') {
+        ctx.emit(WRECK_SPREAD, { wreck: w.id, to: own, auto: 'heavy', flame: true });
+        placeFlame(ctx, own, { kindledBy: null, source: 'wreck', from: w.loc });
+        continue;
+      }
+      const needed = fireNumbers(ctx, own)!.spread;
+      const ec = ecDrm(ctx, own);
+      const roll = ctx.roll(`Spreading Fire DR from the burning wreck ${w.id} into ${own}`);
+      noteOriginalDr(ctx, roll, 'other', ctx.state.attacker);
+      const flame = roll.total + ec >= needed;
+      ctx.emit(WRECK_SPREAD, { wreck: w.id, to: own, dr: roll.dice as [number, number], drm: ec, needed, flame, explain: ec ? [`EC ${ec > 0 ? '+' : ''}${ec}`] : [] });
+      if (flame) placeFlame(ctx, own, { kindledBy: null, source: 'wreck', from: w.loc });
     }
-    const needed = fireNumbers(ctx, own)!.spread;
-    const ec = ecDrm(ctx, own);
-    const roll = ctx.roll(`Spreading Fire DR from the burning wreck ${w.id} into ${own}`);
-    noteOriginalDr(ctx, roll, 'other', ctx.state.attacker);
-    const flame = roll.total + ec >= needed;
-    ctx.emit(WRECK_SPREAD, { wreck: w.id, to: own, dr: roll.dice as [number, number], drm: ec, needed, flame, explain: ec ? [`EC ${ec > 0 ? '+' : ''}${ec}`] : [] });
-    if (flame) placeFlame(ctx, own, { kindledBy: null, source: 'wreck', from: w.loc });
   }
 }
 
 export const aslWreckBlazeModule: RuleModule = {
   id: 'asl.wreckBlaze',
-  ref: 'ASLRB B25.14, B25.141, B25.6, B25.63, B25.651',
-  summary: 'A burning wreck: its +2 smoke, +1 MF/MP to enter, drift source, Spreading Fire into its own Location; removed when the Location becomes a Blaze.',
+  ref: 'ASLRB B25.14, B25.141, B25.6, B25.63, B25.651, D10.3, D10.41',
+  summary: 'A burning wreck: its +2 smoke, +1 MF/MP to enter, drift source, Spreading Fire into its own Location, no +1 TEM but in Heavy Winds; any wreck is removed when its Location becomes a Blaze.',
   requires: ['asl.fire', 'asl.vehicleKills'],
   install(r) {
     r.event<{ wreck: PieceId; to: LocId; auto?: 'gust' | 'heavy'; dr?: [number, number]; drm?: number; needed?: number; flame: boolean; explain?: string[] }>({ type: WRECK_SPREAD, apply() {} });
-    r.event<{ wreck: PieceId; loc: LocId }>({ type: WRECK_BLAZE_GONE, apply() {} });
+    r.event<{ wreck: PieceId; loc: LocId; burning?: false }>({ type: WRECK_BLAZE_GONE, apply() {} });
 
     // The Player Turn it began burning, for B25.6's "after the first Player Turn in which it appears".
     r.on<{ vehicle: PieceId }>({
@@ -138,7 +173,29 @@ export const aslWreckBlazeModule: RuleModule = {
       id: 'asl.wreckBlaze.noCover',
       query: 'vehicle.givesCover',
       ref: 'ASLRB D9.3, D10.3',
-      apply: (v, { vehicle: id }, env) => v && env.state.pieces[id]?.tags[WRECK_BURNING_TAG] !== true,
+      apply: (v, { vehicle: id }, env) => {
+        const p = env.state.pieces[id];
+        if (!v || !p || p.tags[WRECK_BURNING_TAG] !== true) return v;
+        // EXC Heavy Winds (D10.3; Q&A [K33-ML] to D9.3: "Yes").
+        return p.loc.kind === 'hex' && heavyWindsAt(env, p.loc.hex);
+      },
+    });
+    r.contribute({
+      id: 'asl.wreckBlaze.heavyWinds',
+      query: 'weather.heavyWinds',
+      ref: 'ASLRB B25.63',
+      apply: (v, { hex }, env) => v || windAt(env, hex).force === 'heavy',
+    });
+    // A Fire Lane is traced without SMOKE (A9.222), so the burning wreck's counter keeps its +1 there (D10.3 EXC).
+    r.contribute({
+      id: 'asl.wreckBlaze.laneCounters',
+      query: 'fireLane.counterHindrances',
+      ref: 'ASLRB A9.222, D10.3',
+      apply(v, { from, to }, env) {
+        const t = env.query('los.trace', { from, to, noSmoke: true }, { clear: true, hindrance: 0, parts: [] });
+        const add = t.parts.filter((p) => COUNTER_PART.test(p.label)).map((p) => ({ terrain: COUNTER_PART.exec(p.label)![1]!, drm: p.drm }));
+        return add.length ? [...v, ...add] : v;
+      },
     });
 
     // ---------------------------------------------------------------- smoke on the LOS (B25.14, B25.2, A24.2, A24.4)
@@ -207,15 +264,20 @@ export const aslWreckBlazeModule: RuleModule = {
       },
     });
 
-    // ---------------------------------------------------------------- a terrain Blaze removes it (B25.14)
+    // ---------------------------------------------------------------- a terrain Blaze removes it (B25.14, D10.41)
     r.on<{ loc: LocId }>({
       id: 'asl.wreckBlaze.gone',
       event: 'asl.fire.blaze',
       handler(ctx, ev) {
-        for (const w of burningWrecks(ctx).filter((x) => x.loc === ev.payload.loc || (x.hex === hexOfLoc(ev.payload.loc) && levelOfLoc(ev.payload.loc) === levelOfLoc(x.loc)))) {
-          ctx.emit(WRECK_BLAZE_GONE, { wreck: w.id, loc: w.loc });
-          const side = ctx.state.pieces[w.id]!.side;
-          ctx.emit('piece.eliminated', { id: w.id, reason: 'Burning Wreck removed: its Location is a Blaze (ASLRB B25.14)', cvp: { side, vp: 0 } });
+        const at = ev.payload.loc;
+        for (const p of Object.values(ctx.state.pieces).sort(byId)) {
+          if (!isWreck(p) || p.loc.kind !== 'hex') continue;
+          const loc = locOf(ctx.state, p);
+          if (!loc || !(loc === at || (p.loc.hex === hexOfLoc(at) && levelOfLoc(at) === levelOfLoc(loc)))) continue;
+          const burning = p.tags[WRECK_BURNING_TAG] === true;
+          ctx.emit(WRECK_BLAZE_GONE, { wreck: p.id, loc, ...(burning ? {} : { burning: false }) });
+          const reason = burning ? 'Burning Wreck removed: its Location is a Blaze (ASLRB B25.14)' : 'Wreck removed: its Location is a terrain Blaze (ASLRB D10.41)';
+          ctx.emit('piece.eliminated', { id: p.id, reason, cvp: { side: p.side, vp: 0 } });
         }
       },
     });

@@ -22,10 +22,10 @@ describe('rule numbers by ruleset', () => {
     expect(disp.sk).toBe('DR ≤ 7 (+1 BU) places Dispersed Smoke (+2) in this hex for 1 MP; a miss costs nothing (SK4 7.5)');
     expect(disp.full).toContain('(ASLRB D13.2, D13.3)');
     const mortar = both((f) => t('screen.vehicleMove.smokeMortarHint', { rule: ruleCite('smokeMortar', f) }));
-    expect(mortar.sk).toBe('Right-click a hex 1 to 3 hexes away, in the AFV\'s LOS and Turret Covered Arc, and choose "Smoke Mortar here" (SK4 7.5)');
+    expect(mortar.sk).toBe('Right-click a hex 1 to 3 hexes away in the AFV\'s LOS and choose "Smoke Mortar here"; outside the Turret Covered Arc the turret turns to it, paying Case A (SK4 7.5)');
     expect(mortar.full).toContain('(ASLRB D13.32)');
     const here = both((f) => t('screen.vehicleMove.smokeMortarHereHint', { n: 8, rule: ruleCite('smokeMortarFire', f) }));
-    expect(here.sk).toBe('DR ≤ 8 (+1 BU, +2 while not stopped, plus any Hindrance on the way) places Dispersed Smoke (+2) here for 1 MP; a miss costs nothing (SK4 7.5)');
+    expect(here.sk).toBe('DR ≤ 8 (+1 BU, +2 if it has moved this turn, any Hindrance on the way, and Case A if the turret must turn to this hex) places Dispersed Smoke (+2) here; the turret turns only if it fires; in its own MPh it costs 1 MP, a miss costs nothing (SK4 7.5)');
     expect(here.full).toContain('(ASLRB D13.3, D13.32)');
     for (const x of [mph, disp, mortar, here]) fullOnly(x.full);
   });

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { SideBadge } from '../lobby-v2/SideBadge';
 import { Link, useNavigate } from 'react-router';
 import { formatLeft, type MatchDoc } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
-import { api, errorOf } from '../firebase';
+import { api } from '../firebase';
+import { callError } from '../lobby-v2/ownership';
 import { PHASE_NAME } from '../game/describe';
 import { matchOutdated, optionalRulesNote, scenarioById } from '../match/scenarios';
 import { Modal } from '../ui/Modal';
@@ -36,7 +37,7 @@ function MatchItem({ id, match }: { id: string; match: MatchDoc }) {
   const { user, profile } = useMember();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   /** The ending asked about, while its in-app confirmation is open. */
   const [ask, setAsk] = useState<'abandon' | 'outdated' | null>(null);
   const scenario = scenarioById(match.scenarioId);
@@ -57,7 +58,7 @@ function MatchItem({ id, match }: { id: string; match: MatchDoc }) {
       await fn();
       setAsk(null);
     } catch (e) {
-      setError(errorOf(e).message);
+      setError(callError(e));
     } finally {
       setBusy(false);
     }
@@ -71,6 +72,7 @@ function MatchItem({ id, match }: { id: string; match: MatchDoc }) {
     if (open) return t('lobby.matchList.openSeat');
     if (match.status === 'abandoned') return t('lobby.matchList.abandoned');
     if (match.status === 'cancelled') return t('lobby.matchList.withdrawn');
+    if (match.status === 'postponed') return match.paused ? t('lobby.matchList.postponedLeft', { time: formatLeft(match.paused.leftMs) }) : t('lobby.matchList.postponed');
     if (outdated) return t('lobby.matchList.outdated');
     const s = match.summary;
     const where = s.phase === 'setup' ? t('lobby.matchList.settingUp') : t('lobby.matchList.turn', { turn: s.turn, phase: PHASE_NAME[s.phase] ?? s.phase, side: sideName(s.attacker) });
@@ -88,6 +90,7 @@ function MatchItem({ id, match }: { id: string; match: MatchDoc }) {
         </span>
         <span className="mode-chip">{match.mode === 'hotseat' ? t('lobby.matchList.hotseat') : match.mode === 'online' ? t('lobby.matchList.online') : computerName()}</span>
         {yourMove && <span className="mode-chip your-move">{t('lobby.matchList.yourMove')}</span>}
+        {match.status === 'postponed' && <span className="mode-chip postponed">{t('lobby.matchList.postponedChip')}</span>}
         <span className="sub">{status()}{optionalRulesNote(match.scenarioId, match.balance) ? ` · ${optionalRulesNote(match.scenarioId, match.balance)}` : ''}</span>
         <span className="players">
           {match.mode === 'hotseat' ? (
@@ -121,6 +124,11 @@ function MatchItem({ id, match }: { id: string; match: MatchDoc }) {
         {mine && (match.status === 'active' || open) && (
           <button className="primary" onClick={() => navigate(`/app/match/${id}`)}>
             {match.mode === 'hotseat' || match.mode === 'computer' ? t('lobby.matchList.resume') : t('lobby.matchList.openMatch')}
+          </button>
+        )}
+        {mine && match.status === 'postponed' && (
+          <button className="primary" onClick={() => navigate(`/app/match/${id}`)}>
+            {t('lobby.matchList.rejoin')}
           </button>
         )}
         {!mine && open && (

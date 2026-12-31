@@ -177,6 +177,8 @@ describe('Declaring a Human Wave (A25.23, A25.231)', () => {
     const st = humanWaveState(engine.env(t.state))!;
     expect(st).toMatchObject({ impulse: 1, target: 'uI4', grain: 'a10' });
     expect(st.allowance['b1']).toBe(8);
+    // A leader using Impulse Movement gives no MF bonus to the other Locations (D14.3), nor to his own (A25.232: never increased).
+    for (const u of UNITS) expect(st.allowance[u]).toBe(8);
     expect(t.events.map((e) => e.type)).toContain('asl.humanWave.impulse');
     expect(refusal(engine, t.state, { type: 'endPhase' })).toMatch(/Human Wave is under way/);
   });

@@ -1,5 +1,6 @@
 import type { GameState, LoggedEvent, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { SPOTTER_ACQ_LOST, SPOTTER_BREAKDOWN, SPOTTER_DESIGNATED, SPOTTER_DUE, SPOTTER_LOST, cornerLabel, isCz, UNKNOWN_DEF_ID, buildingHexes, OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, MULTIPLE_HIT_EVENT, type MultipleHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities, isObaRoll } from '@asl/rules';
+import { SPOTTER_ACQ_LOST, SPOTTER_BREAKDOWN, SPOTTER_DESIGNATED, SPOTTER_DUE, SPOTTER_LOST, cornerLabel, isCz, UNKNOWN_DEF_ID, buildingHexes, OPP_EVENT, FORTIFIED_DRM, fortifiedState, STRAY_HIT_EVENT, type StrayHitEvent, MULTIPLE_HIT_EVENT, type MultipleHitEvent, SKY_NAME, chartLabel, entrenchmentAt, minefieldAt, rubbleAt, fortifiedKnownTo, defOf, hexOfLoc, levelOfLoc, entryAfterFireParams, entryGroupsParams, secretLengthParams, fortifiedParams, fortKindName, hexOf, shownCounter, type FortRecord, scatterParams, isVisibleTo, isWeaponDef, statics, weatherLabel, type CounterDef, type IftResult, type VariableReinforcementsEvent, type EntryOrderDrEvent, type EntryLossesEvent, entryOrderDrParams, entryOrderLabel, type ForceChartEvent, type ScatterState, type ScatterLanding, type EntryGroupsState, type Weather, NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf, entryStretchParams, type LeaderReliefEvent, type OnceDrEvent, type OnceDrNmcEvent, type OnceDrRallyEvent, type LeaderPtcEvent, type RoutStep, sideNationalities, isObaRoll, mpText } from '@asl/rules';
+import { acrossSide, isTbWoods, RESTORED_REASON, fmtFp, isCavalry, isWagonPiece, HORSE_KILLED_REASON, INHERENT_AGAIN } from '@asl/rules';
 import type { SeenPiece } from './lastSeen';
 import { oppDesignatedText } from './opportunityFire';
 import { sprayText } from './sprayingFire';
@@ -7,6 +8,8 @@ import { strayHitText } from './overstacking';
 import { listAnd, listOr, t, type MessageKey } from '../i18n';
 import { batteryName, bombardAreaName, missionName } from '../fx/oba/obaLabels';
 import { irSource } from '../fx/night/nightToast';
+import { GAME_EXTENSION as ext } from '../commercial';
+import type { ChargeTextKey } from './gameExtension';
 
 // The naming helpers live in @asl/rules (labels.ts) so the server can name units too; re-exported for the many callers here.
 export { NATION, PHASE_NAME, defLabel, hexName, hexNamer, humanize, nameIds, nationName, pieceLabel, sideNameOf };
@@ -33,6 +36,8 @@ const WRECK_BURNING = {
   mines: 'game.describe.wreckBurningMines',
   vehicleLine: 'game.describe.wreckBurningVehicleLine',
   vehicleLineUnlikely: 'game.describe.wreckBurningVehicleLineUnlikely',
+  bombardment: 'game.describe.wreckBurningBombardment',
+  ssr: 'game.describe.wreckBurningSsr',
 } as const satisfies Record<string, MessageKey>;
 
 /** Ammunition names for the log (SK4 6.2). */
@@ -58,13 +63,14 @@ const CLEAR_NAME = {
   roadblock: 'game.describe.clearRoadblock',
   mines: 'game.describe.clearMines',
   setDc: 'game.describe.clearSetDc',
+  drift: 'game.describe.clearDrift',
 } as const satisfies Record<string, MessageKey>;
 /** What a Clearance clears, for the log, if the log names it. */
 const clearName = (kind: string): string | undefined => {
   const key = keyIn(CLEAR_NAME, kind);
   return key && t(key);
 };
-const CLEAR_RULE: Record<string, string> = { wire: 'B24.73', rubble: 'B24.71', roadblock: 'B24.76', mines: 'B24.74', setDc: 'B24.75' };
+const CLEAR_RULE: Record<string, string> = { wire: 'B24.73', rubble: 'B24.71', roadblock: 'B24.76', mines: 'B24.74', setDc: 'B24.75', drift: 'E3.751, B24.76' };
 // The IFT results keep their chart forms ("1KIA", "K/2", "1MC"); the engine's own kinds pass through.
 const resultText = (r: IftResult) =>
   r.kind === 'none' ? t('game.describe.noEffect') : r.kind === 'KIA' ? `${r.n}KIA` : r.kind === 'K' ? `K/${r.n}` : r.kind === 'MC' ? `${r.n}MC` : r.kind;
@@ -327,6 +333,10 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
   // A Location for the log: its hex, and the level when above ground.
   const locText = sniperLoc;
   const out: LogLine[] = [];
+  // The last IFT attack in the batch: an Overrun's resolution line gives the FP it was actually made with (ASLRB D7.11, A7.23).
+  let lastAttack: { parts: string[]; fp: number; area?: { count: number; fp: number }; ovrDrm?: string[] } | null = null;
+  // The Reaction window after an Overrun (ASLRB D7.2), while it is open: a shot from the Overrun Location is Reaction Fire.
+  let reactionOpen = false;
   const hiddenFrom = (id: string) => {
     const pc = env.state.pieces[id];
     return !!pc && !isVisibleTo(env, pc, viewer);
@@ -335,13 +345,22 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
   // batch, so the counter replacements in it (ELR, Casualty Reduction) are replayed backwards:
   // a line before a replacement names the old counter, a line after it the new one.
   const defAfter: Map<string, string>[] = new Array<Map<string, string>>(events.length);
+  /** Each piece's side before a later change of hands (`sk1.sw.owner` with `from`), as `defAfter` holds counters. */
+  const sideAfter: Map<string, string>[] = new Array<Map<string, string>>(events.length);
   let cur = new Map<string, string>();
+  let sideCur = new Map<string, string>();
   for (let i = events.length - 1; i >= 0; i--) {
     defAfter[i] = cur;
+    sideAfter[i] = sideCur;
     const e = events[i]!;
     if (e.type === 'piece.replaced') {
       const p = e.payload as { id: string; from?: string };
       if (p.from) cur = new Map(cur).set(p.id, p.from);
+    }
+    // A piece taken over by the other side (a captured Horse, ASLRB A4.44): before it, it was `from`'s.
+    if (e.type === 'sk1.sw.owner') {
+      const p = e.payload as { id: string; from?: string };
+      if (p.from) sideCur = new Map(sideCur).set(p.id, p.from);
     }
     // Full ASL: a captured unit is exchanged for an Unarmed counter (ASLRB A20.5); before it, it was `from`.
     if (e.type === 'asl.prisoners.captured') {
@@ -349,6 +368,14 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       cur = new Map(cur).set(p.unit, p.from);
     }
   }
+  // Full ASL: the fire attack a Charge makes (ASLRB A13.6) is logged as the Charge, not as the Bounding First Fire it is
+  // resolved as: the first attack after each `asl.cav.charge.attack` that attacked.
+  const chargeAttacks = new Set<number>();
+  events.forEach((e, i) => {
+    if (e.type !== 'asl.cav.charge.attack' || !(e.payload as { attacked?: boolean }).attacked) return;
+    const j = events.findIndex((f, k) => k > i && f.type === 'sk1.fire.attack');
+    if (j >= 0) chargeAttacks.add(j);
+  });
   // Full ASL: the units each CC attack captured, as the counters they were (ASLRB A20.22): the capture is applied before
   // the attack is logged.
   const ccCapturedFrom = new Map<number, Map<string, string>>();
@@ -400,13 +427,41 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
     return typeof p['side'] === 'string' ? sideNation(p['side']) : undefined;
   };
   const counters = (env.statics as { counters: Record<string, CounterDef> }).counters;
-  const asDef = (id: string, defId: string | undefined) => {
+  const asDef = (id: string, defId: string | undefined, side?: string) => {
     const last = env.state.pieces[id] ? undefined : seen?.[id];
     const pc: Piece | undefined = env.state.pieces[id] ?? (last ? { id, defId: last.defId, side: last.side, loc: { kind: 'eliminated' }, tags: {} } : undefined);
-    return pieceLabel(env, pc && defId ? { ...pc, defId } : pc);
+    return pieceLabel(env, pc && (defId || side) ? { ...pc, ...(defId ? { defId } : {}), ...(side ? { side } : {}) } : pc);
   };
   let at = 0;
-  const name = (id: string) => asDef(id, defAfter[at]?.get(id));
+  /** An Armor Leader's counter name ("9-1 Armor Leader"), from its def id. */
+  const alDefName = (def: string) => {
+    const d = counters[def] as { morale?: number; leadership?: number } | undefined;
+    const l = d?.leadership ?? 0;
+    return t('game.armorLeader.name', { grade: `${d?.morale ?? '?'}${l <= 0 ? `-${-l}` : `+${l}`}` });
+  };
+  /** The side a piece belonged to before the `sk1.sw.owner` just before event `i` (a capture's own line names it as it was). */
+  const capturedFrom = (i: number, id: string): string | undefined => {
+    for (let j = i - 1; j >= 0 && j >= i - 3; j--) {
+      const f = events[j]!;
+      if (f.type === 'sk1.sw.owner' && (f.payload as { id: string }).id === id) return (f.payload as { from?: string }).from;
+    }
+    return undefined;
+  };
+  const name = (id: string) => asDef(id, defAfter[at]?.get(id), sideAfter[at]?.get(id));
+  /** A charge's words: a module's own for a charge it names otherwise, else the Banzai's. */
+  const banzaiT = (named: boolean, key: ChargeTextKey, fallback: MessageKey, params?: Record<string, string | number>): string =>
+    named ? ext.chargeText(key, params) : (t as (k: MessageKey, p?: Record<string, string | number>) => string)(fallback, params);
+  /** A charge under the Banzai rules that a module names otherwise, by the nationality of its units. */
+  const namedCharge = (ids: string[]): boolean =>
+    ids.some((id) => {
+      const pc = env.state.pieces[id];
+      const defId = defAfter[at]?.get(id) ?? pc?.defId ?? seen?.[id]?.defId;
+      return !!defId && ext.renamesCharge(env, counters[defId]?.nationality);
+    });
+  /** A horse-drawn wagon or sledge expends MF rather than MP (ASLRB D12.1). */
+  const byMf = (id: string) => !!env.state.pieces[id] && isWagonPiece(env, id);
+  /** A platoon's name; the AFV moving with a Human Wave that are no platoon of their own (D14.332) are named as such. */
+  const platoonLabel = (id: unknown) => (String(id).startsWith('hw') ? t('game.describe.platoonHw') : String(id));
   /**
    * Whether the Random Selection `label` names was logged on its own line before event `k` (the `dice.rolled` case: its
    * candidates, their dr and the pick, ASLRB A.9), so a later line need not list the candidates again.
@@ -491,6 +546,17 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
     return any ? drText(any) : String(total);
   };
   /** The rout step a unit's move at event `i` was, from the rout state event that closes it (a few events on at most). */
+  /** The MP of a vehicle's Reverse step into `hex` (ASLRB D2.21), from the move state that follows its `piece.moved`. */
+  const reverseStepAfter = (i: number, id: string, hex: string): { mp: number } | null => {
+    for (let j = i + 1; j < Math.min(events.length, i + 12); j++) {
+      const f = events[j]!;
+      if (f.type === 'piece.moved') return null;
+      if (f.type !== 'sk1.move.state') continue;
+      const st = (f.payload as { state?: { units?: string[]; hex?: string | null; mfHere?: number; vehicle?: { reverse?: boolean } } | null }).state;
+      return st?.units?.[0] === id && st.hex === hex && st.vehicle?.reverse ? { mp: st.mfHere ?? 0 } : null;
+    }
+    return null;
+  };
   const routStepAfter = (i: number, id: string): RoutStep | null => {
     for (let j = i + 1; j < Math.min(events.length, i + 40); j++) {
       const f = events[j]!;
@@ -515,11 +581,36 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
     }
     return false;
   };
+  /**
+   * An Overrun's headline DRM (ASLRB D7.15, D7.16): its targets' FFMO/TEM is part of every final DR, so when all of attack
+   * `i`'s results share one final DR the headline gives the DRM that makes it, as the result lines do. Null otherwise.
+   */
+  const ovrHeadDrm = (i: number, dr: [number, number]): string | null => {
+    const pp = events[i]!.payload as Record<string, unknown>;
+    const ids = (x: unknown) => (Array.isArray(x) ? (x as { id?: string }[]).map((n) => n?.id ?? '') : []);
+    const fpIds = [...ids(pp['fpExplain']), ...((pp['fpParts'] as { explain?: unknown }[] | undefined) ?? []).flatMap((x) => ids(x.explain))];
+    if (!fpIds.some((id) => id.startsWith('asl.ovr.'))) return null;
+    const finals = new Set<number>();
+    for (const x of events.slice(i + 1)) {
+      if (x.type === 'sk1.fire.attack') break;
+      if (x.type !== 'sk1.fire.result') continue;
+      const q = x.payload as { unit: string; finalDr: number; critical?: boolean };
+      if (!q.critical && typeof q.finalDr === 'number') finals.add(q.finalDr);
+    }
+    if (finals.size !== 1) return null;
+    const drm = [...finals][0]! - dr[0] - dr[1];
+    return `${drm >= 0 ? '+' : ''}${drm}`;
+  };
   /** Lines told after event `i`'s own line rather than before it (`sk2.gun.ca` en portee). */
   const deferred = new Map<number, LogLine[]>();
   for (const [i, e] of events.entries()) {
     at = i;
     const p = e.payload as Record<string, unknown>;
+    // A module's own events.
+    const moduleLines = ext.logLines(env, e, name, hexLabel);
+    if (moduleLines) {
+      for (const line of moduleLines) out.push({ seq: e.seq, kind: line.kind, text: line.text });
+    } else
     switch (e.type) {
       case 'turn.phaseStarted': {
         const side = phaseSide(p['phase'] as string, p['attacker'] as string, env.state.sides);
@@ -533,6 +624,16 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       case 'sk1.fire.attack': {
         const dr = p['dr'] as [number, number];
+        {
+          const ar = p['area'] as { targets: string[]; fp: number } | undefined;
+          // An Overrun's DRM every target shares (its leadership, D7.16; a hexside TEM, D7.15): told again on each result,
+          // whose final DR it is part of, beside the target's own (FFMO).
+          // (Known by its FP: the Overrun's own, D7.11; the event's attack is the plain one.)
+          const ids = (x: unknown) => (Array.isArray(x) ? (x as { id?: string }[]).map((n) => n?.id ?? '') : []);
+          const fpIds = [...ids(p['fpExplain']), ...((p['fpParts'] as { explain?: unknown }[] | undefined) ?? []).flatMap((x) => ids(x.explain))];
+          const ovr = fpIds.some((id) => id.startsWith('asl.ovr.'));
+          lastAttack = { parts: (p['attack'] as { parts: string[] }).parts, fp: Number(p['fp']), ...(ar ? { area: { count: ar.targets.length, fp: ar.fp } } : {}), ...(ovr ? { ovrDrm: noteLabels(p['explain']) } : {}) };
+        }
         // How the FP came about (½ Advancing Fire, +1 Assault Fire ...) and every DRM on the attack.
         // A Fire Group: unit by unit, so each modifier reads against the unit it applies to (an event recorded before
         // `fpParts` was carried lists the kinds of modifier, once each).
@@ -608,6 +709,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           });
           break;
         }
+        // The Backblast attack on the firer's Location (SK4 4.4.3; ASLRB C13.81): 1 FP on the colored dr of the To Hit DR alone.
+        if ((a as { backblast?: true }).backblast) {
+          const where = hexLabel(a.target);
+          const text = t('game.describe.backblastText', { weapon: a.parts.map(name).join(', '), hex: where, dr: dr[0] });
+          out.push({ seq: e.seq, kind: 'fire', title: t('game.describe.backblastTitle', { hex: where }), rows: [{ k: t('game.describe.rowRoll'), v: t('game.describe.backblastRoll', { dr: dr[0] }) }], text });
+          break;
+        }
         // Named only when the viewer may see both, as a director is.
         const pairOf = (a as { smcPair?: [string, string] }).smcPair;
         const pair = pairOf && !pairOf.some(hiddenFrom) ? pairOf : undefined;
@@ -630,8 +738,11 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           });
           break;
         }
+        const mgBy = Object.entries((a as { vehicleMgBy?: Record<string, string> }).vehicleMgBy ?? {})
+          .filter(([w, u]) => !hiddenFrom(u) && !hiddenFrom(w))
+          .map(([w, u]) => t('game.describe.firedByUnit', { weapon: name(w), unit: name(u) }));
         // The kind of fire, with a MOL, a Snap Shot or Spraying Fire said after it: shorter in the heading than in the line.
-        const mode = firers.length ? fireModeName(a.mode) : t('game.describe.residualFp');
+        const mode = firers.length ? (chargeAttacks.has(i) ? t('game.describe.modeCharge') : fireModeName(a.mode)) : t('game.describe.residualFp');
         const withMol = mol ? t('game.describe.attackWithMol', { mode }) : mode;
         const snapped = a.snap ? t('game.describe.attackSnapShot', { kind: withMol }) : withMol;
         const titleKind = a.spray ? t('game.describe.attackSpraying', { kind: snapped }) : snapped;
@@ -647,6 +758,8 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
             ...(directors.length ? [{ k: t('game.describe.rowDirected'), v: directors.map(name).join(', ') }] : []),
             // Full ASL: a Gun's IFE fired by two SMC as a non-qualified MMC (ASLRB A21.13, C2.29).
             ...(pair ? [{ k: t('game.describe.rowFiredBy'), v: t('game.describe.firedByPair', { first: name(pair[0]), second: name(pair[1]) }) }] : []),
+            // Full ASL: a vehicle's MG fired by one of its Passengers/Riders (an AAMG, D6.64, U.S. Vehicle Note E).
+            ...(mgBy.length ? [{ k: t('game.describe.rowFiredBy'), v: mgBy.join(', ') }] : []),
             ...(mol ? [{ k: t('game.describe.rowMol'), v: t('game.describe.molThrows', { unit: name(mol) }) }] : []),
             { k: t('game.describe.rowStrength'), v: t('game.describe.rowStrengthValue', { fp: String(p['fp']), strength }), mods: fpMods },
             ...(area ? [{ k: t('game.describe.rowAreaFire'), v: areaCol === null ? t('game.describe.rowAreaConcealedNoColumn', { count: area.targets.length, fp: area.fp }) : t('game.describe.rowAreaConcealed', { count: area.targets.length, fp: area.fp, column: areaCol }), mods: noteLabels(area.fpExplain) }] : []),
@@ -656,7 +769,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
             { k: t('game.describe.rowDrmAll'), v: signedDrm, mods: drmNotesOf.length ? drmNotesOf : [t('game.describe.rowDrmNone')] },
           ],
           // A cowering attack (original doubles, no leader directing; SK1 3.2) is resolved columns lower: both shown.
-          text: t('game.describe.attackText', { kind: textKind, hex: hexLabel(a.target), fp: String(p['fp']), strength, area: areaText, dr: drText(dr), drm: signedDrm }),
+          text: t('game.describe.attackText', { kind: textKind, hex: hexLabel(a.target), fp: String(p['fp']), strength, area: areaText, dr: drText(dr), drm: ovrHeadDrm(i, dr) ?? signedDrm }),
           ...(detail ? { detail } : {}),
           ...(from.length && from.some((h) => h !== a.target) ? { los: { from: from.filter((h) => h !== a.target), to: a.target, ...(a.at ? { at: a.at } : {}), ...(a.snap ? { snap: a.snap } : {}) } } : {}),
         });
@@ -701,10 +814,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           break;
         }
         // A unit's own modifier to the attack's DR (-1 vs a FT possessor; +2 for a pinned mover, its FFNAM and FFMO gone) is why
-        // its final DR differs from the attack's: shown signed, with what made it.
+        // its final DR differs from the attack's: shown signed, with what made it. An Overrun's line gives every modifier of
+        // its final DR (D7.15, D7.16), each note already signed ("-1 FFMO"), so it takes no second sign.
         const ownDrm = (p['drm'] as number | undefined) ?? 0;
         const ownNotes = noteLabels(p['explain']).join(', ');
-        const own = ownNotes && ownDrm ? `${ownDrm > 0 ? '+' : ''}${ownDrm} ${ownNotes}` : ownNotes;
+        const ownLine = ownNotes && ownDrm && !/^[+\-−]\d/.test(ownNotes) ? `${ownDrm > 0 ? '+' : ''}${ownDrm} ${ownNotes}` : ownNotes;
+        const ownMods = [...(lastAttack?.ovrDrm ?? []), ...(ownLine ? [ownLine] : [])];
+        const own = ownMods.join(', ');
         if (p['critical']) {
           out.push({ seq: e.seq, kind: 'fire', text: `  ${t('game.describe.resultCritical', { unit: name(p['unit'] as string) })}` });
           break;
@@ -720,11 +836,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const settled = after.some((x) => x.type !== 'sk1.fire.result' && x.type !== 'dice.rolled');
         const noCheck = (p['result'] as IftResult).kind === 'PTC' && settled && !after.some((x, k, rest) => checks(x) && !rest.slice(0, k).some((y) => y.type === 'sk1.fire.attack'));
         const res = { unit: name(p['unit'] as string), result: resultText(p['result'] as IftResult), dr: String(p['finalDr']) };
+        // Cavalry takes no PTC at all (ASLRB A13.52): never pinned, and broken Cavalry Bails Out (A13.51).
+        const cav = noCheck && !!env.state.pieces[p['unit'] as string] && isCavalry(env, p['unit'] as string);
         out.push({
           seq: e.seq,
           kind: 'fire',
-          text: `  ${own ? t(noCheck ? 'game.describe.resultLineOwnNoCheck' : 'game.describe.resultLineOwn', { ...res, own }) : t(noCheck ? 'game.describe.resultLineNoCheck' : 'game.describe.resultLine', res)}`,
-          rows: [{ k: t('game.describe.rowResult'), v: t('game.describe.resultRow', { unit: res.unit, dr: res.dr }), mods: noteLabels(p['explain']), out: noCheck ? t('game.describe.resultRowNoCheck') : res.result }],
+          text: `  ${own ? t(cav ? 'game.describe.resultLineOwnNoCheckCav' : noCheck ? 'game.describe.resultLineOwnNoCheck' : 'game.describe.resultLineOwn', { ...res, own }) : t(cav ? 'game.describe.resultLineNoCheckCav' : noCheck ? 'game.describe.resultLineNoCheck' : 'game.describe.resultLine', res)}`,
+          rows: [{ k: t('game.describe.rowResult'), v: t('game.describe.resultRow', { unit: res.unit, dr: res.dr }), mods: ownMods, out: cav ? t('game.describe.resultRowNoCheckCav') : noCheck ? t('game.describe.resultRowNoCheck') : res.result }],
         });
         break;
       }
@@ -779,11 +897,11 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           seq: e.seq,
           kind: 'check',
           // An FPF NMC rolls nothing: it is the attack's Original DR, on the units that fired (SK1 3.3.1).
-          text: `  ${fpf ? t('game.describe.checkFpf', { ...chk, outcome }) : reversed ? t('game.describe.checkLineReversed', { ...chk, check, mod: reversed, outcome }) : t('game.describe.checkLine', { ...chk, check, outcome })}`,
+          text: `  ${fpf && p['shotNmc'] ? t('game.describe.checkShotNmc', { ...chk, outcome, rule: String(p['shotNmc']) }) : fpf ? t('game.describe.checkFpf', { ...chk, outcome }) : reversed ? t('game.describe.checkLineReversed', { ...chk, check, mod: reversed, outcome }) : t('game.describe.checkLine', { ...chk, check, outcome })}`,
           detail: [p['reason'] as string, ...((p['explain'] as { label?: string }[] | undefined) ?? []).map((n) => n.label).filter(Boolean)].join(', '),
           rows: [
             {
-              k: fpf ? t('game.describe.checkRowFpf') : String(p['kind']),
+              k: fpf ? t(p['shotNmc'] ? 'game.describe.checkRowShotNmc' : 'game.describe.checkRowFpf') : String(p['kind']),
               v: fpf
                 ? t('game.describe.checkRowFpfValue', chk)
                 : p['reason']
@@ -831,6 +949,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           }
           break;
         }
+        // Full ASL: a vehicle backing into a hex in Reverse (ASLRB D2.2-D2.22) names the hex and the MP it cost; the move
+        // state the step leaves says it was a Reverse one.
+        const back = pc && loc.kind === 'hex' && loc.hex ? reverseStepAfter(i, pc.id, loc.hex) : null;
+        if (back && !hiddenFrom(pc!.id)) {
+          out.push({ seq: e.seq, kind: 'move', text: `  ⬅ ${t('game.describe.vehicleReverseStep', { vehicle: name(pc!.id), hex: hexLabel(loc.hex!), mp: mpText(back.mp) })}` });
+          break;
+        }
         if (pc && isWeaponDef(defOf(env, pc))) {
           const gun = defOf(env, pc).kind === 'gun';
           if (loc.kind === 'held' && loc.by) out.push({ seq: e.seq, kind: 'info', text: `  ⇄ ${t(gun ? 'game.describe.swManned' : 'game.describe.swCarried', { weapon: name(pc.id), unit: name(loc.by) })}` });
@@ -839,7 +964,19 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'piece.eliminated': {
+        // Full ASL: a Removed weapon put back on its vehicle (ASLRB D6.631) is told by its own line (asl.removal.restored).
+        if (events.slice(at + 1, at + 4).some((x) => x.type === 'asl.removal.restored' && (x.payload as { sw?: string }).sw === p['id'])) break;
         const pc = env.state.pieces[p['id'] as string];
+        // A side that cannot see the vehicle gets no such line: the weapon is still put back, not eliminated.
+        // Full ASL: a vehicle's inherent SW back to inherent form at the phase's end (Q&A to ASLRB D5.42 & D6.631).
+        if (p['reason'] === INHERENT_AGAIN) {
+          out.push({ seq: e.seq, kind: 'info', text: `  ⇡ ${t('game.describe.inherentSwAgain', { sw: pc ? pieceLabel(env, pc) : String(p['id']) })}` });
+          break;
+        }
+        if (p['reason'] === RESTORED_REASON) {
+          out.push({ seq: e.seq, kind: 'info', text: `  ⇡ ${t('game.describe.removalRestoredUnseen', { sw: pc ? pieceLabel(env, pc) : String(p['id']) })}` });
+          break;
+        }
         // A full ASL "?" counter coming off (A12.11): the stack's "?" or a Dummy, never a unit.
         if (pc && isCz(pc)) {
           if (dummyCovered.has(e.seq)) break;
@@ -847,6 +984,11 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           const czKey = keyIn(czWhy, p['reason'] as string);
           const why = czKey ? t(czKey) : String(p['reason']);
           out.push({ seq: e.seq, kind: 'info', text: `  ? ${t('game.describe.czRemoved', { why })}` });
+          break;
+        }
+        // A led Horse the moving stack eliminates (A13.7) is the player's own action: a line of its own, not under the last shot.
+        if (p['reason'] === HORSE_KILLED_REASON) {
+          out.push({ seq: e.seq, kind: 'move', text: `✖ ${t('game.describe.horseKilled', { horse: pc ? pieceLabel(env, pc) : String(p['id']) })}` });
           break;
         }
         // One pair of parentheses: a reason that cites its rule joins the citation ("(failed to rally under a Commissar, ASLRB A25.222)").
@@ -888,19 +1030,31 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const what = w === 'ma' ? t('game.describe.repairMa') : wd && wd.kind === 'sw' ? wd.type : t('game.describe.repairMg');
         const rep = { vehicle: v ? pieceLabel(env, v) : String(p['vehicle']), weapon: what, dr: String(p['dr']) };
         const RESULT: Record<string, string> = { repaired: t('game.describe.repairRepaired', rep), disabled: w === 'ma' ? t('game.describe.repairRecalled', rep) : t('game.describe.repairDisabled', rep), none: t('game.describe.repairNone', rep) };
-        out.push({ seq: e.seq, kind: 'info', text: `  ${p['result'] === 'repaired' ? '✔' : '✖'} ${RESULT[p['result'] as string] ?? t('game.describe.repairOther', { ...rep, result: String(p['result']) })}` });
+        // Full ASL: a hero Rider's attempt on the AAMG (ASLRB D3.7) names him.
+        const by = typeof p['by'] === 'string' ? ` ${t('game.describe.repairBy', { unit: name(p['by'] as string) })}` : '';
+        out.push({ seq: e.seq, kind: 'info', text: `  ${p['result'] === 'repaired' ? '✔' : '✖'} ${RESULT[p['result'] as string] ?? t('game.describe.repairOther', { ...rep, result: String(p['result']) })}${by}` });
         break;
       }
       case 'piece.replaced': {
         // An ELR replacement (and a Japanese Step Reduction) has its own line below, with the reason; losses before entry (SSR) are summed up above.
         if (p['reason'] === 'elr' || p['reason'] === 'ssr' || p['reason'] === 'deploy' || p['reason'] === 'step') break;
         const to = counters[p['defId'] as string];
+        // Full ASL: the counter changes of a trailer disconnection (British Vehicle Note 38) — the vehicle's and the same MG
+        // carried over — are said by its own line (asl.trailer.disconnected).
+        if (typeof p['reason'] === 'string' && p['reason'].startsWith('trailer disconnected')) break;
         // Full ASL Battle Hardening (ASLRB A15.3): an exchange up, not a loss; its own line (`asl.hob.hardened`) says so.
         if (p['reason'] === 'bh') break;
+        // Full ASL: a motorcycle counter changing size (ASLRB D15.44, D15.52): `asl.cycles.resized` says it in words.
+        if (p['reason'] === 'cycle') break;
         const swap = { unit: asDef(p['id'] as string, p['from'] as string | undefined), counter: to ? defLabel(to) : String(p['defId']) };
         // Full ASL: an 8-0 or 8-1 made a Commissar at setup (ASLRB A25.22): an exchange, not a loss.
         if (p['reason'] === 'commissar-sub') {
           out.push({ seq: e.seq, kind: 'info', text: `  ★ ${t('game.describe.replacedCommissarSub', swap)}` });
+          break;
+        }
+        // Full ASL: a Rider broke; the Horse left just carries the unbroken Cavalry (ASLRB A13.51 EXC).
+        if (p['reason'] === 'bolted') {
+          out.push({ seq: e.seq, kind: 'info', text: `  ↓ ${t('game.describe.horseShrunk', swap)}` });
           break;
         }
         // A Casualty Reduction says what caused it when a Commissar did (ASLRB A25.222): its `sk1.casualtyReduced` follows.
@@ -955,14 +1109,104 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         } else if (st.buildings.length) out.push({ seq: e.seq, kind: 'info', text: t('game.describe.fortifiedBuildingsSecret', { side: sideNameOf(env, st.side), count: st.buildings.length }) });
         break;
       }
+      // Full ASL Armor Leaders (ASLRB D3.4-D3.45): his assignment (seen by his owner only), reveal and loss.
+      case 'asl.armorLeader.assigned':
+        out.push({ seq: e.seq, kind: 'info', text: `  ★ ${t('game.describe.alAssigned', { vehicle: name(p['vehicle'] as string) })}` });
+        break;
+      case 'asl.armorLeader.revealed':
+        out.push({ seq: e.seq, kind: 'info', text: `  ★ ${t('game.describe.alRevealed', { leader: alDefName(p['def'] as string), vehicle: name(p['vehicle'] as string), why: String(p['why']) })}` });
+        break;
+      case 'asl.armorLeader.eliminated':
+        out.push({ seq: e.seq, kind: 'info', text: `  ✝ ${t(p['cause'] === 'recall' ? 'game.describe.alRecalled' : 'game.describe.alKilled', { leader: alDefName(p['def'] as string), vehicle: name(p['vehicle'] as string) })}` });
+        break;
+      case 'asl.armorLeader.dormant':
+        out.push({ seq: e.seq, kind: 'info', text: `  ↓ ${t('game.describe.alWithCrew', { vehicle: name(p['vehicle'] as string) })}` });
+        break;
+      // Full ASL: an armored halftrack's Passengers become CE or BU on their own (D6.62, D5.33); with the crew's change the
+      // crew's line says it.
+      case 'asl.halftracks.paxCe':
+        if (hiddenFrom(p['vehicle'] as string)) break;
+        out.push({ seq: e.seq, kind: 'info', text: t(p['ce'] ? 'game.describe.paxCe' : 'game.describe.paxBu', { vehicle: name(p['vehicle'] as string) }) });
+        break;
+            // Full ASL British Vehicle Note 38: the Churchill Crocodile drops its trailer and becomes a Churchill VII.
+      case 'asl.trailer.disconnected': {
+        if (hiddenFrom(p['vehicle'] as string)) break;
+        const from = counters[p['from'] as string];
+        const to = counters[p['to'] as string];
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.trailerDisconnected', { vehicle: name(p['vehicle'] as string), from: from ? defLabel(from) : String(p['from']), to: to ? defLabel(to) : String(p['to']) }) });
+        break;
+      }
+      // Full ASL SW Removal (ASLRB D6.631): a vehicle's MG (or inherent SW) taken off as a SW, and put back.
+      // Full ASL: the Inherent crew's repair of its malfunctioned inherent SW (ASLRB A9.72).
+      case 'asl.inherentSw.repair': {
+        if (hiddenFrom(p['vehicle'] as string)) break;
+        const r = p['result'] as string;
+        const result = t(r === 'repaired' ? 'game.describe.inherentSwRepaired' : r === 'eliminated' ? 'game.describe.inherentSwEliminated' : 'game.describe.inherentSwNotRepaired');
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.inherentSwRepair', { vehicle: name(p['vehicle'] as string), sw: String(p['kind']), dr: String(p['dr']), repair: String(p['repair']), result }) });
+        break;
+      }
+      case 'asl.oba.opRepair': {
+        if (hiddenFrom(p['vehicle'] as string)) break;
+        const r = p['result'] as string;
+        const result = t(r === 'repaired' ? 'game.describe.opRadioRepaired' : r === 'eliminated' ? 'game.describe.opRadioEliminated' : 'game.describe.opRadioNotRepaired');
+        out.push({ seq: e.seq, kind: 'info', text: `  ${r === 'repaired' ? '✔' : '✖'} ${t('game.describe.opRadioRepair', { vehicle: name(p['vehicle'] as string), dr: String(p['dr']), result })}` });
+        break;
+      }
+      case 'asl.oba.opLeave': {
+        if (hiddenFrom(p['vehicle'] as string)) break;
+        out.push({ seq: e.seq, kind: 'info', text: `  ⇲ ${t(p['wounded'] ? 'game.describe.opObsLeaveWounded' : 'game.describe.opObsLeave', { vehicle: name(p['vehicle'] as string), leader: name(p['leader'] as string) })}` });
+        if (p['radio']) out.push({ seq: e.seq, kind: 'info', text: `    ${t('game.describe.opObsLeaveRadio', { vehicle: name(p['vehicle'] as string) })}` });
+        break;
+      }
+      case 'asl.oba.opEnter': {
+        if (hiddenFrom(p['vehicle'] as string)) break;
+        out.push({ seq: e.seq, kind: 'info', text: `  ⇱ ${t('game.describe.opObsEnter', { vehicle: name(p['vehicle'] as string) })}` });
+        break;
+      }
+      case 'asl.oba.opObsHit': {
+        if (hiddenFrom(p['vehicle'] as string) || p['result'] === 'none') break;
+        out.push({ seq: e.seq, kind: 'fire', text: `  ✖ ${t(p['result'] === 'stun' ? 'game.describe.opObsStun' : 'game.describe.opObsPinned', { vehicle: name(p['vehicle'] as string), by: String(p['by']) })}` });
+        break;
+      }
+      case 'asl.inherentSw.form': {
+        out.push({ seq: e.seq, kind: 'info', text: `  ⇣ ${t('game.describe.inherentSwForm', { vehicle: name(p['vehicle'] as string), sw: String(p['kind']) })}` });
+        break;
+      }
+      case 'asl.removal':
+      case 'asl.removal.restored': {
+        if (hiddenFrom(p['by'] as string) || hiddenFrom(p['vehicle'] as string)) break;
+        const key = p['weapon'] as string;
+        const weapon = key === 'AAMG2' ? t('game.describe.removalSecondaryAamg') : key === 'carried' ? t('game.describe.removalCarried') : key;
+        const vars = { unit: name(p['by'] as string), vehicle: name(p['vehicle'] as string), weapon, sw: name(p['sw'] as string) };
+        out.push({ seq: e.seq, kind: 'info', text: e.type === 'asl.removal' ? `  ⇣ ${t(key === 'carried' ? 'game.describe.removalCarriedSw' : 'game.describe.removal', vars)}` : `  ⇡ ${t('game.describe.removalRestored', vars)}` });
+        break;
+      }
+      // Full ASL British Vehicle Note 64: a Carrier A's AA counter on or off as a fire phase ends.
+      case 'asl.carrierAa':
+        out.push({ seq: e.seq, kind: 'info', text: `  ⇡ ${t(p['aa'] ? 'game.describe.carrierAaOn' : 'game.describe.carrierAaOff', { vehicle: name(p['vehicle'] as string) })}` });
+        break;
+      case 'asl.armorLeader.restored':
+        out.push({ seq: e.seq, kind: 'info', text: `  ↑ ${t('game.describe.alRestored', { vehicle: name(p['vehicle'] as string) })}` });
+        break;
       case 'asl.bypass.wireRefused': {
         const units = (p['units'] as string[]).map(name).join(', ');
         const wire = (p['wire'] as string[]).map(hexLabel).join(', ');
         out.push({ seq: e.seq, kind: 'move', text: `  ▣ ${t('game.describe.wireBypassRefused', { wire, units, hex: hexLabel(p['hex'] as string) })}` });
         break;
       }
+      case 'asl.vbm.step':
+      case 'asl.vbm.refused': {
+        const pos = p['pos'] as { hex: string; side: number; cafp: number };
+        const key = e.type === 'asl.vbm.step' ? 'game.describe.vbmStep' : 'game.describe.vbmRefused';
+        out.push({ seq: e.seq, kind: 'move', text: `  ▣ ${t(key, { vehicle: name(p['vehicle'] as string), hex: hexLabel(pos.hex), hexside: `${hexLabel(pos.hex)}-${hexLabel(p['along'] as string)}`, mp: mpText(Number(p['mp'])) })}` });
+        break;
+      }
       case 'asl.wire.vehicleRefused': {
         out.push({ seq: e.seq, kind: 'move', text: `  ▣ ${t('game.describe.wireVehicleRefused', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string) })}` });
+        break;
+      }
+      case 'asl.cav.wireRefused': {
+        out.push({ seq: e.seq, kind: 'move', text: `  ▣ ${t('game.describe.wireCavalryRefused', { units: (p['units'] as string[]).map(name).join(', '), hex: hexLabel(p['hex'] as string) })}` });
         break;
       }
       case 'asl.ent.vehicleRefused': {
@@ -1078,7 +1322,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const units = (p['units'] as string[]).map(name).join(', ');
         const mf = p['mf'] as number;
         // What it cost, and the rule: a rule reference alone stays as written.
-        const how = p['phase'] === 'MPh' ? (mf ? t('game.describe.entrenchMoveMf', { mf }) : t('game.describe.entrenchMoveHidden')) : p['phase'] === 'RtPh' ? t('game.describe.entrenchMoveRout', { mf }) : p['phase'] === 'APh' ? '(ASLRB B27.44)' : '(ASLRB B27.4)';
+        const how = p['phase'] === 'MPh' ? (mf ? t('game.describe.entrenchMoveMf', { mf: mpText(mf) }) : t('game.describe.entrenchMoveHidden')) : p['phase'] === 'RtPh' ? t('game.describe.entrenchMoveRout', { mf: mpText(mf) }) : p['phase'] === 'APh' ? '(ASLRB B27.44)' : '(ASLRB B27.4)';
         out.push({ seq: e.seq, kind: 'move', text: `  ${t(p['beneath'] ? 'game.describe.entrenchBeneath' : 'game.describe.entrenchOut', { units, hex: hexLabel(p['hex'] as string), how })}` });
         break;
       }
@@ -1090,7 +1334,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           break;
         }
         for (const r of rs)
-          out.push({ seq: e.seq, kind: 'check', text: `  ⌇ ${r.outcome === 'beneath' ? t(p['phase'] === 'RtPh' ? 'game.describe.wireExitBeneathRout' : 'game.describe.wireExitBeneath', { unit: name(r.unit), hex: where, dr: r.dr, mf: r.mf }) : t(p['phase'] === 'RtPh' ? 'game.describe.wireExitHungRout' : 'game.describe.wireExitHung', { unit: name(r.unit), hex: where, dr: r.dr, mf: r.mf, phase: String(p['phase']) })}` });
+          out.push({ seq: e.seq, kind: 'check', text: `  ⌇ ${r.outcome === 'beneath' ? t(p['phase'] === 'RtPh' ? 'game.describe.wireExitBeneathRout' : 'game.describe.wireExitBeneath', { unit: name(r.unit), hex: where, dr: r.dr, mf: mpText(r.mf) }) : t(p['phase'] === 'RtPh' ? 'game.describe.wireExitHungRout' : 'game.describe.wireExitHung', { unit: name(r.unit), hex: where, dr: r.dr, mf: mpText(r.mf), phase: String(p['phase']) })}` });
         break;
       }
       case 'asl.mines.attack': {
@@ -1155,6 +1399,10 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({ seq: e.seq, kind: 'info', text: `  ✸ ${t('game.describe.pbEliminated', { hex: hexLabel(p['hex'] as string), reason: String(p['reason'] ?? '') })}` });
         break;
       }
+      case 'asl.drift.cleared': {
+        out.push({ seq: e.seq, kind: 'info', text: `  ▣ ${t('game.describe.driftCleared', { a: hexLabel(p['a'] as string), b: hexLabel(p['b'] as string) })}` });
+        break;
+      }
       case 'asl.fort.removed': {
         const reason = String(p['reason'] ?? '');
         const params = { hex: hexLabel(p['hex'] as string), reason };
@@ -1164,7 +1412,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.clearance.declared': {
         const task = p['task'] as { kind: string; loc: string; units: string[]; director?: string };
         const units = task.units.map(name).join(', ');
-        const hazardous = task.kind === 'roadblock' || task.kind === 'rubble';
+        const hazardous = task.kind === 'roadblock' || task.kind === 'drift' || task.kind === 'rubble';
         const params = { units: task.director ? t('game.describe.clearanceDirected', { units, director: name(task.director) }) : units, what: clearName(task.kind) ?? task.kind, loc: task.kind === 'setDc' ? locText(task.loc) : hexLabel(hexOfLoc(task.loc)), rule: CLEAR_RULE[task.kind] ?? '' };
         out.push({ seq: e.seq, kind: 'info', text: `  🧹 ${p['joined'] ? t(hazardous ? 'game.describe.clearanceJoinHazardous' : 'game.describe.clearanceJoin', params) : t(hazardous ? 'game.describe.clearanceStartHazardous' : 'game.describe.clearanceStart', params)}` });
         break;
@@ -1185,8 +1433,17 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       case 'asl.tb': {
         const tbs = p['tbs'] as [number, number][];
-        const mined = !!minefieldAt(env, p['hex'] as string) || !rubbleAt(env, p['hex'] as string);
+        // A woods TB (ASLRB B13.421) made or removed: its own event beside this one says so; it is no minefield or rubble TB.
+        const woods = [events[i - 1], events[i + 1]].some((x) => (x?.type === 'asl.woodsTb.made' || x?.type === 'asl.woodsTb.removed') && (x.payload as { hex?: string }).hex === p['hex']);
+        if (woods) break;
         const hex = hexLabel(p['hex'] as string);
+        // A woods TB whose own event the viewer was not shown (its vehicle is concealed or hidden from them): the TB marker
+        // is on the map for both sides, so it is told with no vehicle named, at the top level (B13.421).
+        if (!p['cleared'] && !minefieldAt(env, p['hex'] as string) && !rubbleAt(env, p['hex'] as string) && isTbWoods(env, p['hex'] as string)) {
+          if (tbs.length) out.push({ seq: e.seq, kind: 'move', text: `⋰ ${t('game.describe.woodsTbMadeUnseen', { hex })}` });
+          break;
+        }
+        const mined = !!minefieldAt(env, p['hex'] as string) || !rubbleAt(env, p['hex'] as string);
         out.push({
           seq: e.seq,
           kind: 'info',
@@ -1335,6 +1592,35 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.rubble.eliminated':
         out.push({ seq: e.seq, kind: 'info', text: `  ☠ ${t(p['falling'] ? 'game.describe.rubbleCrushed' : 'game.describe.rubbleBuried', { units: [...(p['units'] as string[]), ...(p['weapons'] as string[])].map(name).join(', '), hex: hexLabel(p['hex'] as string) })}` });
         break;
+      // Full ASL vehicles in Chapter B terrain (ASLRB B13.421, B23.41, B24.121, B25.4) and Armored Assault (D9.31).
+      case 'asl.rubble.vehicle': {
+        const k = p['effect'] as 'eliminated' | 'stun' | 'bogCheck';
+        out.push({ seq: e.seq, kind: 'info', text: `  ▦ ${t(k === 'eliminated' ? 'game.describe.rubbleVehicleCrushed' : k === 'stun' ? 'game.describe.rubbleVehicleStun' : 'game.describe.rubbleVehicleBog', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string) })}` });
+        break;
+      }
+      case 'asl.buildingEntry.rubble':
+        out.push({ seq: e.seq, kind: 'move', text: `  ▦ ${t('game.describe.buildingEntryRubble', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string), colored: `${p['colored']}${(p['drm'] as number) ? ` ${p['drm']}` : ''}` })}` });
+        break;
+      case 'asl.buildingEntry.cellar':
+        out.push({ seq: e.seq, kind: 'move', text: `  ☠ ${t('game.describe.buildingEntryCellar', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string) })}` });
+        break;
+      case 'asl.vehicleBlaze.eliminated':
+        out.push({ seq: e.seq, kind: 'fire', text: `  🔥 ${t('game.describe.vehicleBlazeEliminated', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string) })}` });
+        break;
+      case 'asl.woodsTb.made':
+        if (p['vehicle']) out.push({ seq: e.seq, kind: 'move', text: `  ⋰ ${t('game.describe.woodsTbMade', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string) })}` });
+        break;
+      case 'asl.woodsTb.removed':
+        out.push({ seq: e.seq, kind: 'move', text: `  ⋰ ${t('game.describe.woodsTbRemoved', { hex: hexLabel(p['hex'] as string) })}` });
+        break;
+      case 'asl.armoredAssault': {
+        const k = p['kind'] as 'start' | 'enter' | 'stop' | 'split' | 'postpone';
+        if (k === 'enter') break;
+        // D14.331 "or vice versa": a break-off whose Infantry then move first is one line, the postpone's.
+        if (k === 'split' && events.slice(i + 1, i + 4).some((x) => x.type === 'asl.armoredAssault' && (x.payload as Record<string, unknown>)['kind'] === 'postpone' && (x.payload as Record<string, unknown>)['vehicle'] === p['vehicle'])) break;
+        out.push({ seq: e.seq, kind: 'move', text: t(k === 'start' ? 'game.describe.aaStart' : k === 'stop' ? 'game.describe.aaStop' : k === 'postpone' ? 'game.describe.aaPostpone' : 'game.describe.aaSplit', { vehicle: name(p['vehicle'] as string), units: (p['units'] as string[]).map(name).join(', ') }) });
+        break;
+      }
       case 'asl.rubble.collapse':
         out.push({ seq: e.seq, kind: 'info', text: `  ▦ ${t('game.describe.rubbleCollapse', { chosen: (p['chosen'] as string[]).map(locText).join(', '), candidates: (p['candidates'] as string[]).map(locText).join(', ') })}` });
         break;
@@ -1823,6 +2109,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           pinned: t('game.describe.sniperEffectPinned'),
           stun: t('game.describe.sniperEffectStun'),
           STUN: t('game.describe.sniperEffectStunRecall'),
+          observerStun: t('game.describe.sniperEffectObserverStun'),
           immobilized: t('game.describe.sniperEffectImmobilized'),
           crewBroken: t('game.describe.sniperEffectCrewBroken'),
           crewPinned: t('game.describe.sniperEffectCrewPinned'),
@@ -1933,6 +2220,14 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const params = { vehicle: name(p['vehicle'] as string), morale: String(p['morale']), dice: `${drText(p['dr'] as number[])}${(p['mod'] as number) ? ` +${p['mod']}` : ''}` };
         const why = p['why'] === 'wouldHave' ? `${t('game.describe.immobTcWouldHave')} ` : '';
         out.push({ seq: e.seq, kind: 'check', text: `${why}${t(p['passed'] ? 'game.describe.immobTcPassed' : 'game.describe.immobTcFailed', params)}` });
+        break;
+      }
+      case 'asl.wreck.attacked': {
+        // Full ASL: a hit on a wreck is resolved as on the original vehicle; only a burn has an effect (ASLRB D10.1, C7.6).
+        const dr = p['dr'] as [number, number] | null;
+        const params = { target: name(p['wreck'] as string), location: p['location'] as string, facing: p['facing'] as string, af: Number(p['af']), final: Number(p['finalTk']), dr: dr ? drText(dr) : '' };
+        const text = p['finalTk'] === null || !dr ? t('game.describe.wreckAttackedNoTk', params) : t('game.describe.wreckAttacked', params) + ' → ' + t(p['burning'] ? 'game.describe.toKillBurns' : 'game.describe.wreckAttackedNoEffect');
+        out.push({ seq: e.seq, kind: 'fire', text: `  ${text}` });
         break;
       }
       case 'asl.wreck.spread': {
@@ -2197,7 +2492,8 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           }
           const rollsOf = (round: { id: string; v: number }[]) => round.map((x) => `${name(x.id)} ${x.v}`).join(', ');
           const text = rounds.map(({ round, reRoll }, k) => (reRoll ? t('game.describe.randomSelectionTie', { rolls: rollsOf(round) }) : k > 0 ? t('game.describe.randomSelectionNext', { rolls: rollsOf(round) }) : rollsOf(round))).join(' · ');
-          const selection = { what: sel[1]!, rounds: text };
+          // Its own sentence, capitalized ("The HS that Bails Out…"), not a run-on of the line before it.
+          const selection = { what: sel[1]!.charAt(0).toUpperCase() + sel[1]!.slice(1), rounds: text };
           out.push({ seq: e.seq, kind: 'info', text: `  ${picked.length ? t('game.describe.randomSelectionPicked', { ...selection, picked: picked.map(name).join(', ') }) : t('game.describe.randomSelection', selection)}` });
           break;
         }
@@ -2278,6 +2574,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           out.push({ seq: e.seq, kind: 'info', text: `  ${t(SNIPER_CAUSE.test(wound[1]!) ? 'game.describe.woundSeveritySniper' : 'game.describe.woundSeverityDr', severity)}` });
           break;
         }
+        // A vehicle's smoke dispenser DR has its own line with the result (`sk3.vehicle.smoke`); one fired by a unit the
+        // viewer does not see ("by ?") is told by its roll alone.
+        if (/^s[DMPN]\d+ smoke by (?!\?$)/.test(label)) break;
         // Leader Creation has its own line with the outcome.
         if (/Smoke|Recover|Repair|Ambush|wound/i.test(label)) {
           const dice = p['dice'] as number[];
@@ -2291,8 +2590,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       // ---------------------------------------------------------------- SK2: Guns and ordnance
+      case 'asl.ovrReaction':
+        reactionOpen = !!p['window'];
+        break;
       case 'sk2.ordnance.shot': {
         const dr = p['dr'] as [number, number];
+        // In the Reaction window, at range 0: Reaction Fire at the overrunning vehicle (D7.22).
+        const asReaction = reactionOpen && p['range'] === 0 ? t('game.describe.shotAsReaction') : '';
         const drm = p['drm'] as number;
         const outcome = p['outcome'] as string;
         const ammo = p['ammo'] as string | undefined;
@@ -2303,7 +2607,8 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const shot = {
           weapon: name(p['weapon'] as string),
           target: hexLabel(p['target'] as string),
-          type: `${p['targetType']}${ammoText}`,
+          // Full ASL: aimed at the trailer the target tows (ASLRB C10.41), a miss included.
+          type: `${p['targetType']}${ammoText}${p['trailer'] ? t('game.describe.shotAtTrailer') : ''}`,
           range: p['range'] as number,
           th: p['th'] as number,
           dr: drText(dr),
@@ -2327,7 +2632,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({
           seq: e.seq,
           kind: 'fire',
-          text: t(shotKey, { ...shot, weapon: spotter ? t('game.describe.shotSpottedBy', { weapon: shotFiredBy, spotter: name(spotter) }) : shotFiredBy }) + (typeof p['subDr'] === 'number' ? t('game.describe.shotSubDrText', { dr: p['subDr'] as number }) : ''),
+          text: asReaction + t(shotKey, { ...shot, weapon: spotter ? t('game.describe.shotSpottedBy', { weapon: shotFiredBy, spotter: name(spotter) }) : shotFiredBy }) + (typeof p['subDr'] === 'number' ? t('game.describe.shotSubDrText', { dr: p['subDr'] as number }) : ''),
           ...(notes ? { detail: t('game.describe.shotThDrm', { notes }) } : {}),
           title: t(p['intensive'] ? 'game.describe.shotTitleIntensive' : 'game.describe.shotTitle', { weapon: shot.weapon, target: shot.target }),
           rows: [
@@ -2424,7 +2729,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'sk2.ordnance.canister': {
         const tgt = p['target'] as string;
         const corner = p['corner'] as number | undefined;
-        const at = corner !== undefined ? cornerLabel(statics(env).map, hexOfLoc(tgt), corner) : hexLabel(tgt);
+        const at = corner !== undefined ? cornerLabel(statics(env).map, hexOfLoc(tgt), corner, hexLabel) : hexLabel(tgt);
         out.push({ seq: e.seq, kind: 'fire', text: t(p['noAmmo'] ? 'game.describe.canisterNoAmmo' : 'game.describe.canister', { weapon: name(p['weapon'] as string), at, dr: drText(p['dr'] as number[]) }) });
         break;
       }
@@ -2531,7 +2836,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
               result:
                 r === 'kill' ? t('game.describe.toKillDestroyed') : r === 'immobilized' ? t('game.describe.toKillImmobilized') : r === 'shock' ? t('game.describe.toKillShock') : r === 'stun' ? (p['stunned'] === 'STUN' ? t('game.describe.toKillStunRecall') : t('game.describe.toKillStun')) : r === 'possibleShock' ? t(p['shocked'] ? 'game.describe.toKillPossibleShocked' : 'game.describe.toKillPossibleHolds') : r === 'dud' ? t('game.describe.toKillDud') : t('game.describe.noEffect'),
             });
-        out.push({ seq: e.seq, kind: 'fire', text });
+        // Full ASL Schuerzen (ASLRB D11.23): the dice rolled, when the DR counted others.
+        const rolled = p['rolled'] as [number, number] | undefined;
+        out.push({ seq: e.seq, kind: 'fire', text: rolled ? t('game.describe.toKillSchuerzen', { text, rolled: drText(rolled) }) : text });
         break;
       }
       case 'sk3.vehicle.wrecked':
@@ -2550,6 +2857,10 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({ seq: e.seq, kind: 'check', text: t(p['passed'] ? 'game.describe.paatcPasses' : 'game.describe.paatcFails', paatc), detail: noteLabels(p['explain']).join(', ') });
         break;
       }
+      case 'asl.wreckCc.lapsed': {
+        out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.ccWreckLapsed', { attackers: (p['attackers'] as string[]).map(name).join(' + '), vehicle: name(p['wreck'] as string), reason: p['reason'] as string }) });
+        break;
+      }
       case 'sk3.cc.vsVehicle': {
         const dr = p['dr'] as [number, number];
         const r = p['result'] as string;
@@ -2560,8 +2871,14 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           ccv: p['ccv'] as number,
           dr: `${drText(dr)}${(p['drm'] as number) ? ` ${(p['drm'] as number) > 0 ? '+' : ''}${p['drm']}` : ''}`,
           third: p['third'] as number,
-          result: r === 'eliminated' ? t('game.describe.ccVehicleDestroyed') : r === 'immobilized' ? t('game.describe.ccVehicleImmobilized') : r === 'casualtyReduction' ? t('game.describe.ccVehicleCasualty') : t('game.describe.noEffect'),
+          result: r === 'eliminated' ? t('game.describe.ccVehicleDestroyed') : r === 'captured' ? t('game.describe.ccVehicleCaptured') : r === 'immobilized' ? t('game.describe.ccVehicleImmobilized') : r === 'casualtyReduction' ? t('game.describe.ccVehicleCasualty') : t('game.describe.noEffect'),
         };
+        // Full ASL: a wreck attacked in CC (ASLRB D10.1): a kill only sets it burning, at a Final DR ≤ half the CCV.
+        if (p['wreck']) {
+          const wreck = { ...cc, third: p['third'] !== undefined ? t('game.describe.ccWreckThird', { third: p['third'] as number }) : '', result: r === 'eliminated' ? t('game.describe.ccWreckHit') : t('game.describe.noEffect') };
+          out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.ccWreck', wreck), detail: [...noteLabels(p['explain']), ...noteLabels(p['drmExplain'])].join(', ') });
+          break;
+        }
         out.push({
           seq: e.seq,
           kind: 'fire',
@@ -2681,13 +2998,207 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'asl.vehicle.abandon':
+        // A broken crew's rout out is told by its own line (asl.crew.routedOut).
+        if (p['forced'] === 'rout') break;
+        if (p['forced'] === 'recall') {
+          out.push({ seq: e.seq, kind: 'info', text: t('game.describe.vehicleAbandonedRecall', { vehicle: name(p['vehicle'] as string), crew: name(p['crew'] as string) }) });
+          break;
+        }
+        // Full ASL D6.83: a Carrier's crew dismounting quickly, as an unload.
+        if (p['quick']) {
+          out.push({ seq: e.seq, kind: 'info', text: t('game.describe.vehicleQuickDismount', { vehicle: name(p['vehicle'] as string), crew: name(p['crew'] as string) }) });
+          break;
+        }
         out.push({ seq: e.seq, kind: 'info', text: t(p['unhook'] ? 'game.describe.vehicleAbandonedUnhook' : 'game.describe.vehicleAbandoned', { vehicle: name(p['vehicle'] as string), crew: name(p['crew'] as string), gun: p['unhook'] ? name(p['unhook'] as string) : '' }) });
+        break;
+      // Full ASL: an unprotected crew (ASLRB D5.311).
+      case 'asl.crew.broken':
+        out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.crewBroken', { vehicle: name(p['vehicle'] as string), by: String(p['by']) }) });
+        break;
+      case 'asl.crew.pinned':
+        out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.crewPinned', { vehicle: name(p['vehicle'] as string), by: String(p['by']) }) });
+        break;
+      case 'asl.crew.eliminated':
+        out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.crewEliminated', { vehicle: name(p['vehicle'] as string), by: String(p['by']) }) });
+        break;
+      // Full ASL: a crew destroys what it leaves (ASLRB D5.411), scrounging (D10.5).
+      case 'asl.vehicle.selfDestruct': {
+        const d = p['destroy'];
+        out.push({ seq: e.seq, kind: 'info', text: d === 'wreck' ? t('game.describe.selfDestructWreck', { vehicle: name(p['vehicle'] as string) }) : t('game.describe.selfDestructMalf', { vehicle: name(p['vehicle'] as string), weapons: (d as string[]).join(', ') }) });
+        break;
+      }
+      // Full ASL: vehicle capture and a Temporary crew's start dr (ASLRB A21.2, A21.22).
+      case 'asl.vehicle.captured':
+        out.push({ seq: e.seq, kind: 'info', text: t(p['driver'] ? 'game.describe.vehicleCapturedDriver' : 'game.describe.vehicleCaptured', { vehicle: name(p['vehicle'] as string), side: sideNameOf(env, p['by'] as string) }) });
+        break;
+      case 'asl.vehicle.manAtCapture':
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.vehicleMannedAtCapture', { vehicle: name(p['vehicle'] as string), units: (p['units'] as string[]).map(name).join(' + ') }) });
+        break;
+      case 'asl.vehicleCaptureCc.paxTaken':
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.vehiclePaxTaken', { vehicle: name(p['vehicle'] as string) }) });
+        break;
+      case 'asl.vehicle.tempStart':
+        out.push({ seq: e.seq, kind: 'info', text: t(`game.describe.tempStart.${p['result'] as 'ok' | 'noMove' | 'bog'}`, { vehicle: name(p['vehicle'] as string), dr: Number(p['dr']) + Number(p['drm'] ?? 0) }) });
+        break;
+      case 'asl.scrounge.vehicle': {
+        const taken = p['taken'] as string[];
+        // Each weapon taken by its counter: "German LMG and German ATR" (an ATR MA is taken as an ATR, British Vehicle Note Q).
+        const names = taken.map(name);
+        const weapons = names.length > 1 ? t('screen.list.and', { list: names.slice(0, -1).join(', '), last: names[names.length - 1]! }) : (names[0] ?? '');
+        const params = { unit: name(p['unit'] as string), vehicle: name(p['vehicle'] as string), dr: Number(p['dr']), weapons };
+        out.push({ seq: e.seq, kind: 'info', text: t(taken.length ? 'game.describe.scrounged' : 'game.describe.scroungedNothing', params) + (p['rearmed'] ? t('game.describe.scroungeRearmed', { unit: name(p['rearmed'] as string) }) : '') });
+        break;
+      }
+      case 'asl.crew.routedOut':
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.crewRoutedOut', { vehicle: name(p['vehicle'] as string), crew: name(p['crew'] as string) }) });
         break;
       case 'asl.vehicle.reenter':
         out.push({ seq: e.seq, kind: 'info', text: t(!p['ok'] ? 'game.describe.vehicleReenterFailed' : p['hook'] ? 'game.describe.vehicleReenteredHook' : 'game.describe.vehicleReentered', { vehicle: name(p['vehicle'] as string), crew: name(p['crew'] as string), gun: p['hook'] ? name(p['hook'] as string) : '' }) });
         break;
       case 'asl.passengers.boarded':
-        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.passengersBoarded', { units: (p['units'] as string[]).map(name).join(', '), vehicle: name(p['vehicle'] as string) }) });
+        out.push({ seq: e.seq, kind: 'info', text: t(p['as'] === 'rider' ? 'game.describe.ridersMounted' : 'game.describe.passengersBoarded', { units: (p['units'] as string[]).map(name).join(', '), vehicle: name(p['vehicle'] as string) }) });
+        break;
+      // Full ASL: Cavalry (ASLRB A13) and horse-drawn wagons (D12).
+      case 'asl.cav.mount': {
+        const units = (p['units'] as string[]).map(name).join(', ');
+        out.push({ seq: e.seq, kind: 'move', text: t(p['mounted'] ? 'game.describe.cavMount' : 'game.describe.cavDismount', { units, horse: name(p['horse'] as string), cost: String(p['cost']) }) });
+        break;
+      }
+      // A move taken back (move.cancel): said only when it takes back a declaration the log told, a Gallop (ASLRB A13.36) or a
+      // Double Time declared before any MF was spent (A4.5), each with its CX.
+      case 'sk1.move.cancelled': {
+        const units = (p['units'] as string[]).map(name).join(', ');
+        const tags = (p['tags'] ?? {}) as Record<string, string[]>;
+        const horses = Object.keys(tags).filter((id) => tags[id]!.includes('cavGallop')).sort();
+        const dt = (p['doubleTime'] as string[] | undefined) ?? [];
+        if (horses.length) out.push({ seq: e.seq, kind: 'move', text: t('game.describe.moveCancelledGallop', { units, horses: horses.map(name).join(', ') }) });
+        if (dt.length) out.push({ seq: e.seq, kind: 'move', text: t('game.describe.moveCancelledDoubleTime', { units, dt: dt.map(name).join(', ') }) });
+        break;
+      }
+      case 'asl.cav.gallop':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.cavGallop', { horse: name(p['horse'] as string), add: String(p['add']) }) });
+        break;
+      case 'asl.cav.charge.attack':
+        {
+          const units = p['units'] as string[];
+          const key = p['attacked'] ? (units.length === 1 ? 'game.describe.cavChargeOne' : 'game.describe.cavCharge') : p['noFp'] ? 'game.describe.cavChargeNoFp' : 'game.describe.cavChargeNone';
+          out.push({ seq: e.seq, kind: p['attacked'] ? 'fire' : 'info', text: t(key, { units: units.map(name).join(', '), hex: hexLabel(hexOfLoc(p['target'] as string)) }) });
+        }
+        break;
+      case 'asl.cav.horseLine': {
+        out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.horseLine', { hex: hexLabel(hexOfLoc(p['loc'] as string)), dr: String(p['dr']), kill: String(p['kill']) }) });
+        if (p['reduced']) out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.horseReduced', { horse: name(p['reduced'] as string) }) });
+        break;
+      }
+      // A Horse captured like a SW (ASLRB A13.2, A4.44); a squad's Horse made two when its HS ride apart (A13.32, A1.31).
+      case 'asl.cav.capture':
+        out.push({ seq: e.seq, kind: 'check', text: t(p['captured'] ? 'game.describe.cavCaptured' : 'game.describe.cavCaptureFailed', { unit: name(p['unit'] as string), horse: p['captured'] ? asDef(p['horse'] as string, defAfter[at]?.get(p['horse'] as string), capturedFrom(i, p['horse'] as string)) : name(p['horse'] as string), dr: String(p['dr']) }) });
+        break;
+      case 'asl.cav.horseSplit': {
+        // Named as it was before the split (a squad Horse becoming two HS Horses), with the cause (A13.32).
+        const horse = p['from'] ? asDef(p['horse'] as string, p['from'] as string) : name(p['horse'] as string);
+        const kind = p['kind'] as string | undefined;
+        const key = kind === 'deploy' ? 'game.describe.cavHorseSplitDeploy' : kind === 'smc' ? 'game.describe.cavHorseSmc' : kind === 'recombine' ? 'game.describe.cavHorseMerged' : 'game.describe.cavHorseSplit';
+        out.push({ seq: e.seq, kind: 'info', text: t(key, { horse }) });
+        break;
+      }
+      case 'asl.wagon.combine': {
+        const c = (p['combined'] ?? p['split']) as [string, string] | undefined;
+        if (c) out.push({ seq: e.seq, kind: 'move', text: t(p['combined'] ? 'game.describe.wagonCombined' : 'game.describe.wagonSplit', { a: name(c[0]), b: name(c[1]) }) });
+        break;
+      }
+      // Wall Advantage claimed or forfeited by choice (B9.322), taken as mandatory (B9.323) or lost (B9.32, B9.41).
+      case 'asl.wa.changed': {
+        const reason = String(p['reason'] ?? '');
+        const key = p['wa'] ? (p['mandatory'] ? 'game.describe.waTaken' : /^claimed\b/.test(reason) ? 'game.describe.waClaimed' : 'game.describe.waTaken') : /^forfeited\b/.test(reason) ? 'game.describe.waForfeited' : 'game.describe.waLost';
+        out.push({ seq: e.seq, kind: 'info', text: t(key, { unit: name(p['unit'] as string), reason }) });
+        break;
+      }
+      case 'asl.wagon.gallop':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.wagonGallop', { vehicle: name(p['vehicle'] as string) }) });
+        break;
+      case 'asl.wreckCheck':
+        out.push({ seq: e.seq, kind: 'check', text: t('game.describe.wreckCheck', { vehicle: name(p['vehicle'] as string), dr: String(p['dr']), need: String(p['need']), result: t(p['wrecked'] ? 'game.describe.wreckCheckWrecked' : 'game.describe.wreckCheckOk') }) });
+        break;
+      case 'asl.wagon.wrecked':
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.wagonWrecked', { vehicle: name(p['vehicle'] as string) }) });
+        break;
+      case 'asl.cycles.wreck':
+        out.push({ seq: e.seq, kind: 'check', text: t(p['wrecked'] ? 'game.describe.cycleWrecked' : 'game.describe.cycleWreckOk', { vehicle: name(p['cycle'] as string), dr: String(p['dr']) }) });
+        break;
+      case 'asl.dd.screens':
+        out.push({ seq: e.seq, kind: 'info', text: t(p['screens'] === 'worthless' ? 'game.describe.screensWorthless' : 'game.describe.screensDropped', { vehicle: name(p['vehicle'] as string) }) });
+        break;
+      case 'asl.aerosan.wreckCheck': {
+        const args = { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string), dr: p['dr'] as number };
+        const key = p['wire'] ? 'game.describe.aerosanWire' : p['immobilized'] ? 'game.describe.aerosanWreckFailed' : 'game.describe.aerosanWreckPassed';
+        out.push({ seq: e.seq, kind: 'check', text: t(key, args) });
+        break;
+      }
+      case 'asl.aerosan.drift': {
+        const dr = p['dr'] as [number, number];
+        const args = { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string), white: dr[0], colored: dr[1], mp: mpText(Number(p['mp'])) };
+        out.push({ seq: e.seq, kind: 'info', text: t(p['crossed'] ? 'game.describe.aerosanDriftCrossed' : 'game.describe.aerosanDriftShort', args) });
+        break;
+      }
+      case 'asl.amphibian.heldOffboard':
+        out.push({ seq: e.seq, kind: 'info', text: t((p['pieces'] as string[]).length === 1 ? 'game.describe.heldOffboardOne' : 'game.describe.heldOffboard', { units: (p['pieces'] as string[]).map((id) => name(id)).join(', ') }) });
+        break;
+      case 'asl.amphibian.sunk':
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.amphibianSunk', { vehicle: name(p['vehicle'] as string) }) });
+        break;
+      case 'asl.bicycles.mounted':
+        out.push({ seq: e.seq, kind: 'info', text: t(p['mounted'] ? 'game.describe.bicycleMounted' : 'game.describe.bicycleDismounted', { unit: name(p['unit'] as string) }) });
+        break;
+      case 'asl.cycles.resized': {
+        if (p['to'] !== p['from']) out.push({ seq: e.seq, kind: 'info', text: t('game.describe.cycleResized', { vehicle: name(p['cycle'] as string), size: t(`game.cycles.size${p['to'] as number}` as never) }) });
+        for (const c of (p['created'] as { id: string; riders: string[] }[] | undefined) ?? [])
+          out.push({ seq: e.seq, kind: 'info', text: c.riders.length ? t('game.describe.cycleCreated', { vehicle: name(c.id), units: c.riders.map(name).join(', ') }) : t('game.describe.cycleCreatedEmpty', { vehicle: name(c.id) }) });
+        break;
+      }
+      case 'asl.cycles.push': {
+        const ok = p['outcome'] as string;
+        const key = ok === 'moved' ? 'game.describe.cyclePushMoved' : ok === 'stopped' ? 'game.describe.cyclePushStopped' : 'game.describe.cyclePushNotMoved';
+        out.push({
+          seq: e.seq,
+          kind: 'move',
+          text: t(key, { vehicle: name(p['cycle'] as string), hex: hexLabel(p['to'] as string), dr: `${dr2(p['dr'], `Push ${p['cycle']} into ${p['to']} (ASLRB D15.4)`)} ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}`, m: String(p['m']) }),
+          detail: noteLabels(p['explain']).join(', '),
+        });
+        break;
+      }
+      case 'asl.lvt4.cargo': {
+        const at = { piece: name(p['piece'] as string), lvt: name(p['lvt'] as string) };
+        const key = p['lost'] ? 'game.describe.lvtLost' : !p['ok'] ? 'game.describe.lvtFailed' : p['load'] ? 'game.describe.lvtLoaded' : 'game.describe.lvtUnloaded';
+        out.push({ seq: e.seq, kind: p['lost'] ? 'info' : 'move', text: t(key, at) });
+        break;
+      }
+      case 'asl.lvt4.cargoRepeat': {
+        // U.S. Vehicle Note 51 SURVIVAL: an AFV aboard a destroyed LVT4.
+        const at = { afv: name(p['afv'] as string), lvt: name(p['lvt'] as string) };
+        const key = p['notRepeated'] ? 'game.describe.lvtAfvLost' : p['survived'] ? 'game.describe.lvtAfvSurvived' : p['nonOrdnance'] ? 'game.describe.lvtAfvRepeatAttack' : 'game.describe.lvtAfvRepeat';
+        out.push({ seq: e.seq, kind: 'info', text: t(key, { ...at, original: String(p['original']), drm: `${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm'] as number}`, final: String(p['final']), th: String(p['th'] ?? '—'), result: t(p['hit'] ? 'game.describe.lvtAfvHit' : 'game.describe.lvtAfvMiss') }) });
+        break;
+      }
+      case 'asl.cycles.removed':
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.cycleRemoved', { vehicle: name(p['cycle'] as string) }) });
+        break;
+      case 'sk3.cc.mgMalfunction':
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.ccMgMalfunction', { vehicle: name(p['vehicle'] as string), weapons: (p['weapons'] as string[]).map(name).join(', ') }) });
+        break;
+      case 'asl.cdws.fired':
+        out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.cdwsFired', { vehicle: name(p['vehicle'] as string), n: String(p['usage']), dr: String(p['dr']), effect: p['effect'] ? t('game.describe.cdwsEffect', { targets: (p['targets'] as string[]).map(name).join(', ') }) : t('game.describe.cdwsNoEffect') }) });
+        break;
+      case 'asl.riders.bailOut':
+        out.push({ seq: e.seq, kind: 'info', text: t('game.describe.ridersBailOut', { units: (p['units'] as string[]).map(name).join(', '), vehicle: name(p['vehicle'] as string), cause: String(p['cause']) }) });
+        break;
+      case 'asl.riders.bailOutSw':
+        // A SW lost with its broken or eliminated holder (no dr; ASLRB D6.24) is told by its elimination line alone.
+        if (p['result'] === 'eliminated' && p['dr'] === undefined) break;
+        out.push({ seq: e.seq, kind: 'check', text: t(p['result'] === 'eliminated' ? 'game.describe.bailOutSwLost' : p['result'] === 'malfunctioned' ? 'game.describe.bailOutSwMalf' : 'game.describe.bailOutSwOk', { unit: name(p['unit'] as string), sw: name(p['sw'] as string), dr: p['dr'] !== undefined ? String(p['dr']) : '' }) });
+        break;
+      case 'asl.prc.collateral':
+        out.push({ seq: e.seq, kind: 'fire', text: t(p['kind'] === 'general' ? 'game.describe.prcCollateralGeneral' : 'game.describe.prcCollateralSpecific', { units: (p['units'] as string[]).map(name).join(', '), vehicle: name(p['vehicle'] as string), column: String(p['column']), dr: String(p['dr']) }) });
         break;
       case 'asl.passengers.unloaded':
         out.push({ seq: e.seq, kind: 'info', text: t('game.describe.passengersUnloaded', { units: (p['units'] as string[]).map(name).join(', '), vehicle: name(p['vehicle'] as string) }) });
@@ -2739,7 +3250,31 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         break;
       }
       case 'asl.hd.hullHit':
-        out.push({ seq: e.seq, kind: 'fire', text: `  ${t(p['kind'] === 'trench' ? 'game.describe.hdHullHitTrench' : 'game.describe.hdHullHitRoadblock', { target: name(p['target'] as string) })}` });
+        out.push({ seq: e.seq, kind: 'fire', text: `  ${t(p['kind'] === 'trench' ? 'game.describe.hdHullHitTrench' : p['kind'] === 'crest' ? 'game.describe.hdHullHitCrest' : p['kind'] === 'dugIn' ? 'game.describe.hdHullHitDugIn' : p['kind'] === 'water' ? 'game.describe.hdHullHitWater' : 'game.describe.hdHullHitRoadblock', { target: name(p['target'] as string) })}` });
+        break;
+      // Full ASL Hull Down on a Crest Line (ASLRB D4.22-D4.221) and Schuerzen lost (D11.22).
+      case 'asl.hdm.attempt': {
+        const drm = p['drm'] as number;
+        const params = { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string), dr: String(p['dr']), drm: drm ? ` ${drm > 0 ? '+' : ''}${drm}` : '', final: String(p['final']), result: p['allowed'] ? t('game.describe.hdAttemptSides', { n: p['allowed'] as number }) : t('game.describe.hdAttemptNone') };
+        out.push({ seq: e.seq, kind: 'move', text: t(p['setup'] ? 'game.describe.hdAttemptSetup' : 'game.describe.hdAttempt', params), detail: noteLabels(p['explain']).join(', ') });
+        break;
+      }
+      case 'asl.hdm.placed': {
+        const v = env.state.pieces[p['vehicle'] as string];
+        const at = v?.loc.kind === 'hex' ? v.loc.hex : null;
+        const sides = [0, 1, 2, 3, 4, 5].filter((k) => (p['sides'] as number) & (1 << k));
+        const hexes = at ? sides.map((k) => acrossSide(statics(env).map, at, k)).filter((h): h is string => !!h).map(hexLabel).join(', ') : '';
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.hdPlaced', { vehicle: name(p['vehicle'] as string), hexes }) });
+        break;
+      }
+      case 'asl.hdm.lost': {
+        const why = p['why'] as string;
+        const key = why === 'start' ? 'game.describe.hdLostStart' : why === 'vca' ? 'game.describe.hdLostVca' : why === 'motion' ? 'game.describe.hdLostMotion' : why === 'moved' ? 'game.describe.hdLostMoved' : why === 'wreck' ? 'game.describe.hdLostWreck' : 'game.describe.hdLostBypass';
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.hdLost', { vehicle: name(p['vehicle'] as string), why: t(key) }) });
+        break;
+      }
+      case 'asl.sz.lost':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.szLost', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string) }) });
         break;
       case 'asl.caseG.hit':
         out.push({ seq: e.seq, kind: 'fire', text: `  ${t(p['immobilized'] ? 'game.describe.caseGImmobilized' : 'game.describe.caseGTurret', { target: name(p['target'] as string) })}` });
@@ -2828,28 +3363,114 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'sk3.vehicle.smoke': {
         const dr = p['dr'] as [number, number];
         const params = { vehicle: name(p['vehicle'] as string), dispenser: `${p['kind']}${p['n']}`, dr: `${drText(dr)}${(p['drm'] as number) ? ` +${p['drm']}` : ''}` };
-        out.push({ seq: e.seq, kind: 'move', text: p['placed'] ? t('game.describe.vehicleSmokePlaced', { ...params, hex: hexLabel(p['hex'] as string) }) : t('game.describe.vehicleSmokeNone', params) });
+        const ca = p['caChange'] as { spines: number; drm: number } | undefined;
+        // The DRM item by item (SK4 7.5; ASLRB D13.3, D13.32): BU, an sM fired moving, Hindrance, and Case A for a Smoke
+        // Mortar that turned its TCA to fire. An older record has the Case A alone.
+        const drms = p['drms'] as { bu?: number; moving?: number; hindrance?: number; caseA?: number } | undefined;
+        const items = drms
+          ? [
+              drms.bu ? t('game.describe.smokeDrm.bu', { drm: drms.bu }) : null,
+              drms.moving ? t('game.describe.smokeDrm.moving', { drm: drms.moving }) : null,
+              drms.hindrance ? t('game.describe.smokeDrm.hindrance', { drm: drms.hindrance }) : null,
+              // D13.32: the turret turns only if the Smoke is placed; a miss pays the Case A and leaves it as it was.
+              drms.caseA ? t(p['placed'] ? 'game.describe.smokeDrm.caseA' : 'game.describe.smokeDrm.caseAMiss', { drm: drms.caseA, spines: ca?.spines ?? 0 }) : null,
+            ].filter((x): x is string => !!x)
+          : [];
+        const caText = items.length ? ` (${items.join(', ')})` : ca ? t(p['placed'] ? 'game.describe.vehicleSmokeCa' : 'game.describe.vehicleSmokeCaMiss', { spines: ca.spines, drm: ca.drm }) : '';
+        out.push({ seq: e.seq, kind: 'move', text: (p['placed'] ? t('game.describe.vehicleSmokePlaced', { ...params, hex: hexLabel(p['hex'] as string) }) : t('game.describe.vehicleSmokeNone', params)) + caText });
         break;
       }
-      case 'sk3.vehicle.motionAttempt':
-        out.push({ seq: e.seq, kind: 'move', text: t(p['success'] ? 'game.describe.vehicleMotionAttemptSucceeds' : 'game.describe.vehicleMotionAttemptFails', { vehicle: name(p['vehicle'] as string), dr: String(p['dr']), mp: String(p['mp']) }) });
+      case 'asl.vehicle.grenades': {
+        // Vehicular smoke grenades (ASLRB D13.35): one die against 1 or 2.
+        const params = { vehicle: name(p['vehicle'] as string), dr: String(p['dr']), need: String(p['need']), loc: locText(p['loc'] as string) };
+        out.push({ seq: e.seq, kind: 'move', text: t(p['placed'] ? 'game.describe.vehicleGrenadesPlaced' : 'game.describe.vehicleGrenadesNone', params) });
+        break;
+      }
+      case 'sk3.vehicle.motionAttempt': {
+        // Full ASL: a drm to the dr (a lone radioless AFV +1, ASLRB D14.23; a platoon +n, D14.211).
+        const drm = (p['drm'] as number | undefined) ?? 0;
+        // A platoon's one attempt (D14.211): one line for all its AFV, at the first one's event. The other side's copy lists
+        // only the AFV he sees (a "?" member's event and name withheld), so it is told at the first of those.
+        const group = p['group'] as string[] | undefined;
+        if (group?.length) {
+          if (p['vehicle'] !== group[0]) break;
+          const vehicles = group.filter((g) => !hiddenFrom(g)).map(name).join(', ');
+          out.push({ seq: e.seq, kind: 'move', text: t(p['success'] ? 'game.describe.platoonMotionAttemptSucceeds' : 'game.describe.platoonMotionAttemptFails', { vehicles, dr: `${p['dr']}${drm > 0 ? '+' : ''}${drm || ''}`, mp: mpText(Number(p['mp'])) }) });
+          break;
+        }
+        out.push({ seq: e.seq, kind: 'move', text: t(p['success'] ? 'game.describe.vehicleMotionAttemptSucceeds' : 'game.describe.vehicleMotionAttemptFails', { vehicle: name(p['vehicle'] as string), dr: drm ? `${p['dr']}${drm > 0 ? '+' : ''}${drm}` : String(p['dr']), mp: mpText(Number(p['mp'])) }) });
+        break;
+      }
+      case 'asl.platoon.formed':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.platoonFormed', { platoon: platoonLabel(p['platoon']), members: (p['members'] as string[]).map((m) => name(m)).join(', ') }) });
+        break;
+      case 'asl.platoon.left':
+        out.push({ seq: e.seq, kind: 'move', text: t(`game.describe.platoonLeft.${p['reason'] as 'leave'}`, { vehicle: name(p['vehicle'] as string), platoon: platoonLabel(p['platoon']) }) });
+        break;
+      case 'asl.platoon.dissolved': {
+        const members = (p['members'] as string[]).map((m) => name(m)).join(', ');
+        out.push({ seq: e.seq, kind: 'move', text: t(p['reason'] === 'apart' ? 'game.describe.platoonDissolvedApart' : members ? 'game.describe.platoonDissolvedAlone' : 'game.describe.platoonDissolvedEmpty', { platoon: platoonLabel(p['platoon']), members }) });
+        break;
+      }
+      case 'asl.platoon.moveStarted':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.platoonMoveStarted', { platoon: platoonLabel(p['platoon']), members: (p['members'] as string[]).map((m) => name(m)).join(', ') }) });
+        break;
+      case 'asl.platoon.impulseStart':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.platoonImpulseStart', { platoon: platoonLabel(p['platoon']), impulse: String(p['impulse']) }) });
+        break;
+      case 'asl.platoon.impulse': {
+        // The Impulse's end (ASLRB D14.31): its MP charged to every member, the members that entered a new hex.
+        const entered = (p['entered'] as string[]).map((m) => name(m)).join(', ');
+        out.push({ seq: e.seq, kind: 'move', text: t(entered ? 'game.describe.platoonImpulseEnd' : 'game.describe.platoonImpulseEndNone', { platoon: platoonLabel(p['platoon']), impulse: String(p['impulse']), mp: mpText(Number(p['mp'])), entered }) });
+        break;
+      }
+      case 'asl.platoon.check': {
+        // One Bog/Mechanical Reliability/Stall DR for the platoon, each member's own DRM (ASLRB D14.21).
+        const dr = p['dr'] as [number, number];
+        const members = (p['members'] as { vehicle: string; drm: number; final: number }[]).map((m) => (m.drm ? `${name(m.vehicle)} ${m.drm > 0 ? '+' : ''}${m.drm} → ${m.final}` : name(m.vehicle))).join(', ');
+        const hit = (p['hit'] as string[]).map((m) => name(m)).join(', ');
+        const kind = p['kind'] as 'bog' | 'mr' | 'stall';
+        const result = kind === 'bog' ? (hit ? t('game.describe.platoonCheck.bogHit', { hit }) : t('game.describe.platoonCheck.bogNone')) : kind === 'mr' ? (hit ? t('game.describe.platoonCheck.mrHit', { hit }) : t('game.describe.platoonCheck.mrNone')) : p['stalled'] ? t('game.describe.platoonCheck.stallHit') : t('game.describe.platoonCheck.stallNone');
+        out.push({ seq: e.seq, kind: 'move', text: t(`game.describe.platoonCheck.${kind}`, { dr: drText(dr), members, result }) });
+        break;
+      }
+      case 'asl.platoon.stall':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.platoonStall', { platoon: platoonLabel(p['platoon']), wasted: String(p['wasted']), mp: mpText(Number(p['mp'])) }) });
+        break;
+      case 'asl.platoon.finalDelay':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.platoonFinalDelay', { platoon: platoonLabel(p['platoon']), mp: mpText(Number(p['mp'])) }) });
+        break;
+      case 'asl.platoon.memberOut':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.platoonMemberOut', { platoon: platoonLabel(p['platoon']), vehicle: name(p['vehicle'] as string), why: String(p['why']) }) });
+        break;
+      case 'asl.platoon.alone':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.platoonAlone', { platoon: platoonLabel(p['platoon']), vehicle: name(p['vehicle'] as string) }) });
+        break;
+      case 'asl.platoon.moveEnded':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.platoonMoveEnded', { platoon: platoonLabel(p['platoon']) }) });
+        break;
+      case 'asl.platoon.ntc':
+        out.push({ seq: e.seq, kind: 'move', text: t(p['passed'] ? 'game.describe.radiolessNtcPassed' : 'game.describe.radiolessNtcFailed', { vehicle: name(p['vehicle'] as string), dr: drText(p['dr'] as [number, number]), morale: String(p['morale']) }) });
         break;
       case 'sk3.vehicle.move': {
         const v = name(p['vehicle'] as string);
         const kind = p['kind'] as string;
-        const mp = String(p['mp']);
+        const mp = mpText(Number(p['mp']));
         const text =
           kind === 'begin' ? t('game.describe.vehicleMoveBegin', { vehicle: v }) :
-          kind === 'start' ? (p['mp'] === 0 ? t('game.describe.vehicleMoveOnInMotion', { vehicle: v }) : t('game.describe.vehicleMoveStart', { vehicle: v, mp })) :
-          kind === 'restart' ? t('game.describe.vehicleMoveRestart', { vehicle: v }) :
+          kind === 'start' ? (p['motion'] ? t('game.describe.vehicleMoveOnInMotion', { vehicle: v }) : p['mp'] === 0 ? t('game.describe.vehicleMoveStartFree', { vehicle: v }) : t('game.describe.vehicleMoveStart', { vehicle: v, mp })) :
+          kind === 'restart' ? t(p['mp'] === 0 ? 'game.describe.vehicleMoveRestartFree' : 'game.describe.vehicleMoveRestart', { vehicle: v }) :
           kind === 'stop' ? ((p['mp'] as number) > 0 ? t('game.describe.vehicleMoveStopMp', { vehicle: v }) : t('game.describe.vehicleMoveStop', { vehicle: v })) :
           kind === 'delay' ? t('game.describe.vehicleMoveDelay', { vehicle: v, mp }) :
-          kind === 'turn' ? t('game.describe.vehicleMoveTurn', { vehicle: v, count: p['spines'] as number, mp }) :
+          kind === 'turn' ? t(byMf(p['vehicle'] as string) ? 'game.describe.vehicleMoveTurnMf' : 'game.describe.vehicleMoveTurn', { vehicle: v, count: p['spines'] as number, mp }) :
           kind === 'turret' ? t('game.describe.vehicleMoveTurret', { vehicle: v }) :
           kind === 'motion' ? t('game.describe.vehicleMoveEndInMotion', { vehicle: v }) : t('game.describe.vehicleMoveEnd', { vehicle: v });
         out.push({ seq: e.seq, kind: 'move', text });
         break;
       }
+      case 'asl.reverse.on':
+        out.push({ seq: e.seq, kind: 'move', text: t(p['motion'] ? 'game.describe.vehicleReverseMotion' : 'game.describe.vehicleReverse', { vehicle: name(p['vehicle'] as string) }) });
+        break;
       case 'sk3.vehicle.motionTurn': {
         const v = name(p['vehicle'] as string);
         const n = p['spines'] as number;
@@ -2860,7 +3481,12 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const dr = p['dr'] as [number, number];
         const r = p['result'] as string;
         const params = { vehicle: name(p['vehicle'] as string), dr: drText(dr) };
-        out.push({ seq: e.seq, kind: 'move', text: r === 'ok' ? t('game.describe.vehicleReliabilityRuns', params) : r === 'stall' ? t('game.describe.vehicleReliabilityStalls', { ...params, wasted: String(p['wasted']) }) : t('game.describe.vehicleReliabilityBreaksDown', params) });
+        out.push({ seq: e.seq, kind: 'move', text: r === 'ok' ? t('game.describe.vehicleReliabilityRuns', params) : r === 'stall' ? t('game.describe.vehicleReliabilityStalls', { ...params, wasted: mpText(Number(p['wasted'])) }) : t('game.describe.vehicleReliabilityBreaksDown', params) });
+        break;
+      }
+      case 'asl.esb': {
+        const params = { vehicle: name(p['vehicle'] as string), mp: String(p['mp']), dr: drText(p['dr'] as [number, number]), drm: String(p['drm']), final: String(p['final']) };
+        out.push({ seq: e.seq, kind: 'move', text: t(p['result'] === 'gained' ? 'game.describe.esbGained' : 'game.describe.esbImmobilized', params) });
         break;
       }
       case 'asl.mol.check': {
@@ -2881,8 +3507,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.dc.throw': {
         const v = p['vehicle'] as string | undefined;
         // The DRM in numbers, the AFPh's included (ASLRB A23.6).
-        const params = { thrower: name(p['thrower'] as string), hex: hexLabel(p['target'] as string), mode: fireModeName(p['mode'] as string), x: String(p['x']), drm: `+2${p['afph'] ? ' +1 (AFPh)' : ''}` };
-        const own = p['throwerAttack'] ? { from: hexLabel(p['from'] as string), ownDrm: `+3${p['afph'] ? ' +1' : ''}` } : null;
+        const params = { thrower: name(p['thrower'] as string), hex: hexLabel(p['target'] as string), mode: fireModeName(p['mode'] as string), x: String(p['x']), drm: `+${p['moving'] ? 3 : 2}${p['afph'] ? ' +1 (AFPh)' : ''}` };
+        // A23.6: +3 at the target and +4 at the Thrower's Location when Thrown from a non-stopped/Motion vehicle or by Cavalry.
+        const own = p['throwerAttack'] ? { from: hexLabel(p['from'] as string), ownDrm: `+${p['moving'] ? 4 : 3}${p['afph'] ? ' +1' : ''}` } : null;
         const reason = String(p['throwerSpared'] ?? '');
         const text = v
           ? own ? t('game.describe.dcThrowVehicle', { ...params, vehicle: name(v), ...own }) : t('game.describe.dcThrowVehicleSpared', { ...params, vehicle: name(v), reason })
@@ -3019,6 +3646,13 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         });
         break;
       }
+      // Full ASL Gyrostabilizers by SSR (ASLRB D11.1): fitted at setup (a secret one shown to its owner only), and revealed.
+      case 'asl.gyro.fitted':
+        out.push({ seq: e.seq, kind: 'move', text: t(p['secret'] ? 'game.describe.gyroFittedSecret' : 'game.describe.gyroFitted', { vehicle: name(p['vehicle'] as string) }) });
+        break;
+      case 'asl.gyro.revealed':
+        out.push({ seq: e.seq, kind: 'fire', text: t(p['why'] === 'acquisition' ? 'game.describe.gyroRevealedAcq' : 'game.describe.gyroRevealed', { vehicle: name(p['vehicle'] as string) }) });
+        break;
       case 'ssr.radioless': {
         const dr = p['dr'] as [number, number];
         const params = { vehicle: name(p['vehicle'] as string), dr: drText(dr), need: String(p['need']) };
@@ -3140,7 +3774,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.oba.accuracy': {
         const params = { battery: batteryName(env, p['battery'] as string), need: String(p['need']), drm: Number(p['drm']) ? ` +${Number(p['drm'])}` : '' };
         const why = p['impossible'] as string | undefined;
-        const text = why === 'rocket' ? t('game.describe.c1obaAccRocket', params) : why === 'never' ? t('game.describe.c1obaAccNever', params) : why === 'must' ? t('game.describe.c1obaAccMust', params) : why ? t('game.describe.c1obaAccImpossible', params) : p['preReg'] ? t(p['ok'] ? 'game.describe.c1obaAccPreRegHit' : 'game.describe.c1obaAccPreRegMiss', { ...params, dr: String(p['dr']) }) : t(p['ok'] ? 'game.describe.c1obaAccHit' : 'game.describe.c1obaAccMiss', { ...params, dr: String(p['dr']) });
+        // H1.463, H1.464: the +1 of an Observer BU in a Sherman/Cromwell OP tank, named within the drm.
+        const opTank = Number(p['opTankDrm']) ? t('game.describe.c1obaAccOpTank', { drm: Number(p['opTankDrm']) }) : '';
+        const text = opTank + (why === 'rocket' ? t('game.describe.c1obaAccRocket', params) : why === 'never' ? t('game.describe.c1obaAccNever', params) : why === 'must' ? t('game.describe.c1obaAccMust', params) : why ? t('game.describe.c1obaAccImpossible', params) : p['preReg'] ? t(p['ok'] ? 'game.describe.c1obaAccPreRegHit' : 'game.describe.c1obaAccPreRegMiss', { ...params, dr: String(p['dr']) }) : t(p['ok'] ? 'game.describe.c1obaAccHit' : 'game.describe.c1obaAccMiss', { ...params, dr: String(p['dr']) }));
         out.push({ seq: e.seq, kind: 'fire', text });
         break;
       }
@@ -3268,10 +3904,79 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         out.push({ seq: e.seq, kind: 'move', text: t(p['bogged'] ? 'game.describe.vehicleBogCheckBogged' : 'game.describe.vehicleBogCheckPasses', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string), dr: `${drText(dr)} ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}` }), detail: noteLabels(p['explain']).join(', ') });
         break;
       }
+      // Full ASL: crossing a wall, hedge or bocage hexside (ASLRB B9.4, B9.54) and Underbelly Hits (D4.3, D4.31).
+      case 'asl.crossing.cross':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.hexsideCross', { vehicle: name(p['vehicle'] as string), from: hexLabel(p['from'] as string), to: hexLabel(p['to'] as string), kind: t(`game.describe.hexside.${p['kind'] as 'wall' | 'hedge' | 'bocage'}`), mp: mpText(Number(p['mp'])) }) });
+        break;
+      case 'asl.crossing.bog': {
+        const dr = p['dr'] as [number, number];
+        out.push({ seq: e.seq, kind: 'move', text: t(p['bogged'] ? 'game.describe.hexsideBogBogged' : 'game.describe.hexsideBogPasses', { vehicle: name(p['vehicle'] as string), kind: t(`game.describe.hexside.${p['kind'] as 'wall' | 'hedge' | 'bocage'}`), hex: hexLabel(p['from'] as string), dr: `${drText(dr)} ${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}` }), detail: noteLabels(p['explain']).join(', ') });
+        break;
+      }
+      // Full ASL weather and water: the D8.23 secret Bog DR, the E3.744 dr, B21.121 Current drift, B21.6/B6.42 ice collapse.
+      case 'asl.secretBog.revealed': {
+        const dr = p['dr'] as [number, number];
+        out.push({
+          seq: e.seq,
+          kind: 'move',
+          text: p['bogged']
+            ? t('game.describe.secretBogBogged', { vehicle: name(p['vehicle'] as string), hex: hexLabel(p['hex'] as string), dr: `${drText(dr)}${p['drm'] ? ` +${p['drm']}` : ''}`, d: String(p['d']) })
+            : t(p['moot'] ? 'game.describe.secretBogMoot' : 'game.describe.secretBogNone', { vehicle: name(p['vehicle'] as string), dr: drText(dr), d: String(p['d']) }),
+        });
+        break;
+      }
+      case 'asl.extremeWinter.immob':
+        out.push({ seq: e.seq, kind: 'move', text: t(p['immobilized'] ? 'game.describe.extremeWinterImmob' : 'game.describe.extremeWinterRuns', { vehicle: name(p['vehicle'] as string), dr: String(p['dr']) }) });
+        break;
+      case 'asl.drift':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.currentDrift', { vehicle: name(p['vehicle'] as string), from: hexLabel(p['from'] as string), to: hexLabel(p['to'] as string) }) });
+        break;
+      case 'asl.ice.collapse':
+        out.push({
+          seq: e.seq,
+          kind: 'move',
+          text: t(p['collapsed'] ? 'game.describe.iceCollapsed' : 'game.describe.iceHolds', { hex: hexLabel(p['hex'] as string), weight: String(p['weight']), limit: String(p['limit']), dr: p['dr'] === null ? '-' : `${p['dr']}${p['drm'] ? ` +${p['drm']}` : ''}` }),
+        });
+        break;
+      case 'asl.crossing.left':
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.hexsideLeft', { vehicle: name(p['vehicle'] as string), to: hexLabel(p['to'] as string) }) });
+        break;
+      case 'asl.ub.vertex':
+        out.push({ seq: e.seq, kind: 'fire', text: t('game.describe.underbellyVertex', { vehicle: name(p['vehicle'] as string), vertex: cornerLabel(statics(env).map, p['to'] as string, p['corner'] as number, hexLabel) }) });
+        break;
+      // Full ASL: a trailer hit (ASLRB C10.41).
+      case 'asl.trailer.hit': {
+        const vehicle = name(p['vehicle'] as string);
+        if (p['result'] === 'missed') {
+          out.push({ seq: e.seq, kind: 'fire', text: `  ${t('game.describe.trailerMissed', { vehicle, dr1: String(p['dr1']) })}` });
+          break;
+        }
+        const how = p['how'] === 'aimed' ? t('game.describe.trailerHowAimed', { vehicle }) : p['how'] === 'rear' ? t('game.describe.trailerHowRear', { vehicle }) : t('game.describe.trailerHowMiss', { vehicle, dr1: String(p['dr1']) });
+        const r = p['result'] as string;
+        const result = t(r === 'destroyed' ? 'game.describe.trailerResultDestroyed' : r === 'immobilized' ? 'game.describe.trailerResultImmobilized' : r === 'dud' ? 'game.describe.trailerResultDud' : 'game.describe.trailerResultNone');
+        const dr = p['dr'] as [number, number] | null;
+        out.push({ seq: e.seq, kind: 'fire', text: `  ${t('game.describe.trailerHit', { how, af: String(p['af']), tk: p['finalTk'] === null ? '—' : String(p['finalTk']), dr: dr ? `${dr[0]}+${dr[1]}` : '—', result })}` });
+        break;
+      }
+      case 'asl.ub.hit':
+        out.push({ seq: e.seq, kind: 'fire', text: `  ${t('game.describe.underbellyHit', { target: name(p['target'] as string), af: String(p['af']) })}` });
+        break;
       case 'sk3.vehicle.unbog': {
         const r = p['result'] as string;
-        const params = { vehicle: name(p['vehicle'] as string), colored: String(p['colored']), white: String(p['white']) };
-        out.push({ seq: e.seq, kind: 'move', text: r === 'freed' ? t('game.describe.vehicleUnbogFreed', { ...params, mp: String(p['mp']) }) : r === 'mired' ? t('game.describe.vehicleUnbogMired', params) : t('game.describe.vehicleUnbogImmobilized', params) });
+        // The colored die as rolled (`die`; an older record has only the modified dr) and the modified dr after it, each
+        // modifier in the notes: +1 Mired (SK4 7.6), the assisting AFV and an Armor Leader known to the viewer (D8.3, D3.44).
+        const die = (p['die'] as number | undefined) ?? (p['colored'] as number);
+        const total = (p['colored'] as number) - die;
+        const mod = total ? t('game.describe.vehicleUnbogMod', { drm: `${total > 0 ? '+' : ''}${total}`, final: String(p['colored']) }) : '';
+        const params = { vehicle: name(p['vehicle'] as string), colored: String(die), white: String(p['white']), mod };
+        const detail = noteLabels(p['explain']).join(', ');
+        out.push({ seq: e.seq, kind: 'move', text: r === 'freed' ? t('game.describe.vehicleUnbogFreed', { ...params, mp: mpText(Number(p['mp'])) }) : r === 'mired' ? t('game.describe.vehicleUnbogMired', params) : t('game.describe.vehicleUnbogImmobilized', params), ...(detail ? { detail } : {}) });
+        break;
+      }
+      // Full ASL: an AFV assisting a Bog Removal (ASLRB D8.3); the record's other updates (`stop`, `clear`) say nothing.
+      case 'asl.bog.assist': {
+        if (p['assistant'] === undefined) break;
+        out.push({ seq: e.seq, kind: 'move', text: t('game.describe.bogAssist', { assistant: name(p['assistant'] as string), target: name(p['target'] as string), mp: mpText(Number(p['mp'])) }) });
         break;
       }
       case 'sk3.vehicle.ce':
@@ -3379,7 +4084,9 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const halves = to ? defLabel(to) : t('game.describe.deployHalfSquads');
         const squad = from ? defLabel(from) : t('game.describe.deployTheSquad');
         let text: string;
-        if (p['leader']) {
+        // A Carrier HS Deploys with no NTC (D6.82): no DR to report.
+        if (p['auto']) text = p['offboard'] ? t('game.describe.deployOffboardCarrier', { unit: base.unit, halves }) : t('game.describe.deployCarrier', { unit: base.unit, halves });
+        else if (p['leader']) {
           const params = { ...base, leader: name(p['leader'] as string) };
           text = p['offboard'] ? (p['passed'] ? t('game.describe.deployOffboardPassed', { ...params, halves }) : t('game.describe.deployOffboardFailed', { ...params, squad })) : p['passed'] ? t('game.describe.deployPassed', { ...params, halves }) : t('game.describe.deployFailed', { ...params, squad });
         } else text = p['offboard'] ? (p['passed'] ? t('game.describe.deployOffboardNoLeaderPassed', { ...base, halves }) : t('game.describe.deployOffboardNoLeaderFailed', { ...base, squad })) : p['passed'] ? t('game.describe.deployNoLeaderPassed', { ...base, halves }) : t('game.describe.deployNoLeaderFailed', { ...base, squad });
@@ -3392,7 +4099,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       }
       // Full ASL movement options (ASLRB A4.134, A4.5, A4.63, A4.15–A4.152, A8.312).
       case 'asl.move.minimum':
-        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.moveMinimum', { units: (p['units'] as string[]).map(name).join(', '), count: (p['units'] as string[]).length, hex: hexLabel(String(p['to'])), cost: String(p['cost']) })}` });
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.moveMinimum', { units: (p['units'] as string[]).map(name).join(', '), count: (p['units'] as string[]).length, hex: hexLabel(String(p['to'])), cost: mpText(Number(p['cost'])) })}` });
         break;
       case 'asl.move.doubleTime':
         out.push({ seq: e.seq, kind: 'info', text: `  » ${t('game.describe.moveDoubleTime', { units: (p['units'] as string[]).map(name).join(', ') })}` });
@@ -3418,6 +4125,50 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
       case 'asl.ovr.slipped':
         out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.ovrSlipped', { smc: name(String(p['smc'])), hex: hexLabel(String(p['to'])) })}` });
         break;
+      // Full ASL OVR Prevention and Reaction Fire against an Overrun (ASLRB C5.64, D7.2-D7.23).
+      case 'asl.ovr.preventionShot':
+        out.push({ seq: e.seq, kind: 'info', text: `  ✦ ${t(p['intensive'] ? 'game.describe.ovrPreventionIntensive' : 'game.describe.ovrPrevention', { gun: name(String(p['gun'])), crew: name(String(p['crew'])), vehicle: name(String(p['vehicle'])) })}` });
+        break;
+      case 'asl.ovr.mustReact':
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.ovrMustReact', { units: (p['units'] as string[]).map(name).join(', '), vehicle: name(String(p['vehicle'])), hex: hexLabel(String(p['loc'])) })}` });
+        break;
+      case 'asl.ovr.thVoided':
+        if (p['voided']) out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.ovrThVoided', { weapon: name(String(p['weapon'])) })}` });
+        break;
+      // Full ASL vehicular Overrun (ASLRB D7.1, D7.11, D7.17, A9.74).
+      case 'asl.ovr.declared':
+        // A line of its own (not indented under whatever came before): the entry into the hex is the Overrun's (D7.1).
+        out.push({ seq: e.seq, kind: 'info', text: `⛟ ${t('game.describe.vovrDeclared', { vehicle: name(String(p['vehicle'])), hex: hexLabel(String(p['loc'])), fp: fmtFp((p['fp'] as { total: number }).total), mp: Number(p['mp']) })}` });
+        break;
+      case 'asl.ovr.resolved': {
+        // The Overrun's results are all told: no later result line takes its shared DRM.
+        if (lastAttack) delete lastAttack.ovrDrm;
+        const params = { vehicle: name(String(p['vehicle'])), hex: hexLabel(String(p['loc'])) };
+        const halvingKey: Record<string, string> = { destroyed: 'game.describe.vovrHalvedDestroyed', bogged: 'game.describe.vovrHalvedBogged' };
+        const halved = (p['halved'] as string[] | undefined)?.map((h) => t((halvingKey[h] ?? 'game.describe.vovrHalvedImmobile') as 'game.describe.vovrHalvedImmobile'));
+        // The FP the attack was made with: its IFT line just before, where the batch holds it (the declared FP halved for
+        // D7.11 otherwise), and the Area Fire FP against concealed units (A7.23).
+        const fpDecl = p['fp'] as { total: number; ft?: number };
+        const attack = lastAttack && (lastAttack.parts.includes(String(p['vehicle'])) || (fpDecl.ft ?? 0) === fpDecl.total) ? lastAttack : null;
+        const used = fmtFp(attack ? attack.fp : fpDecl.total * (halved?.length ? 1 / 2 : 1));
+        const areaText = attack?.area ? t('game.describe.vovrResolvedArea', { count: attack.area.count, fp: fmtFp(attack.area.fp) }) : '';
+        const text = p['empty']
+          ? t('game.describe.vovrEmpty', params)
+          : `${halved?.length ? t('game.describe.vovrResolvedHalved', { ...params, fp: used, why: halved.join(', ') }) : t('game.describe.vovrResolved', { ...params, fp: used })}${areaText}`;
+        out.push({ seq: e.seq, kind: 'info', text: `  ${text}` });
+        break;
+      }
+      case 'asl.ovr.cancelled':
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.vovrCancelled', { vehicle: name(String(p['vehicle'])), hex: hexLabel(String(p['loc'])) })}` });
+        break;
+      case 'asl.ovr.malfunction': {
+        const vehicle = name(String(p['vehicle']));
+        const text = p['immobilized']
+          ? t('game.describe.vovrImmobilized', { vehicle })
+          : t(p['disabled'] ? 'game.describe.vovrDisabled' : 'game.describe.vovrMalfunction', { vehicle, weapon: name(String(p['weapon'])), dr: Number(p['dr']) });
+        out.push({ seq: e.seq, kind: 'info', text: `  ${text}` });
+        break;
+      }
       case 'asl.tpbf.mandatory':
         out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.tpbfMandatory', { hex: hexLabel(String(p['hex'])), units: [...(p['units'] as string[]), ...(p['sw'] as string[])].map(name).join(', ') })}` });
         break;
@@ -3452,32 +4203,76 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           out.push({ seq: e.seq, kind: 'move', text: `  ! ${t('game.describe.banzaiDeclaredVehicle', { leader: name(p['leader'] as string), vehicle: name(p['vehicle'] as string), hex: hexLabel(p['target'] as string) })}` });
           break;
         }
-        out.push({ seq: e.seq, kind: 'move', text: `  ! ${t('game.describe.banzaiDeclared', { leader: name(p['leader'] as string), units: (p['units'] as string[]).filter((u) => u !== p['leader']).map(name).join(', '), hex: hexLabel(p['target'] as string) })}` });
+        out.push({ seq: e.seq, kind: 'move', text: `  ! ${banzaiT(namedCharge([p['leader'] as string]), 'declaredLog', 'game.describe.banzaiDeclared', { leader: name(p['leader'] as string), units: (p['units'] as string[]).filter((u) => u !== p['leader']).map(name).join(', '), hex: hexLabel(p['target'] as string) })}` });
         break;
       case 'sk4.banzai.step':
-        out.push({ seq: e.seq, kind: 'move', text: `  ➜ ${t('game.describe.banzaiStep', { unit: name(p['unit'] as string), from: hexLabel(p['from'] as string), to: hexLabel(p['to'] as string), cost: String(p['cost']), impulse: String(p['impulse']) })}` });
+        out.push({ seq: e.seq, kind: 'move', text: `  ➜ ${t('game.describe.banzaiStep', { unit: name(p['unit'] as string), from: hexLabel(p['from'] as string), to: hexLabel(p['to'] as string), cost: mpText(Number(p['cost'])), impulse: String(p['impulse']) })}` });
         break;
       case 'sk4.banzai.impulse':
-        if ((p['mf'] as number) > 0) out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.banzaiImpulseOver', { impulse: String(p['impulse']), mf: String(p['mf']) })}` });
-        else out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.banzaiImpulse', { impulse: String(p['impulse']), units: (p['units'] as string[]).map(name).join(', ') })}` });
+        if ((p['mf'] as number) > 0) out.push({ seq: e.seq, kind: 'info', text: `  ${banzaiT(namedCharge((p['units'] as string[] | undefined) ?? []), 'impulseOverLog', 'game.describe.banzaiImpulseOver', { impulse: String(p['impulse']), mf: mpText(Number(p['mf'])) })}` });
+        else out.push({ seq: e.seq, kind: 'info', text: `  ${banzaiT(namedCharge((p['units'] as string[] | undefined) ?? []), 'impulseLog', 'game.describe.banzaiImpulse', { impulse: String(p['impulse']), units: (p['units'] as string[]).map(name).join(', ') })}` });
         break;
       case 'sk4.banzai.out':
-        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.banzaiOut', { unit: name(p['unit'] as string), why: String(p['why']) })}` });
+        out.push({ seq: e.seq, kind: 'info', text: `  ${banzaiT(namedCharge([p['unit'] as string]), 'outLog', 'game.describe.banzaiOut', { unit: name(p['unit'] as string), why: String(p['why']) })}` });
         break;
       case 'sk4.banzai.tpbf':
         out.push({ seq: e.seq, kind: 'fire', text: `  ✹ ${t('game.describe.banzaiTpbf', { firers: (p['firers'] as string[]).map(name).join(', '), unit: name(p['unit'] as string), hex: hexLabel(p['hex'] as string) })}` });
         break;
       case 'sk4.banzai.ended':
-        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.banzaiEnded')}` });
+        out.push({ seq: e.seq, kind: 'info', text: `  ${banzaiT(ext.renamesCharge(env, sideNation(p['side'] as string | undefined)), 'endedLog', 'game.describe.banzaiEnded')}` });
         break;
+      // Full ASL Cavalry Wave (ASLRB A13.62): the Human Wave's lines with Cavalry's own figures.
+      case 'asl.cavalryWave.declared': {
+        const chargers = (p['chargers'] as string[] | undefined) ?? [];
+        out.push({ seq: e.seq, kind: 'move', text: `  ! ${t('game.describe.cavWaveDeclared', { leader: name(p['leader'] as string), units: (p['units'] as string[]).filter((u) => u !== p['leader']).map(name).join(', '), hexes: (p['hexes'] as string[]).map(hexLabel).join(', '), hex: hexLabel(hexOfLoc(p['target'] as string)) })}` });
+        if (chargers.length) out.push({ seq: e.seq, kind: 'move', text: `  ${t(chargers.length === 1 ? 'game.describe.cavChargeDeclaredOne' : 'game.describe.cavChargeDeclared', { units: chargers.map(name).join(', '), hex: hexLabel(hexOfLoc(p['target'] as string)) })}` });
+        break;
+      }
+      case 'asl.cavalryWave.impulse':
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.cavWaveImpulse', { impulse: String(p['impulse']), units: (p['units'] as string[]).map(name).join(', ') })}` });
+        break;
+      case 'asl.cavalryWave.impulseEnded':
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.humanWaveImpulseOver', { impulse: String(p['impulse']), mf: mpText(Number(p['mf'])) })}` });
+        break;
+      case 'asl.cavalryWave.step': {
+        // A13.32: the Riders of one Horse counter step as one.
+        const mates = (p['with'] as string[] | undefined) ?? [];
+        const args = { unit: name(p['unit'] as string), units: [p['unit'] as string, ...mates].map(name).join(' and '), from: hexLabel(hexOfLoc(p['from'] as string)), to: hexLabel(hexOfLoc(p['to'] as string)), cost: mpText(Number(p['cost'])), impulse: String(p['impulse']) };
+        const key = mates.length ? (p['forced'] ? 'game.describe.cavWaveStepTogetherForced' : 'game.describe.cavWaveStepTogether') : p['forced'] ? 'game.describe.cavWaveStepForced' : 'game.describe.cavWaveStep';
+        out.push({ seq: e.seq, kind: 'move', text: `  ➜ ${t(key, args)}` });
+        break;
+      }
+      case 'asl.cavalryWave.stays':
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.humanWaveStays', { unit: name(p['unit'] as string), why: String(p['why']) })}` });
+        break;
+      case 'asl.cavalryWave.out':
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.cavWaveOut', { unit: name(p['unit'] as string), why: String(p['why']) })}` });
+        break;
+      case 'asl.cavalryWave.charge': {
+        const units = [p['unit'] as string, ...((p['with'] as string[] | undefined) ?? [])];
+        out.push({ seq: e.seq, kind: 'move', text: `  ${t(units.length === 1 ? 'game.describe.cavChargeDeclaredOne' : 'game.describe.cavChargeDeclared', { units: units.map(name).join(', '), hex: hexLabel(hexOfLoc(p['target'] as string)) })}` });
+        break;
+      }
+      case 'asl.cavalryWave.ended':
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.cavWaveEnded', { why: String(p['why']) })}` });
+        break;
+      case 'asl.cav.charge': {
+        const r = p['record'] as { units: string[]; target: string; phase: string } | null;
+        if (r?.phase === 'declared') out.push({ seq: e.seq, kind: 'move', text: `  ${t(r.units.length === 1 ? 'game.describe.cavChargeDeclaredOne' : 'game.describe.cavChargeDeclared', { units: r.units.map(name).join(', '), hex: hexLabel(hexOfLoc(r.target)) })}` });
+        break;
+      }
       case 'asl.humanWave.declared':
         out.push({ seq: e.seq, kind: 'move', text: `  ! ${t('game.describe.humanWaveDeclared', { leader: name(p['leader'] as string), units: (p['units'] as string[]).filter((u) => u !== p['leader']).map(name).join(', '), hexes: (p['hexes'] as string[]).map(hexLabel).join(', '), hex: hexLabel(p['target'] as string) })}` });
+        break;
+      case 'asl.humanWave.armoredAssault':
+        // D14.332: the AFV move with the Human Wave by its Impulses; the HW Units beneath each Armored Assault with it.
+        out.push({ seq: e.seq, kind: 'move', text: `  ${t((p['vehicles'] as string[]).length === 1 ? 'game.describe.humanWaveAfvOne' : 'game.describe.humanWaveAfv', { vehicles: (p['vehicles'] as string[]).map(name).join(', '), units: (p['units'] as string[]).map(name).join(', ') || t('game.describe.humanWaveAfvNone') })}` });
         break;
       case 'asl.humanWave.impulse':
         out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.humanWaveImpulse', { impulse: String(p['impulse']), units: (p['units'] as string[]).map(name).join(', ') })}` });
         break;
       case 'asl.humanWave.impulseEnded':
-        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.humanWaveImpulseOver', { impulse: String(p['impulse']), mf: String(p['mf']) })}` });
+        out.push({ seq: e.seq, kind: 'info', text: `  ${t('game.describe.humanWaveImpulseOver', { impulse: String(p['impulse']), mf: mpText(Number(p['mf'])) })}` });
         break;
       case 'asl.humanWave.step': {
         const only = !!p['only'];
@@ -3487,7 +4282,7 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         else if (p['kind'] === 'above') text = t(only ? 'game.describe.humanWaveStepAboveOnly' : 'game.describe.humanWaveStepAbove', params);
         else if (p['kind'] === 'below') text = t(only ? 'game.describe.humanWaveStepBelowOnly' : 'game.describe.humanWaveStepBelow', params);
         else {
-          const surge = { ...params, from: hexLabel(p['from'] as string), cost: String(p['cost']) };
+          const surge = { ...params, from: hexLabel(p['from'] as string), cost: mpText(Number(p['cost'])) };
           text = p['forced'] ? t(only ? 'game.describe.humanWaveStepSurgeOnlyForced' : 'game.describe.humanWaveStepSurgeForced', surge) : t(only ? 'game.describe.humanWaveStepSurgeOnly' : 'game.describe.humanWaveStepSurge', surge);
         }
         out.push({ seq: e.seq, kind: 'move', text: `  ➜ ${text}` });
@@ -3536,17 +4331,22 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
         const seen = (p['units'] as string[]).filter((u) => !hiddenFrom(u));
         // Units still hidden (SK2 HIP) show no "?" either: the reader learns nothing of them, nor of their hex (ASLRB A12.3).
         if (!seen.length && !(p['units'] as string[]).some((u) => env.state.pieces[u] && env.query('piece.standIn', { piece: u, viewer }, null))) break;
-        const hex = p['hex'] ? hexLabel(p['hex'] as string) : undefined;
+        // An offboard entry hex (reinforcements waiting at the edge) has no name a player reads: "offboard".
+        const offboard = !!p['hex'] && !!statics(env).map.offboardHex(p['hex'] as string);
+        const hex = p['hex'] && !offboard ? hexLabel(p['hex'] as string) : undefined;
         const whyKey = keyIn(gainedWhy, p['reason'] as string);
         let text: string;
         if (seen.length) {
           const concealed = { units: seen.map(name).join(', '), why: whyKey ? t(whyKey) : String(p['reason']) };
-          text = hex ? t('game.describe.concealedIn', { ...concealed, hex }) : t('game.describe.concealed', concealed);
+          text = hex ? t('game.describe.concealedIn', { ...concealed, hex }) : offboard ? t('game.describe.concealedOffboard', concealed) : t('game.describe.concealed', concealed);
         } else {
           const side = sideNameOf(env, p['side'] as string);
           text = hex ? t('game.describe.concealmentCounterIn', { side, hex }) : t('game.describe.concealmentCounter', { side });
         }
-        out.push({ seq: e.seq, kind: 'info', text: `  ? ${text}` });
+        // Gained at the end of the Player Turn (A12.122) or by reinforcements as they arrive, it is no result of the line before
+        // it (a CC attack, a Wind Change): its own entry.
+        const ownEntry = p['reason'] === 'endOfTurn' || p['reason'] === 'reinforcement';
+        out.push({ seq: e.seq, kind: 'info', text: `${ownEntry ? '' : '  '}? ${text}` });
         break;
       }
       case 'sk4.concealment.lost': {
@@ -3656,6 +4456,15 @@ export function describeEvents(env: QueryEnv, events: LoggedEvent[], viewer: Sid
           kind: 'fire',
           text: p['kind'] === 'hidden' ? t('game.describe.ftUnseenHidden', unseen) : t('game.describe.ftUnseenCz', unseen),
         });
+        break;
+      }
+      case 'asl.cz.paatc': {
+        // The combined PAATC of a "?" stack or hidden units an enemy vehicle entered (ASLRB A12.41): the dice and the outcome
+        // only, alike on both seats (neither the Morale nor a leader's DRM is told). A line of its own, not a detail of the
+        // vehicle's entry before it: it decides what the vehicle may do there (an Overrun after it, D7.1).
+        const dr = p['dr'] as number[] | undefined;
+        const paatc = { hex: hexLabel(p['loc'] as string), vehicle: name(p['vehicle'] as string), dr: dr?.length === 2 ? drText(dr) : '' };
+        out.push({ seq: e.seq, kind: 'check', text: `? ${t(p['passed'] ? (dr ? 'game.describe.czPaatcPasses' : 'game.describe.czPaatcPassesNoDr') : dr ? 'game.describe.czPaatcFails' : 'game.describe.czPaatcFailsNoDr', paatc)}` });
         break;
       }
       case 'asl.cz.noVehicle': {

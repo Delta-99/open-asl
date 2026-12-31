@@ -28,6 +28,7 @@ import { playSfx } from '../audio/engine';
 import { Die, displayDice } from '../fx/DiceTray';
 import { counterImage } from '../game/assets';
 import { hexNamer, pieceLabel } from '../game/describe';
+import { cdwsButtons } from '../game/cdwsUi';
 import { ccHeroicChips, toggleHeroicIn } from '../game/heatOfBattle';
 import { markerImage } from '../game/assets';
 import { gurkhaHthEntry, gurkhaHthMarkers, hthCounter } from '../game/gurkha';
@@ -158,10 +159,11 @@ const RESULT_TEXT = {
   'casualty reduction': 'panels.closeCombat.casualtyReduction',
   'no effect': 'panels.closeCombat.noEffect',
   immobilized: 'panels.closeCombat.immobilized',
+  captured: 'panels.closeCombat.captured',
 } as const satisfies Record<string, MessageKey>;
 const resultText = (result: string) => (result in RESULT_TEXT ? t(RESULT_TEXT[result as keyof typeof RESULT_TEXT]) : result);
 /** An attack on a vehicle (`sk3.cc.vsVehicle`) as a result card reads it: its CCV in place of the odds column. */
-const VS_VEHICLE_RESULT: Record<string, string> = { eliminated: 'eliminated', immobilized: 'immobilized', casualtyReduction: 'casualty reduction', none: 'no effect' };
+const VS_VEHICLE_RESULT: Record<string, string> = { eliminated: 'eliminated', captured: 'captured', immobilized: 'immobilized', casualtyReduction: 'casualty reduction', none: 'no effect' };
 
 // ------------------------------------------------------------------ session: when the overlay is up and what it remembers
 
@@ -1073,6 +1075,7 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
           )}
           {mine && step === 'declare' && (
             <>
+              {cdwsButtons(env, hex, me, (a) => plain(check(a as never))).map((b) => <button key={b.vehicle} type="button" className="ghost" disabled={!!b.disabled} title={b.disabled ?? b.hint} onClick={() => setError(plain(run({ type: 'cc.sN', vehicle: b.vehicle })))}>{b.label}</button>)}
               {!sequential && (
                 <button className="ghost" onClick={everyone}>
                   {t('panels.closeCombat.everyoneIn')}

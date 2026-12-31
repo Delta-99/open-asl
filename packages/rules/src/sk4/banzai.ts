@@ -7,7 +7,7 @@ import { P as MP, type UnitFn } from '../sk1/morale';
 import { FIRST_FIRE, firstFireMode, moveInternals, movingInfo, ppCarried, stackLimit, type MoveState } from '../sk1/movement';
 import { moveState } from '../sk1/moveState';
 import { T, actionIllegal, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc, squadEquivalents, sw, wounds } from '../sk1/status';
-import { isVisibleTo } from '../sk1/known';
+import { isFireTargetFor, isVisibleTo } from '../sk1/known';
 import { T4 } from './status';
 import { concealmentActive, dropConcealment } from './concealment';
 import { isJapanese } from './japanese';
@@ -39,6 +39,22 @@ import { resolveVsVehicle } from '../sk3/vehicleCc';
  * Defensive First Fire and still unbroken, it attacks the AFV in CC at once (CCV 5, -3 DRM added to the usual CC DRM),
  * the DC is used up, and the charge is over: the MPh goes on.
  */
+
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * Whether a unit may take part in a Banzai Charge (a leader: declare one), by its nationality: Japanese Infantry by
+     * default (SK4 8.1.8.6). A module may let others charge as a Banzai Charge (a Human Wave, as in ASLRB A25.23).
+     */
+    'banzai.charger': { ctx: { unit: PieceId }; value: boolean };
+    /** Why a declaration otherwise legal may not stand (a module's own conditions, such as a chain of hexes), or null. */
+    'banzai.declareIllegal': { ctx: { side: SideId; leader: PieceId; target: HexId; units: PieceId[] }; value: string | null };
+    /** Why `leader` can lead no charge at all now, by a module's own conditions on the formation, or null (the leader's wheel greys its entry). */
+    'banzai.leaderIllegal': { ctx: { side: SideId; leader: PieceId }; value: string | null };
+    /** The units offered with `leader` in a declaration's legal list: his stack by default (the interface lets the player pick). */
+    'banzai.offerUnits': { ctx: { side: SideId; leader: PieceId; units: PieceId[] }; value: PieceId[] };
+  }
+}
 
 /** The SSR that allows the DC charge (S71 SSR 2). */
 export const DC_BANZAI_MODULE = 'dc-banzai';
@@ -104,6 +120,8 @@ export type BanzaiAction =
 export const banzaiState = (env: QueryEnv) => env.state.ext[BANZAI] as BanzaiState | undefined;
 const map = (env: QueryEnv) => statics(env).map;
 const jaInfantry = (env: QueryEnv, p: Piece) => isJapanese(env, p) && !!(mmc(env, p) || smc(env, p));
+/** A unit that may charge (`banzai.charger`): Japanese Infantry unless a module says otherwise. */
+const charger = (env: QueryEnv, p: Piece) => !!(mmc(env, p) || smc(env, p)) && env.query('banzai.charger', { unit: p.id }, isJapanese(env, p));
 const charging = (p: Piece) => p.tags[T4.banzai] === 'charging';
 /**
  * A Banzai unit, still charging or not: one that entered an enemy hex in an earlier Impulse is out of the charge
@@ -150,7 +168,7 @@ export function dcChargeOptions(env: QueryEnv, side: SideId, opts: { skipLos?: b
 export function chargerIllegal(env: QueryEnv, side: SideId, unit: PieceId): string | null {
   const p = env.state.pieces[unit];
   if (!p || p.side !== side) return 'Only your own units charge';
-  if (!jaInfantry(env, p)) return `${p.id} is not Japanese Infantry`;
+  if (!charger(env, p)) return `${p.id} is not Japanese Infantry`;
   if (p.loc.kind !== 'hex') return `${p.id} is not on the map`;
   if (!isGoodOrder(env, p) || isPinned(p)) return `${p.id} must be in Good Order and free to move`;
   if (p.tags[T.moved] !== undefined || p.tags[T4.banzai] !== undefined) return `${p.id} has already started its MPh`;
@@ -160,6 +178,13 @@ export function chargerIllegal(env: QueryEnv, side: SideId, unit: PieceId): stri
   if (ppCarried(env, p.id) > env.query('unit.ipc', { unit: p.id }, 0))
     return `${p.id} carries more than its IPC (${swHeldBy(env.state, p.id).map((w) => w.id).join(', ')}): drop a SW before it moves to charge (SK1 4.0)`;
   return null;
+}
+
+/** What the charge under way is called: a Banzai Charge, or a Human Wave when another army than the Japanese makes it (ASLRB A25.23). */
+function chargeName(env: QueryEnv): string {
+  const st = banzaiState(env);
+  const leader = st ? env.state.pieces[st.leader] : undefined;
+  return leader && !isJapanese(env, leader) ? 'A Human Wave' : 'A Banzai Charge';
 }
 
 /**
@@ -178,11 +203,13 @@ export function declareIllegal(env: QueryEnv, side: SideId, leader: PieceId, tar
     if (why) return why;
     if (units.length !== 1 || units[0] !== leader) return 'A DC charge is made by the unit alone';
     if (hexOf(env.state, env.state.pieces[vehicle]!) !== target) return 'The target hex is the AFV’s';
-  } else if (!l || l.side !== side || !smc(env, l) || !isJapanese(env, l)) return 'A Japanese leader declares the charge';
+  } else if (!l || l.side !== side || !smc(env, l) || !charger(env, l)) return 'A Japanese leader declares the charge';
   if (!units.includes(leader)) return 'The leader is part of the charge';
   if (!map(env).hex(target)) return 'No such hex';
-  const foe = enemyAt(env, target, side).filter((p) => isVisibleTo(env, p, side));
-  if (foe.length === 0) return 'The target is an enemy unit';
+  // "an enemy unit (the target)" (SK4 8.1.8.6): a concealed stack is one too (Q&A to A25.23: "a concealed/Dummy stack is
+  // still an enemy 'unit'"); a hidden unit is not, as it is no fire target either.
+  const foe = enemyAt(env, target, side).filter((p) => isFireTargetFor(env, p, side));
+  if (foe.length === 0) return 'The target must be a hex holding an enemy unit';
   const ps = units.map((u) => env.state.pieces[u]).filter((p): p is Piece => !!p);
   if (ps.length !== units.length || ps.some((p) => p.side !== side)) return 'Only your own units charge';
   for (const p of ps) {
@@ -192,6 +219,10 @@ export function declareIllegal(env: QueryEnv, side: SideId, leader: PieceId, tar
   if (!chained(env, ps)) return 'Every charging unit must be adjacent to another unit of the charge';
   const near = ps.filter((p) => map(env).distance(hexOf(env.state, p)!, target) <= BANZAI_RANGE);
   if (near.length === 0) return `No charging unit is within ${BANZAI_RANGE} hexes of the target`;
+  if (vehicle === undefined) {
+    const extra = env.query('banzai.declareIllegal', { side, leader, target, units }, null);
+    if (extra) return extra;
+  }
   if (opts.skipLos) return null;
   const inReach = near.some((p) => env.query('los.trace', { from: hexOf(env.state, p)!, to: target }, { clear: true, hindrance: 0, parts: [] }).clear);
   if (!inReach) return `No charging unit is within ${BANZAI_RANGE} hexes of the target with a LOS to it`;
@@ -284,8 +315,8 @@ export const banzaiModule: RuleModule = {
     r.redact({ id: 'sk4.banzai.redact', ext: BANZAI, redactExt: (v) => v });
 
     // ---------------------------------------------------------------- while a charge is under way
-    r.contribute({ id: 'sk4.banzai.no-other-move', query: 'move.cannotStart', when: (_c, env) => !!banzaiState(env), apply: () => 'A Banzai Charge is under way: finish it first' });
-    r.contribute({ id: 'sk4.banzai.no-end', query: 'phase.endBlocked', when: (_c, env) => !!banzaiState(env) && env.state.phase === 'MPh', apply: () => 'A Banzai Charge is under way' });
+    r.contribute({ id: 'sk4.banzai.no-other-move', query: 'move.cannotStart', when: (_c, env) => !!banzaiState(env), apply: (_v, _c, env) => `${chargeName(env)} is under way: finish it first` });
+    r.contribute({ id: 'sk4.banzai.no-end', query: 'phase.endBlocked', when: (_c, env) => !!banzaiState(env) && env.state.phase === 'MPh', apply: (_v, _c, env) => `${chargeName(env)} is under way` });
     // A step's own Defensive First Fire waits for the Impulse to end (8.1.8.6).
     // Applied after every other contribution, the Clamp layer's included (full ASL's public "?" and Set DC offers).
     r.contribute({ id: 'sk4.banzai.hold-dff', query: 'move.firstFireAvailable', layer: 1000, when: (_c, env) => !!banzaiState(env)?.stepping, apply: () => false });
@@ -345,12 +376,13 @@ export const banzaiModule: RuleModule = {
         if (env.state.phase !== 'MPh' || banzaiState(env) || moveState(env)) return [];
         const side = env.state.attacker;
         const out: Omit<BanzaiAction & { type: 'banzai.declare' }, 'side' | 'decisionId'>[] = [];
-        const leaders = Object.values(env.state.pieces).filter((p) => p.side === side && p.loc.kind === 'hex' && smc(env, p) && isJapanese(env, p) && isGoodOrder(env, p) && !isPinned(p) && p.tags[T.moved] === undefined).sort(byId);
+        const leaders = Object.values(env.state.pieces).filter((p) => p.side === side && p.loc.kind === 'hex' && smc(env, p) && charger(env, p) && isGoodOrder(env, p) && !isPinned(p) && p.tags[T.moved] === undefined).sort(byId);
         if (!leaders.length) return [];
-        const targets = [...new Set(Object.values(env.state.pieces).filter((p) => p.side !== side && p.loc.kind === 'hex' && (mmc(env, p) || smc(env, p)) && isVisibleTo(env, p, side)).map((p) => hexOf(env.state, p)!))].sort();
+        const targets = [...new Set(Object.values(env.state.pieces).filter((p) => p.side !== side && p.loc.kind === 'hex' && (mmc(env, p) || smc(env, p)) && isFireTargetFor(env, p, side)).map((p) => hexOf(env.state, p)!))].sort();
         for (const l of leaders) {
           // The leader's whole stack, as the smallest sensible chain; the interface lets the player pick the units.
-          const units = personnelAt(env, hexOf(env.state, l)!, side).filter((p) => jaInfantry(env, p) && isGoodOrder(env, p) && !isPinned(p) && p.tags[T.moved] === undefined).map((p) => p.id);
+          const stack = personnelAt(env, hexOf(env.state, l)!, side).filter((p) => charger(env, p) && isGoodOrder(env, p) && !isPinned(p) && p.tags[T.moved] === undefined).map((p) => p.id);
+          const units = env.query('banzai.offerUnits', { side, leader: l.id, units: stack }, stack);
           for (const target of targets) if (!declareIllegal(env, side, l.id, target, units)) out.push({ type: 'banzai.declare', leader: l.id, target, units });
         }
         out.push(...dcChargeOptions(env, side));

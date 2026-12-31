@@ -174,7 +174,8 @@ describe('every choice offered for a Sniper decision is one the rules accept', (
       ['asl-testbed-concealment', 5, 400],
       // Reaches the Sniper's choice between the Locations of a hex (A14.2), which few runs do. Its picks leave out Recovery
       // (A4.44, listed among the legal actions in full ASL), Deliberate Immobilization attempts (C5.7) and Voluntary
-      // Abandonment of the armored car (D5.41): the longer RPh, MPh and fire lists would steer it elsewhere.
+      // Abandonment of the armored car (D5.41), Reverse (D2.2, a 5/8" Dummy's too) and ESB (D2.5): the longer RPh, MPh and fire lists would steer
+      // it elsewhere.
       ['asl-testbed-concealment', 4, 400, 'noRecovery'],
     ] as const) {
       const noRecovery = (rest as readonly string[]).includes('noRecovery');
@@ -192,7 +193,7 @@ describe('every choice offered for a Sniper decision is one the rules accept', (
             // Each is offered to the side whose choice it is, never to anyone else.
             expect(engine.legalActions(state, d.owner === 'ge' ? 'ru' : 'ge').filter((a: Action) => a.decisionId === d.id)).toEqual([]);
           }
-          const picks = noRecovery ? legal.filter((a: Action) => a.type !== 'rally.recover' && a.type !== 'move.recover' && a.type !== 'vehicle.abandon' && !(a['shot'] as { deliberateImmobilization?: true } | undefined)?.deliberateImmobilization) : legal;
+          const picks = noRecovery ? legal.filter((a: Action) => a.type !== 'rally.recover' && a.type !== 'move.recover' && a.type !== 'vehicle.abandon' && a.type !== 'vmove.reverse' && !(a.type === 'cz.movesAs' && a['reverse']) && a.type !== 'vmove.esb' && !(a['shot'] as { deliberateImmobilization?: true } | undefined)?.deliberateImmobilization) : legal;
           return pickMostlyDoing(picks.length ? picks : legal, state, engine, rand);
         },
       });

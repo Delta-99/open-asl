@@ -1193,3 +1193,13 @@ describe('a Fire Group\'s FP modifiers in its toast (SK1 3.5; ASLRB A7.36)', () 
     expect(fpSummary({ fpExplain: one })).toEqual(['½ Advancing Fire', '+1 Assault Fire']);
   });
 });
+
+describe('Horse capture and split log lines (ASLRB A4.44, A13.32)', () => {
+  it('each event has its line', () => {
+    const { engine, state } = makeEngine({ pieces: [{ id: 's', def: 'ru.447', side: 'ru', hex: 'yM5' }], scenario: RU_VS_GE, modules: [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules] });
+    const env = engine.env(state);
+    const ev = (type: string, payload: Record<string, unknown>) => ({ seq: 1, type, payload }) as never;
+    const lines = describeEvents(env, [ev('asl.cav.capture', { unit: 's', horse: 's', dr: 3, captured: true }), ev('asl.cav.capture', { unit: 's', horse: 's', dr: 6, captured: false }), ev('asl.cav.horseSplit', { horse: 's' })]);
+    expect(lines.map((l) => l.text)).toEqual([expect.stringMatching(/captures .*dr 3/), expect.stringMatching(/fails to capture .*dr 6/), expect.stringMatching(/is split/)]);
+  });
+});

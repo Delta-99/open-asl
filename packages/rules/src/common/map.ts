@@ -38,8 +38,28 @@ export function parseHexName(name: string): { board: string; col: string; row: n
   return { board: m[1]!, col: m[2]!, row: Number(m[3]) };
 }
 
+/** A historical sheet on the same hex lattice. Rows measure the sheet height in hexes, including any final half-row.
+ * The margin in map pixels extends the artwork past each outer column of dots. */
+export interface BoardShape {
+  columns: number;
+  rows: number;
+  margin?: number;
+}
+
+export function sheetBounds(shape: BoardShape = GEO) {
+  const margin = shape.margin ?? 0;
+  return { x0: -margin || 0, x1: (shape.columns - 1) * GEO.px.hexWidth + margin, y0: 0, y1: shape.rows * GEO.px.hexHeight };
+}
+
+export const lastPrintedRow = (shape: BoardShape, col: number) => Math.floor(shape.rows + (col % 2 === 0 ? 0.5 : 0));
+
+function printed(shape: BoardShape, col: number, row: number) {
+  return col >= 0 && col < shape.columns && row >= (col % 2 === 0 ? 1 : 0) && row <= lastPrintedRow(shape, col);
+}
+
 export interface BoardPlacement {
   board: string;
+  shape?: BoardShape;
   /** Position in board units: x along the long axis (boards overlap by one column), y across. */
   x: number;
   y: number;
@@ -66,7 +86,11 @@ export function placedOffset(b: BoardPlacement, col: number, row: number, invers
   const col0 = b.x * (GEO.columns - 1);
   const row0 = b.y * GEO.rows;
   if (b.rotation !== 180) return inverse ? { col: col - col0, row: row - row0 } : { col: col0 + col, row: row0 + row };
-  const flip = (c: number, r: number) => ({ col: GEO.columns - 1 - c, row: c % 2 === 0 ? GEO.rows + 1 - r : GEO.rows - r });
+  const { columns, rows } = b.shape ?? GEO;
+  const flip = (c: number, r: number) => ({
+    col: columns - 1 - c,
+    row: rows + (columns % 2 === 0 ? 0.5 : c % 2 === 0 ? 1 : 0) - r,
+  });
   if (inverse) return flip(col - col0, row - row0);
   const f = flip(col, row);
   return { col: col0 + f.col, row: row0 + f.row };
@@ -94,6 +118,7 @@ export interface HexTerrainSpec {
   partialBuilding?: true;
   /** Hexsides (0–5) of an obstacle hex its depiction touches, so not open to Bypass (ASLRB A4.3); test maps only. */
   bypassBlocked?: number[];
+  vbmBlocked?: number[];
 }
 
 export interface HexGridMapOptions {
@@ -108,6 +133,13 @@ export interface HexGridMapOptions {
   roadHexsides?: [HexId, HexId][];
   /** Path hexsides (SK4 8.2: a PTO Terrain Woods-Road is a path; Infantry enter a jungle hex along one for 1 MF). */
   pathHexsides?: [HexId, HexId][];
+  /**
+   * Printed hexside terrain: walls, hedges and bocage along the hexside between two hexes (ASLRB B9.1, B9.51). No board
+   * t–z has any. Both forms answer `hexside()`. A tuple is a historical map's own hexside (its art draws it): the map
+   * applies it to every LOS as an obstacle (B9.2, B9.3). An object is a map built with it (a test map) for the full ASL
+   * rules, which add its LOS obstacles themselves through `hexsideFeatures()` (`asl/hexsideTerrain.ts`).
+   */
+  hexsideTerrain?: ([HexId, HexId, 'wall' | 'hedge'] | { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' })[];
   /**
    * Scenario compass: which side of the assembled map (board-relative, row 1 = 'N', column A = 'W')
    * each scenario direction refers to. Identity when omitted. A board turned 90° counterclockwise so
@@ -130,6 +162,17 @@ export interface HexGridMapOptions {
    */
   bypassSides?: (h: MapHex, map: HexGridMap) => number;
   /**
+   * The hexsides of an obstacle hex open to Vehicular Bypass (ASLRB D2.3), measured on the board art at a counter's
+   * thickness, walls and hedges taken as part of their hexside (`wallSide(k)`). Without it: the hex's `vbmBlocked`, else
+   * its `bypassBlocked`.
+   */
+  vbmSides?: (h: MapHex, wallSide: (k: number) => boolean) => number;
+  /**
+   * The lower-level Crest Line hexsides of a hill hex measured on the board art's elevations (ASLRB D4.22), a 6-bit mask.
+   * Without it a hexside is one when the hex across it is at a lower level.
+   */
+  crestSides?: (h: MapHex) => number;
+  /**
    * SSR "Treat all off-board terrain as if it exists": an offboard hex that is a cut-away hex of a
    * placed board keeps its printed terrain, features and elevation. Otherwise every offboard hex is
    * Open Ground (SK4 3.x: units move offboard, and exit, as if the offboard hex were Open Ground).
@@ -141,7 +184,7 @@ export interface HexGridMapOptions {
    * hexes one step beyond become virtual offboard hexes `<hex>~` of that edge (over out-of-play map hexes), so
    * `edge(name)` and `offboard(name)` work as for a map edge.
    */
-  stagingEdges?: { name: string; hexes: HexId[]; side: Side }[];
+  stagingEdges?: { name: string; hexes: HexId[]; side: Side; beyond?: (HexId | { q: number; r: number })[] }[];
   /**
    * Hexes that exist off the board drawing (S70's Connection Location, ASLRB G11.2's Cave Complex: "a pseudo, off-map
    * hex"): `hex()` knows them, so units stand in them with a terrain, but they are in no `hexes()` listing, have no
@@ -162,6 +205,7 @@ function terrainFields(spec: HexTerrainSpec): Partial<MapHex> {
     ...(spec.buildings !== undefined ? { buildings: spec.buildings } : {}),
     ...(spec.partialBuilding ? { partialBuilding: true } : {}),
     ...(spec.bypassBlocked?.length ? { bypassBlocked: spec.bypassBlocked } : {}),
+    ...(spec.vbmBlocked?.length ? { vbmBlocked: spec.vbmBlocked } : {}),
   };
 }
 
@@ -170,7 +214,9 @@ export class HexGridMap implements GameMap {
   private byCube = new Map<string, MapHex>();
   private alias = new Map<HexId, HexId>();
   private roads = new Set<string>();
+  private printedSides = new Map<string, HexsideObstacle & { kind: 'wall' | 'hedge' }>();
   private paths = new Set<string>();
+  private sideTerrain = new Map<string, { kind: 'wall' | 'hedge' | 'bocage' }[]>();
   /** Offboard virtual hexes by id, and their ids per board-relative side. */
   private off = new Map<HexId, MapHex & { sides: string[] }>();
   /** Staging edges' virtual offboard hexes by cube (they lie over map hexes). */
@@ -180,11 +226,14 @@ export class HexGridMap implements GameMap {
   constructor(private readonly opts: HexGridMapOptions) {
     for (const h of opts.hiddenHexes ?? []) this.hidden.set(h.id, { id: h.id, board: '', colLabel: '', row: 0, cube: { q: 1e6, r: 0, s: -1e6 }, terrain: h.terrain, features: [], halfHex: false });
     for (const b of opts.boards) {
-      const [cFrom, cTo] = b.columns ? b.columns.map(columnIndex) as [number, number] : [0, GEO.columns - 1];
+      const shape = b.shape ?? GEO;
+      if (b.rotation === 180 && !Number.isInteger(shape.rows + (shape.columns % 2 === 0 ? 0.5 : 0))) throw new Error('Sheet height does not align with staggered columns');
+      const [cFrom, cTo] = b.columns ? b.columns.map(columnIndex) as [number, number] : [0, shape.columns - 1];
       for (let c = cFrom; c <= cTo; c++) {
         const even = c % 2 === 0;
         const first = even ? 1 : 0;
-        for (let n = Math.max(first, b.rows?.[0] ?? 0); n <= Math.min(GEO.rows, b.rows?.[1] ?? GEO.rows); n++) {
+        const last = lastPrintedRow(shape, c);
+        for (let n = Math.max(first, b.rows?.[0] ?? 0); n <= Math.min(last, b.rows?.[1] ?? last); n++) {
           const label = columnLabel(c);
           const id = `${b.board}${label}${n}`;
           const cube = offsetToCube(placedOffset(b, c, n), 'odd-q');
@@ -210,7 +259,7 @@ export class HexGridMap implements GameMap {
             features: spec?.features ?? [],
             ...(spec?.elevation ? { elevation: spec.elevation } : {}),
             ...(spec ? terrainFields(spec) : {}),
-            halfHex: c === 0 || c === GEO.columns - 1 || (!even && (n === 0 || n === GEO.rows)),
+            halfHex: c === 0 || c === shape.columns - 1 || n === 0 || n - (even ? 0.5 : 0) === shape.rows,
           };
           this.byId.set(id, hex);
           this.byCube.set(key(cube), hex);
@@ -218,7 +267,26 @@ export class HexGridMap implements GameMap {
       }
     }
     for (const [a, b] of opts.roadHexsides ?? []) this.roads.add(this.pairKey(this.canon(a), this.canon(b)));
+    for (const side of opts.hexsideTerrain ?? []) {
+      if (!Array.isArray(side)) continue;
+      const [from, to, kind] = side;
+      const a = this.hex(from);
+      const b = this.hex(to);
+      if (!a || !b) continue; // Outside a scenario crop.
+      const id = this.pairKey(a.id, b.id);
+      // cubeNeighbors starts at north. Corner-based hexside 0 faces south-east.
+      const index = cubeNeighbors(a.cube).findIndex((c) => key(c) === key(b.cube));
+      if (index < 0) throw new Error(`Non-adjacent hexside ${id}`);
+      const la = a.elevation ?? 0;
+      const lb = b.elevation ?? 0;
+      this.printedSides.set(id, { id, a: a.id, b: b.id, kind, k: (index + 4) % 6, level: Math.max(la, lb), hillside: la !== lb, tem: kind === 'wall' ? 2 : 1, extension: [] });
+    }
     for (const [a, b] of opts.pathHexsides ?? []) this.paths.add(this.pairKey(this.canon(a), this.canon(b)));
+    for (const x of opts.hexsideTerrain ?? []) {
+      if (Array.isArray(x)) continue;
+      const k = this.pairKey(this.canon(x.a), this.canon(x.b));
+      this.sideTerrain.set(k, [...(this.sideTerrain.get(k) ?? []), { kind: x.kind }]);
+    }
     this.buildOffboard();
     this.buildStaging();
   }
@@ -226,27 +294,35 @@ export class HexGridMap implements GameMap {
   /** Virtual offboard hexes beyond each staging edge (see `stagingEdges`). */
   private buildStaging() {
     for (const st of this.opts.stagingEdges ?? []) {
-      for (const id of st.hexes) {
-        const h = this.byId.get(this.canon(id));
-        if (!h) continue;
-        const outs =
-          st.side === 'N'
-            ? [{ q: h.cube.q, r: h.cube.r - 1, s: -h.cube.q - h.cube.r + 1 }]
-            : st.side === 'S'
-              ? [{ q: h.cube.q, r: h.cube.r + 1, s: -h.cube.q - h.cube.r - 1 }]
-              : cubeNeighbors(h.cube).filter((c) => c.q === h.cube.q + (st.side === 'E' ? 1 : -1));
-        for (const c of outs) {
-          const under = this.byCube.get(key(c));
-          if (!under) continue;
-          const offId = `${under.id}~`;
-          const known = this.off.get(offId);
-          if (known) {
-            if (!known.sides.includes(st.name)) known.sides.push(st.name);
-            continue;
-          }
-          this.off.set(offId, { ...under, id: offId, features: [], terrain: 'open', offboard: true, sides: [st.name] });
-          this.stagingByCube.set(key(c), [...(this.stagingByCube.get(key(c)) ?? []), offId]);
+      // An edge that names the hexes beyond it (a slanting Hex Grain) takes those; else the side says.
+      const beyond: Cube[] = st.beyond
+        ? st.beyond.map((b) => (typeof b === 'string' ? this.byId.get(this.canon(b))?.cube : { q: b.q, r: b.r, s: -b.q - b.r })).filter((c): c is Cube => !!c)
+        : st.hexes.flatMap((id) => {
+            const h = this.byId.get(this.canon(id));
+            if (!h) return [];
+            return st.side === 'N'
+              ? [{ q: h.cube.q, r: h.cube.r - 1, s: -h.cube.q - h.cube.r + 1 }]
+              : st.side === 'S'
+                ? [{ q: h.cube.q, r: h.cube.r + 1, s: -h.cube.q - h.cube.r - 1 }]
+                : cubeNeighbors(h.cube).filter((c) => c.q === h.cube.q + (st.side === 'E' ? 1 : -1));
+          });
+      for (const c of beyond) {
+        const under = this.byCube.get(key(c));
+        if (!under) {
+          // An edge along the map's own edge: the offboard hex beyond is one of the map's.
+          const ring = this.off.get(this.offByCube.get(key(c)) ?? '');
+          if (ring && !ring.sides.includes(st.name)) ring.sides.push(st.name);
+          continue;
         }
+        const offId = `${under.id}~`;
+        const known = this.off.get(offId);
+        if (known) {
+          if (!known.sides.includes(st.name)) known.sides.push(st.name);
+          continue;
+        }
+        // Beyond the edge lies a map hex out of play: its printed terrain where the card keeps off-board terrain, else Open Ground.
+        this.off.set(offId, { ...under, id: offId, ...(this.opts.offboardTerrain ? {} : { features: [], terrain: 'open' }), offboard: true, sides: [st.name] });
+        this.stagingByCube.set(key(c), [...(this.stagingByCube.get(key(c)) ?? []), offId]);
       }
     }
   }
@@ -277,10 +353,10 @@ export class HexGridMap implements GameMap {
             const b = this.opts.boards.find((p) => p.board === h.board)!;
             const o = cubeToOffset(c, 'odd-q');
             const { col, row } = placedOffset(b, o.col, o.row, true);
-            const label = col >= 0 && col < GEO.columns ? columnLabel(col) : `#${col}`;
+            const shape = b.shape ?? GEO;
+            const label = col >= 0 && col < shape.columns ? columnLabel(col) : `#${col}`;
             offId = `${b.board}${label}${row}`;
-            const printed = col >= 0 && col < GEO.columns && row <= GEO.rows && row >= (col % 2 === 0 ? 1 : 0);
-            const spec = printed && this.opts.offboardTerrain ? this.opts.terrain?.[offId] : undefined;
+            const spec = printed(shape, col, row) && this.opts.offboardTerrain ? this.opts.terrain?.[offId] : undefined;
             this.off.set(offId, {
               id: offId,
               board: b.board,
@@ -299,7 +375,7 @@ export class HexGridMap implements GameMap {
           const oh = this.off.get(offId)!;
           if (!oh.sides.includes(side)) oh.sides.push(side);
           const oc = oh.col ?? -1;
-          const cutAway = oc >= 0 && oc < GEO.columns && oh.row <= GEO.rows && oh.row >= (oc % 2 === 0 ? 1 : 0);
+          const cutAway = printed(this.opts.boards.find((b) => b.board === oh.board)?.shape ?? GEO, oc, oh.row);
           if (this.roadContinues(h, offId, cutAway)) {
             if (!oh.features.includes('road:offboard')) oh.features.push('road:offboard');
             this.roads.add(this.pairKey(h.id, offId));
@@ -475,14 +551,25 @@ export class HexGridMap implements GameMap {
     let res = this.losCache.get(k);
     if (!res) {
       res = this.opts.los ? this.opts.los(a, b, this) : this.gridLos(a, b);
+      if (this.printedSides.size && a !== b) {
+        res = withHexsides(this, { hex: a.id, height: a.elevation ?? 0 }, { hex: b.id, height: b.elevation ?? 0 }, res, [...this.printedSides.values()]);
+      }
       this.losCache.set(k, res);
     }
     return res;
   }
 
-  /** No hexside terrain on any board yet (walls, hedges: none on boards t–z). */
-  hexside(_a: HexId, _b: HexId): undefined {
-    return undefined;
+  /** Printed hexside terrain between two adjacent hexes (`hexsideTerrain`; none on boards t–z), or undefined. */
+  hexside(a: HexId, b: HexId): { kind: 'wall' | 'hedge' | 'bocage' }[] | undefined {
+    if (!this.sideTerrain.size && !this.printedSides.size) return undefined;
+    const k = this.pairKey(this.canon(a), this.canon(b));
+    const printed = this.printedSides.get(k)?.kind;
+    const sides = [...(printed ? [{ kind: printed }] : []), ...(this.sideTerrain.get(k) ?? [])];
+    return sides.length ? sides : undefined;
+  }
+  /** Every printed hexside terrain feature given as an object (`hexsideTerrain`), hexes as given. */
+  hexsideFeatures(): readonly { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' }[] {
+    return (this.opts.hexsideTerrain ?? []).filter((x): x is { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' } => !Array.isArray(x));
   }
 
   /** LOS between heights is memoized like `los()` (permanent terrain; the season is part of the key). */
@@ -510,7 +597,8 @@ export class HexGridMap implements GameMap {
       this.losAtCache.set(k, res);
     }
     // Full ASL hexside obstacles (B9.2, B29.2): a segment test on top of the terrain trace, never cached with it.
-    return opts.hexsides?.length ? withHexsides(this, hi, lo, res, opts.hexsides) : res;
+    const obstacles = this.printedSides.size ? [...this.printedSides.values(), ...(opts.hexsides ?? [])] : opts.hexsides;
+    return obstacles?.length ? withHexsides(this, hi, lo, res, obstacles) : res;
   }
 
   private bypassCache = new Map<HexId, number>();
@@ -524,6 +612,79 @@ export class HexGridMap implements GameMap {
       const h = this.hex(id);
       v = !h || this.opts.losEffect(h.terrain) !== 'obstacle' ? 0 : this.opts.bypassSides ? this.opts.bypassSides(h, this) : (h.bypassBlocked ?? []).reduce((m, k) => m & ~(1 << k), 0b111111);
       this.bypassCache.set(id, v);
+    }
+    return v;
+  }
+
+  private crestCache = new Map<HexId, number>();
+  /**
+   * The lower-level Crest Line hexsides of a hill hex (ASLRB D4.22), bit k for hexside k: measured on the board art
+   * (`crestSides` option), else every hexside whose neighbour is at a lower level. Only hexsides with a map hex across.
+   */
+  crestSides(id: HexId): number {
+    let v = this.crestCache.get(id);
+    if (v === undefined) {
+      const h = this.hex(id);
+      v = 0;
+      if (h && (h.elevation ?? 0) >= 1) {
+        const across = (k: number) => this.sideNeighbor(id, k);
+        const raw = this.opts.crestSides ? this.opts.crestSides(h) : [0, 1, 2, 3, 4, 5].reduce((m, k) => {
+          const nb = across(k);
+          return nb && (this.hex(nb)!.elevation ?? 0) < (h.elevation ?? 0) ? m | (1 << k) : m;
+        }, 0);
+        for (let k = 0; k < 6; k++) if (raw & (1 << k) && across(k)) v |= 1 << k;
+      }
+      this.crestCache.set(id, v);
+    }
+    return v;
+  }
+
+  /** The map hex across hexside k of `id` (`hexCorners.ts` order), if any. */
+  private sideNeighbor(id: HexId, k: number): HexId | undefined {
+    const h = this.hex(id);
+    if (!h) return undefined;
+    const R = GEO.px.hexWidth * (2 / 3);
+    const H = GEO.px.hexHeight / 2;
+    const corner = [[R, 0], [R / 2, H], [-R / 2, H], [-R, 0], [-R / 2, -H], [R / 2, -H]];
+    const a = corner[k % 6]!;
+    const b = corner[(k + 1) % 6]!;
+    const c = hexPixel(h.cube);
+    return this.neighbors(id).find((n) => {
+      const q = hexPixel(this.hex(n)!.cube);
+      return Math.hypot(c.x + a[0]! + b[0]! - q.x, c.y + a[1]! + b[1]! - q.y) < 2;
+    });
+  }
+
+  private vbmCache = new Map<HexId, number>();
+  /**
+   * The hexsides of a woods or building hex open to Vehicular Bypass (ASLRB D2.3): bit k set when no obstacle depiction
+   * comes within a counter's thickness of hexside k (a wall or hedge on it counted as part of the hexside). Zero for a hex
+   * that is no obstacle. Full ASL only.
+   */
+  vbmSides(id: HexId): number {
+    let v = this.vbmCache.get(id);
+    if (v === undefined) {
+      const h = this.hex(id);
+      if (!h || this.opts.losEffect(h.terrain) !== 'obstacle') v = 0;
+      else if (this.opts.vbmSides) {
+        // Hexside k faces the neighbour whose centre lies twice the hexside's midpoint offset away (`hexCorners.ts` order).
+        const R = GEO.px.hexWidth * (2 / 3);
+        const H = GEO.px.hexHeight / 2;
+        const corner = [[R, 0], [R / 2, H], [-R / 2, H], [-R, 0], [-R / 2, -H], [R / 2, -H]];
+        const c = hexPixel(h.cube);
+        const wallSide = (k: number) => {
+          const a = corner[k % 6]!;
+          const b = corner[(k + 1) % 6]!;
+          const nb = this.neighbors(id).find((n) => {
+            const q = hexPixel(this.hex(n)!.cube);
+            return Math.hypot(c.x + a[0]! + b[0]! - q.x, c.y + a[1]! + b[1]! - q.y) < 2;
+          });
+          const sides = nb ? (this.hexside(id, nb) as { kind: string }[] | undefined) : undefined;
+          return !!sides?.some((x) => x.kind === 'wall' || x.kind === 'hedge');
+        };
+        v = this.opts.vbmSides(h, wallSide);
+      } else v = (h.vbmBlocked ?? h.bypassBlocked ?? []).reduce((m, k) => m & ~(1 << k), 0b111111);
+      this.vbmCache.set(id, v);
     }
     return v;
   }

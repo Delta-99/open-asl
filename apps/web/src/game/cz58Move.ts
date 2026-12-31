@@ -1,5 +1,5 @@
 import type { Piece, QueryEnv } from '@asl/engine';
-import { CZ_CLAIM, dummyVehicleTypes, isCz, statics } from '@asl/rules';
+import { CZ_CLAIM, dummyVehicleTypes, isCz, mpText, statics } from '@asl/rules';
 import { t } from '../i18n';
 
 /**
@@ -12,7 +12,7 @@ export interface MovesAsEntry {
   label: string;
   hint: string;
   disabled: boolean;
-  action: { type: 'cz.movesAs'; units: string[]; as: string };
+  action: { type: 'cz.movesAs'; units: string[]; as: string; reverse?: true };
 }
 
 export function movesAsEntries(env: QueryEnv, owner: string, stack: Piece[], check: (a: MovesAsEntry['action']) => string | null): MovesAsEntry[] {
@@ -26,16 +26,20 @@ export function movesAsEntries(env: QueryEnv, owner: string, stack: Piece[], che
     const action = { type: 'cz.movesAs' as const, units, as: types[0] ?? '' };
     return [{ label: t('game.cz58Move.movesAs'), hint: check(action) ?? t('game.cz58Move.noType'), disabled: true, action }];
   }
-  return types.map((as) => {
+  // Full ASL Reverse Movement (ASLRB D2.2, D2.23): each type also in Reverse, greyed with the engine's reason.
+  return types.flatMap((as) => {
     const d = statics(env).counters[as] as { name?: string; mp?: number } | undefined;
-    const action = { type: 'cz.movesAs' as const, units, as };
-    const why = check(action);
-    return {
-      label: t('game.cz58Move.movesAsType', { type: d?.name ?? as, mp: d?.mp ?? '?' }),
-      hint: why ?? t('game.cz58Move.movesAsHint', { type: d?.name ?? as }),
-      disabled: !!why,
-      action,
-    };
+    return [false, true].map((reverse) => {
+      const action = reverse ? { type: 'cz.movesAs' as const, units, as, reverse: true as const } : { type: 'cz.movesAs' as const, units, as };
+      const why = check(action);
+      const vars = { type: d?.name ?? as, mp: d?.mp ?? '?' };
+      return {
+        label: t(reverse ? 'game.cz58Move.movesAsTypeReverse' : 'game.cz58Move.movesAsType', vars),
+        hint: why ?? t(reverse ? 'game.cz58Move.movesAsReverseHint' : 'game.cz58Move.movesAsHint', vars),
+        disabled: !!why,
+        action,
+      };
+    });
   });
 }
 
@@ -50,11 +54,11 @@ export function moveBadgeText(ms: { units: readonly string[]; allowance: Record<
   const left = (u: string) => (ms.allowance[u] ?? 0) - (ms.spent[u] ?? 0);
   if (Object.keys(ms.allowance).length === 0) {
     const spent = Math.max(0, ...units.map((u) => ms.spent[u] ?? 0), (ms.trail ?? []).reduce((n, t) => n + t.mp, 0));
-    return ms.vehicle ? t('game.cz58Move.mpSpent', { spent }) : t('game.cz58Move.mfSpent', { spent });
+    return ms.vehicle ? t('game.cz58Move.mpSpent', { spent: mpText(spent) }) : t('game.cz58Move.mfSpent', { spent: mpText(spent) });
   }
   const first = units[0];
   if (first === undefined) return '';
-  if (ms.vehicle) return t('game.cz58Move.mpLeft', { left: left(first), allowance: ms.allowance[first] ?? 0 });
+  if (ms.vehicle) return t('game.cz58Move.mpLeft', { left: mpText(left(first)), allowance: mpText(ms.allowance[first] ?? 0) });
   const alike = units.every((u) => left(u) === left(first) && ms.allowance[u] === ms.allowance[first]);
-  return alike ? t('game.cz58Move.mfLeft', { left: left(first), allowance: ms.allowance[first] ?? 0 }) : t('game.cz58Move.mfEach', { left: units.map(left).join(' · ') });
+  return alike ? t('game.cz58Move.mfLeft', { left: mpText(left(first)), allowance: mpText(ms.allowance[first] ?? 0) }) : t('game.cz58Move.mfEach', { left: units.map((u) => mpText(left(u))).join(' · ') });
 }

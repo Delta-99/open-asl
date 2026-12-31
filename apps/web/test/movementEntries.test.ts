@@ -131,6 +131,20 @@ describe('movement wheel entries', () => {
     expect(engine.currentDecision(t.state)?.kind).not.toBe('ovrEvade');
   });
 
+  it('a click into a Location holding only an Abandoned enemy AFV is an ordinary step, not an Infantry OVR (A4.15; Q&A A7.4 & D5.4)', () => {
+    const { engine, state } = makeEngine({
+      scenario: { ...RU_VS_GE, firstSide: 'ge' }, extra: [...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules], startPhase: 'MPh',
+      pieces: [
+        { id: 'm', def: 'ge.467', side: 'ge', hex: 'yK5' },
+        { id: 't', def: 'ru.T34M43', side: 'ru', hex: 'yK6', tags: { vca: 0, ca: 0, abandoned: true } },
+        { id: 'r', def: 'ru.447', side: 'ru', hex: 'yA1' },
+      ],
+    });
+    const s = act(engine, state, { type: 'move.start', units: ['m'] }).state;
+    const env = engine.env(s);
+    expect(ovrStep(env, moveState(env)!, 'yK6', () => null)).toBeNull();
+  });
+
   it('ovr-leader: the step into N10 offers the leader\'s NTC and each squad\'s, with the woods +1 and the doubled cost', () => {
     const { g, state, submit, check, unit } = load('ovr-leader');
     const s = submit(state, { type: 'move.start', units: [unit(state, 'ge', 'ge.L92'), unit(state, 'ge', 'ge.838'), unit(state, 'ge', 'ge.548')].sort() });

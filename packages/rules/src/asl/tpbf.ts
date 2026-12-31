@@ -164,7 +164,8 @@ function sharedLocations(ctx: Ctx, units: PieceId[]): LocId[] {
   const out = new Set<LocId>();
   for (const u of units) {
     const p = ctx.state.pieces[u];
-    if (!p || p.loc.kind !== 'hex') continue;
+    // D10.1: a wreck (burning or not) is no unit: it makes no CC Location with the enemy (CC vs a wreck is `cc.wreckPre`).
+    if (!p || p.loc.kind !== 'hex' || p.tags['wreck'] === true) continue;
     const loc = locOf(ctx.state, p)!;
     const m = ctx.state.hexMarkers[loc];
     if (m?.['melee'] || m?.['cc']) continue;

@@ -389,6 +389,15 @@ export const panels = {
     'un Bazooka à {range} hexagones ou moins, une puissance de feu de {fp}',
   'panels.briefing.vcNoAreaFire': 'ni tir de zone ni tir à longue portée',
   'panels.briefing.vcTpbf': 'tir dans le même hexagone triplé',
+  'panels.briefing.vcLosFirepowerVersus':
+    'leurs {units} en bon ordre ayant une ligne de vue sur l’un des {n} {label} peuvent appliquer contre eux au moins {margin} {fp} de plus que les unités {enemy} comptées de la même façon',
+  'panels.briefing.vcUnitsInfantryMmc': 'pions collectifs d’infanterie',
+  'panels.briefing.vcInherentFp': 'facteurs de puissance de feu propres',
+  'panels.briefing.vcFp': 'facteurs de puissance de feu',
+  'panels.briefing.vcHindranceReduces':
+    'chaque modificateur de gêne autre que la fumée retire 1 facteur de puissance de feu à cette unité',
+  'panels.briefing.vcPerControlledHex':
+    'le total {enemy} moins {fp} facteurs de puissance de feu pour chacun de ces hexagones qu’ils contrôlent, sans descendre sous 0',
   'panels.briefing.vcVpTallyAtEnd':
     'ils ont au moins {vp} points de victoire en fin de partie ({sources})',
   'panels.briefing.vcVpTallyAnyTime':

@@ -5,13 +5,15 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** Whether a unit never takes a PAATC (SK4 8.1.8.3: the Japanese are exempt). */
     'paatc.exempt': { ctx: { unit: PieceId }; value: boolean };
+    /** Further PAATC DRM beyond SK4 3.7's own (a module's own, such as +1 for its non-elite MMC). */
+    'paatc.drm': { ctx: { unit: PieceId }; value: number };
   }
 }
 import { personnelAt } from '../common/pieces';
 import { locOf } from '../common/location';
 import { AP, type PaatcFn } from '../sk1/advance';
 import { P as MP } from '../sk1/morale';
-import { isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
+import { drmNotes, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
 
 /*
  * Pre-AFV Advance/Attack Task Check (SK4 3.7): before an MMC advances into an enemy AFV's hex, places
@@ -45,6 +47,11 @@ export function paatcDrm(ctx: Ctx, unit: PieceId): { drm: number; explain: { id:
   } else if (m && m.quality !== 'E' && MINOR_NATIONS.has(m.nationality)) {
     drm += 1;
     explain.push({ id: 'sk3.paatc.minor', label: `+1 non-elite ${m.nationality === 'it' ? 'Italian' : m.nationality === 'al' ? 'Allied Minor' : 'Axis Minor'}` });
+  }
+  const extra = ctx.explain('paatc.drm', { unit }, 0);
+  if (extra.value) {
+    drm += extra.value;
+    explain.push(...drmNotes(extra).map((n) => ({ id: n.id, label: n.label ?? '' })));
   }
   return { drm, explain };
 }

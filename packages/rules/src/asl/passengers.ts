@@ -1,4 +1,5 @@
-import type { Action, Ctx, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
+import type { Action, Ctx, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { isArmoredCupola } from './dugIn';
 import { markCcWhereShared } from './tpbf';
 import { locKey, locOf } from '../common/location';
 import { byId, defOf, isPersonnelDef, isWeaponDef, swHeldBy } from '../common/pieces';
@@ -13,7 +14,10 @@ import { T4, isConcealed } from '../sk4/status';
 import { MOVE_FINISH, moveInternals, moveState, type MoveFinishFn, type MoveState } from '../sk1/movement';
 import { ROUT_START_SIDE, markRouted, routingSideIdle, type RoutStartSideFn } from '../sk1/rout';
 import { T, fireMarker, ppOf, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
-import { crewCanAct, inMotion, isAbandoned, isBogged, isMovingTarget, isWreck, vehicle } from '../sk3/status';
+import { T3, crewCanAct, inMotion, isAbandoned, isBogged, isMovingTarget, isStunned, isWreck, vehicle } from '../sk3/status';
+import { PAX_BU, passengersCe } from './halftracks';
+import { isCarrier } from './carriers';
+import { RADIOLESS_NTC } from './platoons';
 
 /*
  * Passengers (ASLRB D6.1, D6.3, D6.31, D6.4, D6.5, D5.43, D1.5). Full ASL only: no Starter Kit vehicle carries Personnel.
@@ -48,18 +52,59 @@ import { crewCanAct, inMotion, isAbandoned, isBogged, isMovingTarget, isWreck, v
  *   Passengers may not leave the Dismount Location". "No unloading in the turn of bogging" (Q&A [K33] to D6.5 & D8.1).
  *   "Passengers/Riders which fire ... during a MPh may not unload in that phase" (a Passenger that fired this phase).
  *   "Loading (or unloading) may never occur during the APh": both are MPh actions.
- * Not here: Riders (D6.2-D6.24), armored halftrack Passenger CE/BU (D6.6-D6.66), Carriers (D6.8-D6.84): no such counters
- * or rules yet; unloading in Bypass (no vehicle Bypass); OVR (no OVR).
+ * - Riders (D6.2) board (`move.ride`, `asl/riders.ts`) and unload the same way, with `as: 'rider'` on their Location; they
+ *   roll Survival with the Passengers (D6.9).
+ * Not here: Rider limits and Bail Out (`asl/riders.ts`), armored halftrack Passenger CE/BU (D6.6-D6.66) and Carriers
+ * (D6.8-D6.84) (their own modules); OVR (no OVR). Loading onto and unloading from a vehicle in Bypass (D2.36, D6.5: at its CAFP for the First
+ * Fire at that expenditure, then in the obstacle) is `asl/vbmFire.ts`'s.
  */
 
 /** A broken Passenger placed beneath its Abandoned vehicle at the start of its side's RtPh (ASLRB D6.1). */
 export const FORCED_ROUT_EVENT = 'asl.passengers.forcedRout';
+/**
+ * PRC have just left their vehicle into its Location, other than by Survival: unloading, Bailing Out, routing beneath it, a
+ * crew Abandoning it (ASLRB B28.43 "PRC which disembark or Bail Out"; Q&A to B28.41 & D5.6: not a crew Surviving). A no-op
+ * here; full ASL minefields attack them (`asl/mines.ts`).
+ */
+export const PRC_DISEMBARKED = 'asl.prc.disembarked';
+export type PrcDisembarkedFn = (ctx: Ctx, vehicle: PieceId, units: PieceId[]) => void;
+/** Whether `vehicle` and the Infantry `units` about to load onto it are all concealed (A12.2; Q&A [K33] to A12., A12.2 & D6.). */
+export function loadKeepsConcealment(env: QueryEnv, vehicleId: PieceId, units: readonly PieceId[]): boolean {
+  const v = env.state.pieces[vehicleId];
+  return !!v && isConcealed(v) && units.every((u) => !!env.state.pieces[u] && isConcealed(env.state.pieces[u]!));
+}
 
-/** Whether `unit` is a Passenger: Personnel aboard a vehicle (D6.1). */
-const isPassenger = (env: QueryEnv, unit: PieceId): boolean => {
+/**
+ * After `units` have loaded onto `vehicle`: concealment applies to a vehicle and its PRC alike (A12.2), and "If either the
+ * vehicle or the Infantry loading up are unconcealed, then the other party loses '?'" (Q&A [K33] to A12., A12.2 & D6.).
+ * `keep` is `loadKeepsConcealment` asked before they loaded. The boarders' own "?" stay in the Location, over the vehicle
+ * if it is still concealed, else they go with nothing beneath (A12.11).
+ */
+export function shareConcealment(ctx: Ctx, vehicleId: PieceId, units: readonly PieceId[], keep: boolean) {
+  const v = pieceOf(ctx, vehicleId);
+  if (v.loc.kind !== 'hex') return;
+  if (!keep) for (const u of [...units].sort()) if (isConcealed(pieceOf(ctx, u))) setTags(ctx, u, { [T4.concealed]: null });
+  if (!keep && isConcealed(v)) for (const p of [v, ...prcOf(ctx, vehicleId)]) if (isConcealed(p)) setTags(ctx, p.id, { [T4.concealed]: null });
+  settle(ctx, locKey(v.loc as never), v.side);
+}
+
+/** Tell the rules (`PRC_DISEMBARKED`) that `units` have just left `vehicle`. */
+export const prcDisembarked = (ctx: Ctx, vehicle: PieceId, units: PieceId[]) => ctx.proc<PrcDisembarkedFn>(PRC_DISEMBARKED)(ctx, vehicle, [...units].sort());
+
+/** Whether `unit` is a Passenger: Personnel inside a vehicle (D6.1), not a Rider on it (D6.2) nor a SMC crewing it (A21.22). */
+export const isPassenger = (env: QueryEnv, unit: PieceId): boolean => {
   const p = env.state.pieces[unit];
-  return p?.loc.kind === 'aboard' && isPersonnelDef(defOf(env, p)) && !!vehicle(env, pieceOf(env, p.loc.by));
+  return p?.loc.kind === 'aboard' && !p.loc.as && isPersonnelDef(defOf(env, p)) && !!vehicle(env, pieceOf(env, p.loc.by));
 };
+/** Whether `p` is a Rider: Personnel transported on the outside of an AFV (ASLRB D6.2). */
+export const isRider = (p: Piece | undefined): boolean => p?.loc.kind === 'aboard' && p.loc.as === 'rider';
+
+/** The vehicle a Passenger/Rider `p` is aboard (not a SMC crewing it, A21.21), or null. */
+export function prcVehicleOf(env: QueryEnv, p: Piece | undefined): Piece | null {
+  if (!p || p.loc.kind !== 'aboard' || p.loc.as === 'crew' || !isPersonnelDef(defOf(env, p))) return null;
+  const v = env.state.pieces[p.loc.by];
+  return v && vehicle(env, v) ? v : null;
+}
 
 /**
  * A moving vehicle (C.8): in Motion, or one that has entered a new hex, used VBM or begun its MPh in Motion this Player
@@ -73,18 +118,38 @@ const isMovingVehicle = (env: QueryEnv, v: PieceId): boolean => {
 };
 
 /**
+ * Whether Passenger leader `l` aboard `vid` is CE in a halftrack that has not entered a new hex/hexside or been in Motion
+ * during the current phase (D6.651): a halftrack (or Carrier, D6.8) whose Passengers are CE (an unarmored one's always
+ * are), not in Motion, and not moving or moved in this MPh (a new hex or a VCA change, D2.11).
+ */
+function ceHalftrackLeader(env: QueryEnv, l: Piece, vid: PieceId): boolean {
+  const v = env.state.pieces[vid];
+  const d = v && vehicle(env, v);
+  if (!v || !d || (d.movementType !== 'halftrack' && !isCarrier(d))) return false;
+  if (!d.unarmored && (!passengersCe(env, v) || l.tags[PAX_BU] === true)) return false;
+  if (inMotion(v)) return false;
+  if (env.state.phase !== 'MPh') return true;
+  const ms = moveState(env);
+  return !v.tags[T.moved] && !(ms?.vehicle && ms.units[0] === vid && (ms.hexesEntered > 0 || v.tags[T3.mpTrail] !== undefined));
+}
+
+/**
  * D6.651 "A leader who is a Passenger can only affect the Rally/MC/TC of other Passengers in the same vehicle unless he is
- * CE in a halftrack that has not entered a new hex/hexside or been in Motion during the current phase" (no armored
- * halftrack is in the counter set). "Likewise, a non-Passenger leader may only affect Passengers of a non-moving (C.8)
- * vehicle, but regardless of whether they are CE." Why `leader` may not lend his DRM to `unit`, or null.
+ * CE in a halftrack that has not entered a new hex/hexside or been in Motion during the current phase" (`ceHalftrackLeader`:
+ * then he affects his Location as any leader). "Likewise, a non-Passenger leader may only affect Passengers of a
+ * non-moving (C.8) vehicle, but regardless of whether they are CE." Why `leader` may not lend his DRM to `unit`, or null.
  */
 export function passengerLeadershipBar(env: QueryEnv, leader: PieceId, unit: PieceId): string | null {
   const l = env.state.pieces[leader];
   const u = env.state.pieces[unit];
   if (!l || !u) return null;
-  const lBy = l.loc.kind === 'aboard' ? l.loc.by : null;
+  const lBy = l.loc.kind === 'aboard' && !l.loc.as ? l.loc.by : null;
   const uBy = u.loc.kind === 'aboard' ? u.loc.by : null;
-  if (lBy && lBy !== uBy) return 'A Passenger leader affects only the Passengers of his own vehicle (ASLRB D6.651)';
+  if (lBy && lBy !== uBy) {
+    if (!ceHalftrackLeader(env, l, lBy)) return 'A Passenger leader affects only the Passengers of his own vehicle unless CE in a halftrack that has not moved or been in Motion this phase (ASLRB D6.651)';
+    if (uBy && isMovingVehicle(env, uBy)) return 'A leader outside a moving vehicle cannot affect its Passengers (ASLRB D6.651, C.8)';
+    return null;
+  }
   if (!lBy && uBy && isMovingVehicle(env, uBy)) return 'A leader outside a moving vehicle cannot affect its Passengers (ASLRB D6.651, C.8)';
   return null;
 }
@@ -93,6 +158,10 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** The Passenger PP a vehicle may carry now: its #PP (ASLRB D1.5), less what a rule takes off it (C10.13). */
     'vehicle.ppCapacity': { ctx: { vehicle: PieceId }; value: number };
+    /** Why `units` may not unload from `vehicle` now beyond the D6.5 rules (full ASL motorcycles, ASLRB D15.41, D15.43), or null. */
+    'vehicle.unloadIllegal': { ctx: { vehicle: PieceId; units: PieceId[] }; value: string | null };
+    /** Why Infantry may not board `vehicle` now for a rule of the vehicle's own, or null (the LVT4 must be CE, U.S. Vehicle Note 51). */
+    'vehicle.boardIllegal': { ctx: { vehicle: PieceId }; value: string | null };
   }
 }
 
@@ -100,7 +169,10 @@ declare module '@asl/engine' {
 export const UNLOAD_MF = 'unloadMf';
 /** Vehicle tag: the MP it may still spend this MPh after Infantry boarded it (ASLRB D6.4). */
 export const BOARD_MP = 'boardMp';
-/** The MF a Passenger spent this MPh before it got in (its move to the vehicle and the one MF to board), which count against its four MF if it unloads in the same MPh (D6.5). */
+/**
+ * The MF a Passenger spent this MPh outside its vehicle's MP: before it got in (its move to the vehicle and the one MF to
+ * board) and on a Recovery aboard (A4.44), which count against its four MF if it unloads in the same MPh (D6.5).
+ */
 export const BOARD_MF = 'boardMf';
 /** Unit tag: the vehicle it unloaded from this MPh (ASLRB D6.5: that vehicle may move on while the unit waits its turn). */
 export const UNLOADED_FROM = 'unloadedFrom';
@@ -114,16 +186,53 @@ export type PassengerAction =
 export const isAboard = (p: Piece | undefined): boolean => p?.loc.kind === 'aboard';
 /** The vehicle a Passenger rides in. */
 export const conveyorOf = (env: QueryEnv, p: Piece): Piece | null => (p.loc.kind === 'aboard' ? (env.state.pieces[p.loc.by] ?? null) : null);
-/** The Personnel aboard a vehicle, in id order. */
+/** The Passengers of a vehicle (D6.1): the Personnel inside it, not its Riders (D6.2) nor a SMC crew (A21.22), in id order. */
 export const passengersOf = (env: QueryEnv, v: PieceId): Piece[] =>
   Object.values(env.state.pieces)
-    .filter((p) => p.loc.kind === 'aboard' && p.loc.by === v && isPersonnelDef(defOf(env, p)))
+    .filter((p) => p.loc.kind === 'aboard' && p.loc.by === v && !p.loc.as && isPersonnelDef(defOf(env, p)))
     .sort(byId);
-/** The weapons lying in a vehicle (no Passenger holds them, ASLRB D6.31); not a Gun in tow or en portee (C10.1, C10.5). */
+/** The Riders of an AFV (ASLRB D6.2), in id order. (`ridersOf` in `asl/withdrawal.ts` is the SMC riding along in a Withdrawal.) */
+export const afvRidersOf = (env: QueryEnv, v: PieceId): Piece[] =>
+  Object.values(env.state.pieces)
+    .filter((p) => p.loc.kind === 'aboard' && p.loc.by === v && p.loc.as === 'rider' && isPersonnelDef(defOf(env, p)))
+    .sort(byId);
+/** A vehicle's Passengers and Riders (its PRC other than the inherent crew, ASLRB D.8), in id order. */
+export const prcOf = (env: QueryEnv, v: PieceId): Piece[] => [...passengersOf(env, v), ...afvRidersOf(env, v)].sort(byId);
+/** The weapons lying in a vehicle (no Passenger holds them, ASLRB D6.31); not a Gun in tow or en portee (C10.1, C10.5), nor an LVT4's Gun Passenger (U.S. Vehicle Note 51). */
 export const weaponsAboard = (env: QueryEnv, v: PieceId): Piece[] =>
   Object.values(env.state.pieces)
-    .filter((p) => p.loc.kind === 'aboard' && p.loc.by === v && isWeaponDef(defOf(env, p)) && p.tags['inTow'] === undefined && p.tags['portee'] === undefined)
+    .filter((p) => p.loc.kind === 'aboard' && p.loc.by === v && isWeaponDef(defOf(env, p)) && p.tags['inTow'] === undefined && p.tags['portee'] === undefined && p.tags['lvtCargo'] === undefined)
     .sort(byId);
+
+/**
+ * D6.4: "A SW may not be loaded onto or remain aboard an AFV without Passenger/Rider accompaniment [EXC: any halftrack or
+ * Carrier may retain any SW placed in it if those SW apply to that vehicle's Passenger PP capacity]". A SW left lying in
+ * such an AFV once no Passenger or Rider rides in it (its holder eliminated aboard, the last of them gone) is placed beneath
+ * the AFV in its Location, unpossessed, at once: where unloading puts what leaves a vehicle (D6.5). A non-AFV keeps it (it
+ * may be Recovered there, D6.31); a wreck's are the D6.9 Survival's to dispose of.
+ */
+function dropUnaccompaniedSw(ctx: Ctx) {
+  const byVehicle = new Map<PieceId, Piece[]>();
+  for (const w of Object.values(ctx.state.pieces)) {
+    // SW only (a dm Gun portaged as one, A9.8): a Gun is towed, en portee or an LVT4's cargo, never a SW lying loose.
+    const kind = defOf(ctx, w).kind;
+    if (w.loc.kind !== 'aboard' || w.loc.as || !isWeaponDef(defOf(ctx, w)) || !(kind === 'sw' || (kind === 'gun' && w.tags[T.dismantled] === true))) continue;
+    if (w.tags['inTow'] !== undefined || w.tags['portee'] !== undefined || w.tags['lvtCargo'] !== undefined || w.tags['inherentForm'] !== undefined) continue;
+    byVehicle.set(w.loc.by, [...(byVehicle.get(w.loc.by) ?? []), w]);
+  }
+  for (const [vid, sws] of [...byVehicle].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const v = ctx.state.pieces[vid];
+    const d = v && vehicle(ctx, v);
+    if (!v || !d || v.loc.kind !== 'hex' || isWreck(v) || d.unarmored || d.movementType === 'halftrack' || isCarrier(d) || prcOf(ctx, vid).length) continue;
+    const { hex, level } = v.loc;
+    for (const w of sws.sort(byId)) {
+      ctx.emit('piece.moved', { id: w.id, loc: { kind: 'hex', hex, ...(level ? { level } : {}) } });
+      ctx.emit(SW_LEFT_EVENT, { vehicle: vid, sw: w.id });
+    }
+  }
+}
+/** A SW placed beneath an AFV that no Passenger or Rider accompanies any more (D6.4). */
+export const SW_LEFT_EVENT = 'asl.passengers.swBeneath';
 
 const swPp = (env: QueryEnv, w: Piece) => ppOf(env, w);
 /** What `units` (with their SW) take of a vehicle's Passenger capacity, counted together with `smcBefore` SMC already aboard. */
@@ -160,7 +269,12 @@ export function boardIllegal(env: QueryEnv, vehicleId: PieceId): string | null {
   const d = v && vehicle(env, v);
   if (!v || !d) return 'Not a vehicle';
   if (v.side !== env.state.attacker) return 'Not your vehicle';
+  if (isArmoredCupola(env, v)) return 'An Armored Cupola can hold no other unit—even a SMC—than its inherent Infantry crew (ASLRB D9.51)';
+  // A sidecar's #PP is the SW its Riders carry (D15.2): Infantry mount a motorcycle (`move.mountCycle`), never board it.
+  if (d.movementType === 'motorcycle' || d.motorcycle) return 'Infantry mount a motorcycle as its Riders (ASLRB D15.4)';
   if (!d.pp) return 'This vehicle carries no Passengers: it has no #PP (ASLRB D1.5, D6.1)';
+  const own = env.query('vehicle.boardIllegal', { vehicle: vehicleId }, null);
+  if (own) return own;
   if (v.loc.kind !== 'hex' || !ms.hex || locOf(env.state, v) !== locOfMove(ms)) return 'The vehicle is not in the moving stack\'s Location (ASLRB D6.4)';
   if (isWreck(v)) return 'A wreck carries no one';
   if (isAbandoned(v)) return 'The vehicle is Abandoned (ASLRB D5.4)';
@@ -173,15 +287,27 @@ export function boardIllegal(env: QueryEnv, vehicleId: PieceId): string | null {
   }
   const room = ppCapacity(env, vehicleId) - ppAboard(env, vehicleId);
   const smcAboard = passengersOf(env, vehicleId).filter((p) => smc(env, p)).length;
-  const need = passengerPpOf(env, ms.units.map((u) => pieceOf(env, u)), smcAboard);
-  if (need > room) return `Not enough room: ${need} PP to load, ${Math.max(0, room)} PP free (ASLRB D6.1)`;
+  // British Vehicle Note BB: "This vehicle may carry as a Passenger one (only) SMC and/or 1PP SW."
+  if (d.nationality === 'br' && d.noteLetters?.includes('BB')) {
+    if (ms.units.some((u) => !smc(env, pieceOf(env, u)))) return 'This vehicle carries as a Passenger one SMC only (British Vehicle Note BB)';
+    if (smcAboard + ms.units.length > 1) return 'This vehicle carries as a Passenger one SMC only (British Vehicle Note BB)';
+  }
+  // A20.51: a Guard's prisoners "may accompany them as Passengers/Riders only if the vehicle has sufficient Transport
+  // Capacity for them all".
+  const prisoners = Object.values(env.state.pieces).filter((p) => p.loc.kind === 'guarded' && ms.units.includes(p.loc.by)).sort(byId);
+  const need = passengerPpOf(env, [...ms.units.map((u) => pieceOf(env, u)), ...prisoners], smcAboard);
+  if (need > room) return `Not enough room: ${need} PP to load${prisoners.length ? ' (with the prisoners, ASLRB A20.51)' : ''}, ${Math.max(0, room)} PP free (ASLRB D6.1)`;
   return null;
 }
 
 const locOfMove = (ms: MoveState) => (ms.hex ? locKey({ kind: 'hex', hex: ms.hex, ...(ms.level ? { level: ms.level } : {}), ...(ms.sub ? { sub: ms.sub } : {}) }) : null);
 
-/** Why `units` may not unload from `vehicleId` now (ASLRB D6.1, D6.5, D5.4), or null. */
+/** Why `units` may not unload from `vehicleId` now (ASLRB D6.1, D6.5, D5.4; `vehicle.unloadIllegal`), or null. */
 export function unloadIllegal(env: QueryEnv, vehicleId: PieceId, units: PieceId[]): string | null {
+  // The vehicle's own rule first: it says more than the general one it may also meet (D15.41's four MF before D6.5's MP).
+  return env.query('vehicle.unloadIllegal', { vehicle: vehicleId, units }, null) ?? baseUnloadIllegal(env, vehicleId, units);
+}
+function baseUnloadIllegal(env: QueryEnv, vehicleId: PieceId, units: PieceId[]): string | null {
   if (env.state.phase !== 'MPh') return 'Passengers unload only in their MPh (ASLRB D6.1, D6.5)';
   const v = env.state.pieces[vehicleId];
   const d = v && vehicle(env, v);
@@ -189,18 +315,28 @@ export function unloadIllegal(env: QueryEnv, vehicleId: PieceId, units: PieceId[
   if (v.side !== env.state.attacker) return 'Not your vehicle';
   if (v.loc.kind !== 'hex') return 'Only a vehicle on the map unloads';
   if (!units.length) return 'Choose the Passengers to unload';
+  // D5.34: a Stunned AFV "may not ... move ... or expend MP for any reason during the remainder of that Player Turn"; Q&A to
+  // D5.34: its Passengers may not disembark "as if the vehicle wasn't under the effects of stun": "a Stunned vehicle cannot
+  // do anything". The +1 side (a later Player Turn) no longer stops them.
+  if (isStunned(v)) return 'The vehicle is Stunned: it can do nothing this Player Turn, so no one unloads from it (ASLRB D5.34; Q&A to D5.34)';
   if (new Set(units).size !== units.length) return 'Each Passenger once';
   for (const u of units) {
     const p = env.state.pieces[u];
     if (!p || p.loc.kind !== 'aboard' || p.loc.by !== vehicleId) return `${u} is not aboard this vehicle`;
+    if (p.loc.as === 'crew') return `${u} mans the vehicle as its crew: he leaves it by Abandoning it (ASLRB D5.41, A21.22)`;
     // "Passengers/Riders that have not yet fired may unload in the MPh" (D.3); "which fire ... during a MPh may not unload in
     // that phase" (D6.5).
     // A broken unit does not move in the MPh (A10.5): it leaves its vehicle by routing beneath it (D6.1).
     if (isBroken(p)) return `${u} is broken: it may rout beneath the vehicle in the RtPh instead (ASLRB D6.1)`;
-    if (fireMarker(p)) return `${u} has fired: it may not unload this phase (ASLRB D.3, D6.5)`;
+    // A weapon it fired (its own SW, or a vehicle MG it fired, U.S. Vehicle Note E) is its fire too (`firedSwAs`).
+    if (fireMarker(p) || p.tags[T.firedSwAs] !== undefined) return `${u} has fired or directed fire: it may not unload this phase (ASLRB D.3, D6.5)`;
   }
   const ms = moveState(env);
+  // A radioless AFV that failed its NTC spends its MP as Delay and does nothing more, "though Passengers/Riders may unload"
+  // (ASLRB D14.23): they get out where it stands once its move is over, as from a vehicle that cannot act.
+  const ntcFailed = v.tags[RADIOLESS_NTC] === 'failed';
   if (ms?.vehicle && ms.units[0] === vehicleId) {
+    if (ntcFailed) return 'End the vehicle\'s move first: its Passengers/Riders then unload where it stands (ASLRB D14.23)';
     if (!ms.vehicle.stopped) return 'The vehicle must be stopped to unload (ASLRB D6.5)';
     if (isBogged(v)) return 'No unloading in the turn of bogging (ASLRB D6.5; Q&A to D6.5 & D8.1)';
     const spent = ms.spent[vehicleId] ?? 0;
@@ -209,6 +345,7 @@ export function unloadIllegal(env: QueryEnv, vehicleId: PieceId, units: PieceId[
     return null;
   }
   if (ms) return 'Finish moving the current stack first';
+  if (ntcFailed) return null;
   if (v.tags[T.moved]) return 'The vehicle has already moved this phase';
   if (inMotion(v)) return 'The vehicle is in Motion: take it up and stop it to unload (ASLRB D6.5)';
   // A vehicle that Prep Fired, or whose crew cannot act, lets its Passengers out where it stands (D6.5; C7.42).
@@ -233,11 +370,12 @@ export function routBeneathIllegal(env: QueryEnv, unit: PieceId): string | null 
 /** The MF already spent by a unit unloading after the vehicle spent `spent` MP this MPh (ASLRB D6.5). */
 export const unloadSpent = (d: VehicleDef, spent: number): number => Math.min(4, Math.ceil(spent / quarter(d) - 1e-9) + 1);
 
-function placeBeneath(ctx: Ctx, v: Piece, units: PieceId[]) {
+/** Place `units` beneath their vehicle `v` (D6.3), as unloaded (D6.5) unless `unloaded` is false (a Rider Bailing Out, D6.24). */
+export function placeBeneath(ctx: Ctx, v: Piece, units: PieceId[], unloaded = true) {
   if (v.loc.kind !== 'hex') return;
   const { hex, level, sub } = v.loc;
   for (const u of [...units].sort()) ctx.emit('piece.moved', { id: u, loc: { kind: 'hex', hex, ...(level ? { level } : {}), ...(sub ? { sub } : {}) } });
-  ctx.emit('asl.passengers.unloaded', { vehicle: v.id, units: [...units].sort() });
+  if (unloaded) ctx.emit('asl.passengers.unloaded', { vehicle: v.id, units: [...units].sort() });
   // Into an enemy-occupied Location: a CC counter, the units not held in Melee (D6.5).
   markCcWhereShared(ctx, units);
 }
@@ -251,6 +389,10 @@ export const aslPassengersModule: RuleModule = {
     r.event<{ vehicle: PieceId; units: PieceId[] }>({ type: 'asl.passengers.boarded', apply() {} });
     r.event<{ vehicle: PieceId; units: PieceId[] }>({ type: 'asl.passengers.unloaded', apply() {} });
     r.event({ type: SURVIVAL_EVENT, apply() {} });
+    r.event<{ vehicle: PieceId; sw: PieceId }>({ type: SW_LEFT_EVENT, apply() {} });
+    // D6.4: checked whenever a piece leaves a vehicle or is eliminated.
+    for (const event of ['piece.moved', 'piece.eliminated']) r.on({ id: `asl.passengers.swLeft.${event}`, event, handler: (ctx) => dropUnaccompaniedSw(ctx) });
+    r.procedure<PrcDisembarkedFn>(PRC_DISEMBARKED, (next) => (ctx, v, units) => next?.(ctx, v, units));
     r.event<{ unit: PieceId; vehicle: PieceId }>({ type: FORCED_ROUT_EVENT, apply() {} });
 
     r.action<PassengerAction & { type: 'move.board' }>({
@@ -291,22 +433,19 @@ export const aslPassengersModule: RuleModule = {
       const spent = new Map(boarders.map((u) => [u, ms.spent[u] ?? 0]));
       next?.(ctx);
       if (!boarders.length || !d) return;
-      // Concealment applies to a vehicle and its PRC alike (A12.2): "If either the vehicle or the Infantry loading up are
-      // unconcealed, then the other party loses '?'" (Q&A [K33] to A12., A12.2 & D6.). The boarders' own "?" stay in the
-      // Location, over the vehicle if it is still concealed, else they go with nothing beneath (A12.11).
-      const loc = locKey(v!.loc as never);
-      const keep = isConcealed(v!) && boarders.every((u) => isConcealed(pieceOf(ctx, u)));
+      // A Rider mounts on the outside (`move.ride`, D6.2); a Passenger gets in.
+      const rider = (ms as MoveState & { boardAs?: 'rider' }).boardAs === 'rider';
+      const keep = loadKeepsConcealment(ctx, vid, boarders);
       for (const u of [...boarders].sort()) {
-        ctx.emit('piece.moved', { id: u, loc: { kind: 'aboard', by: vid } });
-        setTags(ctx, u, { [BOARD_MF]: spent.get(u)!, ...(!keep && isConcealed(pieceOf(ctx, u)) ? { [T4.concealed]: null } : {}) });
+        ctx.emit('piece.moved', { id: u, loc: { kind: 'aboard', by: vid, ...(rider ? { as: 'rider' as const } : {}) } });
+        setTags(ctx, u, { [BOARD_MF]: spent.get(u)! });
       }
-      if (!keep && isConcealed(pieceOf(ctx, vid))) for (const p of [pieceOf(ctx, vid), ...passengersOf(ctx, vid)]) if (isConcealed(p)) setTags(ctx, p.id, { [T4.concealed]: null });
-      settle(ctx, loc, v!.side);
+      shareConcealment(ctx, vid, boarders, keep);
       const mfLeft = Math.max(0, Math.min(...left));
       const mp = Math.ceil((d.mp * mfLeft) / 4);
       const prev = v!.tags[BOARD_MP];
       setTags(ctx, vid, { [BOARD_MP]: typeof prev === 'number' ? Math.min(prev, mp) : mp });
-      ctx.emit('asl.passengers.boarded', { vehicle: vid, units: [...boarders].sort() });
+      ctx.emit('asl.passengers.boarded', { vehicle: vid, units: [...boarders].sort(), ...(rider ? { as: 'rider' } : {}) });
     });
 
     // The MP a vehicle keeps after Infantry boarded it (D6.4).
@@ -326,8 +465,14 @@ export const aslPassengersModule: RuleModule = {
         const out: { type: 'pass.unload'; vehicle: PieceId; units: PieceId[] }[] = [];
         for (const v of Object.values(env.state.pieces).sort(byId)) {
           if (v.side !== env.state.attacker || !vehicle(env, v)) continue;
-          const ps = passengersOf(env, v.id).map((p) => p.id);
+          // Passengers and Riders alike (D6.5).
+          const ps = prcOf(env, v.id).map((p) => p.id);
           if (ps.length && !unloadIllegal(env, v.id, ps)) out.push({ type: 'pass.unload', vehicle: v.id, units: ps });
+          else {
+            // Those that did not fire or add their FP to an OVR may still disembark (D6.5).
+            const some = ps.filter((u) => !unloadIllegal(env, v.id, [u]));
+            if (some.length && some.length < ps.length && !unloadIllegal(env, v.id, some)) out.push({ type: 'pass.unload', vehicle: v.id, units: some });
+          }
         }
         return out;
       },
@@ -348,6 +493,7 @@ export const aslPassengersModule: RuleModule = {
             // chance lapses or the MPh ends).
             setTags(ctx, u, isPinned(p) || mf >= 4 ? { [T.moved]: true } : { [UNLOAD_MF]: mf, [T.moved]: null });
           }
+          prcDisembarked(ctx, v.id, units);
           const cur = moveState(ctx)!;
           moveInternals.spendInPlace(ctx, cur, unloadMp(d), { stopped: [...new Set([...(cur.stopped ?? []), ...units])] });
           moveInternals.afterMfExpenditure(ctx);
@@ -356,6 +502,7 @@ export const aslPassengersModule: RuleModule = {
         // From a vehicle that Prep Fired or cannot act: one MF, the vehicle immune, and no further move (Q&A to D6.5).
         placeBeneath(ctx, v, units);
         for (const u of units) setTags(ctx, u, { [T.moved]: true });
+        prcDisembarked(ctx, v.id, units);
         ctx.emit('sk1.move.state', {
           state: {
             units: [],
@@ -448,7 +595,8 @@ export const aslPassengersModule: RuleModule = {
     r.procedure<EffectAppliedFn>(VS.effectApplied, (next) => (ctx, id, effect, before, opts) => {
       next?.(ctx, id, effect, before, opts);
       if (effect !== 'wreck') return;
-      const ps = passengersOf(ctx, id);
+      // Riders too: "A Rider who must check for Survival does not have to Bail Out" (D6.9).
+      const ps = prcOf(ctx, id);
       const loose = weaponsAboard(ctx, id);
       if (!ps.length && !loose.length) return;
       const v = pieceOf(ctx, id);
@@ -495,30 +643,18 @@ export const aslPassengersModule: RuleModule = {
         placeBeneath(ctx, v, [a.unit]);
         setTags(ctx, a.unit, { [T.dm]: true });
         markRouted(ctx, a.unit);
+        prcDisembarked(ctx, v.id, [a.unit]);
       },
     });
 
     // D6.1: "unless the inherent crew (if any) is eliminated, breaks, or Abandons the vehicle, in which case any broken
     // Passengers must rout beneath the vehicle". At the start of its side's RtPh, the broken Passenger of an Abandoned
-    // vehicle is placed beneath it under DM, its rout spent (D5.311). The Inherent crew is no unit of its own in this engine:
-    // its break or elimination (a failed MC is a Stun on it) is not told apart, so Abandonment alone forces the rout.
+    // vehicle is placed beneath it under DM, its rout spent (D5.311). A crew that breaks or is eliminated leaves the vehicle
+    // Abandoned (`asl/unprotectedCrew.ts`, which routs its broken crew out first and then these Passengers).
     r.procedure<RoutStartSideFn>(ROUT_START_SIDE, (next) => (ctx, side) => {
       next?.(ctx, side);
-      const forced = Object.values(ctx.state.pieces)
-        .filter((p) => p.side === side && p.loc.kind === 'aboard' && isBroken(p) && isPersonnelDef(defOf(ctx, p)))
-        .filter((p) => {
-          const v = conveyorOf(ctx, p);
-          return !!v && v.loc.kind === 'hex' && isAbandoned(v);
-        })
-        .sort(byId);
-      for (const p of forced) {
-        placeBeneath(ctx, conveyorOf(ctx, p)!, [p.id]);
-        setTags(ctx, p.id, { [T.dm]: true });
-        markRouted(ctx, p.id);
-        ctx.emit(FORCED_ROUT_EVENT, { unit: p.id, vehicle: (p.loc as { by: PieceId }).by });
-      }
+      forcePassengerRouts(ctx, side);
     });
-
     // The side's RtPh is asked for when a broken Passenger of it may rout beneath its vehicle.
     r.contribute({
       id: 'asl.passengers.routAsk',
@@ -568,7 +704,8 @@ export const aslPassengersModule: RuleModule = {
       ref: 'ASLRB D6.651',
       apply: (v, { leader, unit }, env) => v ?? passengerLeadershipBar(env, leader, unit),
     });
-    // D6.651, A10.2: a Passenger leader's loss checks only the other Passengers of his vehicle; a leader outside it, none of them.
+    // D6.651, A10.2: a Passenger leader's loss checks only the other Passengers of his vehicle; a leader outside it, none of
+    // them; a Rider leader's, nobody.
     r.contribute({
       id: 'asl.passengers.leaderLoss',
       query: 'leaderLoss.only',
@@ -577,6 +714,8 @@ export const aslPassengersModule: RuleModule = {
       apply(v, { unit }, env) {
         const p = env.state.pieces[unit];
         if (p?.loc.kind !== 'aboard') return v;
+        // A10.2 "[EXC: Riders ... neither take nor cause LLMC/LLTC]".
+        if (p.loc.as === 'rider') return [];
         const by = p.loc.by;
         const mates = passengersOf(env, by).map((x) => x.id).filter((id) => id !== unit);
         return v ? v.filter((id) => mates.includes(id)) : mates;
@@ -604,3 +743,21 @@ export const conveyorDef = (env: QueryEnv, p: Piece): VehicleDef | null => {
   const v = conveyorOf(env, p);
   return v ? vehicle(env, v) : null;
 };
+
+/** D6.1: the broken Passengers of `side` aboard an Abandoned vehicle rout beneath it, under DM, their rout spent (D5.311). */
+export function forcePassengerRouts(ctx: Ctx, side: SideId) {
+  const forced = Object.values(ctx.state.pieces)
+    .filter((p) => p.side === side && p.loc.kind === 'aboard' && isBroken(p) && isPersonnelDef(defOf(ctx, p)))
+    .filter((p) => {
+      const v = conveyorOf(ctx, p);
+      return !!v && v.loc.kind === 'hex' && isAbandoned(v);
+    })
+    .sort(byId);
+  for (const p of forced) {
+    placeBeneath(ctx, conveyorOf(ctx, p)!, [p.id]);
+    setTags(ctx, p.id, { [T.dm]: true });
+    markRouted(ctx, p.id);
+    ctx.emit(FORCED_ROUT_EVENT, { unit: p.id, vehicle: (p.loc as { by: PieceId }).by });
+    prcDisembarked(ctx, (p.loc as { by: PieceId }).by, [p.id]);
+  }
+}

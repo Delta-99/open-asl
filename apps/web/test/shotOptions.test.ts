@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CZ5_DEF, CZ5_DEF_ID, CZ_CA, CZ_CLAIM, CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, piecesModule, redactState, sk1CoreModules, sk2CoreModules, sk3CoreModules, turnModule } from '@asl/rules';
 import { GE_VS_BR, RU_VS_GE, act, makeEngine, type PieceSpec } from '../../../packages/rules/test/fixtures';
 import { ASL_TESTBED_SMOKE_SCENARIO, fixtureActions, newGame, scenarioById } from '@asl/content';
-import { directedShotOptions, fireMenuHint, shotOptions, splitShotOptions } from '../src/game/ordnance';
+import { caseJShotLimits, directedShotOptions, fireMenuHint, shotOptions, splitShotOptions, underbellyShotOptions } from '../src/game/ordnance';
 
 const extra = [...sk2CoreModules, ...sk3CoreModules];
 const t34 = (tags: Record<string, string | number | boolean> = {}): PieceSpec => ({ id: 't34', def: 'ru.T34M43', side: 'ru', hex: 'yM8', tags: { vca: 0, ca: 0, ...tags } });
@@ -327,6 +327,57 @@ describe('full ASL C6.17: the "one MP" shot in Defensive First Fire at a moving 
       expect(o.available).toBe(true);
     }
     expect(listed(false).some((o) => o.mpSplit)).toBe(false);
+  });
+});
+
+describe('full ASL D4.3: the Underbelly shot in Defensive First Fire at an AFV crossing a wall', () => {
+  const SCENARIO = { firstSide: 'ru', ruleset: 'full-asl', sides: [{ side: 'ge', name: 'German', nationality: 'ge', elr: 3 }, { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3 }], forces: [] };
+  // No board t–z has a wall: one is added between uK5 and uK4 (a synthetic map). The T-34 crosses it toward the Gun in uK2.
+  const drive = (gunHex: string, kind: 'wall' | 'hedge' = 'wall') => {
+    for (let vca = 0; vca < 6; vca++) {
+      const { engine, state } = makeEngine({
+        board: 'u',
+        scenario: SCENARIO as never,
+        modules: [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules],
+        startPhase: 'MPh',
+        hexsideTerrain: [{ a: 'uK5', b: 'uK4', kind }],
+        pieces: [{ id: 'c1', def: 'ge.228c', side: 'ge', hex: gunHex }, { id: 'g1', def: 'ge.AT75L', side: 'ge', heldBy: 'c1', tags: { ca: 3 } }, { id: 't34', def: 'ru.T34M43', side: 'ru', hex: 'uK5', tags: { vca, ca: vca } }, { id: 'far', def: 'ge.467', side: 'ge', hex: 'uY10' }],
+        dice: Array(20).fill(6),
+      });
+      let s = act(engine, state, { type: 'vmove.start', vehicle: 't34' }).state;
+      while (engine.currentDecision(s)?.owner === 'ge') s = act(engine, s, { type: 'defPass' }).state;
+      const d = engine.currentDecision(s)!;
+      if (engine.validate(s, { type: 'move.step', to: 'uK4', side: d.owner, decisionId: d.id } as never)) continue;
+      s = act(engine, s, { type: 'move.step', to: 'uK4' }).state;
+      return { engine, s };
+    }
+    throw new Error('no facing steps to uK4');
+  };
+  const listed = (gunHex: string, kind: 'wall' | 'hedge' = 'wall') => {
+    const { engine, s } = drive(gunHex, kind);
+    const env = engine.env(s);
+    return caseJShotLimits(env, 'g1', 'first', underbellyShotOptions(env, 'g1', 'first', splitShotOptions(env, 'g1', 'first', shotOptions(env, 'g1', 'first'))), false);
+  };
+
+  it('each Vehicle shot (and its Deliberate Immobilization twin) again as an Underbelly attempt, offered while the AFV is on the wall', () => {
+    const ub = listed('uK2').filter((o) => o.underbelly);
+    expect(ub.length).toBeGreaterThan(0);
+    for (const o of ub) {
+      expect(o.type).toBe('VTT');
+      expect(o.label).toMatch(/Underbelly/);
+      expect(o.available).toBe(true);
+    }
+    expect(ub.some((o) => o.deliberateImmobilization)).toBe(true);
+  });
+
+  it('greyed with the reason from behind the AFV (outside its VCA); not listed at a hedge', () => {
+    const far = listed('uK10').filter((o) => o.underbelly);
+    expect(far.length).toBeGreaterThan(0);
+    for (const o of far) {
+      expect(o.available).toBe(false);
+      expect(o.hint).toMatch(/VCA.*D4\.3/);
+    }
+    expect(listed('uK2', 'hedge').some((o) => o.underbelly)).toBe(false);
   });
 });
 

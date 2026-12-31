@@ -2525,11 +2525,11 @@ export const game = {
   'game.describe.vehicleBogCheckPasses':
     '{vehicle}, test d’enlisement en {hex} : jet de deux dés {dr} → réussi',
   'game.describe.vehicleUnbogFreed':
-    '{vehicle}, sortie d’enlisement : dé coloré {colored} × dé blanc {white} → libéré ({mp} PM pour démarrer)',
+    '{vehicle}, sortie d’enlisement : dé coloré {colored} × dé blanc {white}{mod} → libéré ({mp} PM pour démarrer)',
   'game.describe.vehicleUnbogMired':
-    '{vehicle}, sortie d’enlisement : dé coloré {colored} × dé blanc {white} → embourbé',
+    '{vehicle}, sortie d’enlisement : dé coloré {colored} × dé blanc {white}{mod} → embourbé',
   'game.describe.vehicleUnbogImmobilized':
-    '{vehicle}, sortie d’enlisement : dé coloré {colored} × dé blanc {white} → immobilisé',
+    '{vehicle}, sortie d’enlisement : dé coloré {colored} × dé blanc {white}{mod} → immobilisé',
   'game.describe.gunCaToFire': {
     one: '{gun} pivote de {count} sommet d’hexagone pour tirer',
     other: '{gun} pivote de {count} sommets d’hexagone pour tirer',

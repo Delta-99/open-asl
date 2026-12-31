@@ -29,6 +29,7 @@ import {
   weapon,
   actionIllegal,
 } from './status';
+import { isHidden } from '../sk2/status';
 import { expenditureKey, moveState } from './moveState';
 import { isFireTargetFor, isVisibleTo, redactUnitLists } from './known';
 import { splitHindrance, targetHexHindrance, terrainOf, type LosPoint, type LosTrace, type TargetHindrance } from './terrain';
@@ -74,7 +75,7 @@ export interface FireAttackCtx {
    * SK4 6.5; `from`: the hex the stack entered the target hex from, for the Crest Line exception;
    * `pinned`: every target was pinned by earlier Defensive First Fire here, so no FFNAM/FFMO, SK1 3.3.1).
    */
-  moving?: { assault: boolean; viaRoadIntoWoodsRoad: boolean; viaRoadIntoOrchardRoad?: boolean; hazardous?: boolean; from?: HexId | null; vehicle?: boolean; pinned?: boolean; /** Full ASL: a move between connecting trenches (ASLRB B27.54), never subject to FFNAM or FFMO. */ noFfnamFfmo?: boolean; /** Full ASL: a shellhole hex entered at the Open Ground rate, treated as Open Ground for Defensive First Fire (ASLRB B2.4, B1.13). */ openGround?: boolean };
+  moving?: { assault: boolean; viaRoadIntoWoodsRoad: boolean; viaRoadIntoOrchardRoad?: boolean; hazardous?: boolean; from?: HexId | null; vehicle?: boolean; pinned?: boolean; /** Full ASL: a move between connecting trenches (ASLRB B27.54), never subject to FFNAM or FFMO. */ noFfnamFfmo?: boolean; /** Full ASL: a shellhole hex entered at the Open Ground rate, treated as Open Ground for Defensive First Fire (ASLRB B2.4, B1.13). */ openGround?: boolean; /** Full ASL: Infantry moving with an AFV (Armored Assault, ASLRB D9.31): "not subject to FFMO but is subject to FFNAM". */ armoredAssault?: boolean };
   /**
    * Worst LOS hindrance among firers, the target hex's own Smoke included: all of it negates FFMO (SK1 3.3.1; ASLRB
    * A24.2: "FFMO does not apply to any target shrouded by SMOKE").
@@ -92,6 +93,8 @@ export interface FireAttackCtx {
   losBlind?: boolean;
   /** Residual FP attack (no FG, no cowering). */
   residual?: boolean;
+  /** Full ASL: the hex of the MG whose Fire Lane makes this Residual FP attack (ASLRB A9.222, D5.31). */
+  laneFrom?: HexId;
   /** An ordnance hit being resolved on the IFT (SK4 3.2.4): the Target Type, whether it was a Critical Hit, and the column. */
   ordnance?: {
     targetType: 'ITT' | 'ATT';
@@ -112,6 +115,8 @@ export interface FireAttackCtx {
   };
   /** A Gun that changed its Covered Arc for this shot (SK4 3.2.4 case 8). */
   caChange?: { weapon: PieceId; spines: number; mount: Mount };
+  /** Full ASL: the attack takes its vehicle's Armor Leader's direction (`FireDeclaration.armorLeader`, ASLRB D3.44). */
+  armorLeader?: true;
   /** The turret hexspine a vehicle's MG/IFE attack turns to first (`FireDeclaration.tca`). */
   tca?: number;
   /** The hull hexspine a vehicle's bow-mounted MG/IFE attack turns to first (`FireDeclaration.vca`). */
@@ -135,8 +140,20 @@ export interface FireAttackCtx {
    * concealed units (`mgLongTargets`).
    */
   vsMgLong?: boolean;
+  /**
+   * The leaders who have passed their check in this attack, shared by the parts of one resolved on several columns
+   * (`applyByColumn`): each lends his leadership DRM to the units that check after him (SK1 3.2.1).
+   */
+  lenders?: PieceId[];
   /** The second SMC firing each SMC-held MG with its holder (`FireDeclaration.mgHelpers`; SK1/SK4 4.1). */
   mgHelpers?: Record<PieceId, PieceId>;
+  /**
+   * Full ASL: who fires each vehicle MG named here other than the vehicle's crew, keyed by the MG piece: a Passenger firing
+   * a secondary AAMG (ASLRB U.S. Multi-Applicable Vehicle Note E) or a hero Rider its AAMG (A15.23). That use is a SW use of
+   * that unit. The MG still fires as its vehicle's (`FirePart.firer` the vehicle). Never set in the Starter Kit, where only the
+   * crew fires a vehicle's MGs (SK4 7.8; `vehicle.mgFirerIllegal`).
+   */
+  vehicleMgBy?: Record<PieceId, PieceId>;
   /** Full ASL: the unit whose Molotov Cocktail is in the attack (`FireDeclaration.mol`, its MOL Check passed; ASLRB A22.611). */
   mol?: PieceId;
   /**
@@ -178,6 +195,8 @@ export interface FireAttackCtx {
    * attack: no CX, leadership or Hindrance DRM). Never set in the Starter Kit, which Sets no DC.
    */
   dcSet?: { dc: PieceId; detonator: PieceId };
+  /** Full ASL: the attack is a vehicle's Overrun (`FireDeclaration.ovr`, ASLRB D7.1). Never set in the Starter Kit. */
+  ovr?: { vehicle: PieceId; ftOnly?: true };
 }
 
 /** The units a declaration's DR is made for: its firing units and the holders of its SW. */
@@ -201,8 +220,19 @@ export interface FireDeclaration {
   caChange?: { weapon: PieceId; spines: number; mount: Mount };
   /** A vehicle's MG/IFE attack turning the turret to this hexspine first (SK4 3.2.4 case 8 on the IFT; sk3.vehicleMg). */
   tca?: number;
+  /**
+   * Full ASL: the vehicle's Armor Leader directs its MA's IFT attack (ASLRB D3.44; optional, A10.72). Never set in the
+   * Starter Kit (`asl.armorLeaders` refuses it where no Armor Leader may direct).
+   */
+  armorLeader?: true;
   /** A vehicle's bow-mounted MG/IFE attack turning the hull to this hexspine first (SK4 7.8, NT case 8; sk3.vehicleMg). */
   vca?: number;
+  /**
+   * The hull and turret turns (hexspines) of a vehicle's MG/IFE attack already made before it is resolved, the declaration's
+   * `vca`/`tca` turned into its `caChange` (`sk3/vehicleMg.ts` `turnToFire`; full ASL: before a Gun Duel roll-off, ASLRB
+   * C2.2401). Recorded for the turn's later weapons as the attack is resolved.
+   */
+  turnsMade?: { hull: number; turret: number };
   /**
    * A Flamethrower predesignating an AFV in the target hex (SK4 4.2): the attack is a To Kill roll on the vehicle, not IFT fire.
    * Full ASL: a MOL attack too, its one DR the AFV's To Kill DR and the IFT attack on the rest of the Location (ASLRB A22.612).
@@ -235,6 +265,13 @@ export interface FireDeclaration {
    */
   mgHelpers?: Record<PieceId, PieceId>;
   /**
+   * Full ASL: who fires each vehicle MG named here other than the vehicle's crew, keyed by the MG piece: a Passenger firing
+   * a secondary AAMG (ASLRB U.S. Multi-Applicable Vehicle Note E) or a hero Rider its AAMG (A15.23). That use is a SW use of
+   * that unit. The MG still fires as its vehicle's (`FirePart.firer` the vehicle). Never set in the Starter Kit, where only the
+   * crew fires a vehicle's MGs (SK4 7.8; `vehicle.mgFirerIllegal`).
+   */
+  vehicleMgBy?: Record<PieceId, PieceId>;
+  /**
    * Full ASL: the Covered Arc a MMG/HMG in woods, rubble or a building takes for the rest of the phase, by weapon (ASLRB A9.21):
    * a hexspine, or 'up'/'down' along a stairwell of its own hex; the arc centred nearest the target when absent. Never set in
    * the Starter Kit.
@@ -258,6 +295,12 @@ export interface FireDeclaration {
    * where a DC is only Placed (SK1/SK4 4.3).
    */
   dcThrow?: PieceId;
+  /**
+   * Full ASL: the attack is the vehicular Overrun of `vehicle` (ASLRB D7.1, D7.11): Bounding First Fire at its own Location by
+   * the vehicle, its weapons and the Passengers/Riders that add FP; `ftOnly`, by its FT alone (D7.15: then no TEM). Never set
+   * in the Starter Kit, which has no Overrun.
+   */
+  ovr?: { vehicle: PieceId; ftOnly?: true };
 }
 
 /** The FP a Molotov Cocktail adds to an attack, after every other modification and never itself modified (ASLRB A22.611). */
@@ -265,11 +308,16 @@ export const MOL_FP = 4;
 
 const NO_LOS_DATA: LosTrace = { clear: true, hindrance: 0, parts: [] };
 /**
+ * What a firing Location's LOS depends on: the target and the point traced to; the firing units and SW when known (full
+ * ASL: a vehicle in Bypass fires from its CAFP, not its hex centre, ASLRB D2.32). The Starter Kit reads only the target.
+ */
+export type FireLosDecl = Pick<FireDeclaration, 'target' | 'at' | 'snap'> & Partial<Pick<FireDeclaration, 'units' | 'sw'>>;
+/**
  * The LOS of one firing Location to the target of a declaration. The Starter Kit traces it to the target Location's centre;
  * in full ASL a stack in Bypass is traced to the point the firing hex chose (`FireDeclaration.at`), with the A4.34 rule
  * for the centre (`'fire.los'`, `asl/bypass.ts`).
  */
-export const firerLos = (env: QueryEnv, from: LocId, decl: Pick<FireDeclaration, 'target' | 'at' | 'snap'>): LosTrace =>
+export const firerLos = (env: QueryEnv, from: LocId, decl: FireLosDecl): LosTrace =>
   env.query('fire.los', { from, decl }, env.query('los.trace', { from, to: decl.target }, NO_LOS_DATA));
 
 /** The directing leaders of a declaration (accepts the old single-director form). */
@@ -286,6 +334,11 @@ export const afphMarker = (env: QueryEnv, piece: PieceId): 'prep' | 'adv' => (op
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /**
+     * Whether `unit` firing in an FPF attack takes the FPF NMC though not marked Final Fire before it. Never in the Starter
+     * Kit; full ASL's Gun crew firing "as if ... already marked with a Final Fire counter" (ASLRB D7.23).
+     */
+    'fire.fpfUser': { ctx: { unit: PieceId; attack: FireAttackCtx }; value: boolean };
     /**
      * Full ASL: `piece` (a unit, or a SW or Gun it possesses) was designated an Opportunity Firer this Player Turn (ASLRB
      * A7.25): in the AFPh it fires "without the penalty of AFPh Fire", keeps Multiple ROF and may use Intensive Fire, and
@@ -387,6 +440,11 @@ declare module '@asl/engine' {
      * A7.353; `fpfCapabilityIllegal`).
      */
     'fire.fpfIllegal': { ctx: { decl: FireDeclaration; holder: PieceId; side: SideId }; value: string | null };
+    /**
+     * Whether a Known enemy `unit` limits the range of Subsequent First Fire (the closest such unit in LOS, SK1 3.3.1). The
+     * default counts every Known Enemy Unit; full ASL counts only an armed one (ASLRB A8.3).
+     */
+    'fire.sffKeu': { ctx: { unit: PieceId }; value: boolean };
     /** Whether a squad has Assault Fire capability (its counter's underlined FP; SSRs may grant it). */
     'unit.assaultFire': { ctx: { unit: PieceId }; value: boolean };
     /** Effective breakdown number for a SW used in this attack (null = cannot break down). */
@@ -416,6 +474,12 @@ declare module '@asl/engine' {
      */
     'fire.vsVehicleTarget': { ctx: { piece: PieceId; target: LocId; side: SideId }; value: boolean };
     /**
+     * Whether `piece`, a wreck, may be named as the vehicle a FT, MOL or DC attack (or a DC Placement) predesignates: never in
+     * the Starter Kit (SK4 4.2, 4.3: an enemy AFV); full ASL's non-burning wreck, which "may be attacked by either side,
+     * treating the wreck as if it were still the original vehicle" (ASLRB D10.1).
+     */
+    'fire.wreckTarget': { ctx: { piece: PieceId }; value: boolean };
+    /**
      * Whether a declaration may predesignate a vehicle (`FireDeclaration.vsVehicle`): a Flamethrower alone (SK4 4.2). Full
      * ASL also a MOL attack, with its Fire Group (ASLRB A22.612).
      */
@@ -428,10 +492,21 @@ declare module '@asl/engine' {
      * may still hold one.
      */
     'fire.extraDeclarations': { ctx: { side: SideId; mode: FireMode }; value: FireDeclaration[] };
+    /**
+     * Units of `side` not on the map's hexes that may still fire in `mode`, each in its own firing stack beside the units of
+     * its Location: none in the Starter Kit; full ASL's Passengers and Riders aboard a vehicle (ASLRB D6.1, D6.22).
+     */
+    'fire.extraFirers': { ctx: { side: SideId; mode: FireMode }; value: PieceId[] };
+    /**
+     * The group a firing piece's Location binds under the Mandatory Fire Group rule (SK1 1.2.4; ASLRB A7.55): its Location.
+     * Full ASL: Passengers and Riders who may not form a Fire Group with the units on foot there are a group of their own
+     * (ASLRB D6.64).
+     */
+    'fire.fgLoc': { ctx: { piece: PieceId }; value: string };
     /** Reason a declaration is illegal, or null. Contributions return the first problem found. */
     'fire.illegal': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId; moving?: PieceId[] }; value: string | null };
     /** The LOS of a firing Location to a declaration's target (see `firerLos`); the default is the centre-to-centre trace. */
-    'fire.los': { ctx: { from: LocId; decl: Pick<FireDeclaration, 'target' | 'at' | 'snap'> }; value: LosTrace };
+    'fire.los': { ctx: { from: LocId; decl: FireLosDecl }; value: LosTrace };
     /**
      * Full ASL: the hexside a Snap Shot at the moving stack in `target` may be traced to (ASLRB A8.15: the one it crossed in
      * entering that hex, while that entry is its latest MF expenditure), or null. Never one in the Starter Kit.
@@ -700,6 +775,8 @@ const outsideHexFg = (env: QueryEnv, id: PieceId): boolean => {
   return vehicleArmament(env, id) || (!!p && isGunDef(defOf(env, p)));
 };
 const firerLoc = (env: QueryEnv, id: PieceId): LocId => locOf(env.state, pieceOf(env, id))!;
+/** The Mandatory Fire Group group of a firing piece (`fire.fgLoc`): its Location in the Starter Kit. */
+const fgLoc = (env: QueryEnv, id: PieceId): string => env.query('fire.fgLoc', { piece: id }, firerLoc(env, id));
 /**
  * The Location a fire part is fired from, which its LOS is traced from (ASLRB A6.1: the firer's own Location, its height
  * included; a SW's or Gun's is its possessor's). The hex itself in the Starter Kit.
@@ -747,14 +824,33 @@ export const swFiredEarlier = (env: QueryEnv, holder: PieceId, now: PieceId[]): 
  * marked, as a unit firing again flips all its SW to Final Fire (SK1 3.3.1), has not been used.
  */
 /**
+ * The SW a unit has used in the DFPh now being played, other than `now`: its IFT attacks (the fire log), its To Hit shots
+ * (which only `swUsed` and the weapon's own Final Fire record), and those no longer held (`swDestroyed`).
+ */
+const swFinalFired = (env: QueryEnv, holder: PieceId, now: PieceId[]): number => {
+  const h = pieceOf(env, holder);
+  const logged = new Set(Object.values(fireLog(env).pairs).flat());
+  const used = swUsedBy(h);
+  const final = (s: Piece) => fireMarker(s) === 'final' || s.tags[T.rofFired] === 'final';
+  const fired = swHeldBy(env.state, holder).filter((s) => !now.includes(s.id) && (logged.has(s.id) || (used.includes(s.id) && final(s)))).length;
+  // A weapon used up in the MPh is First Fire: only a unit whose first SW use was Final Fire spent those now.
+  const gone = h.tags[T.firedSwAs] === 'final' ? ((h.tags[T.swDestroyed] as number | undefined) ?? 0) : 0;
+  // The weapon it fired may be gone without a count (removed on its breakdown number).
+  return Math.max(fired + gone, h.tags[T.firedSwAs] === 'final' && now.length === 0 ? 1 : 0);
+};
+
+/**
  * A unit that used a SW this Player Turn and so forfeits its own FP in an attack on `targetHex` (SK1 4.0): the forfeit
- * does not apply to SFF, FPF, or Final Fire vs an adjacent hex.
+ * does not apply to SFF, FPF, or Final Fire vs an adjacent hex. That exception is "regardless of how they were used during
+ * First Fire—although use of full SW/Gun capability during such attacks can negate inherent FP in the normal manner"
+ * (ASLRB A7.353): the one SW of a HS or crew, or two of a squad, fired as Final Fire spend it in the DFPh.
  */
 const ownFpForfeited = (env: QueryEnv, p: Piece, mode: FireMode, targetHex: HexId): boolean => {
   if (!p.tags[T.ownFpForfeit]) return false;
   const at = hexOf(env.state, p);
   const adjacent = !!at && statics(env).map.distance(at, targetHex) === 1;
-  return !(mode === 'subsequentFirst' || mode === 'fpf' || (mode === 'final' && adjacent));
+  if (mode === 'final' && adjacent) return swFinalFired(env, p.id, []) >= (mmc(env, p)?.kind === 'squad' ? 2 : 1);
+  return !(mode === 'subsequentFirst' || mode === 'fpf');
 };
 /** The SW ids a unit's `swUsed` tag lists (a comma-separated string, as tags are scalars). */
 const swUsedBy = (p: Piece | undefined): PieceId[] => (typeof p?.tags[T.swUsed] === 'string' && p.tags[T.swUsed] ? String(p.tags[T.swUsed]).split(',') : []);
@@ -927,6 +1023,7 @@ export const ffnamApplies = (attack: FireAttackCtx) => !!attack.moving && !attac
 export const ffmoApplies = (env: QueryEnv, attack: FireAttackCtx) =>
   !!attack.moving &&
   !attack.moving.vehicle &&
+  !attack.moving.armoredAssault &&
   !attack.moving.pinned &&
   !attack.moving.noFfnamFfmo &&
   attack.hindrance === 0 &&
@@ -990,10 +1087,13 @@ export function buildAttack(
     ...(decl.caChange ? { caChange: decl.caChange } : {}),
     ...(decl.tca !== undefined ? { tca: decl.tca } : {}),
     ...(decl.vca !== undefined ? { vca: decl.vca } : {}),
+    ...(decl.armorLeader ? { armorLeader: true as const } : {}),
     ...(decl.snap ? { snap: decl.snap } : {}),
     ...(decl.mgHelpers && Object.keys(decl.mgHelpers).length ? { mgHelpers: decl.mgHelpers } : {}),
+    ...(decl.vehicleMgBy && Object.keys(decl.vehicleMgBy).length ? { vehicleMgBy: decl.vehicleMgBy } : {}),
     ...(decl.mol !== undefined ? { mol: decl.mol } : {}),
     ...(molVsAfv !== undefined ? { molVsAfv } : {}),
+    ...(decl.ovr ? { ovr: decl.ovr } : {}),
   };
   const seen = env.query('fire.targetsSeen', { attack }, attack.targets);
   return seen.length === attack.targets.length ? attack : { ...attack, targets: seen };
@@ -1005,10 +1105,16 @@ export function weaponFp(env: QueryEnv, id: PieceId): number {
   if (!d) return vehicleIfe(env, pieceOf(env, id))?.ife ?? 0;
   return d.kind === 'gun' ? (d.ife ?? 0) : d.fp;
 }
-/** Normal range of a weapon on the IFT: a SW's printed range; IFE has a normal range of 16 hexes (SK4 6.8). */
+/**
+ * Normal range of a weapon on the IFT: a SW's printed range; IFE has a normal range of 16 hexes (SK4 6.8). Full ASL: a vehicle's
+ * ATR Main Armament (the Carrier B's BATR) "may not be fired beyond 12 hexes" (ASLRB C13.24); none in the Starter Kit.
+ */
 export function weaponRange(env: QueryEnv, id: PieceId): number {
   const d = weapon(env, pieceOf(env, id));
-  if (!d) return vehicleIfe(env, pieceOf(env, id)) ? 16 : 0;
+  if (!d) {
+    const v = defOf(env, pieceOf(env, id));
+    return vehicleIfe(env, pieceOf(env, id)) ? (v.kind === 'vehicle' && v.ma?.type === 'ATR' ? 12 : 16) : 0;
+  }
   return d.kind === 'gun' ? 16 : d.range;
 }
 
@@ -1134,7 +1240,12 @@ export function fireGroupContiguous(env: QueryEnv, firers: Iterable<PieceId>): b
   return seen.size === groupLocs.length;
 }
 /** An Anti-Tank Rifle on the IFT (SK4 4.4.4): 1 FP, no long range, no Residual FP. */
-const isAtr = (env: QueryEnv, id: PieceId) => sw(env, pieceOf(env, id))?.type === 'ATR';
+// Full ASL: a vehicle's ATR Main Armament (the Carrier B's BATR, ASLRB British Vehicle Note Q; C13.24) too; none in the Starter Kit.
+const isAtr = (env: QueryEnv, id: PieceId) => {
+  const p = pieceOf(env, id);
+  const d = defOf(env, p);
+  return sw(env, p)?.type === 'ATR' || (d.kind === 'vehicle' && d.ma?.type === 'ATR');
+};
 /** A machine gun, or a Gun firing its IFE "as if the weapon were a MG" (SK4 6.8). */
 const isMg = (env: QueryEnv, id: PieceId) => {
   const d = weapon(env, pieceOf(env, id));
@@ -1448,7 +1559,8 @@ export const fireModule: RuleModule = {
       ref: 'SK1 4.2',
       label: '-1 vs FT possessor',
       apply: (v, { unit }, env) =>
-        v - swHeldBy(env.state, unit).filter((s) => sw(env, s)?.type === 'FT').length,
+        // Not a vehicle's own FT (ASLRB A22.4: "The PRC of a vehicle equipped with a FT are not penalized").
+        v - swHeldBy(env.state, unit).filter((s) => sw(env, s)?.type === 'FT' && !sw(env, s)?.vehicleFt).length,
     });
 
     // ---------------------------------------------------------------- cowering & breakdown
@@ -1693,7 +1805,8 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     if (!s || s.loc.kind !== 'held') return `${id} is not possessed`;
     if (s.side !== side) return `${id} is not yours`;
     if (isMalf(s)) return `${id} is malfunctioned`;
-    const holder = s.loc.by;
+    // A vehicle MG fired by a Passenger or hero Rider is that unit's SW use (full ASL, `vehicleMgBy`).
+    const holder = decl.vehicleMgBy?.[id] ?? s.loc.by;
     swByHolder.set(holder, [...(swByHolder.get(holder) ?? []), id]);
     firers.add(holder);
   }
@@ -1710,7 +1823,7 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     const destroyed = other + swUsedEarlier(env, holder, list);
     // SFF, FPF and Final Fire vs an adjacent hex keep the unit's own FP whatever it used before (SK1 4.0, ASLRB A7.353):
     // only the SW used in this phase's attacks can, with this one, negate it "in the normal manner".
-    const usedNow = exempt ? other + swFiredEarlier(env, holder, list) : destroyed;
+    const usedNow = mode === 'final' && adjacent ? swFinalFired(env, holder, list) : exempt ? other + swFiredEarlier(env, holder, list) : destroyed;
     if (smc(env, h) && list.length + destroyed > 1) return 'A SMC may use only one SW per phase';
     if ((m?.kind === 'hs' || m?.kind === 'crew') && list.length + destroyed > 1) return `A ${m.kind === 'hs' ? 'half-squad' : 'crew'} may fire only one weapon per phase`;
     if (m?.kind === 'squad' && list.length + destroyed > 2) return 'A squad may use at most two SW per phase';
@@ -1791,7 +1904,8 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     const v = env.state.pieces[decl.vsVehicle];
     // Only a vehicle the firing side can see is named by id (SK4 4.2 "predesignated"; a hidden or concealed vehicle is no
     // Known unit, SK4 glossary). One it cannot see is refused as an id that names nothing, so the refusal tells no secret.
-    const named = !!v && v.side !== side && locOf(env.state, v) === decl.target && isVehicleDef(defOf(env, v)) && v.tags['wreck'] !== true && isVisibleTo(env, v, side);
+    const wreck = !!v && v.tags['wreck'] === true;
+    const named = !!v && locOf(env.state, v) === decl.target && isVehicleDef(defOf(env, v)) && isVisibleTo(env, v, side) && (wreck ? env.query('fire.wreckTarget', { piece: v.id }, false) : v.side !== side);
     if (!env.query('fire.vsVehicleTarget', { piece: decl.vsVehicle, target: decl.target, side }, named)) return 'The predesignated vehicle is not in the target hex';
     if (!env.query('fire.predesignates', { decl, mode, side }, decl.units.length === 0 && decl.sw.length === 1 && isFt(env, decl.sw[0]!))) return 'Only a Flamethrower attack may predesignate a vehicle';
   }
@@ -1941,13 +2055,14 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
   // using FT"), so its shot leaves the hex's FG against that target to the other units.
   const log = fireLog(env);
   const exp = moving ? expenditureKey(env) : undefined;
-  for (const hex of locs) {
+  for (const group of [...new Set([...firers].map((id) => fgLoc(env, id)))]) {
+    const hex = firerLoc(env, [...firers].find((id) => fgLoc(env, id) === group)!);
     // A vehicle's IFE and MGs never join the other units in their hex, so their attacks bind only each other (sk3.vehicleMg),
     // whichever fired first (SK4 7.8: they form Fire Groups only with each other); a Gun's IFE joins nobody (SK4 6.8).
-    if ([...decl.units, ...decl.sw].filter((id) => firerLoc(env, id) === hex).every((id) => outsideHexFg(env, id))) continue;
+    if ([...decl.units, ...decl.sw].filter((id) => fgLoc(env, id) === group).every((id) => outsideHexFg(env, id))) continue;
     // "A SMC may attack alone with a MOL without combining into a FG" (ASLRB A22.611): his Location binds no Fire Group.
     if (decl.mol !== undefined && smcMolAlone(env, decl, hex)) continue;
-    const used = log.pairs[pairKey(hex, fgTarget(decl), exp)]?.filter((id) => !(env.state.pieces[id] && isFt(env, id)) && !outsideHexFg(env, id));
+    const used = log.pairs[pairKey(group, fgTarget(decl), exp)]?.filter((id) => !(env.state.pieces[id] && isFt(env, id)) && !outsideHexFg(env, id));
     if (used?.length === 0) continue;
     if (used && exp && !hasFt) {
       // Defensive First Fire, Subsequent First Fire and FPF alike: MF spent at once (two to enter a building) are one
@@ -1958,7 +2073,7 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
       const times = (id: PieceId) => used.filter((u) => u === id).length;
       const most = Math.max(...used.map(times));
       // Only this Location's units: those of another hex of a multi-hex FG answer to their own Location's record.
-      const late = [...decl.units, ...decl.sw, ...(decl.mol !== undefined && !decl.units.includes(decl.mol) ? [decl.mol] : [])].filter((id) => firerLoc(env, id) === hex && !(env.state.pieces[id] && isFt(env, id)) && !outsideHexFg(env, id) && times(id) < most);
+      const late = [...decl.units, ...decl.sw, ...(decl.mol !== undefined && !decl.units.includes(decl.mol) ? [decl.mol] : [])].filter((id) => fgLoc(env, id) === group && !(env.state.pieces[id] && isFt(env, id)) && !outsideHexFg(env, id) && times(id) < most);
       if (late.length) return `Units in ${hex} already fired at this stack on this MF expenditure without ${late.join(', ')} (must form one Fire Group)`;
       continue;
     }
@@ -2303,7 +2418,7 @@ function recordFireLog(ctx: Ctx, decl: FireDeclaration, opts: { moving?: PieceId
     const aim = fgTarget({ target, ...(target === decl.target && decl.snap ? { snap: decl.snap } : {}) });
     // Against a moving stack each attack adds its pieces again, so the log counts how often each fired on the expenditure.
     for (const p of new Map(sightedParts.filter((p) => !(p.kind === 'mol' && smc(ctx, pieceOf(ctx, p.piece)))).map((p) => [p.piece, p])).values()) {
-      const k = pairKey(firerLoc(ctx, p.firer), aim, exp);
+      const k = pairKey(fgLoc(ctx, p.firer), aim, exp);
       pairs[k] = exp ? [...(pairs[k] ?? []), p.piece] : [...new Set([...(pairs[k] ?? []), p.piece])];
     }
   }
@@ -2407,7 +2522,7 @@ function breakdownAndRof(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, total:
  */
 function fpfUsersOf(ctx: Ctx, attack: FireAttackCtx, mode: FireMode): PieceId[] {
   if (mode !== 'fpf') return [];
-  return [...new Set([...attack.parts.filter((p) => fireMarker(pieceOf(ctx, p.firer)) === 'final' || fireMarker(pieceOf(ctx, p.piece)) === 'final').map((p) => p.firer), ...(attack.directors ?? [])])];
+  return [...new Set([...attack.parts.filter((p) => fireMarker(pieceOf(ctx, p.firer)) === 'final' || fireMarker(pieceOf(ctx, p.piece)) === 'final' || ctx.query('fire.fpfUser', { unit: p.firer, attack }, false)).map((p) => p.firer), ...(attack.directors ?? [])])];
 }
 
 function fpfChecks(ctx: Ctx, attack: FireAttackCtx, users: PieceId[], total: number) {
@@ -2440,7 +2555,10 @@ function fpfChecks(ctx: Ctx, attack: FireAttackCtx, users: PieceId[], total: num
 
 function applyBreakdown(ctx: Ctx, malfunctioned: PieceId[], removed: PieceId[]) {
   for (const id of malfunctioned) setTags(ctx, id, { [T.malf]: true });
-  for (const id of removed) ctx.emit('piece.eliminated', { id, reason: 'SW removed (breakdown)' });
+  // A full ASL vehicular FT reaching its X# is disabled, as a vehicle's armament is (ASLRB D3.7), not removed.
+  for (const id of removed)
+    if (sw(ctx, pieceOf(ctx, id))?.vehicleFt) setTags(ctx, id, { mgDisabled: true });
+    else ctx.emit('piece.eliminated', { id, reason: 'SW removed (breakdown)' });
 }
 
 /**
@@ -2489,21 +2607,21 @@ export const outsideDrm = (res: QueryResult<number>, ids: { has(id: string): boo
  * FPF self-check: uses the attack's original DR rather than rolling, modified only by `leadership` (SK1 3.3.1). It
  * is a NMC, so an original 12 is a Casualty MC like any other (SK1 3.2.1; ASLRB A10.31, ELR replacement first).
  */
-export function fpfCheck(ctx: Ctx, unit: PieceId, original: number, leadership = 0, casualty = true): CheckOutcome {
+export function fpfCheck(ctx: Ctx, unit: PieceId, original: number, leadership = 0, casualty = true, shotNmc?: string): CheckOutcome {
   const wasBroken = isBroken(pieceOf(ctx, unit));
-  const outcome = fpfCheckOne(ctx, unit, original, leadership, casualty);
+  const outcome = fpfCheckOne(ctx, unit, original, leadership, casualty, shotNmc);
   // The FPF NMC is a MC on the attack's own Original DR (ASLRB A8.31): an Original 2 is one for Heat of Battle (A15.1).
   if (original === 2) ctx.proc<AfterOriginalTwoFn>(MP.afterOriginalTwo)(ctx, unit, { source: 'MC', reason: 'FPF', wasBroken });
   return outcome;
 }
 
-function fpfCheckOne(ctx: Ctx, unit: PieceId, original: number, leadership: number, casualty: boolean): CheckOutcome {
+function fpfCheckOne(ctx: Ctx, unit: PieceId, original: number, leadership: number, casualty: boolean, shotNmc?: string): CheckOutcome {
   const p = pieceOf(ctx, unit);
   const morale = ctx.query('unit.morale', { unit }, 0);
   const final = original + leadership;
   const explain: DrmNote[] = leadership ? [{ id: 'mc.leader', label: `${leadership > 0 ? '+' : ''}${leadership} leadership` }] : [];
   const check = (outcome: CheckOutcome) => {
-    ctx.emit('sk1.check', { unit, kind: 'MC', dr: original, final, target: morale, outcome, reason: 'FPF', drm: leadership, explain });
+    ctx.emit('sk1.check', { unit, kind: 'MC', dr: original, final, target: morale, outcome, reason: 'FPF', drm: leadership, explain, ...(shotNmc ? { shotNmc } : {}) });
     return outcome;
   };
   if (original === 12 && !isBroken(p) && casualty) return casualtyMc(ctx, unit, final - morale, 'FPF', check);
@@ -2572,12 +2690,15 @@ export function markFirers(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, cowe
   }
   // Holders that fired a weapon have "fired" for movement purposes but keep their own FP.
   // A FT fired is its holder's one FT/DC of the Player Turn (ASLRB A22.3), recorded with the SW use.
+  // A vehicle MG fired by a Passenger or hero Rider is that unit's SW use (full ASL, `vehicleMgBy`).
+  const userOf = (p: FirePart) => attack.vehicleMgBy?.[p.piece] ?? p.firer;
   for (const p of attack.parts) {
     if (p.kind === 'inherent') continue;
-    const firer = ctx.state.pieces[p.firer];
+    const user = userOf(p);
+    const firer = ctx.state.pieces[user];
     const firstSw = firer?.tags[T.firedSw] !== true;
     const ft = isFt(ctx, p.piece) && firer?.tags[T.ftDcUsed] !== p.piece;
-    if (firstSw || ft) setTags(ctx, p.firer, { ...(firstSw ? { [T.firedSw]: true, [T.firedSwAs]: markerFor(p.firer) } : {}), ...(ft ? { [T.ftDcUsed]: p.piece } : {}) });
+    if (firstSw || ft) setTags(ctx, user, { ...(firstSw ? { [T.firedSw]: true, [T.firedSwAs]: markerFor(user) } : {}), ...(ft ? { [T.ftDcUsed]: p.piece } : {}) });
   }
   // A SMC who helped fire another's MG used a SW too (SK1 4.0; ASLRB A9.12 "either singly or in combination with another SMC").
   for (const helper of Object.values(attack.mgHelpers ?? {})) {
@@ -2608,7 +2729,7 @@ export function markFirers(ctx: Ctx, attack: FireAttackCtx, mode: FireMode, cowe
   // Squads firing two SW (or HS firing one) forfeit own FP for the Player Turn, counting the SW used in earlier attacks
   // of the Player Turn (`swUsedEarlier`; SK1 4.0, ASLRB A7.351).
   const swCount = new Map<PieceId, PieceId[]>();
-  for (const p of attack.parts) if (p.kind !== 'inherent') swCount.set(p.firer, [...(swCount.get(p.firer) ?? []), p.piece]);
+  for (const p of attack.parts) if (p.kind !== 'inherent') swCount.set(userOf(p), [...(swCount.get(userOf(p)) ?? []), p.piece]);
   for (const [holder, now] of swCount) {
     const h = ctx.state.pieces[holder];
     if (!h) continue;
@@ -2659,9 +2780,8 @@ export const applyIftResult: ApplyResultFn = (ctx, attack, column, baseFinal, ou
   }
   // The best leader checks first (SK1 3.2.1), whichever result he got: the groups holding leaders go first, best leader
   // first, and a leader who passes lends his DRM to the units of the later groups too.
-  const bestLeader = (units: PieceId[]) => Math.min(Infinity, ...units.map((u) => smc(ctx, pieceOf(ctx, u))?.leadership ?? Infinity));
-  let lenders: PieceId[] = [];
-  for (const [extra, units] of [...groups].sort((a, b) => bestLeader(a[1]) - bestLeader(b[1]) || a[0] - b[0])) {
+  const lenders = attack.lenders ?? [];
+  for (const [extra, units] of [...groups].sort((a, b) => bestLeadership(ctx, a[1]) - bestLeadership(ctx, b[1]) || a[0] - b[0])) {
     const finalDr = baseFinal + extra;
     const res = tables.ift(column, finalDr);
     for (const u of units) {
@@ -2669,9 +2789,36 @@ export const applyIftResult: ApplyResultFn = (ctx, attack, column, baseFinal, ou
       ctx.emit('sk1.fire.result', { unit: u, result: res, finalDr, ...(extra ? { drm: extra, explain: notes.get(u) ?? [] } : {}) });
     }
     const checked = applyOneResult(ctx, attack, column, res, units, lenders);
-    lenders = [...lenders, ...units.filter((u) => checked[u] === 'passed' && smc(ctx, pieceOf(ctx, u)))];
+    lenders.push(...(res.kind === 'none' ? untouchedLeaders(ctx, units) : units.filter((u) => checked[u] === 'passed' && smc(ctx, pieceOf(ctx, u)))));
   }
 };
+
+/**
+ * The leaders among `units` an attack left untouched, with no check of their own to pass. "An unbroken, unpinned leader may
+ * use his leadership DRM to affect the performance of other personnel in his location", MC among them (SK1 1.2.1; ASLRB
+ * A10.21 "one available unbroken leader in the same Location"), so they lend it to those who do check: a concealed 9-2 whose
+ * halved column gave no result helps the squads beside him pass their PTC. Not one still hidden, who is on no map.
+ */
+const untouchedLeaders = (env: QueryEnv, units: PieceId[]): PieceId[] => units.filter((u) => smc(env, pieceOf(env, u)) && pieceOf(env, u).loc.kind !== 'eliminated' && !isHidden(pieceOf(env, u)));
+
+/** The leadership DRM of the best leader among `units`, Infinity without one. */
+const bestLeadership = (env: QueryEnv, units: PieceId[]): number => Math.min(Infinity, ...units.map((u) => smc(env, pieceOf(env, u))?.leadership ?? Infinity));
+
+/**
+ * Resolves one attack whose targets take it on different columns with the same DR (`parts`: some as Area Fire): "the best
+ * leader in a hex must check first" (SK1 3.2.1) whichever column is his, so the part holding him goes first, and a leader
+ * who passes lends his DRM to the units of the later parts too.
+ */
+export function applyByColumn(ctx: Ctx, next: ApplyResultFn | undefined, parts: { attack: FireAttackCtx; column: number | null }[], baseFinal: number, out: Record<PieceId, IftResult>): void {
+  const lenders = parts[0]?.attack.lenders ?? [];
+  const order = parts.map((p) => ({ ...p, best: bestLeadership(ctx, p.attack.targets) })).sort((a, b) => a.best - b.best || 0);
+  for (const { attack, column } of order) {
+    if (!attack.targets.length) continue;
+    // Too weak for any column against these: nothing happens to them, and their leaders still lend.
+    if (column === null) lenders.push(...untouchedLeaders(ctx, attack.targets));
+    else next?.(ctx, { ...attack, lenders }, column, baseFinal, out);
+  }
+}
 
 /** Applies one IFT result to `units`; returns the outcome of each check it made. */
 function applyOneResult(ctx: Ctx, attack: FireAttackCtx, column: number, res: IftResult, units: PieceId[], lenders: PieceId[] = []): Record<PieceId, CheckOutcome> {
@@ -2735,9 +2882,8 @@ export const fireResultModule: RuleModule = {
       const long = mgLongTargets(ctx, attack);
       if (long.length === 0) return next?.(ctx, attack, column, baseFinal, out);
       const rest = attack.targets.filter((u) => !long.includes(u));
-      if (rest.length) next?.(ctx, { ...attack, targets: rest }, column, baseFinal, out);
       const half = areaFireColumn(ctx, { ...attack, targets: long }, column, 'vsMgLong');
-      if (half !== null) next?.(ctx, { ...attack, targets: long, vsMgLong: true }, half, baseFinal, out);
+      applyByColumn(ctx, next, [{ attack: { ...attack, targets: rest }, column }, { attack: { ...attack, targets: long, vsMgLong: true }, column: half }], baseFinal, out);
     });
     r.procedure<AttackResolvedFn>(FP.attackResolved, () => () => {});
     r.procedure<BeforeApplyFn>(FP.beforeApply, () => () => false);
@@ -2767,6 +2913,18 @@ export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[]
     const h = locOf(env.state, p)!;
     byHex.set(h, [...(byHex.get(h) ?? []), p]);
   }
+  // Units off the hexes that may fire (none in the Starter Kit): each conveyance's PRC are a stack of their own in its
+  // Location (full ASL, ASLRB D6.64), keyed apart from the units on foot there.
+  const extra = env.query('fire.extraFirers', { side, mode }, [] as PieceId[]);
+  const extraKey = new Map<LocId, LocId>();
+  for (const id of extra) {
+    const p = env.state.pieces[id];
+    const h = p && locOf(env.state, p);
+    if (!p || !h) continue;
+    const key = p.loc.kind === 'aboard' ? `${h}@${p.loc.by}` : `${h}@${id}`;
+    extraKey.set(key, h);
+    byHex.set(key, [...(byHex.get(key) ?? []), p]);
+  }
   // Which markers may still fire in this mode: a First Fire marker allows Subsequent First Fire, FPF
   // and Final Fire (vs an adjacent hex); a Final Fire marker only FPF; an Opportunity Firer's Bounding Fire counter the AFPh
   // (full ASL, ASLRB A7.25). Legality judges the rest.
@@ -2774,7 +2932,8 @@ export function simpleDeclarations(env: QueryEnv, side: SideId, targets: LocId[]
     const m = fireMarker(p);
     return !m || (m === 'first' && (mode === 'subsequentFirst' || mode === 'fpf' || mode === 'final')) || (m === 'final' && mode === 'fpf') || (m === 'opp' && mode === 'advancing');
   };
-  for (const [hex, ps] of [...byHex].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  for (const [key, ps] of [...byHex].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const hex = extraKey.get(key) ?? key;
     const units = ps.filter((p) => inherentOf(env, p) && eligible(p)).map((p) => p.id);
     const sws = ps.flatMap((p) => swHeldBy(env.state, p.id)).filter((s) => sw(env, s) && !isMalf(s) && eligible(s) && sw(env, s)?.type !== 'DC').map((s) => s.id);
     const leader = ps.find((p) => smc(env, p) && !smc(env, p)!.hero && !isPinned(p));

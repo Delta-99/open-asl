@@ -10,13 +10,14 @@ import { COUNTERS } from '../src';
  */
 
 const at = (year: number, month = 6) => ({ statics: { scenario: { date: `${year}`, month } } }) as unknown as QueryEnv;
-const disp = (id: string, year: number) => smokeDispenser(at(year), COUNTERS[id] as VehicleDef);
+const disp = (id: string, year: number, month?: number) => smokeDispenser(at(year, month), COUNTERS[id] as VehicleDef);
 
 describe('dated smoke dispensers from the counter backs (SK4 7.5)', () => {
-  it('the Panther G and the late Tiger E: sN7 from 1944, sN8 from 1945', () => {
+  it('the Panther G and the late Tiger E: sN7 from July 1944, sN8 from 1945 (SK4 Close Combat sidebar; ASLRB D13.34)', () => {
     for (const id of ['ge.pzvg', 'ge.pzviel']) {
       expect(disp(id, 1943)).toBeUndefined();
-      expect(disp(id, 1944)).toEqual({ kind: 'sN', n: 7 });
+      expect(disp(id, 1944, 6)).toBeUndefined();
+      expect(disp(id, 1944, 7)).toEqual({ kind: 'sN', n: 7 });
       expect(disp(id, 1945)).toEqual({ kind: 'sN', n: 8 });
     }
   });

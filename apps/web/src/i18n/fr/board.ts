@@ -99,6 +99,8 @@ export const board = {
   'board.stackPeek.concealed': 'dissimulé',
   'board.stackPeek.banzaiCharge': 'charge Banzai',
   'board.stackPeek.banzaiCharged': 'Banzai (a chargé)',
+  'board.stackPeek.humanWaveCharge': 'vague humaine',
+  'board.stackPeek.humanWaveCharged': 'vague humaine (a chargé)',
   'board.stackPeek.lax':
     'Négligent : +1 à son dr d’Ambush et à ses dr de gain de Concealment et de fouille (ASLRB A11.18)',
   'board.stackPeek.caLocked': 'pivoté (ne peut pas bouger)',

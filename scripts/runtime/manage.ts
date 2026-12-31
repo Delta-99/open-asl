@@ -2,13 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
-import { decodeRecordedAction, recordingLoader, reconstructRecording, storedRecording, type RecordingRuntime } from '../../packages/content/src/index';
+import { RUNTIME_MANIFEST as manifest, decodeRecordedAction, recordingLoader, reconstructRecording, runtimeFile, storedRecording, type RecordingRuntime } from '../../packages/content/src/index';
 import { COL, type MatchDoc, type MatchActionDoc } from '../../packages/platform/src/index';
 import { prepareMatchScenario } from '../../functions/src/lib/scenarios';
-import manifest from '../../runtime-archive/manifest.json';
 
 const loader = recordingLoader(manifest, async (id) => {
-  const bytes = await readFile(new URL(`../../runtime-archive/${id}.mjs`, import.meta.url));
+  const bytes = await readFile(new URL(`../../runtime-archive/${runtimeFile(id)}`, import.meta.url));
   if (createHash('sha256').update(bytes).digest('hex') !== id) throw new Error(`Corrupt runtime ${id}`);
   return await import(`data:text/javascript;base64,${bytes.toString('base64')}`) as Omit<RecordingRuntime, 'id'>;
 });

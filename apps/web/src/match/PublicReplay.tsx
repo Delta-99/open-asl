@@ -1,5 +1,7 @@
 import { prepareRecording } from './recordingRuntime';
-import { decodeRecordedAction } from '@asl/content';
+import { decodeRecordedAction, ownershipProduct } from '@asl/content';
+import { usePrivateBoards } from '../game/privateBoards';
+import { OwnershipNotice } from '../lobby-v2/ownership';
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
@@ -36,7 +38,9 @@ export function PublicReplay() {
   const scenario: ScenarioDef | null = useMemo(() => (match ? scenarioForMatch(match) ?? null : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [match?.scenarioId, balance, match?.recording?.scenarioJson]);
-  const closed = !match || (match.model === 'views' && match.status === 'active');
+  // A printed module's own map is loaded for its verified owners; others are told why the board is missing.
+  const boards = usePrivateBoards(scenario);
+  const closed = !match || (match.model === 'views' && match.status === 'active') || boards !== 'ready';
   useEffect(() => {
     // A live views-model match keeps its recording closed (the rules refuse the read); it opens when the match ends.
     if (!id || closed) return;
@@ -56,10 +60,25 @@ export function PublicReplay() {
   if (match === undefined || auth.status === 'loading') return <div className="gate"><div className="gate-card"><p>{t('match.publicReplay.reading')}</p></div></div>;
   if (!match || !scenario || match.visibility !== 'public') return <div className="gate"><div className="gate-card"><h1>{t('match.publicReplay.unavailable')}</h1><p>{t('match.publicReplay.private')}</p><Link to="/" className="btn">Open ASL</Link></div></div>;
   // A live match under the views model keeps its recording closed: watchers follow the public view of the position.
+  if (boards !== 'ready') return <BoardGate scenario={scenario} state={boards} />;
   if (match.model === 'views' && match.status === 'active') return <LiveBoard matchId={match && id ? id : ''} match={match} scenario={scenario} />;
   if (loadError) return <div className="gate"><p>{loadError}</p></div>;
   if (!actions) return <div className="gate"><div className="gate-card"><p>{t('match.publicReplay.reading')}</p></div></div>;
   return <ReplayBoard matchId={id ?? ''} match={match} scenario={scenario} actions={actions} />;
+}
+
+function BoardGate({ scenario, state }: { scenario: ScenarioDef; state: 'loading' | 'unavailable' }) {
+  const product = ownershipProduct(scenario);
+  return (
+    <div className="gate">
+      <div className="gate-card">
+        {state === 'loading' ? <p>{t('match.publicReplay.reading')}</p> : <>
+          <h1>{t('match.publicReplay.unavailable')}</h1>
+          <p>{product ? <OwnershipNotice product={product} missing="you" /> : t('match.publicReplay.private')}</p>
+        </>}
+      </div>
+    </div>
+  );
 }
 
 function LiveBoard({ matchId, match, scenario }: { matchId: string; match: MatchDoc; scenario: ScenarioDef }) {

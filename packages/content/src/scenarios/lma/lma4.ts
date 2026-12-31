@@ -36,7 +36,7 @@ export const LMA_4: ScenarioDef = {
   notes: [
     'Histoire de la Easy Compagny (The Story of Easy Company).',
     'Option: for purists of the series, the characteristics of the three British tanks may be changed to come closer to the Cromwells of the episode: MP = 18; Front Armor Factor = 6.',
-    'Engine note: the card prints SK3 counters as stand-ins for the British tanks (3× 75, 2× *75 and 1× 76L Sherman-type counters); Open ASL uses the Cromwell IV counter for all of them (MP 18, front hull AF 6: the Option’s values).',
+    'Engine note: the tanks are the counters the card prints: three M4A2(L), two Sherman II(a) and a Sherman IIA(a), all with British crews (morale 8). The Option is not used.',
     'Engine note: brick buildings are stone buildings (SSR 1).',
     'Engine note: SSR 2’s hidden units are hidden by the screen only: the shared online recording carries their setup.',
   ],
@@ -113,7 +113,11 @@ export const LMA_4: ScenarioDef = {
       id: 'br',
       group: 'Armoured group of the Royal Armoured Corps (all British)',
       side: 'am',
-      units: [{ def: 'br.cromiv', count: 6 }],
+      units: [
+        { def: 'br.M4A2L', count: 3 },
+        { def: 'br.sheriia', count: 2 },
+        { def: 'br.sheriiaa', count: 1 },
+      ],
       setup: { kind: 'area', description: 'on the road between S8 and Y10 (set up per SSR 3)', hexes: LMA4_TANK_HEXES },
     },
   ],

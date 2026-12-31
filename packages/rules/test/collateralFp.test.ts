@@ -15,8 +15,8 @@ const extra = [...sk2CoreModules, ...sk3CoreModules];
 const ev = (r: { events: { type: string; payload: unknown }[] }, type: string) => r.events.filter((e) => e.type === type).map((e) => e.payload as Record<string, unknown>);
 /** The "All MG" row (VTT 10 at 1-6 hexes) and the MG AP To Kill row (6). */
 const tables = {
-  toHit: ((def, tt, range) => (def.type === 'MG' ? (tt === 'VTT' && range >= 1 && range <= 12 ? { black: 10, ch: 0, red: 10, chRed: 0 } : null) : TABLES.toHit(def, tt, range))) as typeof TABLES.toHit,
-  toKill: ((def, ammo, range) => (def.type === 'MG' ? (ammo === 'AP' ? 6 : null) : TABLES.toKill(def, ammo, range))) as typeof TABLES.toKill,
+  toHit: ((def, tt, range) => (def.type === 'MG' || def.type === 'ATR' ? (tt === 'VTT' && range >= 1 && range <= 12 ? { black: 10, ch: 0, red: 10, chRed: 0 } : null) : TABLES.toHit(def, tt, range))) as typeof TABLES.toHit,
+  toKill: ((def, ammo, range) => (def.type === 'MG' || def.type === 'ATR' ? (ammo === 'AP' ? 6 : null) : TABLES.toKill(def, ammo, range))) as typeof TABLES.toKill,
 };
 const pz = (hex: string, tags: Record<string, string | number | boolean> = {}): PieceSpec => ({ id: 'pz', def: 'ge.pzivf2', side: 'ge', hex, tags: { vca: 0, ca: 0, ...tags } });
 /** A 6 FP HMG, as the Starter Kit's. */
@@ -55,6 +55,13 @@ describe('a MG hit\'s Collateral Attack uses the MG\'s own IFT FP (SK4 7.12; ASL
     const s = toNextTurn(engine, r.state);
     expect(s.attacker).toBe('ge');
     expect(s.pieces['pz']).toBeDefined();
+  });
+
+  it('D.8 table note 2: an ATR hit that does nothing to the AFV attacks its CE crew on the ATR\'s own 1 FP column', () => {
+    const { engine, state } = game([2, 3, 5, 4], { ce: true }, 'ru.ATR');
+    const r = fire(engine, state);
+    expect(ev(r, 'sk3.toKill')[0]).toMatchObject({ result: 'none' });
+    expect(ev(r, 'sk3.collateral')[0]).toMatchObject({ target: 'pz', column: 1, drm: 2, dr: [5, 4] });
   });
 
   it('a BU AFV takes no Collateral Attack', () => {

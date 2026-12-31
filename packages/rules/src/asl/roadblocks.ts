@@ -162,7 +162,8 @@ export function vehicleWallTem(env: QueryEnv, vehicleId: PieceId, from: LocId, f
   const v = pieceOf(env, vehicleId);
   if (v.loc.kind !== 'hex') return null;
   const hex = v.loc.hex;
-  const obs = env.query('los.hexsides', {}, []).filter((o) => ((o.a === hex || o.b === hex) && levelOf(env, hex) === o.level) || o.extension.some((e) => e.hex === hex));
+  // "Hedges do not create HD status" (B9.36).
+  const obs = env.query('los.hexsides', {}, []).filter((o) => o.kind !== 'hedge' && (((o.a === hex || o.b === hex) && levelOf(env, hex) === o.level) || o.extension.some((e) => e.hex === hex)));
   if (!obs.length) return null;
   const map = statics(env).map;
   const base = heightOf(env, hex);
@@ -228,8 +229,9 @@ function wallTemCore(env: QueryEnv, attack: FireAttackCtx, unitId: PieceId): { d
   // Beneath an entrenchment its +2 stands in for the hex TEM already (B27.3). A vehicle is HD to Direct Fire ordnance
   // through the wall instead (B9.36, `asl/hullDown.ts`); "if attacked by non-ordnance, the vehicle (but not its PRC)
   // receives the wall TEM (or in-hex TEM)" (B9.36) as any unit does (B9.31): an IFT attack on its crew. A MG To Kill
-  // attack secures a hit on the To Hit Table, so it is ordnance there (A9.61, the Index's "Ordnance"). No PRC exist here.
-  if (isEntrenched(p) || (isVehicleDef(defOf(env, p)) && attack.ordnance)) return { delta: 0, tem: 0, o: null, wa: false };
+  // attack secures a hit on the To Hit Table, so it is ordnance there (A9.61, the Index's "Ordnance"). Its Passengers and
+  // Riders ("but not its PRC") never take the wall TEM.
+  if (isEntrenched(p) || p.loc.kind === 'aboard' || (isVehicleDef(defOf(env, p)) && attack.ordnance)) return { delta: 0, tem: 0, o: null, wa: false };
   const walls = wallTems(env, attack, p);
   const hexTem = attack.snap ? 0 : Math.max(0, env.query('hex.tem', { hex: attack.target }, 0));
   const wa = p.loc.kind === 'hex' && walls.some((w) => !w.extension && hasWaOver(env, p, w.o));

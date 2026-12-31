@@ -1,4 +1,4 @@
-import type { Ctx, PieceId, QueryEnv, RuleModule } from '@asl/engine';
+import type { Ctx, HexId, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { defOf, hexOf, isPersonnelDef, isVehicleDef, otherSide, statics } from '../common/pieces';
 import { locOf, type LocId } from '../common/location';
 import type { IftResult } from '../common/statics';
@@ -10,12 +10,14 @@ import { aspectHit } from '../sk3/toKill';
 import type { Facing } from '../sk3/facing';
 import { inMotion, isCe, isImmobile, isMovingTarget, isWreck, vehicle } from '../sk3/status';
 import { otExposedParts } from '../sk3/vehicleFire';
-import { applyVehicleEffect, crewTakesResult } from '../sk3/vehicleStatus';
+import { applyVehicleEffect, ceDrmOf, crewTakesResult } from '../sk3/vehicleStatus';
+import { prcCollateral } from './prc';
 import { isConcealed } from '../sk4/status';
 import { dropConcealment } from '../sk4/concealment';
 import { FT_HIDDEN_VEHICLE, unseenTarget } from './flamethrower';
 import { isCz } from './concealment';
 import type { FtUnseenTarget } from '../sk3/infantryVsAfv';
+import { unarmoredAspect, vsUnarmoredAspect } from './partialArmor';
 
 /*
  * A Molotov Cocktail against an AFV (ASLRB A22.612; C7.34, C7.344, C7.21, C7.22, C7.5, C7.6, C3.9, D3.2, D.8, D.8A, D.8B):
@@ -99,6 +101,25 @@ const isFt = (env: QueryEnv, id: PieceId) => !!env.state.pieces[id] && sw(env, p
 const loneFt = (env: QueryEnv, decl: FireDeclaration) => decl.units.length === 0 && decl.sw.length === 1 && isFt(env, decl.sw[0]!);
 
 /** The MOL To Kill number against `v` (C7.34, C7.344, C7.21, C7.22, A22.612), with its explanation. */
+/**
+ * U.S. Vehicle Note 51 SURVIVAL: "repeat the original attack, using its original DR but now vs the AFV and adding an extra +2
+ * ... DRM as well as all other DRM applicable to that AFV". The MOL To Kill DR that eliminated an LVT4 (an Original DR equal to
+ * its TK#: a lower one burns it, and a burning LVT4's cargo is lost with it), against the AFV aboard it: the same dice place the
+ * hit, the MOL TK# of that AFV's Aspect, and `extra` added to the DR.
+ */
+function molRepeatOnAfv(ctx: Ctx, o: { thrower: PieceId; from: LocId; fromHex: HexId; dice: [number, number]; moving: PieceId[] | undefined }, afvId: PieceId, extra: number) {
+  const v = pieceOf(ctx, afvId);
+  if (!vehicle(ctx, v)) return;
+  const sameHex = hexOf(ctx.state, v) === o.fromHex;
+  const hit = aspectHit(ctx, afvId, o.fromHex, o.dice);
+  const facing: Facing = sameHex ? 'rear' : hit.facing;
+  const { tk, explain } = molTk(ctx, afvId, o.from, hit.location, facing, isMoving(ctx, afvId, o.moving));
+  const dr = o.dice[0] + o.dice[1];
+  const result = dr + extra <= tk ? 'kill' : 'none';
+  ctx.emit('sk3.toKill', { weapon: o.thrower, target: afvId, ammo: 'MOL', ch: false, location: hit.location, facing, af: 0, tk: MOL_TK, modifiedTk: tk, finalTk: tk, dr: o.dice, result, explain, drm: extra, drmExplain: [{ id: 'asl.lvt4.repeat', label: `+${extra} aboard a destroyed LVT4 (U.S. Vehicle Note 51)` }] });
+  if (result === 'kill') applyVehicleEffect(ctx, afvId, 'wreck', `MOL, repeated on the AFV aboard the LVT4 (TK ${tk}, DR ${dr}+${extra})`);
+}
+
 export function molTk(env: QueryEnv, v: PieceId, from: LocId, location: 'hull' | 'turret', facing: Facing, moving: boolean): { tk: number; explain: { id: string; label: string }[] } {
   const p = pieceOf(env, v);
   const d = vehicle(env, p)!;
@@ -153,7 +174,8 @@ function molToKill(ctx: Ctx, decl: FireDeclaration, pre: FireAttackCtx, dice: [n
   }
   const vid = unseen ? unseen.vehicle : decl.vsVehicle!;
   const v = vid ? ctx.state.pieces[vid] : undefined;
-  if (!v || !vehicle(ctx, v) || isWreck(v) || locOf(ctx.state, v) !== decl.target) {
+  // A non-burning wreck predesignated is attacked as the original vehicle (D10.1); one that has begun to burn is not.
+  if (!v || !vehicle(ctx, v) || (isWreck(v) && !ctx.query('fire.wreckTarget', { piece: v.id }, false)) || locOf(ctx.state, v) !== decl.target) {
     unseen?.none(ctx);
     return;
   }
@@ -165,24 +187,39 @@ function molToKill(ctx: Ctx, decl: FireDeclaration, pre: FireAttackCtx, dice: [n
   const sameHex = hexOf(ctx.state, v) === fromHex;
   const hit = aspectHit(ctx, v.id, fromHex, dice);
   const facing: Facing = sameHex ? 'rear' : hit.facing;
-  const { tk, explain } = molTk(ctx, v.id, from, hit.location, facing, isMoving(ctx, v.id, moving));
   const dr = dice[0] + dice[1];
+  // A hit on a Partially Armored AFV's unarmored Aspect attacks it per A7.308: the ★ Vehicle line with the attack's FP, the same
+  // DR (Q&A [K33] to A22.34, A22.612, A23.5, C3.9 & D1.22).
+  if (unarmoredAspect(ctx, v, hit.location, facing)) {
+    const seen = { ...pre, parts: pre.parts.filter((p) => firerLos(ctx, partLoc(ctx, p), decl).clear) };
+    const { molVsAfv: _mv, ...asIft } = seen;
+    void _mv;
+    if (vsUnarmoredAspect(ctx, { weapon: thrower, vehicle: v.id, location: hit.location, facing, fp: attackFp(ctx, asIft), dr }, {})) return;
+  }
+  const { tk, explain } = molTk(ctx, v.id, from, hit.location, facing, isMoving(ctx, v.id, moving));
   const result = dr <= tk ? 'kill' : 'none';
   ctx.emit('sk3.toKill', { weapon: thrower, target: v.id, ammo: 'MOL', ch: false, location: hit.location, facing, af: 0, tk: MOL_TK, modifiedTk: tk, finalTk: tk, dr: dice, result, explain });
   if (result === 'kill') {
-    applyVehicleEffect(ctx, v.id, 'wreck', `MOL (TK ${tk}, DR ${dr}${dr === tk ? ': eliminated, ASLRB C7.5' : ': a burning wreck, ASLRB C7.6'})`);
+    applyVehicleEffect(ctx, v.id, 'wreck', `MOL (TK ${tk}, DR ${dr}${dr === tk ? ': eliminated, ASLRB C7.5' : ': a burning wreck, ASLRB C7.6'})`, {
+      // U.S. Vehicle Note 51: repeated against an AFV aboard the LVT4 it destroyed (`molRepeatOnAfv`).
+      repeat: (c, afv, extra) => molRepeatOnAfv(c, { thrower, from, fromHex, dice, moving }, afv, extra),
+    });
     return;
   }
   // The Specific Collateral Attack on the Vulnerable PRC (D.8A): the Small Arms FP and the MOL's 4, the same DR, the CE DRM only.
   const sighted = { ...pre, parts: pre.parts.filter((p) => firerLos(ctx, partLoc(ctx, p), decl).clear) };
   const vulnerable = isCe(v) || (!!d.openTopped && otExposedParts(ctx, sighted, v.id).length === sighted.parts.length && sighted.parts.length > 0);
-  if (!vulnerable) return;
   const { molVsAfv: _m, ...plain } = sighted;
   const fp = attackFp(ctx, plain);
   const column = iftColumn(ctx, fp);
   if (column === null) return;
-  const res: IftResult = statics(ctx).tables.ift(column, dr + d.ceDrm);
-  ctx.emit('sk3.collateral', { weapon: thrower, target: v.id, column, dr: dice, drm: d.ceDrm, result: res });
+  // Its Passengers and Riders take it too (D.8 table note 8), with their own CE DRM (`asl/prc.ts`).
+  prcCollateral(ctx, { vehicle: v.id, column, originalDr: dr, kind: 'specific', reason: 'Specific Collateral Attack (MOL, ASLRB A22.612, D.8A)' });
+  if (!vulnerable) return;
+  // The CE DRM of the Target Facing the MOL came through (D5.31).
+  const ceDrm = ceDrmOf(ctx, v.id, { facing });
+  const res: IftResult = statics(ctx).tables.ift(column, dr + ceDrm);
+  ctx.emit('sk3.collateral', { weapon: thrower, target: v.id, column, dr: dice, drm: ceDrm, result: res });
   crewTakesResult(ctx, v.id, res, 'Collateral Attack (MOL, ASLRB A22.612)');
 }
 

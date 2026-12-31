@@ -9,14 +9,16 @@ import { COUNTERS, RU_VS_GE, act, makeEngine } from './fixtures';
 /*
  * A smoke dispenser with a superscripted date on the counter back is there only from that date, and its usage number
  * may change with the date, as a Depletion Number does (SK4 6.2, 7.5; SK4 Japanese Vehicle Notes: "sD becomes
- * available in 1944—as signified by the superscript '4+'"). The Panther G's back reads "sN7⁴/8⁵".
+ * available in 1944—as signified by the superscript '4+'"). The Panther G's back reads "sN7⁴/8⁵": an sN's "⁴" is July
+ * 1944 on ("Beginning in July 1944, certain German AFV are equipped with [the Nahverteidigungswaffe]", SK4 Close Combat
+ * sidebar; "a scenario set in 7-12/44 (inclusive)", ASLRB D13.34).
  */
 
 const panther: CounterDef = {
   ...(COUNTERS['ge.pzivf2'] as VehicleDef),
   id: 'ge.pzvg',
   name: 'PzKw VG',
-  smoke: [{ kind: 'sN', n: 7, steps: [{ n: 7, from: { year: 1944 } }, { n: 8, from: { year: 1945 } }] }],
+  smoke: [{ kind: 'sN', n: 7, steps: [{ n: 7, from: { year: 1944, month: 7 } }, { n: 8, from: { year: 1945 } }] }],
 };
 
 /** The Germans move; a buttoned-up Panther G in yM8 (the sN needs a BU crew). */
@@ -43,8 +45,14 @@ describe('a dated smoke dispenser (SK4 7.5, 6.2)', () => {
     expect(engine.validate(s, { type: 'vmove.smoke', side: 'ge', decisionId: engine.currentDecision(s)!.id } as never)).toMatch(/no smoke dispenser/);
   });
 
-  it('in 1944 it is sN7: offered, and used at 7', () => {
+  it('not before July 1944: none on 24 June 1944 (SK4 Close Combat sidebar, D13.34)', () => {
     const { engine, s } = started('24 June 1944', 6);
+    expect(smokeDispenser(engine.env(s), vehicle(engine.env(s), s.pieces['pz']!)!)).toBeUndefined();
+    expect(engine.legalActions(s, 'ge').some((a) => a.type === 'vmove.smoke')).toBe(false);
+  });
+
+  it('from July 1944 it is sN7: offered on 10 August 1944, and used at 7', () => {
+    const { engine, s } = started('10 August 1944', 8);
     expect(engine.legalActions(s, 'ge').some((a) => a.type === 'vmove.smoke')).toBe(true);
     const r = act(engine, s, { type: 'vmove.smoke' });
     expect(r.events.find((e) => e.type === 'sk3.vehicle.smoke')!.payload).toMatchObject({ kind: 'sN', n: 7, placed: true, hex: 'yM8' });
@@ -56,7 +64,7 @@ describe('a dated smoke dispenser (SK4 7.5, 6.2)', () => {
   });
 
   it('is shown with its dates', () => {
-    expect(smokeDispenserLabel((panther as VehicleDef).smoke![0]!)).toBe('sN7 (1944+) / 8 (1945+)');
+    expect(smokeDispenserLabel((panther as VehicleDef).smoke![0]!)).toBe('sN7 (7/1944+) / 8 (1945+)');
     expect(smokeDispenserLabel({ kind: 'sD', n: 6 })).toBe('sD6');
   });
 });

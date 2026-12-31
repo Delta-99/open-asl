@@ -8,9 +8,11 @@ import { weightedPicker } from '../src';
  * ground level only, so no piece is ever at a level, sub-Location (but a card's Cave) or position, and every hex marker is
  * keyed by a plain hex id. Null when it holds, else what breaks it.
  */
-export function skLocationViolation(state: GameState): string | null {
+export function skLocationViolation(state: GameState, upperLevels: readonly string[] = []): string | null {
   // A card's Caves SSR makes each Cave hex hold a Cave Location, `<hex>:cave` (ASLRB A2.8, G11): the one sub-Location an SK game has.
-  for (const p of Object.values(state.pieces)) if (p.loc.kind === 'hex' && ('level' in p.loc || ('sub' in p.loc && p.loc.sub !== 'cave') || 'pos' in p.loc)) return `${p.id} at ${JSON.stringify(p.loc)}`;
+  // `upperLevels`: hexes a module gives a building level (a historical module's own rule).
+  for (const p of Object.values(state.pieces))
+    if (p.loc.kind === 'hex' && (('level' in p.loc && !upperLevels.includes(p.loc.hex)) || ('sub' in p.loc && p.loc.sub !== 'cave') || 'pos' in p.loc)) return `${p.id} at ${JSON.stringify(p.loc)}`;
   for (const k of Object.keys(state.hexMarkers)) if (k.includes(':')) return `hex marker key ${k}`;
   return null;
 }
@@ -36,10 +38,16 @@ export function turnBoundaryCheck(id: string) {
       if (m?.['hth'] === 'gurkha') expect(!!(m['cc'] || m['melee']), `${id}: a Gurkha Hand-to-Hand marker in ${hex} with no CC or Melee`).toBe(true);
     // A Fire Lane lasts at most its MPh (ASLRB A9.223): its record is gone by the next Player Turn.
     expect(state.ext['asl.fireLanes'], `${id}: a Fire Lane record outlived its MPh`).toBeUndefined();
+    // A vehicular Overrun and its Reaction Fire belong to their MPh (ASLRB D7.1, D7.2, C5.64): no record of them outlives it.
+    for (const k of ['asl.ovr', 'asl.ovr.vbmDecl', 'asl.ovr.paatc', 'asl.ovr.done', 'asl.ovrReaction', 'asl.rfDone', 'asl.ovr.thVoided'])
+      expect(state.ext[k], `${id}: the Overrun record ${k} outlived its MPh`).toBeUndefined();
     // The ATTACKER's WP Locations wait for their Flame DR at the end of his MPh (ASLRB A24.32): none outlives the Player Turn.
     expect(state.ext['asl.wpFlame'], `${id}: a WP Flame DR record outlived its MPh`).toBeUndefined();
     // A side's Voluntary Break step belongs to its rout step (ASLRB A10.41): no record of it outlives the RtPh.
     expect(state.ext['asl.volBreak'], `${id}: a Voluntary Break step outlived its RtPh`).toBeUndefined();
+    // A secret Bog DR and dr belong to their vehicle's MPh (ASLRB D8.23); a drift choice to its move (B21.121).
+    expect(state.ext['asl.secretBog'], `${id}: a secret Bog record outlived its MPh`).toBeUndefined();
+    expect(state.ext['asl.drift'], `${id}: a pending drift outlived its move`).toBeUndefined();
     // A rout and its designated destination belong to their RtPh (SK1 3.6; ASLRB A10.51): no rout record outlives it.
     expect(state.ext['sk1.rout'], `${id}: a rout record outlived its RtPh`).toBeUndefined();
     // A Close Combat belongs to its CCPh (or its MPh, after an Infantry OVR): no CC record, announcement or Withdrawal

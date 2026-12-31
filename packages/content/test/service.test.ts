@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_SCENARIOS, armyOf, isPlayable, scenarioYear, serviceCatalogue } from '../src';
 
-const ARMIES = ['american', 'german', 'russian', 'british', 'canadian', 'free-french', 'italian', 'greek', 'dutch', 'japanese'];
+const ARMIES = ['american', 'german', 'russian', 'british', 'canadian', 'free-french', 'italian', 'greek', 'dutch', 'japanese', 'chinese'];
 // Scenarios players can play: the decorations count every one of them, so each needs its place in the war.
 const playable = ALL_SCENARIOS.filter((s) => isPlayable(s) && !s.devOnly && s.product !== 'demo'
   && s.product !== 'jay-examples');
@@ -10,7 +10,8 @@ describe('the decorations’ view of the scenarios', () => {
   it.each(playable.map((s) => [s.id, s] as const))('%s has a theatre, a year and an army for each side', (_id, s) => {
     expect(s.service, 'service tags').toBeDefined();
     const year = scenarioYear(s);
-    expect(year).toBeGreaterThanOrEqual(1939);
+    // From July 1937, when the war in China began.
+    expect(year).toBeGreaterThanOrEqual(1937);
     expect(year).toBeLessThanOrEqual(1945);
     for (const sd of s.sides) expect(ARMIES).toContain(armyOf(s, sd.side));
     // A scenario's two sides are never the same army.

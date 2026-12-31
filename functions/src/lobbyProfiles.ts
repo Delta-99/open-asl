@@ -70,7 +70,9 @@ export const ensurePublicProfile = onCall(async (req) => {
       break;
     }
     const normalized = normalizeNickname(nickname);
-    tx.create(profileRef, publicFrom(uid, user, nickname, normalized));
+    // Products the account verified before it had a profile: the public collection starts with them.
+    const owned = (await tx.get(db.collection(`${COL.users}/${uid}/entitlements`))).docs.map((d) => d.id);
+    tx.create(profileRef, { ...publicFrom(uid, user, nickname, normalized), ...(owned.length ? { collection: owned } : {}) });
     tx.create(db.collection(COL.nicknames).doc(normalized), { uid, current: normalized, alias: false, createdAt: now() });
     tx.update(userRef(uid), { displayName: nickname, updatedAt: now() });
   });

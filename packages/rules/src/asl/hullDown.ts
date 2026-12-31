@@ -1,5 +1,5 @@
 import type { Ctx, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
-import { byId, otherSide, statics, swHeldBy } from '../common/pieces';
+import { byId, defOf, otherSide, statics, swHeldBy } from '../common/pieces';
 import { hexOfLoc, locOf, type LocId } from '../common/location';
 import type { HexsideObstacle } from '../common/statics';
 import type { FireAttackCtx } from '../sk1/fire';
@@ -9,14 +9,19 @@ import { OP, type ResolveHitFn, type ShotCtx } from '../sk2/ordnance';
 import { hitLocation } from '../sk3/facing';
 import { isWreck, vehicle } from '../sk3/status';
 import { vehicleMgOf } from '../sk3/vehicleMg';
+import { isArmoredCupola, isDugInAfv } from './dugIn';
 import { isEntrenchedVehicle } from './entrenchments';
+import { crestHullDownTo } from './hdManeuver';
 import { vehicleWallTem } from './roadblocks';
 import { hasWaOver } from './wallAdvantage';
+import { vbmOf } from './vbm';
 
 /*
- * Hull Down (ASLRB D4.2–D4.223, C3.9) for the two fortification cases that make a vehicle HD: a vehicle beneath a trench
- * or A-T Ditch (B27.52 "is considered HD") and one fired on through a roadblock (wall) hexside whose TEM it is subject to
- * (B9.36, D4.21). Nothing is recorded: the status is worked out from the board for each firer.
+ * Hull Down (ASLRB D4.2–D4.223, C3.9): a vehicle beneath a trench or A-T Ditch (B27.52 "is considered HD"), one fired on
+ * through a roadblock (wall) hexside whose TEM it is subject to (B9.36, D4.21), one whose HD Maneuver Attempt placed a HD
+ * counter on Crest Line hexsides the fire crosses from at least one level lower (D4.221, `asl/hdManeuver.ts`; to and from a
+ * vehicle in Bypass the fire is traced to its CAFP, D2.32, so the hexsides are those that LOS crosses), and a Dug-In
+ * AFV, HD to all Direct Fire (D9.54, `asl/dugIn.ts`). The status is worked out from the board for each firer.
  * - Only Direct Fire ordnance (D4.2 "making that portion of the target incapable of being hit by Direct Fire ordnance"):
  *   never Indirect Fire (D4.2, B9.34), never an IFT attack by small arms or a MG (B9.36: a non-ordnance attack meets the
  *   wall TEM, `asl/roadblocks.ts`). A MG's To Kill attack secures a hit on the To Hit Table first, so it is ordnance (A9.61).
@@ -28,15 +33,22 @@ import { hasWaOver } from './wallAdvantage';
  *   `asl/hullDownChoice.ts`); no Height Advantage against a target HD to the firer (D4.22).
  * - B9.33: the firer's elevation advantage reduces the wall's TEM, and "in a similar manner" the trench's: at 0 HD is
  *   negated; at +1 the colored dr is one less for the Location of Hit only.
- * - D4.223: a non-MA/CMG bow-mounted weapon (the BMG) may not fire at a target the firing vehicle is HD to.
+ * - D4.223: a non-MA/CMG bow-mounted weapon (the BMG, a bow SA, a bow FT that is not the MA) may not fire at a target the
+ *   firing vehicle is HD to. A turreted SA may (Q&A to D4.223 & Russian Vehicle Note 21).
  * The trench +2 is the vehicle's TEM against everything else (B27.3: Indirect Fire, IFT attacks on its crew; Q&A [K33] to
- * B27.52, C1.55 & D9.54), in `asl/entrenchments.ts`. Not here: the HD Maneuver Attempt on a Crest Line (D4.22–D4.222),
- * aircraft (D4.2's Aerial AF), and the Dug-In AFV of D9.54 (the Starter Kit's dig-in SSR stays as it is).
+ * B27.52, C1.55 & D9.54), in `asl/entrenchments.ts`. Not here: aircraft (D4.2's Aerial AF).
  */
 
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /** Whether `vehicle` is HD to Direct Fire from `from` by a rule of its own (an amphibian in a Water Obstacle, ASLRB D16.3). */
+    'vehicle.waterHd': { ctx: { vehicle: PieceId; from: LocId }; value: boolean };
+  }
+}
+
 export interface HullDown {
-  /** Beneath a trench (B27.52) or behind a wall/roadblock hexside (B9.36). */
-  kind: 'trench' | 'wall';
+  /** Beneath a trench (B27.52), behind a wall/roadblock hexside (B9.36), behind its HD counter's Crest Line hexsides (D4.221), Dug-In (D9.54), or an amphibian afloat (D16.3). */
+  kind: 'trench' | 'wall' | 'crest' | 'dugIn' | 'water';
   /** The TEM that makes it HD after the firer's elevation advantage (B9.33): 2, or 1 for the -1 colored dr. */
   tem: number;
   /** The wall hexside (B9.36). */
@@ -55,7 +67,7 @@ const choseTem = (env: QueryEnv, vehicleId: PieceId) => {
  * Whether vehicle `vehicleId` is Hull Down to Direct Fire ordnance from Location `from`, and why; `firerWaOver` says
  * whether the firer holds WA over a wall hexside (B9.31). `choice: false` ignores the owner's choice of in-hex TEM.
  */
-export function hullDownTo(env: QueryEnv, vehicleId: PieceId, from: LocId, firerWaOver: (o: HexsideObstacle) => boolean, opts: { choice?: boolean } = {}): HullDown | null {
+export function hullDownTo(env: QueryEnv, vehicleId: PieceId, from: LocId, firerWaOver: (o: HexsideObstacle) => boolean, opts: { choice?: boolean; fromCafp?: number } = {}): HullDown | null {
   const v = env.state.pieces[vehicleId];
   if (!v || !vehicle(env, v) || isWreck(v) || v.loc.kind !== 'hex') return null;
   if (opts.choice !== false && choseTem(env, vehicleId)) return null;
@@ -68,6 +80,11 @@ export function hullDownTo(env: QueryEnv, vehicleId: PieceId, from: LocId, firer
   }
   const wall = vehicleWallTem(env, vehicleId, from, firerWaOver);
   if (wall) out.push({ kind: 'wall', tem: wall.tem, obstacle: wall.o });
+  // D4.221: behind its HD counter to fire from at least one level lower; D9.54: a Dug-In AFV to all Direct Fire.
+  if (crestHullDownTo(env, vehicleId, from, opts.fromCafp)) out.push({ kind: 'crest', tem: 2 });
+  // An Armored Cupola is not HD (D9.53), though it is otherwise a Dug-In tank here.
+  if (isDugInAfv(env, v) && !isArmoredCupola(env, v)) out.push({ kind: 'dugIn', tem: 2 });
+  if (env.query('vehicle.waterHd', { vehicle: vehicleId, from }, false)) out.push({ kind: 'water', tem: 2 });
   return out.sort((a, b) => b.tem - a.tem)[0] ?? null;
 }
 
@@ -76,7 +93,14 @@ export function hullDownToFirer(env: QueryEnv, vehicleId: PieceId, firer: PieceI
   const f = env.state.pieces[firer];
   const from = f && locOf(env.state, f);
   if (!from) return null;
-  return hullDownTo(env, vehicleId, from, (o) => hasWaOver(env, f, o), opts);
+  const fromCafp = firerCafp(env, f);
+  return hullDownTo(env, vehicleId, from, (o) => hasWaOver(env, f, o), { ...opts, ...(fromCafp === undefined ? {} : { fromCafp }) });
+}
+
+/** The CAFP a firer's shot is traced from (D2.32): its own as a vehicle in Bypass, its vehicle's for a weapon it holds or a unit aboard. */
+function firerCafp(env: QueryEnv, f: Piece): number | undefined {
+  const carrier = f.loc.kind === 'held' || f.loc.kind === 'aboard' ? env.state.pieces[f.loc.by] : f;
+  return vbmOf(env.state, carrier)?.cafp;
 }
 
 /** HD to whatever is at Location `loc` (D4.223 "HD to that target's position"): any unit there holding WA over the wall counts. */
@@ -89,6 +113,8 @@ export function hullDownToLoc(env: QueryEnv, vehicleId: PieceId, loc: LocId): Hu
 /** HD against an ordnance shot: Direct Fire only (a mortar's fire is Indirect, C.1). */
 export function shotHullDown(env: QueryEnv, sc: ShotCtx, vehicleId: PieceId | undefined, opts: { choice?: boolean } = {}): HullDown | null {
   if (!vehicleId || sc.def.type === 'MTR') return null;
+  // An Underbelly Hit attempt is at an AFV on top of the hexside it crosses: no HD, the wall adds nothing (D4.3, D4.32).
+  if (sc.shot.underbelly) return null;
   return hullDownToFirer(env, vehicleId, sc.firer, opts);
 }
 
@@ -99,8 +125,12 @@ export function hdHitLocation(dice: [number, number], ch: boolean, hd: HullDown)
 }
 
 /** How the HD status reads in a DRM list or log line. */
+/** Why a vehicle is HD, for a label: where it stands and the rule. */
+export const hullDownWhy = (kind: HullDown['kind']): string =>
+  kind === 'trench' ? 'beneath the trench (B27.52)' : kind === 'wall' ? 'behind the roadblock (B9.36)' : kind === 'crest' ? 'behind the Crest Line (D4.221)' : kind === 'water' ? 'afloat in a Water Obstacle (D16.3)' : 'Dug-In (D9.54)';
+
 export function hullDownLabel(hd: HullDown): string {
-  const why = hd.kind === 'trench' ? 'beneath the trench (B27.52)' : 'behind the roadblock (B9.36)';
+  const why = hullDownWhy(hd.kind);
   return `Hull Down ${why}: only a turret hit counts${hd.tem === 1 ? '; -1 colored dr for its Location (B9.33)' : ''}`;
 }
 
@@ -176,16 +206,40 @@ export const aslHullDownModule: RuleModule = {
       apply(v, { decl }, env) {
         if (v) return v;
         for (const id of decl.sw) {
-          const mg = vehicleMgOf(env, id);
-          if (mg?.kind !== 'bmg') continue;
-          const hd = hullDownToLoc(env, mg.vehicle, decl.target);
-          if (hd) return `Hull Down ${hd.kind === 'trench' ? 'beneath the trench' : 'behind the roadblock'}: the bow MG cannot fire at ${hexOfLoc(decl.target)} (ASLRB D4.223)`;
+          const why = bowHullDownIllegal(env, id, decl.target);
+          if (why) return why;
         }
         return null;
       },
     });
+    // The same for a bow SA (or a bow MG) firing as ordnance (D4.223; a MG's To Kill attack is ordnance, A9.61).
+    r.contribute({ id: 'asl.hd.bowOrdnance', query: 'ordnance.illegal', ref: 'ASLRB D4.223', apply: (v, { shot }, env) => v ?? bowHullDownIllegal(env, shot.weapon, shot.target) });
   },
 };
+
+/** What a Non-MA/CMG bow-mounted weapon of a vehicle is (D4.223): its BMG, a bow SA, a bow FT that is not the MA; null for any other weapon. */
+export function bowWeapon(env: QueryEnv, weapon: PieceId): { vehicle: PieceId; what: string } | null {
+  const mg = vehicleMgOf(env, weapon);
+  if (mg) return mg.kind === 'bmg' ? { vehicle: mg.vehicle, what: 'the bow MG' } : null;
+  const w = env.state.pieces[weapon];
+  if (!w || w.loc.kind !== 'held') return null;
+  const d = defOf(env, w);
+  if (d.kind !== 'sw') return null;
+  if (d.vehicleSa?.mount === 'B') return { vehicle: w.loc.by, what: 'the bow Secondary Armament' };
+  if (d.vehicleFt?.mount === 'B' && !d.vehicleFt.ma) return { vehicle: w.loc.by, what: 'the bow FT' };
+  return null;
+}
+
+/** Why `weapon` may not fire at `loc`: a Non-MA/CMG bow-mounted weapon of a vehicle HD to that position (D4.223), or null. */
+export function bowHullDownIllegal(env: QueryEnv, weapon: PieceId, loc: LocId): string | null {
+  const bow = bowWeapon(env, weapon);
+  if (!bow) return null;
+  const hd = hullDownToLoc(env, bow.vehicle, loc);
+  return hd ? `Hull Down ${hullDownPlace(hd.kind)}: ${bow.what} cannot fire at ${hexOfLoc(loc)} (ASLRB D4.223)` : null;
+}
+
+/** Where a HD vehicle is, for a refusal: beneath the trench, behind the roadblock or Crest Line, Dug-In. */
+const hullDownPlace = (kind: HullDown['kind']): string => (kind === 'trench' ? 'beneath the trench' : kind === 'wall' ? 'behind the roadblock' : kind === 'crest' ? 'behind the Crest Line' : kind === 'water' ? 'afloat' : 'Dug-In');
 
 /** The BMG of a vehicle, and why it may not fire at `loc` while the vehicle is HD to it (D4.223), for the wheel. */
 export function bmgHullDownIllegal(env: QueryEnv, v: Piece, loc: LocId): string | null {

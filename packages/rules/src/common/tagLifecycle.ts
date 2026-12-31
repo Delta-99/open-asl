@@ -1,4 +1,5 @@
 import type { GameState } from '@asl/engine';
+import { MODULE_TAG_LIFECYCLE } from '../commercial/tags';
 
 /**
  * How long each piece tag lives. Every tag a rules module sets must be listed here (the random self-play tests fail on
@@ -6,13 +7,23 @@ import type { GameState } from '@asl/engine';
  * - `playerTurn`: it belongs to one Player Turn (a fire marker, "moved", "used its smoke dispenser"). It must be gone
  *   when the next Player Turn's Rally Phase begins: the self-play tests check every turn boundary.
  * - `lasting`: it may stay across Player Turns (broken, CX until the next MPh, a Covered Arc, a wreck, scenario data).
- *   Tags keyed by a turn or phase string (`ceChanged`, `radioTurn`) are lasting: the key expires them.
+ *   Tags keyed by a turn or phase string (`radioTurn`) are lasting: the key expires them.
+ * - `cgDate`: a Campaign Game tag set in the Refit Phase for the next CG Date's setup (the Setup Area a unit is Retained
+ *   in, a Gun's last Location). It outlives Player Turns and the scenario's end, and must be gone when the next date's
+ *   setup ends: the campaign tests check every date boundary. Player Turn checks treat it as `lasting`.
  * A Bounding First Fire marker that nothing cleared froze vehicles for the rest of a game;
  * this list and its check exist so that cannot happen again unnoticed.
  */
-export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
+export type TagLifecycle = 'playerTurn' | 'lasting' | 'cgDate';
+export const TAG_LIFECYCLE: Record<string, TagLifecycle> = {
+  // The tags of the historical modules installed with this build (their own rules).
+  ...MODULE_TAG_LIFECYCLE,
   // SK1 (sk1/status T)
   broken: 'lasting',
+  /** Full ASL (asl/vehicleBlaze): a vehicle caught in a terrain Blaze, keyed by the phase it was caught in (ASLRB B25.4); off when it is no longer in a Blaze, eliminated at its side's next MPh end. */
+  inBlaze: 'lasting',
+  /** Full ASL (asl/armoredAssault): Infantry that moved with an AFV in Armored Assault, the AFV's id; its +1 while it stays Stopped with them (ASLRB D9.31). */
+  armoredAssaulted: 'playerTurn',
   pinned: 'playerTurn',
   cx: 'lasting',
   cxPrev: 'playerTurn',
@@ -25,6 +36,8 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   /** The SW a unit fired this Player Turn (SK1 4.0, ASLRB A7.351); off with `firedSw`. */
   swUsed: 'playerTurn',
   mgHelped: 'playerTurn',
+  /** Full ASL (asl/vehicleMgFirers): the unit aboard that fired this vehicle MG this Player Turn (U.S. Vehicle Note E, A15.23); off as the next Player Turn begins. */
+  mgFiredBy: 'playerTurn',
   /** Full ASL (asl/swSelfDestruction): weapons a unit deliberately malfunctioned this fire phase (ASLRB A9.73); off as the phase ends. */
   swMalfed: 'playerTurn',
   /** Full ASL (asl/dismantled): a dismantled weapon (ASLRB A9.8); off when reassembled. */
@@ -49,6 +62,24 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   humanWave: 'playerTurn',
   /** Full ASL (asl/humanWave): the Range counter (ASLRB A25.2321); off when the unit takes its range to the HW Hex Grain back down, or as the MPh ends. */
   hwRange: 'playerTurn',
+  /** Full ASL (asl/wagons): a wagon's Gallop this MPh, holding the hex of its latest Wreck Check (ASLRB D12.4); off as the MPh ends. */
+  wagonGallop: 'playerTurn',
+  /** Full ASL (asl/cavalry): the Horse a mounted unit Rides (ASLRB A13.1); off when it dismounts, Bails Out or leaves its Horse's Location. */
+  'cav.horse': 'lasting',
+  /** Full ASL (asl/cavalry): a Horse that moved or was dismounted this MPh, holding its MF used (ASLRB A13.31); off as the MPh ends. */
+  horseMoved: 'playerTurn',
+  /** Full ASL (asl/cavalry): a Horse's Gallop this MPh, the MF it adds (ASLRB A13.36); off as the MPh ends. */
+  cavGallop: 'playerTurn',
+  /** Full ASL (asl/cavalryWave): a Cavalry Wave participant ('active', then 'ended'; ASLRB A13.62); off as the MPh ends. */
+  cavWave: 'playerTurn',
+  /** Full ASL (asl/cavalryHorses): Cavalry and horses left straddling a hexside in Bypass (ASLRB D.2); off when they leave it. */
+  cavBypass: 'lasting',
+  /** Full ASL (asl/cavalryHorses): the units that tried to capture this Horse (ASLRB A13.7, A4.44); off at the end of the RPh/MPh. */
+  cavCaptureTried: 'playerTurn',
+  /** Full ASL (asl/cavalry): a unit that dismounted this Player Turn, barred from Assault Movement (ASLRB A13.5); off as the next Player Turn begins. */
+  cavDismounted: 'playerTurn',
+  /** Full ASL (asl/cavalryCharge): a unit that declared a Charge this MPh (ASLRB A13.61): no AFPh attack; off when the next Player Turn begins. */
+  charged: 'playerTurn',
   /** Full ASL (asl/berserk): berserk (ASLRB A15.4); off when it returns to normal (A15.46, A15.431, A20.4). */
   berserk: 'lasting',
   /** Full ASL (asl/charge): a berserk unit's charge this MPh (ASLRB A15.43, A15.431); set as its MPh starts or it goes berserk moving, off as the MPh ends. */
@@ -86,6 +117,8 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   rphAction: 'playerTurn',
   dmRemove: 'playerTurn',
   repairTried: 'playerTurn',
+  // A weapon repaired once (the repair-number SSR): later malfunctions repair on its second number. Kept for the game.
+  repairedOnce: 'lasting',
   recoveredPhase: 'lasting',
   advancedInto: 'playerTurn',
   advanced: 'playerTurn',
@@ -103,6 +136,8 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   boardMf: 'playerTurn',
   /** Full ASL (asl/passengers): MF an unloaded unit has spent while it may still move on (ASLRB D6.5); off when it or another unit moves, or as the MPh ends. */
   unloadMf: 'playerTurn',
+  // D2.36, D6.5: PRC out of a vehicle in Bypass, at its CAFP until the First Fire at that expenditure is resolved.
+  vbmPrc: 'playerTurn',
   /** Full ASL (asl/passengers): the vehicle a unit unloaded from this MPh (ASLRB D6.5); off as the MPh ends. */
   unloadedFrom: 'playerTurn',
   /** Full ASL: whether the enemy was told which counter an eliminated unit was (ASLRB A12.16). */
@@ -147,15 +182,33 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   oppFirer: 'playerTurn',
   /** Full ASL: failed its Infantry OVR NTC (ASLRB A4.15, A10.1): no more movement or action that phase; cleared at the MPh end. */
   ovrFailed: 'playerTurn',
+  /** Full ASL (asl/vehicleOvr): the vehicle made an Overrun this MPh (ASLRB D7.13, D7.14): its weapons fire only in another Overrun this MPh; off as the MPh ends. */
+  ovrUsed: 'playerTurn',
   firedNonSmoke: 'playerTurn',
+  /** Full ASL (asl/ovrReaction): the CC counter on a unit, its SW and Guns after a CC Reaction Fire the vehicle survived (ASLRB D7.21): no Non-CC Reaction Fire; off as the Player Turn ends. */
+  ccRf: 'playerTurn',
+  /** Full ASL (asl/ovrPrevention): the "No Fire" counter on a Gun after its C5.64 OVR Prevention shot: no more fire this Player Turn; off as the Player Turn ends. */
+  noFire: 'playerTurn',
+  /** `paatc_<vehicle>` (sk3/paatc): passed a PAATC against that AFV this Player Turn (SK4 3.3.4; ASLRB A12.41, D7.21); off at the CCPh end. */
+  paatc: 'playerTurn',
   // SK3 (sk3/status T3)
   vca: 'lasting',
   ce: 'lasting',
   motion: 'lasting',
+  /** Full ASL (asl/reverse): in Motion while reversing, Reverse Motion (ASLRB D2.24); off with `motion`. */
+  reverseMotion: 'lasting',
+  // Full ASL VBM: the vehicle's Bypass position (ASLRB D2.32, D2.34), kept on its wreck (D2.31); off when it leaves the hex.
+  vbm: 'lasting',
+  /** Full ASL (asl/vbmFire): a turret CMG's or the vehicle's IFE/Canister last IFT attack from Bypass (ASLRB D2.321 EXC); stale once it moves or turns. */
+  vbmLastFired: 'lasting',
   movingTarget: 'lasting',
   bog: 'lasting',
   immob: 'lasting',
   dugIn: 'lasting',
+  /** Full ASL (asl/hdManeuver): the HD counter's Crest Line hexsides (ASLRB D4.221); off when the vehicle turns, starts, goes into Motion or leaves its hex. */
+  hdCrest: 'lasting',
+  /** Full ASL (asl/schuerzen): its Schuerzen are lost for the rest of the game (ASLRB D11.22). */
+  szLost: 'lasting',
   shock: 'lasting',
   stun: 'lasting',
   stunRecall: 'lasting',
@@ -171,6 +224,8 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   immobTcDue: 'playerTurn',
   /** Full ASL (asl/vehicleKills): a crew out of its vehicle this phase, in Hazardous Movement (ASLRB D5.5, D5.6); off as the phase ends or when pinned. */
   bailedOut: 'playerTurn',
+  /** Full ASL (asl/immobileBow): the phase a vehicle became Immobile, for its bow weapons' own-hex fire (ASLRB D8.5); off at that phase's end. */
+  immobilePhase: 'playerTurn',
   // A Placed DC's record (SK4 4.3; sk1/movement): set on placement, kept on the counter until its AFPh attack uses it up.
   dcPlaced: 'lasting',
   dcPlacer: 'lasting',
@@ -185,18 +240,24 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   dcSet: 'lasting',
   /** Full ASL (asl/dcSet): a hidden Set DC not yet revealed (ASLRB A23.72), seen by its owner only; off with its reveal. */
   dcSetHidden: 'lasting',
-  ceChanged: 'lasting',
+  /** The phase a vehicle changed CE/BU in, once per phase (SK4 3.7; ASLRB D5.33); cleared when the next Player Turn begins. */
+  ceChanged: 'playerTurn',
   smokeUsed: 'playerTurn',
   maDisabled: 'lasting',
   lowAmmo: 'lasting',
   bff: 'playerTurn',
   bffRof: 'playerTurn',
   mgDisabled: 'lasting',
+  /** Full ASL (asl/vehicularFt): a vehicular FT's Case A for the To Kill DR it is making (ASLRB C7.344); off once resolved. */
+  ftCaseA: 'playerTurn',
   stalled: 'playerTurn',
   mpTrail: 'playerTurn',
   motionTried: 'playerTurn',
   radioOk: 'lasting',
+  /** Full ASL (asl/platoons): a lone or breaking-off radioless AFV's NTC this MPh, 'passed' or 'failed' (ASLRB D14.23); off at the end of the Player Turn. */
+  radiolessNtc: 'playerTurn',
   radioTurn: 'lasting',
+  // Campaign Game (campaign/campaign.ts)
   tcaTurnPhase: 'playerTurn',
   maFiredPhase: 'playerTurn',
   rmgFiredPhase: 'playerTurn',
@@ -271,14 +332,103 @@ export const TAG_LIFECYCLE: Record<string, 'playerTurn' | 'lasting'> = {
   porteeTry: 'playerTurn',
   /** Full ASL (asl/towing): a vehicle whose crew abandoned it this Player Turn may not be entered (ASLRB D5.42); off at the CCPh end. */
   abandonedTurn: 'playerTurn',
+  /** Full ASL (asl/unprotectedCrew): a vehicle's crew broken inside it (ASLRB D5.311); off when it routs out at its next RtPh. */
+  crewBroken: 'lasting',
+  /** Full ASL (asl/crewCarryover): a crew counter carrying its Abandoned vehicle's Stun "+1" (ASLRB D5.34); off when it re-crews. */
+  stunPlus1: 'lasting',
+  /** Full ASL (asl/crewCarryover): the Recalled vehicle this crew Abandoned and may not re-crew (ASLRB D5.341), for good. */
+  noRecrew: 'lasting',
+  /** Full ASL (asl/scrounge): a wreck or Abandoned vehicle once scrounged (ASLRB D10.5), for good. */
+  scrounged: 'lasting',
+  /** Full ASL (asl/vehicleDisabled): the vehicle weapons under a Disabled counter (ASLRB D5.41, D10.5), for good. */
+  wpnDisabled: 'lasting',
+  /** Full ASL (asl/halftracks): on an armored halftrack, its Passengers beneath a BU counter; on a Passenger, its own BU counter after a pin (ASLRB D6.62, D5.33, A7.821); off when its Passengers next become CE, or the unit leaves the vehicle. */
+  paxBu: 'lasting',
+  /** Full ASL (asl/halftracks): the phase key in which an armored halftrack's Passengers last changed CE/BU (ASLRB D5.33); the key expires it. */
+  paxCeChanged: 'lasting',
+  /** Full ASL (asl/removal): on a SW, the vehicle and weapon it was Removed from (ASLRB D6.631); off when a crew carries it back in (the SW is then gone). */
+  removedFrom: 'lasting',
+  /** Full ASL (asl/removal): the inherent SW kinds Removed from a vehicle (ASLRB D6.631, U.S. Note Z); off when carried back in. */
+  carriedRemoved: 'lasting',
+  /** Full ASL (asl/inherentSw): on a SW, the vehicle whose inherent SW it is in counter form (U.S. Vehicle Note Z); the SW goes at the phase's end. */
+  inherentForm: 'playerTurn',
+  /** Full ASL (asl/inherentSw): on a vehicle, the counter its inherent SW is in (U.S. Vehicle Note Z); off at the phase's end, back to inherent. */
+  inherentFormSw: 'playerTurn',
+  /** Full ASL (asl/inherentSw): what the Inherent crew fired this Player Turn, its inherent SW or normal armament (U.S. Vehicle Note Z); off as the next Player Turn begins. */
+  inherentSwFired: 'playerTurn',
+  /** Full ASL (asl/inherentSw): the vehicle's inherent SW malfunctioned in counter form; off when its crew repairs it in a RPh (A9.72), or a repair dr 6 eliminates it. */
+  carriedMalf: 'lasting',
+  /** Full ASL (asl/trailerToHit): on a vehicle, its trailer immobilized or destroyed (ASLRB C10.41); off when it disconnects the trailer or is wrecked. */
+  trailerImmobilized: 'lasting',
+  /** Full ASL (asl/carriers): a Carrier HS, or a squad Carrier HS formed (ASLRB D6.82); its identity, for good. */
+  carrierHs: 'lasting',
+  /** Full ASL (asl/riders): the phase key in which a Rider Bailed Out (ASLRB D6.24), for its +1 AFV TEM that phase; off at the next phase's end and at the next Player Turn. */
+  riderBailOut: 'playerTurn',
+  /** Full ASL (asl/riders): on an AFV with Riders, its turret's offset from its VCA (ASLRB D6.21), to see a TCA change; off when it has no Riders. */
+  riderTca: 'lasting',
+  /** Full ASL (asl/bicycles): the bicycle a unit rides (ASLRB D15.8); off when it dismounts, breaks or lets the bicycle go. */
+  bicycle: 'lasting',
+  /** Full ASL (asl/amphibians): a DD tank's screens 'dropped' or 'worthless' (ASLRB D16.1, D16.11); absent = erect. Never raised again. */
+  ddScreens: 'lasting',
+  /** Full ASL (asl/amphibians): a DD tank or unarmored amphibian kept offboard at setup (ASLRB D16.8); off once on the map. */
+  heldOffboard: 'lasting',
+  /** Full ASL (asl/lvt4): the LVT4 (un)loaded Passengers this MPh (U.S. Vehicle Note 51); off when the MPh ends. */
+  rampOpen: 'playerTurn',
+  /** Full ASL (asl/stunRecall): a Note Q vehicle once Stunned may never go CE or fire (Russian Vehicle Note Q). */
+  stunNoFire: 'lasting',
+  /** Full ASL (asl/aerosans): the MP spent when an Aerosan's next VCA change opened (ASLRB D17.25); off as the MPh ends. */
+  aerosanTurnAt: 'playerTurn',
+  /** Full ASL (asl/aerosans): an Aerosan made its one-hexspine change outside its MPh (ASLRB D17.25); off as the phase ends. */
+  aerosanFaced: 'playerTurn',
+  /** Full ASL (asl/aerosans): the VCA an Aerosan announced for its next entry (ASLRB D17.25); off with the entry or as the MPh ends. */
+  aerosanAnnounced: 'playerTurn',
+  /** Full ASL (asl/cyclePush): the lead unit of the stack pushing a motorcycle this MPh (ASLRB D15.4); off as the MPh ends. */
+  cyclePushedBy: 'playerTurn',
+  /** Full ASL (asl/cycleCounters): the MMC Riding a motorcycle as of the last action (ASLRB D15.53); kept while it rides. */
+  cycleMmc: 'lasting',
+  /** Full ASL (asl/lvt4Cargo): the LVT4 a Gun or vehicle is aboard (U.S. Vehicle Note 51); off when it leaves it. */
+  lvtCargo: 'lasting',
+  /** Full ASL (asl/lvt4Cargo): a Gun (un)loading onto/from this LVT4 awaiting the DEFENDER's fire (D5.43); off once resolved in the step. */
+  lvtGunPending: 'playerTurn',
+  /** Full ASL (asl/lvt4Cargo): a vehicle aboard an LVT4 (un)hooking a Gun there awaiting the DEFENDER's fire (C10.11, D5.43); off once resolved in the step. */
+  lvtHookPending: 'playerTurn',
+  /** Full ASL (asl/aerosans): the colored die of an Aerosan's Drift crossing, its Wreck Check dr; gone within the step. */
+  aerosanDriftDr: 'playerTurn',
+  /** sk3/snCc: the phase key of the CCPh in which the AFV (full ASL: or its escort) was attacked in CC (SK4 CC sidebar; ASLRB A11.622); off when the CCPh ends. */
+  cdwsArmed: 'playerTurn',
+  /** sk3/snCc: the phase key of the CCPh in which the AFV fired its sN (SK4 CC sidebar; ASLRB A11.622); off when the CCPh ends. */
+  cdwsFired: 'playerTurn',
+  /** Full ASL (asl/scrounge): the nationality that uses this scrounged LMG without Captured Use penalties (ASLRB D10.52). */
+  noCapturedPenalty: 'lasting',
+  /** Full ASL (asl/vehicleCapture): a vehicle's Temporary Driver or crew (ASLRB A21.21, A21.22), until that crew leaves it. */
+  tempCrew: 'lasting',
   /** Full ASL (asl/towing): a crew entering an Abandoned vehicle (ASLRB D5.42), finished with its move; the MPh end clears a leftover. */
   reenter: 'playerTurn',
   /** Full ASL (asl/towing): a crew counter that became its vehicle's Inherent crew (ASLRB D5.42); out of play. */
   crewedVehicle: 'lasting',
+  /**
+   * Full ASL (asl/armorLeaders): an Inexperienced Crew (ASLRB D3.45), on its vehicle or its crew counter, set by SSR as the game
+   * is created; never removed from the crew, it passes between the two as the crew leaves or re-crews a vehicle.
+   */
+  inexpCrew: 'lasting',
+  /** Full ASL (asl/passengerRecovery): on a SW lying in a vehicle, the Passengers that tried to Recover it this MPh (ASLRB D6.31, A4.44); cleared at the MPh's end. */
+  paxRecoverTried: 'playerTurn',
+  /** Full ASL (asl/opObserver): the leader counter the OP tank's Observer took on leaving it; off when he re-enters (ASLRB H1.461). */
+  opObsOut: 'lasting',
+  /** Full ASL (asl/oba): an OP tank's extra radio, its tank's id; kept while it is out of counter form (ASLRB H1.464). */
+  opExtraRadio: 'lasting',
+  /** Full ASL (asl/opObserver): the OP tank's Observer Stunned by a hit on the CE tank; off at the CCPh end (ASLRB H1.461, D5.34). */
+  opObsStun: 'playerTurn',
+  /** Full ASL (asl/opObserver): the OP tank's Observer was Stunned while CE, a wounded leader if he leaves (ASLRB H1.461). */
+  opObsWounded: 'lasting',
+  /** Full ASL (asl/opObserver): on the Observer's counter while he is back inside his OP tank, out of play (ASLRB H1.461). */
+  opObserverOf: 'lasting',
+  /** Full ASL (asl/carrierAa): the AA counter on a Carrier A, its BMG MA repositioned as an AAMG (British Vehicle Note 64); off when repositioned back at the end of a friendly fire phase. */
+  aamgRemounted: 'lasting',
 };
 
 /** A tag's lifecycle; per-weapon variants such as `repairTried_ma` take their stem's. Undefined when unlisted. */
-export function tagLifecycle(key: string): 'playerTurn' | 'lasting' | undefined {
+export function tagLifecycle(key: string): TagLifecycle | undefined {
   return TAG_LIFECYCLE[key] ?? TAG_LIFECYCLE[key.split('_')[0]!];
 }
 
@@ -287,6 +437,16 @@ export function unlistedTags(state: GameState): string[] {
   const out = new Set<string>();
   for (const p of Object.values(state.pieces)) for (const k of Object.keys(p.tags)) if (!tagLifecycle(k)) out.add(k);
   return [...out].sort();
+}
+
+/** CG Date tags still on pieces in play: "<piece> <tag>=<value>", empty once a CG Date's setup is over. */
+export function cgDateLeftovers(state: GameState): string[] {
+  const out: string[] = [];
+  for (const p of Object.values(state.pieces)) {
+    if (p.loc.kind === 'eliminated') continue;
+    for (const [k, v] of Object.entries(p.tags)) if (tagLifecycle(k) === 'cgDate') out.push(`${p.id} ${k}=${JSON.stringify(v)}`);
+  }
+  return out.sort();
 }
 
 /** Player Turn tags still on pieces in play: "<piece> <tag>=<value>", empty when the turn has been cleaned up. */

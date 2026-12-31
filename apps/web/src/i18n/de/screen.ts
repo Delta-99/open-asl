@@ -69,12 +69,21 @@ export const screen = {
   'screen.cc.pillboxScreened':
     'Die Einheiten in der Pillbox nehmen nicht teil: abgeschirmt durch {unit} draußen (ASLRB B30.6).',
   'screen.setup.group': 'Gruppe {n}',
+  'screen.setup.enterBy': 'Betritt das Spiel in Zug {turn}: {where}',
   'screen.setup.weaponNeedsUnit':
     'Eine Waffe muss mit einer Einheit ihrer Gruppe aufgestellt werden: Platziere zuerst eine in diesem Hexfeld',
+  'screen.setup.missingCarrier': 'Keine Einheit kann {weapon} in {hex} tragen. Nichts wurde bewegt.',
+  'screen.setup.pickFirst': 'Wähle zuerst einen Spielstein in der Ablage aus und klicke dann ein grünes Hexfeld an',
+  'screen.setup.waitOffboard': 'Einheiten, die in diesem Zug ins Spiel kommen, warten außerhalb der Karte: Klicke ein grünes Hexfeld an, jenseits der Kante, über die sie kommen',
+  'screen.setup.noOtherCarrier': 'Keine andere Einheit hier kann diese Waffe tragen. Sie muss mit ihrem Träger ziehen.',
   'screen.setup.autoPlaceRefused': 'Der Rest kann nicht automatisch platziert werden: {why}',
   'screen.setup.autoPlaceNoFit':
     'Die übrigen Einheiten passen nicht um die bereits platzierten herum',
   'screen.setup.confirm': 'Aufstellung bestätigen',
+  'screen.setup.heldForStart':
+    'Deine Aufstellung wird bei Spielbeginn festgelegt ({time}). Bis dahin ist sie ein Entwurf, den dein Gegner einsehen kann, und du darfst sie ändern.',
+  'screen.setup.heldUnbooked':
+    'Deine Aufstellung wird bei Spielbeginn festgelegt. Bis dahin ist sie ein Entwurf, den du ändern darfst.',
   'screen.setup.setDcFirst':
     'Lege zuerst die DC ("DC legen" in der Befehlsleiste) oder nimm sie zurück',
   'screen.setup.unitsLeft': '{n} Einheit(en) noch zu platzieren',
@@ -129,7 +138,7 @@ export const screen = {
     'Ersetze diesen Squad durch zwei Half-Squads: Der erste behält Hexfeld und Waffen, der zweite kommt in die Ablage (SK4 8.4; ASLRB A2.9)',
   'screen.vehicle.repairMa': '{vehicle} MA',
   'screen.vehicle.repairHint':
-    'Ein dr von 1 repariert sie; eine 6 macht sie endgültig unbrauchbar (SK4 3.1)',
+    'Ein dr von 1 repariert sie; eine 6 macht sie endgültig unbrauchbar ({rule})',
   'screen.vehicle.chooseHint': 'Diesem {vehicle} Befehle geben (es kommt oben auf den Stapel)',
   'screen.vehicle.chooserCurrent': 'Vehicle: {vehicle}',
   'screen.vehicle.chooser': 'Welches Vehicle…',
@@ -138,7 +147,7 @@ export const screen = {
   'screen.vehicle.goCe': 'Crew Exposed werden',
   'screen.vehicle.buIcon': 'BU',
   'screen.vehicle.ceIcon': 'CE',
-  'screen.vehicle.ceHint': 'Einmal pro Phase (SK4 7.7)',
+  'screen.vehicle.ceHint': 'Einmal pro Phase ({rule})',
   'screen.vehicle.pointTurret': 'Turm richten nach…',
   'screen.vehicle.turnHull': 'Wanne drehen nach…',
   'screen.vehicle.repairChitMa': 'MA reparieren',
@@ -217,8 +226,6 @@ export const screen = {
   'screen.facing.turretMoving': 'frei, beliebig weit, einmal pro verbrauchtem MP',
   'screen.facing.hullMotion': 'frei, in Motion; zuerst ein Bog Check in Wald oder Gebäude',
   'screen.facing.turretMotion': 'frei, in Motion',
-  'screen.motion.attemptHint':
-    'dr ≤ {mp}: die MP/MF, die der Bewegende in dieser MPh in LOS dieses Vehicle verbraucht hat',
   'screen.fortify.building': '{hex} ({n} Hexfelder)',
   'screen.fortify.locLevel': '{hex} Level {level}',
   'screen.fortify.locGround': '{hex} Boden',
@@ -248,6 +255,7 @@ export const screen = {
   'screen.fire.severalAfvsFt':
     'Mehrere AFV hier: Rechtsklick auf das Hexfeld, um zu wählen, welches der Flammenwerfer angreift',
   'screen.fire.noVehicle': 'Dort ist kein feindliches Vehicle zum Zielen',
+  'screen.fire.needsVehicleShot': 'Der vorbereitete Schuss gilt der Infanterie: brich ihn ab und wähle den Schuss auf Vehicles, um dieses Vehicle zu beschießen',
   'screen.fire.atLoc': 'Auf {loc} feuern',
   'screen.fire.atLocNames': 'Auf {loc} feuern: {names}',
   'screen.fire.caveHint':
@@ -595,10 +603,10 @@ export const screen = {
   'screen.woodsEntry.noBog': 'kein Bog Check (ein Attrappenstapel)',
   'screen.woodsEntry.bog': 'Bog Check {drm} DRM',
   'screen.woodsEntry.half': 'Mit halben MP betreten ({mp} MP)',
-  'screen.woodsEntry.halfHint': '{bog}; danach {left} MP übrig (SK4 1.1.1)',
+  'screen.woodsEntry.halfHint': '{bog}; danach {left} MP übrig ({rule})',
   'screen.woodsEntry.all': 'Mit allen MP betreten ({mp} MP)',
   'screen.woodsEntry.allHint':
-    '{bog}; verbraucht alle verbleibenden MP, und es darf trotzdem anhalten (SK4 1.1.1)',
+    '{bog}; verbraucht alle verbleibenden MP, und es darf trotzdem anhalten ({rule})',
   'screen.pushWheel.title': 'Nach {hex} schieben',
   'screen.pushWheel.push': 'Schieben {where}({mf} MF, DRM {drm})',
   'screen.pushWheel.lowAmmo': 'Low Ammo auf {gun} legen, dann schieben {where}({mf} MF, DRM {drm})',
@@ -609,18 +617,18 @@ export const screen = {
     'Ein Low-Ammo-Spielstein kommt vor dem DR auf die Gun: -2 auf diesen und jeden späteren Manhandling-DR, und ihre B# wird zu einer X# mit einer neuen B# um eins niedriger (ASLRB C10.3, D3.71).',
   'screen.roadOrWoods.road': 'Entlang der Straße ({mf} MF)',
   'screen.roadOrWoods.orchardRoadHint':
-    'Behält den Straßenbonus. Gegen Defensive First Fire: -1 FFMO von einem Schützen, dessen LOS in diesem Hexfeld auf der Straße bleibt (SK4 1.1.1 Orchard-Road)',
+    'Behält den Straßenbonus. Gegen Defensive First Fire: -1 FFMO von einem Schützen, dessen LOS in diesem Hexfeld auf der Straße bleibt ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': 'In den Obstgarten ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
     'Kein Open Ground: kein FFMO; verzichtet auf den Straßenbonus (SK4 1.1.1 Roads, ASLRB B3.43)',
   'screen.roadOrWoods.roadRoutHint':
-    'Hier offen für Interdiction, außer der Gegner sieht das Hexfeld durch seine Bäume (SK1 1.1.1, 3.6)',
+    'Hier offen für Interdiction, außer der Gegner sieht das Hexfeld durch seine Bäume ({rule})',
   'screen.roadOrWoods.roadHint':
-    'Behält den Straßenbonus. Gegen Defensive First Fire: kein Wald-TEM und -1 FFMO, außer der Schütze sieht das Hexfeld durch seine Bäume (SK1 1.1.1)',
+    'Behält den Straßenbonus. Gegen Defensive First Fire: kein Wald-TEM und -1 FFMO, außer der Schütze sieht das Hexfeld durch seine Bäume ({rule})',
   'screen.roadOrWoods.woods': 'In den Wald ({mf} MF)',
-  'screen.roadOrWoods.woodsRoutHint': 'Hier nicht offen für Interdiction (SK1 1.1.1)',
+  'screen.roadOrWoods.woodsRoutHint': 'Hier nicht offen für Interdiction ({rule})',
   'screen.roadOrWoods.woodsHint':
-    '+1 Wald-TEM gegen Defensive First Fire; verzichtet auf den Straßenbonus (SK1 1.1.1, 3.3)',
+    '+1 Wald-TEM gegen Defensive First Fire; verzichtet auf den Straßenbonus ({rule})',
   'screen.firstFire.wireExit':
     'Feindliche Einheiten haben in {where} ihren Stacheldraht-Ausgangs-dr gemacht: {drs} (ASLRB B26.4).',
   'screen.firstFire.mines':
@@ -790,6 +798,7 @@ export const screen = {
   'screen.connection.advance': 'Nach {loc} vorrücken',
   'screen.connection.rout': '{unit} nach {loc} fliehen lassen',
   'screen.connection.setUpHere': '{unit} hier aufstellen',
+  'screen.connection.setUpGroup': '{n} Einheiten hier aufstellen',
   'screen.move.end': 'Bewegung beenden',
   'screen.move.cancel': 'Bewegung abbrechen',
   'screen.move.cancelHint':
@@ -832,10 +841,13 @@ export const screen = {
   'screen.setupLevel.ground': 'Am Boden aufstellen',
   'screen.setupLevel.hint':
     '{who} {where}; hake Einheiten in der Stapelkarte an, um nur einige zu verschieben',
+  'screen.setupLevel.pickedHint': '{who} {where}. Nur dieses Hexfeld ändert sich. Danach ist kein Spielstein mehr ausgewählt.',
   'screen.setupLevel.theseUnits': 'Diese {n} Einheiten',
   'screen.setupLevel.inCave':
     'in der Höhlen-Location, unter dem Höhlen-Spielstein (+2 TEM; S70 SSR 2)',
   'screen.setupLevel.inPillbox': 'in der Pillbox, einer eigenen Location (ASLRB B30.1, B30.111)',
+  'screen.setup.concealLevel': '{label}: Level {level}',
+  'screen.setup.concealGround': '{label}: Bodenebene',
   'screen.setupLevel.onLevel': 'auf Level {level} des Gebäudes (Level-Spielstein, ASLRB B23.421)',
   'screen.setupLevel.onGround': 'auf Bodenebene',
   'screen.setupHide.ssr': 'SSR',
@@ -1017,12 +1029,14 @@ export const screen = {
     'Ein gebrochener Passenger darf an Bord bleiben, frei von Fluchtpflichten, oder unter sein angehaltenes Vehicle fliehen, was seine ganze Flucht verbraucht (ASLRB D6.1, D5.311)',
   'screen.vehicleMove.stayPutHint':
     'Die MPh angehalten am Standort beginnen: Delay, Turm richten, Bounding First Fire feuern oder den Nebelwerfer nutzen, dann starten (1 MP) oder die Bewegung beenden (ASLRB D3.3; SK4 3.3.2.2)',
+  'screen.vehicleMove.stayPutHintAsl':
+    'Die MPh gestoppt an Ort und Stelle beginnen: Delay, den Turm drehen, Bounding First Fire feuern oder den Smoke Dispenser einsetzen, dann losfahren (1 MP) oder die Bewegung beenden (ASLRB D3.3)',
   'screen.vehicleMove.wreck': 'auf Wrack drehen',
   'screen.vehicleMove.wreckHint':
     'Nur ein Vehicle pro Seite darf die MPh in einem Hexfeld beenden: Bewege eines weiter oder mache eines zum Wrack (SK4 3.3.2)',
   'screen.vehicleMove.enterAll': 'Mit allen MP betreten ({mp} MP)',
   'screen.vehicleMove.enterAllHint':
-    'Alle verbleibenden MP zum Betreten dieses Hexfelds ohne Anhalten verbrauchen, damit das Vehicle seine Bewegung in Motion beenden kann (SK4 3.3.2)',
+    'Alle verbleibenden MP zum Betreten dieses Hexfelds ohne Anhalten verbrauchen, damit das Vehicle seine Bewegung in Motion beenden kann ({rule})',
   'screen.vehicleMove.stopFree': 'Anhalten (frei)',
   'screen.vehicleMove.stop': 'Anhalten (1 MP)',
   'screen.vehicleMove.stopHint':
@@ -1218,7 +1232,7 @@ export const screen = {
     'Zuerst diesem Banzai-Hexfeld zuwenden, dann die Schützen wählen; {hex} kommt danach wieder dran (SK4 8.1.8.6)',
   'screen.fireWheel.blind': 'Auf dieses Hexfeld feuern (kein Gegner gesehen)',
   'screen.fireWheel.blindHint':
-    'Area Fire auf ein Hexfeld, in dem du keinen Gegner siehst: Alles, was dort versteckt ist, wird mit halben FP angegriffen und bei Wirkung aufgedeckt (SK4 6.4); andernfalls ist das Feuer verbraucht',
+    'Area Fire auf ein Hexfeld, in dem du keinen Gegner siehst: Alles, was dort versteckt ist, wird mit halben FP angegriffen und bei Wirkung aufgedeckt ({rule}); andernfalls ist das Feuer verbraucht',
   'screen.fireWheel.ftAfvHint':
     'Das AFV vorab bestimmen: ein To-Kill-Wurf auf der HE-&-Flammen-Tabelle (TK 8, ½ auf 2 Hexfelder, +1 CE, +2 Open-Topped), Panzerung ignoriert; bei oder unter dem TK wird es zerstört (ASLRB C7.5), sonst erleidet eine CE-Crew einen Kollateralangriff (SK4 4.2, 7.12)',
   'screen.fireWheel.ftAt': 'Flammenwerfer auf {vehicle}',
@@ -1240,11 +1254,11 @@ export const screen = {
   'screen.fireWheel.rofAgain': '{weapons} erneut feuern (ROF)',
   'screen.fireWheel.rofHint':
     'Nur die Waffe, mit der behaltenen Rate of Fire; ein Leader, der sie geleitet hat, darf sie erneut leiten (SK4 1.2.3)',
-  'screen.fireWheel.ftPinned': 'Eine pinned Einheit kann keinen FT abfeuern (SK1 4.2)',
+  'screen.fireWheel.ftPinned': 'Eine pinned Einheit kann keinen FT abfeuern ({rule})',
   'screen.fireWheel.ftBy': 'Flammenwerfer feuern ({unit})',
   'screen.fireWheel.ft': 'Flammenwerfer feuern',
   'screen.fireWheel.ftHint':
-    'Der FT feuert allein, ohne Fire Group und ohne Leader (SK1 4.2): Wähle das Ziel, 24 FP auf 1 Hexfeld oder 12 auf 2',
+    'Der FT feuert allein, ohne Fire Group und ohne Leader ({rule}): Wähle das Ziel, 24 FP auf 1 Hexfeld oder 12 auf 2',
   'screen.fireWheel.addToGroup': 'Zur Fire Group hinzufügen',
   'screen.fireWheel.noLeaderUndirected': 'Kein Leader (ungeleitet)',
   'screen.fireWheel.addToGroupHint':
@@ -1970,8 +1984,6 @@ export const screen = {
   'screen.gunDuel.declareMgFirst': 'Gun Duel, {mgs} ({drm}): zuerst feuern',
   'screen.gunDuel.declareMgSecond': 'Gun Duel, {mgs} ({drm}): danach feuern',
   'screen.gunDuel.declareMgDrOff': 'Gun Duel, {mgs} ({drm}): auswürfeln',
-  'screen.gunDuel.hintBff':
-    '{vehicle} sagt Bounding First Fire an, bevor es MP ausgibt (Gun-Duel-DRM {drm}). Mit den beschossenen Einheiten ein Gun Duel ansagen? Ein niedrigerer Gun-Duel-DRM feuert zuerst; bei Gleichstand wird ausgewürfelt (ASLRB C5.33).',
   'screen.gunDuel.attackShot': '{weapon} {ammo}',
   'screen.gunDuel.attackPf': 'PF ({unit})',
   'screen.gunDuel.bffFirst': 'Gun Duel, {attack} ({drm}): zuerst feuern',
@@ -2031,9 +2043,9 @@ export const screen = {
   'screen.breach.side': 'Die Seite von {hex}',
   'screen.setupTray.title': 'Zu platzierende Einheiten',
   'screen.setupTray.setupHint':
-    'Ziehe jeden Spielstein auf ein grünes Hexfeld oder klicke ihn und dann ein Hexfeld an. Eine Waffe kommt in ein Hexfeld mit einer Einheit ihrer Gruppe, die sie dann trägt (ein Leader allein tut es auch). Ziehe platzierte Spielsteine, um sie zu verschieben, oder hierher zurück, um sie zurückzunehmen; eine Einheit nimmt ihre Waffen mit. Klicke einen Stapel erneut an, um seinen nächsten Spielstein zu wählen, eine Waffe für sich allein.',
+    'Wähle Spielsteine in der Ablage oder der Stapelkarte aus und klicke dann ein grünes Hexfeld an, oder ziehe sie dorthin. Eine Einheit nimmt ihre Waffen mit. Entferne den Haken bei der Einheit, um nur ihre Waffen zu bewegen. Klicke einen Stapel mehrmals an, um durch seine Spielsteine zu blättern. Ziehe einen platzierten Spielstein hierher zurück, um ihn zurückzunehmen. Esc hebt die Auswahl auf.',
   'screen.setupTray.setupGunHint':
-    'Ziehe jeden Spielstein auf ein grünes Hexfeld oder klicke ihn und dann ein Hexfeld an. Eine Waffe kommt in ein Hexfeld mit einer Einheit ihrer Gruppe, die sie dann trägt (ein Leader allein tut es auch). Ziehe platzierte Spielsteine, um sie zu verschieben, oder hierher zurück, um sie zurückzunehmen; eine Einheit nimmt ihre Waffen mit. Klicke einen Stapel erneut an, um seinen nächsten Spielstein zu wählen, eine Waffe für sich allein. Eine Gun kommt zu einer crew; sobald sie liegt, klicke ein Segment des Rings um ihr Hexfeld an, um ihr Schussfeld festzulegen (oder Rechtsklick auf ihr Hexfeld).',
+    'Wähle Spielsteine in der Ablage oder der Stapelkarte aus und klicke dann ein grünes Hexfeld an, oder ziehe sie dorthin. Eine Einheit nimmt ihre Waffen mit. Entferne den Haken bei der Einheit, um nur ihre Waffen zu bewegen. Klicke einen Stapel mehrmals an, um durch seine Spielsteine zu blättern. Ziehe einen platzierten Spielstein hierher zurück, um ihn zurückzunehmen. Esc hebt die Auswahl auf. Eine Gun wählt ihre crew mit aus; entferne bei einem von beiden den Haken, um sie zu trennen. Klicke den Ring um eine platzierte Gun an, um ihr Schussfeld festzulegen.',
   'screen.setupTray.appearHint':
     'Stelle jede Einheit, die in diesem Zug erscheint, in einem grünen Hexfeld auf: den Kartenhexfeldern, die ihre Karte nennt (sie erscheint dort, ohne Rand zum Eintreten). Eine Waffe kommt in ein Hexfeld mit einer Einheit ihrer Gruppe, die sie dann trägt.',
   'screen.setupTray.appearSome':
@@ -2089,18 +2101,8 @@ export const screen = {
   'screen.caFacing.turret':
     'Turmausrichtung von {unit} in {hex}: klicke ein Segment des Rings um sein Hexfeld an, um sein Turm-Schussfeld entlang dieser Hexecke auszurichten (zeige auf eines für eine Vorschau des Schussfelds).',
   'screen.caFacing.later': 'Später',
-  'screen.setupVehicles.faces': '{vehicle} in {hex}: Ausrichtung {spine}',
-  'screen.setupVehicles.dugIn': 'eingegraben',
-  'screen.setupVehicles.face': 'ausrichten…',
-  'screen.setupVehicles.makeBu': 'BU machen',
-  'screen.setupVehicles.makeCe': 'CE machen',
-  'screen.setupVehicles.digIn': 'eingraben',
   'screen.setupGuns.entry': '{gun} in {hex}: {arc}',
-  'screen.setupGuns.ca': 'Schussfeld {spine}',
   'screen.setupGuns.needsCa': 'braucht ein Schussfeld',
-  'screen.setupGuns.inTow': 'im Schlepp',
-  'screen.setupGuns.enPortee': 'en portee',
-  'screen.setupGuns.hip': 'versteckt (HIP)',
   'screen.hiddenSetup.forces':
     '{rule}: {groups} stellen versteckt auf: die Engine hält sie und ihre Waffen von der Karte des Gegners fern, bis sie feuern oder sich bewegen oder eine gegnerische Einheit ihr Hexfeld betritt oder zu betreten versucht (oder sie in Open Ground sieht).',
   'screen.hiddenSetup.forcesTerrain':

@@ -145,6 +145,11 @@ declare module '@asl/engine' {
     'sw.breakdown': { ctx: { sw: PieceId; user?: PieceId; lightMortar?: boolean }; value: number | null };
     /** Effective ROF of a SW. */
     'sw.rof': { ctx: { sw: PieceId; user?: PieceId }; value: number };
+    /**
+     * Whether a SW of a nationality its side does not field is used by that side as its own, without Captured penalties
+     * (full ASL, ASLRB A25.35, D10.52). False in the Starter Kit.
+     */
+    'sw.usedAsOwn': { ctx: { sw: PieceId }; value: boolean };
   }
 }
 
@@ -542,10 +547,13 @@ export const sideNationalities = (env: QueryEnv, side: SideId): string[] => {
   return s.nationalities ?? [s.nationality];
 };
 
-/** A weapon is captured when its owner's side fields no units of the counter's nationality (SK1 5.5). */
+/**
+ * A weapon is captured when its owner's side fields no units of the counter's nationality (SK1 5.5), unless the side uses
+ * it as its own (`sw.usedAsOwn`).
+ */
 export function isCaptured(env: QueryEnv, swPiece: Piece): boolean {
   const d = defOf(env, swPiece);
-  return !sideNationalities(env, swPiece.side).includes(d.nationality);
+  return !sideNationalities(env, swPiece.side).includes(d.nationality) && !env.query('sw.usedAsOwn', { sw: swPiece.id }, false);
 }
 
 /** A DRM modifier as shown to players: the contribution id and its label (e.g. "+4 Desperation Morale"). */

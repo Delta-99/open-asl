@@ -13,10 +13,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
-import { TO_HIT, toHitKey } from '@asl/content';
+import { EXTENSIONS, TO_HIT, toHitKey } from '@asl/content';
 import { buildCounters, gunSlots, pieceInfos, pieceSlots } from './counters';
-import { parseVehicleSvg, vehicleSlots } from './vehicles';
-import type { MmcDef, VehicleDef } from '@asl/rules';
+import { parseSharedVehicle, parseVehicleInfo, parseVehicleSvg, sharedSlotInfo, vehicleSlots, CHAPTER_D_FIELDS } from './vehicles';
+import type { CounterDef, MmcDef, VehicleDef } from '@asl/rules';
 import { decodeLosData, deriveBoard } from './boards';
 import { layeredMarker, layeredSvgMarker, offsetLayeredMarker, rasterizeCounter, skCaveMarker, toWebp } from './raster';
 
@@ -30,32 +30,72 @@ const DEFAULTS = {
   board: (b: string) => `https://raw.githubusercontent.com/vasl-developers/vasl/develop/boards/bdFiles/bd${b}`,
 };
 
-/** SK1 + SK2 nationalities (British, Allied Minor, Italian), the Guns and the markers the client needs. */
-const NATIONALITIES = ['ge', 'ru', 'am', 'br', 'al', 'it', 'ja'];
+/** SK1 + SK2 nationalities (British, Allied Minor, Italian), the Japanese, the Chinese of the historical module, the Guns and the markers the client needs. */
+const NATIONALITIES = ['ge', 'ru', 'am', 'br', 'al', 'it', 'ja', 'ch'];
 /**
  * Guns to import: every Gun of these nationalities with a row on the ASLSK To Hit Chart (`TO_HIT`),
  * where a mortar row (Area Target Type only) only fits a Mortar and a Gun row only a non-Mortar.
  */
 const keepGun = (def: import('@asl/rules').GunDef) => {
-  const row = TO_HIT[toHitKey(def)];
+  // A historical module's own To Hit Chart may add rows for its Guns (`ContentExtension.toHitRows`).
+  const row = TO_HIT[toHitKey(def)] ?? EXTENSIONS.map((e) => e.toHitRows?.[toHitKey(def)]).find(Boolean);
   if (!row) return false;
   return (row.fp.itt === undefined) === (def.type === 'MTR');
 };
-/** Light Mortar SW (SK4 4.5) with a row on the ASLSK To Hit Chart: German and Russian 50*, American 60*, British 51, Italian 45*, Allied Minor 46*. */
-const MORTARS = ['geMTR', 'ruMTR', 'amMTR', 'brMTR', 'itMTR', 'alMTR46', 'jaMTR'];
+/** Light Mortar SW (SK4 4.5) with a row on the ASLSK To Hit Chart: German and Russian 50*, American 60*, British 51, Italian 45*, Allied Minor 46*, the Chinese 50* (5cm leGrW 36). */
+const MORTARS = ['geMTR', 'ruMTR', 'amMTR', 'brMTR', 'itMTR', 'alMTR46', 'jaMTR', 'chM50g'];
 /** Light Anti-Tank Weapons (SK4 4.4) with their own To Hit Table on the counter back: the American Bazookas and the German Panzerschreck. */
 const LATW = ['amBAZ43', 'amBAZ44', 'amBAZ45', 'gePSK', 'brPIAT', 'gePF', 'gePFk', 'ruMOL'];
 /** Full ASL's U.S. recoilless rifle SW (ASLRB C12.1), VASL image → def id: the M18 57mm and the M20 75mm. */
 const RCL = { amRCLa: 'am.RCL57', amRCL: 'am.RCL75' };
 /** Radios and Field Phones (ASLRB C1.2, C1.23) of the ETO armies: German, Russian, American, British, Italian, French, Finnish, Axis and Allied Minor, Japanese. */
-const RADIOS = ['ge', 'ru', 'am', 'br', 'it', 'fr', 'fi', 'ax', 'al', 'ja'].flatMap((n) => [`${n}radio`, `${n}phone`]);
+const RADIOS = ['ge', 'ru', 'am', 'br', 'it', 'fr', 'fi', 'ax', 'al', 'ja', 'ch'].flatMap((n) => [`${n}radio`, `${n}phone`]);
 /** Vehicles to import (SK3), by VASL piece name; add a card's vehicles here as scenarios are encoded. */
 /** Boards whose committed art is the asl-players.net high-resolution redraw, not VASL's: the import leaves it alone. */
 const REDRAWN_BOARDS = new Set(['m', 'n', 'o', 't', 'u', 'v', 'w', 'x', 'y', 'z']);
 
-const VEHICLES = ['T-34 M43', 'T-34 M41', 'PzKw VIE', 'PzKw IVF2', 'PzKw IVH', 'PSW 234/1', 'StuH 42', 'StuG IIIG (L)', 'PzKw IIIN', 'Sherman III(a)@ru', 'PzKw VIE (L)', 'PzKw IVD', 'PzKw 35t', 'PzKw IIF', 'KV-2', 'BT-7 M37', 'IS-2', 'T-34/85', 'PzKw VG', 'PzKw VIB', 'PzKw IVJ', 'Mark VIB', 'JgdPz 38(t)', 'M4A2(L)@am', 'M4A3@am', 'M4A3E2@am', 'PzKw IIA', 'M5A1@am', 'PzKw IIIG', 'KV-1 M41', 'StuG IIIG', 'PSW 234/2', 'Cromwell IV', 'Sherman IIA(a)@br', 'Daimler AC', 'Type 97B CHI-HA', 'Type 89B CHI-RO', 'Type 95 HA-GO', 'M8 AC@am',
+/** Printed text an ASLSK counter carries where VASL's art has another: the Sherman IIA(a)'s MG are 2/4/4, with an AAMG. */
+const SK_TEXT: Record<string, [string, string]> = { sheriiaa: ['>2/4<', '>2/4/4<'] };
+
+const VEHICLES = ['T-34 M43', 'T-34 M41', 'PzKw VIE', 'PzKw IVF2', 'PzKw IVH', 'PSW 234/1', 'StuH 42', 'StuG IIIG (L)', 'PzKw IIIN', 'Sherman III(a)@ru', 'PzKw VIE (L)', 'PzKw IVD', 'PzKw 35t', 'PzKw IIF', 'KV-2', 'BT-7 M37', 'IS-2', 'T-34/85', 'PzKw VG', 'PzKw VIB', 'PzKw IVJ', 'Mark VIB', 'JgdPz 38(t)', 'M4A2(L)@am', 'M4A3@am', 'M4A3E2@am', 'PzKw IIA', 'M5A1@am', 'PzKw IIIG', 'KV-1 M41', 'StuG IIIG', 'PSW 234/2', 'Cromwell IV', 'Sherman IIA(a)@br', 'Sherman II(a)@br', 'Daimler AC', 'Type 97B CHI-HA', 'Type 89B CHI-RO', 'Type 95 HA-GO', 'Type 92A', 'Type 89A CHI-RO', 'M8 AC@am',
   // Full ASL towing and transport vehicles (ASLRB D1.5, D6.7, C10.1): trucks and unarmored halftrack tractors.
-  'Opel 6700@ge', 'SdKfz 7@ge', 'SdKfz 11@ge', 'ZIS-5@ru', '2-1/2 ton truck@am', '15-cwt Truck@br'];
+  'Opel 6700@ge', 'SdKfz 7@ge', 'SdKfz 11@ge', 'ZIS-5@ru', '2-1/2 ton truck@am', '15-cwt Truck@br',
+  // Full ASL Chapter D: armored halftracks (ASLRB D6.6), Carriers (D6.8), the Kettenkrad and the Schwimmwagen, DD tanks and
+  // amphibians (D16), Aerosans (D17).
+  'SPW 251/1@ge', 'SPW 251/sMG@ge', 'SPW 250/1@ge', 'SPW 251/10@ge', 'SdKfz 2@ge', 'Kfz 1/20@ge', 'M3 ht@am', 'M3A1 ht@am', 'M5(a)@br',
+  'Carrier A@br', 'Carrier B@br', 'Carrier C@br', 'Carrier MMG A@br', 'Carrier 3-in MTR@br',
+  'M4 DD@am', 'Sherman III DD(a)@br', 'DUKW@am', 'LVT4@am', 'NKL-26@ru', 'RF-8-GAZ-98@ru',
+  // Full ASL Chapter D counter characteristics: an ordnance SA (ASLRB D1.34, the M3 Medium's B75), a partially armored AFV (D1.22,
+  // ★T) and an MA FT (D1.3, D1.8).
+  'M3 MT@am', 'Marder III(t)H@ge', 'PzKw III(Fl)@ge',
+  // Full ASL trailers (ASLRB C10.4, C10.41): the Churchill Crocodile and the Churchill VII it becomes without its trailer
+  // (British Vehicle Note 38).
+  'Churchill Crocodile@br', 'Churchill VII@br',
+  // A vehicle of two tons or less an LVT4 may carry as a Passenger (U.S. Vehicle Note 51): the Jeep (1.5 tons, Note 54).
+  'Jeep@am'];
+/**
+ * Full ASL vehicles whose art VASL shares between the nationalities (`images/sh/`), from the Russian SW panel (the one whose
+ * slots name the images): horse-drawn wagons and sledges (ASLRB D12) and motorcycles by capacity (D15.1). Def id → piece
+ * name, image, kind and size.
+ */
+const SHARED_VEHICLES: { id: string; piece: string; image: string; kind: 'wagon' | 'sledge' | 'cycle' | 'sidecar'; size?: 1 | 2 | 3 }[] = [
+  { id: 'x.wagon', piece: 'Wagon', image: 'Wagon', kind: 'wagon' },
+  { id: 'x.sledge', piece: 'Sledge', image: 'Sledge', kind: 'sledge' },
+  ...([1, 2, 3] as const).flatMap((n) => [
+    { id: `x.cycle${n}`, piece: 'Cycle', image: `MotorO${n}`, kind: 'cycle' as const, size: n },
+    { id: `x.sidecar${n}`, piece: 'Sidecar', image: `MotorS${n}`, kind: 'sidecar' as const, size: n },
+  ]),
+];
+/**
+ * Shared counters with no printed values (VASL draws the same piece for every nationality), by size 1-3 (a SMC, a HS or
+ * crew, a squad): Horse counters (ASLRB A13.1, A13.32; 12 MF, A13.34) and bicycles, SW of one PP (D15.8, D15.82). Id →
+ * image under `images/sh/`.
+ */
+const SHARED_ART: Record<string, string> = Object.fromEntries([1, 2, 3].flatMap((n) => [[`x.horse${n}`, `HorseO${n}`], [`x.bicycle${n}`, `MotorB${n}`]]));
+const SHARED_DEFS: CounterDef[] = ([1, 2, 3] as const).flatMap((size): CounterDef[] => [
+  { id: `x.horse${size}`, nationality: 'x', kind: 'horse', size, mf: 12 },
+  { id: `x.bicycle${size}`, nationality: 'x', kind: 'sw', type: 'Bicycle', fp: 0, range: 0, pp: 1, bicycle: { size } },
+]);
 const MARKERS = [
   'MS/pin', 'MS/dm', 'MS/cx', 'MS/FirePrep', 'MS/FireAdv', 'MS/First', 'MS/Final', 'MS/Melee', 'MS/CC', 'MS/Wound',
   'MS/RFP01', 'MS/RFP02', 'MS/RFP04', 'MS/RFP06', 'MS/RFP08', 'MS/RFP12', 'ML/Smk2', 'ML/Smk3', 'ML/WP1', 'ML/WP2',
@@ -64,6 +104,8 @@ const MARKERS = [
   'ru/ruqmark=qmark-ru', 'am/amqmark=qmark-am', 'it/itqmark=qmark-it',
   // SK4 Pacific: the Japanese "?" and the Banzai counter (front "Banzai", back "+1 Ambush").
   'ja/jaqmark=qmark-ja', 'MS/Banzai',
+  // The Chinese "?".
+  'ch/chqmark=qmark-ch',
   // Full ASL Human Wave (ASLRB A25.23-A25.2321): the Human Wave counter (its back once a unit is no longer a HW Unit), the
   // HW Direction arrow along the Hex Grain and the Range counter ("HW Range"); the Lax counter (A11.18).
   'MS/HumanWave', 'MS/HumanWaveB', 'MS/HumanDir', 'MS/Hexgrain', 'MS/Lax',
@@ -79,6 +121,10 @@ const MARKERS = [
   // its force faces, the Gust/Change face, TI and Labor (B24.7, B24.8), grey drifting Smoke.
   'MS/Flame', 'MS/Blaze', 'ML/Rubble', 'ML/Wind1', 'ML/Wind2', 'ML/Wind3', 'ML/Wind4', 'ML/Wind5', 'ML/Wind6', 'ML/WindNo', 'ML/WindMB', 'ML/WindHW', 'ML/WindB',
   'MS/ti=TI', 'MS/Labor1', 'MS/Labor2', 'ML/Smk2gr',
+  // Full ASL Drifts (ASLRB E3.75): the Drift counter, one per hexside facing (1 north, then clockwise), and its overlay of
+  // the drift drawn along that hexside.
+  'ML/Drift1', 'ML/Drift2', 'ML/Drift3', 'ML/Drift4', 'ML/Drift5', 'ML/Drift6',
+  'DD/DriftO1', 'DD/DriftO2', 'DD/DriftO3', 'DD/DriftO4', 'DD/DriftO5', 'DD/DriftO6',
   // Full ASL shellholes (ASLRB B2.1, C1.823): left by a 150+mm HE FFE's Original KIA or a Bombardment's Original 12.
   'DO/Shellhole',
   // The ½" Smoke grenade counter (SK4 3.3.1; ASLRB A24.1): +2, gone at the end of the Player Turn.
@@ -117,6 +163,11 @@ const MARKERS = [
   'DO/BarR1', 'DO/BarR2', 'DO/BarR2a', 'DO/BarR3', 'DO/BarR4', 'DO/BarR4a', 'DO/BarR5', 'DO/BarR6', 'DO/BarR6a',
   // Towing and portage (ASLRB C10, D6.6): the Trailer Passenger counter and the En Portée counter (the Limbered counter is above).
   'MS/PassTrail', 'MS/Portee',
+  // Full ASL Chapter D: the Scrounged counter (ASLRB D10.5), the SA malfunctioned and disabled counters and the SA First Fire
+  // counter (D1.34, D3.7).
+  'MS/Scrounge=Scrounged', 'MS/MalfSA', 'MS/DisSA', 'MS/FFminiSA',
+  // Full ASL Dug-In AFV (ASLRB D9.54): the Vehicle Crest counter on the AFV.
+  'MS/Vcrest',
   // Full ASL Night and Illuminating Rounds (ASLRB E1, C8.7): the IR counters in red, green and blue and their back, the
   // Gunflash counter (E1.8), the NVR counter and its back with the NVR digits, and the Starshell counters and their back (E1.92).
   'ML/IRred', 'ML/IRgrn', 'ML/IRblu', 'ML/IRback', 'MS/Gunflash', 'MS/NVR', 'MS/NVRb',
@@ -141,6 +192,20 @@ const PRISONER_COUNTERS: Record<string, { front: string; back: string }> = {
 const HERO_COUNTERS: Record<string, { front: string; back: string; dir: string }> = Object.fromEntries(
   ['ge', 'ru', 'am', 'br', 'it', 'al'].map((n) => [`${n}.hero`, { front: `${n}Hero`, back: `${n}Herob`, dir: n }]),
 );
+/**
+ * Full ASL Armor Leaders (ASLRB D3.4): each nationality's "AL" PieceSlots, 10-2, 9-2, 9-1 and 8-1, front only (no broken
+ * side). The defs are `ARMOR_LEADER_COUNTERS` in the content package; the import renders the art.
+ */
+const ARMOR_LEADER_ART: Record<string, { front: string; dir: string }> = Object.fromEntries(
+  ['ge', 'ru', 'am', 'br', 'it', 'al'].flatMap((n) => ['102', '92', '91', '81'].map((g) => [`${n}.al${g}`, { front: `${n}al${g}`, dir: n }])),
+);
+/**
+ * Full ASL Armored Cupolas (ASLRB D9.5): VASL's plain BU cupola counter (no printed values: the SSR gives armament and AF),
+ * for the def a `armored-cupola` SSR builds at load (`armoredCupolaDefId`).
+ */
+const CUPOLA_ART: Record<string, { front: string; dir: string }> = {
+  'ge.cupola.pzivh': { front: 'Cupola', dir: 'MS' },
+};
 /**
  * Heat of Battle markers (ASLRB A15.21, A15.4), the "HoB" panel: the generic Hero counter a heroic leader is marked with
  * ("HERO -1 DRM 1-4-9X") and its wounded face, and the Berserk counter (its orange face).
@@ -169,6 +234,11 @@ const LAYERED_MARKERS: Record<string, string[]> = {
   ATditch: ['ML/_brownd58', 'ML/ATditch'],
   Wire: ['ML/_white58', 'ML/Wire'],
   Roadblock: ['ML/_white58', 'ML/Rdblk'],
+  // Hull Down on a Crest Line (ASLRB D4.221): the HD counter for one, two or three contiguous hexsides, the drawn hexsides
+  // at its top; the client turns it to the hexsides chosen.
+  ...Object.fromEntries([1, 2, 3].map((n) => [`HD${n}`, ['ML/_white58', `ML/HD${n}`]])),
+  // Vehicular Bypass (ASLRB D2.3): the VBM counter pointing at the obstacle's hexside, one face per hexside.
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`VBM${n}`, ['MS/_white12', `MS/VBM${n}`]])),
   // The A-T mine SVGs embed a picture the module no longer ships, so their GIF faces are used, on the white square.
   ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`MineAT${n}`, ['MS/_white12', `MS/MineAT${n}`]])),
   ...Object.fromEntries(
@@ -193,7 +263,7 @@ const SVG_LAYERED_MARKERS: Record<string, string[]> = Object.fromEntries(
 );
 
 function args() {
-  const out: { vmod?: string; boards: Record<string, string>; skipArt: boolean; onlyMarkers: boolean } = { boards: {}, skipArt: false, onlyMarkers: false };
+  const out: { vmod?: string; boards: Record<string, string>; skipArt: boolean; onlyMarkers: boolean; allowUnknown: boolean } = { boards: {}, skipArt: false, onlyMarkers: false, allowUnknown: false };
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
     if (a[i] === '--vmod') out.vmod = a[++i];
@@ -203,6 +273,8 @@ function args() {
     } else if (a[i] === '--skip-art') out.skipArt = true;
     // Markers only: the counters and boards of the committed manifest are kept as they are (the HD counter art is not re-rendered).
     else if (a[i] === '--only-markers') out.onlyMarkers = true;
+    // Import even when a counter back carries a note `parseVehicleInfo` does not know (it is listed, not dropped silently).
+    else if (a[i] === '--allow-unknown') out.allowUnknown = true;
   }
   if (Object.keys(out.boards).length === 0) for (const b of ['y', 'z', 'x']) out.boards[b] = DEFAULTS.board(b);
   return out;
@@ -250,6 +322,7 @@ async function main() {
   const gunSvgOf = (img: string) => text(`images/${img.slice(0, 2)}/gun/${img}.svg`);
   const result = buildCounters({ nationalities: NATIONALITIES, slots: pieceSlots(buildFile), readSvg: svgOf, guns: gunSlots(buildFile), readGunSvg: gunSvgOf, keepGun, mortars: MORTARS, latw: LATW, rcl: RCL, radios: RADIOS, infos: pieceInfos(buildFile) });
   // Vehicles (SK3): front art is an SVG under images/<nat>/veh/, the wreck side the wreck piece's GIF.
+  const unknownNotes: string[] = [];
   for (const v of vehicleSlots(buildFile, VEHICLES)) {
     const nat = v.nat;
     const svg = text(`images/${nat}/veh/${v.image}.svg`);
@@ -259,7 +332,9 @@ async function main() {
       continue;
     }
     // "ruShermanIII" → ru.ShermanIII: the art name's own nationality prefix is dropped.
-    const id = `${nat}.${v.image.startsWith(nat) ? v.image.slice(nat.length) : v.image}`;
+    // "ruNKL-26" → ru.NKL26: no hyphen in a def id.
+    const id = `${nat}.${(v.image.startsWith(nat) ? v.image.slice(nat.length) : v.image).replace(/-/g, '')}`;
+    for (const tok of parseVehicleInfo(v.info).unknown) unknownNotes.push(`${v.name}: "${tok}"`);
     // The inherent crew's morale is the nationality's best elite Infantry MMC (SK4 7.9).
     const crewMorale = Math.max(...Object.values(result.counters).filter((d): d is MmcDef => d.kind === 'squad' && d.nationality === nat && d.quality === 'E').map((d) => d.morale), 7);
     const def: VehicleDef = { id, nationality: nat, name: v.name, ...parsed, ...(v.openTopped ? { openTopped: true } : {}), ceDrm: 2, crewMorale, cvp: 0 };
@@ -271,6 +346,23 @@ async function main() {
     result.images[id] = { front: v.image, ...(wreckOk ? { back: v.wreck! } : {}), dir: `${nat}/veh`, ...(wreckOk && v.wreckNat ? { backDir: wreckDir } : {}) };
     if (!wreckOk) result.warnings.push(`no wreck art for ${v.name}`);
   }
+  for (const sv of SHARED_VEHICLES) {
+    const svg = text(`images/sh/${sv.image}.svg`);
+    const info = sharedSlotInfo(buildFile, sv.piece, sv.image);
+    for (const tok of parseVehicleInfo(info).unknown) unknownNotes.push(`${sv.piece}: "${tok}"`);
+    const parsed = svg ? parseSharedVehicle(svg, info, sv.kind, sv.size) : null;
+    if (!parsed) {
+      result.warnings.push(`no vehicle values for ${sv.id}`);
+      continue;
+    }
+    // A wagon or motorcycle leaves no wreck (ASLRB D12.1, D15.51); a motorcycle has no Inherent Driver (D15.4).
+    result.counters[sv.id] = { id: sv.id, nationality: 'x', name: sv.piece, ...parsed, ceDrm: 2, crewMorale: 7, cvp: 0 } as VehicleDef;
+    result.images[sv.id] = { front: sv.image, dir: 'sh' };
+  }
+  for (const [id, image] of Object.entries(SHARED_ART)) result.images[id] = { front: image, dir: 'sh' };
+  for (const d of SHARED_DEFS) result.counters[d.id] = d;
+  // Every note on a counter back is read or deliberately recognised (`parseVehicleInfo`): an unknown one stops the import.
+  if (unknownNotes.length && !opts.allowUnknown) throw new Error(`unrecognised counter-back notes (add them to parseVehicleInfo):\n  ${unknownNotes.join('\n  ')}`);
   console.log(`counters: ${Object.keys(result.counters).length} (${result.warnings.length} warnings)`);
   for (const w of result.warnings.filter((x, i) => i < 20 || /vehicle|wreck/.test(x))) console.log(`  warn: ${w}`);
 
@@ -291,7 +383,8 @@ async function main() {
     const out = `counters/${img}.webp`;
     if (rendered.has(out) || opts.skipArt || (opts.onlyMarkers && !isNew)) return out;
     const svg = text(`images/${dir}/${img}.svg`);
-    if (svg) write(join(artDir, out), await rasterizeCounter(svg, dir, src));
+    const fix = SK_TEXT[img];
+    if (svg) write(join(artDir, out), await rasterizeCounter(fix ? svg.replace(fix[0], fix[1]) : svg, dir, src));
     else {
       const gif = vmod[`images/${dir}/${img}.gif`];
       if (!gif) throw new Error(`no art for ${img}`);
@@ -319,6 +412,14 @@ async function main() {
     };
     manifest.counters[id] = { front: await face(faces.front), back: await face(faces.back) };
   }
+  for (const [id, art] of Object.entries(ARMOR_LEADER_ART)) {
+    const out = `counters/${art.front}.webp`;
+    const svg = text(`images/${art.dir}/${art.front}.svg`);
+    if (!svg) throw new Error(`no art for ${art.front}`);
+    if (!opts.skipArt) write(join(artDir, out), await rasterizeCounter(svg, art.dir, src));
+    manifest.counters[id] = { front: out };
+  }
+  for (const [id, art] of Object.entries(CUPOLA_ART)) manifest.counters[id] = { front: await render(art.front, art.dir, true) };
   for (const [id, faces] of Object.entries(PRISONER_COUNTERS)) {
     const face = async (img: string) => {
       const out = `counters/${img}.webp`;
@@ -406,7 +507,7 @@ async function main() {
   if (opts.onlyMarkers) {
     const prev = JSON.parse(readFileSync(join(genDir, 'assets.json'), 'utf8')) as typeof manifest;
     const added = Object.keys(result.counters).filter((id) => !(id in prev.counters));
-    manifest.counters = { ...prev.counters, ...Object.fromEntries([...Object.keys(PRISONER_COUNTERS), ...Object.keys(HERO_COUNTERS), ...added].map((id) => [id, manifest.counters[id]!])) };
+    manifest.counters = { ...prev.counters, ...Object.fromEntries([...Object.keys(PRISONER_COUNTERS), ...Object.keys(HERO_COUNTERS), ...Object.keys(ARMOR_LEADER_ART), ...Object.keys(CUPOLA_ART), ...added, ...Object.keys(SHARED_ART).filter((id) => !(id in prev.counters))].map((id) => [id, manifest.counters[id]!])) };
     // The new counters' definitions join the committed ones; of the committed definitions only the IR availability (ASLRB
     // C8.7, E1.93) the counter back lists is refreshed, on a Gun or on a mortar SW's ordnance.
     const defs = JSON.parse(readFileSync(join(genDir, 'counters.json'), 'utf8')) as Record<string, Record<string, unknown>>;
@@ -421,10 +522,28 @@ async function main() {
       else target['ir'] = src;
       irChanged++;
     }
-    for (const id of added) defs[id] = result.counters[id] as unknown as Record<string, unknown>;
-    if (added.length || irChanged) {
+    // The committed vehicles take the counter-back fields the Chapter D rules read (`CHAPTER_D_FIELDS`) and their T#, whose
+    // sign the importer now keeps (ASLRB C10.1); nothing else of theirs changes.
+    let vehChanged = 0;
+    for (const [id, def] of Object.entries(defs)) {
+      const fresh = result.counters[id] as unknown as Record<string, unknown> | undefined;
+      if (!fresh || def['kind'] !== 'vehicle') continue;
+      const before = JSON.stringify(def);
+      // The movement type is refreshed too: the Horse Drawn, Motorcycle and Aerosan columns (D12.1, D15.1, D17.1).
+      for (const k of [...CHAPTER_D_FIELDS, 'tow', 'note', 'tracked', 'movementType', 'sledge']) {
+        if (fresh[k] === undefined) delete def[k];
+        else def[k] = fresh[k];
+      }
+      if (JSON.stringify(def) !== before) vehChanged++;
+    }
+    if (vehChanged) console.log(`Chapter D counter-back fields changed on ${vehChanged} vehicles`);
+    irChanged += vehChanged;
+    // New definitions: the new counters', and those of counters whose art was imported before their definition (Horses, bicycles).
+    const addedDefs = Object.keys(result.counters).filter((id) => !(id in defs));
+    for (const id of addedDefs) defs[id] = result.counters[id] as unknown as Record<string, unknown>;
+    if (addedDefs.length || irChanged) {
       write(join(genDir, 'counters.json'), JSON.stringify(defs, null, 1) + '\n');
-      if (added.length) console.log(`added counters: ${added.join(', ')}`);
+      if (addedDefs.length) console.log(`added counters: ${addedDefs.join(', ')}`);
       if (irChanged) console.log(`IR availability changed on ${irChanged} counters`);
     }
     manifest.boards = prev.boards;
@@ -450,7 +569,9 @@ async function main() {
       ? `, elev: '${deflateSync(Uint8Array.from(grid.elevation, (e) => e + 128), { level: 9 }).toString('base64')}'`
       : '';
     write(
-      join(genDir, `los-${b}.ts`),
+      // VASL's own raster, half the size of the high-resolution art. The game's (packages/content/src/generated/los-<b>.ts)
+      // is this one with its edges redrawn on that art: redraw it after a change here.
+      join(fileURLToPath(new URL('../los', import.meta.url)), `los-${b}.ts`),
       `// Generated by tools/vasl-import from VASL board ${b} LOSData. Do not edit.\n` +
         `export const LOS_${b.toUpperCase()} = { w: ${grid.w}, h: ${grid.h}, data: '${deflateSync(grid.terrain, { level: 9 }).toString('base64')}'${elev} };\n`,
     );

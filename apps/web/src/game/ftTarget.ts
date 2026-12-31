@@ -1,5 +1,5 @@
 import type { HexId, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { FT_CONCEALED_VEHICLE, FT_HIDDEN_VEHICLE, FT_TK, defOf, ftVehicleTargets, hexOfLoc, isCe, isPersonnelDef, isVehicleDef, locOf, statics, vehicle, weaponRange, type Facing, type FireDeclaration } from '@asl/rules';
+import { FT_CONCEALED_VEHICLE, FT_HIDDEN_VEHICLE, FT_TK, defOf, ftVehicleTargets, hexOfLoc, isCe, isPersonnelDef, isVehicleDef, isWreck, locOf, statics, vehicle, weaponRange, type Facing, type FireDeclaration } from '@asl/rules';
 import { facingsFrom, tkForFacings } from './molotov';
 import { t } from '../i18n';
 
@@ -80,7 +80,8 @@ export function ftAfvTk(env: QueryEnv, ftId: PieceId, v: PieceId): { text: strin
     tk = Math.floor(tk / 2);
     mods.push(t('game.ftTarget.longRange'));
   }
-  if (isCe(p)) {
+  // A wreck is never CE for a To Kill attack (D10.1; `asl/wreckAttack.ts`).
+  if (isCe(p) && !isWreck(p)) {
     tk += 1;
     mods.push(t('game.ftTarget.ce'));
   }
@@ -97,4 +98,11 @@ export function ftAfvHint(env: QueryEnv, ftId: PieceId, v: PieceId): string {
   const k = ftAfvTk(env, ftId, v);
   if (!k) return t('game.ftTarget.afvHint', { tk: FT_TK });
   return k.mods.length ? t('game.ftTarget.afvHintFinalMods', { final: k.text, tk: FT_TK, mods: k.mods.join(', ') }) : t('game.ftTarget.afvHintFinal', { final: k.text, tk: FT_TK });
+}
+
+/** The full ASL hint of "Flamethrower at the wreck of <vehicle>": a wreck has no crew and never moves; a kill only sets it burning (D10.1, C7.6). */
+export function ftWreckHint(env: QueryEnv, ftId: PieceId, w: PieceId): string {
+  const k = ftAfvTk(env, ftId, w);
+  if (!k) return t('game.ftTarget.wreckHint', { tk: FT_TK });
+  return k.mods.length ? t('game.ftTarget.wreckHintFinalMods', { final: k.text, tk: FT_TK, mods: k.mods.join(', ') }) : t('game.ftTarget.wreckHintFinal', { final: k.text, tk: FT_TK });
 }

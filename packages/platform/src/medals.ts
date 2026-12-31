@@ -78,7 +78,15 @@ const cloneRecord = (r: ServiceRecord): ServiceRecord => ({
   winRuns: r.winRuns,
   conductRun: r.conductRun,
   conductBlocks: r.conductBlocks,
+  ...(r.campaigns ? { campaigns: { human: { ...r.campaigns.human }, bot: { ...r.campaigns.bot } } } : {}),
 });
+
+/** The campaign key of the 1937 North China Campaign Game, as its content names it (`ServiceResult.campaign`). */
+export const CHINA_1937 = 'china-1937';
+
+/** A Campaign Game reached its end: played out to its last date, not conceded or lost on the clock. */
+const completedCampaign = (r: ServiceResult): r is ServiceResult & { campaign: string } => !!r.campaign && r.reason !== 'concession' && r.reason !== 'timeout';
+const campaignsDone = (record: ServiceRecord, pool: Pool, key: string) => record.campaigns?.[pool][key] ?? 0;
 
 /** Wins in a row, each in a different scenario, for the Silver Star. */
 export const WIN_RUN = 7;
@@ -99,6 +107,8 @@ export interface ServiceResult {
   reason: string;
   /** The opponent played with its scenario's balance option. */
   opponentBalance: boolean;
+  /** The match was a Campaign Game: its campaign key, counted by the campaign decorations whatever the outcome. */
+  campaign?: string;
 }
 
 /**
@@ -112,6 +122,10 @@ export function recordResult(before: ServiceRecord | undefined, r: ServiceResult
   const s = cloneRecord(before ?? emptyServiceRecord());
   const key = serviceKey(r.scenarioId, r.side);
   const won = r.outcome === 'win';
+  if (completedCampaign(r)) {
+    const c = (s.campaigns ??= { human: {}, bot: {} });
+    c[r.pool][r.campaign] = (c[r.pool][r.campaign] ?? 0) + 1;
+  }
   if (r.pool === 'bot') {
     if (!won) return s;
     s.bot[key] = (s.bot[key] ?? 0) + 1;
@@ -172,6 +186,8 @@ export interface ServiceScenario {
   sides: ServiceSide[];
   /** The computer opponent can play this side. */
   botSides: string[];
+  /** A Campaign Game: its campaign key (`ServiceResult.campaign`). */
+  campaignGame?: string;
 }
 
 export const THEATRES: { id: string; name: string }[] = [
@@ -209,10 +225,10 @@ const allied = (army: string) => !AXIS.has(army);
 // ---------------------------------------------------------------------------------------------------------------------
 // The decorations.
 
-export type Nation = 'us' | 'uk' | 'de' | 'su' | 'jp' | 'it' | 'fr' | 'nl' | 'gr' | 'be' | 'beta';
+export type Nation = 'us' | 'uk' | 'de' | 'su' | 'jp' | 'cn' | 'it' | 'fr' | 'nl' | 'gr' | 'be' | 'beta';
 
 export const NATIONS: Record<Nation, string> = {
-  us: 'United States', uk: 'United Kingdom', de: 'Germany', su: 'Soviet Union', jp: 'Japan', it: 'Italy', fr: 'France',
+  us: 'United States', uk: 'United Kingdom', de: 'Germany', su: 'Soviet Union', jp: 'Japan', cn: 'Republic of China', it: 'Italy', fr: 'France',
   nl: 'Netherlands', gr: 'Greece', be: 'Belgium', beta: 'Open ASL',
 };
 
@@ -291,6 +307,8 @@ export interface Medal {
   classes?: string[];
   /** Only while the beta is open. */
   beta?: true;
+  /** A campaign decoration: the campaign key it counts (it cannot be earned until a Campaign Game with that key is in the catalogue). */
+  campaignGame?: string;
   /** Where the results it counts come from; absent for the beta ribbons. */
   pool?: Pool;
   measure(ctx: AwardContext): Measure;
@@ -505,6 +523,12 @@ const DEFS: Omit<Medal, 'precedence'>[] = [
     criteria: `Sudden-death wins over ${COMPUTER_NAME} in 6 different scenarios; a star for every further 6.`,
     measure: counter('Scenarios won by sudden death', (ctx) => ctx.record.suddenDeath.bot.length, 6, 6) },
   // Campaign and theatre
+  { id: 'cn-victory-of-resistance', name: 'Medal of Victory of Resistance against Aggression', short: 'VRA', nation: 'cn', tier: 'campaign', device: 'star', pool: 'human', campaignGame: CHINA_1937,
+    criteria: 'The 1937 North China Campaign Game played to its end against a player, won or lost; a star for each further one.',
+    measure: counter('Campaign Games completed', (ctx) => campaignsDone(ctx.record, 'human', CHINA_1937), 1, 1) },
+  { id: 'cn-cloud-and-banner', name: 'Order of the Cloud and Banner', short: 'OCB', nation: 'cn', tier: 'campaign', device: 'star', pool: 'bot', campaignGame: CHINA_1937,
+    criteria: `The 1937 North China Campaign Game played to its end against ${COMPUTER_NAME}, won or lost; a star for each further one.`,
+    measure: counter('Campaign Games completed', (ctx) => campaignsDone(ctx.record, 'bot', CHINA_1937), 1, 1) },
   { id: 'us-eame-campaign', name: 'European-African-Middle Eastern Campaign Medal', short: 'EAME', nation: 'us', tier: 'campaign', device: 'star', pool: 'human',
     criteria: '10 wins against players in Europe or the Mediterranean; a battle star for each US campaign with 5 wins in it.',
     measure: campaignMedal({ pacific: false, first: 10, perStar: 5 }) },

@@ -3,7 +3,7 @@ import { byId, defOf, hexOf, isVehicleDef, otherSide, personnelAt, statics, swHe
 import { hexOfLoc, locKey, locOf, type LocId } from '../common/location';
 import { UNKNOWN_DEF_ID } from '../common/statics';
 import { PHASE_DECISION, PHASE_DONE, type PhaseDoneFn } from '../common/turn';
-import { FP, areaFireColumn, type ApplyResultFn, type FireAttackCtx, type FireMode } from '../sk1/fire';
+import { FP, applyByColumn, areaFireColumn, type ApplyResultFn, type FireAttackCtx, type FireMode } from '../sk1/fire';
 import { hasLos, isVisibleTo, knownEnemyAt } from '../sk1/known';
 import { MOVE_ENTER, MOVE_ENTERED, moveInternals, moveState, type MoveEnteredFn, type MoveEnterFn } from '../sk1/movement';
 import { P as MP, type CasualtyFn, type UnitFn } from '../sk1/morale';
@@ -15,6 +15,7 @@ import { REVEAL_GUN } from '../sk2/guns';
 import { heightAdvantageHex } from '../sk2/elevation';
 import { hiddenActs, revealHex } from '../sk2/hip';
 import { isEmplaced, isHidden } from '../sk2/status';
+import { crewCanAct } from '../sk3/status';
 import { PTO_TERRAIN_MODULE } from './pto';
 import { T4, concealedAt, isConcealed, standInDoneTags } from './status';
 
@@ -34,6 +35,11 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** Whether a Location is Concealment Terrain (SK4 8.3: jungle, palm trees, kunai, bamboo, huts, buildings). */
     'hex.concealmentTerrain': { ctx: { hex: HexId }; value: boolean };
+    /**
+     * Whether `unit` keeps its "?" Assault Moving or advancing into Open Ground in an enemy's LOS (SK4 8.3.2: never; full
+     * ASL E3.712: a Winter Camouflaged unit in snow).
+     */
+    'concealment.openExempt': { ctx: { unit: PieceId }; value: boolean };
     /** Whether concealment is in play: by default the SK4 test (PTO Terrain, or the card's SSR); full ASL: always (A12). */
     'concealment.active': { ctx: Record<string, never>; value: boolean };
     /**
@@ -56,6 +62,13 @@ declare module '@asl/engine' {
      * ASL: 'gun' for Infantry manning an Emplaced Gun, 'vehicle' for a vehicle or Infantry manning an unemplaced Gun (A12.121).
      */
     'concealment.row': { ctx: { unit: PieceId }; value: 'infantry' | 'gun' | 'vehicle' };
+    /**
+     * How many stacks of `side` may set up under the OB concealment counters (SK4 8.3: one per stack, as many as the OB
+     * gives); a rule letting every eligible unit set up concealed answers Infinity.
+     */
+    'concealment.obLimit': { ctx: { side: SideId }; value: number };
+    /** Whether `units` keep the "?" an activity (`reason`, e.g. 'open', 'fire') would cost them; false by default. */
+    'concealment.kept': { ctx: { units: PieceId[]; reason: string }; value: boolean };
   }
 }
 
@@ -74,7 +87,8 @@ const stateOf = (env: QueryEnv): ConcealmentState => (env.state.ext[EXT] as Conc
 
 /**
  * Enemies of `side` whose LOS to `hex` denies or costs Concealment: non-HIP enemy ground units in Good Order (loss, SK4
- * 8.3) or merely unbroken (gain, 8.3.1). Vehicles count as Known Enemy Units (SK4 glossary) unless wrecked.
+ * 8.3) or merely unbroken (gain, 8.3.1). Vehicles count as Known Enemy Units (SK4 glossary) unless wrecked; one Shocked or
+ * Stunned is not in Good Order (SK4 glossary).
  */
 export function enemyLosTo(env: QueryEnv, hex: LocId, side: SideId, who: 'goodOrder' | 'unbroken'): Piece[] {
   const enemy = otherSide(env.state, side);
@@ -85,6 +99,7 @@ export function enemyLosTo(env: QueryEnv, hex: LocId, side: SideId, who: 'goodOr
         if (isBroken(e)) return false;
         if (who === 'goodOrder' && !isGoodOrder(env, e)) return false;
       } else if (!isVehicleDef(defOf(env, e)) || e.tags['wreck'] === true) return false;
+      else if (who === 'goodOrder' && skOnly(env) && !crewCanAct(e)) return false;
       return hasLos(env, locKey(e.loc), hex);
     })
     .sort(byId);
@@ -108,6 +123,7 @@ export function dropConcealment(ctx: Ctx, units: PieceId[], reason: string, ifSe
   if (!skOnly(ctx)) for (const id of [...new Set(units)].sort()) hiddenActs(ctx, id, reason, 'stay');
   const dropping = [...new Set(units)].map((u) => ctx.state.pieces[u]).filter((p): p is Piece => !!p && isConcealed(p) && concealable(ctx, p));
   if (dropping.length === 0) return;
+  if (ctx.query('concealment.kept', { units: dropping.map((p) => p.id), reason }, false)) return;
   // Full ASL: the Table's rows judge the same activity by different ranges (A12.121: a vehicle's or unemplaced Gun's
   // firing or moving costs it at any range in a Good Order LOS, an Infantry unit's within 16 hexes), so each row is judged
   // on its own.
@@ -160,7 +176,10 @@ const isConcealmentTerrain = (env: QueryEnv, hex: HexId) => env.query('hex.conce
  * for the +1 Height Advantage TEM "is not subject to Interdiction or FFMO" from it (SK4 1.1.1), unless, in the MPh, it
  * crossed a Crest Line into the hex through the hexside that enemy's LOS crosses (`from`, the hex it moved from).
  */
-function seenInTheOpen(env: QueryEnv, hex: HexId, side: SideId, viaRoad: boolean, from?: HexId | null): boolean {
+/** The units that lose their "?" for Assault Moving or advancing into Open Ground in view (`concealment.openExempt`). */
+const openLosers = (env: QueryEnv, units: PieceId[]): PieceId[] => units.filter((u) => !env.query('concealment.openExempt', { unit: u }, false));
+
+export function seenInTheOpen(env: QueryEnv, hex: HexId, side: SideId, viaRoad: boolean, from?: HexId | null): boolean {
   const open = env.query('hex.openGround', { hex }, false);
   if (!open && !(viaRoad && isWoodsRoad(env, hex))) return false;
   return enemyLosTo(env, hex, side, 'goodOrder').some((e) => {
@@ -283,7 +302,7 @@ export const concealmentModule: RuleModule = {
           if (!isConcealmentTerrain(env, hex)) return `${hex} is not Concealment Terrain (SK4 8.3): no OB concealment counter may be placed there`;
           hexes.add(hex);
         }
-        const left = obBudget(env, side) - (stateOf(env).obUsed[side] ?? 0);
+        const left = env.query('concealment.obLimit', { side }, obBudget(env, side)) - (stateOf(env).obUsed[side] ?? 0);
         if (hexes.size > left) return `The OB gives ${left} concealment counter${left === 1 ? '' : 's'} (one per stack); ${hexes.size} stacks chosen`;
         return null;
       },
@@ -517,7 +536,7 @@ export const concealmentModule: RuleModule = {
       // back by a hidden unit, the hex it never left (A12.15: the MF are "considered expended in the Location it is returned to").
       const spentIn = cur.hex ?? toHex;
       if (!cur.assault) dropConcealment(ctx, cur.units, 'moved', [spentIn]);
-      else if (seenInTheOpen(ctx, spentIn, ctx.state.attacker, cur.viaRoad, cur.hex ? cur.from : ms.hex)) dropConcealment(ctx, cur.units, 'open');
+      else if (seenInTheOpen(ctx, spentIn, ctx.state.attacker, cur.viaRoad, cur.hex ? cur.from : ms.hex)) dropConcealment(ctx, openLosers(ctx, cur.units), 'open');
     });
     // A stack forced back by a hidden unit (SK4 6.4) attempted to enter a hex with enemy concealment: hidden status is
     // concealment (ASLRB A12.3), so the "?" comes off the moving stack (SK4 8.3.2) in the LOS of a Good Order enemy (SK4
@@ -539,7 +558,7 @@ export const concealmentModule: RuleModule = {
         if (!concealmentActive(ctx) || ctx.state.phase !== 'APh' || ev.payload.loc.kind !== 'hex' || !ev.payload.loc.hex) return;
         const p = ctx.state.pieces[ev.payload.id];
         if (!p || !isInfantry(ctx, p) || !isConcealed(p)) return;
-        if (seenInTheOpen(ctx, ev.payload.loc.hex, p.side, false)) dropConcealment(ctx, [p.id], 'open');
+        if (seenInTheOpen(ctx, ev.payload.loc.hex, p.side, false)) dropConcealment(ctx, openLosers(ctx, [p.id]), 'open');
       },
     });
     // A router trying to enter a concealed stack's hex: the "?" comes off and the rout ends there (8.3.4).
@@ -704,7 +723,7 @@ export const concealmentModule: RuleModule = {
         if (!skOnly(ctx)) return;
         const gainers = Object.values(ctx.state.pieces)
           .filter((p) => p.side === ev.payload.attacker && p.loc.kind === 'hex' && isInfantry(ctx, p) && !isConcealed(p) && !isHidden(p) && isGoodOrder(ctx, p))
-          .filter((p) => isConcealmentTerrain(ctx, locOf(ctx.state, p)!) && enemyLosTo(ctx, locOf(ctx.state, p)!, p.side, 'unbroken').length === 0)
+          .filter((p) => isConcealmentTerrain(ctx, hexOfLoc(locOf(ctx.state, p)!)) && enemyLosTo(ctx, locOf(ctx.state, p)!, p.side, 'unbroken').length === 0)
           .map((p) => p.id)
           .sort();
         gainConcealment(ctx, gainers, 'endOfTurn');
@@ -728,7 +747,7 @@ export const concealmentModule: RuleModule = {
       // Full ASL: Residual FP is not halved vs a concealed unit (ASLRB A12.13 EXC).
       if (attack.ordnance || (attack.residual && !skOnly(env))) return [];
       // Full ASL, night: fire at a Gunflash beyond the firer's NVR is vs a concealed target, halved once (ASLRB E1.81).
-      if (!skOnly(env) && env.query('fire.seenAsGunflash', { attack }, false)) return attack.targets.filter((u) => !inPillbox(u));
+      if (env.query('fire.seenAsGunflash', { attack }, false)) return attack.targets.filter((u) => !inPillbox(u));
       // Full ASL: "Hidden Status is considered the equal of concealment" (ASLRB A12.3), so a hidden unit is attacked as Area
       // Fire as a concealed one is (A12.13, A7.23: each firer's FP halved, with its EXCs above); the Starter Kit halves an
       // attack on a hidden unit by its own reading (SK4 6.4, `sk2.hip`).
@@ -750,9 +769,8 @@ export const concealmentModule: RuleModule = {
       const concealed = attack.vsConcealed || attack.mine ? [] : concealedTargets(ctx, attack);
       if (concealed.length === 0) return next?.(ctx, attack, column, baseFinal, out);
       const rest = attack.targets.filter((u) => !concealed.includes(u));
-      if (rest.length) next?.(ctx, { ...attack, targets: rest }, column, baseFinal, out);
       const half = areaFireColumn(ctx, { ...attack, targets: concealed }, column);
-      if (half !== null) next?.(ctx, { ...attack, targets: concealed, vsConcealed: true }, half, baseFinal, out);
+      applyByColumn(ctx, next, [{ attack: { ...attack, targets: rest }, column }, { attack: { ...attack, targets: concealed, vsConcealed: true }, column: half }], baseFinal, out);
     });
     r.contribute({
       id: 'sk4.th.concealed-target',

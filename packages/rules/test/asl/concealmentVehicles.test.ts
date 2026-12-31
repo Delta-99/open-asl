@@ -149,6 +149,42 @@ describe('A12.2: hits, PTC, mines, Smoke Dispenser', () => {
     const t = run(fired.engine, s, { type: 'vmove.smoke' });
     expect((t.events as LoggedEvent[]).find((e) => e.type === 'sk3.vehicle.smoke')?.payload).toMatchObject({ placed: true });
     expect(lost(t)).toEqual(['smokeDispenser']);
+    // The same attempt on 6,6 places nothing: the "?" stays (A12.2 "not just an attempt to do so").
+    const missed = bed([...pz(), ru('r1', 'zCC5', { broken: true })], { terrain: { zK5: { terrain: 'brush' } }, dice: [6, 6, 6, 6] });
+    s = run(missed.engine, missed.state, { type: 'vmove.start', vehicle: 'pz' }).state;
+    s = run(missed.engine, s, { type: 'test.tag', id: 'r1', tags: { broken: null } }).state;
+    const m = run(missed.engine, s, { type: 'vmove.smoke' });
+    expect((m.events as LoggedEvent[]).find((e) => e.type === 'sk3.vehicle.smoke')?.payload).toMatchObject({ placed: false });
+    expect(lost(m)).toEqual([]);
+    expect(concealed(m.state, 'pz')).toBe(true);
+  });
+
+  it('the Russian is told a failed attempt only as "smoke by ?"; a firing that costs the "?" reaches him whole (A12.2, A12.1 footnote 18)', () => {
+    const seen = (dice: number[]) => {
+      const { engine, state } = bed([...pz(), ru('r1', 'zCC5', { broken: true })], { terrain: { zK5: { terrain: 'brush' } }, dice });
+      let s = run(engine, state, { type: 'vmove.start', vehicle: 'pz' }).state;
+      s = run(engine, s, { type: 'test.tag', id: 'r1', tags: { broken: null } }).state;
+      const t = act(engine, s, { type: 'vmove.smoke' } as never);
+      return engine.redactTransition('ru', (x) => redactState(engine, x, 'ru'), s, t.events as LoggedEvent[]);
+    };
+    const missed = seen([6, 6, 6, 6]);
+    expect(missed.filter((e) => e.type === 'dice.rolled').map((e) => (e.payload as { label: string }).label)).toEqual(['smoke by ?']);
+    expect(JSON.stringify(missed)).not.toMatch(/"pz"|sD6|pzivf2/);
+    const fired = seen([1, 1, 1, 1]);
+    expect(fired.find((e) => e.type === 'sk3.vehicle.smoke')?.payload).toMatchObject({ vehicle: 'pz', placed: true });
+  });
+
+  it('its crew placing smoke grenades (Case C "place SMOKE grenades"; D13.35): the attempt costs the "?" within 16 hexes, not beyond', () => {
+    const tryAt = (watcher: string) => {
+      const { engine, state } = bed([...pz('zK5', { ce: true }), ru('r1', watcher, { broken: true })], { terrain: { zK5: { terrain: 'brush' } }, dice: [6, 6, 6, 6] });
+      let s = run(engine, state, { type: 'vmove.start', vehicle: 'pz' }).state;
+      s = run(engine, s, { type: 'test.tag', id: 'r1', tags: { broken: null } }).state;
+      return run(engine, s, { type: 'vmove.grenades' });
+    };
+    const near = tryAt('zK8');
+    expect((near.events as LoggedEvent[]).find((e) => e.type === 'asl.vehicle.grenades')?.payload).toMatchObject({ placed: false });
+    expect(lost(near)).toEqual(['smoke']);
+    expect(lost(tryAt('zCC5'))).toEqual([]);
   });
 
   it('a non-ordnance attack on a BU AFV keeps its "?" (Q&A [K33] to A12.2); its CE crew taking a PTC or worse loses it at any range', () => {
@@ -235,6 +271,17 @@ describe('A12.121, A12.122: gain for the vehicle row', () => {
     expect(concealed(pass.state, 'pz')).toBe(true);
     const fail = endTurn([tank(), ru('r1', 'zK9')], woods('zK7'), [2]);
     expect(concealed(fail.state, 'pz')).toBe(false);
+  });
+
+  it('an unarmored truck is a 5/8" unit of the vehicle row too (A12.2): it gains a 5/8" "?" by Case J and loses it by Case H', () => {
+    const truck: PieceSpec = { id: 'tr', def: 'ge.opel', side: 'ge', hex: 'zK5', tags: { vca: 0, ca: 0 } };
+    const t = endTurn([truck, ru('r1', 'zK9')], woods('zK5', 'zK7'));
+    expect(concealed(t.state, 'tr')).toBe(true);
+    expect(czAt({ state: t.state } as never, 'zK5', 'ge').map((p) => p.defId)).toEqual([CZ5_DEF_ID]);
+    const { engine, state } = bed([{ ...truck, tags: { ...truck.tags, concealed: true } }, { id: 'q5', def: CZ5_DEF_ID, side: 'ge', hex: 'zK5' }, ru('r1', 'zCC5', { broken: true })]);
+    const lostIt = run(engine, state, { type: 'test.tag', id: 'r1', tags: { broken: null } });
+    expect(concealed(lostIt.state, 'tr')).toBe(false);
+    expect(lost(lostIt)).toEqual(['caseH']);
   });
 
   it('a wreck never gains one', () => {

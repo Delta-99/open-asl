@@ -47,6 +47,6 @@ describe('Rout fixtures (T1)', () => {
     const r = brokenAt(state, 'uO6');
     const why = routRequirement(env, r)!;
     expect(why).toMatchObject({ kind: 'openGround', hex: 'uR5' });
-    expect(env.query('rout.canInterdict', { interdictor: why.enemy, hex: 'uN6' }, false)).toBe(false);
+    expect(env.query('rout.canInterdict', { interdictor: why.enemy!, hex: 'uN6' }, false)).toBe(false);
   }, slow(60_000));
 });

@@ -3,8 +3,11 @@ import {
   defOf,
   hexName,
   hexOfLoc,
+  mpText,
   humanWaveState,
   humanize,
+  hwAfvIllegal,
+  hwBeneath,
   hwCandidates,
   hwChoice,
   hwDeclareIllegal,
@@ -15,6 +18,8 @@ import {
   hwWindowIllegal,
   hwWindowsPending,
   isHwActive,
+  isVehicleDef,
+  isWreck,
   mmc,
   parseGrain,
   pieceLabel,
@@ -33,7 +38,8 @@ import { t, type MessageKey } from '../i18n';
  *   engine's reason; it opens a draft on the map: a click on one of the side's hexes ticks or unticks its units, a click on
  *   an enemy hex sets the target (its LOS checked then, Q&A [K33] to A25.23 & G1.5), the candidate Hex Grains (A25.231) are
  *   drawn with the VASL HW Direction counter at the end of each, and a click on one picks it. The leader's wheel then offers
- *   "Declare Human Wave (n MMC, n hexes)", greyed with the reason until it is legal.
+ *   "Declare Human Wave (n MMC, n hexes)", greyed with the reason until it is legal. An AFV of the side with ticked units
+ *   beneath it offers "Armored Assault with <AFV>" on its wheel (D14.332), ticking or unticking it, greyed with the reason.
  * - Impulses: a HW Unit clicked lights its options: green Forward Locations, amber Side Locations with an enemy unit, a red
  *   ring where A25.233 forces it. Actions in its own hex (up or down, beneath the Wire, out of or beneath an entrenchment)
  *   and dropping a SW (D14.31) are on its wheel. A unit with one option is moved for its owner (`hwAutoStep`).
@@ -44,6 +50,8 @@ export interface HwDraft {
   units: PieceId[];
   target: string | null;
   grain: string | null;
+  /** Full ASL D14.332: the AFV the HW moves with in Armored Assault. */
+  afv?: PieceId[];
 }
 
 /** A wheel entry: its label and hint, the action it sends (none: it opens the draft or is greyed), and why it is greyed. */
@@ -225,7 +233,7 @@ export function hwDraftView(env: QueryEnv, side: SideId, draft: HwDraft) {
   const hexes = [...new Set(units.map((u) => hexOfPiece(env.state.pieces[u])).filter((h): h is HexId => !!h))].sort();
   const mmcCount = units.filter((u) => !!env.state.pieces[u] && !!mmc(env, env.state.pieces[u]!)).length;
   const grains = draft.target ? hwGrains(env, units, draft.target) : [];
-  const decl = { leader: draft.leader, units, target: draft.target ?? '', grain: draft.grain ?? '' };
+  const decl = { leader: draft.leader, units, target: draft.target ?? '', grain: draft.grain ?? '', ...(draft.afv?.length ? { afv: draft.afv } : {}) };
   // The LOS is checked as the target is chosen (Q&A [K33] to A25.23 & G1.5): a target out of every unit's sight says so.
   const why = !draft.target
     ? t('game.humanWave.pickTarget')
@@ -241,9 +249,44 @@ export function hwDeclareEntry(env: QueryEnv, side: SideId, draft: HwDraft): HwE
   return {
     label,
     hint: t('game.humanWave.declareHint', { hex: hexName(env, draft.target!) }),
-    action: { type: 'hw.declare', leader: draft.leader, units: draft.units, target: draft.target!, grain: draft.grain! } as unknown as Action,
+    action: { type: 'hw.declare', leader: draft.leader, units: draft.units, target: draft.target!, grain: draft.grain!, ...(draft.afv?.length ? { afv: draft.afv } : {}) } as unknown as Action,
     disabled: null,
   };
+}
+
+/**
+ * "Armored Assault with <AFV>" on an AFV's wheel while the draft is open (ASLRB D14.332): ticks it (or unticks it), the HW
+ * Units beneath it then moving with it; greyed with the engine's reason when it may not (no ticked unit beneath it, Early
+ * War Doctrine, an AFV of another platoon, one that may not move).
+ */
+export function hwAfvEntries(env: QueryEnv, side: SideId, draft: HwDraft, here: PieceId[]): (HwEntry & { draft: HwDraft })[] {
+  return here
+    .filter((id) => {
+      const p = env.state.pieces[id];
+      const d = p ? defOf(env, p) : null;
+      return !!p && !!d && p.side === side && isVehicleDef(d) && !(d as { unarmored?: boolean }).unarmored && !isWreck(p);
+    })
+    .sort()
+    .map((v) => hwAfvEntry(env, side, draft, v));
+}
+
+/**
+ * The HW-with-AFV toggles for every AFV of `side` in `hex` (D14.332): all of them, not only those that may start a move of
+ * their own now (a platoon member moves only with its platoon, yet may go with the HW).
+ */
+export function hwAfvEntriesAt(env: QueryEnv, side: SideId, draft: HwDraft, hex: HexId): (HwEntry & { draft: HwDraft })[] {
+  const here = Object.values(env.state.pieces).filter((p) => p.loc.kind === 'hex' && p.loc.hex === hex).map((p) => p.id);
+  return hwAfvEntries(env, side, draft, here);
+}
+
+export function hwAfvEntry(env: QueryEnv, side: SideId, draft: HwDraft, vehicle: PieceId): HwEntry & { draft: HwDraft } {
+  const on = draft.afv?.includes(vehicle) ?? false;
+  const afv = on ? (draft.afv ?? []).filter((v) => v !== vehicle) : [...(draft.afv ?? []), vehicle].sort();
+  const next = { ...draft, afv };
+  const label = t(on ? 'game.humanWave.afvOff' : 'game.humanWave.afvOn', { afv: short(env, env.state.pieces[vehicle]) });
+  const why = on ? null : plain(env, hwAfvIllegal(env, side, draft.units, afv));
+  const n = hwBeneath(env, draft.units, vehicle).length;
+  return { label, hint: why ?? t('game.humanWave.afvHint', { count: n }), action: null, disabled: why, draft: next };
 }
 
 // ---------------------------------------------------------------- the Impulses
@@ -315,7 +358,7 @@ export function hwUnitEntries(env: QueryEnv, unit: PieceId, hex: HexId): HwEntry
     if (!inPlace && (byHex.get(toHex)?.length ?? 0) < 2) continue;
     if (inPlace && hex !== here) continue;
     const where = o.kind === 'updown' || !inPlace ? ` ${hexName(env, o.to)}` : '';
-    const params = { unit: name, option: `${t(KIND_LABEL[o.kind])}${where}`, cost: o.cost };
+    const params = { unit: name, option: `${t(KIND_LABEL[o.kind])}${where}`, cost: mpText(o.cost) };
     out.push({
       label: o.kind === 'wire' ? t(c.only ? 'game.humanWave.optionWireOnly' : 'game.humanWave.optionWire', params) : t(c.only ? 'game.humanWave.optionCostOnly' : 'game.humanWave.optionCost', params),
       hint: c.forced ? t('game.humanWave.forcedHint') : o.kind === 'wire' ? t('game.humanWave.wireHint') : t('game.humanWave.optionHint'),

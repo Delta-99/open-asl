@@ -10,6 +10,7 @@ import { Avatar } from './Avatar';
 import { AvatarUpload } from './AvatarUpload';
 import { ProfileExtras } from '../deployment';
 import { Decorations } from './decorations/Decorations';
+import { Collection } from './Collection';
 import { RankInsignia } from './RankInsignia';
 import { Emblem } from '../ui/Emblem';
 import { ScenarioLink } from '../lobby-v2/ScenarioLink';
@@ -54,6 +55,7 @@ export function PublicProfilePage() {
       </header>
       <ProfileStats profile={profile} />
       <section className="profile-section"><header><div><p className="eyebrow">{t('profile.publicProfile.decorations')}</p><h2>{t('profile.publicProfile.ribbons')}</h2></div></header><Decorations medals={profile.medals} base={`/profile/${profile.nicknameNormalized}`} own={own ? auth.profile : null} /></section>
+      <Collection profile={profile} own={own} />
       <section className="profile-section"><header><div><p className="eyebrow">{t('profile.publicProfile.battleLog')}</p><h2>{t('profile.publicProfile.battleHistory')}</h2></div></header><BattleHistory uid={profile.uid} /></section>
       {own && <section className="profile-section"><header><div><p className="eyebrow">{t('profile.publicProfile.onlyYou')}</p><h2>{t('profile.publicProfile.hotseatGames')}</h2></div></header><HotseatHistory uid={profile.uid} /></section>}
       {editing && <ProfileEditor profile={profile} onClose={() => setEditing(false)} />}

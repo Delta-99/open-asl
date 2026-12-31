@@ -6,6 +6,7 @@ import { hasLos, isVisibleTo } from '../sk1/known';
 import { MOVE_ENTER, moveInternals, moveState, type MoveEnterFn, type MoveState } from '../sk1/movement';
 import { ROUT_ENTER, type RoutEnterFn } from '../sk1/rout';
 import { gun, isGoodOrder, mmc, pieceOf, setTags, smc } from '../sk1/status';
+import { crewCanAct } from '../sk3/status';
 import { isSmokeAmmo } from './ammo';
 import { REVEAL_GUN } from './guns';
 import { T2, gunManner, isHidden } from './status';
@@ -49,15 +50,15 @@ export function hiddenUnitsAt(env: QueryEnv, hex: HexId, side: SideId): Piece[] 
 }
 
 /**
- * Whether an enemy of `side` is in `hex`, or a Good Order enemy MMC/SMC within 16 hexes has a LOS to it (SK4 6.4). Full
- * ASL (`concealment.fullAsl`): a vehicle with an inherent crew is a Good Order enemy ground unit too (ASLRB A12.1, A12.34;
- * a wreck has no crew), unless itself hidden.
+ * Whether an enemy of `side` is in `hex`, or a Good Order enemy unit within 16 hexes has a LOS to it (SK4 6.4). A vehicle
+ * is one while "neither Shocked (including UK) nor Stunned" (SK4 glossary, Good Order); full ASL
+ * (`concealment.fullAsl`): any with an inherent crew (ASLRB A12.1, A12.34; a wreck has none). Never one itself hidden.
  */
 export function seenInOpen(ctx: Ctx, hex: HexId, side: SideId): boolean {
   const map = statics(ctx).map;
   const enemy = otherSide(ctx.state, side);
-  const vehiclesWatch = ctx.query('concealment.fullAsl', {}, false);
-  const watcher = (e: Piece) => (mmc(ctx, e) || smc(ctx, e) ? isGoodOrder(ctx, e) : vehiclesWatch && isVehicleDef(defOf(ctx, e)) && e.tags['wreck'] !== true && !isHidden(e));
+  const fullAsl = ctx.query('concealment.fullAsl', {}, false);
+  const watcher = (e: Piece) => (mmc(ctx, e) || smc(ctx, e) ? isGoodOrder(ctx, e) : isVehicleDef(defOf(ctx, e)) && (fullAsl ? e.tags['wreck'] !== true : crewCanAct(e)) && !isHidden(e));
   return personnelAt(ctx, hex, enemy).length > 0 || Object.values(ctx.state.pieces).some((e) => {
     if (e.side !== enemy || e.loc.kind !== 'hex' || !watcher(e)) return false;
     return map.distance(e.loc.hex, hex) <= 16 && hasLos(ctx, e.loc.hex, hex);
@@ -385,7 +386,9 @@ export const hipModule: RuleModule = {
       // board, and its +2 is concealment's own (SK4 8.3.2); the chart has one case for both, so they never stack.
       // Smoke or WP takes it only at a hex holding a non-hidden enemy unit none of which is Known, which is that
       // concealed case, never at an empty or hidden-only hex (ASLRB C6.2 EXC; SK is silent).
-      when: (sc, env) => !sc.moving && !isSmokeAmmo(sc.ammo) && unitsAt(env, sc.target, otherSide(env.state, sc.side)).every(isHidden),
+      // A shot at a wreck (full ASL D10.1) aims at a counter the firer sees: no Case K, though no enemy unit is there (C6.2
+      // applies Case K only "vs a hidden/concealed target").
+      when: (sc, env) => !sc.moving && !isSmokeAmmo(sc.ammo) && !(sc.targetVehicle && env.state.pieces[sc.targetVehicle]?.tags['wreck'] === true) && unitsAt(env, sc.target, otherSide(env.state, sc.side)).every(isHidden),
       apply: (v) => v + 2,
     });
 

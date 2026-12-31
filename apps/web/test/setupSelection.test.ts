@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { ALL_SCENARIOS, newGame, SK_S7 } from '@asl/content';
-import { piecesToPlace, swHeldBy } from '@asl/rules';
-import { planSetupMove, setupGunPairs, setupRecipients, setupWeaponIllegal, toggleSetupPiece } from '../src/game/setupSelection';
+import { piecesToPlace, statics, swHeldBy } from '@asl/rules';
+import { RU_VS_GE, makeEngine } from '../../../packages/rules/test/fixtures';
+import { offboardClickHint, planSetupMove, setupGunPairs, setupRecipients, setupWeaponIllegal, toggleSetupPiece } from '../src/game/setupSelection';
 
 function setup() {
   const { engine, state } = newGame(SK_S7, 'handoff');
@@ -136,4 +137,27 @@ it('prefers a crew over a selected squad, falls back to the squad, and excludes 
   placed[leader] = 'yR3';
   expect(setupRecipients(env, side, units, placed, assigned, gun)).toEqual([]);
   expect(setupWeaponIllegal(env, side, units, placed, assigned, gun, leader)).toContain('MMC');
+});
+
+it('a click that cannot place an entering unit says why: no counter picked, or a map hex instead of the offboard ones', () => {
+  const { engine, state: start } = makeEngine({
+    pieces: [
+      { id: 'in', def: 'ge.467', side: 'ge', hex: 'yE5', tags: { entryEdge: 'W', entryTurn: 1 } },
+      { id: 'up', def: 'ge.467', side: 'ge', hex: 'yE5', tags: { appearHexes: 'yB2', entryTurn: 1 } },
+      { id: 'r', def: 'ru.447', side: 'ru', hex: 'yM5' },
+    ],
+    scenario: RU_VS_GE,
+  });
+  const off = (id: string) => ({ ...start.pieces[id]!, loc: { kind: 'offboard' as const, edge: 'W' } });
+  const state = { ...start, pieces: { ...start.pieces, in: off('in'), up: off('up') } };
+  const env = engine.env(state);
+  const entering = [state.pieces['in']!];
+  const waiting = statics(env).map.offboard('W')[3]!.id;
+  const edgeHex = statics(env).map.offboardNeighbors(waiting).onboard[0]!;
+  expect(offboardClickHint(env, entering, false, waiting)).toBe('pickFirst');
+  expect(offboardClickHint(env, entering, false, edgeHex)).toBeNull();
+  expect(offboardClickHint(env, entering, true, edgeHex)).toBe('waitOffboard');
+  expect(offboardClickHint(env, entering, true, waiting)).toBeNull();
+  // A unit that appears on map hexes is never told to wait off the map.
+  expect(offboardClickHint(env, [state.pieces['up']!], true, edgeHex)).toBeNull();
 });

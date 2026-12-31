@@ -27,7 +27,10 @@ service cloud.firestore {
     // hidden unit can be in play). The view is held back while one is in play (A12.1 footnote 18), so the room reads
     // neither the recording nor the seed until the match is over: either would show the position the delay holds back,
     // and the seed foretells every die still to be rolled.
-    function roomServedLive(game) { return game.get('roomServed', false) == true && (game.status == 'active' || game.status == 'open'); }
+    // A match not yet over: open, staged (setting up before a scheduled start), under way, or postponed by agreement.
+    // Its recording and seed stay closed to the table throughout.
+    function liveStatus(game) { return game.status in ['active', 'open', 'staged', 'postponed']; }
+    function roomServedLive(game) { return game.get('roomServed', false) == true && liveStatus(game); }
 
     match /aarStatus/{id} { allow read: if true; allow write: if false; }
     match /releases/{id} { allow read: if true; allow write: if false; }
@@ -36,12 +39,18 @@ service cloud.firestore {
       allow read: if member() && uid == me();
       // The interface language is one the web app offers (LANGUAGES in apps/web/src/i18n).
       allow update: if member() && uid == me()
-        && only(['photoURL', 'interfaceLanguage', 'lastSeenAt', 'updatedAt'])
+        && only(['photoURL', 'interfaceLanguage', 'atlasHideUnowned', 'lastSeenAt', 'updatedAt'])
         && (!('interfaceLanguage' in request.resource.data)
-          || request.resource.data.interfaceLanguage in ['en', 'fr', 'fr-integral', 'it', 'es', 'de', 'ja']);
+          || request.resource.data.interfaceLanguage in ['en', 'fr', 'fr-integral', 'it', 'es', 'de', 'ja'])
+        && (!('atlasHideUnowned' in request.resource.data) || request.resource.data.atlasHideUnowned is bool);
       allow create, delete: if false;
       // A player's season campaigns: theirs to read, the server's to write (functions/src/seasons.ts).
       match /seasons/{seasonId} {
+        allow read: if member() && uid == me();
+        allow write: if false;
+      }
+      // Printed modules the player has shown they own: theirs to read, the server's to write (lib/entitlements.ts).
+      match /entitlements/{product} {
         allow read: if member() && uid == me();
         allow write: if false;
       }
@@ -103,7 +112,7 @@ service cloud.firestore {
         function parent() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
         // An online match on the older model (no `model`) is still played by replaying this recording, as before
         // the views model; it closes once a migration has moved the match over.
-        function recordingOpen() { return parent().mode != 'online' || parent().get('model', null) != 'views' || (parent().status != 'active' && parent().status != 'open'); }
+        function recordingOpen() { return parent().mode != 'online' || parent().get('model', null) != 'views' || !liveStatus(parent()); }
         allow read: if (recordingOpen() && (parent().visibility == 'public' || (member() && me() in parent().playerIds))) || (commentatorOn(parent()) && !roomServedLive(parent()));
         function ownGameRecording() { return member() && (parent().mode == 'hotseat' || parent().mode == 'computer') && parent().createdBy == me() && parent().status == 'active'; }
         // The computer's moves carry its version and thinking time (MatchActionDoc.bot).
@@ -210,7 +219,7 @@ service cloud.firestore {
         function parent() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
         function seated() { return parent().mode == 'online' && parent().seats[side] != null && parent().seats[side].uid == me(); }
         allow read: if member() && seated();
-        allow create, update: if member() && seated() && parent().status == 'active'
+        allow create, update: if member() && seated() && parent().status in ['active', 'staged']
           && request.resource.data.keys().hasOnly(['mode', 'orders', 'at'])
           && (!('mode' in request.resource.data) || request.resource.data.mode in ['auto', 'ask'])
           && (!('orders' in request.resource.data) || (request.resource.data.orders is map && request.resource.data.orders.size() <= 400));
@@ -221,7 +230,8 @@ service cloud.firestore {
       // The writer leaves its own hidden placements out (its own secret); the server does not re-check it.
       match /drafts/{side} {
         function parent() { return get(/databases/$(database)/documents/matches/$(matchId)).data; }
-        function seated() { return parent().mode == 'online' && parent().status == 'active' && parent().seats[side] != null && parent().seats[side].uid == me(); }
+        // Setting up before a scheduled start (`staged`) drafts like a setup under way.
+        function seated() { return parent().mode == 'online' && parent().status in ['active', 'staged'] && parent().seats[side] != null && parent().seats[side].uid == me(); }
         allow read: if member() && me() in parent().playerIds;
         allow create, update: if member() && seated()
           && request.resource.data.keys().hasOnly(['side', 'decisionId', 'placements', 'updatedAt'])

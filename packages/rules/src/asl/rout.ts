@@ -34,10 +34,24 @@ import { normalRange } from './volBreak';
 export function isArmed(env: QueryEnv, p: Piece): boolean {
   if (mmc(env, p) || smc(env, p)) return true;
   const d = defOf(env, p);
-  if (!isVehicleDef(d) || p.tags['wreck'] === true) return false;
+  // An Abandoned vehicle has no crew to fire it (D5.41) and is not an enemy unit (Q&A A7.4 & D5.4).
+  if (!isVehicleDef(d) || p.tags['wreck'] === true || p.tags['abandoned'] === true) return false;
   const mg = Object.values((d as { mg?: Record<string, unknown> }).mg ?? {}).some((x) => typeof x === 'number' && x > 0);
   const ma = !!(d as { ma?: unknown }).ma;
   return ma || mg;
+}
+
+/**
+ * Known enemy units of `side` in id order, kept per state: the rout planner asks the rout rules below for every step it
+ * weighs, and each would otherwise list them anew. A state is never changed in place, so the answer stays good for it.
+ */
+const knownMemo = new WeakMap<object, Map<string, Piece[]>>();
+function knownEnemiesById(env: QueryEnv, side: string): Piece[] {
+  let m = knownMemo.get(env.state);
+  if (!m) knownMemo.set(env.state, (m = new Map()));
+  let v = m.get(side);
+  if (!v) m.set(side, (v = knownEnemyUnits(env, side).sort(byId)));
+  return v;
 }
 
 /**
@@ -50,7 +64,7 @@ export function openGroundBy(env: QueryEnv, side: string, loc: LocId): Piece | n
   if (!isGroundLoc(loc) || !env.query('hex.openGround', { hex: loc as HexId }, false)) return null;
   if (env.query('rout.openGroundCovered', { side, hex: loc as HexId }, false)) return null;
   const map = statics(env).map;
-  for (const e of knownEnemyUnits(env, side).sort(byId)) {
+  for (const e of knownEnemiesById(env, side)) {
     if (isBroken(e) || !isArmed(env, e)) continue;
     const el = locOf(env.state, e);
     if (!el || inMelee(env, el)) continue;
@@ -124,12 +138,14 @@ export const aslRoutModule: RuleModule = {
       apply(v, { unit, from, to, seen }, env) {
         if (v) return v;
         const side = pieceOf(env, unit).side;
-        for (const e of knownEnemyUnits(env, side).sort(byId)) {
+        for (const e of knownEnemiesById(env, side)) {
           const el = env.query('rout.enemyNode', { loc: locOf(env.state, e)! }, hexOf(env.state, e)!);
-          if (!seen.has(el) && !hasLos(env, from, el)) continue;
           if (el === from) continue;
+          // ADJACENT first: the LOS traces are asked only of an enemy unit the step would come beside.
           const near = env.query('rout.enemyNear', { a: to, b: el }, el === to || statics(env).map.distance(hexOfLoc(el), hexOfLoc(to)) === 1);
-          if (near && hasLos(env, to, el)) return `Cannot move ADJACENT to the Known ${pieceLabel(env, e)} in ${hexName(env, el)} (ASLRB A10.51: a routing unit may never move ADJACENT to a Known enemy unit)`;
+          if (!near) continue;
+          if (!seen.has(el) && !hasLos(env, from, el)) continue;
+          if (hasLos(env, to, el)) return `Cannot move ADJACENT to the Known ${pieceLabel(env, e)} in ${hexName(env, el)} (ASLRB A10.51: a routing unit may never move ADJACENT to a Known enemy unit)`;
         }
         return null;
       },

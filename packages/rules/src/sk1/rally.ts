@@ -25,6 +25,7 @@ import {
   weapon,
   actionIllegal,
   ppOf,
+  inMelee,
 } from './status';
 import { terrainOf } from './terrain';
 
@@ -44,6 +45,11 @@ declare module '@asl/engine' {
      * adds the pillbox and trench (ASLRB A10.62) and lifts the woods/building refusal for an overstacked unit (A10.62).
      */
     'rally.dmKeepIllegal': { ctx: { unit: PieceId }; value: string | null };
+    /**
+     * Why a broken unit's DM stays on whatever its position or its owner's wish (a rule that removes DM only by a rally DR),
+     * or null for the RPh-end removal and choice of SK1 3.1 g.
+     */
+    'rally.dmPersists': { ctx: { unit: PieceId }; value: string | null };
     /**
      * Where a leader created by `unit` (Leader Creation, SK1/SK4 5.3; ASLRB A18.1) is placed: its hex in the Starter Kit
      * (every hex one Location). Full ASL: its Location, or `why` it is not created there (A5.6, B30.111: a full pillbox).
@@ -70,8 +76,12 @@ declare module '@asl/engine' {
     'rally.repairs': { ctx: { unit: PieceId }; value: number };
     /** Whether a unit may always self-rally (a box around its broken side morale; SSRs may grant it). */
     'unit.selfRally': { ctx: { unit: PieceId }; value: boolean };
+    /** How many MMC without self-rally capability the ATTACKER may self-rally in one RPh (SK1 3.1: one). */
+    'rally.mmcSelfRallyMax': { ctx: { side: string }; value: number };
     /** Whether this self-rally attempt of `unit` is the one an original 2 may promote on (SK1/SK4 5.3). */
     'rally.promotes': { ctx: { unit: PieceId }; value: boolean };
+    /** Whether this self-rally attempt of `unit` rallies it on an original 2 whatever the DRM. Not in SK; full ASL's A18.11. */
+    'rally.original2Rallies': { ctx: { unit: PieceId }; value: boolean };
     /**
      * Why `leader` may not rally `unit` (an SSR may say a unit returns to Good Order only by self-rally), or null. A
      * leader who may not rally a unit does not stop its self-rally in his Location either.
@@ -107,7 +117,7 @@ export function rallyPersonnelAt(env: QueryEnv, loc: string, side: string): Piec
 export const recoverDrm = (env: QueryEnv, unit: PieceId) => env.query('recover.drm', { unit, hex: hexOf(env.state, pieceOf(env, unit)) ?? '' }, 0);
 
 /** The Rally Phase actions a unit (or a leader, for the units he rallies) may take. */
-export type RphActionKind = 'rally' | 'recover' | 'repair' | 'transfer' | 'deploy' | 'recombine';
+export type RphActionKind = 'rally' | 'recover' | 'repair' | 'transfer' | 'deploy' | 'recombine' | 'scrounge';
 /** (ctx, unit, action) => void — after a unit acted in the RPh in a way the Starter Kit does not record (a leader rallying, a Transfer). */
 export type RphActedFn = (ctx: Ctx, unit: PieceId, action: RphActionKind) => void;
 
@@ -118,10 +128,13 @@ export const RP = {
   fieldPromotion: 'sk1.fieldPromotion',
   /** (ctx, unit, leader) => void — after a failed rally attempt (not an original 12); nothing by default (a Commissar replaces the unit). */
   rallyFailed: 'sk1.rally.failed',
+  /** AfterRallyFn: after a rally attempt resolves, with its Original DR; nothing in the Starter Kit (ASLRB E3.742 adds a Fate). */
+  afterRally: 'sk1.rally.after',
 } as const;
 /** `broken`: the unit's state when it rolled the original 2 (it defaults to its state now). */
 export type FieldPromotionFn = (ctx: Ctx, unit: PieceId, morale: number, opts?: { ccColumnsBelowEven?: number; broken?: boolean }) => PieceId | null;
 export type RallyFailedFn = (ctx: Ctx, unit: PieceId, leader: PieceId | null) => void;
+export type AfterRallyFn = (ctx: Ctx, unit: PieceId, original: number) => void;
 
 type RallyAction =
   | (Action & { type: 'rally.selfRally'; unit: PieceId })
@@ -140,6 +153,10 @@ const RPH = 'sk1.rph';
 interface RphState {
   /** Attacker used his one non-self-rally-capable MMC self-rally this RPh. */
   attackerMmcSelfRally?: boolean;
+  /** How many such self-rallies, where more than one is allowed (`rally.mmcSelfRallyMax`). */
+  mmcSelfRallies?: number;
+  /** A leader has attempted to rally a MMC this RPh, where more than one MMC self-rally is allowed. */
+  mmcRallied?: boolean;
   /** Units that made a self-rally attempt this RPh (Field Promotion: each side's first one). */
   selfRallied?: PieceId[];
 }
@@ -174,6 +191,8 @@ export function dmChoiceIllegal(env: QueryEnv, side: string, unit: PieceId): str
   if (!hasDm(p) || !isBroken(p)) return 'Only a broken unit under DM';
   const loc = p.loc.kind === 'hex' ? locOf(env.state, p) : undefined;
   if (!loc) return 'Not on the map';
+  const persists = env.query('rally.dmPersists', { unit }, null);
+  if (persists) return persists;
   if (adjacentToKnownEnemy(env, side, loc)) return 'Adjacent to a Known enemy unit: it keeps its DM (SK1 3.1 g)';
   // In woods or a building the DM comes off: the base answer, which a rule may lift (full ASL A10.62: overstacked there).
   return env.query('rally.dmKeepIllegal', { unit }, terrainOf(env, hexOf(env.state, p)!).routShelter ? DM_IN_SHELTER : null);
@@ -185,10 +204,13 @@ export function dmStaysOn(env: QueryEnv, unit: PieceId): boolean {
   const aboard = p?.loc.kind === 'aboard' && env.query('rally.aboard', { unit }, false);
   if (!p || !hasDm(p) || (p.loc.kind !== 'hex' && !aboard)) return false;
   if (adjacentToKnownEnemy(env, p.side, locOf(env.state, p)!)) return true;
+  if (env.query('rally.dmPersists', { unit }, null)) return true;
   // A Passenger has no DM choice of its own (it is in no hex Location): its DM comes off unless beside a Known enemy.
   if (aboard) return false;
   return !dmChoiceIllegal(env, p.side, unit) && p.tags[T.dmRemove] !== true;
 }
+
+const IN_MELEE = 'A unit in Melee can do nothing but Close Combat, so it cannot rally (SK1 3.8)';
 
 /** Why `unit` of `side` may not attempt Self-Rally now, or null. */
 export function selfRallyIllegal(env: QueryEnv, side: string, unit: PieceId): string | null {
@@ -196,11 +218,14 @@ export function selfRallyIllegal(env: QueryEnv, side: string, unit: PieceId): st
   if (!p || p.side !== side || (p.loc.kind !== 'hex' && !env.query('rally.aboard', { unit }, false))) return 'Not your unit on the map';
   if (!isBroken(p)) return 'Unit is not broken';
   if (p.tags[T.rallyTried]) return 'Unit already attempted to rally this Player Turn';
+  const loc = locOf(env.state, p);
+  // "Locked in Melee and may not conduct any activity other than CC" (SK1 3.8; ASLRB A11.15). Q&A to A10.6 & A11.15: a
+  // broken unit is rallied in Melee "only via HOB". A leader held there rallies no one either (`leaderCannotRally`).
+  if (p.loc.kind === 'hex' && inMelee(env, loc)) return IN_MELEE;
   const never = env.query('rally.selfIllegal', { unit }, null);
   if (never) return never;
   // Full ASL A10.63 (SK1 3.1e is silent): no self-rally in a Location with a Good Order friendly leader;
   // he rallies the unit instead.
-  const loc = locOf(env.state, p);
   if (
     loc &&
     rallyPersonnelAt(env, loc, side).some((l) => l.id !== unit && smc(env, l) && !isBroken(l) && isGoodOrder(env, l) && !env.query('rally.byLeaderIllegal', { leader: l.id, unit }, null))
@@ -210,7 +235,11 @@ export function selfRallyIllegal(env: QueryEnv, side: string, unit: PieceId): st
   const boxed = selfRallyCapable(env, unit);
   if (boxed) return null;
   if (side !== env.state.attacker) return 'Only the ATTACKER may self-rally a MMC without self-rally capability';
-  if (rph(env).attackerMmcSelfRally) return 'The ATTACKER may self-rally only one such MMC per RPh';
+  const max = env.query('rally.mmcSelfRallyMax', { side }, 1);
+  const st = rph(env);
+  if (max <= 1 && st.attackerMmcSelfRally) return 'The ATTACKER may self-rally only one such MMC per RPh';
+  if (max > 1 && (st.mmcSelfRallies ?? 0) >= max) return `The ATTACKER may self-rally only ${max} such MMC per RPh`;
+  if (max > 1 && st.mmcRallied) return 'These self-rallies must come before any other MMC Rally attempt';
   return env.query('rally.mmcSelfRallyIllegal', { unit }, null);
 }
 
@@ -344,6 +373,7 @@ export const rallyModule: RuleModule = {
 
     r.event<{ unit: PieceId; dr: number; leader: PieceId | null; defId: string | null; why?: string; drm?: number; decided?: boolean }>({ type: 'sk1.leaderCreation', apply() {} });
     r.procedure<RallyFailedFn>(RP.rallyFailed, () => () => {});
+    r.procedure<AfterRallyFn>(RP.afterRally, () => () => {});
     r.procedure<RphActedFn>(RP.acted, () => () => {});
     r.procedure<FieldPromotionFn>(RP.fieldPromotion, () => (ctx, unit, morale, opts) => {
       const p = pieceOf(ctx, unit);
@@ -590,9 +620,8 @@ export const rallyModule: RuleModule = {
         if (s.tags[T.recoveredPhase]) return 'A SW cannot be transferred in the phase it was recovered';
         if (!mmc(env, to) && !smc(env, to)) return 'Must transfer to Infantry';
         if (gun(env, s) && !mmc(env, to) && !env.query('gun.smcMans', { gun: s.id, unit: to.id }, false)) return 'Only a MMC may possess a Gun';
-        if (smc(env, to) && swHeldBy(env.state, to.id).reduce((x, y) => x + ppOf(env, y), 0) + ppOf(env, s) > 2) {
-          return 'A SMC may never carry more than 2 PP';
-        }
+        // A unit can possess any number of SW (SK1 4.0; ASLRB A4.43): the two-PP limit is a SMC's portage (A4.42), which
+        // the MPh, advance and rout enforce when he moves. A transfer leaves him in place (Q&A to A10.711).
         return null;
       },
       resolve(ctx, a) {
@@ -616,20 +645,28 @@ export function selfRally(ctx: Ctx, unit: PieceId) {
   const boxed = selfRallyCapable(ctx, unit);
   const st = rph(ctx);
   const firstSelfRally = !!mmc(ctx, p) && ctx.query('rally.promotes', { unit }, firstSelfRallyOfSide(ctx, p.side));
-  ctx.emit('sk1.rph.state', { state: { ...st, selfRallied: [...(st.selfRallied ?? []), unit], ...(!boxed ? { attackerMmcSelfRally: true } : {}) } });
-  attemptRally(ctx, unit, null, true, firstSelfRally);
+  const original2 = !!mmc(ctx, p) && ctx.query('rally.original2Rallies', { unit }, false);
+  const many = !boxed && ctx.query('rally.mmcSelfRallyMax', { side: p.side }, 1) > 1;
+  ctx.emit('sk1.rph.state', { state: { ...st, selfRallied: [...(st.selfRallied ?? []), unit], ...(!boxed ? { attackerMmcSelfRally: true } : {}), ...(many ? { mmcSelfRallies: (st.mmcSelfRallies ?? 0) + 1 } : {}) } });
+  attemptRally(ctx, unit, null, true, firstSelfRally, original2);
 }
 
-/** One rally attempt (SK1 3.1): the unit rallies on a final DR ≤ its broken side morale; an original 12 Casualty Reduces it. */
-export function attemptRally(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean, firstSelfRally: boolean) {
+/**
+ * One rally attempt (SK1 3.1): the unit rallies on a final DR ≤ its broken side morale; an original 12 Casualty Reduces it.
+ * `original2Rallies`: an original 2 rallies it whatever the DRM (ASLRB A18.11).
+ */
+export function attemptRally(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean, firstSelfRally: boolean, original2Rallies = false) {
   const wasBroken = isBroken(pieceOf(ctx, unit));
-  const original = rallyOne(ctx, unit, leader, self, firstSelfRally);
+  // Where a side may self-rally several MMC, those come before any other MMC Rally attempt.
+  if (leader && !self && mmc(ctx, pieceOf(ctx, unit)) && !rph(ctx).mmcRallied && ctx.query('rally.mmcSelfRallyMax', { side: pieceOf(ctx, unit).side }, 1) > 1) ctx.emit('sk1.rph.state', { state: { ...rph(ctx), mmcRallied: true } });
+  const original = rallyOne(ctx, unit, leader, self, firstSelfRally, original2Rallies);
+  if (ctx.state.pieces[unit]?.loc.kind === 'hex') ctx.proc<AfterRallyFn>(RP.afterRally)(ctx, unit, original);
   // A Rally DR of 2 by a leader (not a Self-Rally) calls for a Heat of Battle DR (ASLRB A15.1).
   if (original === 2 && leader && !self) ctx.proc<AfterOriginalTwoFn>(MP.afterOriginalTwo)(ctx, unit, { source: 'rally', reason: `rally by ${leader}`, wasBroken });
 }
 
 /** One rally attempt; returns its Original DR. */
-function rallyOne(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean, firstSelfRally: boolean): number {
+function rallyOne(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean, firstSelfRally: boolean, original2Rallies: boolean): number {
   const p = pieceOf(ctx, unit);
   const d = mmc(ctx, p) ?? smc(ctx, p)!;
   const moraleRes = ctx.explain('unit.morale', { unit }, d.brokenMorale);
@@ -649,7 +686,8 @@ function rallyOne(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean
   const leaderSelf = self && smc(ctx, p)?.kind === 'leader';
   setTags(ctx, unit, { [T.rallyTried]: true, ...(leaderSelf ? {} : { [T.rphAction]: true }) });
   if (leader && !self) ctx.proc<RphActedFn>(RP.acted)(ctx, leader, 'rally');
-  const outcome: RallyOutcome = roll.total === 12 ? 'reduced' : final <= morale ? 'rallied' : 'failed';
+  const byOriginal2 = original2Rallies && roll.total === 2 && final > morale;
+  const outcome: RallyOutcome = roll.total === 12 ? 'reduced' : final <= morale || byOriginal2 ? 'rallied' : 'failed';
   ctx.emit('sk1.check', {
     unit,
     kind: 'rally',
@@ -659,7 +697,7 @@ function rallyOne(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean
     outcome,
     reason: self ? 'self-rally' : `rally by ${leader}`,
     drm,
-    explain: [...drmNotes(drmRes), ...cancelled],
+    explain: [...drmNotes(drmRes), ...cancelled, ...(byOriginal2 ? [{ id: 'asl.fieldPromotion.original2', label: 'an Original 2 rallies' }] : [])],
     ...(raised.length ? { targetExplain: raised } : {}),
     leader: self ? null : leader,
   });
@@ -670,7 +708,7 @@ function rallyOne(ctx: Ctx, unit: PieceId, leader: PieceId | null, self: boolean
     return roll.total;
   }
   // The rally takes effect first, so the unit is shown rallied (its DM gone) before the leader it creates appears.
-  if (final <= morale) setTags(ctx, unit, { [T.broken]: null, [T.dm]: null });
+  if (outcome === 'rallied') setTags(ctx, unit, { [T.broken]: null, [T.dm]: null });
   else ctx.proc<RallyFailedFn>(RP.rallyFailed)(ctx, unit, leader);
   // Field promotion: an MMC rolling an original 2 on the first self-rally attempt of the RPh (see firstSelfRallyOfSide).
   // The new leader stands on the unit that created him (SK1 3.8 stacking), not on whichever MMC sorts first.

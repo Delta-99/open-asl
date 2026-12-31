@@ -12,6 +12,7 @@ import { isConcealed } from '../sk4/status';
 import { blazeAt } from './fire';
 import { isPillboxLoc } from './fortifications';
 import { isBerserk, isHeroLike } from './heatOfBattle';
+import { prcVulnerable } from './prc';
 
 /**
  * Encirclement (ASLRB A7.7, A7.71, A7.72; B30.32, A10.532).
@@ -125,6 +126,11 @@ const encirclablePersonnel = (env: QueryEnv, p: Piece) => isPersonnel(env, p) &&
 
 /** Whether `p`, in Location `loc`, is affected by an Encirclement of `side` units there (A7.7 "enemy/Melee"). */
 function affectedBy(env: QueryEnv, p: Piece, loc: LocId, side: SideId): boolean {
+  // A7.7 "the Vulnerable PRC of an Immobile vehicle": its Riders (always Vulnerable, D6.23) and Vulnerable Passengers.
+  if (p.loc.kind === 'aboard') {
+    const v = env.state.pieces[p.loc.by];
+    return p.side === side && !!v && v.loc.kind === 'hex' && locOf(env.state, v) === loc && !!vehicle(env, v) && isImmobile(v) && !isWreck(v) && encirclablePersonnel(env, p) && prcVulnerable(env, p.id);
+  }
   if (p.loc.kind !== 'hex' || locOf(env.state, p) !== loc) return false;
   if (isPersonnel(env, p)) return encirclablePersonnel(env, p) && (p.side === side || inMelee(env, loc));
   return p.side === side && prcEncirclable(env, p);
@@ -141,12 +147,13 @@ function encirclableAt(env: QueryEnv, loc: LocId, side: SideId): Piece[] {
 /** Whether unit `id` is Encircled now (A7.7 by fire, A7.72 upper level). */
 export function isEncircled(env: QueryEnv, id: PieceId): boolean {
   const p = env.state.pieces[id];
-  if (!p || p.loc.kind !== 'hex') return false;
-  const loc = locOf(env.state, p)!;
+  if (!p || (p.loc.kind !== 'hex' && p.loc.kind !== 'aboard')) return false;
+  const loc = locOf(env.state, p);
+  if (!loc) return false;
   const st = encirclementState(env);
   const f = st.fire[loc];
   if (f && affectedBy(env, p, loc, f.side)) return true;
-  return st.upper[loc] === p.side && encirclablePersonnel(env, p);
+  return p.loc.kind === 'hex' && st.upper[loc] === p.side && encirclablePersonnel(env, p);
 }
 
 /** Whether a stack of `side` leaving Location `loc` pays double for its first Location (A7.7). */

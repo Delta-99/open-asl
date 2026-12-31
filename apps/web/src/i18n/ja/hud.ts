@@ -39,6 +39,7 @@ export const hud = {
     '強風: Smokeなし。大火は風下の3ヘクスへ直ちに延焼し、風上には延焼しません (B25.63)',
   'hud.weatherChip.weather': '天候: {weather}',
   'hud.weatherChip.wx': '天候',
+  'hud.weatherChip.night': '夜間',
   'hud.weatherChip.breeze': '微風',
   'hud.weatherChip.heavy': '強風',
   'hud.weatherChip.gusts': '突風',

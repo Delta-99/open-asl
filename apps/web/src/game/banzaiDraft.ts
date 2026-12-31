@@ -1,4 +1,4 @@
-import type { HexId, PieceId, QueryEnv, SideId } from '@asl/engine';
+import type { HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
 import { chargerIllegal, humanize, isJapanese, mmc, pieceLabel, smc, swHeldBy } from '@asl/rules';
 
 /** A Banzai Charge being drawn up (SK4 8.1.8.6): the leader, the units ticked so far, the target hex once clicked. */
@@ -16,14 +16,17 @@ export interface BanzaiCandidate {
   why: string | null;
 }
 
+/** A unit a Banzai Charge may take: Japanese Infantry, or the units a module names. */
+export const banzaiCharger = (env: QueryEnv, p: Piece): boolean => !!(mmc(env, p) || smc(env, p)) && env.query('banzai.charger', { unit: p.id }, isJapanese(env, p));
+
 /**
- * The side's Japanese Infantry a Banzai Charge could take, in id order: Good Order, unpinned and unmoved (the others
+ * The side's Japanese Infantry (another army's, for a module's Human Wave) a Banzai Charge could take, in id order: Good Order, unpinned and unmoved (the others
  * are left out, not greyed). Each is named with the weapons it holds, so a player can tell which squad has the LMG,
  * and greyed with the engine's reason when it still may not charge (over its IPC, sharing a hex with the enemy).
  */
 export function banzaiCandidates(env: QueryEnv, side: SideId): BanzaiCandidate[] {
   return Object.values(env.state.pieces)
-    .filter((p) => p.side === side && p.loc.kind === 'hex' && isJapanese(env, p) && !!(mmc(env, p) || smc(env, p)))
+    .filter((p) => p.side === side && p.loc.kind === 'hex' && banzaiCharger(env, p))
     .filter((p) => p.tags['broken'] !== true && p.tags['pinned'] !== true && p.tags['moved'] === undefined && p.tags['banzai'] === undefined)
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .map((p) => {

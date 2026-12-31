@@ -217,7 +217,8 @@ describe('redactTransition', () => {
     expect(mentionsAny({ label: 'Rally a2' }, ['a2'])).toBe(true);
     expect(mentionsAny({ ids: ['a2.d', 'a20', 'xa2', 'a2:1'] }, ['a2'])).toBe(false);
     expect(idPattern([])).toBeNull();
-    expect('a2 and a2.1'.replace(idPattern(['a2', 'a2.1'], 'g')!, '?')).toBe('? and ?');
+    expect('a2 and a2.1'.replace(idPattern(['a2', 'a2.1'], 'g')!, '$1?')).toBe('? and ?');
+    expect('a2+a2.1>a2'.replace(idPattern(['a2', 'a2.1'], 'g')!, '$1?')).toBe('?+?>?');
   });
 
   it('withholds an event that names a hidden piece inside a composite key, and shows a roll by one with the counter as "?"', () => {
@@ -263,14 +264,88 @@ describe('redactTransition', () => {
     expect(JSON.stringify(seen)).not.toMatch(/a3|h9/);
     expect(seen[0]).toMatchObject({ type: 'dice.rolled' });
     expect((seen[0]!.payload as { rng?: unknown }).rng).toBeUndefined();
-    // The dice, then the outcome as one patch: nothing for the steps in between.
-    expect(seen.slice(1, -1).every((e) => e.type !== 'view.patch')).toBe(true);
+    // The dice, then the outcome as one patch: nothing for the steps in between (the marker placed between the placement and
+    // the hiding is in the patch); the action's decision events after it, one by one.
     expect(seen.filter((e) => e.type === 'view.patch')).toHaveLength(1);
+    const k = seen.findIndex((e) => e.type === 'view.patch');
+    expect(seen.slice(1, k).every((e) => e.type === 'dice.rolled')).toBe(true);
+    expect(seen.slice(k + 1).every((e) => e.type.startsWith('decision.'))).toBe(true);
     expect(sameView(engine.applyEvents(redact(s0), seen), redact(t.state))).toBe(true);
     // Its own side sees it all, event by event.
     expect(checkViewer('A', s0, t).map((e) => e.type)).toContain('toy.place');
     // A piece seen where it stood, then hidden, shows nothing new: the stream stays event by event.
     const u = act(s0, [{ type: 'toy.marker', payload: { hex: 'h1', smoke: 1 } }, { type: 'toy.tag', payload: { id: 'a1', key: 'hidden', value: true } }]);
     expect(checkViewer('B', s0, u).map((e) => e.type)).toContain('toy.marker');
+  });
+
+  it('a glimpse in one part of a transition hides only that part: the events before and after it reach the viewer one by one', () => {
+    const s0 = start();
+    const t = act(s0, [
+      { type: 'toy.marker', payload: { hex: 'h1', smoke: 1 } },
+      { type: 'toy.place', payload: { id: 'a3', side: 'A', hex: 'h9' } },
+      { type: 'toy.tag', payload: { id: 'a3', key: 'hidden', value: true } },
+      { type: 'toy.marker', payload: { hex: 'h3', smoke: 2 } },
+    ], true);
+    const redact = redactFor('B');
+    const seen = engine.redactTransition('B', redact, s0, t.events as never);
+    const seqs = (t.events as unknown as { seq: number }[]).map((e) => e.seq);
+    expect(seen.every((ev, i) => seqs.includes(ev.seq) && (i === 0 || ev.seq > seen[i - 1]!.seq))).toBe(true);
+    expect(JSON.stringify(seen)).not.toMatch(/a3|h9/);
+    // The public event after the glimpse (a weather change after a unit's concealment, say) is its own event, as is the one
+    // before it.
+    expect(seen.filter((e) => e.type === 'toy.marker').map((e) => (e.payload as { hex: string }).hex)).toEqual(['h1', 'h3']);
+    expect(sameView(engine.applyEvents(redact(s0), seen), redact(t.state))).toBe(true);
+    // Its own side sees it all, event by event.
+    expect(checkViewer('A', s0, t).map((e) => e.type)).toContain('toy.place');
+  });
+
+  it('a step beside the glimpse that would reach the viewer only as a patch goes in the outcome too: its order tells nothing (A12.1, A26.15)', () => {
+    // Dummies set up one at a time would grow a "?" stack 1, 2, 3 beside a real concealed stack that appears whole; so the
+    // folded run takes in every neighbouring step the viewer gets as a patch, and only events he sees as they are stay out.
+    const s0 = start();
+    const t = act(s0, [
+      { type: 'toy.marker', payload: { hex: 'h1', smoke: 1 } },
+      { type: 'toy.tag', payload: { id: 'a1', key: 'hidden', value: true } },
+      { type: 'toy.place', payload: { id: 'a3', side: 'A', hex: 'h9' } },
+      { type: 'toy.tag', payload: { id: 'a3', key: 'hidden', value: true } },
+      { type: 'toy.place', payload: { id: 'a4', side: 'A', hex: 'h4', hidden: true } },
+      { type: 'toy.tag', payload: { id: 'a4', key: 'hidden', value: false } },
+      { type: 'toy.marker', payload: { hex: 'h3', smoke: 2 } },
+    ], true);
+    const redact = redactFor('B');
+    const seen = engine.redactTransition('B', redact, s0, t.events as never);
+    expect(JSON.stringify(seen)).not.toMatch(/a3|h9/);
+    expect(seen.filter((e) => e.type === 'view.patch')).toHaveLength(1);
+    expect(seen.filter((e) => e.type === 'toy.marker').map((e) => (e.payload as { hex: string }).hex)).toEqual(['h1', 'h3']);
+    expect(sameView(engine.applyEvents(redact(s0), seen), redact(t.state))).toBe(true);
+  });
+
+  it('a stand-in the view builds in passing for a stack already seen there is no glimpse: the other events still reach the viewer one by one', () => {
+    // The viewer's redaction draws an enemy piece tagged `veil` as a stand-in only the view has (as a "?" or an uninspected
+    // stack is drawn), whose id changes with the tag's value: the stand-in shown between the first and the last view is
+    // gone from the last, but stands where the first view already showed that side's piece, so it reveals nothing.
+    const veiled = (viewer: string | null) => (state: GameState): GameState => {
+      const base = redactFor(viewer)(state);
+      const pieces = { ...base.pieces };
+      for (const p of Object.values(state.pieces)) {
+        const v = p.tags['veil'];
+        if (!v || p.side === viewer || !pieces[p.id]) continue;
+        delete pieces[p.id];
+        const id = `?${String(v)}:${p.side}:${(p.loc as { hex: string }).hex}`;
+        pieces[id] = { id, defId: '?', side: p.side, loc: p.loc, tags: {} };
+      }
+      return { ...base, pieces };
+    };
+    const s0 = start();
+    const t = act(s0, [{ type: 'toy.tag', payload: { id: 'a1', key: 'veil', value: 'x' } }, { type: 'toy.marker', payload: { hex: 'h3', smoke: 1 } }, { type: 'toy.tag', payload: { id: 'a1', key: 'veil', value: 'y' } }]);
+    const redact = veiled('B');
+    const seen = engine.redactTransition('B', redact, s0, t.events as never);
+    expect(seen.map((e) => e.type)).toContain('toy.marker');
+    expect(sameView(engine.applyEvents(redact(s0), seen), redact(t.state))).toBe(true);
+    // A stand-in somewhere the viewer saw nothing of that side is still a glimpse: only the outcome reaches him.
+    const u = act(s0, [{ type: 'toy.place', payload: { id: 'a4', side: 'A', hex: 'h8' } }, { type: 'toy.tag', payload: { id: 'a4', key: 'veil', value: 'x' } }, { type: 'toy.marker', payload: { hex: 'h3', smoke: 1 } }, { type: 'toy.tag', payload: { id: 'a4', key: 'hidden', value: true } }]);
+    const seenU = engine.redactTransition('B', redact, s0, u.events as never);
+    expect(JSON.stringify(seenU)).not.toMatch(/a4|h8/);
+    expect(seenU.map((e) => e.type)).not.toContain('toy.marker');
   });
 });

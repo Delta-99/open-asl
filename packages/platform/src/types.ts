@@ -19,6 +19,7 @@ export type MedalId =
   | 'uk-italy-star' | 'uk-burma-star' | 'su-order-of-the-patriotic-war' | 'gr-war-cross' | 'uk-war-medal'
   | 'su-defence-of-stalingrad' | 'be-croix-de-guerre' | 'nl-bronze-lion' | 'fr-ordre-de-la-liberation' | 'us-navy-unit-commendation'
   | 'us-good-conduct' | 'su-battle-merit' | 'us-american-campaign'
+  | 'cn-victory-of-resistance' | 'cn-cloud-and-banner'
   | 'beta-service' | 'beta-campaign'
   | import('./season').SeasonMedalId;
 
@@ -69,6 +70,8 @@ export interface ServiceRecord {
   /** Counted matches since the player last conceded early or timed out, and the blocks of them completed. */
   conductRun: number;
   conductBlocks: number;
+  /** Campaign Games played to their end, won or lost, by campaign key (absent on records before the first). */
+  campaigns?: { human: Record<string, number>; bot: Record<string, number> };
 }
 
 /** users/{uid}: the public service record. Rank is derived from xp, never stored. */
@@ -110,6 +113,8 @@ export interface UserDoc {
    * absent until they pick one. Not the public profile's `language`, which tells other players the language they speak.
    */
   interfaceLanguage?: string;
+  /** The atlas leaves out scenarios of products the player has not shown they own (absent: it shows them, marked). */
+  atlasHideUnowned?: boolean;
   createdAt: Timestamp;
   lastSeenAt: Timestamp;
   updatedAt: Timestamp;
@@ -140,7 +145,11 @@ export interface SignupDoc {
 }
 
 export type MatchMode = 'hotseat' | 'online' | 'computer';
-export type MatchStatus = 'open' | 'active' | 'complete' | 'cancelled' | 'abandoned';
+/**
+ * `staged`: a scheduled game's match before its start. Players set up (the last setup waits for the start) and review each
+ * other's setups; no clock runs and nobody is held by it until the table opens.
+ */
+export type MatchStatus = 'open' | 'staged' | 'active' | 'postponed' | 'complete' | 'cancelled' | 'abandoned';
 
 /**
  * An online match abandoned while under way: `by` conceded or claimed the win on a lapsed clock before the official
@@ -261,6 +270,21 @@ export interface MatchDoc {
    * start: every deadline counts from this time while it is still to come.
    */
   clockFrom?: Timestamp;
+  /** A scheduled game set up before its start: the actions recorded while it was staged (none of them proves attendance). */
+  stagedActions?: number;
+  /** A staged match: the sides that have submitted a setup before the start. */
+  stagedSetups?: string[];
+  /** A staged match: the scheduled game it belongs to (`listings/{id}`). */
+  listingId?: string;
+  /** Online matches: a request to postpone the match, while pending or once refused; cleared when the match resumes. */
+  postpone?: PostponeRequest | null;
+  /**
+   * A postponed match: the clock as it stood when both players agreed (the time its owner had left), rebuilt from now when
+   * both have rejoined.
+   */
+  paused?: PausedClock | null;
+  /** A postponed match: when each player last clicked Rejoin, by uid. An entry older than `REJOIN_TTL_MS` has lapsed. */
+  rejoin?: Record<string, Timestamp> | null;
   /** Online matches: the last request to take back an action, while it is pending or once answered. Cleared by the next action. */
   undo?: UndoRequest | null;
   /** Computer matches: the side the computer plays and which bot. */
@@ -271,6 +295,28 @@ export interface MatchDoc {
   updatedAt: Timestamp;
   completedAt: Timestamp | null;
 }
+
+/**
+ * A seated player's request to postpone the match. Once the opponent agrees, the match stops (no clock runs, both players
+ * are free for other games) until both click Rejoin within `REJOIN_TTL_MS` of each other.
+ */
+export interface PostponeRequest {
+  id: string;
+  side: string;
+  status: 'pending' | 'refused';
+  at: Timestamp;
+}
+
+/** The clock of a postponed match: what its owner had left of the pending decision's allowance (ms). */
+export interface PausedClock {
+  leftMs: number;
+  class: DeadlineClass;
+  side: string;
+  seq: number;
+}
+
+/** How long a player's Rejoin waits for the opponent's before it lapses and must be clicked again. */
+export const REJOIN_TTL_MS = 10 * 60_000;
 
 /**
  * A seated player's request to take back their own last action in an online match; the
@@ -466,6 +512,11 @@ export interface Callables extends SeasonCallables {
   closeWindow: { req: { matchId: string }; res: { seq: number } };
   /** Ask the opponent to take back your last action, which must be the last one recorded (`seq`). */
   requestUndo: { req: { matchId: string; seq: number }; res: { id: string } };
+  requestPostpone: { req: { matchId: string }; res: { id: string } };
+  cancelPostpone: { req: { matchId: string }; res: void };
+  answerPostpone: { req: { matchId: string; id: string; agree: boolean }; res: { postponed: boolean } };
+  rejoinMatch: { req: { matchId: string }; res: { resumed: boolean; waitingSince?: number } };
+  leaveRejoin: { req: { matchId: string }; res: void };
   /** Withdraw your pending undo request and play on. */
   cancelUndo: { req: { matchId: string }; res: void };
   /** The opponent's answer to a pending undo request; allowing it removes the action from the recording. */

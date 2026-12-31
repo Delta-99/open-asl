@@ -55,6 +55,7 @@
     "grain-oos",
     "orchard-oos",
     "pto",
+    "s31",
     "winter"
   ],
   "y": [
@@ -62,12 +63,14 @@
     "grain-water",
     "orchard-oos",
     "pto",
+    "s33",
     "winter"
   ],
   "z": [
     "orchard-oos",
     "pto",
     "s18",
+    "s35",
     "winter"
   ]
 }

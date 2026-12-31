@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule } from '@asl/engine';
-import { aslCoreModules, moveState, piecesModule, turnModule, type ScenarioDef } from '../../src';
+import { aslCoreModules, moveState, piecesModule, playerTurnLeftovers, turnModule, type ScenarioDef } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
-import { act, makeEngine, type PieceSpec } from '../fixtures';
+import { act, makeEngine, playTo, type PieceSpec } from '../fixtures';
 
 /*
  * The timing of Defensive First Fire (ASLRB A8.11) and the A8.14 Q&A cases, in full ASL. Infantry has no facing: A8.11 is
@@ -42,6 +42,57 @@ describe('A8.11: Defensive First Fire before the mover leaves, or before an AFV 
     expect(s.pieces['t34']!.loc).toEqual({ kind: 'hex', hex: 'yM5' });
     expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ge' });
     expect(engine.legalActions(s, 'ge').some((a) => a.type === 'defFire.ordnance')).toBe(true);
+  });
+});
+
+describe('ASLRB D2.11: each hexspine of a VCA change is announced, the DEFENDER may fire after each', () => {
+  const tankVsGun = (modules: RuleModule[]) => {
+    const pieces: PieceSpec[] = [
+      { id: 't34', def: 'ru.T34M43', side: 'ru', hex: 'yM5', tags: { vca: 0, ca: 0 } },
+      { id: 'c', def: 'ge.228c', side: 'ge', hex: 'yM8' },
+      { id: 'at', def: 'ge.AT75L', side: 'ge', heldBy: 'c', tags: { ca: 3 } },
+    ];
+    const { engine, state } = makeEngine({ pieces, scenario: RU_GE, modules, startPhase: 'MPh', dice: Array(400).fill(6) });
+    return { engine, s: play(engine, state, { type: 'vmove.start', vehicle: 't34' }, { type: 'defPass' }) };
+  };
+  const vca = (s: GameState) => s.pieces['t34']!.tags['vca'];
+
+  it('a two-hexspine change: First Fire after each hexspine, neither a moving target; the Starter Kit spends it at once', () => {
+    const { engine, s: s0 } = tankVsGun(ASL);
+    let s = play(engine, s0, { type: 'vmove.turn', vca: 2 });
+    expect(vca(s)).toBe(1);
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ge' });
+    expect(s.pieces['t34']!.tags['movingTarget']).toBeUndefined();
+    s = play(engine, s, { type: 'defPass' });
+    expect(vca(s)).toBe(2);
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'firstFire', owner: 'ge' });
+    expect(s.pieces['t34']!.tags['movingTarget']).toBeUndefined();
+    s = play(engine, s, { type: 'defPass' });
+    expect(engine.currentDecision(s)?.owner).toBe('ru');
+    expect(moveState(engine.env(s))!.spent['t34']).toBe(3);
+    expect(moveState(engine.env(s))!.vehicle!.turnTo).toBeUndefined();
+    // Into the next Player Turn: the tank stops, and moves again then; nothing left over.
+    s = play(engine, s, { type: 'vmove.stop' }, { type: 'defPass' });
+    s = playTo(engine, s, 'ru', 'MPh');
+    expect(s.turn).toBe(2);
+    expect(playerTurnLeftovers(s)).toEqual([]);
+    s = play(engine, s, { type: 'vmove.start', vehicle: 't34' });
+    expect(moveState(engine.env(s))!.spent['t34']).toBe(1);
+    const sk = tankVsGun([piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules]);
+    expect(vca(play(sk.engine, sk.s, { type: 'vmove.turn', vca: 2 }))).toBe(2);
+  });
+
+  it('a shot after the first hexspine leaves the rest of the change to the mover', () => {
+    const { engine, s: s0 } = tankVsGun(ASL);
+    let s = play(engine, s0, { type: 'vmove.turn', vca: 2 });
+    const shot = engine.legalActions(s, 'ge').find((a) => a.type === 'defFire.ordnance')!;
+    expect(shot).toBeDefined();
+    s = engine.submit(s, { ...shot, side: 'ge', decisionId: engine.currentDecision(s)!.id } as never).state;
+    while (engine.currentDecision(s)?.owner === 'ge') s = play(engine, s, { type: 'defPass', side: 'ge' });
+    expect(vca(s)).toBe(1);
+    expect(engine.currentDecision(s)?.owner).toBe('ru');
+    expect(moveState(engine.env(s))!.vehicle!.turnTo).toBeUndefined();
+    expect(moveState(engine.env(s))!.spent['t34']).toBe(2);
   });
 });
 

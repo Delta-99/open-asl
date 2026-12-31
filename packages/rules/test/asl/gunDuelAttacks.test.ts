@@ -360,3 +360,115 @@ const hdTestModule: RuleModule = {
     });
   },
 };
+
+describe('C2.2401: a DEFENDER vehicle MG turning its turret before an equal-DRM roll-off', () => {
+  // The T-34 drives N3-N7 (four MP in view); a German tank in woods at N9 answers with its CMG, its turret turned two
+  // hexspines away: Case A +2, doubled in woods (+4), against the T-34's CMG at Case C +4: equal, a roll-off.
+  const setup = () => {
+    for (let tca = 0; tca < 6; tca++) {
+      const pz: PieceSpec = { id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'uN9', tags: { vca: tca, ca: tca } };
+      const { engine, s } = moved({ pieces: [pz], steps: ['uN4', 'uN5', 'uN6', 'uN7'], terrain: { uN9: { terrain: 'woods' } }, dice: [5, 6, 1, 1, ...Array(80).fill(5)] });
+      const decl = engine.legalActions(s, 'ge').map((a) => a as Action & { decl?: { sw: string[]; tca?: number; target: string } }).find((a) => a.type === 'defFire' && a.decl?.sw.includes('pz.cmg') && a.decl.tca !== undefined && a.decl.sw.length === 1);
+      if (!decl) continue;
+      const s1 = act(engine, s, decl).state;
+      if (engine.currentDecision(s1)?.kind !== GUN_DUEL_DECISION) continue;
+      const q = question(engine, s1);
+      const cmg = q.options.find((o) => o.decl && o.decl.sw.length === 1 && o.decl.sw[0] === 't.cmg');
+      if (q.defDrm === 4 && cmg?.drm === 4) return { engine, s1, cmg, tca, to: decl.decl!.tca! };
+    }
+    throw new Error('no such turret position');
+  };
+
+  it('the turret turns before either DR, and the CMG\'s IFT DR keeps that turn\'s Case A', () => {
+    const { engine, s1, cmg, tca, to } = setup();
+    expect(cmg.order).toBe('drOff');
+    const r = act(engine, s1, { type: 'gunDuel.declare', decl: cmg.decl! });
+    const turn = r.events.findIndex((e) => e.type === 'sk2.gun.ca' && (e.payload as { gun: string }).gun === 'pz');
+    const firstRoll = r.events.findIndex((e) => e.type === 'dice.rolled' || e.type === 'rng.roll' || e.type === 'sk1.dice');
+    expect(turn).toBeGreaterThanOrEqual(0);
+    if (firstRoll >= 0) expect(turn).toBeLessThan(firstRoll);
+    expect((r.events[turn]!.payload as { from: number; to: number }).from).toBe(tca);
+    expect(r.state.pieces['pz']!.tags['ca']).toBe(to);
+    const pzAttack = r.events.find((e) => e.type === 'sk1.fire.attack' && (e.payload as { attack: { parts: string[] } }).attack.parts.includes('pz.cmg'))!.payload as { explain: { id: string; label?: string }[] };
+    expect(pzAttack.explain.some((e) => e.id === 'sk2.drm.ife-ca-change' && /\+4/.test(e.label ?? ''))).toBe(true);
+    // Recorded for D3.51: a later turret weapon firing in that TCA this phase owes the same Case A.
+    expect(r.state.pieces['pz']!.tags['tcaTurnPhase']).toBeDefined();
+  });
+
+  it('the turn record is gone by the next Player Turn, and the turret turns freely again', () => {
+    const { engine, s1, cmg } = setup();
+    let s = act(engine, s1, { type: 'gunDuel.declare', decl: cmg.decl! }).state;
+    for (let i = 0; i < 120 && !(s.attacker === 'ge' && s.phase === 'PFPh'); i++) {
+      const d = engine.currentDecision(s)!;
+      const legal = engine.legalActions(s, d.owner);
+      s = act(engine, s, legal.find((a) => a.type === 'defPass') ?? legal.find((a) => a.type === 'gunDuel.decline') ?? legal.find((a) => a.type === 'move.end' || a.type === 'vmove.end') ?? legal.find((a) => a.type === 'endPhase') ?? legal[0]!).state;
+    }
+    expect([s.attacker, s.phase]).toEqual(['ge', 'PFPh']);
+    expect(s.pieces['pz']!.tags['tcaTurnPhase']).toBeUndefined();
+    expect(engine.legalActions(s, 'ge').some((a) => a.type === 'fire' && (a as Action & { decl: { sw: string[] } }).decl.sw.includes('pz.cmg'))).toBe(true);
+  });
+});
+
+describe('C2.2401: a DEFENDER bow MG turning its hull before an equal-DRM roll-off', () => {
+  type DeclAction = Action & { decl?: { sw: string[]; vca?: number; target: string; snap?: unknown } };
+  /** The German tank in N9 (its hull at `vca`) answers the T-34's last step with its BMG, the hull turned to bear. */
+  const setup = (opts: { vca: number; steps: string[]; terrain?: Record<string, unknown>; dice: number[] }) => {
+    const pz: PieceSpec = { id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'uN9', tags: { vca: opts.vca, ca: 0 } };
+    const { engine, s } = moved({ pieces: [pz], steps: opts.steps, dice: opts.dice, ...(opts.terrain ? { terrain: opts.terrain } : {}) });
+    const decl = engine.legalActions(s, 'ge').map((a) => a as DeclAction).find((a) => a.type === 'defFire' && a.decl?.sw.length === 1 && a.decl.sw[0] === 'pz.bmg' && a.decl.vca !== undefined && !a.decl.snap)!;
+    expect(decl).toBeDefined();
+    const s1 = act(engine, s, decl).state;
+    expect(engine.currentDecision(s1)?.kind).toBe(GUN_DUEL_DECISION);
+    const q = question(engine, s1);
+    const cmg = q.options.find((o) => o.decl && o.decl.sw.length === 1 && o.decl.sw[0] === 't.cmg')!;
+    // Equal Gun Duel DRM: both DR are made, the DEFENDER's CA change first.
+    expect(cmg.drm).toBe(q.defDrm);
+    expect(cmg.order).toBe('drOff');
+    return { engine, s1, cmg, to: decl.decl!.vca! };
+  };
+  const firstRoll = (r: { events: { type: string; payload: unknown }[] }, label: RegExp) => r.events.findIndex((e) => e.type === 'dice.rolled' && label.test((e.payload as { label: string }).label));
+
+  // Open ground: the T-34 drives N3-N7 (CMG Case C +4); the German hull at 2 turns two hexspines to 0 (NT Case A +4).
+  const open = () => setup({ vca: 2, steps: ['uN4', 'uN5', 'uN6', 'uN7'], dice: [5, 6, 1, 1, ...Array(80).fill(5)] });
+
+  it('the hull turns before either DR, and the BMG\'s IFT DR keeps that turn\'s Case A', () => {
+    const { engine, s1, cmg, to } = open();
+    const r = act(engine, s1, { type: 'gunDuel.declare', decl: cmg.decl! });
+    const turn = r.events.findIndex((e) => e.type === 'sk3.vehicle.hullTurnToFire' && (e.payload as { vehicle: string }).vehicle === 'pz');
+    expect(turn).toBeGreaterThanOrEqual(0);
+    expect(turn).toBeLessThan(firstRoll(r, /Gun Duel/));
+    expect(r.events[turn]!.payload).toMatchObject({ from: 2, to, spines: 2, bogged: false });
+    expect(r.state.pieces['pz']!.tags['vca']).toBe(to);
+    const pzAttack = r.events.find((e) => e.type === 'sk1.fire.attack' && (e.payload as { attack: { parts: string[] } }).attack.parts.includes('pz.bmg'))!.payload as { explain: { id: string; label?: string }[] };
+    expect(pzAttack.explain.some((e) => e.id === 'sk2.drm.ife-ca-change' && /\+4/.test(e.label ?? ''))).toBe(true);
+    // Recorded for D3.51: a later bow weapon firing in that VCA this phase owes the same Case A.
+    expect(r.state.pieces['pz']!.tags['vcaTurnPhase']).toBeDefined();
+    expect(r.state.pieces['pz']!.tags['vcaTurnSpines']).toBe(2);
+  });
+
+  it('the turn record is gone by the next Player Turn, and the BMG fires again', () => {
+    const { engine, s1, cmg } = open();
+    let s = act(engine, s1, { type: 'gunDuel.declare', decl: cmg.decl! }).state;
+    for (let i = 0; i < 120 && !(s.attacker === 'ge' && s.phase === 'PFPh'); i++) {
+      const d = engine.currentDecision(s)!;
+      const legal = engine.legalActions(s, d.owner);
+      s = act(engine, s, legal.find((a) => a.type === 'defPass') ?? legal.find((a) => a.type === 'gunDuel.decline') ?? legal.find((a) => a.type === 'move.end' || a.type === 'vmove.end') ?? legal.find((a) => a.type === 'endPhase') ?? legal[0]!).state;
+    }
+    expect([s.attacker, s.phase]).toEqual(['ge', 'PFPh']);
+    expect(s.pieces['pz']!.tags['vcaTurnPhase']).toBeUndefined();
+    expect(engine.legalActions(s, 'ge').some((a) => a.type === 'fire' && (a as Action & { decl: { sw: string[] } }).decl.sw.includes('pz.bmg'))).toBe(true);
+  });
+
+  it('in woods the turn takes its Bog Check before the roll-off; bogged, the hull stops short, the BMG makes no attack, and the T-34 fires', () => {
+    // The T-34 steps to N4 (CMG Case C +6); the German in woods turns one hexspine (NT +3, doubled in woods: +6). Bog Check 6+6.
+    const { engine, s1, cmg } = setup({ vca: 1, steps: ['uN4'], terrain: { uN9: { terrain: 'woods' } }, dice: [6, 6, ...Array(80).fill(5)] });
+    const r = act(engine, s1, { type: 'gunDuel.declare', decl: cmg.decl! });
+    const turn = r.events.findIndex((e) => e.type === 'sk3.vehicle.hullTurnToFire');
+    expect(r.events[turn]!.payload).toMatchObject({ vehicle: 'pz', bogged: true });
+    expect(firstRoll(r, /Bog Check/)).toBeLessThan(turn);
+    expect(firstRoll(r, /Gun Duel/)).toBe(-1);
+    expect(r.events.find((e) => e.type === GUN_DUEL_VOIDED_EVENT)?.payload).toMatchObject({ voided: 'defender' });
+    expect(attacks(r)).toEqual(['t.cmg']);
+    expect(r.state.pieces['pz']!.tags['vca']).toBe(1);
+  });
+});

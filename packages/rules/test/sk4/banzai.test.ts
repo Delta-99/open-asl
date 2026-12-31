@@ -150,7 +150,7 @@ describe('Banzai Charge: declaration (SK4 8.1.8.6)', () => {
     expect(declareIllegal(env, 'ja', 'l', 'yP5', ['l', 'a', 'c'])).toMatch(/adjacent/);
     expect(declareIllegal(env, 'ja', 'l', 'yP5', ['l', 'a', 'p'])).toMatch(/Good Order/);
     expect(declareIllegal(env, 'ja', 'l', 'yZ5', ['l', 'a', 'b'])).toMatch(/within 8 hexes/);
-    expect(declareIllegal(env, 'ja', 'l', 'yO5', ['l', 'a', 'b'])).toMatch(/target is an enemy/);
+    expect(declareIllegal(env, 'ja', 'l', 'yO5', ['l', 'a', 'b'])).toMatch(/target must be a hex holding an enemy unit/);
     expect(engine.legalActions(state, 'ja').some((x) => x.type === 'banzai.declare' && x['target'] === 'yP5')).toBe(true);
   });
 
@@ -170,6 +170,20 @@ describe('Banzai Charge: declaration (SK4 8.1.8.6)', () => {
     // While the charge is on, nothing else moves and the phase cannot end.
     expect(legalTypes(engine, s)).not.toContain('move.start');
     expect(legalTypes(engine, s)).not.toContain('endPhase');
+  });
+});
+
+describe('Banzai Charge at a concealed stack (SK4 8.1.8.6; Q&A to A25.23)', () => {
+  // "an enemy unit (the target)": a concealed stack is still an enemy unit; a hidden one is not.
+  it('a concealed enemy stack may be the target; a hidden unit may not', () => {
+    const { engine, state } = game(CHARGE.map((p) => (p.id === 'm' ? { ...p, tags: { concealed: true } } : p)), { extra: [...extra, concealmentModule], concealment: true });
+    const env = engine.env(state);
+    expect(declareIllegal(env, 'ja', 'l', 'yP5', ['l', 'a', 'b'])).toBeNull();
+    expect(engine.legalActions(state, 'ja').some((a) => a.type === 'banzai.declare' && a['target'] === 'yP5')).toBe(true);
+    const s = declare(engine, state, 'l', 'yP5', ['l', 'a', 'b']);
+    expect(bst(s)?.target).toBe('yP5');
+    const hid = game(CHARGE.map((p) => (p.id === 'm' ? { ...p, tags: { hip: true } } : p)), { extra: [...extra, concealmentModule], concealment: true });
+    expect(declareIllegal(hid.engine.env(hid.state), 'ja', 'l', 'yP5', ['l', 'a', 'b'])).toMatch(/target must be a hex holding an enemy unit/);
   });
 });
 

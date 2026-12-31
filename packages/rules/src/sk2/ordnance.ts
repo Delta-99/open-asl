@@ -35,7 +35,7 @@ import {
 } from '../sk1/fire';
 import { PHASE_FIRE_MODE, fireTargets, phaseOwner } from '../sk1/firePhases';
 import { P as MP, type CasualtyFn, type CheckGroupFn, type FlushFn, type RandomSelectFn } from '../sk1/morale';
-import { FIRST_FIRE, finishDefensiveFire, firstFireIllegal, firstFireLocations, firstFireTargets, firstFireMode, firstFireView, moveState, movingInfo, plausibleShot, recordRofChoice, shotRefusal, weaponShotIds } from '../sk1/movement';
+import { FIRST_FIRE, finishDefensiveFire, firstFireIllegal, firstFireLocations, firstFireTargets, firstFireMode, firstFireView, moveState, movingInfo, plausibleShot, recordRofChoice, shotRefusal, firstFireShotTargets, weaponShotIds } from '../sk1/movement';
 import { hasLos, visibleEnemyAt, isKnownTo, isVisibleTo, knownEnemyAt, redactUnitLists } from '../sk1/known';
 import {
   T,
@@ -63,7 +63,7 @@ import {
 } from '../sk1/status';
 import { isWoodsRoad, smoke58Counters, smoke58Markers, splitHindrance, targetHexHindrance, terrainOf, type LosTrace, type TargetHindrance } from '../sk1/terrain';
 import { AMMO_NAME, AMMO_OUT, ammoColumn, ammoKinds, ammoOut, ammoStatus, defaultAmmo, isSmokeAmmo, leavesResidual, specialAmmoOf } from './ammo';
-import { caChangeDrm, inCoveredArc, mountLabel, nearestSpine, spineChange } from './arc';
+import { caChangeDrm, mountLabel, pieceArcChange, pieceCovers, pieceNearestSpine } from './arc';
 import { emplacementLabel, emplacementThDrm, revealGun } from './guns';
 import { T2, caTurnedIllegal, coveredArc, isHidden, isMgOrdnance, ACQ_CLEAR, acqClearOf, acqCandidates, acquisitionOf, allOrdnanceHeldBy, ordnanceOf, shotWeaponOf } from './status';
 import { drNeeded, noteOriginalDr } from '../common/dice';
@@ -99,6 +99,8 @@ export interface OrdnanceShot {
   intensive?: boolean;
   /** A leader in the Gun's hex directing the shot (leadership DRM on the To Hit DR). */
   director?: PieceId;
+  /** Full ASL: the firing vehicle's Armor Leader directs the shot (ASLRB D3.44; optional, A10.72). Refused in the Starter Kit. */
+  armorLeader?: true;
   /** The ammunition announced before the To Hit DR (SK4 6.2); HE (AP for a Gun without HE) when absent. */
   ammo?: AmmoKind;
   /**
@@ -122,6 +124,16 @@ export interface OrdnanceShot {
    * effect. Refused in the Starter Kit (`'ordnance.deliberateImmobilization'`).
    */
   deliberateImmobilization?: true;
+  /**
+   * Full ASL: an Underbelly Hit attempt at an AFV crossing a wall/bocage hexside (ASLRB D4.3): a turret hit strikes its
+   * underbelly (Aerial AF). Refused in the Starter Kit (`'ordnance.underbelly'`).
+   */
+  underbelly?: true;
+  /**
+   * Full ASL: the shot aims at the trailer the target vehicle tows, a separate target (ASLRB C10.41). Refused in the Starter Kit
+   * (`'ordnance.trailer'`).
+   */
+  trailer?: true;
   /**
    * Full ASL Spotted Fire (ASLRB C9.3, C9.31): the mortar's designated Spotter, from whose Location the LOS (and its Hindrance)
    * is traced. Refused in the Starter Kit (`'ordnance.spotterIllegal'`).
@@ -188,6 +200,11 @@ export interface ShotCtx {
   firerVehicle?: PieceId;
   /** The vehicle a Vehicle Target Type shot is aimed at. */
   targetVehicle?: PieceId;
+  /**
+   * Full ASL: the shot counted as if its Gun had no Gyrostabilizer (a Gun Duel's DRM, ASLRB C2.2401 Q&A: neither the
+   * Gyrostabilizer's Case C nor its +1 counts there). Never set in the Starter Kit.
+   */
+  asUnstabilized?: true;
 }
 
 /** What a resolved To Hit roll hands to the hit resolution (`OP.resolveHit`). */
@@ -208,6 +225,8 @@ export interface HitInfo {
   location?: 'hull' | 'turret';
   /** The dice that place a hit on a vehicle instead of the To Hit DR's (full ASL: a Multiple Hit's second hit, ASLRB C3.8). */
   locDice?: [number, number];
+  /** The Armor Factor the hit strikes, where a rule names it (full ASL: an Underbelly Hit's Aerial AF, ASLRB D4.3, C7.12). */
+  af?: number;
   /** The Effects DR already rolled for this hit (full ASL: the one the firer chose of a Multiple Hit's two, ASLRB C3.8). */
   effectsDice?: [number, number];
   /** An Improbable Hit (full ASL, ASLRB C3.6): it never achieves Multiple Hits (C3.8). */
@@ -263,9 +282,15 @@ declare module '@asl/engine' {
     /**
      * Whether a BAZ, PSK or PF fired from Location `loc` brings its Backblast (SK4 4.4.3; ASLRB C13.8): 'choice' (inside a
      * building: the Backblast attack or the +2 To Hit DRM), 'desperation' (only the Backblast attack, C13.81: full ASL, from
-     * inside a pillbox) or null.
+     * inside a pillbox) or null. `firer`: the unit firing it, when known (full ASL: a Passenger fires from inside its
+     * vehicle, C13.8).
      */
-    'ordnance.backblastAt': { ctx: { loc: LocId }; value: 'choice' | 'desperation' | null };
+    'ordnance.backblastAt': { ctx: { loc: LocId; firer?: PieceId }; value: 'choice' | 'desperation' | null };
+    /**
+     * The units a Backblast attack falls on: those in the firer's Location (SK4 4.4.3). Full ASL: a Passenger's Desperation
+     * shot falls on its vehicle's Passengers (C13.81 "all occupants of the firing Location in such restrictive terrain").
+     */
+    'ordnance.backblastVictims': { ctx: { firer: PieceId; loc: LocId }; value: PieceId[] };
     /**
      * Whether a weapon brings Backblast where it is fired from (SK4 4.4.3: a BAZ, PSK or PF; not a PIAT). Full ASL adds the U.S.
      * 57mm RCL, which fires "as per 13.8" (ASLRB C12.23, C13.8), and leaves out the MOL-Projector (C13.51).
@@ -359,6 +384,10 @@ declare module '@asl/engine' {
     'ordnance.thOutcome': { ctx: { sc: ShotCtx; original: number; final: number; th: number; ch: number; dr?: number }; value: ThOutcome };
     /** Why a Deliberate Immobilization attempt (`OrdnanceShot.deliberateImmobilization`) may not be made, or null (ASLRB C5.71). */
     'ordnance.deliberateImmobilization': { ctx: { sc: ShotCtx; mode: FireMode; side: SideId }; value: string | null };
+    /** Why an Underbelly Hit attempt (`OrdnanceShot.underbelly`) may not be made, or null (full ASL, ASLRB D4.3). */
+    'ordnance.underbelly': { ctx: { sc: ShotCtx; mode: FireMode; side: SideId }; value: string | null };
+    /** Why a shot at a towed trailer (`OrdnanceShot.trailer`) may not be made, or null (full ASL, ASLRB C10.41). */
+    'ordnance.trailer': { ctx: { sc: ShotCtx; mode: FireMode; side: SideId }; value: string | null };
     /**
      * Why a shot may not be Spotted by `shot.spotter` now, or null (full ASL, ASLRB C9.3). The Starter Kit has no Spotters
      * (SK4 6.9): always refused.
@@ -396,6 +425,17 @@ declare module '@asl/engine' {
      * HIP/concealed"; A12.2, A12.11). Null in the Starter Kit.
      */
     'ordnance.vttStack': { ctx: { target: LocId; side: SideId }; value: PieceId | null };
+    /**
+     * The wrecks in Location `target` a Vehicle Target Type shot by `side` may aim at: none in the Starter Kit (SK4 3.2.4 "not
+     * a wreck"); full ASL, a non-burning wreck of either side, "treating the wreck as if it were still the original vehicle"
+     * (ASLRB D10.1).
+     */
+    'ordnance.wreckTargets': { ctx: { target: LocId; side: SideId }; value: PieceId[] };
+    /**
+     * Locations a fire phase's Vehicle Target Type shots may aim at beyond the enemy-occupied ones (full ASL: a non-burning
+     * wreck, which either side may attack, ASLRB D10.1). None in the Starter Kit.
+     */
+    'ordnance.vttOnlyTargets': { ctx: { side: SideId }; value: LocId[] };
     /** Whether the shot uses the red To Hit numbers. */
     'ordnance.redTh': { ctx: ShotCtx; value: boolean };
     /** Effective ROF for the shot. */
@@ -417,6 +457,12 @@ declare module '@asl/engine' {
     'ordnance.lowAmmo': { ctx: ShotCtx; value: { circled: boolean; under: boolean; b?: number } | null };
     /** Added to the final To Hit DR besides the DRM (SK3 case 16: the lower die again for Motion/Non-Stopped fire). */
     'ordnance.thExtra': { ctx: { sc: ShotCtx; dice: [number, number] }; value: number };
+    /**
+     * Whether Gun `gun` (or the vehicle MA `gun`, or a weapon its vehicle holds) keeps its acquisition as it moves to `to`:
+     * never in the Starter Kit (SK4 6.10); full ASL, a Stabilized Gun that keeps its LOS to the acquired target (ASLRB D11.12,
+     * C6.55).
+     */
+    'ordnance.keepsAcqOnMove': { ctx: { gun: PieceId; to: HexId | null }; value: boolean };
     /** Whether this shot gains Target Acquisition (never Bounding First Fire or a Motion vehicle, SK4 6.10). */
     'ordnance.acquires': { ctx: ShotCtx; value: boolean };
     /** Whether a special rule lets this leader modify this Gun's To Hit DR as if it were a SW (S23 SSR 2); never by default (ASL A7.531). */
@@ -574,7 +620,7 @@ export function shotContext(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
   const loc = locOf(env.state, g)!;
   const map = statics(env).map;
   const range = map.distance(hex, hexOfLoc(shot.target));
-  const spines = shot.ca !== undefined ? spineChange(opts.caFrom ?? coveredArc(g), shot.ca) : 0;
+  const spines = shot.ca !== undefined ? pieceArcChange(env, g.id, opts.caFrom ?? coveredArc(g), shot.ca) : 0;
   // Spotted Fire traces the LOS from the Spotter's Location (full ASL, ASLRB C9.3); a shot without one from the firer's.
   const spotterAt = (shot.spotter !== undefined && env.state.pieces[shot.spotter] ? locOf(env.state, env.state.pieces[shot.spotter]!) : undefined) ?? undefined;
   const losFrom = spotterAt ?? loc;
@@ -610,7 +656,8 @@ export function shotContext(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
     captured: isCaptured(env, g) && !capturedUseExempt(env, g.id, firer),
     // Against a vehicle the natural round is AP (SK4 6.2); HE where the weapon has no AP.
     ammo: shot.ammo ?? (shot.targetType === 'VTT' && def.ammo.ap && !def.latw ? 'AP' : defaultAmmo(env, g, def)),
-    ...(def.vehicle ? { firerVehicle: g.id } : def.maMg ? { firerVehicle: firer } : {}),
+    // The vehicle firing its MA (the weapon itself) or, full ASL, its Secondary Armament (a weapon it holds).
+    ...(def.vehicle || def.maMg ? { firerVehicle: firer } : {}),
     ...(targetVehicle ? { targetVehicle } : {}),
   };
 }
@@ -633,7 +680,7 @@ function withoutSecretSpotter(ev: GameEvent, viewer: SideId | null, env: QueryEn
 
 /** What a Vehicle Target Type shot aims at in a Location: the enemy vehicle there, or what `'ordnance.vttStack'` names. */
 export function vttTargetAt(env: QueryEnv, target: LocId, side: SideId, moving?: PieceId[]): PieceId | undefined {
-  return enemyVehicleAt(env, target, side, moving)?.id ?? env.query('ordnance.vttStack', { target, side }, null) ?? undefined;
+  return enemyVehicleAt(env, target, side, moving)?.id ?? env.query('ordnance.vttStack', { target, side }, null) ?? env.query('ordnance.wreckTargets', { target, side }, [])[0];
 }
 
 /** The one enemy vehicle (not a wreck) in a hex, if any (SK4 3.3.2: a side has one vehicle per hex). */
@@ -762,16 +809,19 @@ const hasBackblast = (env: QueryEnv, def: GunDef) => env.query('ordnance.hasBack
 /** A building a BAZ/PSK fired from has Backblast (SK4 4.4.3), except a PTO hut (SK4 8.2.1: "no Backblast penalty for firing from a hut"). */
 const backblastHex = (env: QueryEnv, hex: HexId) => isBuildingHex(env, hex) && !terrainOf(env, hex).building;
 /** The Backblast a BAZ/PSK/PF fired from Location `loc` brings (`'ordnance.backblastAt'`): in a building the choice (SK4 4.4.3, 8.2.1). */
-export const backblastFrom = (env: QueryEnv, loc: LocId): 'choice' | 'desperation' | null => env.query('ordnance.backblastAt', { loc }, backblastHex(env, hexOfLoc(loc)) ? 'choice' : null);
+export const backblastFrom = (env: QueryEnv, loc: LocId, firer?: PieceId): 'choice' | 'desperation' | null =>
+  env.query('ordnance.backblastAt', { loc, ...(firer !== undefined ? { firer } : {}) }, backblastHex(env, hexOfLoc(loc)) ? 'choice' : null);
+/** The holder of a held weapon. */
+const holderIdOf = (w: Piece | undefined): PieceId | undefined => (w?.loc.kind === 'held' ? w.loc.by : undefined);
 /** The Backblast firing this weapon where it is now brings: a BAZ or PSK (not a PIAT) in a building (not a hut), or full ASL's Desperation (C13.81). */
 export function latwBackblast(env: QueryEnv, weapon: PieceId): 'choice' | 'desperation' | null {
   const w = env.state.pieces[weapon];
   const d = w ? ordnanceOf(env, w) : null;
   const at = w ? locOf(env.state, w) : null;
-  return !!d && !!at && hasBackblast(env, d) ? backblastFrom(env, at) : null;
+  return !!d && !!at && hasBackblast(env, d) ? backblastFrom(env, at, holderIdOf(w)) : null;
 }
 /** The Backblast of a shot (`backblastFrom` of its firer's Location), null for a weapon without one. */
-const shotBackblast = (env: QueryEnv, sc: ShotCtx) => (hasBackblast(env, sc.def) ? backblastFrom(env, locOf(env.state, pieceOf(env, sc.firer)) ?? sc.hex) : null);
+const shotBackblast = (env: QueryEnv, sc: ShotCtx) => (hasBackblast(env, sc.def) ? backblastFrom(env, locOf(env.state, pieceOf(env, sc.firer)) ?? sc.hex, sc.firer) : null);
 /** A Light Anti-Tank Weapon (SK4 4.4): a BAZ/PSK/PIAT on its own To Hit Table, or an ATR (4.4.4) on the chart's ATR row. */
 const isLatw = (def: GunDef) => !!def.latw || def.type === 'ATR';
 
@@ -945,14 +995,15 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
   const g = env.state.pieces[shot.weapon];
   const def = g ? shotWeaponOf(env, g) : null;
   if (!g || !def) return 'Not a Gun';
-  const what = def.vehicle ? 'Main Armament' : weaponName(def);
+  const what = def.sa ? 'Secondary Armament' : def.vehicle ? 'Main Armament' : weaponName(def);
   if (g.side !== side) return `Not your ${what}`;
   let manner: Piece;
   if (def.vehicle) {
-    // A vehicle's MA is manned by its inherent crew (SK4 7.2): the vehicle rules say whether it may fire.
+    // A vehicle's MA is manned by its inherent crew (SK4 7.2): the vehicle rules say whether it may fire. Full ASL: so is its
+    // Secondary Armament, a weapon the vehicle holds (ASLRB D1.34).
     const why = env.query('ordnance.maIllegal', { shot, mode, side, ...(moving ? { moving } : {}) }, null);
     if (why) return why;
-    manner = g;
+    manner = g.loc.kind === 'held' ? pieceOf(env, g.loc.by) : g;
   } else if (def.maMg) {
     // A vehicle's MA MG (SK4 4.1; ASLRB D3.54): the vehicle fires it as it fires the MG on the IFT (its crew, arc, markers,
     // Motion), judged by the vehicle MG rules.
@@ -991,12 +1042,21 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     const why = env.query('ordnance.deliberateImmobilization', { sc, mode, side }, 'Deliberate Immobilization is a full ASL rule (ASLRB C5.7)');
     if (why) return why;
   }
+  if (shot.underbelly) {
+    const why = env.query('ordnance.underbelly', { sc, mode, side }, 'Underbelly Hits are a full ASL rule (ASLRB D4.3)');
+    if (why) return why;
+  }
+  if (shot.trailer) {
+    const why = env.query('ordnance.trailer', { sc, mode, side }, 'Trailers are a full ASL rule (ASLRB C10.41)');
+    if (why) return why;
+  }
   if (shot.targetType === 'VTT') {
     // The Vehicle Target Type is fired at one enemy vehicle that is not a wreck (SK4 3.2.4); never by a Mortar.
     const tv = sc.targetVehicle ? env.state.pieces[sc.targetVehicle] : undefined;
     // Full ASL: at a 5/8" "?" stack the shot is declared whatever is beneath it (C3.31 "even if HIP/concealed"; A12.11, A12.2).
     const atStack = !!tv && locOf(env.state, tv) === shot.target && env.query('ordnance.vttStack', { target: shot.target, side }, null) !== null && (tv.id === env.query('ordnance.vttStack', { target: shot.target, side }, null) || !env.query('piece.visibleTo', { piece: tv.id, viewer: side }, true));
-    if (!atStack) {
+    const atWreck = !!tv && env.query('ordnance.wreckTargets', { target: shot.target, side }, []).includes(tv.id);
+    if (!atStack && !atWreck) {
       // A vehicle the firing side cannot see (hidden, or beneath a "?") is refused as an empty hex or an unknown id is, so the
       // refusal tells no secret (SK4 3.2.4: a vehicle is aimed at only as a Known unit).
       if (!tv || locOf(env.state, tv) !== shot.target || tv.side === side || defOf(env, tv).kind !== 'vehicle' || !env.query('piece.visibleTo', { piece: tv.id, viewer: side }, true)) return 'No enemy vehicle there to aim at';
@@ -1028,12 +1088,17 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
   if (def.light || sc.asLightMortar) {
     // A SW has no Covered Arc (SK4 4.5).
     if (shot.ca !== undefined) return `A ${def.type === 'MTR' ? 'Light Mortar' : def.type} has no Covered Arc`;
-  } else if (shot.ca !== undefined) {
-    if (!Number.isInteger(shot.ca) || shot.ca < 0 || shot.ca > 5) return 'Covered Arc is a hexspine 0-5';
-    if (isPinned(manner)) return 'A pinned Gun cannot change its Covered Arc';
-    if (!inCoveredArc(map.hex(sc.hex)!.cube, shot.ca, map.hex(caAimHex(env, sc.hex, shot.target, side))!.cube)) return 'The target is outside the new Covered Arc';
-  } else if (!inCoveredArc(map.hex(sc.hex)!.cube, coveredArc(g), map.hex(caAimHex(env, sc.hex, shot.target, side))!.cube)) {
-    return sc.range === 0 ? 'It entered this hex from outside the Covered Arc: turn the Gun to the hexside it came through first (SK4 3.2.4)' : 'The target is outside the Covered Arc (turn the Gun first)';
+  } else {
+    // Within its own hex a rule may set where the Gun aims (`ordnance.ownHexAim`); none does in the Starter Kit.
+    const own = sc.range === 0 ? env.query('ordnance.ownHexAim', { weapon: g.id, side, ...(moving ? { moving } : {}) }, null) : null;
+    const aimHex = own && map.hex(own) ? own : caAimHex(env, sc.hex, shot.target, side);
+    if (shot.ca !== undefined) {
+      if (!Number.isInteger(shot.ca) || shot.ca < 0 || shot.ca > 5) return 'Covered Arc is a hexspine 0-5';
+      if (isPinned(manner)) return 'A pinned Gun cannot change its Covered Arc';
+      if (!pieceCovers(env, g.id, map.hex(sc.hex)!.cube, shot.ca, map.hex(aimHex)!.cube, aimHex)) return 'The target is outside the new Covered Arc';
+    } else if (!pieceCovers(env, g.id, map.hex(sc.hex)!.cube, coveredArc(g), map.hex(aimHex)!.cube, aimHex)) {
+      return sc.range === 0 ? 'It entered this hex from outside the Covered Arc: turn the Gun to the hexside it came through first (SK4 3.2.4)' : 'The target is outside the Covered Arc (turn the Gun first)';
+    }
   }
   if (sc.def.minRange !== undefined && sc.range < sc.def.minRange) return 'Inside the minimum range';
   if (sc.def.maxRange !== undefined && sc.range > sc.def.maxRange) return isMgOrdnance(sc.def) ? `A MG fires as ordnance only within its normal range (${sc.def.maxRange} hexes, SK4 4.1)` : 'Beyond the maximum range';
@@ -1138,12 +1203,13 @@ const closeName = (env: QueryEnv, hex: HexId) => (isBuildingHex(env, hex) ? 'a b
  * Case 8 doubles for a firer in woods, a building or rubble, but not for a vehicle on the road in a Woods-Road hex
  * (ASLRB C5.11; the engine keeps vehicles on the road there).
  */
-const caDoubled = (env: QueryEnv, hex: HexId, vehicle: boolean) => woodsBuildingOrRubble(env, hex) && !(vehicle && isWoodsRoad(env, hex));
+const caDoubled = (env: QueryEnv, hex: HexId, vehicle: boolean, firer?: PieceId) =>
+  woodsBuildingOrRubble(env, hex) && !(vehicle && isWoodsRoad(env, hex)) && !(firer !== undefined && env.query('vehicle.inBypass', { vehicle: firer, hex }, false));
 /** Case 8: the Covered Arc change DRM, doubled for a firer in woods, a building or rubble. */
-const caDrm = (env: QueryEnv, hex: HexId, mount: Mount, spines: number, vehicle: boolean) => caChangeDrm(mount, spines) * (caDoubled(env, hex, vehicle) ? 2 : 1);
+const caDrm = (env: QueryEnv, hex: HexId, mount: Mount, spines: number, vehicle: boolean, firer?: PieceId) => caChangeDrm(mount, spines) * (caDoubled(env, hex, vehicle, firer) ? 2 : 1);
 const ifeCaDrm = (env: QueryEnv, attack: FireAttackCtx) => {
   const hex = hexOf(env.state, pieceOf(env, attack.caChange!.weapon));
-  return hex ? caDrm(env, hex, attack.caChange!.mount, attack.caChange!.spines, true) : caChangeDrm(attack.caChange!.mount, attack.caChange!.spines);
+  return hex ? caDrm(env, hex, attack.caChange!.mount, attack.caChange!.spines, true, attack.caChange!.weapon) : caChangeDrm(attack.caChange!.mount, attack.caChange!.spines);
 };
 
 const isBuildingHex = (env: QueryEnv, hex: HexId) => !!statics(env).map.hex(hex)?.buildingId || terrainOf(env, hex).id.startsWith('building');
@@ -1211,6 +1277,7 @@ export function ifeDeclaration(env: QueryEnv, shot: OrdnanceShot, sc: ShotCtx): 
     // Full ASL vertex aiming (ASLRB C.5, A4.34): the IFE's LOS goes to the corner the shot names, as any other fire's.
     ...(shot.at ? { at: { [hexOfLoc(shotLosFrom(sc))]: shot.at } } : {}),
     ...(sc.spines > 0 ? { caChange: { weapon: shot.weapon, spines: sc.spines, mount: sc.def.mount } } : {}),
+    ...(shot.armorLeader ? { armorLeader: true as const } : {}),
     // Full ASL: the second SMC firing a SMC's crew-served Gun with him fires its IFE too, and so uses a SW (ASLRB A21.13).
     ...(shot.helper !== undefined && env.query('ordnance.twoSmc', { weapon: shot.weapon }, false) ? { mgHelpers: { [shot.weapon]: shot.helper } } : {}),
   };
@@ -1352,15 +1419,20 @@ function shotAftermath(ctx: Ctx, sc: ShotCtx, g: Piece, r: { original: number; c
   if (removed) {
     ctx.emit('sk2.gun.malf', { gun: g.id, dr: original, removed: true });
     // A vehicle's MA is disabled for good and the vehicle Recalled (SK4 3.2.4, 7.10); a Gun or LATW leaves play.
-    if (sc.def.vehicle) setTags(ctx, g.id, { [T.malf]: null, maDisabled: true, recall: true });
+    // Full ASL: a Secondary Armament is disabled on its own piece, and the vehicle is Recalled only once its MA and every SA
+    // are (ASLRB D3.7, `vehicle.recallOnDisabled`).
+    if (sc.def.sa) setTags(ctx, g.id, { [T.malf]: null, mgDisabled: true });
+    else if (sc.def.vehicle) setTags(ctx, g.id, { [T.malf]: null, maDisabled: true, ...(ctx.query('vehicle.recallOnDisabled', { vehicle: g.id }, true) ? { recall: true } : {}) });
     else ctx.emit('piece.eliminated', { id: g.id, reason: sc.def.latw ? `${sc.def.type} removed (X#)` : 'Gun removed (breakdown)' });
   }
   // Backblast (SK4 4.4.3): everyone in the firer's building hex takes a 1 FP attack on the colored dr, no TEM.
   if (shot.backblast && shotBackblast(ctx, sc)) {
-    const occupants = personnelAt(ctx, locOf(ctx.state, pieceOf(ctx, sc.firer)) ?? sc.hex).map((p) => p.id).sort();
+    const at = locOf(ctx.state, pieceOf(ctx, sc.firer)) ?? sc.hex;
+    const occupants = [...ctx.query('ordnance.backblastVictims', { firer: sc.firer, loc: at }, personnelAt(ctx, at).map((p) => p.id))].sort();
     const attack: FireAttackCtx = { mode, side, target: sc.hex, parts: [], targets: occupants, hindrance: 0 };
     ctx.emit('sk1.fire.attack', {
-      attack: { mode, target: sc.hex, parts: [g.id] },
+      // `backblast`: the log tells it as the Backblast attack on the colored dr alone, not as the weapon's own fire.
+      attack: { mode, target: sc.hex, parts: [g.id], backblast: true },
       fp: 1,
       column: iftColumn(ctx, 1),
       dr: [colored, 0],
@@ -1564,6 +1636,8 @@ function fireOrdnance(ctx: Ctx, shot: OrdnanceShot, mode: FireMode, opts: Ordnan
     caChange: sc.spines,
     targets,
     ...(sc.targetVehicle ? { targetUnit: sc.targetVehicle } : {}),
+    // Full ASL: aimed at the trailer the target tows (ASLRB C10.41).
+    ...(shot.trailer ? { trailer: true } : {}),
     ...(caseK.present ? { caseK: { th: thn.th - 2, hit: kHit } } : {}),
   });
   if (depletion !== null) {
@@ -1827,8 +1901,8 @@ export function simpleShots(env: QueryEnv, side: SideId, targets: HexId[], mode:
       const ownAim = t === hex ? env.query('ordnance.ownHexAim', { weapon: g.id, side, ...(moving ? { moving } : {}) }, null) : null;
       const aimHex = ownAim ?? caAimHex(env, hex, t, side);
       const aim = (map.hex(aimHex) ?? map.offboardHex(aimHex))?.cube ?? th.cube;
-      const covered = !!def.light || asLight || inCoveredArc(map.hex(hex)!.cube, coveredArc(g), aim);
-      const near = covered ? null : nearestSpine(map.hex(hex)!.cube, coveredArc(g), aim);
+      const covered = !!def.light || asLight || pieceCovers(env, g.id, map.hex(hex)!.cube, coveredArc(g), aim, aimHex);
+      const near = covered ? null : pieceNearestSpine(env, g.id, map.hex(hex)!.cube, coveredArc(g), aim, aimHex);
       if (!covered && near === null) continue;
       const ca = near ?? undefined;
       const types: TargetType[] = [];
@@ -1840,7 +1914,7 @@ export function simpleShots(env: QueryEnv, side: SideId, targets: HexId[], mode:
       }
       if (vehicleThere && def.type !== 'MTR') types.push('VTT');
       // From inside a building a LATW chooses the +2 DRM or the Backblast (SK4 4.4.3).
-      const bbMode = hasBackblast(env, def) ? backblastFrom(env, locOf(env.state, g) ?? hex) : null;
+      const bbMode = hasBackblast(env, def) ? backblastFrom(env, locOf(env.state, g) ?? hex, holderIdOf(g)) : null;
       const backblasts: (boolean | undefined)[] = bbMode === 'choice' ? [false, true] : bbMode === 'desperation' ? [true] : [undefined];
       // The default ammunition, then each other kind the Gun could announce (SK4 6.2).
       const dflt = defaultAmmo(env, g, def);
@@ -1916,6 +1990,8 @@ export const ordnanceModule: RuleModule = {
       subDr?: number;
       improbable?: true;
       location?: 'hull' | 'turret';
+      /** Full ASL: aimed at the trailer the target vehicle tows (ASLRB C10.41). */
+      trailer?: true;
     }>({ type: 'sk2.ordnance.shot', apply() {} });
     r.event<{ weapon: PieceId; ammo: AmmoKind; depletion: number; dr: number; result: 'kept' | 'last' | 'never' | 'malf' }>({ type: 'sk2.ordnance.ammo', apply() {} });
     r.event<{ hex: HexId; kind: 'smoke' | 'wp'; dispersed: boolean; side: SideId }>({ type: 'sk2.smoke.placed', apply() {} });
@@ -2010,9 +2086,9 @@ export const ordnanceModule: RuleModule = {
     th(
       'caChange',
       'case 8',
-      (sc, env) => `+${caDrm(env, sc.hex, sc.def.mount, sc.spines, !!sc.def.vehicle)} Covered Arc change (${sc.spines} hexspine${sc.spines === 1 ? '' : 's'}, ${mountLabel(sc.def.mount)}${caDoubled(env, sc.hex, !!sc.def.vehicle) ? `, ×2 in ${closeName(env, sc.hex)}` : ''})`,
+      (sc, env) => `+${caDrm(env, sc.hex, sc.def.mount, sc.spines, !!sc.def.vehicle, sc.firer)} Covered Arc change (${env.query('vehicle.inBypass', { vehicle: sc.firer, hex: sc.hex }, false) ? 'by Bypass Target Facings, ASLRB D2.321' : `${sc.spines} hexspine${sc.spines === 1 ? '' : 's'}`}, ${mountLabel(sc.def.mount)}${caDoubled(env, sc.hex, !!sc.def.vehicle, sc.firer) ? `, ×2 in ${closeName(env, sc.hex)}` : ''})`,
       (sc) => sc.spines > 0,
-      (sc, env) => caDrm(env, sc.hex, sc.def.mount, sc.spines, !!sc.def.vehicle),
+      (sc, env) => caDrm(env, sc.hex, sc.def.mount, sc.spines, !!sc.def.vehicle, sc.firer),
     );
     th('smoke', 'case 7', '-2 Smoke at under 13 hexes', (sc) => isSmokeAmmo(sc.ammo) && sc.range < 13, () => -2);
     th('apcr-range', 'case 11', (sc) => `+1 ${AMMO_NAME[sc.ammo]} at 13 hexes or more`, (sc) => (sc.ammo === 'APCR' || sc.ammo === 'APDS') && sc.range >= 13, () => 1);
@@ -2152,7 +2228,7 @@ export const ordnanceModule: RuleModule = {
         const hex = hexOf(env.state, g)!;
         if (map.distance(hex, hexOfLoc(decl.target)) > (env.query('fire.swLongRange', { sw: g.id }, false) ? 32 : 16)) return env.query('fire.swLongRange', { sw: g.id }, false) ? 'IFE reaches 32 hexes, halved beyond 16 (ASLRB C2.29)' : 'IFE has a range of 16 hexes';
         if (!moving && g.tags[T2.intensive]) return 'The Gun has used Intensive Fire this Player Turn';
-        if (!decl.caChange && !inCoveredArc(map.hex(hex)!.cube, coveredArc(g), map.hex(hexOfLoc(decl.target))!.cube)) return 'The target is outside the Covered Arc (turn the Gun first)';
+        if (!decl.caChange && !pieceCovers(env, g.id, map.hex(hex)!.cube, coveredArc(g), map.hex(hexOfLoc(decl.target))!.cube, hexOfLoc(decl.target))) return 'The target is outside the Covered Arc (turn the Gun first)';
         void side;
         return null;
       },
@@ -2193,6 +2269,14 @@ export const ordnanceModule: RuleModule = {
     for (const target of ['sk1.drm.tem', 'ssr.fortified.drm']) {
       r.suppress<'fire.drm'>({ id: `sk2.ordnance.suppress.${target}`, query: 'fire.drm', target, ref: 'SK4 3.2.4', when: ({ attack }) => attack.ordnance?.targetType === 'ITT' });
     }
+    // On the Area Target Type the TEM is an IFT DRM: a Critical Hit takes it reversed instead (SK4 6.1), not both.
+    r.suppress<'fire.drm'>({
+      id: 'sk2.ordnance.suppress.ch-tem',
+      query: 'fire.drm',
+      target: 'sk1.drm.tem',
+      ref: 'SK4 6.1',
+      when: ({ attack }, env) => attack.ordnance?.targetType === 'ATT' && !!attack.ordnance.ch && !attack.ordnance.airBurst && env.query('hex.tem', { hex: attack.target }, 0) > 0,
+    });
     r.contribute({
       id: 'sk2.drm.ch-reversed-tem',
       query: 'fire.drm',
@@ -2291,12 +2375,14 @@ export const ordnanceModule: RuleModule = {
         if (!p) return;
         // A Gun (or an AFV's MA) leaving its location loses its own acquisition; an AFV is also a target
         // that other Guns' counters follow, below.
-        if (ordnanceOf(ctx, p)) {
-          if (p.tags[T2.acq] !== undefined) setTags(ctx, p.id, { ...ACQ_CLEAR, [T2.emplaced]: null });
-        } else {
-          for (const held of allOrdnanceHeldBy(ctx, p.id)) if (held.tags[T2.acq] !== undefined) setTags(ctx, held.id, ACQ_CLEAR);
-        }
         const to = ev.payload.loc.kind === 'hex' ? ev.payload.loc.hex! : null;
+        // Full ASL: a Stabilized Gun keeps it while it keeps its LOS to the target (`ordnance.keepsAcqOnMove`).
+        const keeps = (g: PieceId) => ctx.query('ordnance.keepsAcqOnMove', { gun: g, to }, false);
+        if (ordnanceOf(ctx, p)) {
+          if (p.tags[T2.acq] !== undefined && !keeps(p.id)) setTags(ctx, p.id, { ...ACQ_CLEAR, [T2.emplaced]: null });
+        } else {
+          for (const held of allOrdnanceHeldBy(ctx, p.id)) if (held.tags[T2.acq] !== undefined && !keeps(held.id)) setTags(ctx, held.id, ACQ_CLEAR);
+        }
         for (const g of gunsWithAcquisition(ctx)) {
           const a = acquisitionOf(g)!;
           if (a.units.includes(p.id)) {
@@ -2428,7 +2514,11 @@ export const ordnanceModule: RuleModule = {
         const mode = PHASE_FIRE_MODE[env.state.phase];
         if (!mode) return [];
         const side = phaseOwner(env);
-        return simpleShots(env, side, fireTargets(env, side), mode).map((shot) => ({ type: 'fire.ordnance', shot }));
+        const targets = fireTargets(env, side);
+        // Full ASL: a Location holding only what a Vehicle Target Type shot may aim at (a wreck, D10.1) is offered for that.
+        const vttOnly = env.query('ordnance.vttOnlyTargets', { side }, []).filter((t) => !targets.includes(t));
+        const shots = [...simpleShots(env, side, targets, mode), ...(vttOnly.length ? simpleShots(env, side, vttOnly, mode).filter((x) => x.targetType === 'VTT') : [])];
+        return shots.map((shot) => ({ type: 'fire.ordnance', shot }));
       },
       validate(env, a) {
         const mode = PHASE_FIRE_MODE[env.state.phase];
@@ -2479,9 +2569,9 @@ export const ordnanceModule: RuleModule = {
       const ms = moveState(ctx)!;
       const view = firstFireView(ctx, ms, a.shot.target) ?? ms;
       const mode = gunFirstFireMode(ctx, a.shot);
-      const targets = firstFireTargets(ctx, view);
       // Who held the weapon as it fired, whatever becomes of it in the shot.
       const counted = weaponShotIds(ctx, a.shot.weapon);
+      const targets = firstFireShotTargets(ctx, view, [...counted, ...(a.shot.director !== undefined ? [a.shot.director] : [])]);
       const out = ctx.proc<OrdnanceFireFn>(OP.fire)(ctx, a.shot, mode, { moving: targets, movingInfo: movingInfo(ctx, view) });
       recordRofChoice(ctx, a.shot.target, [a.shot.weapon], out.rofResidual !== undefined ? [{ sws: [a.shot.weapon], residual: out.rofResidual }] : undefined);
       // A Gun that never had the Special Ammo has not fired (SK4 6.2), so the shot does not count

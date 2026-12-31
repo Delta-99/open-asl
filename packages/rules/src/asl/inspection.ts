@@ -55,8 +55,11 @@ export const ON_TOP = 'onTop';
 export const UNINSPECTED = 'uninspected';
 export type StackTopAction = Action & { type: 'stack.top'; unit: PieceId };
 
-/** `ext` slices that hold counters which change LOS during play (Blazes and their wind, rubble, Trailbreaks, pillboxes, roadblocks). */
-const LOS_EXT = [FIRE_EXT, WIND_EXT, RUBBLE_EXT, TB_EXT, FORT_EXT];
+/**
+ * `ext` slices that hold counters which change LOS during play (Blazes and their wind, rubble, Trailbreaks, pillboxes,
+ * roadblocks). A function, not a constant: read at load, the ids of a module that imports this one are not yet set.
+ */
+const losExt = () => [FIRE_EXT, WIND_EXT, RUBBLE_EXT, TB_EXT, FORT_EXT];
 
 /** The most LOS answers a memo keeps. */
 const LOS_MEMO_MAX = 50_000;
@@ -116,7 +119,7 @@ function objectId(o: unknown): number {
 function losFingerprint(env: QueryEnv): string {
   const vehicles: string[] = [];
   for (const p of Object.values(env.state.pieces)) if (p.loc.kind === 'hex' && isVehicleDef(defOf(env, p))) vehicles.push(`${locKey(p.loc)}${p.tags['wreck'] === true ? 'w' : ''}`);
-  return [objectId(env.state.hexMarkers), ...LOS_EXT.map((k) => objectId(env.state.ext[k])), vehicles.sort().join(';')].join(',');
+  return [objectId(env.state.hexMarkers), ...losExt().map((k) => objectId(env.state.ext[k])), vehicles.sort().join(';')].join(',');
 }
 
 function losMemo(env: QueryEnv, memo: ViewMemo | undefined, scratch: Map<string, unknown>, from: LocId, to: LocId): boolean {
@@ -139,7 +142,8 @@ function losMemo(env: QueryEnv, memo: ViewMemo | undefined, scratch: Map<string,
 /** The Locations of `side`'s Good Order ground units on the map, its concealed and hidden ones included (A12.16). */
 function watcherLocs(env: QueryEnv, side: SideId): LocId[] {
   const out = new Set<LocId>();
-  for (const p of Object.values(env.state.pieces)) if (p.side === side && p.loc.kind === 'hex' && isGroundUnit(env, p) && isGoodOrder(env, p)) out.add(locKey(p.loc));
+  // An Abandoned vehicle has no crew to look and is "neither friendly nor enemy" (D5.41; Q&A A7.4 & D5.4).
+  for (const p of Object.values(env.state.pieces)) if (p.side === side && p.loc.kind === 'hex' && isGroundUnit(env, p) && isGoodOrder(env, p) && p.tags['abandoned'] !== true) out.add(locKey(p.loc));
   return [...out].sort();
 }
 
@@ -281,11 +285,16 @@ function judgeStack(env: QueryEnv, owner: SideId, loc: LocId, viewer: SideId | n
     const shownRoots = new Set([...(entTop ? [] : [top.id]), ...members.filter((p) => act.has(p.id)).map((p) => p.id)]);
     const shown = new Set(members.filter((p) => shownRoots.has(p.id) || [...shownRoots].some((r) => heldUnder(env, p, r))).map((p) => p.id));
     if (shown.size === members.length) return entHidden ? { ...all, entHidden: true } : all;
-    const counters = members.length - shown.size + (entHidden ? 1 : 0);
+    // A vehicle's inherent weapons (its MGs, SA and FT, `fixed`) are part of its counter, not counters of their own: hidden
+    // with it, never counted in the height (the owner's card counts the stack so too).
+    const counters = members.filter((p) => !shown.has(p.id) && !inherentWeapon(env, p)).length + (entHidden ? 1 : 0);
     const standIn: Piece = { id: `?u:${owner}:${loc}`, defId: UNKNOWN_DEF_ID, side: owner, loc: top.loc, tags: { [UNINSPECTED]: true, known: true, counters } };
     return { shown, standIn, ...(entHidden ? { entHidden: true as const } : {}) };
   }
 }
+
+/** Whether `p` is a vehicle's inherent weapon (a `fixed` MG, SA or FT piece it holds): part of the vehicle's counter. */
+const inherentWeapon = (env: QueryEnv, p: Piece): boolean => p.loc.kind === 'held' && (defOf(env, p) as { fixed?: boolean }).fixed === true;
 
 /** Whether `p` is held or guarded, directly or through another piece, by `holder`. */
 function heldUnder(env: QueryEnv, p: Piece, holder: PieceId): boolean {
@@ -300,12 +309,12 @@ function heldUnder(env: QueryEnv, p: Piece, holder: PieceId): boolean {
 }
 
 /**
- * The units taking an action now: the moving stack (`sk1.move`) and the router with the leaders routing along
- * (`sk1.rout`). Their stack is verified as it acts ("verification of action(s) taken", A12.16), so the enemy sees them.
+ * The units taking an action now: the moving stack (`sk1.move`), the router with the leaders routing along
+ * (`sk1.rout`), and what a module adds (`view.acting`: a Human Wave's units, a platoon moving by Impulses). Their stack is verified as it acts ("verification of action(s) taken", A12.16), so the enemy sees them.
  */
 function acting(env: QueryEnv, scratch: Map<string, unknown>): Set<PieceId> {
   return cached(scratch, 'acting', () => {
-    const out = new Set<PieceId>(moveState(env)?.units ?? []);
+    const out = new Set<PieceId>([...(moveState(env)?.units ?? []), ...env.query('view.acting', {}, [])]);
     const rout = env.state.ext['sk1.rout'] as { active?: { unit: PieceId; escort?: PieceId[]; leaders?: PieceId[] }; designated?: { unit: PieceId } } | undefined;
     for (const id of [rout?.active?.unit, ...(rout?.active?.escort ?? []), ...(rout?.active?.leaders ?? []), rout?.designated?.unit]) if (id) out.add(id);
     return out;

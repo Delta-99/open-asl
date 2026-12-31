@@ -99,6 +99,8 @@ export const board = {
   'board.stackPeek.concealed': 'verdeckt',
   'board.stackPeek.banzaiCharge': 'Banzai-Angriff',
   'board.stackPeek.banzaiCharged': 'Banzai (angegriffen)',
+  'board.stackPeek.humanWaveCharge': 'Menschenwelle',
+  'board.stackPeek.humanWaveCharged': 'Menschenwelle (angegriffen)',
   'board.stackPeek.lax':
     'Lax: +1 auf seinen Ambush-dr sowie auf Concealment-Growth- und Search-drs (ASLRB A11.18)',
   'board.stackPeek.caLocked': 'gedreht (kann sich nicht bewegen)',

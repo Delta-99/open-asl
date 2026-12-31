@@ -1,5 +1,5 @@
 import type { Action, Decision, Engine, GameEvent, GameState, HexId, PieceId, SideId } from '@asl/engine';
-import { OBA_CONTACT_ACTION, obaContactIllegal, PLANE_MISTAKE_ACTION, PLANE_MISTAKE_DECISION, PLANE_SIGHT_ACTION, pendingObaChoices, planeEdgeHexes, planeSightIllegal, sightingTarget, BOMBARD_DECISION, CREEP_CORRECT_DECISION, CREEP_RECORD_DECISION, creepRecordIllegal, defaultCreepRecord, preRegIllegal, type CreepRecord, CZ_WINDOW, defOf, driftChains, hexOfLoc, SNIPER_CHOICE_DECISION, SNIPER_PLACE_DECISION, SNIPER_REPOSITION_DECISION, batteryState, cancelIllegal, convertIllegal, correctIllegal, currentObserver, obaBattery, obaStep, seesBase, bestGoodOrderLeadership, byId, hwCandidates, inCoveredArc, moveState, nearestSpine, sideToward, smoke12Counters, sniperPinned, sniperPlacement, statics, type FortPlacement } from '@asl/rules';
+import { AL_DECISION, HD_SIDES_DECISION, OBA_CONTACT_ACTION, obaContactIllegal, PLANE_MISTAKE_ACTION, PLANE_MISTAKE_DECISION, PLANE_SIGHT_ACTION, pendingObaChoices, planeEdgeHexes, planeSightIllegal, sightingTarget, BOMBARD_DECISION, CREEP_CORRECT_DECISION, CREEP_RECORD_DECISION, creepRecordIllegal, defaultCreepRecord, preRegIllegal, type CreepRecord, CZ_WINDOW, defOf, driftChains, hexOfLoc, SNIPER_CHOICE_DECISION, SNIPER_PLACE_DECISION, SNIPER_REPOSITION_DECISION, batteryState, cancelIllegal, convertIllegal, correctIllegal, currentObserver, obaBattery, obaStep, seesBase, bestGoodOrderLeadership, byId, hwCandidates, inCoveredArc, moveState, nearestSpine, sideToward, smoke12Counters, sniperPinned, sniperPlacement, statics, type FortPlacement } from '@asl/rules';
 
 /*
  * DEV FIXTURES: named positions to start a play test from (development builds only).
@@ -27,8 +27,8 @@ import { OBA_CONTACT_ACTION, obaContactIllegal, PLANE_MISTAKE_ACTION, PLANE_MIST
  *   choice) until that phase of that Player Turn has begun.
  * - `f.move(units, [hex, ...])` moves a stack step by step (the other side declines its fire), `f.advance`,
  *   `f.act(action)` for anything else, as the side whose decision it is.
- * - Add a test in `packages/content/test/fixtures.test.ts`: every fixture is built there, so a rules change
- *   that breaks one fails the suite rather than the play test.
+ * - Add a test in `packages/content/test/fixtures.test.ts`: every fixture is built there or in
+ *   `fixtures.part1..3.test.ts`, so a rules change that breaks one fails the suite rather than the play test.
  */
 
 export interface DevFixture {
@@ -46,7 +46,7 @@ const legalNow = (f: FixtureBuilder, type: string) => f.engine.legalActions(f.st
 // A surrender is taken and a capture choice made with the first answer listed (ASLRB A20.21, A20.22); an escape is not tried.
 // Battle Hardening is accepted, as when its owner's time runs out (ASLRB A15.3). A Sniper counter goes in the first hex its
 // placement allows (ASLRB A14.2).
-const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'cc.announced', 'cc.stay', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'escape.done', 'surrender.accept', 'capture.choose', 'prisoners.chooseGuard', 'prisoners.rearmAs', 'hob.harden', 'integrity.regain', 'wa.done', 'sniper.place', 'boreSight.done', 'asl.bombard', 'endPhase'];
+const PASSES = ['defPass', 'defRofDecline', 'defMotion.done', 'move.end', 'cc.arranged', 'cc.announced', 'cc.stay', 'blaze.stay', 'rout.volBreakDone', 'hd.choose', 'escape.done', 'surrender.accept', 'capture.choose', 'prisoners.chooseGuard', 'prisoners.rearmAs', 'hob.harden', 'integrity.regain', 'wa.done', 'sniper.place', 'boreSight.done', 'hdSetup.done', 'armorLeader.done', 'asl.bombard', 'endPhase'];
 
 type Step = Omit<Action, 'side' | 'decisionId'> & Record<string, unknown>;
 
@@ -58,6 +58,10 @@ function passAction(engine: Engine, state: GameState): Step {
   if (d.kind === 'fireLaneOrder') return { type: 'fireLane.next', lane: (d.data as { lanes: string[] }).lanes[0]! };
   // A window about a "?" or hidden unit (full ASL, A12.1 footnote 18) takes the engine's own standing order.
   if (d.kind === 'asl.cz.window') return { type: 'cz.window', choice: (d.data as { fallback: unknown }).fallback };
+  // Armor Leaders not yet assigned (full ASL, D3.41) go where a timeout puts them: each into the first AFV free for him.
+  if (d.kind === AL_DECISION) return { type: 'armorLeader.done', auto: true };
+  // The HD hexsides after a successful HD Maneuver (full ASL, D4.221) take what a timeout takes: the first choice.
+  if (d.kind === HD_SIDES_DECISION) return { type: 'hd.sides', sides: (d.data as { windows: number[] }).windows[0]! };
   // A Sniper target choice (full ASL, A14.2, A14.21) takes what a timeout takes: Random Selection when offered, else the first.
   if (d.kind === 'asl.sniperChoice') {
     const choices = (d.data as { choices: string[] }).choices;
@@ -619,6 +623,323 @@ function towingSetup(f: FixtureBuilder, more: Record<PieceId, HexId> = {}, sw: R
     sw,
     { guns: Object.fromEntries(['ge.AT37L', 'ge.INF75', 'ge.AR105', 'ge.AA20L4'].map((g) => [f.sw('ge', g), { ca: caFacing(f, 'uD4', ['uGG4']) }])), noCz: 'all' },
   );
+}
+
+/**
+ * T29 setup: the Russians where the engine puts them, but the KV-1 in K1 (VCA 5), the first T-34 M41 in Q1 and the second in S2; the Germans on
+ * board v's north road, the PzKpfw IVH platoon in I2, J1 and K2, the StuG IIIG in L1, the PzKpfw IIIN in M2, the Marder
+ * III(t)H in N1, the PzKpfw III(Fl) in O2, the SPW 251/1 with the 9-1 and a 4-6-7 in H2, the other 4-6-7s in I1 (with the
+ * 8-1); every unit unconcealed. The Russian 9-1
+ * Armor Leader goes into the KV-1, the German one into the first PzKpfw IVH. The 45mm AT Gun starts hooked up to the ZIS-5
+ * in its crew's hex (ASLRB C10.1, C11.3).
+ */
+function motionSetup(f: FixtureBuilder): void {
+  const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.place') as unknown as { placements: Record<PieceId, HexId>; guns?: Record<PieceId, { ca: number }>; vehicles?: Record<PieceId, { vca: number }> };
+  const [crew, gun, zis, kv] = [f.unit('ru', 'ru.228c'), f.sw('ru', 'ru.AT45L'), f.unit('ru', 'ru.ZIS5'), f.unit('ru', 'ru.KV1M41')];
+  f.setup('ru', { [kv]: 'uK1', [f.unit('ru', 'ru.T34M41', 1)]: 'uQ1', [f.unit('ru', 'ru.T34M41', 2)]: 'uS2', [crew]: 'uG1', [zis]: 'uG1' }, {}, { noCz: 'all', vehicles: { ...(dflt.vehicles ?? {}), [kv]: { vca: 5 } }, guns: { ...(dflt.guns ?? {}), [gun]: { ca: dflt.guns?.[gun]?.ca ?? 0, tow: zis } } });
+  const ge = (def: string, n = 1) => f.unit('ge', def, n);
+  f.setup('ge', { [ge('ge.pzivh', 1)]: 'vI2', [ge('ge.pzivh', 2)]: 'vJ1', [ge('ge.pzivh', 3)]: 'vK2', [ge('ge.stgiiig')]: 'vL1', [ge('ge.pziiin')]: 'vM2', [ge('ge.mardiiih')]: 'vN1', [ge('ge.pziiifl')]: 'vO2', [ge('ge.spw2511')]: 'vH2', [ge('ge.L91')]: 'vH2', [ge('ge.467', 1)]: 'vH2', [ge('ge.467', 2)]: 'vI1', [ge('ge.L81')]: 'vI1', [ge('ge.467', 3)]: 'vI1' }, {}, { noCz: 'all' });
+  assignArmorLeaders(f, { ru: f.unit('ru', 'ru.KV1M41'), ge: ge('ge.pzivh', 1) });
+}
+
+/** Each side's Armor Leader into the AFV named for it (full ASL, D3.41), as each side is asked after setup. */
+function assignArmorLeaders(f: FixtureBuilder, into: Record<SideId, PieceId>): void {
+  for (let guard = 0; guard < 8 && f.decision.kind === AL_DECISION; guard++) {
+    const side = f.decision.owner;
+    const assign = f.engine.legalActions(f.state, side).find((a) => a.type === 'armorLeader.assign');
+    if (assign && into[side]) f.act({ type: 'armorLeader.assign', al: assign['al'], vehicle: into[side] });
+    f.act({ type: 'armorLeader.done' });
+  }
+}
+
+/**
+ * T30 setup: the Germans on board w with a 4-6-7 in each armored halftrack's hex (the SPW 251/1s in Q8 and Q9, the SPW
+ * 251/sMG in O8 with its 2-4-7 HS Passenger, German Vehicle Note 58), the SPW 250/1 in N8, the SPW 251/10 in A2 with the 8-0
+ * as its Passenger (beneath a BU counter, SSR 1), a 4-6-7 and the 8-1 riding the PzKpfw IVH in W8 (D6.2) and a squad beside
+ * the Opel in X8; the British where the engine puts them; every unit unconcealed.
+ */
+function transportsSetup(
+  f: FixtureBuilder,
+  moved: Record<string, HexId> = {},
+  more: (ge: (def: string, n?: number) => PieceId) => Record<PieceId, { vehicle: PieceId }> = () => ({}),
+  opts: { guns?: Record<PieceId, { ca: number }>; br?: Record<PieceId, HexId>; brVehicles?: Record<PieceId, { vca: number }> } = {},
+): void {
+  const ge = (def: string, n = 1) => f.unit('ge', def, n);
+  const [smg, hs, pz, rider, l81, s10, l80] = [ge('ge.spw251mg'), ge('ge.247h'), ge('ge.pzivh'), ge('ge.467', 4), ge('ge.L81'), ge('ge.spw25110'), ge('ge.L80')];
+  const extra = Object.fromEntries(Object.entries(moved).map(([def, hex]) => [ge(def), hex]));
+  f.setup(
+    'ge',
+    { [ge('ge.spw2511', 1)]: 'wQ8', [ge('ge.467', 1)]: 'wQ8', [ge('ge.spw2511', 2)]: 'wQ9', [ge('ge.467', 2)]: 'wQ9', [smg]: 'wO8', [hs]: 'wO8', [ge('ge.467', 3)]: 'wO8', [ge('ge.spw2501')]: 'wN8', [s10]: 'wA2', [l80]: 'wA2', [pz]: 'wW8', [rider]: 'wW8', [l81]: 'wW8', [ge('ge.opel')]: 'wX8', [ge('ge.467', 5)]: 'wX8', ...extra },
+    {},
+    { noCz: 'all', aboard: { [hs]: { vehicle: smg }, [rider]: { vehicle: pz, rider: true }, [l81]: { vehicle: pz, rider: true }, [l80]: { vehicle: s10 }, ...more(ge) }, ...(opts.guns ? { guns: opts.guns } : {}) },
+  );
+  if (!opts.br) {
+    f.setup('br', {}, {}, { noCz: 'all' });
+    return;
+  }
+  const dflt = f.engine.legalActions(f.state, 'br').find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, { vca: number }> };
+  f.setup('br', opts.br, {}, { noCz: 'all', vehicles: { ...(dflt.vehicles ?? {}), ...(opts.brVehicles ?? {}) } });
+}
+
+/**
+ * T30D setup: the Germans where the engine puts them; the Russians on board x with a 4-4-7 and the 8-1 riding each T-34 M43
+ * (D6.2: any nationality from 1943; the first T-34 in R2, the second in S3) and a 4-4-7 with the LMG in the M3A1 halftrack in
+ * Q2; every unit unconcealed.
+ */
+function transports1943Setup(f: FixtureBuilder): void {
+  const ru = (def: string, n = 1) => f.unit('ru', def, n);
+  f.setup('ge', {}, {}, { noCz: 'all' });
+  const [t1, t2, ht, r1, r2, l81, p1] = [ru('ru.T34M43', 1), ru('ru.T34M43', 2), ru('am.M3A1ht'), ru('ru.447', 2), ru('ru.447', 3), ru('ru.L81'), ru('ru.447', 1)];
+  f.setup('ru', { [t1]: 'xR2', [r1]: 'xR2', [l81]: 'xR2', [t2]: 'xS3', [r2]: 'xS3', [ht]: 'xQ2', [p1]: 'xQ2' }, {}, { noCz: 'all', aboard: { [r1]: { vehicle: t1, rider: true }, [l81]: { vehicle: t1, rider: true }, [r2]: { vehicle: t2, rider: true }, [p1]: { vehicle: ht } } });
+}
+
+/**
+ * T31 setup: the Russians on board t's north road, the wagons in L2 and K2 (the 45mm AT Gun and its crew with the second), the
+ * squads and leaders in N2 and O2; the Germans where the engine puts them; every unit unconcealed.
+ */
+function cavalrySetup(f: FixtureBuilder): void {
+  const ru = (def: string, n = 1) => f.unit('ru', def, n);
+  f.setup('ru', { [ru('x.wagon', 1)]: 'tL2', [ru('x.wagon', 2)]: 'tK2', [ru('ru.228c')]: 'tK2', [ru('ru.L91')]: 'tN2', [ru('ru.447', 1)]: 'tN2', [ru('ru.447', 2)]: 'tN2', [ru('ru.L81')]: 'tO2', [ru('ru.447', 3)]: 'tO2', [ru('ru.447', 4)]: 'tO2' }, {}, { noCz: 'all' });
+  f.setup('ge', {}, {}, { noCz: 'all' });
+}
+
+/** T31C: each Russian unit beside its Horse on board t's north edge, the Germans on board x in its open ground to the north. */
+function cavalryChargeSetup(f: FixtureBuilder): void {
+  const ru = (def: string, n = 1) => f.unit('ru', def, n);
+  const ge = (def: string, n = 1) => f.unit('ge', def, n);
+  f.setup(
+    'ru',
+    {
+      [ru('ru.447', 1)]: 'tN1',
+      [ru('x.horse3', 1)]: 'tN1',
+      [ru('ru.L91')]: 'tN1',
+      [ru('x.horse1', 1)]: 'tN1',
+      [ru('ru.447', 2)]: 'tO1',
+      [ru('x.horse3', 2)]: 'tO1',
+      [ru('ru.237h')]: 'tO1',
+      [ru('x.horse2')]: 'tO1',
+      [ru('ru.447', 3)]: 'tP1',
+      [ru('x.horse3', 3)]: 'tP1',
+      [ru('ru.L81')]: 'tP1',
+      [ru('x.horse1', 2)]: 'tP1',
+      [ru('ru.447', 4)]: 'tQ1',
+      [ru('x.horse3', 4)]: 'tQ1',
+    },
+    {},
+    { noCz: 'all' },
+  );
+  f.setup('ge', { [ge('ge.L81')]: 'xP7', [ge('ge.467', 1)]: 'xP7', [ge('ge.467', 2)]: 'xL8', [ge('ge.467', 3)]: 'xR7', [ge('ge.467', 4)]: 'xT5' }, {}, { noCz: 'all' });
+}
+
+/** T31C with every Russian unit set up mounted (A13.1): each squad on its squad Horse, a leader with it, the HS on its HS Horse. */
+function cavalryMountedSetup(f: FixtureBuilder): void {
+  const ru = (def: string, n = 1) => f.unit('ru', def, n);
+  const ge = (def: string, n = 1) => f.unit('ge', def, n);
+  const at: [string, number, string, number, HexId][] = [
+    ['ru.447', 1, 'x.horse3', 1, 'tN1'],
+    ['ru.L91', 1, 'x.horse3', 1, 'tN1'],
+    ['ru.447', 2, 'x.horse3', 2, 'tO1'],
+    ['ru.237h', 1, 'x.horse2', 1, 'tO1'],
+    ['ru.447', 3, 'x.horse3', 3, 'tP1'],
+    ['ru.L81', 1, 'x.horse3', 3, 'tP1'],
+    ['ru.447', 4, 'x.horse3', 4, 'tQ1'],
+  ];
+  const placements: Record<PieceId, HexId> = { [ru('x.horse1', 1)]: 'tN1', [ru('x.horse1', 2)]: 'tP1' };
+  const mounted: Record<PieceId, PieceId> = {};
+  for (const [unit, n, horse, h, hex] of at) {
+    placements[ru(unit, n)] = hex;
+    placements[ru(horse, h)] = hex;
+    mounted[ru(unit, n)] = ru(horse, h);
+  }
+  f.setup('ru', placements, {}, { noCz: 'all', mounted });
+  f.setup('ge', { [ge('ge.L81')]: 'xP7', [ge('ge.467', 1)]: 'xP7', [ge('ge.467', 2)]: 'xL8', [ge('ge.467', 3)]: 'xR7', [ge('ge.467', 4)]: 'xT5' }, {}, { noCz: 'all' });
+}
+
+/**
+ * T31G: the Russians mounted as in `cavalryMountedSetup`; the Germans on board x: the 8-1 and the MMG 4-6-7 in P7, the 37mm AT
+ * Gun's crew with the LMG 4-6-7 in L8, a 4-6-7 in R7, the 9-1 and a 4-6-7 mounted on a squad Horse in T5, a 4-6-7 mounted on
+ * the other in V5 (A13.1). Every unit unconcealed.
+ */
+function cavalryGermanSetup(f: FixtureBuilder): void {
+  const ru = (def: string, n = 1) => f.unit('ru', def, n);
+  const ge = (def: string, n = 1) => f.unit('ge', def, n);
+  const at: [string, number, string, number, HexId][] = [
+    ['ru.447', 1, 'x.horse3', 1, 'tN1'],
+    ['ru.L91', 1, 'x.horse3', 1, 'tN1'],
+    ['ru.447', 2, 'x.horse3', 2, 'tO1'],
+    ['ru.237h', 1, 'x.horse2', 1, 'tO1'],
+    ['ru.447', 3, 'x.horse3', 3, 'tP1'],
+    ['ru.L81', 1, 'x.horse3', 3, 'tP1'],
+    ['ru.447', 4, 'x.horse3', 4, 'tQ1'],
+  ];
+  const placements: Record<PieceId, HexId> = { [ru('x.horse1', 1)]: 'tN1', [ru('x.horse1', 2)]: 'tP1' };
+  const mounted: Record<PieceId, PieceId> = {};
+  for (const [unit, n, horse, h, hex] of at) {
+    placements[ru(unit, n)] = hex;
+    placements[ru(horse, h)] = hex;
+    mounted[ru(unit, n)] = ru(horse, h);
+  }
+  f.setup('ru', placements, {}, { noCz: 'all', mounted });
+  f.setup(
+    'ge',
+    {
+      [ge('ge.L81')]: 'xP7',
+      [ge('ge.467', 1)]: 'xP7',
+      [ge('ge.228c')]: 'xL8',
+      [ge('ge.467', 2)]: 'xL8',
+      [ge('ge.467', 3)]: 'xR7',
+      [ge('ge.L91')]: 'xT5',
+      [ge('ge.467', 4)]: 'xT5',
+      [ge('x.horse3', 1)]: 'xT5',
+      [ge('ge.467', 5)]: 'xV5',
+      [ge('x.horse3', 2)]: 'xV5',
+      [ge('ge.467', 6)]: 'xR7',
+    },
+    {},
+    { noCz: 'all', guns: gunsInView(f, 'ge'), mounted: { [ge('ge.L91')]: ge('x.horse3', 1), [ge('ge.467', 4)]: ge('x.horse3', 1), [ge('ge.467', 5)]: ge('x.horse3', 2) } },
+  );
+}
+
+/**
+ * T32L: the Germans where the engine puts them; the Americans on the west bank: the LVT4 Stopped in `lvtHex` with the 57mm AT
+ * Gun and its crew, the Jeep in `jeepHex` beside it (one vehicle per side per hex at setup), both facing VCA 3 (south, from `jeepHex` into `lvtHex`), the rest where the engine puts
+ * them. Every unit unconcealed.
+ */
+function waterCargoSetup(f: FixtureBuilder, lvtHex: HexId, jeepHex: HexId): void {
+  const am = (def: string, n = 1) => f.unit('am', def, n);
+  f.setup('ge', {}, {}, { noCz: 'all' });
+  // The LVT4 and the Jeep face the same way, toward the LVT's hex: a vehicle drives aboard with its VCA the LVT's (Note 51).
+  const dflt = f.engine.legalActions(f.state, 'am').find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, Record<string, unknown>> };
+  const vehicles = { ...(dflt.vehicles ?? {}), [am('am.LVT4')]: { ...dflt.vehicles?.[am('am.LVT4')], vca: 3 }, [am('am.Jeep')]: { ...dflt.vehicles?.[am('am.Jeep')], vca: 3 } };
+  f.setup('am', { [am('am.LVT4')]: lvtHex, [am('am.228c')]: lvtHex, [am('am.Jeep')]: jeepHex }, {}, { noCz: 'all', guns: gunsInView(f, 'am'), vehicles });
+}
+
+/**
+ * T33 (and its variants): the Germans with the units named ("def#n" to a hex), the Russians with theirs; the rest where the
+ * engine puts them; `vca` turns the vehicles named ("def#n") to a VCA (0 north, clockwise); every unit unconcealed.
+ */
+function winterSetup(f: FixtureBuilder, ge: Record<string, HexId>, ru: Record<string, HexId> = {}, vca: Record<string, number> = {}): void {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const one = (side: SideId, units: Record<string, HexId>) => Object.fromEntries(Object.entries(units).map(([k, hex]) => [id(side, k), hex]));
+  const facing = (side: SideId) => {
+    const dflt = f.engine.legalActions(f.state, side).find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, Record<string, unknown>> };
+    const mine = Object.entries(vca).filter(([k]) => k.startsWith(`${side}.`));
+    return mine.length ? { vehicles: { ...(dflt.vehicles ?? {}), ...Object.fromEntries(mine.map(([k, v]) => [id(side, k), { ...dflt.vehicles?.[id(side, k)], vca: v }])) } } : {};
+  };
+  f.setup('ge', one('ge', ge), {}, { noCz: 'all', ...facing('ge') });
+  f.setup('ru', one('ru', ru), {}, { noCz: 'all', ...facing('ru') });
+}
+
+/**
+ * T30M setup: the Russians on board t's north road, the 4-4-7 with the squad bicycle and the 8-1 in N2, a 4-4-7 in `target`
+ * (K1 unless given) and the LMG squad in W2; the Germans on board t's road, the 9-1 and a 4-6-7 beside a squad cycle in S3,
+ * the LMG 4-6-7 beside the squad sidecar in R3, the 8-1 and a 4-6-7 beside the other squad cycle in U3, and a 4-6-7 on foot
+ * in N3 beside the bicyclists; every unit unconcealed.
+ */
+function cyclesSetup(f: FixtureBuilder, target: HexId = 'tK1'): void {
+  const ru = (def: string, n = 1) => f.unit('ru', def, n);
+  const ge = (def: string, n = 1) => f.unit('ge', def, n);
+  f.setup('ru', { [ru('ru.L81')]: 'tN2', [ru('ru.447', 1)]: 'tN2', [ru('ru.447', 2)]: target, [ru('ru.447', 3)]: 'tW2' }, { [f.sw('ru', 'x.bicycle3')]: ru('ru.447', 1) }, { noCz: 'all' });
+  f.setup(
+    'ge',
+    {
+      [ge('ge.L91')]: 'tS3',
+      [ge('ge.467', 1)]: 'tS3',
+      [ge('x.cycle3', 1)]: 'tS3',
+      [ge('ge.467', 2)]: 'tR3',
+      [ge('x.sidecar3')]: 'tR3',
+      [ge('ge.L81')]: 'tU3',
+      [ge('ge.467', 3)]: 'tU3',
+      [ge('x.cycle3', 2)]: 'tU3',
+      [ge('ge.467', 4)]: 'tN3',
+    },
+    {},
+    { noCz: 'all' },
+  );
+}
+
+/** Mounts `units` on motorcycle `cycle` in their hex, the move ending there (D15.41), the other side declining all fire. */
+function mountCycle(f: FixtureBuilder, units: PieceId[], cycle: PieceId): void {
+  const side = f.state.pieces[units[0]!]!.side;
+  f.act({ type: 'move.start', units });
+  f.settle(side);
+  f.act({ type: 'move.mountCycle', cycle });
+  f.settle(side);
+  if (legalNow(f, 'move.end')) f.act({ type: 'move.end' });
+  f.settle(side);
+}
+
+/** T30M German Turn 1: each motorcycle troop mounts its machine where it stands (D15.41). */
+function cyclesMountAll(f: FixtureBuilder): void {
+  const ge = (def: string, n = 1) => f.unit('ge', def, n);
+  f.until('MPh', { turn: 1, attacker: 'ge' });
+  mountCycle(f, [ge('ge.467', 1), ge('ge.L91')], ge('x.cycle3', 1));
+  mountCycle(f, [ge('ge.467', 2)], ge('x.sidecar3'));
+  mountCycle(f, [ge('ge.467', 3), ge('ge.L81')], ge('x.cycle3', 2));
+}
+
+/**
+ * T29 setups for its start-state SSRs (SSR 4-10): the units named ("def" or "def#n" to a hex) where given, the rest where the
+ * engine puts them; `face` turns a vehicle's VCA (and turret) toward a hex, or to a hexspine; `tow` hooks the 45mm AT Gun up
+ * to the ZIS-5 in its crew's hex (C10.1, C11.3); `ce` sets up the turned vehicles named there CE. Every unit unconcealed; the
+ * Armor Leaders go where a timeout puts them.
+ */
+function statesSetup(f: FixtureBuilder, ru: Record<string, HexId>, ge: Record<string, HexId>, face: Record<string, HexId | number> = {}, tow = false, ce: string[] = []): void {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const one = (side: SideId, units: Record<string, HexId>) => {
+    const placements = Object.fromEntries(Object.entries(units).map(([k, h]) => [id(side, k), h]));
+    const dflt = f.engine.legalActions(f.state, side).find((a) => a.type === 'setup.place') as unknown as {
+      guns?: Record<PieceId, { ca: number }>;
+      vehicles?: Record<PieceId, { vca: number }>;
+    };
+    const turned = Object.fromEntries(
+      Object.entries(face)
+        .filter(([k]) => k.startsWith(`${side}.`) && units[k])
+        .map(([k, to]) => [id(side, k), { vca: typeof to === 'number' ? to : caFacing(f, units[k]!, [to]), ...(ce.includes(k) ? { ce: true } : {}) }]),
+    );
+    const extra: Record<string, unknown> = {
+      noCz: 'all',
+      vehicles: { ...(dflt.vehicles ?? {}), ...turned },
+    };
+    if (tow && side === 'ru') {
+      const gun = f.sw('ru', 'ru.AT45L');
+      extra['guns'] = {
+        ...(dflt.guns ?? {}),
+        [gun]: { ca: dflt.guns?.[gun]?.ca ?? 0, tow: id('ru', 'ru.ZIS5') },
+      };
+    }
+    f.setup(side, placements, {}, extra);
+  };
+  one('ru', ru);
+  one('ge', ge);
+}
+
+/** Move `units` (Infantry, in their MPh) along `path` as far as their MF take them this phase; whether they got to its end. */
+function walkOn(f: FixtureBuilder, units: PieceId[], path: HexId[]): boolean {
+  const side = f.state.pieces[units[0]!]!.side;
+  const at = (f.state.pieces[units[0]!]!.loc as { hex: HexId }).hex;
+  const rest = path.slice(path.indexOf(at) + 1);
+  if (!rest.length) return true;
+  f.act({ type: 'move.start', units });
+  f.settle(side);
+  let i = 0;
+  for (; i < rest.length; i++) {
+    const d = f.decision;
+    if (
+      f.engine.validate(f.state, {
+        type: 'move.step',
+        to: rest[i],
+        side: d.owner,
+        decisionId: d.id,
+      } as Action)
+    )
+      break;
+    f.act({ type: 'move.step', to: rest[i] });
+    f.settle(side);
+  }
+  if (legalNow(f, 'move.end')) f.act({ type: 'move.end' });
+  f.settle(side);
+  return i === rest.length;
 }
 
 export const DEV_FIXTURES: DevFixture[] = [
@@ -2668,14 +2989,14 @@ export const DEV_FIXTURES: DevFixture[] = [
   {
     id: 'tow-two-crews',
     scenarioId: 'asl-testbed-towing',
-    title: 'Towing: two crews beside an Abandoned truck (C10.51, D5.41, D5.42)',
+    title: 'Towing: two crews beside an Abandoned halftrack (D5.41, D5.42)',
     description:
-      'German Turn 2 Movement Phase on the towing test bed. In Turn 1 the crew of the Opel 6700 in C5 abandoned it (D5.41): that 1-2-8 crew stands in C5 beside the 2-2-8 crew holding the 3.7cm PaK; the empty Opel gained no "?" at the end of Turn 1 (A12.1: an Abandoned vehicle with nothing aboard counts as broken for "?" gain). Right-click C5 with no unit ticked: each crew counter has its own entries, named by crew. "1-2-8 crew: Enter Opel 6700 as its crew" and "1-2-8 crew: Enter Opel 6700 and hook up 37L AT Gun" (its whole MPh; D5.42, C10.11). The 2-2-8 crew has the same two entries, greyed (it must drop the PaK first), and "Load 37L AT Gun en portee on Opel 6700", greyed too (the vehicle is Abandoned).',
+      'German Turn 2 Movement Phase on the towing test bed. In Turn 1 the crew of the SPW 251/1 in C5 abandoned it (D5.41): that 1-2-8 crew stands in C5 beside the 2-2-8 crew holding the 3.7cm PaK; the empty SPW gained no "?" at the end of Turn 1 (A12.1: an Abandoned vehicle with nothing aboard counts as broken for "?" gain). (An Opel truck could not have been abandoned: an unarmed vehicle has only a Driver, who never leaves it, D5.1.) Right-click C5 with no unit ticked: each crew counter has its own entries, named by crew. "1-2-8 crew: Enter SPW 251/1 as its crew" and "1-2-8 crew: Enter SPW 251/1 and hook up 37L AT Gun" (its whole MPh; D5.42, C10.11). The 2-2-8 crew has the same two entries, greyed (it must drop the PaK first).',
     build(f) {
-      towingSetup(f);
+      towingSetup(f, { [f.unit('ge', 'ge.opel', 1)]: 'uB5', [f.unit('ge', 'ge.spw2511')]: 'uC5' });
       f.until('MPh', { turn: 1, attacker: 'ge' });
-      // The Opel's crew bails out beside the PaK's (D5.41); it may re-enter from the next Player Turn on (D5.42).
-      f.act({ type: 'vehicle.abandon', vehicle: f.unit('ge', 'ge.opel', 1) });
+      // The SPW's crew bails out beside the PaK's (D5.41); it may re-enter from the next Player Turn on (D5.42).
+      f.act({ type: 'vehicle.abandon', vehicle: f.unit('ge', 'ge.spw2511') });
       f.settle('ge');
       f.until('MPh', { turn: 2, attacker: 'ge' });
     },
@@ -2699,6 +3020,512 @@ export const DEV_FIXTURES: DevFixture[] = [
     build(f) {
       towingSetup(f);
       f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'motion-start',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Vehicles in Motion: the panzers start (D2)',
+    description:
+      'German Turn 1 Movement Phase on the Vehicles in Motion test bed (boards v and u). The PzKpfw IVH platoon stands on board v\'s north road in I2, J1 and K2, the StuG IIIG in L1, the PzKpfw IIIN in M2, the Marder III(t)H in N1 and the PzKpfw III(Fl) in O2, with the grenadiers in H2 and I1. Drive a panzer south along the road toward the Russian village on board u.',
+    build(f) {
+      motionSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'motion-russian',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Vehicles in Motion: the Russian armor moves (D2)',
+    description:
+      'Russian Turn 1 Movement Phase on the Vehicles in Motion test bed. The German panzers are still on board v\'s north road; the two T-34 M41, the KV-1 M41, the T-34/85 and the M3 Medium stand on board u where the engine set them up. Drive one north to meet the panzers, or into the village and orchards.',
+    build(f) {
+      motionSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'transports-british',
+    scenarioId: 'asl-testbed-transports',
+    title: 'Transports: the Carriers move first (D6.8)',
+    description:
+      'British Turn 1 Movement Phase on the Transports test bed (board w north of board x). The two Carrier A, the Carrier B and C, the Carrier MMG A, the Carrier 3-in MTR, the Churchill Crocodile and the 15-cwt truck stand on board x where the engine set them up; the German halftracks wait on board w\'s south road with a 4-6-7 in each hex.',
+    build(f) {
+      transportsSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'br' });
+    },
+  },
+  {
+    id: 'transports-german',
+    scenarioId: 'asl-testbed-transports',
+    title: 'Transports: the armored halftracks and their grenadiers (D6.6)',
+    description:
+      'German Turn 1 Movement Phase on the Transports test bed. A 4-6-7 stands in each armored halftrack\'s hex on board w\'s south road (the SPW 251/1s in Q8 and Q9, the SPW 251/sMG in O8 with its 2-4-7 HS Passenger), the SPW 250/1 is in N8, the SPW 251/10 in A2 carries the 8-0 beneath a BU counter, a 4-6-7 and the 8-1 ride the PzKpfw IVH in W8, and a squad stands beside the Opel truck in X8.',
+    build(f) {
+      transportsSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'transports-recover-aboard',
+    scenarioId: 'asl-testbed-transports',
+    title: 'Transports: a LMG lying in a halftrack, Recovered aboard (D6.4, D6.31)',
+    description:
+      'German Turn 1 Movement Phase on the Transports test bed. As in the armored halftracks fixture, but the first 4-6-7 set up as the Passenger of the SPW 251/1 in w Q8 and its LMG lies loose in the halftrack (a halftrack "may retain any SW placed in it", D6.4). Take the halftrack up (Stay put or Start: a Passenger spends its MF during its vehicle\'s move, D6.5), then right-click it: "4-6-7: Recover the LMG in the vehicle" tries the Recovery dr (< 6, A4.44) on the LMG in its own vehicle (D6.31); the MF it spends gives the defender a Defensive First Fire chance at the halftrack\'s Location (A8.1); once tried it is greyed until the next MPh. Once the halftrack has used more than three quarters of its MP the Passenger has no MF left for it (D6.5).',
+    build(f) {
+      transportsSetup(f, {}, (ge) => {
+        const sq = ge('ge.467', 1);
+        const lmg = Object.values(f.state.pieces).find((p) => p.loc.kind === 'held' && p.loc.by === sq && p.defId === 'ge.LMG');
+        if (!lmg) throw new Error('Fixture: the first 4-6-7 holds no LMG');
+        return { [sq]: { vehicle: ge('ge.spw2511', 1) }, [lmg.id]: { vehicle: ge('ge.spw2511', 1) } };
+      });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'transports-captured',
+    scenarioId: 'asl-testbed-transports',
+    title: 'Transports: an Abandoned halftrack and a captured truck with a SMC Driver (D5.4, D6.631, A21.21)',
+    description:
+      'German Turn 1 Movement Phase on the Transports test bed. As in the armored halftracks fixture, but the SPW 250/1 stands Abandoned in C2 with its crew beneath it holding the AAMG it Removed (SSR 2), and the 9-1 drives the captured British 15-cwt truck in E2 as its Temporary Driver (SSR 3).',
+    build(f) {
+      transportsSetup(f, { 'ge.spw2501': 'wC2', 'br.cwt15': 'wE2', 'ge.L91': 'wE2' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'transports-1943-riders',
+    scenarioId: 'asl-testbed-transports-1943',
+    title: 'Riders and Lend-Lease transports: the T-34s move first (D6.2)',
+    description:
+      'Russian Turn 1 Movement Phase on the 1943 Transports test bed (board w north of board x). A 4-4-7 and the 8-1 ride the T-34 M43 in R2, a 4-4-7 rides the one in S3, and a 4-4-7 with its LMG sits in the Lend-Lease M3A1 halftrack in Q2. The Germans are on board w where the engine set them up.',
+    build(f) {
+      transports1943Setup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'transports-1943-entry',
+    scenarioId: 'asl-testbed-transports-1943',
+    title: 'Entering aboard: a squad rides on as Riders of the entering T-34 (D6.2, D6.3)',
+    description:
+      'Russian Turn 1 Movement Phase on the 1943 Transports test bed. The entering force set up offboard on the south edge with its 4-4-7 as a Rider of its T-34 M43; move the T-34 onto board x and the Rider comes with it. The rest is as in the Riders fixture.',
+    build(f) {
+      transports1943Setup(f);
+      f.until('RPh', { turn: 1, attacker: 'ru' });
+      const [t3, r5] = [f.unit('ru', 'ru.T34M43', 3), f.unit('ru', 'ru.447', 5)];
+      const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.offboard') as unknown as { placements: Record<PieceId, HexId> };
+      f.act({ ...dflt, type: 'setup.offboard', placements: { ...dflt.placements, [r5]: dflt.placements[t3]! }, aboard: { [r5]: { vehicle: t3, rider: true } } });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'cavalry-wagons',
+    scenarioId: 'asl-testbed-cavalry',
+    title: 'Horse and Cavalry: the wagons on the road (D12)',
+    description:
+      'Russian Turn 1 Movement Phase on the Horse and Cavalry test bed (board x north of board t). The two wagons stand on board t\'s north road in L2 and K2, the 45mm AT Gun and its crew with the second; the squads and leaders are in N2 and O2.',
+    build(f) {
+      cavalrySetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'cavalry-charge',
+    scenarioId: 'asl-testbed-cavalry-charge',
+    title: 'Cavalry: mount, Gallop and Charge (A13.31, A13.36, A13.6)',
+    description:
+      'Russian Turn 1 Movement Phase on the Cavalry test bed (board x north of board t). Each Russian unit stands beside its Horse counter on board t\'s north edge (N1-Q1); the Germans hold xP7 (a stone building, which Cavalry may not enter, so no Charge target: A13.3, A13.6), xL8, xR7 and xT5 to the north. Start a squad\'s move, Mount its Horse from the wheel, then pick Charge and a German Location it may Gallop into: the Gallop is declared with it, the entry costs 3 MF more, and after Defensive First Fire the squad attacks with TPBF, not halved.',
+    build(f) {
+      cavalryChargeSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'cavalry-mounted',
+    scenarioId: 'asl-testbed-cavalry-charge',
+    title: 'Cavalry set up mounted: the Charge at once (A13.1, A13.6)',
+    description:
+      'Russian Turn 1 Movement Phase on the Cavalry test bed with every Russian unit set up mounted (A13.1): the squads on their squad Horses in N1-Q1, a leader riding with two of them, the HS on its HS Horse. Start a stack\'s move and pick Charge and a German Location from the wheel.',
+    build(f) {
+      cavalryMountedSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'cycles-mounted',
+    scenarioId: 'asl-testbed-cycles',
+    title: 'Motorcycles: mounted troops on the road (D15.1-D15.45)',
+    description:
+      'German Turn 2 Movement Phase on the Motorcycles and Bicycles test bed (board x north of board t). The motorcycle troops mounted in Turn 1 where they stood on board t\'s road: the 9-1 and a 4-6-7 on a squad cycle in S3, the 8-1 and a 4-6-7 on the other in U3, the LMG 4-6-7 on the squad sidecar in R3. Right-click a cycle: start it and ride the road at ½ MP a hex (Motorcycle column), dismount (one MF and ¼ of its MP), or let the leader take a single machine of his own ("Ride alone", D15.44). The Russians stand in N2 (bicyclists), K1 and W2.',
+    build(f) {
+      cyclesSetup(f);
+      cyclesMountAll(f);
+      f.until('MPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cycles-sidecar-ovr',
+    scenarioId: 'asl-testbed-cycles',
+    title: 'Motorcycles: a sidecar overruns, a cycle rides through (D15.43)',
+    description:
+      'German Turn 2 Movement Phase on the Motorcycles and Bicycles test bed. As in the mounted troops fixture, but a Russian 4-4-7 stands in the open ground of R2, beside the squad sidecar (its LMG 4-6-7 mounted) in R3 and the squad cycle in S3. Start the sidecar and pick R2 with Overrun: the attack is 1 FP for an unarmored vehicle plus ¼ of the Riders\' FP, tripled as TPBF. Start the cycle in S3 and turn its VCA toward R2: it is refused the Overrun with D15.43\'s reason but may ride through R2.',
+    build(f) {
+      cyclesSetup(f, 'tR2');
+      cyclesMountAll(f);
+      f.until('MPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cycles-bicycle-melee',
+    scenarioId: 'asl-testbed-cycles',
+    title: 'Bicycles: a mounted bicyclist in Melee rides out (D15.8, A11.15, A11.71)',
+    description:
+      'Russian Turn 2 Movement Phase on the Motorcycles and Bicycles test bed. In Turn 1 the 4-4-7 mounted its squad bicycle in N2 with the 8-1 riding it too (no MF cost, D15.81); in the German Turn 2 a 4-6-7 advanced in from N3 and neither side attacked, so N2 is in Melee. A bicyclist is not locked in Melee (A11.15): start the bicyclists and ride out along the road (O2 or N3), or dismount and stay in the Melee (A11.71, D15.43 EXC).',
+    build(f) {
+      cyclesSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      const [sq, l81, bike] = [f.unit('ru', 'ru.447', 1), f.unit('ru', 'ru.L81'), f.sw('ru', 'x.bicycle3')];
+      f.act({ type: 'move.mountBicycle', unit: sq, bicycle: bike });
+      f.act({ type: 'move.mountBicycle', unit: l81, bicycle: bike });
+      f.until('APh', { turn: 2, attacker: 'ge' });
+      f.advance([f.unit('ge', 'ge.467', 4)], 'tN2');
+      f.until('MPh', { turn: 2, attacker: 'ru' });
+      if (f.state.hexMarkers['tN2']?.['melee'] !== true) throw new Error('Fixture: tN2 is not in Melee');
+    },
+  },
+  {
+    id: 'cycles-deploy',
+    scenarioId: 'asl-testbed-cycles',
+    title: 'Motorcycles: a mounted squad Deploys onto two HS cycles (D15.44, A1.31)',
+    description:
+      'German Turn 2 Rally Phase on the Motorcycles and Bicycles test bed. The 9-1 and a 4-6-7 ride the squad cycle in S3 (mounted in Turn 1). Right-click the squad and Deploy it with the 9-1 directing: on a passed NTC the cycle flips to its HS side and a second HS cycle is placed for the other HS, both still mounted (D15.44). The 8-1 and a 4-6-7 on the cycle in U3 may do the same.',
+    build(f) {
+      cyclesSetup(f);
+      cyclesMountAll(f);
+      f.until('RPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'states-crew-broken',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Vehicle states: a crew broken inside its vehicle routs out in the RtPh (D5.311)',
+    description:
+      'German Turn 1 Advancing Fire Phase on the Vehicles in Motion test bed. The Marder III(t)H in vB2 began play with its Inherent crew broken inside it (SSR 4): it is Stopped, may not fire, move or go CE, and its card says so. End the AFPh: in the Rout Phase the crew takes counter form beneath the Marder, broken under DM, its rout spent being placed there, and the Marder is Abandoned (D5.311).',
+    build(f) {
+      statesSetup(f, {}, { 'ge.mardiiih': 'vB2' });
+      f.until('AFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'states-recalled-bogged',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Vehicle states: a bogged AFV under Recall is Abandoned at once (D5.341)',
+    description:
+      'German Turn 1 Movement Phase on the Vehicles in Motion test bed. The PzKpfw III(Fl) in vD3 began play bogged and under a STUN (Recall, SSR 5): as the game began it was Abandoned at once (D5.341; see the log), its crew in counter form beneath it with the "+1" Stun counter (D5.34). The crew may not re-crew it: its wheel entry is greyed with that reason, while the crew may move and fire as Infantry.',
+    build(f) {
+      statesSetup(f, {}, { 'ge.pziiifl': 'vD3' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'states-burning-wreck',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Vehicle states: firing past a burning wreck (B25.14, A24.61, D10.3)',
+    description:
+      "Russian Turn 1 Prep Fire Phase on the Vehicles in Motion test bed. The M3 Medium in uY1 began play a burning wreck (SSR 6): its +2 SMOKE Hindrance lies between the Russian 4-4-7 with the MMG in uY2 and the German 4-6-7 in vZ4 on board v. Fire the MMG at vZ4: the attack's DRM includes the burning wreck's +2 Hindrance. A burning wreck gives no +1 TEM to Infantry in its hex (D10.3), and the Spreading Fire DR follows at the end of the AFPh (B25.6).",
+    build(f) {
+      statesSetup(f, { 'am.M3MT': 'uY1', 'ru.447#1': 'uY2', 'ru.L91': 'uY2' }, { 'ge.467#1': 'vZ4' });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'states-bog-assist',
+    scenarioId: 'asl-testbed-motion',
+    title: "Vehicle states: Bog Removal with an assisting AFV, and a towing truck's Bog DRM (D8.3, D8.21)",
+    description:
+      'Russian Turn 2 Movement Phase on the Vehicles in Motion test bed. The T-34 M41 in the uC3 woods began play bogged (SSR 9); in Turn 1 a heavier AFV (the T-34/85, or the next one if it bogged too) drove in beside it. Start that AFV with "Stay put", go CE, then "Help T-34 M41 unbog" (it weighs at least 90% of the bogged one, D8.3): it spends all its MP, and the T-34\'s Bog Removal DR takes -1; both stay Stopped and are TI. The ZIS-5 in uD3 tows the 45mm AT Gun: drive it into the uC3 woods and its Bog Check shows +1 towing ordnance and +1 Truck-type MP (D8.21). The uD2 brush is no Bog hex (B12.7: only a vineyard is brush that is also a Bog hex): entering it asks no Bog Check.',
+    build(f) {
+      statesSetup(
+        f,
+        {
+          'ru.T34M41#2': 'uC3',
+          'ru.T3485': 'uC4',
+          'ru.ShermanIII': 'uB3',
+          'ru.KV1M41': 'uB4',
+          'ru.ZIS5': 'uD3',
+          'ru.228c': 'uD3',
+        },
+        {},
+        {},
+        true,
+      );
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      const map = statics(f.engine.env(f.state)).map;
+      let helper = false;
+      for (const def of ['ru.T3485', 'ru.ShermanIII', 'ru.KV1M41']) {
+        const v = f.unit('ru', def);
+        const from = (f.state.pieces[v]!.loc as { hex: HexId }).hex;
+        drive(f, v, map.distance(from, 'uC3') === 1 ? ['uC3'] : ['uC4', 'uC3']);
+        // Bogged entering the woods (D8.2): another AFV tries.
+        if (f.state.pieces[v]!.tags['bog'] === undefined) {
+          helper = true;
+          break;
+        }
+      }
+      if (!helper) throw new Error('Fixture: every helper bogged entering uC3');
+      f.until('MPh', { turn: 2, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'states-immobile-bow',
+    scenarioId: 'asl-testbed-motion',
+    title: "Vehicle states: an Immobile AFV's BMG at a unit entering its hex (D8.5)",
+    description:
+      "German Movement Phase on the Vehicles in Motion test bed. The Russian T-34 M41 in uI2 began play Immobilized (SSR 10), its VCA toward uI1. The German SPW 251/1 has driven down column I to uI1, and the 4-6-7 and 8-1 walked beside it. Infantry may not move into a Location holding an unconcealed enemy unit in the MPh (A4.14: the squad's step into uI2 is refused with that reason), but a vehicle may: drive the SPW into uI2. In Defensive First Fire the T-34's BMG may fire at it in its own hex, as it entered from within the VCA, no more times than the MP it spent to enter (D8.5). D8.5 limits only its bow-mounted weapon: its turret MA and CMG may fire at the SPW there as usual (its firing capabilities are otherwise unchanged).",
+    build(f) {
+      statesSetup(f, { 'ru.T34M41#2': 'uI2', 'am.M3MT': 'uW1' }, { 'ge.spw2511': 'vI3', 'ge.467#1': 'vI4', 'ge.L81': 'vI4' }, { 'ru.T34M41#2': 'uI1' });
+      const path = ['vI3', 'vI4', 'vI5', 'vI6', 'vI7', 'vI8', 'vI9', 'vI10', 'uI1'];
+      const spw = f.unit('ge', 'ge.spw2511');
+      const squad = [f.unit('ge', 'ge.467', 1), f.unit('ge', 'ge.L81')];
+      const hexOf = (id: PieceId) => (f.state.pieces[id]!.loc as { hex: HexId }).hex;
+      for (let turn = 1; turn <= 5; turn++) {
+        f.until('MPh', { turn, attacker: 'ge' });
+        if (hexOf(spw) === 'uI1' && hexOf(squad[0]!) === 'uI1') return;
+        if (hexOf(spw) !== 'uI1') drive(f, spw, path.slice(path.indexOf(hexOf(spw)) + 1), true, true);
+        walkOn(f, squad, path);
+      }
+      throw new Error('Fixture: the Germans never reached uI1');
+    },
+  },
+  {
+    id: 'states-woods-tb',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Woods Trail Break: Infantry follow it under Defensive First Fire (B13.421, B13.4212)',
+    description:
+      'Russian Movement Phase on the Vehicles in Motion test bed (Turn 1, or a later turn when the dice kept the T-34s back). A T-34 has driven through the uU3 woods (from uU2 to uV3, or from uV3 to uU2), leaving a Trail Break across two of its hexsides, uU2-uU3 among them (drawn on the map; a T-34 that bogged on the way stays in uU3). The 4-4-7 and 8-0 in uU2 may follow it: entering uU3 across the TB costs 1½ MF (the move panel says so), and the German 4-6-7 and 8-1 in vV4 on board v take the -1 TB DRM on their Defensive First Fire at them there (B13.4212).',
+    build(f) {
+      // VCA 2 takes in uU2 from uT1 and uU1, uU3 from uU2 and uV3 from uU3; VCA 5 takes in uV3 from uW4, uU3 from uV3 and uU2
+      // from uU3: no turn on the way (D2.11). A T-34 that bogs in uU3 (D8.2) leaves no Trail Break (Q&A to B13.4211); the next
+      // tries.
+      const tries: [string, HexId[]][] = [
+        ['ru.T34M41#1', ['uU2', 'uU3', 'uV3']],
+        ['ru.T34M41#2', ['uU2', 'uU3', 'uV3']],
+        ['ru.T3485', ['uV3', 'uU3', 'uU2']],
+      ];
+      statesSetup(
+        f,
+        {
+          'ru.T34M41#1': 'uT1',
+          'ru.T34M41#2': 'uU1',
+          'ru.T3485': 'uW4',
+          'ru.447#4': 'uU2',
+          'ru.L80': 'uU2',
+        },
+        { 'ge.467#1': 'vV4', 'ge.L81': 'vV4' },
+        { 'ru.T34M41#1': 2, 'ru.T34M41#2': 2, 'ru.T3485': 5 },
+      );
+      const start = Object.fromEntries(
+        tries.map(([key]) => [key, (f.state.pieces[f.unit('ru', key.split('#')[0]!, Number(key.split('#')[1] ?? 1))]!.loc as { hex: HexId }).hex]),
+      );
+      for (let turn = 1; turn <= 3; turn++) {
+        f.until('MPh', { turn, attacker: 'ru' });
+        for (const [key, path] of tries) {
+          const tank = f.unit('ru', key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+          // One that bogged, or moved and stopped short, tries no more.
+          if ((f.state.pieces[tank]!.loc as { hex: HexId }).hex !== start[key] || f.state.pieces[tank]!.tags['bog'] !== undefined) continue;
+          // Kept however far it got: a T-34 that stalls on its Mechanical Reliability DR (Russian Vehicle Note M) goes nowhere.
+          const x = new FixtureBuilder(f.engine, f.state);
+          let made = false;
+          try {
+            drive(x, tank, path.slice(0, 2), false);
+            if (x.state.pieces[tank]!.tags['bog'] === undefined) {
+              x.act({ type: 'move.step', to: path[2]! });
+              x.settle('ru');
+              made = true;
+            }
+          } catch {
+            made = false;
+          }
+          f.actions.push(...x.actions);
+          f.events.push(...x.events);
+          f.state = x.state;
+          if (legalNow(f, 'vmove.stop')) f.act({ type: 'vmove.stop' });
+          f.settle('ru');
+          if (legalNow(f, 'vmove.end')) f.act({ type: 'vmove.end' });
+          f.settle('ru');
+          if (made) return;
+        }
+      }
+      throw new Error('Fixture: every T-34 bogged in uU3');
+    },
+  },
+  {
+    id: 'states-building-entry',
+    scenarioId: 'asl-testbed-motion',
+    title: 'A vehicle enters a building: Bog Check, rubble and cellar (B23.41, D8.21)',
+    description:
+      'Russian Turn 1 Movement Phase on the Vehicles in Motion test bed. The T-34 M41 in uH2 stands beside the uH1 wooden building and the uI3 stone building (a Russian 4-4-7 and 7-0 inside). Drive it into either: the Bog Check shows the building DRM and half-MP entry, and its colored die also decides whether the building is rubbled or the tank falls into a cellar (each with its own log line).',
+    build(f) {
+      statesSetup(f, { 'ru.T34M41#1': 'uH2' }, {}, { 'ru.T34M41#1': 'uH1' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'states-scrounge-unarmed',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Scrounging a wreck rearms an Unarmed unit (D10.5, A20.551)',
+    description:
+      'German Turn 2 Rally Phase on the Vehicles in Motion test bed. The StuG IIIG in vF2 began play a wreck (SSR 7); the German 4-6-7 set up in vF1 began as an Unarmed squad abandoned by the Russians (SSR 8) and walked into the wreck\'s hex in Turn 1, where a second 4-6-7 stands. Right-click vF2: "scrounge StuG IIIG" is offered for the armed 4-6-7, once for each Unarmed unit it may rearm; on a dr of 1-3 it takes the MG as a LMG and the chosen Unarmed squad is rearmed. A scrounged wreck may not be scrounged again (its card says so).',
+    build(f) {
+      statesSetup(f, {}, { 'ge.stgiiig': 'vF2', 'ge.467#2': 'vF2', 'ge.467#3': 'vF1' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const unarmed = Object.values(f.state.pieces).find(
+        (p) => p.side === 'ge' && p.loc.kind === 'hex' && p.loc.hex === 'vF1' && p.tags['abandonedBy'] !== undefined,
+      );
+      if (!unarmed) throw new Error('Fixture: no Unarmed German unit in vF1');
+      f.move([unarmed.id], ['vF2']);
+      f.until('RPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cavalry-german',
+    scenarioId: 'asl-testbed-cavalry',
+    title: 'Horse and Cavalry: the German attack (D12, A13)',
+    description:
+      'German Turn 1 Movement Phase on the Horse and Cavalry test bed. The PzKpfw 35(t), the MGs and the 4-6-7s stand on board x where the engine set them up; the Russian wagons and infantry hold board t\'s north road.',
+    build(f) {
+      cavalrySetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cavalry-german-deploy',
+    scenarioId: 'asl-testbed-cavalry-german',
+    title: 'German Cavalry: a mounted squad Deploys in the RPh (A1.31, A13.32)',
+    description:
+      'German Turn 1 Rally Phase on the German Cavalry test bed (T31G). The 9-1 and a 4-6-7 ride a squad Horse in xT5, a 4-6-7 the other in xV5. Right-click xT5 and Deploy the squad with the 9-1: on a passed NTC the squad Horse is split, the new HS on a HS Horse of its own, both still mounted (A13.32).',
+    build(f) {
+      cavalryGermanSetup(f);
+      f.until('RPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cavalry-gun-prevention',
+    scenarioId: 'asl-testbed-cavalry-german',
+    title: 'Cavalry Charge into a Gun: the crew\'s OVR Prevention (A13.351, C5.64)',
+    description:
+      'Russian Turn 1 Movement Phase on the German Cavalry test bed (T31G), every Russian unit mounted on board t\'s north edge. The German 37mm AT Gun and its crew hold xL8 with the LMG 4-6-7. Start a mounted stack and Charge xL8: as it enters, the crew must fire the Gun at it first as OVR Prevention (an Infantry Target Type shot; its To Hit DR a NMC for the crew), then the squad\'s FPF, then the Charge attack.',
+    build(f) {
+      cavalryGermanSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'water-lvt-cargo',
+    scenarioId: 'asl-testbed-water-cargo',
+    title: 'Amphibious cargo: load a Gun or a Jeep on the LVT4 (U.S. Vehicle Note 51)',
+    description:
+      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (T32L). The LVT4 stands Stopped on the west bank in yH5 with the 57mm AT Gun and its crew; the Jeep waits in yH4 beside it. Make the LVT4 CE, then load the Gun from the LVT4\'s wheel (half its MP, as hooking it up), or move the Jeep into yH5 and drive it aboard (¼ of its MP + CoT + stop). The LVT4 then swims into a pond with its cargo, which may not attack.',
+    build(f) {
+      waterCargoSetup(f, 'yH5', 'yH4');
+      f.until('MPh', { turn: 1, attacker: 'am' });
+    },
+  },
+  {
+    id: 'water-dukw-passengers',
+    scenarioId: 'asl-testbed-water-cargo',
+    title: 'Amphibious cargo: a DUKW swims in with a squad aboard (D16.8, D6.1)',
+    description:
+      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (T32L). The swimming force set up offboard on the west edge with a 6-6-6 as the Passenger of the first DUKW, which waits opposite yA5, the road\'s Open Ground entry hex (no woods Bog Check on entry). Enter the DUKW at yA5 (its squad comes with it), drive east to the ponds of yM9, yN8 and yN9, swim in and unload the squad on the far bank.',
+    build(f) {
+      waterCargoSetup(f, 'yH5', 'yH4');
+      f.until('RPh', { turn: 1, attacker: 'am' });
+      if (f.decision.kind !== 'offboardSetup') throw new Error(`Fixture: expected the American offboard setup, not ${f.decision.kind}`);
+      const [dukw, sq] = [f.unit('am', 'am.DUKW', 1), f.unit('am', 'am.666', 5)];
+      const dflt = f.engine.legalActions(f.state, 'am').find((a) => a.type === 'setup.offboard') as unknown as { placements: Record<PieceId, HexId> };
+      // Opposite yA5 (road, Open Ground): the default spot faces the woods of yA4, where the entry's Bog Check can stop it.
+      const offA5 = 'y#-15';
+      f.act({ ...dflt, type: 'setup.offboard', placements: { ...dflt.placements, [dukw]: offA5, [sq]: offA5 }, aboard: { [sq]: { vehicle: dukw } } });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+    },
+  },
+  {
+    id: 'snow-truck-road',
+    scenarioId: 'asl-testbed-snow',
+    title: 'Ground Snow: a truck on the road (E3.72)',
+    description:
+      'German Turn 1 Movement Phase on the Winter test bed (T33). The Opel truck stands on board x\'s road in K2 facing L1 (the road runs J1-K2-L1-M2): drive it along the road at the Ground Snow rates (at least one MP per road hex, one more MP per hexside for a non-tracked vehicle, E3.72), then off the road into the open.',
+    build(f) {
+      winterSetup(f, { 'ge.opel': 'xK2' }, {}, { 'ge.opel': 1 });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'deep-snow-drift',
+    scenarioId: 'asl-testbed-deep-snow',
+    title: 'Deep Snow: Infantry and a tank at a Drift (E3.752)',
+    description:
+      'German Turn 1 Movement Phase on the Deep Snow test bed (T33D). A 4-6-7 stands in xCC4 beside the CC4-CC5 Drift and another in xCC3 (walk it into CC4 first: the crossing is then refused), the PzKpfw IIIN in xFF6 facing the FF5-FF6 Drift. Crossing a Drift takes all of a unit\'s MF/MP (refused once it has spent any), and the tank takes a Bog Check with the Deep Snow DRM as it crosses; the Drift is a hedge for fire and Wall Advantage, and never Bypassed.',
+    build(f) {
+      winterSetup(f, { 'ge.467#2': 'xCC4', 'ge.467#3': 'xCC3', 'ge.pziiin': 'xFF6' }, {}, { 'ge.pziiin': 0 });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'deep-snow-aerosan',
+    scenarioId: 'asl-testbed-deep-snow',
+    title: 'Aerosans: a Woods-Road hex, woods, and an overstacked hex (D17, A5.11)',
+    description:
+      'Russian Turn 1 Movement Phase on the Deep Snow test bed (T33D). The first NKL-26 stands on the road in tC4: enter the Woods-Road hex tC5 along the road (2 MP, or declare 4 MP to avoid the Wreck Check, D17.22), or try the woods of tD4 (refused, D17.2). The 8-1 and three 4-4-7s set up in tC3 and the fourth 4-4-7 has just walked in, overstacking it: the second NKL-26 in tD2 pays one MP more per squad over the limit to enter it (A5.11).',
+    build(f) {
+      winterSetup(f, {}, { 'ru.NKL26#1': 'tC4', 'ru.NKL26#2': 'tD2', 'ru.L81': 'tC3', 'ru.447#1': 'tC3', 'ru.447#2': 'tC3', 'ru.447#3': 'tC3', 'ru.447#4': 'tC2' }, { 'ru.NKL26#1': 3, 'ru.NKL26#2': 4 });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      // The fourth squad walks in: tC3 is overstacked for the rest of the MPh (A5.12).
+      f.move([f.unit('ru', 'ru.447', 4)], ['tC3']);
+    },
+  },
+  {
+    id: 'mud-smoke',
+    scenarioId: 'asl-testbed-mud',
+    title: 'Mud: no SMOKE outside a building (E3.734)',
+    description:
+      'German Turn 1 Movement Phase on the Mud test bed (T33M). The 8-0 and the 4-6-7s stand in the open of xK2 and xL1, the PzKpfw IIIN beside them in xM2. Start a squad\'s move: its smoke grenade placement is greyed with E3.734\'s reason, as is the tank\'s smoke dispenser; a vehicle entering a hex chances the secret Bog DR (D8.23).',
+    build(f) {
+      winterSetup(f, { 'ge.L80': 'xK2', 'ge.467#1': 'xK2', 'ge.467#2': 'xL1', 'ge.467#3': 'xL1', 'ge.pziiin': 'xM2' }, {}, { 'ge.pziiin': 1 });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'cycles-recombine',
+    scenarioId: 'asl-testbed-cycles',
+    title: 'Motorcycles: two HS cycles Recombine (D15.44)',
+    description:
+      'A German Rally Phase (Turn 3 unless both NTC failed) on the Motorcycles and Bicycles test bed. In the previous German RPh a mounted 4-6-7 Deployed with its Riding leader onto two HS cycles (D15.44), and neither moved since. Right-click their hex: Recombine the HS cycles into a squad cycle, and the HS into the squad (A1.32), the leader directing.',
+    build(f) {
+      cyclesSetup(f);
+      cyclesMountAll(f);
+      // Each German RPh from Turn 2, both mounted squads try to Deploy until one passes its NTC (A1.31); then the next.
+      const pairs: [PieceId, PieceId][] = [
+        [f.unit('ge', 'ge.467', 1), f.unit('ge', 'ge.L91')],
+        [f.unit('ge', 'ge.467', 3), f.unit('ge', 'ge.L81')],
+      ];
+      const tryDeploy = () =>
+        pairs.some(([sq, l]) => {
+          const a = f.engine.legalActions(f.state, 'ge').find((x) => x.type === 'rally.deploy' && x['unit'] === sq && x['leader'] === l);
+          if (!a) return false;
+          const { side: _s, decisionId: _d, ...rest } = a as Action;
+          f.act(rest as never);
+          return f.state.pieces[sq]?.defId !== 'ge.467';
+        });
+      for (let turn = 2; ; turn++) {
+        if (turn > 5) throw new Error('Fixture: no mounted squad Deployed by Turn 5');
+        f.until('RPh', { turn, attacker: 'ge' });
+        if (tryDeploy()) {
+          f.until('RPh', { turn: turn + 1, attacker: 'ge' });
+          break;
+        }
+      }
     },
   },
 ];
@@ -5995,3 +6822,1465 @@ DEV_FIXTURES.push(
     },
   },
 );
+
+/**
+ * T29O (Overrun, ASLRB D7): the Russians' positions away from the north edge of board u (the AFVs and the ZIS-5 on hexrow 10,
+ * the rest on hexrow 9), each fixture moving the ones it uses ("def#n": hex).
+ */
+const OVR_RU_BASE: Record<string, HexId> = {
+  'ru.L91': 'uR9',
+  'ru.L80': 'uS9',
+  'ru.447#1': 'uR9',
+  'ru.447#2': 'uS9',
+  'ru.447#3': 'uT9',
+  'ru.447#4': 'uU9',
+  'ru.228c': 'uP9',
+  'ru.ZIS5': 'uP10',
+  'ru.T34M41#1': 'uQ10',
+  'ru.T34M41#2': 'uR10',
+  'ru.KV1M41': 'uS10',
+  'ru.T3485': 'uU10',
+  'am.M3MT': 'uW10',
+  'ru.ShermanIII': 'uY10',
+};
+
+/**
+ * T29O setup: the three foxholes (`foxholes`, by default uU2, uV2 and uS1; B27.1) and the Russians at `OVR_RU_BASE` moved by
+ * `ru`, `beneath` naming the ones beneath their hex's foxhole, `hidden` the one set up HIP (A12.3), `concealed` the ones
+ * taking a "?" (A12.12; every other unit declines it); `gunCa` turns the 45L toward a hex. The Germans where the engine puts
+ * them, moved by `ge`, `face` turning a German AFV toward a hex. The Armor Leaders go where a timeout puts them.
+ */
+export function overrunSetup(
+  f: FixtureBuilder,
+  ru: Record<string, HexId> = {},
+  ge: Record<string, HexId> = {},
+  opts: { foxholes?: HexId[]; beneath?: string[]; hidden?: string[]; concealed?: string[]; gunCa?: HexId; face?: Record<string, HexId> } = {},
+): void {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  f.fortPlace((opts.foxholes ?? ['uU2', 'uV2', 'uS1']).map((hex) => ({ kind: 'foxhole' as const, hex, hidden: false, capacity: 1 as const })));
+  const ruAt = { ...OVR_RU_BASE, ...ru };
+  const placements = Object.fromEntries(Object.entries(ruAt).map(([k, hex]) => [id('ru', k), hex]));
+  const hidden = (opts.hidden ?? []).map((k) => id('ru', k));
+  const keepCz = new Set([...hidden, ...(opts.concealed ?? []).map((k) => id('ru', k))]);
+  const gun = f.sw('ru', 'ru.AT45L');
+  const ca = opts.gunCa ? caFacing(f, ruAt['ru.228c']!, [opts.gunCa]) : 0;
+  f.setup('ru', placements, {}, {
+    noCz: Object.keys(placements).filter((u) => !keepCz.has(u)).sort(),
+    ...(hidden.length ? { hidden } : {}),
+    ...(opts.beneath?.length ? { beneath: opts.beneath.map((k) => id('ru', k)) } : {}),
+    guns: { [gun]: { ca } },
+  });
+  const gePlaced = Object.fromEntries(Object.entries(ge).map(([k, hex]) => [id('ge', k), hex]));
+  const vehicles = Object.fromEntries(Object.entries(opts.face ?? {}).map(([k, to]) => [id('ge', k), { vca: caFacing(f, ge[k]!, [to]) }]));
+  const dflt = f.engine.legalActions(f.state, 'ge').find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, { vca: number }> };
+  f.setup('ge', gePlaced, {}, { noCz: 'all', vehicles: { ...(dflt.vehicles ?? {}), ...vehicles } });
+}
+
+/**
+ * `vehicle` (German) drives along open/brush/orchard hexes toward `to` in each German MPh from Turn 1, as far as its MP take
+ * it each time, until it stands in `to`; the fixture then goes on to the start of the next German MPh, which it returns.
+ */
+export function driveOverTurns(f: FixtureBuilder, vehicle: PieceId, to: HexId): number {
+  for (let turn = 1; turn <= 4; turn++) {
+    f.until('MPh', { turn, attacker: 'ge' });
+    const at = (f.state.pieces[vehicle]!.loc as { hex: HexId }).hex;
+    if (at === to) return turn;
+    drive(f, vehicle, openPath(f, at, to).slice(1), true, true);
+  }
+  throw new Error(`Fixture: ${vehicle} never reached ${to}`);
+}
+
+/** The German declines a Gun Duel against the Russian fire just declared (C2.2401), then the Russian passes the rest. */
+function declineDuel(f: FixtureBuilder): void {
+  f.settle('ge');
+  if (f.decision.kind === 'gunDuel') f.act({ type: 'gunDuel.decline' });
+  f.settle('ge');
+}
+
+/**
+ * The German `tank` starts its MPh and turns in place, one MP at a time, until the Russian `unit` (with its MG when FPF
+ * requires it, A8.31) has fired at it and is marked `mark`: First Fire after one shot, Final Fire after Subsequent First Fire
+ * or FPF (A8.3); every other Defensive First Fire chance is passed.
+ */
+function fireAtTurning(f: FixtureBuilder, tank: PieceId, unit: PieceId, mark: 'first' | 'final'): void {
+  const target = (f.state.pieces[tank]!.loc as { hex: HexId }).hex;
+  const held = Object.values(f.state.pieces).filter((p) => p.loc.kind === 'held' && p.loc.by === unit).map((p) => p.id).sort();
+  const done = () => (mark === 'first' ? f.state.pieces[unit]!.tags['fire'] !== undefined : f.state.pieces[unit]!.tags['fire'] === 'final');
+  const chance = () => {
+    const d = f.engine.currentDecision(f.state);
+    if (!done() && d?.owner === 'ru' && d.kind === 'firstFire') {
+      const decl = [{ units: [unit], sw: [], target }, { units: [unit], sw: held, target }].find((x) => !f.engine.validate(f.state, { type: 'defFire', decl: x, side: 'ru', decisionId: d.id } as Action));
+      if (decl) f.act({ type: 'defFire', decl });
+    }
+    declineDuel(f);
+  };
+  f.act({ type: 'vmove.start', vehicle: tank });
+  chance();
+  for (let i = 0; i < 8 && !done(); i++) {
+    const vca = f.state.pieces[tank]!.tags['vca'] as number;
+    f.act({ type: 'vmove.turn', vca: (vca + (i % 2 ? 5 : 1)) % 6 });
+    chance();
+  }
+  if (!done()) throw new Error(`Fixture: ${unit} is not marked ${mark} Fire after firing at ${tank}`);
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'ovr-open',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'Overrun: a squad in Open Ground, another in a foxhole (D7.1, D7.15, B27.3)',
+    description:
+      'German Movement Phase on the Overrun test bed. The first PzKpfw IVH drove to v U10 in the turns before; a Russian 4-4-7 with its LMG stands in Open Ground in u U1 beside it, another beneath a foxhole in u U2 behind. Start the tank and right-click u U1: "Overrun" (entry + 4 MP, a fourth of its 13 MP) attacks with base 4 and its MGs tripled and halved, -1 FFMO in Open Ground (D7.15). Then go on into u U2 and overrun again (D7.14): the foxhole gives +4 (B27.3), with the FFMO -1 too.',
+    build(f) {
+      overrunSetup(f, { 'ru.447#2': 'uU1', 'ru.447#3': 'uU2' }, { 'ge.pzivh#1': 'vU3' }, { beneath: ['ru.447#3'] });
+      driveOverTurns(f, f.unit('ge', 'ge.pzivh', 1), 'vU10');
+    },
+  },
+  {
+    id: 'ovr-woods-ex',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'Overrun into woods after Defensive First Fire, then CC Reaction Fire (D7 EX, D7.21)',
+    description:
+      'German Movement Phase on the Overrun test bed, the D7 EX on board u. The second PzKpfw IVH drove to v D10 in the turns before, beside the u C1 woods where a Russian 4-4-7 stands. It has started this MPh (and turned in place), and the 4-4-7 fired at it (First Fire marker). Right-click u C1 and "Overrun": the woods cost and a fourth of its MP, the Bog Check, then the OVR at +1 woods TEM. After it the 4-4-7 may make CC Reaction Fire (PAATC first), its CCV -1 for its First Fire marker (D7.21, D7 EX).',
+    build(f) {
+      overrunSetup(f, { 'ru.447#4': 'uC1' }, { 'ge.pzivh#2': 'vC4' });
+      const tank = f.unit('ge', 'ge.pzivh', 2);
+      driveOverTurns(f, tank, 'vD10');
+      fireAtTurning(f, tank, f.unit('ru', 'ru.447', 4), 'first');
+    },
+  },
+  {
+    id: 'ovr-final-fire',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'Overrun of a squad marked Final Fire: mandatory FPF Reaction Fire (D7.212, D7.221)',
+    description:
+      'German Movement Phase on the Overrun test bed. The first PzKpfw IVH stands in v U10; this MPh the Russian 4-4-7 in u U1 (with its LMG when it had to) fired at it as it started and turned in place until it was marked Final Fire. Overrun u U1: after the OVR the 4-4-7 must make FPF Reaction Fire, CC (PAATC, CCV -1 for its Final Fire marker; pinned it still attacks) or TPBF, its DR a NMC; the Russian Pass is greyed until it does (D7.212, D7.221).',
+    build(f) {
+      overrunSetup(f, { 'ru.447#2': 'uU1' }, { 'ge.pzivh#1': 'vU3' });
+      const tank = f.unit('ge', 'ge.pzivh', 1);
+      driveOverTurns(f, tank, 'vU10');
+      fireAtTurning(f, tank, f.unit('ru', 'ru.447', 2), 'final');
+    },
+  },
+  {
+    id: 'ovr-prevention',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'OVR Prevention: the 45L AT Gun, already fired, about to be overrun (C5.64)',
+    description:
+      'German Movement Phase on the Overrun test bed. The Russian 45L AT Gun and its 2-2-8 crew stand in u U1, covering v U10, where the first PzKpfw IVH drove in the turns before; as the tank started this MPh the Gun fired at it (First Fire marker). Overrun u U1: once the OVR is declared the Gun may take one more Intensive Fire shot at the tank in its own hex (C5.64; Case F once, A and E as they apply); its To Hit DR is also the crew\'s NMC, and the Gun is marked No Fire after it. Unmarked, the shot is a plain one (C5.641).',
+    build(f) {
+      overrunSetup(f, { 'ru.228c': 'uU1' }, { 'ge.pzivh#1': 'vU3' }, { gunCa: 'vU10' });
+      const tank = f.unit('ge', 'ge.pzivh', 1);
+      driveOverTurns(f, tank, 'vU10');
+      f.act({ type: 'vmove.start', vehicle: tank });
+      const gun = f.sw('ru', 'ru.AT45L');
+      const shot = f.decision.owner === 'ru' ? f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'defFire.ordnance' && (a['shot'] as { weapon: string; targetType: string }).weapon === gun && (a['shot'] as { targetType: string }).targetType === 'VTT') : undefined;
+      if (!shot) throw new Error('Fixture: the 45L has no shot at the PzKpfw IVH');
+      f.act({ type: 'defFire.ordnance', shot: shot['shot'] });
+      declineDuel(f);
+    },
+  },
+  {
+    id: 'ovr-no-gun',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'Overrun of a side with no Gun: no OVR Prevention window (C5.64)',
+    description:
+      'Russian Turn 1 Movement Phase on the Overrun test bed. A German 4-6-7 stands in Open Ground in v X4. The first T-34 M41 has started from u U1 and driven up beside it, with MP to spare. The German card holds no Gun, so no German Gun can be there, hidden or not. Overrun v X4: the OVR resolves with no "OVR Prevention" question to the German (only a Gun\'s crew makes that shot, C5.64). The 4-6-7 may then make its Reaction Fire (D7.21).',
+    build(f) {
+      overrunSetup(f, { 'ru.T34M41#1': 'uU1' }, { 'ge.467#1': 'vX4' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      const tank = f.unit('ru', 'ru.T34M41', 1);
+      drive(f, tank, openPath(f, 'uU1', 'vX4').slice(1, -1), false);
+    },
+  },
+  {
+    id: 'ovr-concealed',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'Overrun of a "?" squad and of a hidden one (A12.41, D7.1)',
+    description:
+      'German Movement Phase on the Overrun test bed. The second PzKpfw IVH drove to v D10 in the turns before. In the u D1 woods beside it a Russian 4-4-7 is under a "?"; in the u C1 woods another sets up HIP (nothing shows). Entering u D1 offers no Overrun with the entry: the "?" takes its combined PAATC first (A12.41), then "Overrun here" attacks it as Area Fire (half FP). Entering u C1 looks like entering an empty hex: the hidden squad\'s PAATC comes; passed, it stays HIP, and "Overrun here" then attacks the Location as Area Fire.',
+    build(f) {
+      overrunSetup(f, { 'ru.447#3': 'uD1', 'ru.447#4': 'uC1' }, { 'ge.pzivh#2': 'vC4' }, { hidden: ['ru.447#4'], concealed: ['ru.447#3'] });
+      driveOverTurns(f, f.unit('ge', 'ge.pzivh', 2), 'vD10');
+    },
+  },
+);
+
+/*
+ * T21R Full ASL Test Bed: Radioless Armor (ASLRB D14): T21 with three T-34 M41 onboard, two entering on Turn 2 and a German
+ * 50L AT Gun. The Germans set up first, down hexrow C unless named (the Gun's crew too); the Russians down hexrows GG, FF and
+ * EE unless named. `platoons` are formed at setup (D14.2); no "?" unless named; `geOnly` stops at the Russian setup.
+ */
+const GE_T21R: [string, number][] = [...GE_T21, ['ge.228c', 1]];
+const RU_T21R: [string, number][] = [...RU_T21, ['ru.T34M41', 2], ['ru.T34M41', 3]];
+function radiolessSetup(f: FixtureBuilder, o: { ru?: Record<string, string>; ge?: Record<string, string>; gunFacing?: HexId; platoons?: string[][]; geOnly?: boolean; ce?: string[] } = {}): void {
+  const geAt: Record<PieceId, HexId> = {};
+  GE_T21R.forEach(([def, n], i) => (geAt[byKey(f, 'ge', key(def, n))] = o.ge?.[key(def, n)] ?? `uC${i + 1}`));
+  const gun = f.sw('ge', 'ge.AT50L');
+  const crewHex = geAt[byKey(f, 'ge', 'ge.228c#1')]!;
+  f.setup('ge', geAt, {}, { guns: { [gun]: { ca: caFacing(f, crewHex, [o.gunFacing ?? 'uGG5']) } }, concealed: [], dummies: {}, noCz: 'all' });
+  if (o.geOnly) return;
+  const ruAt: Record<PieceId, HexId> = {};
+  RU_T21R.forEach(([def, n], i) => (ruAt[byKey(f, 'ru', key(def, n))] = o.ru?.[key(def, n)] ?? `u${['GG', 'FF', 'EE'][Math.floor(i / 10)]}${(i % 10) + 1}`));
+  const platoons = (o.platoons ?? []).map((g) => g.map((k) => byKey(f, 'ru', k)));
+  // `ce`: these Russian AFV set up with their crews Exposed (D5.31).
+  const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, { vca: number }> };
+  const ce = (o.ce ?? []).map((k) => byKey(f, 'ru', k));
+  const vehicles = ce.length ? { vehicles: { ...(dflt.vehicles ?? {}), ...Object.fromEntries(ce.map((id) => [id, { vca: dflt.vehicles?.[id]?.vca ?? 0, ce: true }])) } } : {};
+  f.setup('ru', ruAt, {}, { noCz: 'all', ...vehicles, ...(platoons.length ? { platoons } : {}) });
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'platoon-form',
+    scenarioId: 'asl-testbed-radioless',
+    title: 'Radioless platoon at setup: three T-34 M41 in a chain (D14.1, D14.2)',
+    description:
+      'The Russian setup on the radioless-armor test bed, September 1942: the T-34 M41 has no radio before 1943 (Russian Vehicle Note C). The Germans have set up. Place two T-34s in adjacent hexes (W6 and W7, say) and right-click one: "Platoon: T-34 M41 with T-34 M41" forms them into a platoon at setup; a third placed beside them may join. Each member must be adjacent to (or in the hex of) another, with a LOS to it, and share its Stopped status (D14.21). An AFV left alone takes a NTC on its first MP to move (D14.23).',
+    build(f) {
+      radiolessSetup(f, { ge: { 'ge.228c#1': 'uQ6' }, gunFacing: 'uW7', geOnly: true });
+    },
+  },
+  {
+    id: 'platoon-impulses',
+    scenarioId: 'asl-testbed-radioless',
+    title: 'A radioless platoon moving by Impulses under a 50L AT Gun (D14.21, D14.22)',
+    description:
+      'Russian Turn 1 Movement Phase on the radioless-armor test bed. Three T-34 M41 formed a platoon at setup in W6, W7 and W8; the German 50L AT Gun with its 2-2-8 crew covers them from Q6, across open ground. Right-click a member: "Move platoon by Impulses". Each Impulse every member makes at most one MP expenditure ("Take up T-34 M41 (Impulse n)"), and "End Impulse n" charges each the most any spent; a step that would leave the others unable to meet the platoon requirements by the Impulse end is greyed with the reason. The 50L fires at the Impulse end, not between members (D14.22 EX). A member lost leaves the other two to close up (D14.22).',
+    build(f) {
+      radiolessSetup(f, { ge: { 'ge.228c#1': 'uQ6' }, gunFacing: 'uW7', ru: { 'ru.T34M41#1': 'uW6', 'ru.T34M41#2': 'uW7', 'ru.T34M41#3': 'uW8' }, platoons: [['ru.T34M41#1', 'ru.T34M41#2', 'ru.T34M41#3']] });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'platoon-lone-ntc',
+    scenarioId: 'asl-testbed-radioless',
+    title: 'A lone radioless T-34: NTC to move (D14.23)',
+    description:
+      'Russian Turn 1 Movement Phase on the radioless-armor test bed. Two T-34 M41 in W6 and W7 formed a platoon at setup; the third stands alone in AA6. Its Start entry carries the hint "Radioless and on its own: a NTC … on its first MP". Start it and spend an MP: the NTC is rolled (log line); failed, it Delays all its MP where it stands and may still fire. A T-34 that spends no MP needs no NTC. Next Russian MPh it rolls again.',
+    build(f) {
+      radiolessSetup(f, { ge: { 'ge.228c#1': 'uQ6' }, gunFacing: 'uW7', ru: { 'ru.T34M41#1': 'uW6', 'ru.T34M41#2': 'uW7', 'ru.T34M41#3': 'uAA6' }, platoons: [['ru.T34M41#1', 'ru.T34M41#2']] });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'platoon-offboard',
+    scenarioId: 'asl-testbed-radioless',
+    title: 'Radioless T-34s entering on Turn 2 as a platoon (D14.212)',
+    description:
+      'Russian Turn 2 Movement Phase on the radioless-armor test bed. The two T-34 M41 due on Turn 2 wait offboard across from GG5 and GG6, formed into a platoon in the offboard setup (an offboard AFV uses Platoon Movement if it can, D14.212). Right-click one\'s entry hex: "Move platoon by Impulses" brings them on together, Impulse by Impulse. The three onboard T-34s stand apart in GG, FF and EE rows, each alone.',
+    build(f) {
+      radiolessSetup(f);
+      for (let i = 0; i < 400 && !(f.decision.kind === 'offboardSetup' && f.decision.owner === 'ru' && f.state.turn === 2); i++) f.pass();
+      const dflt = f.engine.legalActions(f.state, 'ru').find((x) => x.type === 'setup.offboard');
+      if (!dflt) throw new Error('Fixture: no Russian offboard setup on Turn 2');
+      const { side: _s, decisionId: _d, ...rest } = dflt;
+      const placements = { ...(rest['placements'] as Record<PieceId, string>) };
+      const late = Object.keys(placements).filter((id) => f.state.pieces[id]?.defId === 'ru.T34M41').sort();
+      if (late.length !== 2) throw new Error(`Fixture: ${late.length} T-34s offboard, not two`);
+      placements[late[0]!] = 'u#335';
+      placements[late[1]!] = 'u#336';
+      f.act({ ...rest, placements, platoons: [late] } as Step);
+      f.until('MPh', { turn: 2, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'platoon-hw-aa',
+    scenarioId: 'asl-testbed-radioless',
+    title: 'A Human Wave with a T-34 in Armored Assault (A25.23, D14.332)',
+    description:
+      'Russian Turn 1 Movement Phase on the radioless-armor test bed, no Early War Doctrine. Down hexrow U (U6-U9) stand eight MMC, two a hex, with the 9-1 in U7 and the 8-1 in U8; a T-34 M41 stands in U7 with them, the other two in W6 and W7 as a platoon. The German 4-6-7 with the MMG and the 9-1 hold O8, six hexes west. Declare the Human Wave from the 9-1 ("Human Wave…"): an AFV beneath the chain may go with it in Armored Assault (D14.332).',
+    build(f) {
+      radiolessSetup(f, {
+        ge: { 'ge.467#1': 'uO8', 'ge.L91#1': 'uO8', 'ge.228c#1': 'uQ2' },
+        ru: { ...hwChain('U'), 'ru.T34M41#1': 'uU7', 'ru.T34M41#2': 'uW6', 'ru.T34M41#3': 'uW7' },
+        platoons: [['ru.T34M41#2', 'ru.T34M41#3']],
+      });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'platoon-motion',
+    scenarioId: 'asl-testbed-radioless',
+    title: "A stopped radioless platoon's Motion attempt in the German MPh (D14.32, D2.401)",
+    description:
+      'German Turn 1 Movement Phase on the radioless-armor test bed. The three Russian T-34 M41 formed a platoon at setup in W6, W7 and W8 and stayed there, Stopped. Move a German unit in the LOS of a member: the Russian DFF wheel offers the platoon a Motion attempt (one dr for the platoon, +n as D14.211 gives), at the end of the German expenditure (D14.32).',
+    build(f) {
+      radiolessSetup(f, { ge: { 'ge.228c#1': 'uQ6' }, gunFacing: 'uW7', ru: { 'ru.T34M41#1': 'uW6', 'ru.T34M41#2': 'uW7', 'ru.T34M41#3': 'uW8' }, platoons: [['ru.T34M41#1', 'ru.T34M41#2', 'ru.T34M41#3']] });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'platoon-radio-aa',
+    scenarioId: 'asl-testbed-motion',
+    title: 'A radio-equipped PzKpfw IVH platoon with a 4-6-7 stack in Armored Assault (D14.24, D14.333)',
+    description:
+      'German Turn 1 Movement Phase on the Vehicles in Motion test bed (June 1944). Three PzKpfw IVH in v K2, K3 and K4 have just formed a platoon at the start of the MPh ("Form platoon"); two 4-6-7 stand beneath the first. Right-click it: "Move platoon, … Armored Assault with PzKpfw IVH" moves the platoon by Impulses with the Infantry following their AFV into each hex. A member may leave the platoon at the start of a later MPh with no NTC: it has a radio (D14.24).',
+    build(f) {
+      statesSetup(f, {}, { 'ge.pzivh#1': 'vK2', 'ge.pzivh#2': 'vK3', 'ge.pzivh#3': 'vK4', 'ge.467#1': 'vK2', 'ge.467#2': 'vK2' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.act({ type: 'platoon.form', members: [1, 2, 3].map((n) => f.unit('ge', 'ge.pzivh', n)).sort() });
+      f.settle('ge');
+    },
+  },
+  {
+    id: 'smoke-sm-ca',
+    scenarioId: 'asl-testbed-ordnance',
+    title: "A Smoke Mortar fired off the turret's Covered Arc: Case A on the usage DR (D13.32)",
+    description:
+      'American Turn 2 Movement Phase on the ordnance test bed (September 1944). The M4A3 (sM4) drove in to Y9 in Turn 1 and stopped, its turret facing west; it has just started. Right-click a hex two or three hexes behind it: "Smoke Mortar here" is offered, its hint naming the Case A DRM of the turret change (doubled in woods, a building or rubble) beside +1 BU; the turret turns only if the SMOKE is placed (D13.32). Once it has spent MP, +2 applies for having moved this MPh, even once Stopped again.',
+    build(f) {
+      ordnanceSetup(f);
+      ordnanceEntry(f, { 'am.M4A3#1': 9 });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+      driveToward(f, 'am.M4A3', 'uY9', 'uGG9', false);
+      f.act({ type: 'vmove.stop' });
+      f.settle('am');
+      f.act({ type: 'vmove.end' });
+      f.settle('am');
+      f.until('MPh', { turn: 2, attacker: 'am' });
+      f.act({ type: 'vmove.start', vehicle: f.unit('am', 'am.M4A3') });
+      f.settle('am');
+    },
+  },
+  {
+    id: 'smoke-grenades',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Vehicular smoke grenades: a CE PzKpfw IVH and a BU Marder (D13.35)',
+    description:
+      'German Turn 1 Movement Phase on the Vehicles in Motion test bed. The first PzKpfw IVH (CE) stands in v M2, the Marder III(t)H (BU, Open-Topped) in v O2. Start either: "Smoke grenades (dr ≤ 2)" on the PzKpfw IVH (CE), "Smoke grenades (dr ≤ 1)" on the Marder (OT, BU) place a ½" SMOKE counter in its own Location for 1 MP if successful; a failure costs nothing. Once per Player Turn, shared with its smoke dispenser. The ½" counter is gone at the end of the MPh. As DEFENDER the vehicle may use them as Defensive First Fire, after an enemy expenditure in its LOS.',
+    build(f) {
+      statesSetup(f, {}, { 'ge.pzivh#1': 'vM2', 'ge.mardiiih': 'vO2' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      f.act({ type: 'vmove.ce', vehicle: f.unit('ge', 'ge.pzivh', 1), ce: true });
+      f.settle('ge');
+      if (f.state.pieces[f.unit('ge', 'ge.mardiiih')]!.tags['ce']) {
+        f.act({ type: 'vmove.ce', vehicle: f.unit('ge', 'ge.mardiiih'), ce: false });
+        f.settle('ge');
+      }
+    },
+  },
+);
+
+/**
+ * The moving `vehicle` goes into Bypass of `hex` (ASLRB D2.3) from the hex it stands in, turning first if it must (one VCA
+ * change at a time), along whichever hexside its VCA allows; `burn` times before that step it turns away and back in place
+ * (two MP each time).
+ */
+function bypassInto(f: FixtureBuilder, vehicle: PieceId, hex: HexId, burn = 0): void {
+  const side = f.state.pieces[vehicle]!.side;
+  const stepIn = () => f.engine.legalActions(f.state, side).find((a) => a.type === 'move.step' && a['to'] === hex && Array.isArray(a['bypass']));
+  const turn = (by: number) => {
+    f.act({ type: 'vmove.turn', vca: ((f.state.pieces[vehicle]!.tags['vca'] as number) + by) % 6 });
+    f.settle(side);
+  };
+  for (let i = 0; i < 6 && !stepIn(); i++) turn(1);
+  for (let i = 0; i < burn; i++) {
+    turn(1);
+    turn(5);
+  }
+  const s = stepIn();
+  if (!s) throw new Error(`Fixture: ${vehicle} cannot go into Bypass of ${hex}`);
+  f.act({ type: 'move.step', to: hex, bypass: s['bypass'] });
+  f.settle(side);
+}
+
+DEV_FIXTURES.push({
+  id: 'ovr-duel-ccrf',
+  scenarioId: 'asl-testbed-motion',
+  title: 'Gun Duel with CC Reaction Fire: a tank in Motion in Bypass of a squad\'s woods (C5.33, D7.21)',
+  description:
+    'German Movement Phase on the Vehicles in Motion test bed. The second PzKpfw IVH drove in Bypass of the u C1 woods last turn, where a Russian 4-4-7 stands, and ended its MPh in Motion there: the squad is not held in Melee. The tank has started this MPh (no MP: it was in Motion). Declare its Bounding First Fire at the 4-4-7 in its own hex before spending any MP: the Russian may answer with a Gun Duel, "CC Reaction Fire by 4-4-7" among the options (its PAATC first; Case E +4 in woods against the tank\'s Case C). Winning, it attacks the tank in CC before it fires; eliminated, the tank\'s shot is void (Q&A to C2.2401, C5.33 & D7.21).',
+  build(f) {
+    statesSetup(f, { 'ru.447#4': 'uC1' }, { 'ge.pzivh#2': 'vC4' });
+    const tank = f.unit('ge', 'ge.pzivh', 2);
+    driveOverTurns(f, tank, 'vD9');
+    // Into a hex beside the woods, then into Bypass with no MP left over, so it may end its MPh without Stopping: in Motion
+    // (D2.4), the squad in its Location is not held in Melee. The MP to spare go on turning in place first.
+    firstWay(
+      f,
+      ['vD10', 'vC10'].flatMap((via) =>
+        [0, 1, 2, 3, 4, 5].map((burn) => (x: FixtureBuilder) => {
+          drive(x, tank, [via], false);
+          bypassInto(x, tank, 'uC1', burn);
+          x.act({ type: 'vmove.end' });
+          x.settle('ge');
+          if (x.state.pieces[tank]!.tags['motion'] !== true) throw new Error('Fixture: the tank stopped');
+        }),
+      ),
+    );
+    const turn = f.state.turn + 1;
+    f.until('MPh', { turn, attacker: 'ge' });
+    f.act({ type: 'vmove.start', vehicle: tank });
+    f.settle('ge');
+  },
+});
+
+/**
+ * Transports test bed setups for an Overrun across the w/x board edge: the German units named ("def" or "def#n" to a hex)
+ * where given, `aboard` as Passengers of the vehicle named; the British likewise; `face` turns a vehicle's VCA toward a
+ * hex; the rest where the engine puts them; every unit unconcealed.
+ */
+function transportsOvrSetup(
+  f: FixtureBuilder,
+  ge: Record<string, HexId>,
+  br: Record<string, HexId>,
+  opts: { aboard?: Record<string, string>; face?: Record<string, HexId> } = {},
+): void {
+  const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
+  const sideOf = (key: string): SideId => (key.startsWith('br.') ? 'br' : 'ge');
+  const place = (side: SideId, at: Record<string, HexId>) => {
+    const placements = Object.fromEntries(Object.entries(at).map(([k, hex]) => [id(side, k), hex]));
+    const aboard = Object.fromEntries(Object.entries(opts.aboard ?? {}).filter(([k]) => sideOf(k) === side).map(([k, v]) => [id(side, k), { vehicle: id(side, v) }]));
+    const face = Object.entries(opts.face ?? {}).filter(([k]) => sideOf(k) === side);
+    const dflt = f.engine.legalActions(f.state, side).find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, { vca: number }> };
+    const vehicles = { ...(dflt.vehicles ?? {}), ...Object.fromEntries(face.map(([k, to]) => [id(side, k), { vca: caFacing(f, at[k]!, [to]) }])) };
+    f.setup(side, placements, {}, { noCz: 'all', vehicles, ...(Object.keys(aboard).length ? { aboard } : {}) });
+  };
+  place('ge', ge);
+  place('br', br);
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'ovr-halftrack',
+    scenarioId: 'asl-testbed-transports',
+    title: 'Overrun by a halftrack with a CE squad aboard (D7.11, D6.5)',
+    description:
+      'German Turn 1 Movement Phase on the Transports test bed (board w north of board x). The first SPW 251/1 stands in w P10 with a 4-6-7 as its Passenger; across the board edge a British 4-5-8 with a PIAT holds x P1. Overrun the British: the Passengers may add their FP to the Overrun (D7.11), and any that do may not unload this MPh (D6.5); the PIAT may answer with Reaction Fire.',
+    build(f) {
+      transportsOvrSetup(f, { 'ge.spw2511#1': 'wP10', 'ge.467#1': 'wP10' }, { 'br.458#3': 'xP1' }, { aboard: { 'ge.467#1': 'ge.spw2511#1' }, face: { 'ge.spw2511#1': 'xP1' } });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'ovr-crocodile',
+    scenarioId: 'asl-testbed-transports',
+    title: 'Overrun with a Crocodile\'s FT only, into woods (D7.1, D7.11)',
+    description:
+      'British Turn 1 Movement Phase on the Transports test bed (board w north of board x). The Churchill Crocodile stands in x M1 facing w M10, a woods hex across the board edge holding a German 4-6-7. Overrun it with the FT only: the Overrun FP is the FT\'s alone, the Overrun Location is the woods (Case K TEM), and the woods entry risks Bog.',
+    build(f) {
+      transportsOvrSetup(f, { 'ge.467#6': 'wM10' }, { 'br.churcroc': 'xM1' }, { face: { 'br.churcroc': 'wM10' } });
+      f.until('MPh', { turn: 1, attacker: 'br' });
+    },
+  },
+);
+
+/*
+ * Platoon, Impulse and vehicle smoke positions that random play and the other fixtures rarely reach (ASLRB D13, D14,
+ * A9.22, A15.23).
+ */
+DEV_FIXTURES.push(
+  {
+    id: 'platoon-setup-full',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Platoons at setup: a fourth AFV beside a full platoon (D14.2)',
+    description:
+      'The German setup on the Vehicles in Motion test bed (June 1944); the Russians have set up. Place the three PzKpfw IVH in v K2, K3 and K4 and right-click each pair: "Platoon: PzKpfw IVH with PzKpfw IVH" forms them into one platoon of three. Now place the StuG IIIG in v L2, beside them, and right-click it: every "Platoon … with" entry toward the three is greyed "Each is already in another platoon, or the platoon has three AFV" (a platoon is two or three AFV, D14.2). Place the PzKpfw IIIN in v L3 and form a second platoon with the StuG: the StuG and a PzKpfw IVH are then each already in another platoon.',
+    build(f) {
+      const dflt = f.engine.legalActions(f.state, 'ru').find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, { vca: number }>; guns?: Record<PieceId, { ca: number }> };
+      const [crew, gun, zis, kv] = [f.unit('ru', 'ru.228c'), f.sw('ru', 'ru.AT45L'), f.unit('ru', 'ru.ZIS5'), f.unit('ru', 'ru.KV1M41')];
+      f.setup('ru', { [kv]: 'uK1', [f.unit('ru', 'ru.T34M41', 1)]: 'uQ1', [f.unit('ru', 'ru.T34M41', 2)]: 'uS2', [crew]: 'uG1', [zis]: 'uG1' }, {}, { noCz: 'all', vehicles: { ...(dflt.vehicles ?? {}), [kv]: { vca: 5 } }, guns: { ...(dflt.guns ?? {}), [gun]: { ca: dflt.guns?.[gun]?.ca ?? 0, tow: zis } } });
+    },
+  },
+  {
+    id: 'platoon-fire-lane',
+    scenarioId: 'asl-testbed-radioless',
+    title: 'A Fire Lane at a platoon\'s Impulse end (A9.22, A9.222, D14.32)',
+    description:
+      'Russian Turn 1 Movement Phase on the radioless-armor test bed. Three T-34 M41, their crews Exposed, formed a platoon at setup in S7, T7 and U8, along the Hex Grain that runs east from Q6 through R6; the German 4-6-7 with the MMG holds Q6. Move the platoon by Impulses: at the Impulse end the German may fire the MMG at a member with "Fire Lane" (A9.22) and lay it along that grain, and the lane at once attacks the other members in its Locations whose window has already opened, even one turned away from (A9.222 "immediately attacks all other elements of that Impulse"), a DR each, against their Vulnerable crews; a member whose window is still to come meets it there. The member fired at is not attacked again for that expenditure by the lane or its own Residual FP, also when its window comes up again (A8.2).',
+    build(f) {
+      radiolessSetup(f, { ge: { 'ge.467#1': 'uQ6' }, ru: { 'ru.T34M41#1': 'uS7', 'ru.T34M41#2': 'uT7', 'ru.T34M41#3': 'uU8' }, platoons: [['ru.T34M41#1', 'ru.T34M41#2', 'ru.T34M41#3']], ce: ['ru.T34M41#1', 'ru.T34M41#2', 'ru.T34M41#3'] });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'platoon-hw-partial',
+    scenarioId: 'asl-testbed-radioless',
+    title: 'A Human Wave with one AFV of a platoon: the others left behind; an AFV with no HW Unit beneath it (D14.332)',
+    description:
+      'Russian Turn 1 Movement Phase on the radioless-armor test bed, no Early War Doctrine. Down hexrow U (U6-U9) stand eight MMC, two a hex, the 9-1 in U7; the three T-34 M41 formed a platoon at setup in U7 and U8 (beneath the chain) and T7 (no Infantry with it). The German 4-6-7 with the MMG and the 9-1 hold O8. Draw up the Human Wave from the 9-1: right-click T7 and its "Armored Assault with T-34 M41" toggle is greyed "No HW Unit begins its MPh beneath …" (D9.31, D14.332); the T-34s in U7 and U8 may each be ticked. Declare it with the U7 T-34 only: the other two leave the platoon, left behind with no NTC now (D14.2; Q&A [K33-ARE] to D14.2 & D14.23); one that moves alone later this MPh takes its NTC (D14.23).',
+    build(f) {
+      radiolessSetup(f, {
+        ge: { 'ge.467#1': 'uO8', 'ge.L91#1': 'uO8', 'ge.228c#1': 'uQ2' },
+        ru: { ...hwChain('U'), 'ru.T34M41#1': 'uU7', 'ru.T34M41#2': 'uU8', 'ru.T34M41#3': 'uT7' },
+        platoons: [['ru.T34M41#1', 'ru.T34M41#2', 'ru.T34M41#3']],
+      });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'platoon-motion-near',
+    scenarioId: 'asl-testbed-radioless',
+    title: "A stopped platoon's Motion attempt, enabled: a German squad steps into view (D14.211, D2.401)",
+    description:
+      'German Turn 1 Movement Phase on the radioless-armor test bed. The three Russian T-34 M41 formed a platoon at setup in R4, R5 and R6 and stayed there, Stopped. The German 4-6-7 with the LMG starts in N8, out of the LOS of all three (the N7 and O8 buildings hide it). Move it into O9: it enters the LOS of a member, and the Russian DFF wheel on O9 offers the platoon\'s Motion attempt, one dr for the whole platoon with +3 for its three AFV (D14.211; a trigger in the LOS of only one member suffices).',
+    build(f) {
+      radiolessSetup(f, { ge: { 'ge.467#2': 'uN8' }, ru: { 'ru.T34M41#1': 'uR4', 'ru.T34M41#2': 'uR5', 'ru.T34M41#3': 'uR6' }, platoons: [['ru.T34M41#1', 'ru.T34M41#2', 'ru.T34M41#3']] });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'smoke-sm-moved',
+    scenarioId: 'asl-testbed-ordnance',
+    title: 'A Smoke Mortar after moving and stopping: +2 on the usage DR (D13.32)',
+    description:
+      'American Turn 2 Movement Phase on the ordnance test bed (September 1944). The M4A3 (sM4) stood Stopped in Y9; this MPh it has started, driven one hex and Stopped again, its dispenser not yet used this Player Turn. Right-click a hex one to three hexes away: "Smoke Mortar here" is offered, and its usage DR takes +2 for the AFV having moved this MPh (a Moving Target, even once Stopped; Q&A to D13.32), beside +1 BU and any Case A of a turret change.',
+    build(f) {
+      ordnanceSetup(f);
+      ordnanceEntry(f, { 'am.M4A3#1': 9 });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+      driveToward(f, 'am.M4A3', 'uY9', 'uGG9', false);
+      f.act({ type: 'vmove.stop' });
+      f.settle('am');
+      f.act({ type: 'vmove.end' });
+      f.settle('am');
+      f.until('MPh', { turn: 2, attacker: 'am' });
+      const m4 = f.unit('am', 'am.M4A3');
+      f.act({ type: 'vmove.start', vehicle: m4 });
+      f.settle('am');
+      const step = f.engine.legalActions(f.state, 'am').find((a) => a.type === 'move.step' && ['uX9', 'uX10', 'uY10', 'uZ9', 'uZ10', 'uY8', 'uX8'].includes(String(a['to'])) && !a['bypass']);
+      if (!step) throw new Error('Fixture: the M4A3 has no hex to drive into');
+      f.act({ type: 'move.step', to: step['to'] });
+      f.settle('am');
+      f.act({ type: 'vmove.stop' });
+      f.settle('am');
+    },
+  },
+  {
+    id: 'smoke-sm-dff',
+    scenarioId: 'asl-testbed-ordnance',
+    title: "A Smoke Mortar as Defensive First Fire: a German squad moves in the Sherman's LOS (D13.2, D13.32)",
+    description:
+      'German Turn 1 Movement Phase on the ordnance test bed (September 1944). The M4A3 (sM4) drove in to Y9 in the American Turn 1 and stopped there; its dispenser is unused. The German 4-4-7 stands in P9, down the open row 9 from it. Move the 4-4-7 a hex to Q9: the American DFF wheel offers "Smoke Mortar here (sM4)" on the hexes one to three hexes from the M4A3 in its LOS, a usage attempt following an enemy expenditure in its LOS as if it were Defensive First Fire (D13.2).',
+    build(f) {
+      ordnanceSetup(f, { 'ge.447#1': 'uP9' });
+      ordnanceEntry(f, { 'am.M4A3#1': 9 });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+      driveToward(f, 'am.M4A3', 'uY9', 'uGG9', false);
+      f.act({ type: 'vmove.stop' });
+      f.settle('am');
+      f.act({ type: 'vmove.end' });
+      f.settle('am');
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'smoke-sp',
+    scenarioId: 'asl-testbed-ordnance',
+    title: 'Smoke Pots: the M8 armored car, CE, in its MPh (D13.2, D13.33)',
+    description:
+      'American Turn 1 Movement Phase on the ordnance test bed (September 1944). The M8 armored car has entered at GG1 and is still moving, its crew Exposed. Right-click it: "Smoke dispenser (sP5)" places SMOKE in its own Location on a usage DR ≤ 5, for 1 MP; Smoke Pots need a Crew Exposed crew, so Buttoning Up greys the entry with its reason.',
+    build(f) {
+      ordnanceSetup(f);
+      ordnanceEntry(f, { 'am.M8AC#1': 1 });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+      driveToward(f, 'am.M8AC', 'uGG1', 'uGG1', false);
+      const m8 = f.unit('am', 'am.M8AC');
+      if (!f.state.pieces[m8]!.tags['ce']) {
+        f.act({ type: 'vmove.ce', vehicle: m8, ce: true });
+        f.settle('am');
+      }
+    },
+  },
+);
+
+DEV_FIXTURES.push({
+  id: 'hero-rider-aamg',
+  scenarioId: 'asl-testbed-ordnance',
+  title: "A heroic leader riding a PzKpfw IVJ fires its AAMG (A15.23, D1.83)",
+  description:
+    'German Turn 2 Prep Fire Phase on the ordnance test bed (September 1944). The German 9-1, heroic by SSR 1 (set up in P1), climbed onto the PzKpfw IVJ in P1 as a Rider in the German Turn 1 MPh. The American M8 armored car drove up to R2, two hexes away, and stopped there. Right-click the M8 with the 9-1 or the tank selected: the PzKpfw IVJ\'s AAMG may be fired by the hero ("A hero is the only unit which may fire an AFV AAMG while a Rider", A15.23), as a MG at full FP with his heroic -1 (A15.24), the tank\'s own arcs and fire phase applying (D1.83, D3.5); he forfeits his own FP this phase. Any other Rider is refused.',
+  build(f) {
+    ordnanceSetup(f, { 'ge.L91#1': 'uP1', 'ge.pzivj#1': 'uP1' });
+    ordnanceEntry(f, { 'am.M8AC#1': 2 });
+    f.until('MPh', { turn: 1, attacker: 'am' });
+    driveToward(f, 'am.M8AC', 'uR2', 'uGG2', false);
+    f.act({ type: 'vmove.stop' });
+    f.settle('am');
+    f.act({ type: 'vmove.end' });
+    f.settle('am');
+    f.until('MPh', { turn: 1, attacker: 'ge' });
+    const leader = f.unit('ge', 'ge.L91');
+    if (f.state.pieces[leader]!.tags['heroic'] !== true) throw new Error('Fixture: the German 9-1 in P1 is not heroic (SSR 1)');
+    f.act({ type: 'move.start', units: [leader] });
+    f.settle('ge');
+    f.act({ type: 'move.ride', vehicle: f.unit('ge', 'ge.pzivj') });
+    f.settle('ge');
+    if (f.engine.legalActions(f.state, 'ge').some((a) => a.type === 'move.end')) f.act({ type: 'move.end' });
+    f.settle('ge');
+    f.until('MPh', { turn: 2, attacker: 'am' });
+    if ((f.state.pieces[f.unit('am', 'am.M8AC')]!.loc as { hex?: HexId }).hex !== 'uR2') {
+      driveToward(f, 'am.M8AC', 'uR2', 'uGG2', false);
+      f.act({ type: 'vmove.stop' });
+      f.settle('am');
+      f.act({ type: 'vmove.end' });
+      f.settle('am');
+    }
+    f.until('PFPh', { turn: 2, attacker: 'ge' });
+  },
+});
+
+/**
+ * T31G with one German Horse left unattended: the Russians mounted as in `cavalryGermanSetup` but for the fourth 4-4-7, on
+ * foot in tQ1; the Germans as there, but the 4-6-7 of xV5 on foot in xR7 and its squad Horse alone in xQ8.
+ */
+function cavalryHorseCaptureSetup(f: FixtureBuilder): void {
+  const ru = (def: string, n = 1) => f.unit('ru', def, n);
+  const ge = (def: string, n = 1) => f.unit('ge', def, n);
+  const at: [string, number, string, number, HexId][] = [
+    ['ru.447', 1, 'x.horse3', 1, 'tN1'],
+    ['ru.L91', 1, 'x.horse3', 1, 'tN1'],
+    ['ru.447', 2, 'x.horse3', 2, 'tO1'],
+    ['ru.237h', 1, 'x.horse2', 1, 'tO1'],
+    ['ru.447', 3, 'x.horse3', 3, 'tP1'],
+    ['ru.L81', 1, 'x.horse3', 3, 'tP1'],
+  ];
+  const placements: Record<PieceId, HexId> = { [ru('x.horse1', 1)]: 'tN1', [ru('x.horse1', 2)]: 'tP1', [ru('x.horse3', 4)]: 'tR1', [ru('ru.447', 4)]: 'tQ1' };
+  const mounted: Record<PieceId, PieceId> = {};
+  for (const [unit, n, horse, h, hex] of at) {
+    placements[ru(unit, n)] = hex;
+    placements[ru(horse, h)] = hex;
+    mounted[ru(unit, n)] = ru(horse, h);
+  }
+  f.setup('ru', placements, {}, { noCz: 'all', mounted });
+  f.setup(
+    'ge',
+    {
+      [ge('ge.L81')]: 'xP7',
+      [ge('ge.467', 1)]: 'xP7',
+      [ge('ge.228c')]: 'xL8',
+      [ge('ge.467', 2)]: 'xL8',
+      [ge('ge.467', 3)]: 'xR7',
+      [ge('ge.L91')]: 'xT5',
+      [ge('ge.467', 4)]: 'xT5',
+      [ge('x.horse3', 1)]: 'xT5',
+      [ge('ge.467', 5)]: 'xR7',
+      [ge('x.horse3', 2)]: 'xQ8',
+      [ge('ge.467', 6)]: 'xR7',
+    },
+    {},
+    { noCz: 'all', guns: gunsInView(f, 'ge'), mounted: { [ge('ge.L91')]: ge('x.horse3', 1), [ge('ge.467', 4)]: ge('x.horse3', 1) } },
+  );
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'cavalry-horse-capture',
+    scenarioId: 'asl-testbed-cavalry-german',
+    title: 'Capture an enemy Horse (A4.44, A13.7)',
+    description:
+      'Russian Turn 2 Movement Phase on the German Cavalry test bed (T31G). A German squad Horse stands alone in xQ8; a Russian 4-4-7 on foot walked up to xQ9 beside it in the Russian Turn 1 MPh. Start the 4-4-7, enter xQ8 (an unmounted enemy Horse bars no entry) and capture the Horse for one MF: it is yours on a Final dr below 6. The log names the Horse by the side it was taken from.',
+    build(f) {
+      cavalryHorseCaptureSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      f.move([f.unit('ru', 'ru.447', 4)], ['xQ10', 'xQ9']);
+      f.until('MPh', { turn: 2, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'deep-snow-drift-wa',
+    scenarioId: 'asl-testbed-deep-snow-wa',
+    title: 'Wall Advantage over a Drift, claimed by choice (E3.752, B9.32)',
+    description:
+      'The German Wall Advantage choice at the end of the Russian Turn 1 Rally Phase on the Drift Wall Advantage test bed (T33DW). A 4-6-7 holds the wooden building of xDD4 beside the CC4-DD4 Drift. A Drift is a hedge, and a building\'s +2 TEM is more than its +1, so Wall Advantage is the squad\'s to claim or not (B9.323): "Claim Wall Advantage" names the Drift.',
+    build(f) {
+      winterSetup(f, { 'ge.467#2': 'xDD4' });
+      f.until('RPh', { turn: 1, attacker: 'ru' });
+      for (let guard = 0; !(f.decision.kind === 'waRph' && f.decision.owner === 'ge'); guard++) {
+        if (guard > 40 || f.state.phase !== 'RPh') throw new Error('Fixture: no German Wall Advantage choice in the Russian Turn 1 RPh');
+        f.pass();
+      }
+    },
+  },
+  {
+    id: 'water-lvt-rear',
+    scenarioId: 'asl-testbed-water-cargo',
+    title: 'LVT4: its rear unarmored to Defensive First Fire after unloading (U.S. Vehicle Note 51)',
+    description:
+      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (T32L). The LVT4 stands Stopped and CE in yL2 with a 6-6-6 aboard, its rear toward yQ2, where the German MMG 4-6-7 and the 75mm AT Gun wait. Unload the squad: until the MPh ends the LVT4\'s rear Target Facing is unarmored to Defensive First Fire through it, so the MMG attacks it on the ★ Vehicle line (A7.308) and a Gun hit uses the unarmored To Kill (C7.31). Next Player Turn the rear is armored again.',
+    build(f) {
+      const am = (def: string, n = 1) => f.unit('am', def, n);
+      const ge = (def: string, n = 1) => f.unit('ge', def, n);
+      f.setup('ge', { [ge('ge.467', 1)]: 'yQ2', [ge('ge.228c')]: 'yQ2' }, {}, { noCz: 'all', guns: gunsInView(f, 'ge') });
+      const [lvt, sq] = [am('am.LVT4'), am('am.666', 1)];
+      const dflt = f.engine.legalActions(f.state, 'am').find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, Record<string, unknown>> };
+      // Its VCA toward yG2, west: the rear Target Facing takes in yQ2, east along hexrow 2.
+      const map = statics(f.engine.env(f.state)).map;
+      const vca = nearestSpine(map.hex('yL2')!.cube, 0, map.hex('yG2')!.cube) ?? 4;
+      f.setup('am', { [lvt]: 'yL2', [sq]: 'yL2', [am('am.Jeep')]: 'yH4' }, {}, { noCz: 'all', vehicles: { ...(dflt.vehicles ?? {}), [lvt]: { ...dflt.vehicles?.[lvt], vca, ce: true } }, aboard: { [sq]: { vehicle: lvt } } });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+    },
+  },
+);
+
+/**
+ * T29: drive the German PzKpfw III(Fl) toward `to` over Open Ground, as far as its MP take it each German MPh, stopping
+ * where it ends, until it stands beside `to`. Returns the German turn it arrived in.
+ */
+function approachOver(f: FixtureBuilder, to: HexId): number {
+  const fl = f.unit('ge', 'ge.pziiifl');
+  const map = statics(f.engine.env(f.state)).map;
+  const at = () => (f.state.pieces[fl]!.loc as { hex: HexId }).hex;
+  for (let turn = 1; turn <= 4; turn++) {
+    f.until('MPh', { turn, attacker: 'ge' });
+    drive(f, fl, openPath(f, at(), to).slice(1, -1), false, true);
+    if (legalNow(f, 'vmove.stop')) {
+      f.act({ type: 'vmove.stop' });
+      f.settle('ge');
+    }
+    if (legalNow(f, 'vmove.end')) {
+      f.act({ type: 'vmove.end' });
+      f.settle('ge');
+    }
+    if (map.neighbors(at()).includes(to)) return turn;
+  }
+  throw new Error(`Fixture: the III(Fl) never reached ${to}`);
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'motion-ft-shot',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Vehicular FT: the PzKpfw III(Fl) beside a Russian squad (D1.8, A22)',
+    description:
+      'German Turn 2 Prep Fire Phase on the Vehicles in Motion test bed (T29). In the German MPh the PzKpfw III(Fl) drove from vK4 over Open Ground up to the Russian 4-4-7 in uK1 and stopped beside it. Right-click uK1 with the III(Fl) selected: its FT fires at range 1 (no To Hit; the squad attacked on the IFT, A22.3), at full FP since the tank is stopped.',
+    build(f) {
+      statesSetup(f, { 'ru.447#3': 'uK1' }, { 'ge.pziiifl': 'vK4' });
+      const turn = approachOver(f, 'uK1');
+      f.until('PFPh', { turn: turn + 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'motion-afv-hex-stop',
+    scenarioId: 'asl-testbed-motion',
+    title: 'No stop in an enemy AFV\'s hex it cannot hurt (D2.6)',
+    description:
+      'German Movement Phase on the Vehicles in Motion test bed (T29). The PzKpfw III(Fl) drove from vK4 up to the Russian KV-1 and has now entered its hex, uL1, with MP left. The III(Fl) cannot destroy or Shock the KV-1 with an Original DR of 5 there, so Stop and End are greyed with D2.6\'s reason and it must drive on out (or Bypass the far side).',
+    build(f) {
+      statesSetup(f, { 'ru.KV1M41': 'uL1' }, { 'ge.pziiifl': 'vK4' });
+      const turn = approachOver(f, 'uL1');
+      f.until('MPh', { turn: turn + 1, attacker: 'ge' });
+      drive(f, f.unit('ge', 'ge.pziiifl'), ['uL1'], false);
+    },
+  },
+);
+
+DEV_FIXTURES.push(
+  {
+    id: 'motion-woods-all-mp',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Into woods at all its MP: no ESB after it (D2.7, D2.5)',
+    description:
+      'Russian Turn 1 Movement Phase on the Vehicles in Motion test bed (T29). The first T-34 M41 in uU2 has started its move, the uU3 woods straight ahead. Enter uU3 choosing "all MP": the move ends there, and the Excessive Speed Breakdown entry is greyed, "Entered at all its MP: no further movement, even by ESB (ASLRB D2.7)".',
+    build(f) {
+      statesSetup(f, { 'ru.T34M41#1': 'uU2' }, {}, { 'ru.T34M41#1': 'uU3' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      f.act({ type: 'vmove.start', vehicle: f.unit('ru', 'ru.T34M41', 1) });
+      f.settle('ru');
+    },
+  },
+  {
+    id: 'motion-marder-rear',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Small Arms through the Marder\'s open rear (D1.22, A7.308)',
+    description:
+      'Russian Turn 2 Prep Fire Phase on the Vehicles in Motion test bed (T29). The Marder III(t)H stands in vM4 facing north; in Turn 1 a Russian 4-4-7 walked up from uM1 to vM8, behind it. Right-click vM4 with the squad: its Small Arms attack the Marder through its unarmored rear Target Facing, on the ★ Vehicle line of the IFT (D1.22).',
+    build(f) {
+      statesSetup(f, { 'ru.447#3': 'uM1' }, { 'ge.mardiiih': 'vM4' }, { 'ge.mardiiih': 'vM1' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      walkOn(f, [f.unit('ru', 'ru.447', 3)], ['uM1', 'vM10', 'vM9', 'vM8']);
+      f.until('PFPh', { turn: 2, attacker: 'ru' });
+    },
+  },
+);
+
+DEV_FIXTURES.push({
+  id: 'deep-snow-aerosan-aamg',
+  scenarioId: 'asl-testbed-deep-snow',
+  title: 'An NKL-26 AAMG may not fire into its rear VCA (Russian Vehicle Note 47.2, D1.83)',
+  description:
+    'Russian Turn 1 Prep Fire Phase on the Deep Snow test bed (T33D). The first NKL-26 stands in tK1 facing south, its rear toward the German 4-6-7 in the xK10 woods. Its AAMG may not fire into its rear VCA: the vehicle\'s "Fire MGs" at xK10 is greyed with the reason, "turn the hull first, paying Case A (Russian Vehicle Note 47.2)".',
+  build(f) {
+    const map = statics(f.engine.env(f.state)).map;
+    winterSetup(f, { 'ge.467#2': 'xK10' }, { 'ru.NKL26#1': 'tK1' }, { 'ru.NKL26#1': nearestSpine(map.hex('tK1')!.cube, 0, map.hex('tK5')!.cube) ?? 3 });
+    f.until('PFPh', { turn: 1, attacker: 'ru' });
+  },
+});
+
+/*
+ * Chapter D positions the other fixtures stop short of: an Immobile AFV's bow weapon refused at a unit entering from outside
+ * its VCA, scrounging for two Unarmed units, Armored Assault cover in the DFPh, an Armored Cupola's Fire Lane, an Armor
+ * Leader's halftrack Fire Group, a SMC manning an Abandoned halftrack, a CC capture attempt, an Overrun of a Location with no
+ * Personnel, a squad Rider beside a heroic one, and a woods entry beside a vehicle already there.
+ */
+
+/** Pass every decision of the side not moving until `side`'s own (as `FixtureBuilder.settle`), then end the move if it may. */
+function endMove(f: FixtureBuilder, side: SideId): void {
+  f.settle(side);
+  if (legalNow(f, 'vmove.stop')) f.act({ type: 'vmove.stop' });
+  f.settle(side);
+  if (legalNow(f, 'vmove.end')) f.act({ type: 'vmove.end' });
+  f.settle(side);
+  if (legalNow(f, 'move.end')) f.act({ type: 'move.end' });
+  f.settle(side);
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'states-immobile-bow-flank',
+    scenarioId: 'asl-testbed-motion',
+    title: "Vehicle states: an Immobile AFV's BMG at a unit entering from outside its VCA (D8.5)",
+    description:
+      "German Movement Phase on the Vehicles in Motion test bed. The Russian T-34 M41 in uI2 began play Immobilized (SSR 10), its VCA toward uI3, away from the German SPW 251/1 that has driven down column I to uI1. Drive the SPW into uI2: in Defensive First Fire the T-34's BMG is greyed, \"fires into its own hex only at a unit entering it from within its VCA\" (D8.5), while its turret CMG may fire at the SPW there as usual.",
+    build(f) {
+      statesSetup(f, { 'ru.T34M41#2': 'uI2', 'am.M3MT': 'uW1' }, { 'ge.spw2511': 'vI3' }, { 'ru.T34M41#2': 'uI3' });
+      const path = ['vI3', 'vI4', 'vI5', 'vI6', 'vI7', 'vI8', 'vI9', 'vI10', 'uI1'];
+      const spw = f.unit('ge', 'ge.spw2511');
+      const hexOf = (id: PieceId) => (f.state.pieces[id]!.loc as { hex: HexId }).hex;
+      for (let turn = 1; turn <= 5; turn++) {
+        f.until('MPh', { turn, attacker: 'ge' });
+        if (hexOf(spw) === 'uI1') return;
+        drive(f, spw, path.slice(path.indexOf(hexOf(spw)) + 1), true, true);
+      }
+      throw new Error('Fixture: the SPW never reached uI1');
+    },
+  },
+  {
+    id: 'states-scrounge-two-unarmed',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Scrounging a wreck with two Unarmed units beside it (D10.5, A20.551)',
+    description:
+      'German Turn 2 Rally Phase on the Vehicles in Motion test bed. The StuG IIIG in vF2 began play a wreck (SSR 7); two German 4-6-7s set up in vF1 began as Unarmed squads abandoned by the Russians (SSR 8) and walked into the wreck\'s hex in Turn 1, where an armed 4-6-7 stands. Right-click vF2: "scrounge StuG IIIG" is offered for the armed 4-6-7 once for each Unarmed squad it may rearm. On a dr of 1-3 it takes the MG as a LMG and the squad chosen is rearmed (its log line names it); on 4-6 nothing is found. Either way the wreck may not be scrounged again.',
+    build(f) {
+      statesSetup(f, {}, { 'ge.stgiiig': 'vF2', 'ge.467#2': 'vF2', 'ge.467#1': 'vF1', 'ge.467#3': 'vF1' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const unarmed = Object.values(f.state.pieces)
+        .filter((p) => p.side === 'ge' && p.loc.kind === 'hex' && p.loc.hex === 'vF1' && p.tags['abandonedBy'] !== undefined)
+        .map((p) => p.id)
+        .sort();
+      if (unarmed.length !== 2) throw new Error(`Fixture: ${unarmed.length} Unarmed German units in vF1, not two`);
+      f.move(unarmed, ['vF2']);
+      f.until('RPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'states-aa-dfph',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Armored Assault: the AFV\'s +1 in the Defensive Fire Phase (D9.31)',
+    description:
+      'German Turn 1 Defensive Fire Phase on the Vehicles in Motion test bed. In the MPh the first PzKpfw IVH drove down column I from vI4 to vI7 in Armored Assault, the 4-6-7 moving with it, and stopped there. The Russian 4-4-7 with the MMG and the 9-1 in uI1 may fire at vI7 now: the 4-6-7 still has the Stopped AFV\'s +1 TEM (D9.31; the attack\'s DRM list says so). Next German Player Turn the cover is gone with the Armored Assault mark.',
+    build(f) {
+      statesSetup(f, { 'ru.447#1': 'uI1', 'ru.L91': 'uI1', 'am.M3MT': 'uW1' }, { 'ge.pzivh#1': 'vI4', 'ge.467#1': 'vI4', 'ge.pzivh#3': 'vC4' }, { 'ge.pzivh#1': 'vI5' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const tank = f.unit('ge', 'ge.pzivh', 1);
+      f.act({ type: 'move.armoredAssault', vehicle: tank, units: [f.unit('ge', 'ge.467', 1)] });
+      f.settle('ge');
+      for (const to of ['vI5', 'vI6', 'vI7']) {
+        f.act({ type: 'move.step', to });
+        f.settle('ge');
+      }
+      endMove(f, 'ge');
+      f.until('DFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'states-al-halftrack-fg',
+    scenarioId: 'asl-testbed-motion',
+    title: "An Armor Leader directs his halftrack's Fire Group (D6.65, D3.44)",
+    description:
+      'German Turn 1 Prep Fire Phase on the Vehicles in Motion test bed. The German 9-1 Armor Leader was assigned to the CE SPW 251/1 in vI4; a 4-6-7 stands beside it on foot in the same hex. Fire the SPW\'s MGs together with the 4-6-7 at the Russian 4-4-7 in uI1: the Armor Leader\'s -1 applies to that Fire Group\'s IFT DR (D6.65 "only if their FP is added to the non-ordnance FP of his halftrack"). Fired without the halftrack\'s MGs, the 4-6-7 takes no leadership from him.',
+    build(f) {
+      statesSetup(f, { 'ru.447#3': 'uI1', 'am.M3MT': 'uW1' }, { 'ge.spw2511': 'vI4', 'ge.467#1': 'vI4', 'ge.pzivh#3': 'vC4' }, { 'ge.spw2511': 'vI5' });
+      // The German Armor Leader into the SPW; the Russian one where a timeout puts him (D3.41).
+      for (let guard = 0; guard < 8 && f.decision.kind === AL_DECISION; guard++) {
+        const assign = f.decision.owner === 'ge' ? f.engine.legalActions(f.state, 'ge').find((x) => x.type === 'armorLeader.assign') : undefined;
+        if (assign) f.act({ type: 'armorLeader.assign', al: assign['al'], vehicle: f.unit('ge', 'ge.spw2511') });
+        f.act({ type: 'armorLeader.done', ...(assign ? {} : { auto: true }) });
+      }
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'states-smc-crew',
+    scenarioId: 'asl-testbed-motion',
+    title: 'A leader mans an Abandoned halftrack as its Temporary crew (D5.42, A21.22, D5.343)',
+    description:
+      'German Turn 2 Movement Phase on the Vehicles in Motion test bed. The crew of the SPW 251/1 in vK4 Abandoned it in Turn 1 (D5.41) and has now walked out to vK3; the German 8-1 stands in vK4 beside the empty halftrack. Start the 8-1: "Enter SPW 251/1" is offered, and he mans it as a SMC crew of his own (A21.22), with its limits: a Stun Wounds him and a Recall eliminates him (D5.343).',
+    build(f) {
+      statesSetup(f, {}, { 'ge.spw2511': 'vK4', 'ge.L81': 'vK4' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const spw = f.unit('ge', 'ge.spw2511');
+      const before = new Set(Object.keys(f.state.pieces));
+      f.act({ type: 'vehicle.abandon', vehicle: spw });
+      f.settle('ge');
+      const crew = Object.values(f.state.pieces).find((p) => !before.has(p.id) && p.side === 'ge' && p.loc.kind === 'hex');
+      if (!crew) throw new Error('Fixture: no crew left the SPW');
+      f.until('MPh', { turn: 2, attacker: 'ge' });
+      f.move([crew.id], ['vK3']);
+    },
+  },
+  {
+    id: 'states-cc-capture',
+    scenarioId: 'asl-testbed-motion',
+    title: 'A CC capture attempt against an Abandoned halftrack (A21.2, A11.52)',
+    description:
+      "Russian Turn 2 Close Combat Phase on the Vehicles in Motion test bed. The German SPW 251/1 drove down column I to vI10 in Turn 1 and was Abandoned there by its crew at the start of the German Turn 2 MPh (D5.41); the crew stays beside it; the Russian 4-4-7 advanced in from uI1. Declare CC: the 4-4-7 may attack the crew, or make a Capture attempt on the halftrack (+1 Capture DRM, -1 CE as an unmanned AFV is assumed CE, A21.2). Captured, the Russian is asked whether to man it (A21.22).",
+    build(f) {
+      statesSetup(f, { 'ru.447#3': 'uI1', 'am.M3MT': 'uW1' }, { 'ge.spw2511': 'vI4', 'ge.pzivh#3': 'vC4' }, { 'ge.spw2511': 'vI5' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const spw = f.unit('ge', 'ge.spw2511');
+      drive(f, spw, ['vI5', 'vI6', 'vI7', 'vI8', 'vI9', 'vI10']);
+      // Abandoned before it moves in its next MPh (D5.41).
+      f.until('MPh', { turn: 2, attacker: 'ge' });
+      f.act({ type: 'vehicle.abandon', vehicle: spw });
+      f.settle('ge');
+      f.until('APh', { turn: 2, attacker: 'ru' });
+      f.advance([f.unit('ru', 'ru.447', 3)], 'vI10');
+      f.until('CCPh', { turn: 2, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'ovr-no-personnel',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'Overrun of a Location with no Personnel: a left LMG (A9.74, D7.17)',
+    description:
+      'German Movement Phase on the Overrun test bed. The first PzKpfw IVH stands in v U10; in the Russian MPh the 4-4-7 in u U1 beside it left its LMG there and moved away. Start the tank and Overrun u U1: a fully-tracked AFV may overrun a Location holding only a visible SW (A9.74). The LMG is destroyed, and the OVR DR is made for its own malfunction only (D7.17), the log line reading "(no Personnel)".',
+    build(f) {
+      overrunSetup(f, { 'ru.447#2': 'uU1' }, { 'ge.pzivh#1': 'vU3' });
+      const turn = driveOverTurns(f, f.unit('ge', 'ge.pzivh', 1), 'vU10');
+      f.until('MPh', { turn, attacker: 'ru' });
+      const sq = f.unit('ru', 'ru.447', 2);
+      f.act({ type: 'move.start', units: [sq] });
+      f.settle('ru');
+      f.act({ type: 'move.drop', sw: f.sw('ru', 'ru.LMG') });
+      f.settle('ru');
+      for (const to of ['uT1', 'uS1']) {
+        if (!legalNow(f, 'move.step') || f.engine.validate(f.state, { type: 'move.step', to, side: 'ru', decisionId: f.decision.id } as Action)) break;
+        f.act({ type: 'move.step', to });
+        f.settle('ru');
+      }
+      endMove(f, 'ru');
+      f.until('MPh', { turn: turn + 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'states-woods-first-entry',
+    scenarioId: 'asl-testbed-motion',
+    title: 'Into woods as the first hex of the MPh, beside a vehicle already there: half or all MP (B13.41, D2.7)',
+    description:
+      'Russian Turn 1 Movement Phase on the Vehicles in Motion test bed. The first T-34 M41 set up in the uU3 woods; the T-34/85 stands in uU2 facing it and has just started. Right-click uU3: the entry is offered at half its MP allotment and at all its MP (all MP is open only as the first hex of its MPh, and a Bog Check follows either way; B13.41, D2.7). The vehicle already in the woods changes neither choice.',
+    build(f) {
+      statesSetup(f, { 'ru.T34M41#1': 'uU3', 'ru.T3485': 'uU2' }, {}, { 'ru.T3485': 'uU3' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+      f.act({ type: 'vmove.start', vehicle: f.unit('ru', 'ru.T3485') });
+      f.settle('ru');
+    },
+  },
+);
+
+DEV_FIXTURES.push({
+  id: 'transports-smg-vca',
+  scenarioId: 'asl-testbed-transports',
+  title: 'The SPW 251/sMG\'s "CMG: VCA Only" (D1.82, German Vehicle Note 58)',
+  description:
+    'German Turn 1 Prep Fire Phase on the Transports test bed (T30). The SPW 251/sMG stands in wO8 facing north, away from the British on board x, its 2-4-7 HS aboard. Its CMG fires only within the Vehicle Covered Arc wherever the turret points: "Fire MGs" at a British hex to the south is greyed with that reason (D1.82); turning the hull (Case A) brings them into its VCA.',
+  build(f) {
+    const map = statics(f.engine.env(f.state)).map;
+    const ge = (def: string, n = 1) => f.unit('ge', def, n);
+    const [smg, hs] = [ge('ge.spw251mg'), ge('ge.247h')];
+    const dflt = f.engine.legalActions(f.state, 'ge').find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, { vca: number }> };
+    f.setup('ge', { [smg]: 'wO8', [hs]: 'wO8' }, {}, { noCz: 'all', aboard: { [hs]: { vehicle: smg } }, vehicles: { ...(dflt.vehicles ?? {}), [smg]: { vca: nearestSpine(map.hex('wO8')!.cube, 0, map.hex('wO1')!.cube) ?? 0 } } });
+    f.setup('br', {}, {}, { noCz: 'all' });
+    f.until('PFPh', { turn: 1, attacker: 'ge' });
+  },
+});
+
+DEV_FIXTURES.push({
+  id: 'transports-cc-truck',
+  scenarioId: 'asl-testbed-transports',
+  title: 'Close Combat against a truck: -3 vs an unarmored vehicle (A11.5, D6.7)',
+  description:
+    'British Close Combat Phase on the Transports test bed (T30). The German Opel truck stands alone in wQ10; a British 4-5-8 walked up beside it and advanced into its hex in the APh. Attack the truck in the Close Combat panel: the attack card shows "-3 vs unarmored vehicle" with the other vehicle DRM.',
+  build(f) {
+    const sq = f.unit('br', 'br.458', 4);
+    transportsSetup(f, { 'ge.opel': 'wQ10' });
+    const map = statics(f.engine.env(f.state)).map;
+    const at = () => (f.state.pieces[sq]!.loc as { hex: HexId }).hex;
+    for (let turn = 1; turn <= 4; turn++) {
+      f.until('MPh', { turn, attacker: 'br' });
+      if (!map.neighbors(at()).includes('wQ10')) walkOn(f, [sq], openPath(f, at(), 'wQ10').slice(0, -1));
+      if (map.neighbors(at()).includes('wQ10')) {
+        f.until('APh', { turn, attacker: 'br' });
+        f.advance([sq], 'wQ10');
+        f.settle('br');
+        f.until('CCPh', { turn, attacker: 'br' });
+        return;
+      }
+    }
+    throw new Error('Fixture: the 4-5-8 never reached the Opel');
+  },
+});
+
+/* An Armored Cupola's Fire Lane (Q&A to A9.22 & D9.5), and a squad Rider beside a heroic one (A15.23). */
+DEV_FIXTURES.push(
+  {
+    id: 'cupola-fire-lane',
+    scenarioId: 'asl-testbed-motion-dug-in',
+    title: "An Armored Cupola's CMG lays a Fire Lane (A9.22, D9.5)",
+    description:
+      'Russian Turn 1 Movement Phase on the Entrenched Armor test bed (T29D). The German Armored Cupola stands in vI4 (SSR 13), its CMG manned by its Infantry crew; the Russian 4-4-7 in uI1 is about to walk up column I, the Hex Grain that runs straight to it. Move the 4-4-7 to vI10, vI9 and vI8: once it is within the CMG\'s Normal Range, the German Defensive First Fire with the cupola\'s CMG offers "Fire Lane" along that grain (an Armored Cupola\'s MG may lay one, though a Dug-In tank\'s may not; Q&A to A9.22 & D9.5).',
+    build(f) {
+      statesSetup(f, { 'ru.447#3': 'uI1', 'am.M3MT': 'uW1' }, { 'ge.cupola.pzivh': 'vI4', 'ge.pzivh#2': 'vC4' }, { 'ge.cupola.pzivh': 'vI5' });
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'hero-rider-squad',
+    scenarioId: 'asl-testbed-ordnance',
+    title: 'A heroic leader and a squad riding a PzKpfw IVJ: only the hero fires its AAMG (A15.23, D6.2)',
+    description:
+      'German Turn 2 Prep Fire Phase on the ordnance test bed (September 1944). The German 9-1, heroic by SSR 1, and a 4-6-7 climbed onto the PzKpfw IVJ in P1 as Riders in the German Turn 1 MPh; the American M8 armored car stopped in R2, two hexes away. Fire the AAMG at R2 with the 9-1: allowed ("A hero is the only unit which may fire an AFV AAMG while a Rider", A15.23). With the 4-6-7 it is refused with that reason; the 4-6-7 may fire its own FP as a Rider (D6.2, halved).',
+    build(f) {
+      ordnanceSetup(f, { 'ge.L91#1': 'uP1', 'ge.pzivj#1': 'uP1', 'ge.467#1': 'uP1' });
+      ordnanceEntry(f, { 'am.M8AC#1': 2 });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+      driveToward(f, 'am.M8AC', 'uR2', 'uGG2', false);
+      endMove(f, 'am');
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+      const leader = f.unit('ge', 'ge.L91');
+      if (f.state.pieces[leader]!.tags['heroic'] !== true) throw new Error('Fixture: the German 9-1 in P1 is not heroic (SSR 1)');
+      for (const unit of [leader, f.unit('ge', 'ge.467', 1)]) {
+        f.act({ type: 'move.start', units: [unit] });
+        f.settle('ge');
+        f.act({ type: 'move.ride', vehicle: f.unit('ge', 'ge.pzivj') });
+        endMove(f, 'ge');
+      }
+      f.until('MPh', { turn: 2, attacker: 'am' });
+      if ((f.state.pieces[f.unit('am', 'am.M8AC')]!.loc as { hex?: HexId }).hex !== 'uR2') {
+        driveToward(f, 'am.M8AC', 'uR2', 'uGG2', false);
+        endMove(f, 'am');
+      }
+      f.until('PFPh', { turn: 2, attacker: 'ge' });
+    },
+  },
+);
+
+/*
+ * A To Kill DR against a wreck (D10.1): the German AFVs fire at the StuG wreck one after another until one hits, so the
+ * position holds the To Kill line whatever the dice of the match. No hex of board u sees vF2; a wreck may be attacked by
+ * either side.
+ */
+DEV_FIXTURES.push({
+  id: 'states-wreck-to-kill',
+  scenarioId: 'asl-testbed-motion',
+  title: 'Firing at a wreck: a hit and its To Kill DR (D10.1)',
+  description:
+    'German Turn 1 Prep Fire Phase on the Vehicles in Motion test bed. The StuG IIIG in vF2 began play a wreck (SSR 7); "a non-burning wreck may be attacked by either side" (D10.1). The German AFVs around it (vE2, vG2, vE3, vG3, vF3) have fired the Vehicle Target Type at it, one after another, until one hit: the log shows that hit and its To Kill DR, the wreck treated as the StuG it was; a successful To Kill DR may only set it burning. The others may still fire at it.',
+  build(f) {
+    const ge = (def: string, n = 1) => f.unit('ge', def, n);
+    const firers = [ge('ge.pzivh', 1), ge('ge.pzivh', 2), ge('ge.pzivh', 3), ge('ge.pziiin'), ge('ge.mardiiih')];
+    f.setup('ru', {}, {}, { noCz: 'all' });
+    f.setup('ge', { [ge('ge.stgiiig')]: 'vF2', [firers[0]!]: 'vE2', [firers[1]!]: 'vG2', [firers[2]!]: 'vE3', [firers[3]!]: 'vG3', [firers[4]!]: 'vF3' }, {}, { noCz: 'all' });
+    f.until('PFPh', { turn: 1, attacker: 'ge' });
+    const wreck = ge('ge.stgiiig');
+    const toKill = () => f.events.some((e) => e.type === 'dice.rolled' && /To Kill/.test((e.payload as { label: string }).label));
+    for (const w of firers) {
+      for (let rof = 0; rof < 4 && !toKill() && f.state.pieces[wreck]!.tags['burning'] !== true; rof++) {
+        // The turret turned to it where it must (C3.22).
+        const shot = [undefined, 0, 1, 2, 3, 4, 5]
+          .map((ca) => ({ weapon: w, target: 'vF2', targetType: 'VTT', ...(ca === undefined ? {} : { ca }) }))
+          .find((s) => !f.engine.validate(f.state, { type: 'fire.ordnance', shot: s, side: 'ge', decisionId: f.decision.id } as Action));
+        if (!shot) break;
+        f.act({ type: 'fire.ordnance', shot });
+        f.settle('ge');
+      }
+      if (toKill()) return;
+    }
+    throw new Error('Fixture: no German shot hit the StuG wreck');
+  },
+});
+
+/**
+ * `k` of `side`'s other vehicles (not `skip`) each start and try their smoke dispenser (D13.3), then end their move: `k` dr
+ * rolled before what the fixture is after, so a fixture may take another way through the dice of the match.
+ */
+function smokeBurn(f: FixtureBuilder, side: SideId, skip: PieceId[], k: number): void {
+  let done = 0;
+  for (const v of Object.values(f.state.pieces).filter((p) => p.side === side && p.loc.kind === 'hex' && !skip.includes(p.id)).map((p) => p.id).sort()) {
+    if (done >= k) return;
+    if (!f.engine.legalActions(f.state, side).some((a) => a.type === 'vmove.start' && a['vehicle'] === v)) continue;
+    f.act({ type: 'vmove.start', vehicle: v });
+    f.settle(side);
+    const smoke = f.engine.legalActions(f.state, side).find((a) => a.type === 'vmove.smoke' && a['target'] === undefined);
+    if (smoke) {
+      f.act({ type: 'vmove.smoke', ...(smoke['kind'] ? { kind: smoke['kind'] } : {}) });
+      done++;
+    }
+    endMove(f, side);
+  }
+  // Then its Infantry's smoke grenades (A24.1), a dr each.
+  for (const u of Object.values(f.state.pieces).filter((p) => p.side === side && p.loc.kind === 'hex' && !skip.includes(p.id)).map((p) => p.id).sort()) {
+    if (done >= k) return;
+    if (!f.engine.legalActions(f.state, side).some((a) => a.type === 'move.start' && Array.isArray(a['units']) && (a['units'] as PieceId[]).length === 1 && (a['units'] as PieceId[])[0] === u)) continue;
+    f.act({ type: 'move.start', units: [u] });
+    f.settle(side);
+    const smoke = f.engine.legalActions(f.state, side).find((a) => a.type === 'move.smoke');
+    if (smoke) {
+      const { side: _s, decisionId: _d, ...rest } = smoke;
+      f.act(rest as Step);
+      done++;
+    }
+    endMove(f, side);
+  }
+  if (done < k) throw new Error(`Fixture: only ${done} smoke dispensers and grenades to try`);
+}
+
+/** Turn the moving `vehicle` in place until its step into `to` (with `extra`) is open; the other side passes its fire. */
+function turnFor(f: FixtureBuilder, vehicle: PieceId, to: HexId, extra: Record<string, unknown> = {}): void {
+  const side = f.state.pieces[vehicle]!.side;
+  const open = (s: GameState) => !f.engine.validate(s, { type: 'move.step', to, ...extra, side, decisionId: f.engine.currentDecision(s)!.id } as Action);
+  for (let i = 0; i < 6 && !open(f.state); i++) {
+    f.act({ type: 'vmove.turn', vca: ((f.state.pieces[vehicle]!.tags['vca'] as number) + 1) % 6 });
+    f.settle(side);
+  }
+}
+
+/*
+ * Overrun positions whose dice decide whether they are reached (D7.1, D7.212, A12.41, D8.2): each tries again with other
+ * German vehicles' smoke dispenser dr rolled first, until the dice give the position.
+ */
+DEV_FIXTURES.push(
+  {
+    id: 'ovr-final-fire-fpf',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'After an Overrun, a squad marked Final Fire must react: FPF, CC or TPBF (D7.212, D7.221)',
+    description:
+      'German Movement Phase on the Overrun test bed. The first PzKpfw IVH stood in v U10; this MPh the Russian 4-4-7 beneath the foxhole in u U1 fired at it as it turned in place until it was marked Final Fire, and the tank has overrun u U1. The 4-4-7 came through the OVR in Good Order, so it must now make Reaction Fire: FPF (its DR a NMC), CC Reaction Fire (PAATC, CCV -1 for its Final Fire marker) or TPBF. The Russian Pass is greyed with D7.212\'s reason until it does.',
+    build(f) {
+      // Beneath a foxhole in u U1 (B27.3), the squad most often comes through the OVR in Good Order.
+      overrunSetup(f, { 'ru.447#2': 'uU1' }, { 'ge.pzivh#1': 'vU3' }, { foxholes: ['uU1', 'uV2', 'uS1'], beneath: ['ru.447#2'] });
+      const tank = f.unit('ge', 'ge.pzivh', 1);
+      const sq = f.unit('ru', 'ru.447', 2);
+      driveOverTurns(f, tank, 'vU10');
+      firstWay(
+        f,
+        [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => (x: FixtureBuilder) => {
+          smokeBurn(x, 'ge', [tank], k);
+          fireAtTurning(x, tank, sq, 'final');
+          turnFor(x, tank, 'uU1', { vovr: {} });
+          const from = x.events.length;
+          x.act({ type: 'move.step', to: 'uU1', vovr: {} });
+          for (let guard = 0; guard < 20; guard++) {
+            const d = x.decision;
+            const resolved = x.events.slice(from).some((e) => e.type === 'asl.ovr.resolved');
+            if (d.kind === 'asl.cz.window') x.act({ type: 'cz.window', choice: (d.data as { fallback: unknown }).fallback });
+            // Defensive First Fire at the entry, before the OVR resolves: passed.
+            else if (!resolved && d.kind === 'firstFire' && d.owner === 'ru') x.act({ type: 'defPass' });
+            else if (d.kind === 'asl.ovr.prevention') x.act({ type: 'ovr.preventPass' });
+            else if (d.kind === 'gunDuel') x.act({ type: 'gunDuel.decline' });
+            else break;
+          }
+          const p = x.state.pieces[sq];
+          if (!p || p.loc.kind !== 'hex' || p.tags['broken'] === true) throw new Error('Fixture: the OVR broke or eliminated the 4-4-7');
+          const d = x.decision;
+          if (d.kind !== 'firstFire' || d.owner !== 'ru' || !x.engine.validate(x.state, { type: 'defPass', side: 'ru', decisionId: d.id } as Action))
+            throw new Error(`Fixture: no mandatory Reaction Fire (${d.kind} of ${d.owner}; ${JSON.stringify(p.tags)})`);
+        }),
+      );
+    },
+  },
+  {
+    id: 'ovr-hidden-paatc',
+    scenarioId: 'asl-testbed-motion-overrun',
+    title: 'A hidden squad\'s PAATC as a tank enters its woods, and the Overrun after it (A12.41, D7.1)',
+    description:
+      'German Movement Phase on the Overrun test bed. The second PzKpfw IVH drove to v D10 in the turns before and has just entered the u C1 woods, which looked empty: the Russian 4-4-7 set up HIP there took its PAATC as it entered (the log shows the PAATC and the tank\'s Bog Check, passed). Passed, the squad stays hidden; failed, it is revealed. "Overrun here" now attacks the Location (as Area Fire against a unit still hidden), for a fourth of the tank\'s MP.',
+    build(f) {
+      overrunSetup(f, { 'ru.447#3': 'uD1', 'ru.447#4': 'uC1' }, { 'ge.pzivh#2': 'vC4' }, { hidden: ['ru.447#4'], concealed: ['ru.447#3'] });
+      const tank = f.unit('ge', 'ge.pzivh', 2);
+      driveOverTurns(f, tank, 'vD10');
+      firstWay(
+        f,
+        [0, 1, 2, 3, 4, 5].map((k) => (x: FixtureBuilder) => {
+          smokeBurn(x, 'ge', [tank], k);
+          x.act({ type: 'vmove.start', vehicle: tank });
+          x.settle('ge');
+          turnFor(x, tank, 'uC1');
+          const from = x.events.length;
+          x.act({ type: 'move.step', to: 'uC1' });
+          x.settle('ge');
+          if (!x.events.slice(from).some((e) => e.type === 'asl.ovr.paatc')) throw new Error('Fixture: no PAATC');
+          if (x.state.pieces[tank]!.tags['bog'] !== undefined || (x.state.pieces[tank]!.loc as { hex: HexId }).hex !== 'uC1') throw new Error('Fixture: the tank bogged in uC1');
+        }),
+      );
+    },
+  },
+);
+
+/*
+ * The M3A1's inherent BAZ in counter form (U.S. Vehicle Note Z): on the 1943 Transports test bed the Lend-Lease M3A1 gives its
+ * inherent BAZ counter form in the Russian Prep Fire Phase, ready to fire from the wheel like any SW.
+ */
+DEV_FIXTURES.push({
+  id: 'note-z-bazooka',
+  scenarioId: 'asl-testbed-transports-1943',
+  title: "The M3A1's inherent BAZ takes counter form for its crew to fire (U.S. Vehicle Note Z)",
+  description:
+    'Russian Turn 1 Prep Fire Phase on the 1943 Transports test bed. The Lend-Lease M3A1 halftrack in x Q2, a 4-4-7 and its LMG aboard as Passengers, has given its inherent BAZ counter form ("fire the inherent BAZ" on its wheel): the BAZ 43 is among its weapons and takes 1 PP of its room. Its crew fires it as any SW, only as a Desperation attack whose Backblast falls on the 4-4-7 (C13.8-.81); none of the halftrack\'s other armament fires this Player Turn, and at the end of the phase the BAZ is inherent again.',
+  build(f) {
+    transports1943Setup(f);
+    f.until('PFPh', { turn: 1, attacker: 'ru' });
+    f.act({ type: 'inherentSw.form', vehicle: f.unit('ru', 'am.M3A1ht') });
+  },
+});
+
+/*
+ * A shot at a trailer (ASLRB C10.41; British Vehicle Notes 38, 39): on the Transports test bed with a PaK 40, the German Gun in w
+ * R9 sees the side of the Churchill Crocodile in x R3, its fuel trailer in tow.
+ */
+DEV_FIXTURES.push({
+  id: 'trailer-target',
+  scenarioId: 'asl-testbed-transports-trailer',
+  title: 'A PaK 40 fires at the Churchill Crocodile\'s trailer (ASLRB C10.41)',
+  description:
+    'German Turn 1 Prep Fire Phase on the T30TR test bed. The 75mm PaK 40 in w R9 has the Churchill Crocodile in x R3 in its Covered Arc, side on: its wheel lists each Vehicle Target Type shot again "· at the trailer" (+3 To Hit; only through a side Target Facing). A hit on the trailer is resolved against its own AF 6; an immobilized trailer stops the Churchill until it disconnects it (British Vehicle Note 38). A rear hull hit, or a miss by one followed by a dr of 1, strikes the trailer too.',
+  build(f) {
+    const map = statics(f.engine.env(f.state)).map;
+    const cube = (h: HexId) => map.hex(h)!.cube;
+    const [gunHex, crocHex] = ['wR9' as HexId, 'xR3' as HexId];
+    // The Churchill's VCA shows the Gun a side Target Facing: neither its front nor its rear arc holds the Gun's hex.
+    const vca = [0, 1, 2, 3, 4, 5].find((c) => !inCoveredArc(cube(crocHex), c, cube(gunHex)) && !inCoveredArc(cube(crocHex), (c + 3) % 6, cube(gunHex)));
+    if (vca === undefined) throw new Error('Fixture: no VCA shows the Gun the Churchill\'s side');
+    transportsSetup(f, { 'ge.228c': gunHex }, () => ({}), { guns: { [f.sw('ge', 'ge.AT75L')]: { ca: caFacing(f, gunHex, [crocHex]) } }, br: { [f.unit('br', 'br.churcroc')]: crocHex }, brVehicles: { [f.unit('br', 'br.churcroc')]: { vca } } });
+    f.until('PFPh', { turn: 1, attacker: 'ge' });
+  },
+});
+
+// ---------------------------------------------------------------- T27T: OP tanks (ASLRB H1.46)
+const BR_T27T: [string, string][] = [
+  ['br.L91#1', 'uI4'], ['br.457#1', 'uI4'], ['br.457#2', 'uK5'], ['br.457#3', 'uM5'], ['br.447#1', 'uQ6'], ['br.447#2', 'uN6'],
+];
+const GE_T27T: [string, string][] = [['ge.L91#1', 'vL7'], ['ge.467#1', 'vL7'], ['ge.467#2', 'vR7'], ['ge.467#3', 'vE7'], ['ge.467#4', 'vF7']];
+/** T27T's setup: the infantry where the lists put them, each OP tank where the engine sets it up by default. */
+function opTankSetup(f: FixtureBuilder) {
+  const at = (side: SideId, list: [string, string][]) => Object.fromEntries(list.map(([k, hex]) => [byKey(f, side, k), hex])) as Record<PieceId, HexId>;
+  f.setup('br', at('br', BR_T27T), {}, { noCz: 'all' });
+  f.setup('ge', at('ge', GE_T27T), {}, { noCz: 'all' });
+}
+DEV_FIXTURES.push(
+  {
+    id: 'op-tank-call',
+    scenarioId: 'asl-testbed-op-tank',
+    title: 'An OP tank calls its battery (H1.461, C1.6 EXC)',
+    description:
+      'German Turn 1 Prep Fire Phase. Right-click the PzKpfw IVJ: it is the PzKpfw IV OP, and "Radio Contact (150mm battery)" is its inherent Observer\'s call on the tank\'s own radio, Buttoned Up with no penalty (H1.462). Made, a Battery Access chit is drawn; the tank is marked Prep Fire and may not move in the MPh (Q&A to C1.6). In the British Player Turn the Cromwell OP calls its 88mm battery the same way, +1 to its Accuracy dr while BU (H1.4641); its MA is a 4 FP CMG with ROF 1, no 75mm Gun (H1.464).',
+    build(f) {
+      opTankSetup(f);
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'op-tank-observer',
+    scenarioId: 'asl-testbed-op-tank',
+    title: 'The OP tank\'s Observer leaves it, and re-enters (H1.461)',
+    description:
+      'German Turn 1 Movement Phase. Right-click the PzKpfw IVJ (the PzKpfw IV OP): "its Observer leaves the tank" puts an 8-0 leader beneath it, all his MF spent; the radio stays in the tank, which cannot Observe until he re-enters. Next German MPh right-click the 8-0: "re-enter … as its Observer" takes him back in. Greyed once the tank has moved, fired or is in Motion (D5.41).',
+    build(f) {
+      opTankSetup(f);
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+);
+
+// ---------------------------------------------------------------- Chapter D positions no other fixture reaches
+/** `def#n` keys to piece ids (`f.unit`). */
+const unitsAt = (f: FixtureBuilder, side: SideId, units: Record<string, HexId>) => Object.fromEntries(Object.entries(units).map(([k, hex]) => [byKey(f, side, k), hex])) as Record<PieceId, HexId>;
+
+/**
+ * T30DP: the units named ("def#n" to a hex) where given, the rest where the engine puts them; `aboard` names the Passengers of
+ * the German SPW 251/1 and of the Russian M3A1 halftrack (set up in their vehicle's hex). Every unit unconcealed.
+ */
+function paxSetup(f: FixtureBuilder, ge: Record<string, HexId>, ru: Record<string, HexId>, aboard: { ge?: string[]; ru?: string[] } = {}): void {
+  const on = (side: SideId, vehicle: string, keys: string[] = []) => Object.fromEntries(keys.map((k) => [byKey(f, side, k), { vehicle: f.unit(side, vehicle) }]));
+  f.setup('ge', unitsAt(f, 'ge', ge), {}, { noCz: 'all', aboard: on('ge', 'ge.spw2511', aboard.ge) });
+  f.setup('ru', unitsAt(f, 'ru', ru), {}, { noCz: 'all', aboard: on('ru', 'am.M3A1ht', aboard.ru) });
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'dc-passenger',
+    scenarioId: 'asl-testbed-transports-1943-pax',
+    title: 'A Passenger Throws a DC from a halftrack (A23.6, D6.1)',
+    description:
+      'German Turn 1 Prep Fire Phase on the T30DP test bed. The SPW 251/1 stands in w Q10 with a 4-6-7 and its DC aboard as Passengers, CE (D6.62); a Russian 4-4-7 stands in the open in x Q1, ADJACENT. Right-click x Q1: "Throw DC" offers the Passenger as thrower, its hint giving the thrower\'s own penalties for throwing from a vehicle.',
+    build(f) {
+      paxSetup(f, { 'ge.spw2511#1': 'wQ10', 'ge.467#4': 'wQ10' }, { 'ru.447#4': 'xQ1' }, { ge: ['ge.467#4'] });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'obs-halftrack',
+    scenarioId: 'asl-testbed-transports-1943-pax',
+    title: 'A leader observes for his battery from a CE halftrack (C1.6, D6.62)',
+    description:
+      'German Turn 1 Prep Fire Phase on the T30DP test bed. The German 9-1 with the radio of a 100+mm battery is a Passenger of the SPW 251/1 in w Q8, its Passengers CE. Right-click the halftrack (or the 9-1): "Radio Contact" is offered, an Observer in an AFV must be CE to spot (C1.6). Button the Passengers Up in the German MPh: from the next Prep Fire Phase the call is greyed with that reason until they are CE again.',
+    build(f) {
+      paxSetup(f, { 'ge.spw2511#1': 'wQ8', 'ge.L91#1': 'wQ8' }, {}, { ge: ['ge.L91#1'] });
+      f.until('PFPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
+    id: 'bazooka-no-room',
+    scenarioId: 'asl-testbed-transports-1943-pax',
+    title: 'No room for the inherent BAZ: the M3A1 is full (U.S. Vehicle Note Z, D6.1)',
+    description:
+      'Russian Turn 1 Prep Fire Phase on the T30DP test bed. The Lend-Lease M3A1 in x Q2 carries a 4-4-7 and a 2-3-7 as Passengers: 15 PP, all of its capacity. Its inherent BAZ "must remain inherent if the vehicle currently has no unused PP": "fire the inherent BAZ" on its wheel is greyed with that reason. Unload the half-squad in the MPh and it may take counter form in a later phase.',
+    build(f) {
+      paxSetup(f, {}, { 'am.M3A1ht#1': 'xQ2', 'ru.447#4': 'xQ2', 'ru.237h#1': 'xQ2' }, { ru: ['ru.447#4', 'ru.237h#1'] });
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+);
+
+/**
+ * T33DC: the Germans with the units named ("def#n" to a hex) and `wire` an open Wire counter in that hex; the Russian Cavalry
+ * mounted: the 4-4-7 with the DC on the first squad Horse in `dcHex`, the other on the second in `driftHex`; the rest where the
+ * engine puts them. Every unit unconcealed.
+ */
+function snowCavalrySetup(f: FixtureBuilder, ge: Record<string, HexId>, dcHex: HexId, driftHex: HexId, wire?: HexId): void {
+  if (wire) f.fortPlace([{ kind: 'wire', hex: wire, hidden: false }]);
+  f.setup('ge', unitsAt(f, 'ge', ge), {}, { noCz: 'all' });
+  const [dc, other, h1, h2] = [f.unit('ru', 'ru.447', 5), f.unit('ru', 'ru.447', 6), f.unit('ru', 'x.horse3', 1), f.unit('ru', 'x.horse3', 2)];
+  f.setup('ru', { [dc]: dcHex, [h1]: dcHex, [other]: driftHex, [h2]: driftHex }, {}, { noCz: 'all', mounted: { [dc]: h1, [other]: h2 } });
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'drift-gallop',
+    scenarioId: 'asl-testbed-deep-snow-cavalry',
+    title: 'Cavalry at a Drift in Deep Snow: no Gallop off a plowed road; the crossing takes ALL its MF (E3.733, D2.7, E3.752)',
+    description:
+      'Russian Turn 1 Movement Phase on the T33DC test bed. A mounted 4-4-7 waits in x CC5, beside the CC4-CC5 Drift, in Deep Snow with no plowed road. Start it: "Gallop" is greyed, "In Deep Snow Cavalry Gallops only across plowed road hexsides (ASLRB E3.733)". Cross into CC4: the Drift takes ALL its MF (E3.752), so its move ends there (D2.7: further movement is NA, even by a Gallop). The next MPh it moves on at its normal MF.',
+    build(f) {
+      snowCavalrySetup(f, {}, 'xK8', 'xCC5');
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'wire-cavalry',
+    scenarioId: 'asl-testbed-deep-snow-cavalry',
+    title: 'Cavalry may not enter Wire (B26.42)',
+    description:
+      'Russian Turn 1 Movement Phase on the T33DC test bed. The German Wire counter lies open in x CC6; a mounted 4-4-7 waits beside it in x CC5. Start it: the step into CC6 is refused, "Cavalry may not enter a Wire Location (ASLRB B26.42)"; on foot it could enter (B26.4).',
+    build(f) {
+      snowCavalrySetup(f, {}, 'xK8', 'xCC5', 'xCC6');
+      f.until('MPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+  {
+    id: 'dc-cavalry',
+    scenarioId: 'asl-testbed-deep-snow-cavalry',
+    title: 'Mounted Cavalry Throws a DC (A23.6, A13.4)',
+    description:
+      'Russian Turn 1 Prep Fire Phase on the T33DC test bed. A mounted 4-4-7 with a DC stands in x K8, ADJACENT to a German 4-6-7 in the open in x K7. Right-click x K7: "Throw DC" offers the Cavalry squad as thrower, its hint giving the penalties it throws with while mounted.',
+    build(f) {
+      snowCavalrySetup(f, { 'ge.467#2': 'xK7' }, 'xK8', 'xCC5');
+      f.until('PFPh', { turn: 1, attacker: 'ru' });
+    },
+  },
+);
+
+DEV_FIXTURES.push({
+  id: 'wreck-flame',
+  scenarioId: 'asl-testbed-demolition-wreck',
+  title: 'Flame and a Thrown DC at a wreck with enemy units in its Location (D10.1, A22, A22.6, A23.6)',
+  description:
+    'Russian Turn 2 Prep Fire Phase on the T19W test bed. The PSW 234/1 in u S5 began play a wreck, not burning (SSR 6); German units stand in its Location. In the Russian Turn 1 MPh the 4-4-7 with the DC walked to u R5 and the 4-4-7 with the FT to u R4, both ADJACENT to S5; each may also make a MOL Check (SSR 5). Right-click S5: the wreck may be attacked as a vehicle by the FT, by a MOL and by a Thrown DC ("Throw DC at the wreck of PSW 234/1"), besides the plain attacks on the German units there.',
+  build(f) {
+    demolitionSetup(f, { 'ru.447#4': 'uP5', 'ru.447#5': 'uP4' }, { 'ge.psw2341': 'uS5' });
+    f.until('MPh', { turn: 1, attacker: 'ru' });
+    f.move([f.unit('ru', 'ru.447', 4)], ['uQ5', 'uR5']);
+    f.move([f.unit('ru', 'ru.447', 5)], ['uQ4', 'uR4']);
+    f.until('PFPh', { turn: 2, attacker: 'ru' });
+  },
+});
+
+DEV_FIXTURES.push({
+  id: 'marder-ce',
+  scenarioId: 'asl-testbed-motion',
+  title: 'The Marder III(t)H\'s CE DRM by Target Facing: +3 through its front from 1943 (D5.31, German Vehicle Note G)',
+  description:
+    'Russian Turn 1 Prep Fire Phase on the Vehicles in Motion test bed (T29, June 1944). The Marder III(t)H stands CE in v T4 facing south: the Russian 4-4-7 with the MMG in u W1 sees its front Target Facing, the 4-4-7 with the LMG in u Y1 its side. Fire each MG at v T4: through the front its gunshield gives the crew +3 instead of the normal +2 CE DRM (German Vehicle Note G); through the side the normal +2 applies.',
+  build(f) {
+    statesSetup(f, { 'ru.447#1': 'uW1', 'ru.447#2': 'uY1' }, { 'ge.mardiiih': 'vT4' }, { 'ge.mardiiih': 3 }, false, ['ge.mardiiih']);
+    f.until('PFPh', { turn: 1, attacker: 'ru' });
+  },
+});
+
+/**
+ * T32LA: the Germans with the units named ("def#n" to a hex), the Americans likewise, each American vehicle named in `vca`
+ * turned to that VCA; the rest where the engine puts them. Every unit unconcealed.
+ */
+function afvCargoSetup(f: FixtureBuilder, ge: Record<string, HexId>, am: Record<string, HexId>, vca: Record<string, number>): void {
+  f.setup('ge', unitsAt(f, 'ge', ge), {}, { noCz: 'all' });
+  const dflt = f.engine.legalActions(f.state, 'am').find((a) => a.type === 'setup.place') as unknown as { vehicles?: Record<PieceId, Record<string, unknown>> };
+  const turned = Object.fromEntries(Object.entries(vca).map(([k, v]) => [byKey(f, 'am', k), { ...dflt.vehicles?.[byKey(f, 'am', k)], vca: v }]));
+  f.setup('am', unitsAt(f, 'am', am), {}, { noCz: 'all', guns: gunsInView(f, 'am'), vehicles: { ...(dflt.vehicles ?? {}), ...turned } });
+}
+
+DEV_FIXTURES.push(
+  {
+    id: 'lvt-afv-cargo',
+    scenarioId: 'asl-testbed-water-cargo-afv',
+    title: 'An AFV of ≤ 4 tons drives aboard the LVT4; one over 4 tons may not (U.S. Vehicle Note 51)',
+    description:
+      'American Turn 1 Movement Phase on the T32LA test bed. The LVT4 stands Stopped on the west bank in y H5 facing south; the 4-ton Carrier A waits in y H4 facing it, and the bare M5(a) halftrack (8.5 tons) in y H6 facing north. Make the LVT4 CE; move the Carrier into H5 and drive it aboard (30 PP of the LVT\'s capacity, ¼ of its MP + CoT + stop). The M5(a)\'s "Drive aboard" is refused: the LVT4 carries only a vehicle of ≤ 4 tons.',
+    build(f) {
+      afvCargoSetup(f, {}, { 'am.LVT4#1': 'yH5', 'br.carra#1': 'yH4', 'br.m5a#2': 'yH6' }, { 'am.LVT4#1': 3, 'br.carra#1': 3, 'br.m5a#2': 0 });
+      f.until('MPh', { turn: 1, attacker: 'am' });
+    },
+  },
+  {
+    id: 'm5a',
+    scenarioId: 'asl-testbed-water-cargo-afv',
+    title: 'The M5(a), armed with its optional MA and bare (British Vehicle Note I, D1.84, D5.1)',
+    description:
+      'American Turn 1 Prep Fire Phase on the T32LA test bed. The first M5(a) in y J2 was set up with its optional MA, a U.S. .30-cal MMG as its 4 FP AAMG (ROF 1): it has an Inherent crew (CS# 5) and may fire it at the German 4-6-7 in y Q3, seven hexes away. The second, in y I3, has none: an unarmed vehicle with only a Driver, it has no fire to offer, no crew to Abandon it and no armament to Remove.',
+    build(f) {
+      afvCargoSetup(f, { 'ge.467#2': 'yQ3' }, { 'br.m5a#1': 'yJ2', 'br.m5a#2': 'yI3' }, {});
+      f.until('PFPh', { turn: 1, attacker: 'am' });
+    },
+  },
+);
+
+/*
+ * A hero Rider repairs the AAMG (D3.7, A15.23). A hero never breaks (A15.2: a failed MC wounds him), so the Rider refused here
+ * is one who is not a hero.
+ */
+DEV_FIXTURES.push({
+  id: 'hero-repair',
+  scenarioId: 'asl-testbed-ordnance',
+  title: 'A hero Rider repairs the AAMG; no other Rider may (D3.7, A15.23)',
+  description:
+    'German Turn 2 Rally Phase on the ordnance test bed (September 1944). In the German Turn 1 Prep Fire Phase the PzKpfw IVJ\'s crew deliberately malfunctioned its AAMG (A9.73); in the MPh the heroic 9-1 (SSR 1) and a 4-6-7 climbed onto it in P1 as Riders. Right-click the tank: "Repair AAMG (hero Rider 9-1)" is offered ("Repair of an AAMG requires a CE crew or Hero Rider", D3.7); the crew\'s own attempt is greyed while it is Buttoned Up, and the 4-6-7 may not repair it at all.',
+  build(f) {
+    ordnanceSetup(f, { 'ge.L91#1': 'uP1', 'ge.pzivj#1': 'uP1', 'ge.467#1': 'uP1' });
+    ordnanceFirstTurn(f);
+    f.until('PFPh', { turn: 1, attacker: 'ge' });
+    const tank = f.unit('ge', 'ge.pzivj');
+    const aamg = Object.values(f.state.pieces).find((p) => p.loc.kind === 'held' && p.loc.by === tank && p.defId === 'ge.pzivj.aamg');
+    if (!aamg) throw new Error('Fixture: the PzKpfw IVJ has no AAMG');
+    f.act({ type: 'sw.malfunction', sw: aamg.id });
+    f.until('MPh', { turn: 1, attacker: 'ge' });
+    const leader = f.unit('ge', 'ge.L91');
+    if (f.state.pieces[leader]!.tags['heroic'] !== true) throw new Error('Fixture: the German 9-1 in P1 is not heroic (SSR 1)');
+    for (const unit of [leader, f.unit('ge', 'ge.467', 1)]) {
+      f.act({ type: 'move.start', units: [unit] });
+      f.settle('ge');
+      f.act({ type: 'move.ride', vehicle: tank });
+      endMove(f, 'ge');
+    }
+    f.until('RPh', { turn: 2, attacker: 'ge' });
+  },
+});

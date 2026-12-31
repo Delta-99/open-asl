@@ -18,13 +18,14 @@ import {
   sparedCoords,
   terrainOf,
   turnModule,
+  type CounterDef,
   type HexTerrainSpec,
   type ScenarioDef,
 } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
-import { act, makeEngine, type PieceSpec } from '../fixtures';
+import { COUNTERS, act, makeEngine, type PieceSpec } from '../fixtures';
 import { seatStream, seatView, testBegin } from './helpers';
 
 /*
@@ -38,6 +39,8 @@ const TERRAIN: Record<string, HexTerrainSpec> = {
   yN5: { terrain: 'woods' },
 };
 const SPARE_123789 = [1, 2, 3, 1, 2, 3];
+/** The German vehicular crew counter (A1.123), for a survivor of a wreck (D5.6). */
+const GE_VEHICLE_CREW = { id: 'ge.128c', nationality: 'ge', kind: 'crew', quality: 'E', fp: 1, range: 2, morale: 8, brokenMorale: 8, selfRally: true, assaultFire: false, elrExempt: true } as const;
 
 function bed(pieces: PieceSpec[], opts: { ssr?: ScenarioDef['ssr']; seed?: string } = {}) {
   const scenario: Partial<ScenarioDef> = {
@@ -50,7 +53,7 @@ function bed(pieces: PieceSpec[], opts: { ssr?: ScenarioDef['ssr']; seed?: strin
     ],
     ssr: opts.ssr ?? [{ module: 'bombardment', params: { firer: 'ge' }, text: '' }],
   };
-  return makeEngine({ pieces, scenario, modules: ASL, extra: [testBegin], startPhase: 'setup', counters: { [CZ_DEF_ID]: CZ_DEF }, terrain: TERRAIN, seed: opts.seed ?? 'bombardment' });
+  return makeEngine({ pieces, scenario, modules: ASL, extra: [testBegin], startPhase: 'setup', counters: { [CZ_DEF_ID]: CZ_DEF, 'ge.128c': GE_VEHICLE_CREW, 'ge.pzivf2cs': { ...COUNTERS['ge.pzivf2']!, id: 'ge.pzivf2cs', cs: 7 } as CounterDef }, terrain: TERRAIN, seed: opts.seed ?? 'bombardment' });
 }
 /** Play begins: the Bombardment decision is asked (after the Sniper and Bore Sighting steps, none here). */
 function begin(engine: Engine, state: GameState) {
@@ -181,6 +184,10 @@ describe('vehicles, Fortifications and entrenched units (C1.821, C1.822, B27.3)'
     const bc = ofType(t.events, 'asl.bombard.check');
     expect(bc.find((p) => p['piece'] === 'pz')).toMatchObject({ ml: 9, drm: 1, failedBy: 3, outcome: 'eliminated' });
     expect(t.state.pieces['pz']!.tags['wreck']).toBe(true);
+    // "A vehicle failing a MC by ≥ three results in a burning wreck": its crew has no Survival DR (C7.6).
+    expect(t.state.pieces['pz']!.tags['burning']).toBe(true);
+    expect(ofType(t.events, 'asl.wreck.burning')).toContainEqual(expect.objectContaining({ vehicle: 'pz', rule: 'bombardment' }));
+    expect(ofType(t.events, 'asl.vehicle.crewSurvival').filter((p) => p['vehicle'] === 'pz')).toEqual([]);
     expect(bc.find((p) => p['piece'] === 't34')).toMatchObject({ ml: 9, drm: 0, failedBy: 1, outcome: 'immobilized' });
     expect(t.state.pieces['t34']!.tags['immob']).toBe(true);
     expect(bc.find((p) => p['what'] === 'wire')).toMatchObject({ hex: 'yL5', ml: 9, failedBy: 1, outcome: 'eliminated', secret: 'ru' });
@@ -193,6 +200,17 @@ describe('vehicles, Fortifications and entrenched units (C1.821, C1.822, B27.3)'
     expect(ge).not.toMatch(/"what":"wire"|ru\.fort1/);
     expect(JSON.stringify(seatStream(engine, s, t.events, "ru"))).toMatch(/NMC for the wire in yL5/);
     expect(ge).not.toMatch(/NMC for the wire/);
+  });
+
+  it('failed by exactly two: a wreck that does not burn, and "a destroyed vehicle\'s PRC must roll for Survival" (D5.6)', () => {
+    const { engine, state } = bed([{ id: 'pz', def: 'ge.pzivf2cs', side: 'ge', hex: 'yK5' }]);
+    // The H5 building passes on 4+4; the PzIV fails on 5+5 +1 (the firer's own, C1.54) = 11 vs 9; Crew Survival DR 2+2.
+    const t = bombard(engine, state, [4, 4, 5, 5, 2, 2]);
+    expect(ofType(t.events, 'asl.bombard.check').find((p) => p['piece'] === 'pz')).toMatchObject({ failedBy: 2, outcome: 'eliminated' });
+    expect(t.state.pieces['pz']!.tags['wreck']).toBe(true);
+    expect(t.state.pieces['pz']!.tags['burning']).toBeUndefined();
+    expect(ofType(t.events, 'asl.vehicle.crewSurvival')).toEqual([expect.objectContaining({ vehicle: 'pz', survived: true })]);
+    expect(Object.values(t.state.pieces).some((p) => p.defId === 'ge.128c' && p.loc.kind === 'hex' && p.loc.hex === 'yK5')).toBe(true);
   });
 
   it('a Dummy stack at Morale 7: a Pin or failure eliminates it, out of the other side\'s sight', () => {

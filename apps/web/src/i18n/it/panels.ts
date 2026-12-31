@@ -52,12 +52,6 @@ export const panels = {
   'panels.uninspectedCard.seenInspected': "Visto l'ultima volta durante un'ispezione, {when}:",
   'panels.uninspectedCard.neverSeen': "Visto l'ultima volta: mai mostrato a te",
   'panels.setupWeaponAssignments.nth': '{name} n. {n}',
-  'panels.setupWeaponAssignments.title': 'Assegnazione delle armi',
-  'panels.setupWeaponAssignments.hint':
-    "Scegli un portatore per ogni arma, oppure rimettila nel vassoio. Piazza prima il portatore; l'arma si sposta con lui.",
-  'panels.setupWeaponAssignments.carrierFor': 'Portatore di {weapon}',
-  'panels.setupWeaponAssignments.inTray': 'Nel vassoio',
-  'panels.setupWeaponAssignments.placeFirst': 'Piazza prima questa unità',
   'panels.shortcuts.title': 'Comandi',
   'panels.shortcuts.kicker': 'Scorciatoie',
   'panels.shortcuts.keyboard': 'Tastiera',
@@ -657,6 +651,17 @@ export const panels = {
   'panels.briefing.vcNoAreaFire': 'niente Area Fire né Long Range Fire',
   'panels.briefing.vcPbf': 'fuoco adiacente raddoppiato',
   'panels.briefing.vcTpbf': 'fuoco nello stesso esagono triplicato',
+  'panels.briefing.vcLosFirepowerVersus':
+    'le loro {units} in Good Order con una LOS verso uno qualsiasi dei {n} {label} possono applicare contro di essi almeno {margin} {fp} in più delle unità {enemy} contate allo stesso modo',
+  'panels.briefing.vcUnitsInfantryMmc': 'MMC di fanteria',
+  'panels.briefing.vcUnitsAll': 'unità',
+  'panels.briefing.vcInherentFp': 'FP intrinseco',
+  'panels.briefing.vcFp': 'FP',
+  'panels.briefing.vcNormalRange': 'solo entro la Normal Range',
+  'panels.briefing.vcHindranceReduces':
+    'ogni DRM di Hindrance diverso dallo Smoke toglie 1 FP a quell\'unità',
+  'panels.briefing.vcPerControlledHex':
+    'il totale {enemy} meno {fp} FP per ciascuno di quegli esagoni che controllano, fino a un minimo di 0',
   'panels.briefing.vcVpTallyAtEnd': 'hanno almeno {vp} VP a fine partita ({sources})',
   'panels.briefing.vcVpTallyAnyTime': 'hanno almeno {vp} VP in qualsiasi momento ({sources})',
   'panels.briefing.vcVpForEach': '{vp} VP per ogni {label}',

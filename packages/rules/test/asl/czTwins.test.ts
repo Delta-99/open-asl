@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, LoggedEvent, RuleModule } from '@asl/engine';
-import { CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, piecesModule, redactState, turnModule } from '../../src';
+import { CAV_HORSE, CZ5_DEF, CZ5_DEF_ID, CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, piecesModule, redactState, turnModule } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
 import { makeEngine, type PieceSpec } from '../fixtures';
+import type { CounterDef } from '../../src';
 import { testFire } from './helpers';
 
 /*
@@ -30,6 +31,11 @@ const TWINS: Record<string, [PieceSpec[], PieceSpec[]]> = {
     [cz('a', 'zK5'), { id: 'r1', def: 'ru.447', side: 'ru', hex: 'zK5', tags: { concealed: true } }, { id: 'r2', def: 'ru.426', side: 'ru', hex: 'zK5', tags: { concealed: true } }],
     [cz('a', 'zK5'), { id: 'r1', def: 'ru.458', side: 'ru', hex: 'zK5', tags: { concealed: true } }, { id: 'l1', def: 'ru.L91', side: 'ru', hex: 'zK5', tags: { concealed: true } }],
   ],
+  // A12.2: concealment applies to Cavalry and horses alike; a Horse seen under the "?" would tell it real.
+  'a 5/8" Dummy vs concealed Cavalry and its Horse': [
+    [{ id: 'a', def: CZ5_DEF_ID, side: 'ru', hex: 'zK5' }, { id: 'b', def: CZ5_DEF_ID, side: 'ru', hex: 'zK5' }],
+    [{ id: 'a', def: CZ5_DEF_ID, side: 'ru', hex: 'zK5' }, { id: 'hz', def: 'x.horse3', side: 'ru', hex: 'zK5' }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'zK5', tags: { concealed: true, [CAV_HORSE]: 'hz' } }],
+  ],
   'a hidden unit there or not': [
     [cz('a', 'zK5'), cz('b', 'zK5')],
     [cz('a', 'zK5'), cz('b', 'zK5'), { id: 'h1', def: 'ru.447', side: 'ru', hex: 'zK9', tags: { hip: true } }],
@@ -41,7 +47,7 @@ const bed = (ru: PieceSpec[], phase: string) =>
     scenario: { firstSide: 'ge', sides: [{ side: 'ru', name: 'Russian', nationality: 'ru', elr: 3 }, { side: 'ge', name: 'German', nationality: 'ge', elr: 3 }] },
     modules: ASL,
     startPhase: phase,
-    counters: { [CZ_DEF_ID]: CZ_DEF },
+    counters: { [CZ_DEF_ID]: CZ_DEF, [CZ5_DEF_ID]: CZ5_DEF, 'x.horse3': { id: 'x.horse3', nationality: 'x', kind: 'horse', size: 3, mf: 12 } as CounterDef, 'x.horse2': { id: 'x.horse2', nationality: 'x', kind: 'horse', size: 2, mf: 12 } as CounterDef, 'x.horse1': { id: 'x.horse1', nationality: 'x', kind: 'horse', size: 1, mf: 12 } as CounterDef },
     terrain: { zK5: woods, zK9: woods },
     pieces: [...ru, ...GERMANS],
     seed: 'twins',
@@ -115,4 +121,26 @@ describe('concealment twins: the German seat cannot tell them apart', () => {
       });
     }
   }
+});
+
+describe('a concealed moving stack in the other side\'s view (A12.1, A13.31)', () => {
+  it('lists the mover\'s legal actions on the enemy\'s redacted view when a Horse stands in the hex', () => {
+    const { engine, state } = makeEngine({
+      board: 'z',
+      scenario: { firstSide: 'ru', sides: [{ side: 'ru', name: 'Russian', nationality: 'ru', elr: 3 }, { side: 'ge', name: 'German', nationality: 'ge', elr: 3 }] },
+      modules: ASL,
+      startPhase: 'MPh',
+      counters: { [CZ_DEF_ID]: CZ_DEF, 'x.horse3': { id: 'x.horse3', nationality: 'x', kind: 'horse', size: 3, mf: 12 } as CounterDef, 'x.horse2': { id: 'x.horse2', nationality: 'x', kind: 'horse', size: 2, mf: 12 } as CounterDef, 'x.horse1': { id: 'x.horse1', nationality: 'x', kind: 'horse', size: 1, mf: 12 } as CounterDef },
+      terrain: { zK5: woods },
+      pieces: [cz('a', 'zK5'), { id: 'hz', def: 'x.horse3', side: 'ru', hex: 'zK5' }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'zK5', tags: { concealed: true } }, ...GERMANS],
+      seed: 'twins',
+    });
+    const s = engine.submit(state, { type: 'move.start', units: ['a', 'r1'], side: 'ru', decisionId: engine.currentDecision(state)!.id } as Action).state;
+    // The Russian may mount the Horse; the German's view of the moving stack names no unit.
+    expect(engine.legalActions(s, 'ru').some((x) => x.type === 'cav.mount')).toBe(true);
+    const v = redactState(engine, s, 'ge');
+    expect((v.ext['sk1.move'] as { units: string[] }).units).toEqual([]);
+    expect(() => engine.legalActions(v, 'ru')).not.toThrow();
+    expect(engine.legalActions(v, 'ru').some((x) => x.type === 'cav.mount')).toBe(false);
+  });
 });

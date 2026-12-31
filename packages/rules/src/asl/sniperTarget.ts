@@ -6,7 +6,7 @@ import { smokeDrmAt } from '../sk1/terrain';
 import { fortifiedKnownTo, fortifiedRevealed, fortifiedState, isFortified, revealFortified } from '../sk1/fortified';
 import { fortifiedPossibleTo } from './fortified';
 import { isHidden } from '../sk2/status';
-import { isAbandoned, isCe, isWreck } from '../sk3/status';
+import { isAbandoned, isCe, isWreck, vehicleHasCrew } from '../sk3/status';
 import { standsAsTerrain } from '../sk3/wrecks';
 import { isConcealed } from '../sk4/status';
 import { czAt, realConcealedAt, removeDummies, removeDummyStack } from './concealment';
@@ -19,6 +19,8 @@ import { pillboxKnownToSide, possiblePillbox as possiblePillboxTo } from './pill
 import { isPrisoner } from './prisoners';
 import { hexsideForDr } from './wind';
 import { SNIPER_ATTACK, SNIPER_DONE, SNIPER_EXT, SNIPER_MOVED_EVENT, askSniperWindow, hasSniper, setSniperAwait, sniperAwaiting, sniperHex, sniperState, type SniperAttackFn, type SniperDoneFn, type SniperMovedEvent, type SniperState } from './sniper';
+import { prcVulnerable } from './prc';
+import { prcOf } from './passengers';
 
 /*
  * The Sniper's target (ASLRB A14.2, A14.21, A14.22, A14.23; C1.31 and E.3 for the Random Location DR).
@@ -59,7 +61,9 @@ import { SNIPER_ATTACK, SNIPER_DONE, SNIPER_EXT, SNIPER_MOVED_EVENT, askSniperWi
  *   empty Abandoned one is never offered (the option is always taken; a Sniper attack could only immobilize it). The
  *   Sniper may choose "a Vulnerable Inherent Crew; or an unarmored vehicle" before Random Selection (A14.2 EXC). "An
  *   unarmored vehicle and its PRC cannot be attacked by the same Sniper dr": each is a target of its own, and a tie that
- *   names more than one gives each after the first a new Sniper dr. No Partially Armored AFV is in the counter set.
+ *   names more than one gives each after the first a new Sniper dr. A Partially Armored AFV's crew is a target whatever its
+ *   CE status or the Sniper's direction (A14.22 names no Facing), broken by a 1 and pinned by a 2 as an unarmored vehicle's
+ *   (A14.3); the AFV itself is not.
  * - A14.23: among concealed and unconcealed possible targets a concealed stack is one possible target for Random
  *   Selection; a concealed stack chosen (so, or because all are concealed) has its owner "declare the number (only) of
  *   eligible possible targets that stack contains. If it contains none (i.e., is a Dummy stack), it is automatically
@@ -239,10 +243,12 @@ const cubeDistance = (a: Cube, b: Cube) => Math.max(Math.abs(a.q - b.q), Math.ab
 export const sniperSees = (env: QueryEnv, p: Piece, side: SideId): boolean => isVisibleTo(env, p, side) && isInspectableBy(env, p, side);
 
 const isUnarmoredDef = (d: ReturnType<typeof defOf>): boolean => isVehicleDef(d) && !!(d as { unarmored?: boolean }).unarmored;
-/** The Passengers of a vehicle (A14.22 PRC). */
-const passengersIn = (env: QueryEnv, v: PieceId): Piece[] => Object.values(env.state.pieces).filter((q) => q.loc.kind === 'aboard' && q.loc.by === v && isPersonnelDef(defOf(env, q))).sort(byId);
-/** An unarmored vehicle's Inherent crew is a Sniper target of its own while it has one (A14.22, A14.33). */
-const hasInherentCrew = (env: QueryEnv, p: Piece): boolean => isUnarmoredDef(defOf(env, p)) && !isWreck(p) && !isAbandoned(p);
+/** A Partially Armored AFV (ASLRB D1.22): its Inherent crew is always Vulnerable to a Sniper (A14.22). */
+export const isPartiallyArmoredDef = (d: ReturnType<typeof defOf>): boolean => isVehicleDef(d) && !!(d as { partiallyArmored?: string }).partiallyArmored;
+/** The PRC of a vehicle (A14.22): its Passengers and Riders, not a SMC crewing it (A21.22). */
+const passengersIn = prcOf;
+/** An unarmored vehicle's Inherent crew is a Sniper target of its own while it has one (A14.22, A14.33); an unarmed one's Driver is none (D5.1). */
+const hasInherentCrew = (env: QueryEnv, p: Piece): boolean => isUnarmoredDef(defOf(env, p)) && !isWreck(p) && !isAbandoned(p) && vehicleHasCrew(env, p.id);
 
 /**
  * A unit's kind as a target, or null when it is no Sniper target (A14.22, A14.33): Personnel (a Passenger of an unarmored
@@ -252,14 +258,16 @@ function targetKind(env: QueryEnv, p: Piece): 'unit' | 'crew' | 'vehicle' | null
   if (isHidden(p) || isPrisoner(p)) return null;
   const d = defOf(env, p);
   if (p.loc.kind === 'aboard') {
-    // PRC "Vulnerable to Sniper attack if they ... occupy a Partially Armored AFV or unarmored vehicle" (A14.22).
+    // PRC "Vulnerable to Sniper attack if they are CE and/or occupy a Partially Armored AFV or unarmored vehicle" (A14.22);
+    // Riders "are always Vulnerable to fire" (D6.23), CE halftrack Passengers too (`prc.vulnerable`).
     const v = env.state.pieces[p.loc.by];
-    return isPersonnelDef(d) && !!v && v.loc.kind === 'hex' && !isHidden(v) && !isWreck(v) && isUnarmoredDef(defOf(env, v)) ? 'unit' : null;
+    return isPersonnelDef(d) && !!v && v.loc.kind === 'hex' && !isHidden(v) && !isWreck(v) && (isUnarmoredDef(defOf(env, v)) || prcVulnerable(env, p.id)) ? 'unit' : null;
   }
   if (p.loc.kind !== 'hex') return null;
   if (isPersonnelDef(d)) return 'unit';
-  // "AFV with no Vulnerable PRC" are no target; a CE crew is.
-  if (isVehicleDef(d) && !isWreck(p) && !isUnarmoredDef(d) && isCe(p)) return 'crew';
+  // "AFV with no Vulnerable PRC" are no target; a CE crew is, and so is the crew of a Partially Armored AFV, CE or not ("Enemy
+  // PRC are Vulnerable to Sniper attack if they are CE and/or occupy a Partially Armored AFV", A14.22).
+  if (isVehicleDef(d) && !isWreck(p) && !isUnarmoredDef(d) && (isCe(p) || (isPartiallyArmoredDef(d) && !isAbandoned(p)))) return 'crew';
   // An unarmored vehicle with PRC (its crew or Passengers); one with none is ineligible at the Sniper's option (A14.22).
   if (isUnarmoredDef(d) && !isWreck(p) && (hasInherentCrew(env, p) || passengersIn(env, p.id).length > 0)) return 'vehicle';
   return null;

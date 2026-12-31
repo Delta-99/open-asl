@@ -4,6 +4,7 @@ import { locOf } from '../common/location';
 import { T, isBroken, isCx, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { vehicle } from '../sk3/status';
 import { VCC_ATMM, type VehicleCcAtmmFn } from '../sk3/vehicleCc';
+import { isMotorcycleDef } from './cycles';
 import { isPrisoner, isUnarmedDef } from './prisoners';
 
 /*
@@ -71,6 +72,9 @@ export function atmmUnitIllegal(env: QueryEnv, unit: PieceId, v: PieceId): strin
   if (isBroken(p) || isPinned(p)) return 'An ATMM is used by an unbroken, unpinned unit (ASLRB C13.7)';
   const vp = env.state.pieces[v];
   if (!vp || !isVehicleDef(defOf(env, vp)) || locOf(env.state, vp) !== locOf(env.state, p)) return 'An ATMM is placed on a vehicle in the same Location (ASLRB C13.7)';
+  const vd = defOf(env, vp) as { vehicleClass?: string; movementType?: string };
+  if (vd.vehicleClass === 'wagon' || vd.movementType === 'horseDrawn') return 'No ATMM against a wagon (ASLRB C13.7 EXC)';
+  if (isMotorcycleDef(vd)) return 'No ATMM against a motorcycle (ASLRB C13.7 EXC)';
   return null;
 }
 

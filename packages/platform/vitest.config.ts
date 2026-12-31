@@ -5,6 +5,8 @@ export default defineProject({
   test: {
     expect: { requireAssertions: true },
     name: 'platform',
+    // Boards that do not ship with the app, where present (testing/privateBoards.ts).
+    setupFiles: ['../../testing/privateBoards.ts'],
     include: ['test/**/*.test.ts'],
     // No limit decides pass or fail: a seeded test measures only the machine's load (testing/slow.ts).
     testTimeout: TEST_TIMEOUT,

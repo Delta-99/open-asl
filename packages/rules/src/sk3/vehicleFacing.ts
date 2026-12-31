@@ -6,8 +6,8 @@ import { phaseOwner } from '../sk1/firePhases';
 import { fireMarker, isMalf, pieceOf, setTags } from '../sk1/status';
 import { SPINES } from '../sk2/arc';
 import { acqClearOf, T2, firePhaseKey } from '../sk2/status';
-import { T3, abandonedReason, crewCanAct, inMotion, isAbandoned, isWreck, stunWord, tcaOf, vcaOf, vehicle } from './status';
-import { hullTurnRefusal } from './vehicleMove';
+import { T3, abandonedReason, crewBrokenReason, crewCanAct, inMotion, isAbandoned, isWreck, stunWord, tcaOf, vcaOf, vehicle } from './status';
+import { hullTurnRefusal, hullTurnTooFar } from './vehicleMove';
 import { maIllegal } from './vehicleFire';
 import { vehicleMgOf } from './vehicleMg';
 
@@ -52,7 +52,7 @@ export function faceIllegal(env: QueryEnv, a: { vehicle: PieceId; vca?: number; 
   if (!mode || phaseOwner(env) !== side) return 'A vehicle turns without MP only at the end of your own fire phase';
   if (v.loc.kind !== 'hex') return 'The vehicle is not on the map';
   if (isWreck(v)) return 'A wreck does not turn';
-  if (!crewCanAct(v)) return isAbandoned(v) ? abandonedReason('act') : v.tags[T3.shock] ? 'A Shocked crew cannot act' : `A ${stunWord(v, 'Stunned')} crew cannot act this Player Turn`;
+  if (!crewCanAct(v)) return isAbandoned(v) ? abandonedReason('act') : v.tags[T3.crewBroken] === true ? crewBrokenReason('act') : v.tags[T3.shock] ? 'A Shocked crew cannot act' : `A ${stunWord(v, 'Stunned')} crew cannot act this Player Turn`;
   if (v.tags[T2.caTurned] === firePhaseKey(env)) return 'It has already turned this phase';
   if (a.vca === undefined && a.tca === undefined) return 'Choose a hexspine for the hull or the turret';
   for (const s of [a.vca, a.tca]) if (s !== undefined && (!Number.isInteger(s) || s < 0 || s >= SPINES)) return 'A Covered Arc is a hexspine 0-5';
@@ -60,7 +60,7 @@ export function faceIllegal(env: QueryEnv, a: { vehicle: PieceId; vca?: number; 
   const ready = (id: PieceId) => weaponReady(env, v.id, id, mode);
   if (a.vca !== undefined) {
     if (a.vca === vcaOf(v)) return 'The hull already faces that way';
-    const never = hullTurnRefusal(env, v);
+    const never = hullTurnRefusal(env, v) ?? hullTurnTooFar(env, v, a.vca);
     if (never) return never;
     const bow = (d.turret === 'NT' && d.ma && ready(v.id)) || mgs.some((x) => x.kind === 'bmg' && ready(x.id));
     if (!bow) return 'Only a vehicle that could still fire a bow-mounted weapon (an NT Main Armament or the BMG) turns its hull at the end of the phase';

@@ -1597,6 +1597,358 @@
     "br.cwt15": {
       "front": "counters/cwt15.webp",
       "back": "counters/cwt15b.webp"
+    },
+    "ch.227h.ae": {
+      "front": "counters/ch227Hae.webp",
+      "back": "counters/chh7b.webp"
+    },
+    "ch.537.ae": {
+      "front": "counters/ch537Sae.webp",
+      "back": "counters/chs8b.webp"
+    },
+    "ch.227h": {
+      "front": "counters/ch227H.webp",
+      "back": "counters/chh7b.webp"
+    },
+    "ch.127h": {
+      "front": "counters/ch127H.webp",
+      "back": "counters/chh5b.webp"
+    },
+    "ch.126h": {
+      "front": "counters/ch126H.webp",
+      "back": "counters/chh4b.webp"
+    },
+    "ch.537": {
+      "front": "counters/ch537S.webp",
+      "back": "counters/chs8b.webp"
+    },
+    "ch.337": {
+      "front": "counters/ch337S.webp",
+      "back": "counters/chs6b.webp"
+    },
+    "ch.336": {
+      "front": "counters/ch336S.webp",
+      "back": "counters/chs5b.webp"
+    },
+    "ch.237h": {
+      "front": "counters/ch237H.webp",
+      "back": "counters/chh6b.webp"
+    },
+    "ch.447": {
+      "front": "counters/ch447S.webp",
+      "back": "counters/chs7b.webp"
+    },
+    "ch.L103": {
+      "front": "counters/chL103.webp",
+      "back": "counters/chL103b.webp"
+    },
+    "ch.L102": {
+      "front": "counters/chL102.webp",
+      "back": "counters/chL102b.webp"
+    },
+    "ch.L92": {
+      "front": "counters/chL92.webp",
+      "back": "counters/chL92b.webp"
+    },
+    "ch.L91": {
+      "front": "counters/chL91.webp",
+      "back": "counters/chL91b.webp"
+    },
+    "ch.L81": {
+      "front": "counters/chL81.webp",
+      "back": "counters/chL81b.webp"
+    },
+    "ch.L80": {
+      "front": "counters/chL80.webp",
+      "back": "counters/chL80b.webp"
+    },
+    "ch.L70": {
+      "front": "counters/chL70.webp",
+      "back": "counters/chL70b.webp"
+    },
+    "ch.L61": {
+      "front": "counters/chL61.webp",
+      "back": "counters/chL61b.webp"
+    },
+    "ch.227c": {
+      "front": "counters/ch227C.webp",
+      "back": "counters/chc7b.webp"
+    },
+    "ch.126c": {
+      "front": "counters/ch126C.webp",
+      "back": "counters/chc5b.webp"
+    },
+    "ch.M81s": {
+      "front": "counters/chM81s.webp",
+      "back": "counters/chM81sb.webp"
+    },
+    "ja.AR75": {
+      "front": "counters/jaAR75.webp",
+      "back": "counters/jaAR75b.webp"
+    },
+    "ch.LMG": {
+      "front": "counters/chLMG.webp",
+      "back": "counters/chLMGb.webp"
+    },
+    "ch.MMG": {
+      "front": "counters/chMMG.webp",
+      "back": "counters/chMMGb.webp"
+    },
+    "ch.HMG": {
+      "front": "counters/chHMG.webp",
+      "back": "counters/chHMGb.webp"
+    },
+    "ch.HMG50": {
+      "front": "counters/chHMG50.webp",
+      "back": "counters/chHMG50b.webp"
+    },
+    "ch.FT": {
+      "front": "counters/chFT.webp",
+      "back": "counters/chFTb.webp"
+    },
+    "ch.DC": {
+      "front": "counters/chDC.webp",
+      "back": "counters/chDCb.webp"
+    },
+    "ch.ATR": {
+      "front": "counters/chATR.webp",
+      "back": "counters/chATRb.webp"
+    },
+    "ch.M50g": {
+      "front": "counters/chM50g.webp",
+      "back": "counters/chM50gb.webp"
+    },
+    "ch.Phone": {
+      "front": "counters/chphone.webp",
+      "back": "counters/chphoneb.webp"
+    },
+    "ja.ty92A": {
+      "front": "counters/ty92A.webp",
+      "back": "counters/ty92Ab.webp"
+    },
+    "ja.ty89Achiro": {
+      "front": "counters/ty89Achiro.webp",
+      "back": "counters/ty89Achirob.webp"
+    },
+    "br.sheriia": {
+      "front": "counters/sheriia.webp",
+      "back": "counters/sheriiab.webp"
+    },
+    "ge.spw2511": {
+      "front": "counters/spw2511.webp",
+      "back": "counters/spw2511b.webp"
+    },
+    "ge.spw251mg": {
+      "front": "counters/spw251mg.webp",
+      "back": "counters/spw251mgb.webp"
+    },
+    "ge.spw2501": {
+      "front": "counters/spw2501.webp",
+      "back": "counters/spw2501b.webp"
+    },
+    "ge.spw25110": {
+      "front": "counters/spw25110.webp",
+      "back": "counters/spw25110b.webp"
+    },
+    "ge.sdkfz2": {
+      "front": "counters/sdkfz2.webp"
+    },
+    "ge.kfz120": {
+      "front": "counters/kfz120.webp"
+    },
+    "am.M3ht": {
+      "front": "counters/M3ht.webp",
+      "back": "counters/M3htb.webp"
+    },
+    "am.M3A1ht": {
+      "front": "counters/M3A1ht.webp",
+      "back": "counters/M3A1htb.webp"
+    },
+    "br.m5a": {
+      "front": "counters/m5a.webp",
+      "back": "counters/m5ab.webp"
+    },
+    "br.carra": {
+      "front": "counters/carra.webp",
+      "back": "counters/carrab.webp"
+    },
+    "br.carrb": {
+      "front": "counters/carrb.webp",
+      "back": "counters/carrbb.webp"
+    },
+    "br.carrc": {
+      "front": "counters/carrc.webp",
+      "back": "counters/carrcb.webp"
+    },
+    "br.carrmmga": {
+      "front": "counters/carrmmga.webp",
+      "back": "counters/carrmmgab.webp"
+    },
+    "br.carr3in": {
+      "front": "counters/carr3in.webp",
+      "back": "counters/carr3inb.webp"
+    },
+    "am.M4dd": {
+      "front": "counters/M4dd.webp",
+      "back": "counters/M4ddb.webp"
+    },
+    "br.sherdd": {
+      "front": "counters/sherdd.webp",
+      "back": "counters/sherddb.webp"
+    },
+    "am.DUKW": {
+      "front": "counters/DUKW.webp",
+      "back": "counters/DUKWb.webp"
+    },
+    "am.LVT4": {
+      "front": "counters/LVT4.webp",
+      "back": "counters/LVT4b.webp"
+    },
+    "ru.NKL26": {
+      "front": "counters/ruNKL-26.webp"
+    },
+    "ru.RF8GAZ98": {
+      "front": "counters/ruRF8GAZ98.webp"
+    },
+    "x.wagon": {
+      "front": "counters/Wagon.webp"
+    },
+    "x.sledge": {
+      "front": "counters/Sledge.webp"
+    },
+    "x.cycle1": {
+      "front": "counters/MotorO1.webp"
+    },
+    "x.sidecar1": {
+      "front": "counters/MotorS1.webp"
+    },
+    "x.cycle2": {
+      "front": "counters/MotorO2.webp"
+    },
+    "x.sidecar2": {
+      "front": "counters/MotorS2.webp"
+    },
+    "x.cycle3": {
+      "front": "counters/MotorO3.webp"
+    },
+    "x.sidecar3": {
+      "front": "counters/MotorS3.webp"
+    },
+    "x.horse1": {
+      "front": "counters/HorseO1.webp"
+    },
+    "x.bicycle1": {
+      "front": "counters/MotorB1.webp"
+    },
+    "x.horse2": {
+      "front": "counters/HorseO2.webp"
+    },
+    "x.bicycle2": {
+      "front": "counters/MotorB2.webp"
+    },
+    "x.horse3": {
+      "front": "counters/HorseO3.webp"
+    },
+    "x.bicycle3": {
+      "front": "counters/MotorB3.webp"
+    },
+    "am.M3MT": {
+      "front": "counters/M3MT.webp",
+      "back": "counters/M3MTb.webp"
+    },
+    "ge.mardiiih": {
+      "front": "counters/mardiiih.webp",
+      "back": "counters/mardiiihb.webp"
+    },
+    "ge.pziiifl": {
+      "front": "counters/pziiifl.webp",
+      "back": "counters/pziiiflb.webp"
+    },
+    "ge.al102": {
+      "front": "counters/geal102.webp"
+    },
+    "ge.al92": {
+      "front": "counters/geal92.webp"
+    },
+    "ge.al91": {
+      "front": "counters/geal91.webp"
+    },
+    "ge.al81": {
+      "front": "counters/geal81.webp"
+    },
+    "ru.al102": {
+      "front": "counters/rual102.webp"
+    },
+    "ru.al92": {
+      "front": "counters/rual92.webp"
+    },
+    "ru.al91": {
+      "front": "counters/rual91.webp"
+    },
+    "ru.al81": {
+      "front": "counters/rual81.webp"
+    },
+    "am.al102": {
+      "front": "counters/amal102.webp"
+    },
+    "am.al92": {
+      "front": "counters/amal92.webp"
+    },
+    "am.al91": {
+      "front": "counters/amal91.webp"
+    },
+    "am.al81": {
+      "front": "counters/amal81.webp"
+    },
+    "br.al102": {
+      "front": "counters/bral102.webp"
+    },
+    "br.al92": {
+      "front": "counters/bral92.webp"
+    },
+    "br.al91": {
+      "front": "counters/bral91.webp"
+    },
+    "br.al81": {
+      "front": "counters/bral81.webp"
+    },
+    "it.al102": {
+      "front": "counters/ital102.webp"
+    },
+    "it.al92": {
+      "front": "counters/ital92.webp"
+    },
+    "it.al91": {
+      "front": "counters/ital91.webp"
+    },
+    "it.al81": {
+      "front": "counters/ital81.webp"
+    },
+    "al.al102": {
+      "front": "counters/alal102.webp"
+    },
+    "al.al92": {
+      "front": "counters/alal92.webp"
+    },
+    "al.al91": {
+      "front": "counters/alal91.webp"
+    },
+    "al.al81": {
+      "front": "counters/alal81.webp"
+    },
+    "ge.cupola.pzivh": {
+      "front": "counters/Cupola.webp"
+    },
+    "br.churcroc": {
+      "front": "counters/churcroc.webp",
+      "back": "counters/churcrocb.webp"
+    },
+    "br.churvii": {
+      "front": "counters/churvii.webp",
+      "back": "counters/churviib.webp"
+    },
+    "am.Jeep": {
+      "front": "counters/Jeep.webp"
     }
   },
   "markers": {
@@ -1836,7 +2188,34 @@
     "StarR": "markers/StarR.webp",
     "StarG": "markers/StarG.webp",
     "StarB": "markers/StarB.webp",
-    "StarBack": "markers/StarBack.webp"
+    "StarBack": "markers/StarBack.webp",
+    "qmark-ch": "markers/qmark-ch.webp",
+    "Scrounged": "markers/Scrounged.webp",
+    "MalfSA": "markers/MalfSA.webp",
+    "DisSA": "markers/DisSA.webp",
+    "FFminiSA": "markers/FFminiSA.webp",
+    "VBM1": "markers/VBM1.webp",
+    "VBM2": "markers/VBM2.webp",
+    "VBM3": "markers/VBM3.webp",
+    "VBM4": "markers/VBM4.webp",
+    "VBM5": "markers/VBM5.webp",
+    "VBM6": "markers/VBM6.webp",
+    "Vcrest": "markers/Vcrest.webp",
+    "HD1": "markers/HD1.webp",
+    "HD2": "markers/HD2.webp",
+    "HD3": "markers/HD3.webp",
+    "Drift1": "markers/Drift1.webp",
+    "Drift2": "markers/Drift2.webp",
+    "Drift3": "markers/Drift3.webp",
+    "Drift4": "markers/Drift4.webp",
+    "Drift5": "markers/Drift5.webp",
+    "Drift6": "markers/Drift6.webp",
+    "DriftO1": "markers/DriftO1.webp",
+    "DriftO2": "markers/DriftO2.webp",
+    "DriftO3": "markers/DriftO3.webp",
+    "DriftO4": "markers/DriftO4.webp",
+    "DriftO5": "markers/DriftO5.webp",
+    "DriftO6": "markers/DriftO6.webp"
   },
   "boards": {
     "t": {

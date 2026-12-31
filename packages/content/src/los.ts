@@ -1,7 +1,7 @@
 import { unzlibSync } from 'fflate';
 import type { HexId } from '@asl/engine';
 import type { HeightObstacle, HexGridMap, LosAtOptions, LosEnd, LosResult, MapHex } from '@asl/rules';
-import { blindHexesBehind, GEO, hexPixel as pixelOf, losEndPoint, obstacleEffect, orchardHinders } from '@asl/rules';
+import { blindHexesBehind, GEO, sheetBounds, type BoardShape, hexPixel as pixelOf, losEndPoint, obstacleEffect, orchardHinders } from '@asl/rules';
 
 /** VASL terrain codes that block LOS / hinder LOS at ground level (SK1 and SK2 terrain). */
 const OBSTACLE = new Set([40, 41, 50, 51, 60, 61, 203, 206]);
@@ -23,16 +23,17 @@ const BUILDING_ART = new Set([40, 41, 50, 51, 203, 206]);
 const ROAD = new Set([65, 66]);
 const isOrchardRoad = (h: MapHex) => h.features.includes('orchard-road');
 /**
- * Half-pixel steps of other art an Orchard-Road hex must have under the thread before the thread has left its road
+ * How far (px) other art of an Orchard-Road hex must run under the thread before the thread has left its road
  * (SK4 1.1.1 Orchard-Road, ASLRB B14.6: "never leaves the confines of the road depiction"); one step is the road's edge.
  */
-const OFF_ROAD_STEPS = 2;
+const OFF_ROAD_PX = 1;
 
 /**
  * Counts, per Orchard-Road hex, the steps of the thread off its road art (SK4 1.1.1 Orchard-Road, ASLRB B14.6). `off(h,
  * code)` is true once the thread has left the road in `h`: a hex that is not an Orchard-Road hex is always "off".
  */
-function orchardRoadTracker() {
+function orchardRoadTracker(stepsPerPx: number) {
+  const OFF_ROAD_STEPS = OFF_ROAD_PX * stepsPerPx;
   const steps = new Map<HexId, number>();
   return (h: MapHex, code: number): boolean => {
     if (!isOrchardRoad(h)) return true;
@@ -46,32 +47,49 @@ function orchardRoadTracker() {
 export const NON_INHERENT = 'non-inherent';
 
 /**
- * How far (px) to each side of the thread obstacle art must also lie for the thread to cross it rather than graze it.
- * SK4 3.2.1 and ASLRB A6.1: the thread is blocked only where it crosses an obstacle depiction "with the obstruction visible
- * on both sides of the thread". Inherent Terrain is the exception (A6.1 EXC), judged by the hex, and does not use this.
+ * How the thread meets obstacle art. SK4 3.2.1 and ASLRB A6.1: the thread is blocked only where it crosses an obstacle
+ * depiction "with the obstruction visible on both sides of the thread"; art it only touches is grazed. Inherent Terrain is
+ * the exception (A6.1 EXC), judged by the hex, and does not use this.
+ *
+ * `sidePx`: how far (px) to each side of the thread the art must lie. On a raster of the art's own size it is one pixel of
+ * the art, about the half width of a thread over the printed board.
  */
-const SIDE_PX = 1;
-
-/** Obstacle art on both sides of the thread at (x, y), the thread's unit normal being (nx, ny) (SK4 3.2.1, ASLRB A6.1). */
-const onBothSides = (isObstacle: (x: number, y: number) => boolean, x: number, y: number, nx: number, ny: number): boolean =>
-  isObstacle(x + nx * SIDE_PX, y + ny * SIDE_PX) && isObstacle(x - nx * SIDE_PX, y - ny * SIDE_PX);
+const FINE_SIDE_PX = 0.5;
 
 /**
- * Steps (half pixels) the thread may run over obstacle art before it has crossed the depiction, art on both sides or not.
- * The terrain raster is coarser than the printed art: where a thread cuts across a building's corner the raster can show the
- * art on one side only, though the corner is visible on both sides of the thread on the board. A thread that touches the
- * art (a step or two) grazes it; one that runs over it for 2 px has gone through it (SK4 3.2.1, ASLRB A6.1).
+ * A raster half the art's size (a historical sheet that has no finer one) misplaces an edge by up to half its pixel, so a
+ * building's corner can show on one side only though the art is on both. There the thread must have art a whole pixel to each
+ * side, or run over it for `CROSS_PX`, unless moving it by the rounding to one side would clear the art.
  */
-const CROSS_STEPS = 4;
+const COARSE_SIDE_PX = 1;
+const CROSS_PX = 2;
+/** The coarse raster's rounding (px): how far the drawn edge may lie from the edge of its pixels. */
+const ROUNDING_PX = 0.5;
 
-/** Counts the thread's consecutive steps over obstacle art: `onArt(s)` at each step `s` that is on the art, true once it has crossed it. */
-function artRun() {
+/**
+ * Follows the thread's steps over obstacle art: `crosses(s, x, y)` at each step `s` that is on the art, true once it has
+ * crossed it. (`nx`, `ny`) is the unit vector across the thread; `stepsPerPx` how finely the thread is walked, which is
+ * twice per raster pixel.
+ */
+function artCrossing(isObstacle: (x: number, y: number) => boolean, nx: number, ny: number, stepsPerPx: number) {
+  const coarse = stepsPerPx <= 2;
+  const side = coarse ? COARSE_SIDE_PX : FINE_SIDE_PX;
   let run = 0;
   let last = -2;
-  return (s: number): boolean => {
-    run = last === s - 1 ? run + 1 : 1;
+  let left = false;
+  let right = false;
+  return (s: number, x: number, y: number): boolean => {
+    if (isObstacle(x + nx * side, y + ny * side) && isObstacle(x - nx * side, y - ny * side)) return true;
+    if (!coarse) return false;
+    if (last !== s - 1) {
+      run = 0;
+      left = right = false;
+    }
+    run++;
     last = s;
-    return run >= CROSS_STEPS;
+    left ||= isObstacle(x + nx * ROUNDING_PX, y + ny * ROUNDING_PX);
+    right ||= isObstacle(x - nx * ROUNDING_PX, y - ny * ROUNDING_PX);
+    return run >= CROSS_PX * stepsPerPx && left && right;
   };
 }
 
@@ -123,8 +141,12 @@ export function decodeRaster(board: string, src: RasterSource): BoardRaster {
   return { board, w: src.w, h: src.h, terrain, elevation };
 }
 
+/** How far (art px) below a hex's geometric centre the high-resolution art draws its dot (measured: 0.31 on every board). */
+const DOT_DY = 0.31;
+
 export interface PlacedBoard {
   raster: BoardRaster;
+  shape?: BoardShape;
   /** Board position in board units and rotation (as in HexGridMap). */
   x: number;
   y: number;
@@ -182,6 +204,14 @@ export function pixelTracers(
   } = {},
 ) {
   const { width, height } = GEO.px;
+  const sheets = placements.map((pb) => {
+    const { x0, x1, y1 } = sheetBounds(pb.shape);
+    const w = x1 - x0;
+    // Pixels of the raster per map pixel: 2 where it is drawn at the size of the high-resolution art, else 1.
+    return { pb, left: pb.x * width + x0, top: pb.y * height, w, h: y1, scale: Math.max(1, Math.round(pb.raster.w / w)) };
+  });
+  /** The thread is looked at twice in every pixel of the finest raster it runs over. */
+  const stepsPerPx = 2 * Math.max(1, ...sheets.map((p) => p.scale));
   const obstacle = new Set(OBSTACLE);
   const hindrance = new Set(HINDRANCE);
   const hindranceId: Record<number, string> = { ...HINDRANCE_ID };
@@ -215,23 +245,23 @@ export function pixelTracers(
     // the board at floor(x / width). A point on the map's far edge (the centre dots of its edge half hexes, and a
     // thread run along them) lies just outside every rectangle: it belongs to the nearest board, whose edge pixels it
     // reads, wherever the other boards sit.
-    const gap = (p: PlacedBoard) =>
-      Math.hypot(Math.max(p.x * width - x, 0, x - (p.x + 1) * width), Math.max(p.y * height - y, 0, y - (p.y + 1) * height));
-    const pb =
-      placements.find((p) => x >= p.x * width && x < (p.x + 1) * width && y >= p.y * height && y < (p.y + 1) * height) ??
-      placements.reduce<PlacedBoard | null>((best, p) => (!best || gap(p) < gap(best) ? p : best), null);
-    if (!pb) return null;
-    // The raster is the board as printed; a turned board shows it upside down. Its hex centre dots are the printed ones
-    // mirrored through the board's centre (u -> width - u), so the point is mirrored before it is rounded to a pixel:
-    // the thread then reads exactly the pixels it reads on the board as printed.
-    let ux = x - pb.x * width;
-    let uy = y - pb.y * height;
-    if (pb.rotation === 180) {
-      ux = pb.raster.w - ux;
-      uy = pb.raster.h - uy;
-    }
-    const lx = Math.min(pb.raster.w - 1, Math.max(0, Math.round(ux)));
-    const ly = Math.min(pb.raster.h - 1, Math.max(0, Math.round(uy)));
+    const gap = (p: typeof sheets[number]) =>
+      Math.hypot(Math.max(p.left - x, 0, x - p.left - p.w), Math.max(p.top - y, 0, y - p.top - p.h));
+    const sheet = sheets.length === 1 ? sheets[0] :
+      sheets.find((p) => x >= p.left && x < p.left + p.w && y >= p.top && y < p.top + p.h) ??
+      sheets.reduce<typeof sheets[number] | null>((best, p) => (!best || gap(p) < gap(best) ? p : best), null);
+    if (!sheet) return null;
+    const { pb, left, top, w, h, scale } = sheet;
+    // Mirror in continuous sheet coordinates before rounding. A historical
+    // sheet can extend beyond the outer dots by a fraction of a pixel.
+    const ux = pb.rotation === 180 ? w - (x - left) : x - left;
+    const uy = pb.rotation === 180 ? h - (y - top) : y - top;
+    // Pixel j of a fine raster covers [j, j + 1) of the art, whose dots are drawn DOT_DY below the grid's centres: the
+    // thread is stretched between the dots as drawn.
+    const px = scale === 1 ? Math.round(ux) : Math.floor(ux * scale);
+    const py = scale === 1 ? Math.round(uy) : Math.floor(uy * scale + DOT_DY);
+    const lx = Math.min(pb.raster.w - 1, Math.max(0, px));
+    const ly = Math.min(pb.raster.h - 1, Math.max(0, py));
     return { pb, i: ly * pb.raster.w + lx };
   };
   const terrainAt = (x: number, y: number): number => {
@@ -244,12 +274,13 @@ export function pixelTracers(
     if (!at) return 0;
     const printed = at.pb.raster.elevation ? at.pb.raster.elevation[at.i]! : 0;
     const art = raised.get(at.pb.raster.terrain[at.i]!);
-    return art !== undefined ? Math.max(printed, art) : printed;
+    // Art below ground (a pond, ASLRB B21.2) lowers its pixels; art made a hill raises them.
+    return art !== undefined ? (art < 0 ? art : Math.max(printed, art)) : printed;
   };
-  /** Higher ground under the thread for this many steps (half pixels) is a hill in the way, not art noise. */
-  const HILL_RUN_STEPS = 6;
+  /** Higher ground under the thread for this far (3 px) is a hill in the way; less is a graze of its edge. */
+  const HILL_RUN_STEPS = 3 * stepsPerPx;
   /** Slope pixels tolerated just past the higher hex's hexside: the Crest Line it leaves through (SK4 3.2.1). */
-  const CREST_TOLERANCE_STEPS = 8;
+  const CREST_TOLERANCE_STEPS = 4 * stepsPerPx;
 
   /** How far (px) a thread may be shifted sideways and still count as a "near" LOS. */
   const NEAR_PX = [3, 6];
@@ -273,7 +304,7 @@ export function pixelTracers(
     const centers = centerIndex(candidates.map((h) => ({ h, p: hexPixel(h, placements) })), a, b);
     const trace = (ax: number, ay: number, bx: number, by: number): LosResult => {
     const dist = Math.hypot(bx - ax, by - ay);
-    const steps = Math.max(1, Math.ceil(dist * 2));
+    const steps = Math.max(1, Math.ceil(dist * stepsPerPx));
     const sx = -(by - ay) / (dist || 1);
     const sy = (bx - ax) / (dist || 1);
     const isObstacle = (px: number, py: number) => obstacle.has(terrainAt(px, py));
@@ -281,9 +312,9 @@ export function pixelTracers(
     const seen = new Set<HexId>();
     const woods = new Set<HexId>();
     const orchardEnds = new Set<HexId>();
-    const offRoad = orchardRoadTracker();
+    const offRoad = orchardRoadTracker(stepsPerPx);
     let hillRun = 0;
-    const onArt = artRun();
+    const crosses = artCrossing(isObstacle, sx, sy, stepsPerPx);
     let sinceHigher = Infinity;
     for (let s = 0; s <= steps; s++) {
       // LOS is reciprocal (ASLRB A6.5): the k-th point from one end is exactly the k-th from the other end's side, to the
@@ -312,7 +343,7 @@ export function pixelTracers(
         // Ground below both is overlooked entirely: neither obstacle nor Hindrance. Terrain, though, is at the level of its
         // hex's centre dot (SK4 1.1.1): woods art of a hill hex drawn over the lower ground beside it is on the hill, and
         // blocks a LOS between two hill hexes.
-        const e = elevationAt(x, y);
+        const e = belowGround(elevationAt(x, y), owners);
         if (e > lo) {
           const slope = fromLevel > lo && e <= fromLevel && sinceHigher <= CREST_TOLERANCE_STEPS;
           if (!slope && ++hillRun >= HILL_RUN_STEPS) return { clear: false, crossed, crest: true, blockedAt: { x, y } };
@@ -341,7 +372,7 @@ export function pixelTracers(
           continue;
         }
       }
-      if (obstacle.has(code) && (onArt(s) || onBothSides(isObstacle, x, y, sx, sy))) return { clear: false, crossed, blockedAt: { x, y } };
+      if (obstacle.has(code) && crosses(s, x, y)) return { clear: false, crossed, blockedAt: { x, y } };
       // A hindrance depiction under the thread hinders in the hex it is drawn in (SK1 1.1.1: "every
       // grain hex ... in which the LOS crosses the grain depiction"), even when that hex's terrain,
       // taken at its centre, is something else: board y's grain field at M9 runs well into N8. A mere
@@ -375,9 +406,13 @@ export function pixelTracers(
     const near = NEAR_PX.some((d) => [d, -d].some((o) => trace(a.x + nx * o, a.y + ny * o, b.x + nx * o, b.y + ny * o).clear));
     return near ? { ...res, near: true } : res;
   };
-  const losAt = losAtTracer({ placements, obstacle, hindrance, hindranceId, isInherent, terrainAt, elevationAt, hasElevation, inherentObstacle: opts.inherentObstacle, heightOf: opts.heightOf });
+  const losAt = losAtTracer({ placements, obstacle, hindrance, hindranceId, isInherent, terrainAt, stepsPerPx, elevationAt, hasElevation, inherentObstacle: opts.inherentObstacle, heightOf: opts.heightOf });
   const bypassSides = (h: MapHex): number => bypassMask(h, (x, y) => obstacle.has(terrainAt(x, y)));
-  return { los, losAt, bypassSides };
+  // A counter's thickness (ASLRB D2.3) is a few pixels: it is measured on the finest raster's own pixels.
+  const vbmPitch = 1 / Math.max(1, ...sheets.map((p) => p.scale));
+  const vbmSides = (h: MapHex, wallSide?: (k: number) => boolean): number => vbmMask(h, (x, y) => obstacle.has(terrainAt(x, y)), wallSide, vbmPitch);
+  const crestSides = (h: MapHex): number => (hasElevation ? crestMask(h, elevationAt) : 0);
+  return { los, losAt, bypassSides, vbmSides, crestSides };
 }
 
 /** Building codes VASL draws a building with an upper level ("1 Level"): a Two Story House when nothing better is known. */
@@ -405,14 +440,16 @@ function losAtTracer(t: {
   hindranceId: Record<number, string>;
   isInherent: (h: MapHex) => boolean;
   terrainAt: (x: number, y: number) => number;
+  stepsPerPx: number;
   elevationAt: (x: number, y: number) => number;
   hasElevation: boolean;
   inherentObstacle: ((h: MapHex) => boolean) | undefined;
   heightOf: ((h: MapHex) => number) | undefined;
 }) {
   // The ground-level tracer's tolerances (see `pixelTracers`).
-  const HILL_RUN_STEPS = 6;
-  const CREST_TOLERANCE_STEPS = 8;
+  const stepsPerPx = t.stepsPerPx;
+  const HILL_RUN_STEPS = 3 * stepsPerPx;
+  const CREST_TOLERANCE_STEPS = 4 * stepsPerPx;
   const NEAR_PX = [3, 6];
   const SPILL_RATIO = 0.9;
   const heightOf = (h: MapHex) => t.heightOf?.(h) ?? h.obstacleHeight ?? 1;
@@ -465,18 +502,18 @@ function losAtTracer(t: {
 
     const trace = (ax: number, ay: number, bx: number, by: number): LosResult => {
       const dist = Math.hypot(bx - ax, by - ay);
-      const steps = Math.max(1, Math.ceil(dist * 2));
+      const steps = Math.max(1, Math.ceil(dist * stepsPerPx));
       const sx = -(by - ay) / (dist || 1);
       const sy = (bx - ax) / (dist || 1);
       const crossed: LosResult['crossed'] = [];
       const seen = new Set<HexId>();
       const woods = new Set<HexId>();
       const orchardEnds = new Set<HexId>();
-      const offRoad = orchardRoadTracker();
+      const offRoad = orchardRoadTracker(stepsPerPx);
       /** Obstacles passed over: the highest per hex and kind, with the last pixel seen (the far edge). */
       const over = new Map<string, HeightObstacle>();
       let hillRun = 0;
-      const onArt = artRun();
+      const crosses = artCrossing(isObstacle, sx, sy, stepsPerPx);
       let sinceHigher = Infinity;
       let orchardsOver = 0;
       const blocked = (x: number, y: number, hex: MapHex, terrain: string, crest = false): LosResult => ({
@@ -523,7 +560,7 @@ function losAtTracer(t: {
         const [o1, o2] = nearestTwo(centers, x, y);
         if (!o1) continue;
         const owner = o1.h;
-        const e = t.hasElevation ? t.elevationAt(x, y) : 0;
+        const e = t.hasElevation ? belowGround(t.elevationAt(x, y), owners) : 0;
         // Hill ground (B10.2, B10.21, B10.23).
         if (e > lo) {
           const slope = e <= fromLevel && sinceHigher <= CREST_TOLERANCE_STEPS;
@@ -549,7 +586,7 @@ function losAtTracer(t: {
           continue;
         }
         const inherentObs = t.inherentObstacle ? owners.find(t.inherentObstacle) : undefined;
-        if (inherentObs || (t.obstacle.has(code) && (onArt(s) || onBothSides(isObstacle, x, y, sx, sy)))) {
+        if (inherentObs || (t.obstacle.has(code) && crosses(s, x, y))) {
           const isWoods = !inherentObs && WOODS.has(code);
           const building = inherentObs || isWoods ? undefined : isBuilding(owner) ? owner : isBuilding(o2?.h) ? o2!.h : undefined;
           const hex = inherentObs ?? building ?? owner;
@@ -716,14 +753,91 @@ function nearestHexes(centers: CenterIndex, x: number, y: number): MapHex[] {
 export const BYPASS_TOLERANCE_PX = 3;
 
 /**
+ * Vehicular Bypass (ASLRB D2.3): "the interior of each hexside traversed must be clear of any obstacle depiction to the
+ * depth of an edge of a unit counter" (a counter held on edge just inside the printed hexside). A counter is a little over
+ * 1/16" thick: 5.5 px at 645 px for 8 inches (about 1.7 mm), measured to the centres of the art's pixels. Obstacle art this
+ * near the hexside line closes it to VBM (board u's G6-F6 hexside, 5.4 px); a gap of 6 px (about 1.9 mm, board u's Y3-Y2
+ * hexside) is clear.
+ */
+export const VBM_TOLERANCE_PX = 5.5;
+/**
+ * "Walls/hedges are considered extensions of hexsides for this rule" (D2.3): along a wall or hedge hexside the counter
+ * stands inside the wall's depiction, which reaches about this far into each hex from the hexside line.
+ */
+export const VBM_WALL_DEPTH_PX = 3;
+
+/**
+ * The hexsides of an obstacle hex open to Vehicular Bypass (ASLRB D2.3), as a 6-bit mask: `bypassMask` measured at a
+ * counter's thickness (`VBM_TOLERANCE_PX`) instead of the Infantry's "in question" tolerance, the strip moved inward past
+ * a wall or hedge on the hexside (`wallSide(k)`: hexside k carries one). `pitch` (map px) is the raster's pixel: half a map
+ * pixel on a raster drawn at the size of the high-resolution art, so a counter's thickness is measured to its own pixel.
+ */
+export function vbmMask(h: MapHex, isObstacle: (x: number, y: number) => boolean, wallSide?: (k: number) => boolean, pitch = 1): number {
+  return bypassMask(h, isObstacle, VBM_TOLERANCE_PX, wallSide ? (k) => (wallSide(k) ? VBM_WALL_DEPTH_PX : 0) : undefined, pitch);
+}
+
+/** How far beyond a hexside line (px) its ground is read for a Crest Line (the printed line itself is a pixel or two). */
+export const CREST_OUT_PX = 3;
+
+/**
+ * The lower-level Crest Line hexsides of a hill hex (ASLRB D4.22: "contiguous, completely-lower-level Crest Line
+ * hexsides") as a 6-bit mask (bit k: hexside k of `hexCorners.ts`), read on the board art's elevations: hexside k counts when
+ * the ground just beyond it is lower than the hex's level at every point along it (corners left aside: there three hexes
+ * meet). A hex below level 1 has none.
+ */
+/**
+ * A Water Obstacle hex is one level beneath the surrounding terrain throughout (ASLRB B21.2), not only where its water art
+ * is drawn: a point whose nearest hex centres are all below ground is at their level.
+ */
+export function belowGround(e: number, owners: readonly MapHex[]): number {
+  if (!owners.length || e < 0) return e;
+  let level = -Infinity;
+  for (const o of owners) {
+    const l = o.elevation ?? 0;
+    if (l >= 0) return e;
+    level = Math.max(level, l);
+  }
+  return Math.min(e, level);
+}
+
+export function crestMask(h: MapHex, elevationAt: (x: number, y: number) => number): number {
+  const level = h.elevation ?? 0;
+  if (level < 1) return 0;
+  const c = pixelOf(h.cube);
+  const R = GEO.px.hexWidth * (2 / 3);
+  const H = GEO.px.hexHeight / 2;
+  const off = [[R, 0], [R / 2, H], [-R / 2, H], [-R, 0], [-R / 2, -H], [R / 2, -H]];
+  let mask = 0;
+  for (let k = 0; k < 6; k++) {
+    const a = off[k]!;
+    const b = off[(k + 1) % 6]!;
+    const mx = (a[0]! + b[0]!) / 2;
+    const my = (a[1]! + b[1]!) / 2;
+    const len = Math.hypot(mx, my);
+    const nx = mx / len;
+    const ny = my / len;
+    let lower = true;
+    for (let i = 1; i <= 9 && lower; i++) {
+      const t = i / 10;
+      const x = c.x + a[0]! + (b[0]! - a[0]!) * t + nx * CREST_OUT_PX;
+      const y = c.y + a[1]! + (b[1]! - a[1]!) * t + ny * CREST_OUT_PX;
+      if (elevationAt(x, y) >= level) lower = false;
+    }
+    if (lower) mask |= 1 << k;
+  }
+  return mask;
+}
+
+/**
  * The hexsides of an obstacle hex open to Bypass (ASLRB A4.3, A4.31), as a 6-bit mask (bit k: hexside k of
  * `hexCorners.ts`), measured on the LOS raster. A hexside is closed when the hex's obstacle depiction reaches it: the
  * obstacle pixels of the hex itself, and every obstacle pixel joined to them with no open ground between (8-connected,
  * so a neighbour's woods grown into this hex's building closes the hexside, a neighbour's woods with a strip of open
  * ground between them does not). A pixel within `BYPASS_TOLERANCE_PX` of the hexside segment, corners included, is on
- * it: a gap too thin to be beyond question blocks Bypass (A4.31).
+ * it: a gap too thin to be beyond question blocks Bypass (A4.31). The art is read every `pitch` map px, at the centres of the
+ * raster's pixels when that is finer than a map pixel.
  */
-export function bypassMask(h: MapHex, isObstacle: (x: number, y: number) => boolean): number {
+export function bypassMask(h: MapHex, isObstacle: (x: number, y: number) => boolean, tolerance = BYPASS_TOLERANCE_PX, sideDepth?: (k: number) => number, pitch = 1): number {
   const c = pixelOf(h.cube);
   const R = GEO.px.hexWidth * (2 / 3);
   const H = GEO.px.hexHeight / 2;
@@ -735,10 +849,13 @@ export function bypassMask(h: MapHex, isObstacle: (x: number, y: number) => bool
   const pad = R * 0.5;
   const x0 = Math.floor(c.x - R - pad);
   const y0 = Math.floor(c.y - H - pad);
-  const w = Math.ceil(2 * (R + pad)) + 1;
-  const hh = Math.ceil(2 * (H + pad)) + 1;
+  const w = Math.ceil((2 * (R + pad)) / pitch) + 1;
+  const hh = Math.ceil((2 * (H + pad)) / pitch) + 1;
+  const half = pitch < 1 ? pitch / 2 : 0;
+  const px = (i: number) => x0 + i * pitch + half;
+  const py = (j: number) => y0 + j * pitch + half;
   const obs = new Uint8Array(w * hh);
-  for (let j = 0; j < hh; j++) for (let i = 0; i < w; i++) obs[j * w + i] = isObstacle(x0 + i, y0 + j) ? 1 : 0;
+  for (let j = 0; j < hh; j++) for (let i = 0; i < w; i++) obs[j * w + i] = isObstacle(px(i), py(j)) ? 1 : 0;
   // Inside the hex: nearer its own centre than to any neighbour's (the hex is convex: inside all six hexsides).
   const inside = (x: number, y: number) => {
     for (let k = 0; k < 6; k++) {
@@ -753,7 +870,7 @@ export function bypassMask(h: MapHex, isObstacle: (x: number, y: number) => bool
   for (let j = 0; j < hh; j++)
     for (let i = 0; i < w; i++) {
       const idx = j * w + i;
-      if (obs[idx] && inside(x0 + i, y0 + j)) {
+      if (obs[idx] && inside(px(i), py(j))) {
         reached[idx] = 1;
         queue.push(idx);
       }
@@ -788,7 +905,7 @@ export function bypassMask(h: MapHex, isObstacle: (x: number, y: number) => bool
     for (let j = 0; j < hh && !touched; j++)
       for (let i = 0; i < w; i++) {
         if (!reached[j * w + i]) continue;
-        if (segDist(x0 + i, y0 + j, a, b) <= BYPASS_TOLERANCE_PX) {
+        if (segDist(px(i), py(j), a, b) <= tolerance + (sideDepth?.(k) ?? 0)) {
           touched = true;
           break;
         }

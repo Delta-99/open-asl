@@ -1,5 +1,6 @@
 import type { PieceId, QueryEnv, SideId } from '@asl/engine';
-import { advanceTerms, defOf, hexOfLoc, isKnownTo, levelOfLoc, locOf, otherSide, overstackBy, overstackEntryMf, pieceLabel, type MoveState } from '@asl/rules';
+import { mpText, advanceTerms, defOf, hexOfLoc, isKnownTo, levelOfLoc, locOf, otherSide, overstackBy, overstackEntryMf, pieceLabel, type MoveState } from '@asl/rules';
+import { vttTargetLabel } from './wreckUi';
 import { t } from '../i18n';
 
 /*
@@ -9,7 +10,7 @@ import { t } from '../i18n';
  * same answers. Full ASL only: the Starter Kit has a hard cap (its steps are refused instead).
  */
 
-const hexName = (h: string) => hexOfLoc(h).replace(/^[a-z]/, '');
+const hexName = (h: string) => hexOfLoc(h).replace(/^[a-z]+(?=[A-Z])/, '');
 /** The Location's name: its hex, and its level when above the ground. */
 const locName = (loc: string) => (levelOfLoc(loc) > 0 ? t('game.overstacking.hexLevel', { hex: hexName(loc), level: levelOfLoc(loc) }) : hexName(loc));
 
@@ -65,10 +66,10 @@ export function overstackStepNote(env: QueryEnv, ms: MoveState, to: string): { b
   const cost = env.query('move.stepCost', { ms, to }, 1);
   const after = ms.vehicle ? null : overstackAfter(env, to, ms.units, side);
   return {
-    badge: t(ms.vehicle ? 'game.overstacking.stepMp' : 'game.overstacking.stepMf', { cost, mf }),
+    badge: t(ms.vehicle ? 'game.overstacking.stepMp' : 'game.overstacking.stepMf', { cost: mpText(cost), mf }),
     warning: after
       ? t('game.overstacking.overstacks', { hex: hexName(to), n: after })
-      : t(ms.vehicle ? 'game.overstacking.enterMp' : 'game.overstacking.enterMf', { hex: hexName(to), mf }),
+      : t(ms.vehicle ? 'game.overstacking.enterMp' : 'game.overstacking.enterMf', { hex: hexName(to), mf: mpText(mf) }),
   };
 }
 
@@ -89,8 +90,8 @@ export function advanceNote(env: QueryEnv, units: PieceId[], to: string): string
   if (!extra && !cx.length) return null;
   const cost = Math.max(...terms.map((a) => a.cost));
   const who = cx.map((a) => shortName(env, a.unit)).join(', ');
-  if (!cx.length) return t('game.overstacking.advance', { cost, extra });
-  return extra ? t('game.overstacking.advanceCxExtra', { cost, extra, who, count: cx.length }) : t('game.overstacking.advanceCx', { cost, who, count: cx.length });
+  if (!cx.length) return t('game.overstacking.advance', { cost: mpText(cost), extra });
+  return extra ? t('game.overstacking.advanceCxExtra', { cost: mpText(cost), extra, who, count: cx.length }) : t('game.overstacking.advanceCx', { cost: mpText(cost), who, count: cx.length });
 }
 
 /** A counter's short name: "4-6-7", "PzKpfw IVF2". */
@@ -108,7 +109,7 @@ function shortName(env: QueryEnv, id: PieceId): string {
  */
 export function vehicleTargets(env: QueryEnv, loc: string, side: SideId): { id: PieceId; label: string }[] {
   const ids = env.query('ordnance.vttTargets', { target: loc, side }, [] as PieceId[]);
-  return ids.map((id) => ({ id, label: shortName(env, id) }));
+  return ids.map((id) => ({ id, label: vttTargetLabel(env, id, shortName(env, id)) }));
 }
 
 /** The log line of an A5.132 dr after a Vehicle Target Type miss. */

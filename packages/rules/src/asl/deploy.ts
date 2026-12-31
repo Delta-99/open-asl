@@ -14,6 +14,7 @@ import { laborTag, parseLabor } from './labor';
 import { dcKeepIllegal, recordDeployKeep } from './dcSet';
 import { mortarsSpottedBy, passSpotter } from './spotters';
 import { isPrisoner, isUnarmedDef, prisonersOf } from './prisoners';
+import { CARRIER_HS, carrierHsDeploys } from './carriers';
 
 /*
  * Deployment and Recombination (ASLRB A1.3, A1.31, A1.32, A2.9, A2.52, A5.5, A25.2, A25.61).
@@ -33,7 +34,9 @@ import { isPrisoner, isUnarmedDef, prisonersOf } from './prisoners';
  *   Wire). Either side, in every RPh (ASOP 1.13B, "B"). It is the HS's sole action, and the leader's "sole activity ...
  *   is to permit the Recombination of any eligible HS in his Location" (`rphAction: 'recombine'`, which lets him permit
  *   others and nothing else). The removed HS is no casualty.
- * - Who may Deploy (A25): Russian squads never (A25.2), Italians only their elite 4-4-7s (A25.61); the Japanese and the
+ * - Who may Deploy (A25): Russian squads never (A25.2 [EXC: 20.5 & 21.22]: a Guard squad Deploys as below; a squad
+ *   that mans a vehicle it captured is exchanged for a HS that enters as its Temporary crew, the other HS staying outside,
+ *   whatever its nationality: `crewEnters` in `asl/towing.ts`), Italians only their elite 4-4-7s (A25.61); the Japanese and the
  *   U.S.M.C. Deploy by Chapter G rules (G1.16, G17.11), which full ASL does not have yet. Every other nationality with
  *   counters (German, American, British, Allied Minor) has no restriction on the National Capabilities Chart.
  * - At setup (A2.9): up to 10% (FRU) of the squads that set up on-board, and of those entering in a given turn, may be
@@ -51,9 +54,11 @@ import { isPrisoner, isUnarmedDef, prisonersOf } from './prisoners';
  *   no NTC at all, so a Guard squad always Deploys that way (`prisoners.guardDeploy`, `asl/guards.ts`, the prisoners going
  *   with the first HS while it has room) and never by the NTC. Two unarmed HS that are no prisoners, or two Guard HS,
  *   Recombine with no leader present; each of the two must be such a HS (a Guard and a HS that is not needs the leader the
- *   other needs). Finns and Carrier HS: no such counters in play.
+ *   other needs). Carrier HS (ASLRB D6.82, the `carrierHs` tag): two Recombine with no leader; a squad they formed Deploys
+ *   with no leader and no NTC "for the purpose of mounting their Carriers" (a friendly Abandoned Carrier in its Location).
+ *   Finns: no such counters in play.
  *
- * Deferred: the capturing squad exchanged for a HS (A21.22), loss of "?" (A12.141), Chapter G Deployment. A Fanatic squad's
+ * Deferred: loss of "?" (A12.141), Chapter G Deployment. A Fanatic squad's
  * HS are Fanatic (its tags go with them) and a mixed pair recombines into a squad that is not (A1.32, `asl/fanatic.ts`). A
  * squad that detonates a Set DC names the HS that keeps the ability as it Deploys (Q&A [An92] to A23.7, `asl/dcSet.ts`).
  */
@@ -115,8 +120,21 @@ const rallySide = (env: QueryEnv, d: Decision): SideId => (d.data?.['side'] as S
 
 /** Offboard units set up awaiting entry (A2.52): in an offboard hex. */
 const offboardStacked = (p: Piece) => p.loc.kind === 'offboard' && !!p.loc.hex && p.loc.edge !== 'setup' && p.loc.edge !== 'exited';
+
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * Whether `unit`, aboard a vehicle, stands in its Location for the Deployment rules (ASLRB D15.44: a squad Riding a
+     * motorcycle Deploys, and a leader Riding one directs it). Default false: only units on the map or offboard awaiting
+     * entry.
+     */
+    'deploy.aboardInLocation': { ctx: { unit: PieceId }; value: boolean };
+  }
+}
+/** On the map for Deployment: in a hex, or aboard where a rule lets it Deploy there (`deploy.aboardInLocation`). */
+const onMap = (env: QueryEnv, p: Piece): boolean => p.loc.kind === 'hex' || (p.loc.kind === 'aboard' && env.query('deploy.aboardInLocation', { unit: p.id }, false));
 const sameLocation = (env: QueryEnv, a: Piece, b: Piece): boolean => {
-  if (a.loc.kind === 'hex') return b.loc.kind === 'hex' && locOf(env.state, a) === locOf(env.state, b);
+  if (onMap(env, a)) return onMap(env, b) && locOf(env.state, a) === locOf(env.state, b);
   return offboardStacked(a) && offboardStacked(b) && a.loc.kind === 'offboard' && b.loc.kind === 'offboard' && a.loc.hex === b.loc.hex;
 };
 const posOf = (p: Piece) => (p.loc.kind === 'hex' ? { ent: p.loc.pos?.ent, wire: p.loc.pos?.wire } : { ent: undefined, wire: undefined });
@@ -157,12 +175,12 @@ const isGuard = (env: QueryEnv, p: Piece) => prisonersOf(env, p.id).length > 0;
 /** Whether `squad` may Deploy with no leader (A1.31 EXC): an unarmed squad that is no prisoner. */
 export const deploysWithoutLeader = (env: QueryEnv, squad: PieceId): boolean => {
   const p = env.state.pieces[squad];
-  return !!p && freeUnarmed(env, p);
+  return !!p && (freeUnarmed(env, p) || carrierHsDeploys(env, squad));
 };
 /** Whether two HS may Recombine with no leader present (A1.32 EXC): both unarmed and free, or both Guards. */
 export const recombinesWithoutLeader = (env: QueryEnv, units: PieceId[]): boolean => {
   const ps = units.map((u) => env.state.pieces[u]);
-  return ps.length === 2 && ps.every((p) => !!p) && (ps.every((p) => freeUnarmed(env, p!)) || ps.every((p) => isGuard(env, p!)));
+  return ps.length === 2 && ps.every((p) => !!p) && (ps.every((p) => freeUnarmed(env, p!)) || ps.every((p) => isGuard(env, p!)) || ps.every((p) => p!.tags[CARRIER_HS] === true));
 };
 
 /** The Good Order leaders of `side` that could direct `squad`'s Deployment where it stands. */
@@ -190,7 +208,7 @@ export function rphDeployIllegal(env: QueryEnv, side: SideId, squad: PieceId, le
   if (env.state.attacker !== side) return 'Only the ATTACKER Deploys, in his own RPh (A1.31; ASOP 1.21A)';
   const incapable = deployIncapable(env, squad);
   if (incapable) return incapable;
-  if (p.loc.kind !== 'hex' && !offboardStacked(p)) return 'The squad must be on the map, or set up offboard awaiting entry (A2.52)';
+  if (!onMap(env, p) && !offboardStacked(p)) return 'The squad must be on the map, or set up offboard awaiting entry (A2.52)';
   if (!isGoodOrder(env, p) || isPinned(p)) return 'Only a Good Order squad Deploys (A1.31)';
   const done = p.tags[T.rphAction];
   if (p.tags[T.rallyTried]) return 'It rallied this RPh, so it may not also Deploy (A3.1 EX)';
@@ -198,7 +216,7 @@ export function rphDeployIllegal(env: QueryEnv, side: SideId, squad: PieceId, le
   const leaders = deployLeaders(env, squad).filter((l) => isGoodOrder(env, l) && !isPinned(l));
   const alone = deploysWithoutLeader(env, squad);
   if (leader === 'none') return alone ? null : 'Name the leader who directs the Deployment: only unarmed units and Guards Deploy with no leader (A1.31)';
-  if (!leaders.length && !alone) return p.loc.kind === 'hex' ? 'No Good Order leader in the Location (A1.31)' : 'No Good Order leader stacked with it offboard (A2.52)';
+  if (!leaders.length && !alone) return onMap(env, p) ? 'No Good Order leader in the Location (A1.31)' : 'No Good Order leader stacked with it offboard (A2.52)';
   if (leader === null) return null;
   const l = env.state.pieces[leader];
   if (!l || !leaders.some((x) => x.id === leader)) return 'That leader is not a Good Order leader in the squad’s Location (A1.31)';
@@ -298,6 +316,8 @@ export interface AslDeployEvent {
   from: string;
   to: string;
   dr: [number, number];
+  /** Carrier HS Deploying to mount their Carriers (ASLRB D6.82): no NTC, `dr` unused. */
+  auto?: true;
   drm: number;
   morale: number;
   passed: boolean;
@@ -437,12 +457,14 @@ export const aslDeployModule: RuleModule = {
         const morale = ctx.query('unit.morale', { unit: a.unit }, m.morale);
         // No other leader's DRM to a morale activity in an unpinned, unbroken Commissar's Location (A25.221); none with no leader.
         const drm = !a.leader || ctx.query('leadership.moraleBarred', { leader: a.leader, unit: a.unit }, false) ? 0 : ctx.query('unit.leadership', { unit: a.leader, for: a.unit }, smc(ctx, pieceOf(ctx, a.leader))!.leadership);
-        const roll = ctx.roll(`NTC to Deploy ${a.unit}`);
-        const passed = roll.total + drm <= morale;
+        // D6.82: Carrier HS combined into a squad Deploy to mount their Carriers with no leader and no TC.
+        const auto = !a.leader && carrierHsDeploys(ctx, a.unit);
+        const roll = auto ? { dice: [0, 0], total: 0 } : ctx.roll(`NTC to Deploy ${a.unit}`);
+        const passed = auto || roll.total + drm <= morale;
         // Pass or fail, neither may attempt any other action this RPh (A1.31); the HS inherit the squad's tag.
         setTags(ctx, a.unit, { [T.rphAction]: 'deploy' });
         if (a.leader) setTags(ctx, a.leader, { [T.rphAction]: 'deploy' });
-        const base = { unit: a.unit, ...(a.leader ? { leader: a.leader } : {}), from: p.defId, to: m.reducesTo!, dr: roll.dice as [number, number], drm, morale, ...(p.loc.kind === 'offboard' ? { offboard: true } : {}) };
+        const base = { unit: a.unit, ...(a.leader ? { leader: a.leader } : {}), from: p.defId, to: m.reducesTo!, dr: roll.dice as [number, number], drm, morale, ...(p.loc.kind === 'offboard' ? { offboard: true } : {}), ...(auto ? { auto: true as const } : {}) };
         if (passed) {
           const second = freshId(ctx, `${p.id}.d`);
           splitSquad(ctx, p.id, second);

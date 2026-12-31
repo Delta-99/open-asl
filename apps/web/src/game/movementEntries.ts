@@ -2,22 +2,26 @@ import type { Action, Engine, GameState, PieceId, QueryEnv } from '@asl/engine';
 import {
   dashIllegal,
   dashOptions,
+  dashStartIllegal,
   defOf,
   hexNamer,
   hexOfLoc,
   isShellholeHex,
-  knownEnemyAt,
+  isWagon,
+  knownEnemyOccupantsAt,
   lateDoubleTimeIllegal,
   mandatoryTpbfOf,
   minimumMoveIllegal,
   minimumMovers,
   moveState,
+  mpText,
   ovrIllegal,
   ovrNtcDrm,
   ovrTarget,
   pieceLabel,
   slipAwayIllegal,
   statics,
+  vehicle as vehicleDef,
   type MoveState,
 } from '@asl/rules';
 import { listOr, t } from '../i18n';
@@ -49,7 +53,7 @@ export function moveIntoEntry(
   const cost = env.query('move.stepCost', { ms, to: hex }, 1);
   const movers = ms.units.map((u) => pieceLabel(env, env.state.pieces[u])).join(', ');
   return {
-    label: t(ms.vehicle ? 'game.movementEntries.moveIntoMp' : 'game.movementEntries.moveIntoMf', { hex: name, cost }),
+    label: t(ms.vehicle ? 'game.movementEntries.moveIntoMp' : 'game.movementEntries.moveIntoMf', { hex: name, cost: mpText(cost) }),
     disabled: null,
     hint: t('game.movementEntries.moveIntoHint', { movers, hex: name }),
   };
@@ -74,7 +78,7 @@ export function shellholeOgEntry(
   const why = check({ type: 'move.step', to: hex, openGround: true });
   if (why) return { label: t('game.movementEntries.shellholeOg', { hex: name }), disabled: why, hint: why };
   const cost = env.query('move.stepCost', { ms, to: hex, openGround: true }, 1);
-  return { label: t('game.movementEntries.shellholeOgCost', { hex: name, cost }), disabled: null, hint: t('game.movementEntries.shellholeOgHint') };
+  return { label: t('game.movementEntries.shellholeOgCost', { hex: name, cost: mpText(cost) }), disabled: null, hint: t('game.movementEntries.shellholeOgHint') };
 }
 
 /** A counter's short name: "4-6-7", "7-0". */
@@ -86,7 +90,7 @@ export function shortName(env: QueryEnv, id: PieceId): string {
   return pieceLabel(env, p).replace(/^\S+ /, '').replace(/ leader$/, '');
 }
 const names = (env: QueryEnv, ids: PieceId[]) => ids.map((u) => shortName(env, u)).join(', ');
-const hexName = (h: string) => hexOfLoc(h).replace(/^[a-z]/, '');
+const hexName = (h: string) => hexOfLoc(h).replace(/^[a-z]+(?=[A-Z])/, '');
 
 /**
  * The label of a step that is a Minimum Move for some of the stack (A4.134), or null. `units` are the units that take the
@@ -99,7 +103,7 @@ export function minimumMoveNote(env: QueryEnv, ms: MoveState, to: string, units:
   const cost = env.query('move.stepCost', { ms: stepMs, to }, 1);
   const mins = minimumMovers(env, stepMs, to, cost);
   if (mins.length === 0 || mins.some((u) => minimumMoveIllegal(env, stepMs, to, u, cost))) return null;
-  return t('game.movementEntries.minimumMove', { hex: hexName(to), cost, units: names(env, mins), count: mins.length });
+  return t('game.movementEntries.minimumMove', { hex: hexName(to), cost: mpText(cost), units: names(env, mins), count: mins.length });
 }
 
 /**
@@ -141,7 +145,8 @@ export interface OvrStepOption {
  * cost, or the reason there is none; null for an ordinary step, including entry allowed without an OVR.
  */
 export function ovrStep(env: QueryEnv, ms: MoveState, to: string, check: (a: Record<string, unknown>) => string | null): { options: OvrStepOption[]; refusal: string | null } | null {
-  if (!knownEnemyAt(env, to, env.state.attacker).length) return null;
+  // An Abandoned vehicle is no enemy occupant (Q&A A7.4 & D5.4): a step into its Location is an ordinary one.
+  if (!knownEnemyOccupantsAt(env, to, env.state.attacker).length) return null;
   const why = ovrIllegal(env, ms, to);
   // Disrupted enemies (and other entry exceptions) do not require an Infantry OVR.
   if (why && env.query('move.enemyEntryAllowed', { ms, to }, false)) return null;
@@ -157,7 +162,7 @@ export function ovrStep(env: QueryEnv, ms: MoveState, to: string, check: (a: Rec
   const drmText = drm ? (notes.length ? t('game.movementEntries.ntcDrmTerms', { drm: signed, terms }) : t('game.movementEntries.ntcDrm', { drm: signed })) : t('game.movementEntries.ntc');
   const leaderHere = ms.units.some((u) => defOf(env, env.state.pieces[u]!).kind === 'leader');
   const options: OvrStepOption[] = [];
-  const title = t('game.movementEntries.overrun', { smc: shortName(env, smcP.id), ntc: drmText, cost });
+  const title = t('game.movementEntries.overrun', { smc: shortName(env, smcP.id), ntc: drmText, cost: mpText(cost) });
   if (leaderHere && !check({ ...base, ovr: 'each' })) {
     options.push({ action: base, label: t('game.movementEntries.overrunLeader', { title }), hint: t('game.movementEntries.overrunLeaderHint') });
     options.push({ action: { ...base, ovr: 'each' }, label: t('game.movementEntries.overrunEach', { title }), hint: t('game.movementEntries.overrunEachHint') });
@@ -182,6 +187,64 @@ export function lateDoubleTimeEntries(env: QueryEnv): LateDtEntry[] {
   if (ok.length === 0) return [{ units: ms.units, label: t('game.movementEntries.doubleTime'), disabled: why[0]!.why }];
   return why.map((x) => ({ units: [x.u], label: t('game.movementEntries.doubleTimeUnit', { unit: shortName(env, x.u) }), disabled: x.why }));
 }
+
+/**
+ * Why the "Move as…" Assault Movement and Dash entries of a stack not yet moving are greyed, or null: what the engine refuses
+ * for the start (Cavalry: no Assault Movement, A13.5; no Dash, it is not Infantry, A4.63, A13.1), a halted stack, or no road
+ * beside it for a Dash.
+ */
+export function moveAsRefusals(env: QueryEnv, units: PieceId[], check: (a: Record<string, unknown>) => string | null, o: { halted: string | null; moveErr: string | null; road: boolean }): { assault: string | null; dash: string | null } {
+  return {
+    // As Double Time's entry: greyed for a refusal of its own; one the plain Move shares is that entry's to show.
+    assault: o.halted ?? (o.moveErr ? null : check({ type: 'move.start', units, assault: true })),
+    dash: o.halted ?? o.moveErr ?? dashStartIllegal(env, units) ?? (o.road ? null : t('screen.infantryMove.dashNoRoad')),
+  };
+}
+
+/** A vehicle whose start costs no MP (a horse-drawn wagon or sledge, ASLRB D12.1): its wheel says so. */
+export const freeStart = (env: QueryEnv, vehicle: string): boolean => env.query('vehicle.startStopMp', { vehicle, kind: 'start' }, 1) === 0;
+
+/** A horse-drawn wagon or sledge expends MF, not MP (ASLRB D12.1): its panel says MF. */
+export const movesByMf = (env: QueryEnv, vehicle: string): boolean => {
+  const p = env.state.pieces[vehicle];
+  return !!p && isWagon(vehicleDef(env, p));
+};
+
+/**
+ * The start texts of a vehicle's wheel at the start of its MPh and while it is stopped: "(1 MP)", or "(free)" for a vehicle
+ * whose start costs nothing (a wagon or sledge, ASLRB D12.1).
+ */
+export function vehicleStartTexts(env: QueryEnv, vehicle: string): { start: string; startAgain: string; startLower: string; reverse: string; stayPutHint: string; hullStartFirst: string; stopHint: string } {
+  const free = freeStart(env, vehicle);
+  return {
+    start: t(free ? 'screen.vehicleMove.startFree' : 'screen.vehicleMove.start'),
+    startAgain: t(free ? 'screen.vehicleMove.startAgainFree' : 'screen.vehicleMove.startAgain'),
+    startLower: t(free ? 'screen.vehicleMove.startLowerFree' : 'screen.vehicleMove.startLower'),
+    reverse: t(free ? 'screen.vehicleMove.reverseFree' : 'screen.vehicleMove.reverse'),
+    stayPutHint: t(free ? 'screen.vehicleMove.stayPutHintFree' : statics(env).scenario.ruleset === 'full-asl' ? 'screen.vehicleMove.stayPutHintAsl' : 'screen.vehicleMove.stayPutHint'),
+    hullStartFirst: t(free ? 'screen.vehicleMove.hullStartFirstFree' : 'screen.vehicleMove.hullStartFirst'),
+    stopHint: t(free ? 'screen.vehicleMove.stopHintFree' : 'screen.vehicleMove.stopHint'),
+  };
+}
+
+/**
+ * The move panel's "Must leave" line of a stack in Bypass (A4.32): which ways out it has, naming the obstacle only when it may
+ * enter it; null when it may end its move there (Cavalry, A13.3 and D.2, as a vehicle may).
+ */
+export function bypassLeaveLine(env: QueryEnv, ms: MoveState, legal: readonly Action[] | readonly Record<string, unknown>[], hexName: (h: string) => string): string | null {
+  const b = ms.bypass;
+  if (!b || env.query('bypass.mayEndIn', { ms }, false)) return null;
+  const steps = (legal as readonly Record<string, unknown>[]).filter((a) => a['type'] === 'move.step' && !a['bypass']);
+  const exits = steps.filter((a) => a['to'] !== b.hex).map((a) => hexName(a['to'] as string));
+  const canEnter = steps.some((a) => a['to'] === b.hex);
+  const mf = env.query('move.stepCost', { ms, to: b.hex }, 0);
+  if (!canEnter) return exits.length ? t('screen.moveComposer.mustLeaveExits', { exits: exits.join(t('screen.dcHover.or')) }) : null;
+  return exits.length ? t('screen.moveComposer.mustLeaveOr', { hex: hexName(b.hex), mf: mpText(mf), exits: exits.join(t('screen.dcHover.or')) }) : t('screen.moveComposer.mustLeaveEnter', { hex: hexName(b.hex), mf: mpText(mf) });
+}
+
+/** The same-hex steps the wheel offers as stairs (B23.4): never a step that goes on round the hex in Bypass (A4.3). */
+export const stairsSteps = <T extends Record<string, unknown>>(legal: readonly T[], hex: string, isPillbox: (loc: string) => boolean, sub?: string): T[] =>
+  legal.filter((x) => x['type'] === 'move.step' && !x['bypass'] && hexOfLoc(x['to'] as string) === hex && !isPillbox(x['to'] as string) && !(sub === 'pb' && x['to'] === hex));
 
 /** The "Dash…" entry of the moving stack (A4.63): enabled with its end hexes, or greyed with why. */
 export function dashEntry(env: QueryEnv): { label: string; disabled: string | null; hint: string } | null {
@@ -210,7 +273,7 @@ export function dashTargets(env: QueryEnv): DashTarget[] {
     road: o.road,
     to: o.to,
     cost: o.cost,
-    badge: t('game.movementEntries.dashBadge', { cost: o.cost }),
+    badge: t('game.movementEntries.dashBadge', { cost: mpText(o.cost) }),
     warning: o.openGround ? t('game.movementEntries.openGround', { hex: hexName(o.to) }) : null,
     ...(o.bypass ? { bypass: o.bypass } : {}),
   }));
@@ -231,11 +294,11 @@ export function dashEndHexes(targets: DashTarget[]): { to: string; badge: string
       to,
       badge:
         routes.length > 1
-          ? t(new Set(routes.map((r) => r.road)).size === routes.length ? 'game.movementEntries.dashBadgeRoads' : 'game.movementEntries.dashBadgeWays', { cost: lo === hi ? lo : `${lo}–${hi}`, roads: routes.length })
-          : t('game.movementEntries.dashBadge', { cost: lo === hi ? lo : `${lo}–${hi}` }),
+          ? t(new Set(routes.map((r) => r.road)).size === routes.length ? 'game.movementEntries.dashBadgeRoads' : 'game.movementEntries.dashBadgeWays', { cost: lo === hi ? mpText(lo) : `${mpText(lo)}–${mpText(hi)}`, roads: routes.length })
+          : t('game.movementEntries.dashBadge', { cost: lo === hi ? mpText(lo) : `${mpText(lo)}–${mpText(hi)}` }),
       routes: routes.map((r) => ({
         ...r,
-        via: r.bypass ? t('game.movementEntries.viaBypass', { hex: hexName(r.road), along: r.bypass.map((h) => `${hexName(r.road)}-${hexName(h)}`).join(', '), cost: r.cost }) : t('game.movementEntries.via', { hex: hexName(r.road), cost: r.cost }),
+        via: r.bypass ? t('game.movementEntries.viaBypass', { hex: hexName(r.road), along: r.bypass.map((h) => `${hexName(r.road)}-${hexName(h)}`).join(', '), cost: mpText(r.cost) }) : t('game.movementEntries.via', { hex: hexName(r.road), cost: mpText(r.cost) }),
       })),
     };
   });

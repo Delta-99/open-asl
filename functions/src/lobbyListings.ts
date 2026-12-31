@@ -6,11 +6,15 @@ import { BOOKING_LEAD_MS, COL, RANDOM_SIDE, hasBookableStart, type Competition, 
 import { REPLAYS, db, now } from './lib/app';
 import { requireMember, requireString } from './lib/auth';
 import { firstDeadline } from './lib/clock';
+import { requireOwnership } from './lib/entitlements';
 import { drawSide, otherSide, prepareScenario, requireRuleset, requireSideChoice } from './lib/scenarios';
 import { baseMatch, forViews, matchRef } from './matches';
 import { seedNewOnlineMatch } from './lib/viewStore';
 import { readUser } from './lib/users';
 import { closedSession } from './lib/sessions';
+import { cancelStaged, seatOpponent, stageMatch, unseatOpponent } from './lib/staged';
+import { deadlineAfter } from './lib/clock';
+import { stagedPosition } from './online';
 
 const listingRef = (id: string) => db.collection(COL.listings).doc(id);
 
@@ -39,8 +43,9 @@ function emailDoc(id: string, to: string, nickname: string, kind: string, listin
 export const createGameListing = onCall(async (req) => {
   const auth = requireMember(req);
   const { uid } = auth;
-  const { scenario, balance } = prepareScenario(req.data?.scenarioId, req.data?.balance);
+  const { scenario, balance, versionHash } = prepareScenario(req.data?.scenarioId, req.data?.balance);
   const rulesetId = requireRuleset(auth, scenario, req.data?.rulesetId);
+  await requireOwnership(scenario, uid);
   // A training scenario is only ever played friendly (`isTraining`).
   const competition: Competition = req.data?.competition === 'friendly' || isTraining(scenario) ? 'friendly' : 'ranked';
   const visibility: MatchVisibility = competition === 'ranked' ? 'public' : req.data?.visibility === 'private' ? 'private' : 'public';
@@ -61,14 +66,17 @@ export const createGameListing = onCall(async (req) => {
   await db.runTransaction(async (tx) => {
     const profile = (await tx.get(db.collection(COL.publicProfiles).doc(uid))).data() as PublicProfileDoc | undefined;
     if (!profile) throw new HttpsError('failed-precondition', 'Finish setting up your public profile first.');
+    // The match exists from the start, so the side that sets up first can do so at once, before anyone books.
+    const staged = await stageMatch(tx, ref.id, { hostUid: uid, hostNickname: profile.nickname, side, competition, visibility }, scenario, balance, versionHash);
     const listing: GameListingDoc = {
       rulesetId, scenarioId: scenario.id, scenarioTitle: scenario.title, hostUid: uid, hostNickname: profile.nickname,
       competition, visibility, durationMinutes, timezone, availability, side, balance, status: 'open', opponentUid: null, opponentNickname: null,
-      playerIds: [uid], scheduledAt: null, matchId: null, bookingSlotIds: [], presentUids: [], createdAt: now(), updatedAt: now(),
+      playerIds: [uid], scheduledAt: null, matchId: staged.ref.id, bookingSlotIds: [], presentUids: [], createdAt: now(), updatedAt: now(),
       expiresAt: Timestamp.fromMillis(Math.max(...availability.map((b) => b.end.toMillis()))),
       windowStart: Timestamp.fromMillis(Math.min(...availability.map((b) => b.start.toMillis()))),
     };
     tx.create(ref, listing);
+    staged.write();
   });
   return { listingId: ref.id };
 });
@@ -84,7 +92,9 @@ export const scheduleGameListing = onCall(async (req) => {
     const listing = (await tx.get(ref)).data() as GameListingDoc | undefined;
     if (!listing || listing.status !== 'open') throw new HttpsError('failed-precondition', 'That listing is no longer open.');
     if (listing.hostUid === uid) throw new HttpsError('failed-precondition', 'You cannot schedule your own listing.');
-    requireRuleset(auth, prepareScenario(listing.scenarioId, listing.balance).scenario);
+    const listed = prepareScenario(listing.scenarioId, listing.balance).scenario;
+    requireRuleset(auth, listed);
+    await requireOwnership(listed, uid, [listing.hostUid]);
     // The expected end, for the players' booked time; the window only has to contain the start.
     const endMs = start.getTime() + listing.durationMinutes * 60_000;
     const fits = listing.availability.some((b) => (b.start as Timestamp).toMillis() <= start.getTime() && (b.end as Timestamp).toMillis() >= start.getTime());
@@ -92,6 +102,8 @@ export const scheduleGameListing = onCall(async (req) => {
     const [host, opponent, opponentProfile] = await Promise.all([
       readUser(tx, listing.hostUid), readUser(tx, uid), tx.get(db.collection(COL.publicProfiles).doc(uid)),
     ]);
+    const stagedRef = listing.matchId ? matchRef(listing.matchId) : null;
+    const staged = stagedRef ? ((await tx.get(stagedRef)).data() as MatchDoc | undefined) : undefined;
     const slots = [...slotIds(listing.hostUid, start, listing.durationMinutes), ...slotIds(uid, start, listing.durationMinutes)];
     const slotRefs = slots.map((slot) => db.collection(COL.bookingSlots).doc(slot));
     const occupied = await Promise.all(slotRefs.map((slot) => tx.get(slot)));
@@ -105,6 +117,8 @@ export const scheduleGameListing = onCall(async (req) => {
     const scheduledAt = Timestamp.fromDate(start);
     const scheduled: GameListingDoc = { ...listing, status: 'scheduled', opponentUid: uid, opponentNickname: profile.nickname, playerIds: [listing.hostUid, uid], scheduledAt, bookingSlotIds: slots, updatedAt: now() };
     tx.update(ref, { status: 'scheduled', opponentUid: uid, opponentNickname: profile.nickname, playerIds: scheduled.playerIds, scheduledAt, bookingSlotIds: slots, updatedAt: now() });
+    // The booked opponent takes their seat at the staged match: they may set up from now on.
+    if (stagedRef && staged?.status === 'staged') seatOpponent(tx, stagedRef, staged, uid, profile.nickname, scheduledAt);
     slotRefs.forEach((slot, index) => tx.create(slot, { listingId: id, uid: index < slots.length / 2 ? listing.hostUid : uid, start: scheduledAt, expiresAt: Timestamp.fromMillis(endMs) }));
     const sends: Array<[string, Timestamp]> = [['confirmation', Timestamp.now()], ['reminder-30m', Timestamp.fromMillis(start.getTime() - 30 * 60_000)]];
     if (start.getTime() - Date.now() > 24 * 60 * 60_000) sends.push(['reminder-24h', Timestamp.fromMillis(start.getTime() - 24 * 60 * 60_000)]);
@@ -126,7 +140,8 @@ export const withdrawGameListing = onCall(async (req) => {
     if (!listing.playerIds.includes(uid)) throw new HttpsError('permission-denied', 'That is not your game listing.');
     if (listing.status !== 'open' && listing.status !== 'scheduled') return listing.status;
     const match = listing.matchId ? ((await tx.get(matchRef(listing.matchId))).data() as MatchDoc | undefined) : undefined;
-    if (listing.status === 'scheduled' && match && closedSession(listing, match) === 'played') {
+    const staged = match?.status === 'staged' ? matchRef(listing.matchId!) : null;
+    if (listing.status === 'scheduled' && match && match.status !== 'staged' && closedSession(listing, match) === 'played') {
       // A session already played is only taken off the schedules: the host's post must not go back on the board.
       tx.update(ref, { status: 'played', updatedAt: now() });
       return 'played' as const;
@@ -138,6 +153,12 @@ export const withdrawGameListing = onCall(async (req) => {
     const remainingUid = scheduled ? (uid === listing.hostUid ? scheduled.opponentUid : listing.hostUid) : null;
     // A deleted account gets no email, and never blocks the withdrawal.
     const remaining = remainingUid ? ((await tx.get(db.collection(COL.users).doc(remainingUid))).data() as UserDoc | undefined) ?? null : null;
+    // An opponent who already set up leaves a staged match no one else can take over: a fresh one replaces it (read now,
+    // before the first write).
+    const backingOut = scheduled && uid !== listing.hostUid;
+    const fresh = staged && backingOut && match!.stagedSetups?.includes(Object.entries(match!.seats).find(([, s]) => s?.uid === uid)?.[0] ?? '')
+      ? await stageMatch(tx, id, listing, prepareScenario(listing.scenarioId, listing.balance).scenario, listing.balance, prepareScenario(listing.scenarioId, listing.balance).versionHash)
+      : null;
     slots.forEach((slot) => tx.delete(slot));
     if (scheduled) {
       // The session reminders are dropped for both players, whoever withdraws.
@@ -149,11 +170,18 @@ export const withdrawGameListing = onCall(async (req) => {
       const notice = `${id}_${remainingUid}_withdrawn_${(listing.scheduledAt as Timestamp).toMillis()}`;
       if (remaining?.email) tx.set(db.collection(COL.emailOutbox).doc(notice), { ...emailDoc(id, remaining.email, remainingNickname, 'withdrawn', listing, Timestamp.now()), ...(withdrawnBy ? { withdrawnBy } : {}), reopened });
     }
-    if (scheduled && uid !== listing.hostUid) {
-      // The opponent backs out: the host's post goes back on the board as they wrote it.
-      tx.update(ref, { status: 'open', opponentUid: null, opponentNickname: null, playerIds: [listing.hostUid], scheduledAt: null, bookingSlotIds: [], presentUids: [], updatedAt: now() });
+    if (backingOut) {
+      // The opponent backs out: the host's post goes back on the board as they wrote it, its match with the seat open.
+      let matchId = listing.matchId;
+      if (staged && fresh) {
+        cancelStaged(tx, staged);
+        fresh.write();
+        matchId = fresh.ref.id;
+      } else if (staged) unseatOpponent(tx, staged, match!, uid);
+      tx.update(ref, { status: 'open', opponentUid: null, opponentNickname: null, playerIds: [listing.hostUid], scheduledAt: null, bookingSlotIds: [], presentUids: [], matchId, updatedAt: now() });
       return 'open' as const;
     }
+    if (staged) cancelStaged(tx, staged);
     tx.update(ref, { status: 'withdrawn', updatedAt: now() });
     return 'withdrawn' as const;
   });
@@ -169,12 +197,27 @@ export const startScheduledGame = onCall(REPLAYS, async (req) => {
     const listing = (await tx.get(listingDocument)).data() as GameListingDoc | undefined;
     if (!listing || listing.status !== 'scheduled' || !listing.scheduledAt || !listing.opponentUid) throw new HttpsError('failed-precondition', 'That game is not scheduled.');
     if (!listing.playerIds.includes(uid)) throw new HttpsError('permission-denied', 'You are not scheduled for that game.');
+    const startMs = (listing.scheduledAt as Timestamp).toMillis();
+    const opening = () => {
+      if (Date.now() < startMs - 15 * 60_000 || Date.now() > startMs + 30 * 60_000) throw new HttpsError('failed-precondition', 'The table opens 15 minutes before the scheduled start.');
+    };
     if (listing.matchId) {
+      const stagedRef = matchRef(listing.matchId);
+      const staged = (await tx.get(stagedRef)).data();
+      if (staged?.status === 'staged') {
+        // The table opens: the staged match goes live, its clock counting from the scheduled start.
+        opening();
+        const [host, opponent] = await Promise.all([readUser(tx, listing.hostUid), readUser(tx, listing.opponentUid)]);
+        if (host.data.activeMatchId || opponent.data.activeMatchId) throw new HttpsError('failed-precondition', 'One player is already in another live match.');
+        const pos = await stagedPosition(listing.matchId, staged);
+        tx.update(stagedRef, { status: 'active', stagedActions: staged.actionCount, deadline: deadlineAfter(staged, pos.engine, pos.state, staged.actionCount), updatedAt: now() });
+        tx.update(host.ref, { activeMatchId: listing.matchId, updatedAt: now() });
+        tx.update(opponent.ref, { activeMatchId: listing.matchId, updatedAt: now() });
+      }
       tx.update(listingDocument, { presentUids: Array.from(new Set([...(listing.presentUids ?? []), uid])), updatedAt: now() });
       return listing.matchId;
     }
-    const startMs = (listing.scheduledAt as Timestamp).toMillis();
-    if (Date.now() < startMs - 15 * 60_000 || Date.now() > startMs + 30 * 60_000) throw new HttpsError('failed-precondition', 'The table opens 15 minutes before the scheduled start.');
+    opening();
     const [host, opponent] = await Promise.all([readUser(tx, listing.hostUid), readUser(tx, listing.opponentUid)]);
     if (host.data.activeMatchId || opponent.data.activeMatchId) throw new HttpsError('failed-precondition', 'One player is already in another live match.');
     const { scenario, balance, versionHash } = prepareScenario(listing.scenarioId, listing.balance);
@@ -209,7 +252,9 @@ export const expireOpenListings = onSchedule('every 5 minutes', async () => {
     if (hasBookableStart(windows)) return;
     // Read directly: a host whose account is gone still has their post taken down, just without the email.
     const host = (await tx.get(db.collection(COL.users).doc(listing.hostUid))).data() as UserDoc | undefined;
+    const staged = listing.matchId ? ((await tx.get(matchRef(listing.matchId))).data() as MatchDoc | undefined) : undefined;
     tx.update(snap.ref, { status: 'expired', updatedAt: now() });
+    if (staged?.status === 'staged') cancelStaged(tx, matchRef(listing.matchId!));
     if (host?.email) {
       tx.set(db.collection(COL.emailOutbox).doc(`${snap.id}_${listing.hostUid}_expired`), {
         ...emailDoc(snap.id, host.email, listing.hostNickname, 'expired', listing, Timestamp.now()),
@@ -248,6 +293,7 @@ export const recordScheduledNoShows = onSchedule('every 5 minutes', async () => 
       tx.set(db.collection(COL.attendance).doc(`${snap.id}_${player.ref.id}`), { matchId: listing.matchId ?? '', listingId: snap.id, scheduledAt: listing.scheduledAt, uid: player.ref.id, state: present ? 'present' : 'no-show', recordedAt: now() });
       if (listing.matchId && player.data.activeMatchId === listing.matchId) tx.update(player.ref, { activeMatchId: null, updatedAt: now() });
     }
-    if (matchDocument && match?.status === 'active' && match.actionCount === 0) tx.update(matchDocument, { status: 'abandoned', official: false, result: null, deadline: null, completedAt: now(), updatedAt: now() });
+    if (matchDocument && match?.status === 'staged') cancelStaged(tx, matchDocument);
+    if (matchDocument && match?.status === 'active' && match.actionCount <= (match.stagedActions ?? 0)) tx.update(matchDocument, { status: 'abandoned', official: false, result: null, deadline: null, completedAt: now(), updatedAt: now() });
   })));
 });

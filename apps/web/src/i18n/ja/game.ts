@@ -2998,11 +2998,11 @@ export const game = {
   'game.describe.vehicleBogCheckBogged': '{vehicle}の{hex}でのBog Check: DR {dr} → Bog',
   'game.describe.vehicleBogCheckPasses': '{vehicle}の{hex}でのBog Check: DR {dr} → 成功',
   'game.describe.vehicleUnbogFreed':
-    '{vehicle}のBog脱出: 色付きダイス {colored} × 白ダイス {white} → 脱出 (開始に{mp} MP)',
+    '{vehicle}のBog脱出: 色付きダイス {colored} × 白ダイス {white}{mod} → 脱出 (開始に{mp} MP)',
   'game.describe.vehicleUnbogMired':
-    '{vehicle}のBog脱出: 色付きダイス {colored} × 白ダイス {white} → Mired',
+    '{vehicle}のBog脱出: 色付きダイス {colored} × 白ダイス {white}{mod} → Mired',
   'game.describe.vehicleUnbogImmobilized':
-    '{vehicle}のBog脱出: 色付きダイス {colored} × 白ダイス {white} → Immobilized',
+    '{vehicle}のBog脱出: 色付きダイス {colored} × 白ダイス {white}{mod} → Immobilized',
   'game.describe.vehicleCeExposed': '{vehicle}がCE (乗員露出) に',
   'game.describe.vehicleCeButtonsUp': '{vehicle}がBU (ハッチ閉鎖)',
   'game.describe.gunCaToFire': { other: '{gun}が射撃のため{count}ヘクススパイン旋回' },

@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { balanceSidesOf } from '@asl/content';
 import { optionalRulesNote } from '../match/scenarios';
 import { useNavigate } from 'react-router';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { COL, RANDOM_SIDE, paceDef, rankFor, type InviteDoc, type PublicProfileDoc } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
-import { api, db, errorOf } from '../firebase';
+import { api, db } from '../firebase';
+import { callError } from '../lobby-v2/ownership';
 import { playSfx } from '../audio/engine';
 import { Modal } from '../ui/Modal';
 import { usePublicProfile } from '../profile/usePublicProfile';
@@ -61,7 +62,7 @@ function InviteModal({ id, invite }: { id: string; invite: InviteDoc }) {
   const navigate = useNavigate();
   const { profile: sender } = usePublicProfile(invite.fromUid);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const respond = async (response: 'accept' | 'decline') => {
     setBusy(true);
     setError(null);
@@ -69,7 +70,7 @@ function InviteModal({ id, invite }: { id: string; invite: InviteDoc }) {
       const { matchId } = await api('respondToInvite', { inviteId: id, response });
       if (matchId) navigate(`/app/match/${matchId}`);
     } catch (e) {
-      setError(errorOf(e).message);
+      setError(callError(e));
       setBusy(false);
     }
   };
@@ -126,7 +127,7 @@ export function OutgoingInvites() {
   const navigate = useNavigate();
   const outgoing = usePendingInvites('fromUid', user.uid);
   const hadPending = useRef(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<ReactNode>(null);
   useEffect(() => {
     if (outgoing.length) hadPending.current = true;
     else if (hadPending.current && profile.activeMatchId) {

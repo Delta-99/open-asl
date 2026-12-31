@@ -4,6 +4,8 @@ import { smoke58Counters, smoke58Markers, terrainOf } from '../sk1/terrain';
 import { interiorBuildingHex } from './levels';
 import { OFFBOARD_SOURCE, syncDrift } from './smokeDrift';
 import { windOf } from './wind';
+import { isWaterObstacle } from './water';
+import { smokeIllegalIn, smokelessGround } from './winterGround';
 import { OBA_STATE_EVENT, batteryState, obaBatteries, type BatteryState, type ObaBatteryDef } from './oba';
 import { ffeArea, isWpType, offboardBlast, type ObaFfe } from './obaMission';
 
@@ -46,7 +48,9 @@ export function obaSmokeBarred(env: QueryEnv, hex: HexId): string | null {
   if (river && river.crossing.hex !== hex) return 'OBA SMOKE is not placed in a Water Obstacle (ASLRB C1.71)';
   if (WATER.test(id) && !id.includes('bridge')) return id.includes('marsh') ? 'OBA SMOKE is not placed in Marsh (ASLRB C1.71)' : 'OBA SMOKE is not placed in a Water Obstacle (ASLRB C1.71)';
   if (interiorBuildingHex(env, hex)) return 'SMOKE ammunition is not placed in an Interior Building hex (ASLRB C8.52)';
-  return null;
+  if (isWaterObstacle(env, hex)) return 'OBA SMOKE is not placed in a Water Obstacle (ASLRB C1.71)';
+  // E3.734: OBA SMOKE is never placed inside a building, so none exists in Mud or Deep Snow.
+  return smokelessGround(env) ? smokeIllegalIn(env, hex) : null;
 }
 
 /** The name of an offboard counter as a drift source. */

@@ -1,16 +1,7 @@
-import { GEO, columnIndex } from '@asl/rules';
+import { GEO, columnIndex, sheetBounds, type BoardPlacement } from '@asl/rules';
 
 /** A board as placed on the map, with the part of it the scenario plays on. */
-export interface CropPlacement {
-  board: string;
-  x: number;
-  y: number;
-  /** Playable hexrows; the board art outside them is cropped. */
-  columns?: [string, string];
-  /** Playable hex numbers ("numbered ≤ 6"); the board art outside them is cropped. */
-  rows?: [number, number];
-  /** The board turned 180° in place (its art drawn upside down). */
-  rotation?: 0 | 180;
+export interface CropPlacement extends BoardPlacement {
   /** The board's art layers as asset paths, bottom first (`boardArtLayers`); without it, the board's base art. */
   art?: string[];
 }
@@ -28,18 +19,18 @@ export interface Rect {
  * hex numbers' art is left out, a little of the neighbouring hexes kept so the edge hexes are whole.
  */
 export function printedRect(p: CropPlacement): Rect {
-  const { width: W, height: H, hexWidth, hexHeight } = GEO.px;
-  let x0: number = 0;
-  let x1: number = W;
+  const { hexWidth, hexHeight } = GEO.px;
+  const sheet = sheetBounds(p.shape);
+  let { x0, x1 } = sheet;
   if (p.columns) {
     const rx = hexWidth * (2 / 3);
     const [a, b] = p.columns.map(columnIndex) as [number, number];
-    x0 = Math.max(0, hexWidth * a - rx);
-    x1 = Math.min(W, hexWidth * b + rx);
+    x0 = Math.max(sheet.x0, hexWidth * a - rx);
+    x1 = Math.min(sheet.x1, hexWidth * b + rx);
   }
   // Row n's centre is n hex heights down in an odd hexrow, half a hex higher in an even one.
   const y0 = p.rows ? Math.max(0, hexHeight * (p.rows[0] - 1)) : 0;
-  const y1: number = p.rows ? Math.min(H, hexHeight * p.rows[1] + hexHeight / 2) : H;
+  const y1: number = p.rows ? Math.min(sheet.y1, hexHeight * p.rows[1] + hexHeight / 2) : sheet.y1;
   return { x0, x1, y0, y1 };
 }
 
@@ -47,7 +38,8 @@ export function printedRect(p: CropPlacement): Rect {
 export function playableRect(p: CropPlacement): Rect {
   const r = printedRect(p);
   if (p.rotation !== 180) return r;
-  const { width: W, height: H } = GEO.px;
+  const { x0, x1, y1: H } = sheetBounds(p.shape);
+  const W = x0 + x1;
   return { x0: W - r.x1, x1: W - r.x0, y0: H - r.y1, y1: H - r.y0 };
 }
 
@@ -74,15 +66,16 @@ export function drawPlacementArt(ctx: CanvasRenderingContext2D, img: HTMLImageEl
   const at = playableRect(p);
   const w = src.x1 - src.x0;
   const h = src.y1 - src.y0;
-  const sx = img.naturalWidth / W;
-  const sy = img.naturalHeight / H;
+  const sheet = sheetBounds(p.shape);
+  const sx = img.naturalWidth / (sheet.x1 - sheet.x0);
+  const sy = img.naturalHeight / sheet.y1;
   ctx.save();
   if (p.rotation === 180) {
     ctx.translate(p.x * W + at.x0 + w, p.y * H + at.y0 + h);
     ctx.rotate(Math.PI);
-    ctx.drawImage(img, src.x0 * sx, src.y0 * sy, w * sx, h * sy, 0, 0, w, h);
+    ctx.drawImage(img, (src.x0 - sheet.x0) * sx, src.y0 * sy, w * sx, h * sy, 0, 0, w, h);
   } else {
-    ctx.drawImage(img, src.x0 * sx, src.y0 * sy, w * sx, h * sy, p.x * W + src.x0, p.y * H + src.y0, w, h);
+    ctx.drawImage(img, (src.x0 - sheet.x0) * sx, src.y0 * sy, w * sx, h * sy, p.x * W + src.x0, p.y * H + src.y0, w, h);
   }
   ctx.restore();
 }

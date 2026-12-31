@@ -5,6 +5,8 @@ import { locOf, locationAt, type LocId } from '../common/location';
 import { CCP, ccStateOf, type CcApplyOutcomeFn, type CcFn, type CcOutcome } from '../sk1/closeCombat';
 import { mmc, pieceOf } from '../sk1/status';
 import { pieceLabel } from '../labels';
+import { isPassenger } from './passengers';
+import { passengerCaptureIllegal, vehicleCaptureIllegal } from './vehicleCaptureCc';
 import { FREED_EVENT, WAS_DEF, queueGuardChoice, capture, guardRoom, heldCvp, isArmedPersonnel, isPrisoner, normalCvp, overCapacity, prisonersOf, prisonersState, putPrisoners, rearm, settlePrisoners, usNumber, type CcCapture } from './prisoners';
 
 /**
@@ -45,10 +47,10 @@ interface PendingChoice extends CaptureChoiceData {
 /** Push the defender's choice due now for the Location under way, or none; true when one was pushed. */
 export function askCaptureChoiceNow(ctx: Ctx, resume: 'run' | 'start'): boolean {
   const loc = ccStateOf(ctx)?.hex;
-  const c = pendingChoices(ctx).find((x) => x.now && x.loc === loc && x.units.some((u) => ctx.state.pieces[u]?.loc.kind === 'hex'));
+  const c = pendingChoices(ctx).find((x) => x.now && x.loc === loc && x.units.some((u) => inCcPlace(ctx.state.pieces[u])));
   if (!c) return false;
   const defender = pieceOf(ctx, c.units[0]!).side;
-  ctx.pushDecision({ kind: CAPTURE_CHOICE_DECISION, owner: defender, deadlineClass: 'interrupt', data: { loc: c.loc, units: c.units.filter((u) => ctx.state.pieces[u]?.loc.kind === 'hex'), captor: c.captor, attackers: c.attackers, id: c.id, resume } });
+  ctx.pushDecision({ kind: CAPTURE_CHOICE_DECISION, owner: defender, deadlineClass: 'interrupt', data: { loc: c.loc, units: c.units.filter((u) => inCcPlace(ctx.state.pieces[u])), captor: c.captor, attackers: c.attackers, id: c.id, resume } });
   return true;
 }
 
@@ -56,13 +58,26 @@ export function askCaptureChoiceNow(ctx: Ctx, resume: 'run' | 'start'): boolean 
 /** Why `attack` may not be a capture attempt, or null (A20.22). */
 export function captureIllegal(env: QueryEnv, attackers: PieceId[], targets: PieceId[]): string | null {
   if (attackers.some((a) => isVehicleDef(defOf(env, pieceOf(env, a))))) return 'A vehicle attacks: no capture attempt (ASLRB A20.22)';
-  if (targets.some((t) => isVehicleDef(defOf(env, pieceOf(env, t))))) return 'Against a manned AFV: no capture attempt (ASLRB A20.22)';
+  // A11.52, A21.2: an Abandoned vehicle, or a Stopped manned unarmored one; the Passengers of an unarmored stationary one.
+  const vt = targets.find((t) => isVehicleDef(defOf(env, pieceOf(env, t))));
+  if (vt) {
+    if (targets.length > 1) return 'A vehicle is attacked alone in CC (ASLRB A11.5)';
+    const why = vehicleCaptureIllegal(env, vt);
+    if (why) return why;
+  }
+  if (targets.some((t) => isPassenger(env, t))) {
+    const why = passengerCaptureIllegal(env, targets);
+    if (why) return why;
+  }
   if (attackers.some((a) => isPrisoner(pieceOf(env, a)))) return 'Prisoners attack to escape, not to capture (ASLRB A20.55)';
   // A20.2: "Berserk units can neither take prisoners, nor be captured"; A20.22 "non-berserk"; A15.432.
   if (attackers.some((a) => pieceOf(env, a).tags['berserk'] === true)) return 'A berserk unit does not take prisoners (ASLRB A20.2, A15.432)';
   if (targets.some((t) => pieceOf(env, t).tags['berserk'] === true)) return 'A berserk unit cannot be captured (ASLRB A20.2)';
   return null;
 }
+
+/** Where a CC target stands: on the ground, or aboard a vehicle as a Rider or Passenger (A11.611, A11.52). */
+const inCcPlace = (p: Piece | undefined): boolean => !!p && (p.loc.kind === 'hex' || (p.loc.kind === 'aboard' && p.loc.as !== 'crew'));
 
 /** The capture attempt's DRM against one target: +1, -1 vs Inexperienced, 0 vs non-elite Italians (A20.22, A19.35, A25.63). */
 export function captureDrm(env: QueryEnv, target: PieceId): number {
@@ -83,7 +98,7 @@ function guardFor(env: QueryEnv, attackers: PieceId[], unit: Piece): Piece | und
 /** Capture `unit` in the CC Location `loc` for `captor` (recorded for A20.221); a squad at the Kill Number gives up one HS only. */
 function ccCapture(ctx: Ctx, loc: LocId, unit: PieceId, attackers: PieceId[], halfOnly: boolean): PieceId | null {
   let p = ctx.state.pieces[unit];
-  if (!p || p.loc.kind !== 'hex') return null;
+  if (!p || !inCcPlace(p)) return null;
   const m = mmc(ctx, p);
   let half: CcCapture['half'];
   if (halfOnly && m?.kind === 'squad' && m.reducesTo) {
@@ -115,7 +130,7 @@ function choose(ctx: Ctx, c: CaptureChoiceData, unit: PieceId) {
 
 /** The default pick: the unit worth the fewest CVP, the first by id among equals. */
 export function defaultPick(env: QueryEnv, c: CaptureChoiceData): PieceId | null {
-  const left = c.units.filter((u) => env.state.pieces[u]?.loc.kind === 'hex');
+  const left = c.units.filter((u) => inCcPlace(env.state.pieces[u]));
   return left.sort((a, b) => normalCvp(env, pieceOf(env, a)) - normalCvp(env, pieceOf(env, b)) || (a < b ? -1 : 1))[0] ?? null;
 }
 
@@ -231,7 +246,7 @@ export const aslCaptureModule: RuleModule = {
         if (u) taken.push(u);
       }
       let pending = false;
-      const reduced = out.reduced.filter((t) => ctx.state.pieces[t]?.loc.kind === 'hex');
+      const reduced = out.reduced.filter((t) => inCcPlace(ctx.state.pieces[t]));
       if (reduced.length === 1) {
         const u = ccCapture(ctx, loc, reduced[0]!, attackers, true);
         if (u) taken.push(u);
@@ -269,11 +284,11 @@ export const aslCaptureModule: RuleModule = {
     // The end of a CC Location: the defender's choices first, then A20.221.
     r.procedure<CcFn>(CCP.endLocation, (next) => (ctx) => {
       const loc = ccStateOf(ctx)?.hex;
-      const open = pendingChoices(ctx).filter((c) => c.loc === loc && c.units.some((u) => ctx.state.pieces[u]?.loc.kind === 'hex'));
+      const open = pendingChoices(ctx).filter((c) => c.loc === loc && c.units.some((u) => inCcPlace(ctx.state.pieces[u])));
       if (open.length) {
         const c = open[0]!;
         const defender = pieceOf(ctx, c.units[0]!).side;
-        ctx.pushDecision({ kind: CAPTURE_CHOICE_DECISION, owner: defender, deadlineClass: 'interrupt', data: { loc: c.loc, units: c.units.filter((u) => ctx.state.pieces[u]?.loc.kind === 'hex'), captor: c.captor, attackers: c.attackers, id: c.id } });
+        ctx.pushDecision({ kind: CAPTURE_CHOICE_DECISION, owner: defender, deadlineClass: 'interrupt', data: { loc: c.loc, units: c.units.filter((u) => inCcPlace(ctx.state.pieces[u])), captor: c.captor, attackers: c.attackers, id: c.id } });
         return;
       }
       if (pendingChoices(ctx).some((c) => c.loc === loc)) ctx.emit('asl.capture.choices', { state: pendingChoices(ctx).filter((c) => c.loc !== loc) });
@@ -284,8 +299,8 @@ export const aslCaptureModule: RuleModule = {
     r.action<Action & { unit: PieceId }>({
       type: 'capture.choose',
       decisionKinds: [CAPTURE_CHOICE_DECISION],
-      legal: (env, d) => (d.data as unknown as CaptureChoiceData).units.filter((u) => env.state.pieces[u]?.loc.kind === 'hex').map((unit) => ({ type: 'capture.choose', unit })),
-      validate: (env, a, d) => ((d.data as unknown as CaptureChoiceData).units.includes(a.unit) && env.state.pieces[a.unit]?.loc.kind === 'hex' ? null : 'Not one of the units at the Kill Number (ASLRB A20.22)'),
+      legal: (env, d) => (d.data as unknown as CaptureChoiceData).units.filter((u) => inCcPlace(env.state.pieces[u])).map((unit) => ({ type: 'capture.choose', unit })),
+      validate: (env, a, d) => ((d.data as unknown as CaptureChoiceData).units.includes(a.unit) && inCcPlace(env.state.pieces[a.unit]) ? null : 'Not one of the units at the Kill Number (ASLRB A20.22)'),
       resolve(ctx, a, d: Decision) {
         const c = d.data as unknown as PendingChoice;
         ctx.emit('asl.capture.chosen', { loc: c.loc, units: c.units, captor: c.captor, attackers: c.attackers, unit: a.unit });

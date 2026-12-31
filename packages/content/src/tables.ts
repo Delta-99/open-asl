@@ -80,7 +80,7 @@ function leaderCreation(nationality: string, unitMorale: number, dr: number, bro
  * `att` the red TH# for 1-12 and 13-24 (null where the chart prints NA), with the ranges a mortar
  * cannot fire at as `attNa`.
  */
-interface ToHitRow {
+export interface ToHitRow {
   fp: { itt?: number; att?: number; ch?: number };
   itt?: (ToHitEntry | null)[];
   att?: [number, number | null];
@@ -88,6 +88,8 @@ interface ToHitRow {
   vtt?: (ToHitEntry | null)[];
   /** Ranges the ATT entry does not cover (mortar minimum/maximum range), as [from, to] pairs. */
   attNa?: [number, number][];
+  /** An Infantry Target Type cell for range 0, on a chart that prints a column of its own for it. */
+  itt0?: ToHitEntry;
 }
 /** The To Hit Chart range bands: Infantry Target Type, then Area Target Type. */
 export const ITT_BANDS: [number, number][] = [[1, 1], [2, 2], [3, 6], [7, 12], [13, 18], [19, 24]];
@@ -103,13 +105,13 @@ const vtt = (s: string): (ToHitEntry | null)[] =>
   });
 
 /** "10(5)" → black 10 CH 5; "7|6(3|2)" → black 7 CH 3, red 6 CH 2. */
-function cell(s: string): ToHitEntry {
+export function cell(s: string): ToHitEntry {
   const m = /^(\d+)(?:\|(\d+))?\((\d+)(?:\|(\d+))?\)$/.exec(s);
   if (!m) throw new Error(`bad To Hit cell ${s}`);
   return { black: Number(m[1]), ch: Number(m[3]), ...(m[2] ? { red: Number(m[2]), chRed: Number(m[4]) } : {}) };
 }
 const itt = (s: string) => s.split(' ').map(cell);
-const row = (fp: [number | null, number | null, number | null], ittCells?: string, att?: [number, number | null], attNa?: [number, number][], vttCells?: string): ToHitRow => ({
+export const row = (fp: [number | null, number | null, number | null], ittCells?: string, att?: [number, number | null], attNa?: [number, number][], vttCells?: string): ToHitRow => ({
   fp: { ...(fp[0] !== null ? { itt: fp[0] } : {}), ...(fp[1] !== null ? { att: fp[1] } : {}), ...(fp[2] !== null ? { ch: fp[2] } : {}) },
   ...(ittCells ? { itt: itt(ittCells) } : {}),
   ...(att ? { att } : {}),
@@ -256,10 +258,17 @@ export const TO_KILL_FT = 8;
  */
 export const TO_KILL_HEAT: Record<number, number> = { 37: 26, 57: 9, 75: 13, 76: 13, 95: 16, 105: 15, 122: 17 };
 
+/**
+ * ASLRB C7.31: "the red ATR listing with a Basic TK# of 6 is used with the Russian ATR and the Finnish, Japanese, Italian,
+ * and Dutch 20L ATRs, while the ATR used by other nationalities has a Basic TK# of 5": a nationality without a row of its
+ * own (the British BATR) takes the Russian or the German one.
+ */
+const ATR_RED = new Set(['ru', 'fi', 'ja', 'it', 'du']);
+
 /** The AP To Kill Table key of a Gun: the chart's Gun Type, the Russian 76L its own row, a MG MA "MG". */
 export const toKillKey = (def: Pick<GunDef, 'nationality' | 'caliber' | 'barrel' | 'type'>): string => {
   if (def.type === 'MG') return def.caliber >= 12 ? '12.7' : 'MG';
-  if (def.type === 'ATR') return `ATR:${def.nationality}`;
+  if (def.type === 'ATR') return TO_KILL_AP[`ATR:${def.nationality}`] ? `ATR:${def.nationality}` : ATR_RED.has(def.nationality) ? 'ATR:ru' : 'ATR:ge';
   const k = `${def.caliber}${def.barrel ?? ''}`;
   return def.nationality === 'ru' && k === '76L' ? 'ru:76L' : k;
 };
@@ -281,6 +290,7 @@ function toKill(def: GunDef, ammo: 'AP' | 'APCR' | 'APDS' | 'HEAT' | 'HE', range
   return ammo === 'AP' ? cell.ap : cell.special;
 }
 
+
 /** The chart's Gun Type key for a counter: "br:40L"; an Anti-Tank Rifle's "All ATR" row. */
 export const toHitKey = (def: GunDef) => (def.type === 'ATR' ? 'ATR' : `${def.nationality}:${def.caliber}${def.barrel ?? ''}`);
 
@@ -289,26 +299,27 @@ export const toHitKey = (def: GunDef) => (def.type === 'ATR' ? 'ATR' : `${def.na
  * the British Sherman IIA(a), "(a)" for American-made, has the American 76L, which the British table does not list.
  */
 const MAKERS = ['am', 'br', 'ru', 'ge', 'it', 'ja', 'fr'];
-function toHitRow(def: GunDef) {
+function toHitRow(def: GunDef, chart: Record<string, ToHitRow> = TO_HIT) {
   const key = def.type === 'MG' ? 'MG' : toHitKey(def);
-  const own = TO_HIT[key];
+  const own = chart[key];
   if (own || def.type === 'MG' || def.type === 'ATR') return own;
   for (const n of MAKERS) {
-    const r = TO_HIT[`${n}:${def.caliber}${def.barrel ?? ''}`];
+    const r = chart[`${n}:${def.caliber}${def.barrel ?? ''}`];
     if (r) return r;
   }
   // Full ASL: a Gun firing limbered with a shorter barrel than its front prints (ASLRB C10.24, the 2cm FlaK's "20") keeps
   // the row of its caliber; the barrel's own To Hit modifiers come from the full ASL chart.
   for (const b of ['', 'L', 'LL', '*']) {
-    const r = TO_HIT[`${def.nationality}:${def.caliber}${b}`];
+    const r = chart[`${def.nationality}:${def.caliber}${b}`];
     if (r) return r;
   }
   return undefined;
 }
 
-function toHit(def: GunDef, targetType: 'ITT' | 'ATT' | 'VTT', range: number): ToHitEntry | null {
-  const r = toHitRow(def);
+export function toHit(def: GunDef, targetType: 'ITT' | 'ATT' | 'VTT', range: number, chart: Record<string, ToHitRow> = TO_HIT): ToHitEntry | null {
+  const r = toHitRow(def, chart);
   if (!r) throw new Error(`No To Hit Chart row for ${def.id} (${toHitKey(def)})`);
+  if (targetType === 'ITT' && range === 0 && r.itt0) return r.itt0;
   // A shot within its own hex (range 0) takes the first column, as on the full ASL To Hit Table, whose first column
   // is 0-6; the hex's own penalty is chart case 10 "Fire within hex" (SK4 3.2.4, ASLRB C5.5).
   const near = Math.max(range, 1);
@@ -333,8 +344,8 @@ function toHit(def: GunDef, targetType: 'ITT' | 'ATT' | 'VTT', range: number): T
   return { black: th, ch: 2, red: th, chRed: 2 };
 }
 
-function gunColumn(def: GunDef, targetType: 'ITT' | 'ATT' | 'CH'): number | null {
-  const r = toHitRow(def);
+export function gunColumn(def: GunDef, targetType: 'ITT' | 'ATT' | 'CH', chart: Record<string, ToHitRow> = TO_HIT): number | null {
+  const r = toHitRow(def, chart);
   if (!r) throw new Error(`No To Hit Chart row for ${def.id} (${toHitKey(def)})`);
   const c = targetType === 'ITT' ? r.fp.itt : targetType === 'ATT' ? r.fp.att : r.fp.ch;
   return c ?? null;
@@ -352,3 +363,4 @@ export const SK1_TABLES: Tables = {
   gunColumn,
   toKill,
 };
+

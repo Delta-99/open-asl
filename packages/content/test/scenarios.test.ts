@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { T, T2, T3, TAG_LIFECYCLE } from '@asl/rules';
-import { ALL_SCENARIOS, PLAYABLE_SCENARIOS, applyBalance, isPlayable, mulberry, newSk1Game, playRandom, sk1Ruleset, staticsFor } from '../src';
-import { skLocationViolation, turnBoundaryCheck } from './randomPlayChecks';
-import { slow } from '../../../testing/slow';
+import { ALL_SCENARIOS, PLAYABLE_SCENARIOS, extensionOf, isPlayable, staticsFor } from '../src';
 
 describe('tag lifecycles', () => {
   it('lists every declared tag (T, T2, T3) in TAG_LIFECYCLE', () => {
@@ -30,7 +28,10 @@ describe('catalogued scenarios', () => {
 
   it('treats off-board hexes as Open Ground (SK4 3.x) except where an SSR says off-board terrain exists', () => {
     for (const s of PLAYABLE_SCENARIOS) {
-      const ssr = s.ssr.some((r) => r.module === 'offboard-terrain');
+      // A historical module may keep the terrain of its sheet's hexes out of play for movement and entry, where the card
+      // cuts the sheet; played whole, what lies beyond its edges is Open Ground as anywhere.
+      const cut = s.boards.some((b) => b.columns || b.rows);
+      const ssr = s.ssr.some((r) => r.module === 'offboard-terrain') || (!!extensionOf(s)?.offboardTerrain && cut);
       const off = staticsFor(s, { los: 'grid' }).map.offboard('N,E,S,W');
       expect(off.length, s.id).toBeGreaterThan(0);
       if (ssr) expect(off.some((h) => h.terrain !== 'open'), s.id).toBe(true);
@@ -38,18 +39,5 @@ describe('catalogued scenarios', () => {
     }
   });
 
-  for (const s of PLAYABLE_SCENARIOS) {
-    it(`${s.id}: builds, applies every balance option, and plays through at random`, () => {
-      expect(() => sk1Ruleset(s)).not.toThrow();
-      for (const b of s.balance ?? []) {
-        if (b.unavailable) expect(() => applyBalance(s, [b.side]), `${s.id} unavailable balance ${b.side}`).toThrow();
-        else expect(() => newSk1Game(applyBalance(s, [b.side]), 'x', { los: 'grid' }), `${s.id} balance ${b.side}`).not.toThrow();
-      }
-      const check = turnBoundaryCheck(s.id);
-      const { state, steps } = playRandom(s, 'seed-7', { rand: mulberry(7), maxSteps: 6000, onStep: check });
-      expect(state.result, `${s.id} reached no result in ${steps} steps`).not.toBeNull();
-      if (s.ruleset !== 'full-asl') expect(skLocationViolation(state)).toBeNull();
-      expect(s.sides.map((x) => x.side)).toContain(state.result!.winner ?? s.sides[0]!.side);
-    }, slow(60_000));
-  }
+  // The random play-through of each playable scenario: scenarios.part1..4.test.ts (scenarioPlay.ts).
 });

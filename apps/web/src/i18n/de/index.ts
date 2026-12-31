@@ -3,6 +3,7 @@ import { aar } from './aar';
 import { app } from './app';
 import { auth } from './auth';
 import { board } from './board';
+import { commercial } from './commercial';
 import { charts } from './charts';
 import { chat } from './chat';
 import { diagnostics } from './diagnostics';
@@ -44,4 +45,5 @@ export const de: Translation = {
   ...site,
   ...superSpectator,
   ...ui,
+  ...commercial,
 };

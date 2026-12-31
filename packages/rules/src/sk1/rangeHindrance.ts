@@ -23,12 +23,15 @@ export interface RangeHindranceParams {
   rule?: string;
   /** A LOS Hindrance after SK1 3.3.1 that negates FFMO, rather than a full ASL LV Hindrance that does not. */
   negatesFfmo?: boolean;
+  /** The Game Turns it is in force on, where not the whole scenario (a scenario rule for its first Game Turns). */
+  turns?: number[];
 }
 
 const paramsOf = (env: QueryEnv): RangeHindranceParams[] =>
   statics(env)
     .scenario.ssr.filter((s) => s.module === RANGE_HINDRANCE_MODULE && s.params)
-    .map((s) => s.params as unknown as RangeHindranceParams);
+    .map((s) => s.params as unknown as RangeHindranceParams)
+    .filter((q) => !q.turns || q.turns.includes(env.state.turn));
 
 /** The DRM one rule gives at a range. */
 const bandDrm = (q: RangeHindranceParams, range: number) =>

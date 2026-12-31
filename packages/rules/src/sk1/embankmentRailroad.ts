@@ -35,6 +35,8 @@ const paramsOf = (env: QueryEnv): EmbankmentRailroadParams[] =>
     .scenario.ssr.filter((s) => s.module === EMBANKMENT_RAILROAD_MODULE && s.params)
     .map((s) => s.params as unknown as EmbankmentRailroadParams);
 
+/** Whether `hex` is an Embankment Railroad hex by SSR (read by full ASL Aerosans, ASLRB D17.23). */
+export const isEmbankmentRailroadHex = (env: QueryEnv, hex: HexId): boolean => !!railroadAt(env, hex);
 /** The EmRR rule a hex is on, if any (by the map's own name for the hex). */
 function railroadAt(env: QueryEnv, hex: HexId): EmbankmentRailroadParams | undefined {
   const map = statics(env).map;

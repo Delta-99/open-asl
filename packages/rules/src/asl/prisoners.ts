@@ -4,6 +4,7 @@ import { GAME_SETTLE_END, type GameSettleEndFn } from '../common/turn';
 import { RP, type FieldPromotionFn } from '../sk1/rally';
 import { byId, defOf, hasLeftMap, isVehicleDef, otherSide, personnelAt, statics, swHeldBy } from '../common/pieces';
 import { locOf, locationAt, type LocId } from '../common/location';
+import { vehicleUsNumber } from '../common/statics';
 import { casualties } from '../sk1/scenario';
 import { isKnownTo } from '../sk1/known';
 import { P as MP, type CasualtyFn, type FailMcFn } from '../sk1/morale';
@@ -186,9 +187,23 @@ export function isArmedPersonnel(env: QueryEnv, p: Piece): boolean {
   return swHeldBy(env.state, p.id).some((w) => w.tags[T.malf] !== true);
 }
 
-/** US# (A1.6): SMC 1, crew/HS 2, squad 3. */
+/**
+ * US# (A1.6): SMC 1, crew/HS 2, squad 3; a 5/8" counter 4, or 5 when large or very large (a vehicle by its red H, AF or M#,
+ * `vehicleUsNumber`; a Gun by its red M#). A Rider has its AFV's.
+ */
 export function usNumber(env: QueryEnv, p: Piece): number {
+  // A1.6 "all other 5/8\" counters have a US# of 4 as do their Riders ... [EXC: ... large or very large ... 5]": a Rider
+  // takes its AFV's US#.
+  if (p.loc.kind === 'aboard' && p.loc.as === 'rider') {
+    const v = env.state.pieces[p.loc.by];
+    const vd = v && defOf(env, v);
+    if (vd && isVehicleDef(vd)) return vehicleUsNumber(vd);
+  }
   if (smc(env, p)) return 1;
+  const def = defOf(env, p);
+  if (isVehicleDef(def)) return vehicleUsNumber(def);
+  const g = gun(env, p);
+  if (g) return g.targetSize === 'large' ? 5 : 4;
   const m = mmc(env, p);
   return m?.kind === 'squad' ? 3 : m ? 2 : 0;
 }

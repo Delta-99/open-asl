@@ -1,4 +1,6 @@
+import { PLATOON_MOVE_EXT } from './platoons';
 import type { Action, Ctx, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
+import { isArmoredCupola } from './dugIn';
 import { byId, defOf, hexOf, statics, swHeldBy } from '../common/pieces';
 import { hexOfLoc, locOf } from '../common/location';
 import { terrainOf } from '../sk1/terrain';
@@ -13,15 +15,22 @@ import { inCoveredArc, spineChange, SPINES } from '../sk2/arc';
 import { scenarioDate } from '../sk2/ammo';
 import { T2, acqClearOf, coveredArc } from '../sk2/status';
 import { pushIllegal } from '../sk2/manhandle';
-import { T3, inMotion, isAbandoned, isWreck, vcaOf, vehicle } from '../sk3/status';
-import { VS, type EffectAppliedFn } from '../sk3/vehicleStatus';
+import { T3, inMotion, isAbandoned, isWreck, vcaOf, vehicle, vehicleHasCrew } from '../sk3/status';
+import { VS, applyVehicleEffect, type EffectAppliedFn } from '../sk3/vehicleStatus';
 import { freshId } from './freshId';
+import { SCROUNGED, scroungeNow, scroungeableWeapons } from './scrounge';
+import { TEMP_CREW, tempCrewKindFor } from './vehicleCapture';
+import { type VehicleWeaponKey, isWeaponDisabled, vehicleMgPiece } from './vehicleDisabled';
 import { isTi } from './labor';
 import { isGunCrew, isLimbered, neverMoves } from './limber';
 import { crewGroupIllegal, smcCrewGroups } from './gunCrew';
-import { passengersOf, passengerPpOf, ppAboard, ppCapacity } from './passengers';
+import { UNLOADED_FROM, UNLOAD_MF, passengersOf, weaponsAboard, passengerPpOf, loadKeepsConcealment, ppAboard, ppCapacity, prcDisembarked, shareConcealment, unloadMp, unloadSpent } from './passengers';
 import { vehicleCrewDef } from './vehicleKills';
+import { carrierHsCrews, isCarrier } from './carriers';
+import { removablesOf, removalIllegal, removeOnAbandon, removedHeldFor, restoreRemoved, type RemovableKey } from './removal';
+import { releaseSmcCrew, seatSmcCrew, smcCrewOf } from './smcCrew';
 
+import { hasOptionalMa, optionalMaMg } from './inherentDriver';
 /*
  * Towing, En Portee and the vehicle's crew leaving or retaking it (ASLRB C10.1-C10.13, C10.31, C10.5-C10.54, D5.41-D5.43).
  *
@@ -34,8 +43,8 @@ import { vehicleCrewDef } from './vehicleKills';
  * C10.1 TOWING: the vehicle's T# "must be ≤ a Gun's M#"; a horse-drawn ("h-d") Gun "cannot be towed by a motorized vehicle"
  * and "Tow NA" means none (the Ordnance Listing key); "one extra MP ... per hex entered (added after all other
  * modifications)" (`vehicle.extraMp`); "No vehicle may tow a Gun over a wall or hedge or into a building/rubble"; one Gun per
- * vehicle (Q&A to C10.11 & C10.3), never one in tow and one en portee (C10.5). Reverse, Bypass and Deep Streams are not in
- * the engine, so their bans wait for them.
+ * vehicle (Q&A to C10.11 & C10.3), never one in tow and one en portee (C10.5). No Reverse Movement while towing
+ * (`asl/reverse.ts`, D2.2); Bypass and Deep Streams are not in the engine, so their bans wait for them.
  *
  * C10.11 HOOKING UP: "A Stopped vehicle not in Bypass may hook up a Gun ... by spending half (FRU) of its MP/MF allotment
  * [two-thirds (FRU) if it has a circled M#] in that Gun's hex ... provided a crew (as per 10.111) is on foot in that hex"
@@ -111,8 +120,24 @@ export type TowAction =
   | (Action & { type: 'tow.hook'; vehicle: PieceId; gun: PieceId; load?: boolean; ca?: number; smc?: PieceId[] })
   | (Action & { type: 'tow.unhook'; vehicle: PieceId; crew?: PieceId; ca?: number; smc?: PieceId[] })
   | (Action & { type: 'move.portee'; crew: PieceId; vehicle: PieceId; rear?: boolean })
-  | (Action & { type: 'vehicle.abandon'; vehicle: PieceId; unhook?: boolean; ca?: number })
-  | (Action & { type: 'move.reenter'; crew: PieceId; vehicle: PieceId; hook?: PieceId; ca?: number; hookSmc?: PieceId[] });
+  | (Action & {
+      type: 'vehicle.abandon';
+      vehicle: PieceId;
+      unhook?: boolean;
+      ca?: number;
+      /** D5.411: leave it a non-burning wreck, or malfunction these weapons, as the crew leaves. */
+      destroy?: 'wreck' | VehicleWeaponKey[];
+      /** Q&A D5.41: scrounge it at once (the dr, no TI). */
+      scrounge?: boolean;
+      /** D6.631, D6.83: the armament the crew Removes and takes along as SW. */
+      remove?: RemovableKey[];
+      /** D6.83: a Carrier HS/crew dismounts quickly, as an unload during the Carrier's move (no Removal, no self-destruction). */
+      quick?: boolean;
+      /** D6.83 with D6.5 (Q&A [K33-d] to D6.5, D6.631 & D6.83): the SW lying in the Carrier the quick-dismounting crew takes along. */
+      sw?: PieceId[];
+    })
+  /** `smc`: the other SMC who man the vehicle with the SMC `crew` (A21.22: two or more SMC are a HS, all heroes a crew). */
+  | (Action & { type: 'move.reenter'; crew: PieceId; vehicle: PieceId; hook?: PieceId; ca?: number; hookSmc?: PieceId[]; smc?: PieceId[] });
 
 type Pending = { gun: PieceId; crew: PieceId; smc?: PieceId[]; load?: boolean; ca?: number };
 /** The crew's pieces: the crew, or the five SMC (C10.111). */
@@ -143,17 +168,26 @@ function vehicleFired(env: QueryEnv, v: Piece): string | null {
 }
 const unitMf = (env: QueryEnv, u: PieceId) => env.query('unit.mf', { unit: u, stack: [u], doubleTime: false }, 4);
 
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /** The Towing Number `vehicle` tows by (ASLRB C10.1: its counter's T#; full ASL combined wagons T2, D12.2). */
+    'vehicle.towNumber': { ctx: { vehicle: PieceId }; value: number | undefined };
+  }
+}
+
 /** Why `g` may never be towed by `v` (T#, h-d, Tow NA, NM/RFNM), or null (C10.1, C10.25, C10.26). */
 export function towBarred(env: QueryEnv, v: Piece, g: Piece): string | null {
   const d = vehicle(env, v);
   const gd = gun(env, g);
   if (!d || !gd) return 'Not a vehicle and a Gun';
   if (gd.light || gd.vehicle) return 'Not a Gun counter';
-  if (d.tow === undefined) return 'This vehicle has no T#: it cannot tow (ASLRB C10.1)';
-  if (gd.hd) return 'A horse-drawn Gun cannot be towed by a motorized vehicle (Ordnance Listing: h-d)';
+  const tow = env.query('vehicle.towNumber', { vehicle: v.id }, d.tow);
+  if (tow === undefined) return 'This vehicle has no T#: it cannot tow (ASLRB C10.1)';
+  // A wagon is horse-drawn transport, not a motorized vehicle (D12).
+  if (gd.hd && d.vehicleClass !== 'wagon' && d.movementType !== 'horseDrawn') return 'A horse-drawn Gun cannot be towed by a motorized vehicle (Ordnance Listing: h-d)';
   if (gd.towNa) return 'This Gun cannot be towed (Ordnance Listing: Tow NA)';
   if (neverMoves(gd)) return gd.rfnm ? 'A RFNM Gun never moves (ASLRB C10.25)' : 'A NM Gun never moves (ASLRB C10.26)';
-  if (d.tow > gd.m) return `T${d.tow} is more than the Gun's M${gd.m}: this vehicle cannot tow it (ASLRB C10.1)`;
+  if (tow > gd.m) return `T${tow} is more than the Gun's M${gd.m}: this vehicle cannot tow it (ASLRB C10.1)`;
   return null;
 }
 
@@ -331,13 +365,18 @@ export function porteeIllegal(env: QueryEnv, crewId: PieceId, vid: PieceId): str
 export function abandonIllegal(env: QueryEnv, vid: PieceId, unhook = false): string | null {
   if (env.state.phase !== 'MPh') return 'A vehicle is abandoned only in its own MPh (ASLRB D5.41)';
   if (moveState(env)) return 'Finish moving the current stack first';
+  // A platoon member that has spent MP in an earlier Impulse has moved (D5.41); none is abandoned while its platoon moves.
+  if (env.state.ext[PLATOON_MOVE_EXT]) return 'A platoon is moving by Impulses: finish its move first (ASLRB D14.3, D5.41)';
   const v = env.state.pieces[vid];
   if (!v || !vehicle(env, v)) return 'Not a vehicle';
   if (v.side !== env.state.attacker) return 'Not your vehicle';
   if (v.loc.kind !== 'hex') return 'Only a vehicle on the map';
   if (isWreck(v)) return 'A wreck has no crew';
   if (isAbandoned(v)) return 'The vehicle is already Abandoned';
-  if (!vehicleCrewDef(env, v)) return 'No crew counter for this vehicle';
+  // A21.21: a SMC Temporary Driver leaves as he came in, the vehicle Abandoned; an Inherent Driver never leaves (D5.1).
+  const smcCrew = smcCrewOf(env, vid).length > 0;
+  if (!vehicleHasCrew(env, vid) && !smcCrew) return 'An unarmed vehicle\'s Inherent Driver never leaves it (ASLRB D5.1)';
+  if (!vehicleCrewDef(env, v) && !smcCrew) return 'No crew counter for this vehicle';
   if (inMotion(v)) return 'A vehicle in Motion cannot be abandoned (ASLRB D5.41)';
   if (v.tags[T.moved] || v.tags[T3.movingTarget] || v.tags[T3.mpTrail] !== undefined) return 'The vehicle has moved this Player Turn (ASLRB D5.41)';
   if (firedNow(v) || swHeldBy(env.state, vid).some(firedNow)) return 'The vehicle fired this Player Turn (ASLRB D5.41)';
@@ -346,8 +385,102 @@ export function abandonIllegal(env: QueryEnv, vid: PieceId, unhook = false): str
   return null;
 }
 
+/**
+ * Why the Carrier `vid` may not be quick-dismounted now (D6.83: "The inherent crew/HS of a Carrier has the option to unload
+ * more quickly as per 6.5"): during its own move, stopped, before it has spent more than 3/4 of its MP, with a quarter of
+ * its MP left to spend (D6.5).
+ */
+export function quickDismountIllegal(env: QueryEnv, vid: PieceId): string | null {
+  const v = env.state.pieces[vid];
+  const d = v && vehicle(env, v);
+  if (!v || !d) return 'Not a vehicle';
+  if (!isCarrier(d)) return 'Only a Carrier\'s crew dismounts quickly (ASLRB D6.83)';
+  if (env.state.phase !== 'MPh' || v.side !== env.state.attacker) return 'Only in its own MPh';
+  if (v.loc.kind !== 'hex' || isWreck(v) || isAbandoned(v)) return 'The Carrier has no crew to dismount';
+  if (!vehicleHasCrew(env, vid) || (!vehicleCrewDef(env, v) && !smcCrewOf(env, vid).length)) return 'No crew counter for this vehicle';
+  const ms = moveState(env);
+  if (!ms?.vehicle || ms.units[0] !== vid) return 'A quick dismount is an unload during the Carrier\'s own move (ASLRB D6.83, D6.5)';
+  if (!ms.vehicle.stopped) return 'The Carrier must be stopped to unload (ASLRB D6.5)';
+  if ((ms.spent[vid] ?? 0) > (3 * d.mp) / 4) return 'The Carrier has spent more than 3/4 of its MP: no more unloading this MPh (ASLRB D6.5)';
+  if (moveInternals.remaining(ms, vid) < unloadMp(d)) return `Unloading costs ${unloadMp(d)} MP (a quarter of the allotment, ASLRB D6.5)`;
+  return null;
+}
+
+/** D6.83: the crew leaves its Carrier as an unload (D6.5): placed beneath it with the MF the Carrier's spent MP cost it, free to move on. */
+function quickDismount(ctx: Ctx, v: Piece, defId: string | null, sws: PieceId[] = []) {
+  const d = vehicle(ctx, v)!;
+  const ms = moveState(ctx)!;
+  const mf = unloadSpent(d, ms.spent[v.id] ?? 0);
+  const tags = mf >= 4 ? { [T.moved]: true } : { [UNLOAD_MF]: mf, [UNLOADED_FROM]: v.id };
+  // A SMC crew comes out himself (A21.22; Q&A to A21.22, D5.4 & D5.6: as they entered).
+  const smcs = releaseSmcCrew(ctx, v, tags);
+  const id = smcs[0] ?? freshId(ctx, `${v.side}.crew`);
+  if (!smcs.length) ctx.emit('piece.created', { piece: { id, defId: defId!, side: v.side, loc: { ...(v.loc as { kind: 'hex'; hex: string }) }, tags } });
+  setTags(ctx, v.id, { [T3.abandoned]: true, [ABANDONED_TURN]: true });
+  // It unloads "as per D6.5", so it may take the SW lying in the Carrier with it (Q&A [K33-d] to D6.5, D6.631 & D6.83).
+  for (const w of [...sws].sort()) ctx.emit('piece.moved', { id: w, loc: { kind: 'held', by: id } });
+  ctx.emit(ABANDON_EVENT, { vehicle: v.id, crew: id, quick: true });
+  prcDisembarked(ctx, v.id, smcs.length ? smcs : [id]);
+  const cur = moveState(ctx)!;
+  // The Carrier, now crewless (D5.41), does nothing more this MPh: its move is halted where it stands, to end once the
+  // DEFENDER has had his say on the unloading expenditure; the dismounted crew then moves on (D6.5).
+  moveInternals.spendInPlace(ctx, cur, unloadMp(d), { stopped: [...new Set([...(cur.stopped ?? []), ...(smcs.length ? smcs : [id])])], halted: true });
+  moveInternals.afterMfExpenditure(ctx);
+}
+
+/** D5.411: the vehicle self-destruction an abandoning crew chose. */
+export const SELF_DESTRUCT_EVENT = 'asl.vehicle.selfDestruct';
+
+/** The weapons of `v` its crew could malfunction as it leaves (D5.411): each functioning one with no Disabled counter. */
+export function malfunctionable(env: QueryEnv, v: Piece): VehicleWeaponKey[] {
+  const d = vehicle(env, v);
+  if (!d) return [];
+  const out: VehicleWeaponKey[] = [];
+  // An optional MA (British Vehicle Note I) is there only on a vehicle set up with it.
+  if ((d.ma || (d.maMg && (!optionalMaMg(d) || hasOptionalMa(env, v, d))) || d.ft?.ma) && v.tags[T.malf] === undefined && v.tags[T3.maDisabled] === undefined && !isWeaponDisabled(v, 'MA')) out.push('MA');
+  for (const k of ['BMG', 'CMG', 'AAMG', 'AAMG2', 'RMG'] as const) {
+    const mg = vehicleMgPiece(env, v, k);
+    if (mg && mg.tags[T.malf] === undefined && mg.tags[T3.mgDisabled] === undefined && !isWeaponDisabled(v, k)) out.push(k);
+  }
+  return out;
+}
+
+/** Malfunction weapon `k` of vehicle `vid` (D5.411). */
+function malfunctionWeapon(ctx: Ctx, vid: PieceId, k: VehicleWeaponKey) {
+  const v = pieceOf(ctx, vid);
+  if (k === 'MA') setTags(ctx, vid, { [T.malf]: true });
+  else {
+    const mg = vehicleMgPiece(ctx, v, k);
+    if (mg) setTags(ctx, mg.id, { [T.malf]: true });
+  }
+}
+
+/** Why the abandon options `a` are refused (D5.411, Q&A D5.41), or null. */
+export function abandonOptionsIllegal(env: QueryEnv, vid: PieceId, a: { unhook?: boolean; destroy?: 'wreck' | VehicleWeaponKey[]; scrounge?: boolean; remove?: RemovableKey[] }): string | null {
+  const v = env.state.pieces[vid];
+  if (!v) return 'Not a vehicle';
+  if (a.remove?.length) {
+    const why = removalIllegal(env, vid, a.remove);
+    if (why) return why;
+    if (a.scrounge) return 'Remove its armament or Scrounge it, not both (ASLRB D6.631, D10.5)';
+    if (Array.isArray(a.destroy) && a.destroy.some((k) => a.remove!.includes(k))) return 'A weapon Removed is not also malfunctioned (ASLRB D6.631, D5.411)';
+  }
+  if (a.destroy === 'wreck' && a.unhook) return 'A vehicle left a wreck tows nothing to unhook: choose one';
+  if (Array.isArray(a.destroy)) {
+    if (!a.destroy.length) return 'Name the weapons to malfunction';
+    const can = malfunctionable(env, v);
+    for (const k of a.destroy) if (!can.includes(k)) return `${k}: no functioning weapon to malfunction (ASLRB D5.411)`;
+  } else if (a.destroy !== undefined && a.destroy !== 'wreck') return 'Destroy: a wreck or a list of weapons';
+  if (a.scrounge) {
+    if (smcCrewOf(env, vid).length) return 'A SMC crew scrounges nothing: only Infantry MMC scrounge (ASLRB D10.5)';
+    if (v.tags[SCROUNGED] === true) return 'Already Scrounged (ASLRB D10.5)';
+    if (!scroungeableWeapons(env, v).length) return 'Nothing to scrounge: no functioning BMG or AAMG (ASLRB D10.51)';
+  }
+  return null;
+}
+
 /** Why `crewId` may not enter Abandoned `vid` as its Inherent crew now (ASLRB D5.42), or null; `hook` a Gun to hook up as it does. */
-export function reenterIllegal(env: QueryEnv, crewId: PieceId, vid: PieceId, hook?: PieceId, hookSmc?: PieceId[]): string | null {
+export function reenterIllegal(env: QueryEnv, crewId: PieceId, vid: PieceId, hook?: PieceId, hookSmc?: PieceId[], smcs?: PieceId[]): string | null {
   if (env.state.phase !== 'MPh') return 'Only in the MPh (ASLRB D5.42)';
   if (moveState(env)) return 'Finish moving the current stack first';
   const crew = env.state.pieces[crewId];
@@ -355,14 +488,27 @@ export function reenterIllegal(env: QueryEnv, crewId: PieceId, vid: PieceId, hoo
   const d = v && vehicle(env, v);
   if (!crew || !v || !d) return 'Not a crew and a vehicle';
   if (crew.side !== env.state.attacker || v.side !== crew.side) return 'Not your units';
+  if (isArmoredCupola(env, v)) return 'An Armored Cupola can hold no other unit—even a SMC—than its inherent Infantry crew (ASLRB D9.51)';
   if (!isAbandoned(v) || isWreck(v)) return 'Only an Abandoned vehicle is entered by a new crew (ASLRB D5.42)';
   if (v.tags[ABANDONED_TURN] !== undefined) return 'Its previous crew left this Player Turn (ASLRB D5.42)';
-  if (mmc(env, crew)?.kind !== 'crew' || defOf(env, crew).nationality !== d.nationality) return 'A crew of the vehicle\'s nationality enters it as its Inherent crew (ASLRB D5.42)';
-  if (crew.loc.kind !== 'hex' || locOf(env.state, crew) !== locOf(env.state, v)) return 'The crew must be in the vehicle\'s Location at the start of its MPh (ASLRB D5.42)';
-  if (crew.tags[T.moved]) return `${crewId} has moved this MPh: it must spend all its MF (ASLRB D5.42)`;
-  if (!isGoodOrder(env, crew)) return 'A broken crew cannot enter a vehicle';
-  if (isTi(crew)) return `${crewId} is TI this Player Turn (ASLRB A4.8)`;
-  if (swHeldBy(env.state, crewId).length) return `${crewId} must drop what it possesses first`;
+  if (crew.tags['noRecrew'] === vid) return 'This crew Abandoned it as a Recalled AFV and may not re-crew it (ASLRB D5.341)';
+  // D5.42 "An Infantry unit may enter an Abandoned vehicle to become its Inherent crew": any MMC, or SMC (A21.21, A21.22,
+  // D5.343); one other than a vehicular crew of its nationality becomes a Temporary crew (A21.22, `asl/vehicleCapture.ts`).
+  if (!mmc(env, crew) && !smc(env, crew)) return 'Only Infantry enters a vehicle as its crew (ASLRB D5.42, A21.22)';
+  if (smcs?.length) {
+    if (!smc(env, crew)) return 'Only SMC man a vehicle together: an MMC enters as the crew on its own (ASLRB A21.22)';
+    if (new Set([crewId, ...smcs]).size !== smcs.length + 1) return 'Each SMC once';
+  }
+  for (const id of [crewId, ...(smcs ?? [])]) {
+    const u = env.state.pieces[id];
+    if (!u || u.side !== crew.side || (id !== crewId && !smc(env, u))) return `${id}: not one of your SMC`;
+    if (u.loc.kind !== 'hex' || locOf(env.state, u) !== locOf(env.state, v)) return 'The crew must be in the vehicle\'s Location at the start of its MPh (ASLRB D5.42)';
+    if (u.tags[T.moved]) return `${id} has moved this MPh: it must spend all its MF (ASLRB D5.42)`;
+    if (!isGoodOrder(env, u)) return 'A broken crew cannot enter a vehicle';
+    if (isTi(u)) return `${id} is TI this Player Turn (ASLRB A4.8)`;
+    // D6.631: a crew may carry back in the weapons Removed from this vehicle; anything else it drops first.
+    if (swHeldBy(env.state, id).length > (mmc(env, u) ? removedHeldFor(env, id, vid).length : 0)) return `${id} must drop what it possesses first (it may carry in only the armament Removed from this vehicle, ASLRB D6.631)`;
+  }
   if (hook) {
     const g = env.state.pieces[hook];
     const gd = g && gun(env, g);
@@ -452,7 +598,9 @@ function resolvePending(ctx: Ctx) {
         hookNow(ctx, v, g!, hook.ca);
         const load = !!hook.load;
         if (load) {
+          const keep = loadKeepsConcealment(ctx, v.id, ids);
           for (const id of ids) ctx.emit('piece.moved', { id, loc: { kind: 'aboard', by: v.id } });
+          shareConcealment(ctx, v.id, ids, keep);
           ctx.emit('asl.passengers.boarded', { vehicle: v.id, units: ids });
         }
         for (const id of [...new Set([g!.id, ...ids, v.id, ...passengersOf(ctx, v.id).map((p) => p.id)])].sort()) if (ctx.state.pieces[id] && !isTi(pieceOf(ctx, id))) setTags(ctx, id, { ti: true });
@@ -590,8 +738,10 @@ export const aslTowingModule: RuleModule = {
       }
     });
     r.event<{ vehicle: PieceId; gun: PieceId; crew: PieceId; load: boolean; ok: boolean }>({ type: PORTEE_EVENT, apply() {} });
-    r.event<{ vehicle: PieceId; crew: PieceId; unhook?: PieceId }>({ type: ABANDON_EVENT, apply() {} });
-    r.event<{ vehicle: PieceId; crew: PieceId; ok: boolean; hook?: PieceId }>({ type: REENTER_EVENT, apply() {} });
+    // `forced`: not the crew's choice (a broken crew's rout, D5.311; a Recalled AFV that cannot leave, D5.341).
+    r.event<{ vehicle: PieceId; crew: PieceId; unhook?: PieceId; forced?: 'rout' | 'recall'; quick?: true }>({ type: ABANDON_EVENT, apply() {} });
+    r.event<{ vehicle: PieceId; crew: PieceId; ok: boolean; hook?: PieceId; smc?: PieceId[] }>({ type: REENTER_EVENT, apply() {} });
+    r.event<{ vehicle: PieceId; crew: PieceId; destroy: 'wreck' | VehicleWeaponKey[] }>({ type: SELF_DESTRUCT_EVENT, apply() {} });
     // The crew counter goes into the vehicle as its Inherent crew: out of play, no casualty (D5.42).
     r.event<{ crew: PieceId; vehicle: PieceId }>({
       type: CREW_ENTERED,
@@ -599,7 +749,8 @@ export const aslTowingModule: RuleModule = {
         const c = d.pieces[p.crew];
         if (!c) return;
         c.loc = { kind: 'eliminated' };
-        c.tags = { [CREWED]: p.vehicle };
+        // The Stun "+1" it carries goes back onto the vehicle (D5.34; `asl/crewCarryover.ts`), read off it after this.
+        c.tags = { [CREWED]: p.vehicle, ...(c.tags['stunPlus1'] === true ? { stunPlus1: true } : {}) };
       },
     });
 
@@ -616,7 +767,13 @@ export const aslTowingModule: RuleModule = {
           .sort(byId)
           .flatMap((g) => {
             const groups = hookSmcGroups(env, g);
-            return groups.filter((sm) => !hookIllegal(env, vid, g.id, false, sm)).map((sm) => ({ type: 'tow.hook' as const, vehicle: vid, gun: g.id, ...(sm ? { smc: sm } : {}) }));
+            // Each hook-up, and the same with the crew loading into the towing vehicle as it hooks up (C10.11).
+            return groups
+              .filter((sm) => !hookIllegal(env, vid, g.id, false, sm))
+              .flatMap((sm) => {
+                const hook = { type: 'tow.hook' as const, vehicle: vid, gun: g.id, ...(sm ? { smc: sm } : {}) };
+                return hookIllegal(env, vid, g.id, true, sm) ? [hook] : [hook, { ...hook, load: true }];
+              });
           });
       },
       validate(env, a) {
@@ -721,7 +878,8 @@ export const aslTowingModule: RuleModule = {
         const h = map.hex(to);
         if (h && (h.buildingId || h.terrain.startsWith('building') || h.terrain.startsWith('rubble'))) return 'A vehicle towing a Gun may not enter a building or rubble (ASLRB C10.1)';
         const sides = ms.hex ? ((map.hexside?.(ms.hex, to) as unknown as { kind: string }[] | undefined) ?? []) : [];
-        if (sides.some((s) => s.kind === 'wall' || s.kind === 'hedge')) return 'A vehicle towing a Gun may not cross a wall or hedge (ASLRB C10.1)';
+        // Bocage is a hedge (B9.5: all wall rules apply to it).
+        if (sides.some((s) => s.kind === 'wall' || s.kind === 'hedge' || s.kind === 'bocage')) return 'A vehicle towing a Gun may not cross a wall or hedge (ASLRB C10.1)';
         return null;
       },
     });
@@ -735,7 +893,8 @@ export const aslTowingModule: RuleModule = {
         return porteeGunOf(env, vid) ? Math.min(v, 5) : v;
       },
     });
-    // C10.13: "A dm 76-82mm mortar lowers a vehicle's Passenger PP capacity by only four PP."
+    // C10.13: "A dm 76-82mm mortar lowers a vehicle's Passenger PP capacity by only four PP." Not as Rider cargo: D6.2 "a dm
+    // 76-82mm mortar is transported by Riders at its normal five PP cost".
     r.contribute({
       id: 'asl.towing.dmMortarPp',
       query: 'sw.pp',
@@ -746,7 +905,7 @@ export const aslTowingModule: RuleModule = {
         const d = p && gun(env, p);
         if (!p || !d || d.type !== 'MTR' || d.caliber < 76 || d.caliber > 82 || !isDismantled(p)) return v;
         const holder = p.loc.kind === 'held' ? env.state.pieces[p.loc.by] : p;
-        return holder?.loc.kind === 'aboard' ? Math.min(v, 4) : v;
+        return holder?.loc.kind === 'aboard' && holder.loc.as !== 'rider' ? Math.min(v, 4) : v;
       },
     });
     // C10.3: not pushed in the Player Turn it is unhooked.
@@ -904,29 +1063,60 @@ export const aslTowingModule: RuleModule = {
       type: 'vehicle.abandon',
       decisionKinds: [PHASE_DECISION],
       legal(env) {
-        if (env.state.phase !== 'MPh' || moveState(env)) return [];
+        if (env.state.phase !== 'MPh') return [];
+        const ms = moveState(env);
+        if (ms) {
+          if (!ms.vehicle || quickDismountIllegal(env, ms.units[0]!)) return [];
+          const quick = { type: 'vehicle.abandon' as const, vehicle: ms.units[0]!, quick: true };
+          const loose = weaponsAboard(env, ms.units[0]!).map((w) => w.id);
+          return loose.length ? [quick, { ...quick, sw: loose }] : [quick];
+        }
         return Object.values(env.state.pieces)
           .filter((p) => p.side === env.state.attacker && vehicle(env, p) && !abandonIllegal(env, p.id))
           .sort(byId)
-          .flatMap((p) => [{ type: 'vehicle.abandon' as const, vehicle: p.id }, ...(towedGunOf(env, p.id) ? [{ type: 'vehicle.abandon' as const, vehicle: p.id, unhook: true }] : [])]);
+          .flatMap((p) => {
+            const base = { type: 'vehicle.abandon' as const, vehicle: p.id };
+            const weapons = malfunctionable(env, p);
+            // D5.411 and Q&A D5.41: leave it a wreck, malfunction its working weapons, or scrounge it at once.
+            // D6.631: Remove everything removable.
+            const rem = removablesOf(env, p, 'crew').map((x) => x.weapon);
+            const options = [{ ...base, destroy: 'wreck' as const }, ...(weapons.length ? [{ ...base, destroy: weapons }] : []), { ...base, scrounge: true }, ...(rem.length ? [{ ...base, remove: rem }] : [])].filter((a) => !abandonOptionsIllegal(env, p.id, a));
+            return [base, ...(towedGunOf(env, p.id) ? [{ ...base, unhook: true }] : []), ...options];
+          });
       },
       validate(env, a) {
         if (a.ca !== undefined && (!Number.isInteger(a.ca) || a.ca < 0 || a.ca >= SPINES)) return 'Covered Arc is a hexspine 0-5';
-        return abandonIllegal(env, a.vehicle, !!a.unhook);
+        if (a.sw?.length && !a.quick) return 'Only a quick dismount takes the SW lying in the Carrier along (ASLRB D6.83, D6.5)';
+        if (a.quick && a.sw?.some((w) => !weaponsAboard(env, a.vehicle).some((x) => x.id === w))) return 'Only a SW lying in the Carrier goes along (ASLRB D6.5, D6.83)';
+        if (a.quick) return a.unhook || a.destroy || a.scrounge || a.remove?.length ? 'A quick dismount Removes nothing and destroys nothing (ASLRB D6.83)' : quickDismountIllegal(env, a.vehicle);
+        return abandonIllegal(env, a.vehicle, !!a.unhook) ?? abandonOptionsIllegal(env, a.vehicle, a);
       },
       resolve(ctx, a) {
         const v = pieceOf(ctx, a.vehicle);
-        const defId = vehicleCrewDef(ctx, v)!;
-        const id = freshId(ctx, `${v.side}.crew`);
+        const defId = vehicleCrewDef(ctx, v);
+        if (a.quick) {
+          quickDismount(ctx, v, defId, a.sw);
+          return;
+        }
         const hex = (v.loc as { hex: string }).hex;
-        // All its MF spent beneath the vehicle (D5.41).
-        ctx.emit('piece.created', { piece: { id, defId, side: v.side, loc: { ...(v.loc as { kind: 'hex'; hex: string }) }, tags: { [T.moved]: true } } });
+        // All its MF spent beneath the vehicle (D5.41); a SMC crew comes out himself (A21.21; Q&A to A21.22, D5.4 & D5.6).
+        const smcs = releaseSmcCrew(ctx, v, { [T.moved]: true });
+        const id = smcs[0] ?? freshId(ctx, `${v.side}.crew`);
+        if (!smcs.length) ctx.emit('piece.created', { piece: { id, defId: defId!, side: v.side, loc: { ...(v.loc as { kind: 'hex'; hex: string }) }, tags: { [T.moved]: true } } });
         setTags(ctx, v.id, { [T3.abandoned]: true, [ABANDONED_TURN]: true, [T3.ce]: null });
         const g = a.unhook ? towedGunOf(ctx, v.id) : null;
         if (g) setTags(ctx, v.id, { [TOW_UNHOOK]: JSON.stringify({ gun: g.id, crew: id, ...(a.ca !== undefined ? { ca: a.ca } : {}) } satisfies Pending) });
         ctx.emit(ABANDON_EVENT, { vehicle: v.id, crew: id, ...(g ? { unhook: g.id } : {}) });
+        // Q&A D5.41: scrounged at once, then D5.411: its weapons malfunctioned, or the vehicle left a non-burning wreck (no
+        // Crew Survival: the crew is out; the enemy has its CVP, A26.221).
+        if (a.remove?.length) removeOnAbandon(ctx, v.id, id, a.remove);
+        if (a.scrounge) scroungeNow(ctx, id, v.id, { ti: false });
+        if (Array.isArray(a.destroy)) for (const k of a.destroy) malfunctionWeapon(ctx, v.id, k);
+        if (a.destroy === 'wreck') applyVehicleEffect(ctx, v.id, 'wreck', 'destroyed by its crew as it is Abandoned (ASLRB D5.411)', { noSurvival: true });
+        if (a.destroy) ctx.emit(SELF_DESTRUCT_EVENT, { vehicle: v.id, crew: id, destroy: a.destroy });
+        prcDisembarked(ctx, v.id, smcs.length ? smcs : [id]);
         // The DEFENDER may fire at the crew leaving (FFNAM until pinned, D5.43) before the unhooking is known.
-        ctx.emit('sk1.move.state', { state: { ...standingState(ctx, hex, [], [id], unitMf(ctx, id), false) } });
+        ctx.emit('sk1.move.state', { state: { ...standingState(ctx, hex, [], smcs.length ? smcs : [id], unitMf(ctx, id), false) } });
         moveInternals.afterMfExpenditure(ctx);
       },
     });
@@ -938,22 +1128,26 @@ export const aslTowingModule: RuleModule = {
         const out: { type: 'move.reenter'; crew: PieceId; vehicle: PieceId }[] = [];
         const vs = Object.values(env.state.pieces).filter((p) => p.side === env.state.attacker && vehicle(env, p) && isAbandoned(p) && !isWreck(p)).sort(byId);
         if (!vs.length) return [];
+        // Any MMC (D5.42 "An Infantry unit may enter an Abandoned vehicle"; a squad is exchanged for a HS, A21.22), as the
+        // wheel offers it; SMC man one alone or together (A21.21) from the wheel only.
         for (const c of Object.values(env.state.pieces).sort(byId)) {
-          if (c.side !== env.state.attacker || c.loc.kind !== 'hex' || mmc(env, c)?.kind !== 'crew') continue;
+          if (c.side !== env.state.attacker || c.loc.kind !== 'hex' || !mmc(env, c)) continue;
           for (const v of vs) if (!reenterIllegal(env, c.id, v.id)) out.push({ type: 'move.reenter', crew: c.id, vehicle: v.id });
         }
         return out;
       },
       validate(env, a) {
         if (a.ca !== undefined && (!Number.isInteger(a.ca) || a.ca < 0 || a.ca >= SPINES)) return 'Covered Arc is a hexspine 0-5';
-        return reenterIllegal(env, a.crew, a.vehicle, a.hook, a.hookSmc);
+        return reenterIllegal(env, a.crew, a.vehicle, a.hook, a.hookSmc, a.smc);
       },
       resolve(ctx, a) {
         const v = pieceOf(ctx, a.vehicle);
         const mf = unitMf(ctx, a.crew);
-        setTags(ctx, a.crew, { [REENTER]: JSON.stringify({ vehicle: v.id, ...(a.hook ? { hook: a.hook } : {}), ...(a.hook && a.hookSmc?.length ? { hookSmc: [...a.hookSmc].sort() } : {}), ...(a.ca !== undefined ? { ca: a.ca } : {}) }), [T.moved]: true });
+        const smcs = [...(a.smc ?? [])].sort();
+        setTags(ctx, a.crew, { [REENTER]: JSON.stringify({ vehicle: v.id, ...(a.hook ? { hook: a.hook } : {}), ...(a.hook && a.hookSmc?.length ? { hookSmc: [...a.hookSmc].sort() } : {}), ...(a.ca !== undefined ? { ca: a.ca } : {}), ...(smcs.length ? { smc: smcs } : {}) }), [T.moved]: true });
+        for (const id of smcs) setTags(ctx, id, { [T.moved]: true });
         // The vehicle may be fired on, not as a moving target (Q&A to D5.42 & D6.4).
-        ctx.emit('sk1.move.state', { state: standingState(ctx, (v.loc as { hex: string }).hex, [a.crew], [v.id], mf, false) });
+        ctx.emit('sk1.move.state', { state: standingState(ctx, (v.loc as { hex: string }).hex, [a.crew, ...smcs], [v.id], mf, false) });
         moveInternals.afterMfExpenditure(ctx);
       },
     });
@@ -1000,9 +1194,36 @@ function finishPortee(ctx: Ctx, crew: Piece) {
   ctx.emit(PORTEE_EVENT, { vehicle: v.id, gun: g.id, crew: crew.id, load: rec.load, ok: true });
 }
 
+/**
+ * MMC `crew` becomes Abandoned vehicle `v`'s Inherent crew (D5.42). A21.22: a squad is exchanged for a HS that enters; its
+ * other HS stays outside. Any but a vehicular crew of the vehicle's nationality is a Temporary crew, which leaves as it
+ * entered. D6.82: a Carrier HS re-entering a Carrier of its nationality is its own inherent crew.
+ */
+export function crewEnters(ctx: Ctx, crew: Piece, v: Piece) {
+  const kind = carrierHsCrews(ctx, crew, v) ? null : tempCrewKindFor(ctx, crew, v);
+  let enters = crew;
+  const m = mmc(ctx, crew);
+  if (m?.kind === 'squad' && m.reducesTo) {
+    ctx.emit('piece.replaced', { id: crew.id, defId: m.reducesTo, from: crew.defId, reason: 'deploy' });
+    const out = freshId(ctx, `${crew.side}.hs`);
+    ctx.emit('piece.created', { piece: { id: out, defId: m.reducesTo, side: crew.side, loc: { ...crew.loc }, tags: { [T.moved]: true } } });
+    enters = pieceOf(ctx, crew.id);
+  }
+  // D6.631: the armament it carries back is restored and its Disabled counters lifted.
+  restoreRemoved(ctx, v.id, crew.id);
+  ctx.emit(CREW_ENTERED, { crew: crew.id, vehicle: v.id });
+  setTags(ctx, v.id, { [T3.abandoned]: null, [TEMP_CREW]: kind ? `${kind}:${enters.defId}` : null });
+}
+
+/** SMC `smcs` man Abandoned vehicle `v` as its Temporary crew or Driver (A21.21, A21.22, D5.42). */
+export function smcEnters(ctx: Ctx, v: Piece, smcs: PieceId[]) {
+  setTags(ctx, v.id, { [T3.abandoned]: null });
+  seatSmcCrew(ctx, v.id, smcs);
+}
+
 /** D5.42: the crew spent its MF entering; it becomes the vehicle's Inherent crew (and hooks up the Gun, if it said so). */
 function finishReenter(ctx: Ctx, crew: Piece) {
-  const rec = JSON.parse(crew.tags[REENTER] as string) as { vehicle: PieceId; hook?: PieceId; hookSmc?: PieceId[]; ca?: number };
+  const rec = JSON.parse(crew.tags[REENTER] as string) as { vehicle: PieceId; hook?: PieceId; hookSmc?: PieceId[]; ca?: number; smc?: PieceId[] };
   setTags(ctx, crew.id, { [REENTER]: null });
   const v = ctx.state.pieces[rec.vehicle];
   const ok = !!v && v.loc.kind === 'hex' && !isWreck(v) && crew.loc.kind === 'hex' && !isBroken(crew) && locOf(ctx.state, crew) === locOf(ctx.state, v);
@@ -1010,8 +1231,22 @@ function finishReenter(ctx: Ctx, crew: Piece) {
     ctx.emit(REENTER_EVENT, { vehicle: rec.vehicle, crew: crew.id, ok: false });
     return;
   }
-  ctx.emit(CREW_ENTERED, { crew: crew.id, vehicle: v.id });
-  setTags(ctx, v.id, { [T3.abandoned]: null });
+  // SMC enter themselves (A21.21, A21.22): each must come through unpinned and in Good Order (D5.43 EX); one that does
+  // not stays out, and the others man it without him.
+  if (smc(ctx, crew)) {
+    const fit = [crew.id, ...(rec.smc ?? [])].filter((id) => {
+      const u = ctx.state.pieces[id];
+      return !!u && fitFor(ctx, u) && u.loc.kind === 'hex' && locOf(ctx.state, u) === locOf(ctx.state, v);
+    });
+    if (!fit.length) {
+      ctx.emit(REENTER_EVENT, { vehicle: v.id, crew: crew.id, ok: false });
+      return;
+    }
+    smcEnters(ctx, v, fit);
+    ctx.emit(REENTER_EVENT, { vehicle: v.id, crew: crew.id, ok: true, ...(fit.length > 1 ? { smc: fit } : {}) });
+    return;
+  }
+  crewEnters(ctx, crew, v);
   let hooked: PieceId | undefined;
   const g = rec.hook ? ctx.state.pieces[rec.hook] : undefined;
   const gcIds = g && g.loc.kind === 'held' ? crewIds({ crew: g.loc.by, ...(rec.hookSmc ? { smc: rec.hookSmc } : {}) }) : [];

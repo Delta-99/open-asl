@@ -9,6 +9,9 @@ import { terrainOf } from '../sk1/terrain';
 import { revealUnit } from '../sk2/hip';
 import { isHidden } from '../sk2/status';
 import { applyVehicleEffect, crewTakesResult } from '../sk3/vehicleStatus';
+import { markBurning } from './vehicleKills';
+import { vulnerablePrcOf } from './prc';
+import { bailOutIfForced } from './riders';
 import { isCe, isWreck, vehicle } from '../sk3/status';
 import { dropConcealment } from '../sk4/concealment';
 import { isConcealed } from '../sk4/status';
@@ -43,8 +46,9 @@ import { placeShellhole, shellholeIllegal } from './shellholes';
  *      `eliminatePillbox`, as B30.92). Wire, roadblock and every minefield counter ML 9, eliminated on failure; a hidden
  *      one's DR and loss are its owner's alone (no bridges or sangars are in play).
  *   2. Vehicles (C1.821): a NMC, unarmored 6, Open-Topped or all AF ≤ 4: 8, other 9; no Pin, no TEM. Failed by one:
- *      Immobilized; by two or more: eliminated, a wreck with its crew (the D5.6 Survival DR and the burning wreck of ≥ 3 are
- *      not in this ruleset: as for a To Kill, a wreck with its crew lost). Then a CE crew, a Vulnerable PRC, takes the 2MC.
+ *      Immobilized; by two: eliminated, "and a destroyed vehicle's PRC must roll for Survival (D5.6/D6.9)" (the wreck's
+ *      Crew Survival DR, `asl/vehicleKills.ts`); "A vehicle failing a MC by ≥ three results in a burning wreck": its PRC
+ *      are eliminated with no Survival DR (C7.6). Then a CE crew, a Vulnerable PRC, takes the 2MC.
  *   3. Personnel (C1.82): a 2MC with the Location's TEM as a negative DRM (+1 woods for Air Bursts; -4 an entrenchment,
  *      B27.3's TEM vs OBA; -3 an entrenchment in woods; a building's or pillbox's TEM; never B23.32's +1 per level above);
  *      leadership, ELR and Heat of Battle as for any MC; an Original doubles < 12 with a failure: Casualty Reduction as
@@ -328,17 +332,26 @@ function vehicleNmcs(ctx: Ctx, hex: HexId): boolean {
     const minus = friendlyMinus(ctx, v) ? 1 : 0;
     const r = nmc(ctx, { hex, what: 'vehicle', piece: v.id, side: v.side, drm: minus, ml: ml(ctx, v), ...(secret ? { secret } : {}) }, `NMC for ${v.id}`, (f) => (f >= 2 ? 'eliminated' : f === 1 ? 'immobilized' : 'passed'));
     twelve ||= r.dice[0] + r.dice[1] === 12;
+    if (r.failedBy >= 3) markBurning(ctx, { vehicle: v.id, rule: 'bombardment', dr: r.dice[0] + r.dice[1] + minus, limit: ml(ctx, v) });
     if (r.failedBy >= 2) applyVehicleEffect(ctx, v.id, 'wreck', 'a failed Bombardment NMC (ASLRB C1.821)');
     else if (r.failedBy === 1) applyVehicleEffect(ctx, v.id, 'immobilized', 'a failed Bombardment NMC (ASLRB C1.821)');
     if (r.failedBy && secret) dropConcealment(ctx, [v.id], 'bombardment');
     const now = pieceOf(ctx, v.id);
-    if (isWreck(now) || !isCe(now)) continue;
+    if (isWreck(now)) continue;
     const loc = locOf(ctx.state, now) ?? hex;
     const tem = bombardTemDrm(ctx, loc).reduce((n, x) => n + x.drm, 0);
-    crewTakesResult(ctx, v.id, { kind: 'MC', n: 2 }, 'Bombardment (ASLRB C1.82)', false, (dice) => {
-      twelve ||= dice[0]! + dice[1]! === 12;
-      return tem + minus;
-    });
+    if (isCe(now))
+      crewTakesResult(ctx, v.id, { kind: 'MC', n: 2 }, 'Bombardment (ASLRB C1.82)', false, (dice) => {
+        twelve ||= dice[0]! + dice[1]! === 12;
+        return tem + minus;
+      });
+    // Its other Vulnerable PRC (Passengers of an unarmored vehicle, Riders; D.8) take the same 2MC (C1.82); a Rider pinned or
+    // broken Bails Out (D6.23).
+    const prc = vulnerablePrcOf(ctx, v.id);
+    if (prc.length) {
+      ctx.proc<CheckGroupFn>(MP.checkGroup)(ctx, prc, { kind: 'MC', mod: 2 + tem + minus, reason: 'Bombardment (ASLRB C1.82)' });
+      bailOutIfForced(ctx, prc, 'Bombardment (ASLRB C1.82)');
+    }
   }
   return twelve;
 }

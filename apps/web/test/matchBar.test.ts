@@ -42,6 +42,12 @@ describe('the match bar follows the board, not the latest position', () => {
     expect(bar({ mySide: 'ge', decision: turn, left: -1 })).toBe('Your move · out of time');
     expect(bar({ mySide: 'ru', decision: turn, left: null })).toBe('Waiting for carol');
   });
+
+  it('a setup says so, on its own clock', () => {
+    const setup = { ...turn, deadlineClass: 'setup' } as typeof turn;
+    expect(bar({ mySide: 'ge', decision: setup, left: 44 * 60_000 })).toBe('Your setup · 44:00');
+    expect(bar({ mySide: 'ru', decision: setup, left: null })).toBe('carol is setting up');
+  });
 });
 
 describe('a spectator\'s window words name each side (A14.2, A14.21, A14.4)', () => {

@@ -103,7 +103,8 @@ describe('A12.41 with A12.3: an enemy vehicle entering the Location of hidden un
     const r = enter(bed([hid('g1', 'ge.467'), hid('l1', 'ge.L91')], { dice: [4, 4] }));
     expect(windowOf(r)?.units).toEqual(['g1', 'l1']);
     r.go({ type: 'cz.window', choice: { yes: false } });
-    expect(r.of('asl.cz.paatc')).toEqual([{ loc: 'zK5', side: 'ge', vehicle: 't34', passed: true }]);
+    // The dice are public, as the dice of any roll are (both seats' logs show them); the Morale and any DRM are not.
+    expect(r.of('asl.cz.paatc')).toEqual([{ loc: 'zK5', side: 'ge', vehicle: 't34', passed: true, dr: [4, 4] }]);
     expect(isHid(r.s, 'g1') && isHid(r.s, 'l1')).toBe(true);
     expect(r.s.pieces['g1']!.tags['pinned']).toBeUndefined();
     expect(r.of('sk2.hip.unitRevealed')).toEqual([]);
@@ -231,9 +232,15 @@ describe('A12.41 with A12.15, A12.16: a concealed mover as a vehicle into a hidd
   });
 });
 
-/** The Russian seat's and a spectator's view and raw stream. */
-const view = (engine: Engine, s: GameState) => ['ru', null].map((v) => seatView(engine, s, v)).join('\n');
-const stream = (engine: Engine, before: GameState, events: LoggedEvent[]) => ['ru', null].map((v) => seatStream(engine, before, events, v)).join('\n');
+/**
+ * The Russian seat's and a spectator's view and raw stream. Both leave out only the record that a PAATC was taken against
+ * the T-34 in its Location: the PAATC dice already disclosed it, and it is what lets the T-34 Overrun there (A12.41, D7.1).
+ */
+const PAATC_REC = 'asl.ovr.paatc';
+const noRec = (json: string): string =>
+  JSON.stringify(JSON.parse(json), (k, v: unknown) => (k === PAATC_REC ? undefined : Array.isArray(v) ? v.filter((e) => !(e && typeof e === 'object' && (e as { type?: string }).type === PAATC_REC)) : v));
+const view = (engine: Engine, s: GameState) => ['ru', null].map((v) => noRec(seatView(engine, s, v))).join('\n');
+const stream = (engine: Engine, before: GameState, events: LoggedEvent[]) => ['ru', null].map((v) => noRec(seatStream(engine, before, events, v))).join('\n');
 
 describe('Twins (A12.1 footnote 18): a hidden squad passing the PAATC against no squad at all, as the Russian and a spectator see it', () => {
   it('identical up to the PAATC dice, and again after them through the MPh, its end and the T-34 driving off: Control included', () => {
@@ -255,7 +262,8 @@ describe('Twins (A12.1 footnote 18): a hidden squad passing the PAATC against no
     both({ type: 'vmove.start', vehicle: 't34' }, 'start');
     both({ type: 'move.step', to: 'zK5' }, 'step into zK5');
     expect(windowOf(ra)?.window).toBe('paatc');
-    // The public moment: the hidden squad's PAATC dice (the rules' own disclosure). The rest of the transition reads alike.
+    // The public moment: the hidden squad's PAATC dice (the rules' own disclosure), and with them the record that a PAATC
+    // was taken against this T-34 here, which lets it Overrun the Location (A12.41, D7.1). The rest of the transition reads alike.
     ra.go({ type: 'cz.window', choice: { yes: false } });
     rb.go({ type: 'cz.window', choice: { yes: false } });
     const sa = stream(A.engine, ra.steps.at(-1)!.before, ra.steps.at(-1)!.events);

@@ -5586,7 +5586,9 @@
   "ceDrm": 2,
   "crewMorale": 8,
   "cvp": 0,
-  "stallOn11": true
+  "stallOn11": true,
+  "radioless": true,
+  "radiolessNote": true
  },
  "ge.pzvie": {
   "id": "ge.pzvie",
@@ -5660,7 +5662,9 @@
   "note": 30,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "mineDischargers": 7,
+  "crewMoralePrinted": 9
  },
  "ge.pzivf2": {
   "id": "ge.pzivf2",
@@ -5735,7 +5739,8 @@
   "note": 23,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "schuerzen": true
  },
  "ge.pzivh": {
   "id": "ge.pzivh",
@@ -5816,7 +5821,8 @@
   "note": 24,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "schuerzen": true
  },
  "ge.psw2341": {
   "id": "ge.psw2341",
@@ -5922,7 +5928,9 @@
   "note": 36,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "schuerzen": true,
+  "aamgVcaOnly": true
  },
  "ge.stgiiigl": {
   "id": "ge.stgiiigl",
@@ -5992,7 +6000,8 @@
   "note": 35,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "schuerzen": true
  },
  "ge.pziiin": {
   "id": "ge.pziiin",
@@ -6058,7 +6067,8 @@
   "note": 16,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "schuerzen": true
  },
  "ru.ShermanIII": {
   "id": "ru.ShermanIII",
@@ -6129,7 +6139,9 @@
   "note": 50,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "gyro": true,
+  "redThBefore": 1944
  },
  "ge.pzviel": {
   "id": "ge.pzviel",
@@ -6189,7 +6201,8 @@
      {
       "n": 7,
       "from": {
-       "year": 1944
+       "year": 1944,
+       "month": 7
       }
      },
      {
@@ -6205,7 +6218,8 @@
   "note": 31,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "crewMoralePrinted": 9
  },
  "ge.pzivd": {
   "id": "ge.pzivd",
@@ -6430,7 +6444,9 @@
   "ceDrm": 2,
   "crewMorale": 8,
   "cvp": 0,
-  "stallOn11": true
+  "stallOn11": true,
+  "paysNtTcaDrm": true,
+  "rmgMount": "turret"
  },
  "ru.BT7M37": {
   "id": "ru.BT7M37",
@@ -6474,7 +6490,8 @@
   "ceDrm": 2,
   "crewMorale": 8,
   "cvp": 0,
-  "stallOn11": true
+  "stallOn11": true,
+  "radioless": true
  },
  "ru.IS2": {
   "id": "ru.IS2",
@@ -6520,7 +6537,8 @@
   "note": 27,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "rmgMount": "turret"
  },
  "ru.T3485": {
   "id": "ru.T3485",
@@ -6634,7 +6652,8 @@
      {
       "n": 7,
       "from": {
-       "year": 1944
+       "year": 1944,
+       "month": 7
       }
      },
      {
@@ -6650,7 +6669,8 @@
   "note": 27,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "stallOn12": true
  },
  "ge.pzvib": {
   "id": "ge.pzvib",
@@ -6700,7 +6720,8 @@
   "note": 32,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "crewMoralePrinted": 9
  },
  "ge.pzivj": {
   "id": "ge.pzivj",
@@ -6770,7 +6791,8 @@
   "note": 25,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "schuerzen": true
  },
  "br.mkvib": {
   "id": "br.mkvib",
@@ -6811,7 +6833,8 @@
   "note": 1,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "twoTkDr": true
  },
  "ge.jgpz38": {
   "id": "ge.jgpz38",
@@ -6939,7 +6962,8 @@
   "note": 11,
   "ceDrm": 2,
   "crewMorale": 7,
-  "cvp": 0
+  "cvp": 0,
+  "gyro": true
  },
  "am.M4A3": {
   "id": "am.M4A3",
@@ -7022,7 +7046,8 @@
   "note": 12,
   "ceDrm": 2,
   "crewMorale": 7,
-  "cvp": 0
+  "cvp": 0,
+  "gyro": true
  },
  "am.M4A3E2": {
   "id": "am.M4A3E2",
@@ -7088,7 +7113,8 @@
   "note": 14,
   "ceDrm": 2,
   "crewMorale": 7,
-  "cvp": 0
+  "cvp": 0,
+  "gyro": true
  },
  "ge.pziia": {
   "id": "ge.pziia",
@@ -7190,7 +7216,8 @@
   "note": 5,
   "ceDrm": 2,
   "crewMorale": 7,
-  "cvp": 0
+  "cvp": 0,
+  "gyro": true
  },
  "ge.pziiig": {
   "id": "ge.pziiig",
@@ -7313,7 +7340,8 @@
   "ceDrm": 2,
   "crewMorale": 8,
   "cvp": 0,
-  "stallOn11": true
+  "stallOn11": true,
+  "rmgMount": "turret"
  },
  "ge.stgiiig": {
   "id": "ge.stgiiig",
@@ -7393,7 +7421,9 @@
   "note": 34,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "schuerzen": true,
+  "aamgVcaOnly": true
  },
  "ge.psw2342": {
   "id": "ge.psw2342",
@@ -7606,7 +7636,8 @@
   "note": 15,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "gyro": true
  },
  "br.daimac": {
   "id": "br.daimac",
@@ -7701,7 +7732,8 @@
   "note": 8,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "rmgMount": "turret"
  },
  "ja.ty89Bchiro": {
   "id": "ja.ty89Bchiro",
@@ -7744,7 +7776,9 @@
   "note": 7,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "radioless": true,
+  "rmgMount": "turret"
  },
  "ja.ty95hago": {
   "id": "ja.ty95hago",
@@ -7799,7 +7833,10 @@
   "note": 5,
   "ceDrm": 2,
   "crewMorale": 8,
-  "cvp": 0
+  "cvp": 0,
+  "radioless": true,
+  "radiolessNote": true,
+  "rmgMount": "turret"
  },
  "am.M8AC": {
   "id": "am.M8AC",
@@ -7858,7 +7895,8 @@
   "openTopped": true,
   "ceDrm": 2,
   "crewMorale": 7,
-  "cvp": 0
+  "cvp": 0,
+  "reverseCost": 4
  },
  "ge.537": {
   "id": "ge.537",
@@ -8448,7 +8486,7 @@
   "movementType": "halftrack",
   "unarmored": true,
   "pp": 19,
-  "tow": 4,
+  "tow": -4,
   "mp": 17,
   "groundPressure": "normal",
   "af": {
@@ -8608,5 +8646,2285 @@
   "ceDrm": 2,
   "crewMorale": 8,
   "cvp": 0
+ },
+ "ch.227h.ae": {
+  "id": "ch.227h.ae",
+  "nationality": "ch",
+  "kind": "hs",
+  "quality": "1",
+  "fp": 2,
+  "range": 2,
+  "morale": 7,
+  "brokenMorale": 7,
+  "selfRally": false,
+  "assaultFire": false,
+  "elrExempt": false
+ },
+ "ch.537.ae": {
+  "id": "ch.537.ae",
+  "nationality": "ch",
+  "kind": "squad",
+  "quality": "1",
+  "fp": 5,
+  "range": 3,
+  "morale": 7,
+  "brokenMorale": 8,
+  "selfRally": false,
+  "assaultFire": false,
+  "sprayingFire": true,
+  "smoke": 4,
+  "elrExempt": false,
+  "reducesTo": "ch.227h.ae"
+ },
+ "ch.227h": {
+  "id": "ch.227h",
+  "nationality": "ch",
+  "kind": "hs",
+  "quality": "E",
+  "fp": 2,
+  "range": 2,
+  "morale": 7,
+  "brokenMorale": 7,
+  "selfRally": false,
+  "assaultFire": false,
+  "elrExempt": false,
+  "elrReplacement": "ch.127h"
+ },
+ "ch.127h": {
+  "id": "ch.127h",
+  "nationality": "ch",
+  "kind": "hs",
+  "quality": "1",
+  "fp": 1,
+  "range": 2,
+  "morale": 7,
+  "brokenMorale": 5,
+  "selfRally": false,
+  "assaultFire": false,
+  "elrExempt": false,
+  "elrReplacement": "ch.126h"
+ },
+ "ch.126h": {
+  "id": "ch.126h",
+  "nationality": "ch",
+  "kind": "hs",
+  "quality": "C",
+  "fp": 1,
+  "range": 2,
+  "morale": 6,
+  "brokenMorale": 4,
+  "selfRally": false,
+  "assaultFire": false,
+  "elrExempt": false
+ },
+ "ch.537": {
+  "id": "ch.537",
+  "nationality": "ch",
+  "kind": "squad",
+  "quality": "E",
+  "fp": 5,
+  "range": 3,
+  "morale": 7,
+  "brokenMorale": 8,
+  "selfRally": false,
+  "assaultFire": false,
+  "sprayingFire": true,
+  "smoke": 2,
+  "elrExempt": false,
+  "reducesTo": "ch.227h",
+  "elrReplacement": "ch.337"
+ },
+ "ch.337": {
+  "id": "ch.337",
+  "nationality": "ch",
+  "kind": "squad",
+  "quality": "1",
+  "fp": 3,
+  "range": 3,
+  "morale": 7,
+  "brokenMorale": 6,
+  "selfRally": false,
+  "assaultFire": false,
+  "elrExempt": false,
+  "reducesTo": "ch.127h",
+  "elrReplacement": "ch.336"
+ },
+ "ch.336": {
+  "id": "ch.336",
+  "nationality": "ch",
+  "kind": "squad",
+  "quality": "C",
+  "fp": 3,
+  "range": 3,
+  "morale": 6,
+  "brokenMorale": 5,
+  "selfRally": false,
+  "assaultFire": false,
+  "elrExempt": false,
+  "reducesTo": "ch.126h"
+ },
+ "ch.237h": {
+  "id": "ch.237h",
+  "nationality": "ch",
+  "kind": "hs",
+  "quality": "E",
+  "fp": 2,
+  "range": 3,
+  "morale": 7,
+  "brokenMorale": 6,
+  "selfRally": false,
+  "assaultFire": false,
+  "elrExempt": false,
+  "elrReplacement": "ch.127h"
+ },
+ "ch.447": {
+  "id": "ch.447",
+  "nationality": "ch",
+  "kind": "squad",
+  "quality": "E",
+  "fp": 4,
+  "range": 4,
+  "morale": 7,
+  "brokenMorale": 7,
+  "selfRally": false,
+  "assaultFire": false,
+  "smoke": 1,
+  "elrExempt": false,
+  "reducesTo": "ch.237h",
+  "elrReplacement": "ch.337"
+ },
+ "ch.L103": {
+  "id": "ch.L103",
+  "nationality": "ch",
+  "kind": "leader",
+  "morale": 10,
+  "brokenMorale": 10,
+  "leadership": -3,
+  "selfRally": true,
+  "elrReplacement": "ch.L102"
+ },
+ "ch.L102": {
+  "id": "ch.L102",
+  "nationality": "ch",
+  "kind": "leader",
+  "morale": 10,
+  "brokenMorale": 10,
+  "leadership": -2,
+  "selfRally": true,
+  "elrReplacement": "ch.L92"
+ },
+ "ch.L92": {
+  "id": "ch.L92",
+  "nationality": "ch",
+  "kind": "leader",
+  "morale": 9,
+  "brokenMorale": 9,
+  "leadership": -2,
+  "selfRally": true,
+  "elrReplacement": "ch.L91"
+ },
+ "ch.L91": {
+  "id": "ch.L91",
+  "nationality": "ch",
+  "kind": "leader",
+  "morale": 9,
+  "brokenMorale": 9,
+  "leadership": -1,
+  "selfRally": true,
+  "elrReplacement": "ch.L81"
+ },
+ "ch.L81": {
+  "id": "ch.L81",
+  "nationality": "ch",
+  "kind": "leader",
+  "morale": 8,
+  "brokenMorale": 8,
+  "leadership": -1,
+  "selfRally": true,
+  "elrReplacement": "ch.L80"
+ },
+ "ch.L80": {
+  "id": "ch.L80",
+  "nationality": "ch",
+  "kind": "leader",
+  "morale": 8,
+  "brokenMorale": 8,
+  "leadership": 0,
+  "selfRally": true,
+  "elrReplacement": "ch.L70"
+ },
+ "ch.L70": {
+  "id": "ch.L70",
+  "nationality": "ch",
+  "kind": "leader",
+  "morale": 7,
+  "brokenMorale": 7,
+  "leadership": 0,
+  "selfRally": true,
+  "elrReplacement": "ch.L61"
+ },
+ "ch.L61": {
+  "id": "ch.L61",
+  "nationality": "ch",
+  "kind": "leader",
+  "morale": 6,
+  "brokenMorale": 6,
+  "leadership": 1,
+  "selfRally": true
+ },
+ "ch.227c": {
+  "id": "ch.227c",
+  "nationality": "ch",
+  "kind": "crew",
+  "quality": "E",
+  "fp": 2,
+  "range": 2,
+  "morale": 7,
+  "brokenMorale": 7,
+  "selfRally": true,
+  "assaultFire": false,
+  "elrExempt": true
+ },
+ "ch.126c": {
+  "id": "ch.126c",
+  "nationality": "ch",
+  "kind": "crew",
+  "quality": "E",
+  "fp": 1,
+  "range": 2,
+  "morale": 6,
+  "brokenMorale": 5,
+  "selfRally": true,
+  "assaultFire": false,
+  "elrExempt": true
+ },
+ "ch.M81s": {
+  "id": "ch.M81s",
+  "nationality": "ch",
+  "kind": "gun",
+  "type": "MTR",
+  "caliber": 81,
+  "barrel": "*",
+  "rof": 3,
+  "m": 11,
+  "targetSize": "small",
+  "mount": "NT",
+  "qsu": true,
+  "gunshield": false,
+  "ammo": {
+   "he": true,
+   "ap": false
+  },
+  "minRange": 2,
+  "maxRange": 60,
+  "b": 11,
+  "repair": 1,
+  "removeOnRepair6": true,
+  "specialAmmo": [
+   {
+    "kind": "SMOKE",
+    "steps": [
+     {
+      "n": 6
+     }
+    ]
+   }
+  ],
+  "ir": true
+ },
+ "ja.AR75": {
+  "id": "ja.AR75",
+  "nationality": "ja",
+  "kind": "gun",
+  "type": "ART",
+  "caliber": 75,
+  "rof": 1,
+  "m": 9,
+  "targetSize": "normal",
+  "mount": "NT",
+  "qsu": true,
+  "gunshield": false,
+  "ammo": {
+   "he": true,
+   "ap": true
+  },
+  "b": 11,
+  "repair": 1,
+  "removeOnRepair6": true,
+  "specialAmmo": [
+   {
+    "kind": "WP",
+    "steps": [
+     {
+      "n": 6
+     }
+    ]
+   }
+  ]
+ },
+ "ch.LMG": {
+  "id": "ch.LMG",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "LMG",
+  "fp": 2,
+  "range": 7,
+  "pp": 1,
+  "rof": 1,
+  "b": 11,
+  "repair": 1,
+  "removeOnRepair6": true
+ },
+ "ch.MMG": {
+  "id": "ch.MMG",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "MMG",
+  "fp": 4,
+  "range": 10,
+  "pp": 4,
+  "rof": 2,
+  "b": 11,
+  "repair": 2,
+  "removeOnRepair6": true
+ },
+ "ch.HMG": {
+  "id": "ch.HMG",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "HMG",
+  "fp": 6,
+  "range": 12,
+  "pp": 5,
+  "rof": 3,
+  "b": 11,
+  "repair": 3,
+  "removeOnRepair6": true
+ },
+ "ch.HMG50": {
+  "id": "ch.HMG50",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "HMG",
+  "fp": 8,
+  "range": 16,
+  "pp": 5,
+  "rof": 3,
+  "repair": 2,
+  "removeOnRepair6": true
+ },
+ "ch.FT": {
+  "id": "ch.FT",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "FT",
+  "fp": 24,
+  "range": 1,
+  "pp": 1,
+  "x": 10
+ },
+ "ch.DC": {
+  "id": "ch.DC",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "DC",
+  "fp": 30,
+  "range": 1,
+  "pp": 1,
+  "x": 12
+ },
+ "ch.ATR": {
+  "id": "ch.ATR",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "ATR",
+  "fp": 1,
+  "range": 12,
+  "pp": 1,
+  "b": 11,
+  "repair": 1,
+  "removeOnRepair6": true
+ },
+ "ch.M50g": {
+  "id": "ch.M50g",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "MTR",
+  "ordnance": {
+   "caliber": 50,
+   "barrel": "*",
+   "minRange": 2,
+   "maxRange": 13
+  },
+  "fp": 0,
+  "range": 13,
+  "pp": 5,
+  "rof": 3,
+  "repair": 1,
+  "removeOnRepair6": true
+ },
+ "ch.Phone": {
+  "id": "ch.Phone",
+  "nationality": "ch",
+  "kind": "sw",
+  "type": "Phone",
+  "fp": 0,
+  "range": 0,
+  "pp": 0,
+  "x": 12,
+  "contact": {
+   "steps": [
+    {
+     "n": 11
+    }
+   ]
+  }
+ },
+ "ja.ty92A": {
+  "id": "ja.ty92A",
+  "nationality": "ja",
+  "name": "Type 92A",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 15,
+  "redMp": true,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   }
+  },
+  "turret": "1MT",
+  "targetSize": "small",
+  "mg": {
+   "bmg": 2,
+   "cmg": 2
+  },
+  "maMg": {
+   "mg": "cmg",
+   "rof": 1
+  },
+  "cs": 3,
+  "note": 1,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0,
+  "radioless": true
+ },
+ "ja.ty89Achiro": {
+  "id": "ja.ty89Achiro",
+  "nationality": "ja",
+  "name": "Type 89A CHI-RO",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 10,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   },
+   "turret": {
+    "front": 2,
+    "side": 2,
+    "rear": 2
+   }
+  },
+  "turret": "ST",
+  "targetSize": "large",
+  "ma": {
+   "type": "AT",
+   "caliber": 57,
+   "barrel": "*",
+   "rof": 1,
+   "b": 11,
+   "ammo": {
+    "he": true,
+    "ap": true
+   }
+  },
+  "mg": {
+   "bmg": 2,
+   "rmg": 2
+  },
+  "cs": 4,
+  "note": 7,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0,
+  "rmgMount": "turret",
+  "radioless": true
+ },
+ "br.sheriia": {
+  "id": "br.sheriia",
+  "nationality": "br",
+  "name": "Sherman II(a)",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 13,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 11,
+    "side": 4,
+    "rear": 4
+   },
+   "turret": {
+    "front": 8,
+    "side": 6,
+    "rear": 6
+   }
+  },
+  "turret": "T",
+  "targetSize": "large",
+  "ma": {
+   "type": "AT",
+   "caliber": 75,
+   "rof": 1,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 8
+      }
+     ]
+    },
+    {
+     "kind": "WP",
+     "steps": [
+      {
+       "n": 6,
+       "from": {
+        "year": 1944,
+        "month": 6
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "bmg": 2,
+   "cmg": 4
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 6
+   }
+  ],
+  "cs": 5,
+  "csRed": true,
+  "note": 12,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0,
+  "gyro": true,
+  "redThBefore": 1944
+ },
+ "ge.spw2511": {
+  "id": "ge.spw2511",
+  "nationality": "ge",
+  "name": "SPW 251/1",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "pp": 15,
+  "tow": 7,
+  "mp": 16,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   },
+   "turret": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "mg": {
+   "aamg": 3
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 1
+  },
+  "cs": 5,
+  "note": 63,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.spw251mg": {
+  "id": "ge.spw251mg",
+  "nationality": "ge",
+  "name": "SPW 251/sMG",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "pp": 7,
+  "mp": 16,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   },
+   "turret": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "mg": {
+   "cmg": 7,
+   "aamg": 3
+  },
+  "cmgVcaOnly": true,
+  "maMg": {
+   "mg": "cmg",
+   "rof": 3
+  },
+  "cs": 5,
+  "note": 58,
+  "aamgNotVca": true,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.spw2501": {
+  "id": "ge.spw2501",
+  "nationality": "ge",
+  "name": "SPW 250/1",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "pp": 9,
+  "tow": 9,
+  "mp": 18,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   },
+   "turret": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "mg": {
+   "aamg": 3
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 1
+  },
+  "cs": 4,
+  "note": 57,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.spw25110": {
+  "id": "ge.spw25110",
+  "nationality": "ge",
+  "name": "SPW 251/10",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "pp": 9,
+  "tow": 10,
+  "mp": 16,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   },
+   "turret": {
+    "front": 1,
+    "side": 1,
+    "rear": 1
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "ma": {
+   "type": "AT",
+   "caliber": 37,
+   "barrel": "L",
+   "rof": 3,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "APCR",
+     "steps": [
+      {
+       "n": 4,
+       "from": {
+        "year": 1941
+       }
+      },
+      {
+       "n": 5,
+       "from": {
+        "year": 1942
+       }
+      },
+      {
+       "n": 4,
+       "from": {
+        "year": 1943
+       }
+      },
+      {
+       "n": 3,
+       "from": {
+        "year": 1944
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "aamg": 3
+  },
+  "cs": 4,
+  "note": 65,
+  "aamgNotVca": true,
+  "carriedSw": [
+   {
+    "kind": "ATR"
+   },
+   {
+    "kind": "PSK",
+    "from": {
+     "year": 1943,
+     "month": 9
+    }
+   }
+  ],
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.sdkfz2": {
+  "id": "ge.sdkfz2",
+  "nationality": "ge",
+  "name": "SdKfz 2",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "unarmored": true,
+  "pp": 3,
+  "tow": 10,
+  "mp": 22,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {},
+  "cs": 2,
+  "csPassengersOnly": true,
+  "note": 97,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.kfz120": {
+  "id": "ge.kfz120",
+  "nationality": "ge",
+  "name": "Kfz 1/20",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "truck",
+  "unarmored": true,
+  "pp": 9,
+  "mp": 31,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {},
+  "cs": 2,
+  "csPassengersOnly": true,
+  "note": 95,
+  "waterMp": 3,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "am.M3ht": {
+  "id": "am.M3ht",
+  "nationality": "am",
+  "name": "M3 ht",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "pp": 15,
+  "tow": 6,
+  "mp": 20,
+  "redMp": true,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 1,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "mg": {
+   "aamg": 4
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 1
+  },
+  "cs": 5,
+  "note": 28,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
+ },
+ "am.M3A1ht": {
+  "id": "am.M3A1ht",
+  "nationality": "am",
+  "name": "M3A1 ht",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "pp": 15,
+  "tow": 6,
+  "mp": 20,
+  "redMp": true,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 1,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "mg": {
+   "aamg": 6
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 2
+  },
+  "cs": 5,
+  "note": 29,
+  "counterNotes": [
+   "4MA[red]&2[/red]"
+  ],
+  "carriedSw": [
+   {
+    "kind": "BAZ"
+   }
+  ],
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
+ },
+ "br.m5a": {
+  "id": "br.m5a",
+  "nationality": "br",
+  "name": "M5(a)",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "pp": 15,
+  "tow": 6,
+  "mp": 19,
+  "redMp": true,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 1,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "mg": {},
+  "cs": 5,
+  "csPassengersOnly": true,
+  "note": 63,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "br.carra": {
+  "id": "br.carra",
+  "nationality": "br",
+  "name": "Carrier A",
+  "kind": "vehicle",
+  "tracked": true,
+  "pp": 4,
+  "tow": 10,
+  "mp": 16,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {
+   "bmg": 2
+  },
+  "maMg": {
+   "mg": "bmg",
+   "rof": 1
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 5,
+    "steps": [
+     {
+      "n": 5,
+      "from": {
+       "year": 1944
+      }
+     }
+    ]
+   }
+  ],
+  "cs": 3,
+  "note": 64,
+  "alwaysCe": true,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "br.carrb": {
+  "id": "br.carrb",
+  "nationality": "br",
+  "name": "Carrier B",
+  "kind": "vehicle",
+  "tracked": true,
+  "pp": 4,
+  "tow": 10,
+  "mp": 16,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {
+   "aamg": 2
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 5,
+    "steps": [
+     {
+      "n": 5,
+      "from": {
+       "year": 1944
+      }
+     }
+    ]
+   }
+  ],
+  "cs": 3,
+  "note": 64,
+  "alwaysCe": true,
+  "counterNotes": [
+   "[12]TH+"
+  ],
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "br.carrc": {
+  "id": "br.carrc",
+  "nationality": "br",
+  "name": "Carrier C",
+  "kind": "vehicle",
+  "tracked": true,
+  "pp": 4,
+  "tow": 10,
+  "mp": 16,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {
+   "bmg": 4,
+   "aamg": 2
+  },
+  "maMg": {
+   "mg": "bmg",
+   "rof": 1
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 5,
+    "steps": [
+     {
+      "n": 5,
+      "from": {
+       "year": 1944
+      }
+     }
+    ]
+   }
+  ],
+  "cs": 3,
+  "note": 64,
+  "alwaysCe": true,
+  "maNotRemovable": true,
+  "carriedSw": [
+   {
+    "kind": "PIAT",
+    "from": {
+     "year": 1943,
+     "month": 6
+    }
+   }
+  ],
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "br.carrmmga": {
+  "id": "br.carrmmga",
+  "nationality": "br",
+  "name": "Carrier MMG A",
+  "kind": "vehicle",
+  "tracked": true,
+  "pp": 4,
+  "tow": 10,
+  "mp": 16,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {
+   "bmg": 4
+  },
+  "maMg": {
+   "mg": "bmg",
+   "rof": 2
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 5,
+    "steps": [
+     {
+      "n": 5,
+      "from": {
+       "year": 1944
+      }
+     }
+    ]
+   }
+  ],
+  "cs": 3,
+  "note": 65,
+  "alwaysCe": true,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "br.carr3in": {
+  "id": "br.carr3in",
+  "nationality": "br",
+  "name": "Carrier 3-in MTR",
+  "kind": "vehicle",
+  "tracked": true,
+  "pp": 1,
+  "mp": 16,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {
+   "aamg": 2
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 1
+  },
+  "cs": 4,
+  "csRed": true,
+  "note": 67,
+  "alwaysCe": true,
+  "infantryCrew": true,
+  "maDismantled": true,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0,
+  "carriedSw": [
+   {
+    "kind": "MTR76"
+   }
+  ]
+ },
+ "am.M4dd": {
+  "id": "am.M4dd",
+  "nationality": "am",
+  "name": "M4 DD",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 13,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 8,
+    "side": 4,
+    "rear": 4
+   },
+   "turret": {
+    "front": 8,
+    "side": 6,
+    "rear": 6
+   }
+  },
+  "turret": "T",
+  "targetSize": "large",
+  "ma": {
+   "type": "AT",
+   "caliber": 75,
+   "rof": 1,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 5
+      }
+     ]
+    },
+    {
+     "kind": "WP",
+     "steps": [
+      {
+       "n": 7
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "cmg": 4,
+   "aamg": 4
+  },
+  "smoke": [
+   {
+    "kind": "sM",
+    "n": 5
+   }
+  ],
+  "cs": 6,
+  "csRed": true,
+  "note": 48,
+  "waterMp": 2,
+  "gyro": true,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
+ },
+ "br.sherdd": {
+  "id": "br.sherdd",
+  "nationality": "br",
+  "name": "Sherman III DD(a)",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 14,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 8,
+    "side": 4,
+    "rear": 4
+   },
+   "turret": {
+    "front": 8,
+    "side": 6,
+    "rear": 6
+   }
+  },
+  "turret": "T",
+  "targetSize": "large",
+  "ma": {
+   "type": "AT",
+   "caliber": 75,
+   "rof": 1,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 8
+      }
+     ]
+    },
+    {
+     "kind": "WP",
+     "steps": [
+      {
+       "n": 6
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "cmg": 4
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 6
+   }
+  ],
+  "cs": 5,
+  "csRed": true,
+  "note": 74,
+  "waterMp": 2,
+  "gyro": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "am.DUKW": {
+  "id": "am.DUKW",
+  "nationality": "am",
+  "name": "DUKW",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "truck",
+  "unarmored": true,
+  "pp": 29,
+  "mp": 27,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "large",
+  "mg": {},
+  "cs": 7,
+  "csPassengersOnly": true,
+  "note": 52,
+  "waterMp": 3,
+  "loadCostX2": true,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
+ },
+ "am.LVT4": {
+  "id": "am.LVT4",
+  "nationality": "am",
+  "name": "LVT4",
+  "kind": "vehicle",
+  "tracked": true,
+  "pp": 39,
+  "mp": 12,
+  "redMp": true,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 1,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 1,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "large",
+  "mg": {
+   "aamg": 14
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 2
+  },
+  "cs": 7,
+  "note": 51,
+  "waterMp": 3,
+  "counterNotes": [
+   "6MA&4&4"
+  ],
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
+ },
+ "ru.NKL26": {
+  "id": "ru.NKL26",
+  "nationality": "ru",
+  "name": "NKL-26",
+  "kind": "vehicle",
+  "tracked": false,
+  "mp": 30,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "mg": {
+   "aamg": 4
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 1
+  },
+  "cs": 2,
+  "note": "47.2",
+  "counterNotes": [
+   "Stun=Recall CE/FP NA",
+   "RVCA & Aerial NA"
+  ],
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0,
+  "partiallyArmored": "sideRear",
+  "movementType": "aerosan"
+ },
+ "ru.RF8GAZ98": {
+  "id": "ru.RF8GAZ98",
+  "nationality": "ru",
+  "name": "RF-8-GAZ-98",
+  "kind": "vehicle",
+  "tracked": false,
+  "unarmored": true,
+  "mp": 21,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {
+   "aamg": 4
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 1
+  },
+  "cs": 3,
+  "note": "47.3",
+  "counterNotes": [
+   "R/S VCA & Aerial NA"
+  ],
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0,
+  "movementType": "aerosan"
+ },
+ "x.wagon": {
+  "id": "x.wagon",
+  "nationality": "x",
+  "name": "Wagon",
+  "kind": "vehicle",
+  "vehicleClass": "wagon",
+  "tracked": false,
+  "unarmored": true,
+  "pp": 15,
+  "tow": 6,
+  "mp": 8,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "cs": 3,
+  "csPassengersOnly": true,
+  "wreckCheck": 6,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0,
+  "movementType": "horseDrawn"
+ },
+ "x.sledge": {
+  "id": "x.sledge",
+  "nationality": "x",
+  "name": "Sledge",
+  "kind": "vehicle",
+  "vehicleClass": "wagon",
+  "tracked": false,
+  "unarmored": true,
+  "pp": 15,
+  "tow": 6,
+  "mp": 6,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "cs": 4,
+  "csPassengersOnly": true,
+  "wreckCheck": 6,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0,
+  "movementType": "horseDrawn",
+  "sledge": true
+ },
+ "x.cycle1": {
+  "id": "x.cycle1",
+  "nationality": "x",
+  "name": "Cycle",
+  "kind": "vehicle",
+  "vehicleClass": "MC",
+  "tracked": false,
+  "unarmored": true,
+  "mp": 28,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "motorcycle": {
+   "size": 1,
+   "sidecar": false,
+   "m": 10,
+   "targetDrm": -1
+  },
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0,
+  "movementType": "motorcycle"
+ },
+ "x.sidecar1": {
+  "id": "x.sidecar1",
+  "nationality": "x",
+  "name": "Sidecar",
+  "kind": "vehicle",
+  "vehicleClass": "MC",
+  "tracked": false,
+  "unarmored": true,
+  "pp": 1,
+  "mp": 24,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "motorcycle": {
+   "size": 1,
+   "sidecar": true,
+   "m": 9,
+   "targetDrm": -1
+  },
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0,
+  "movementType": "motorcycle"
+ },
+ "x.cycle2": {
+  "id": "x.cycle2",
+  "nationality": "x",
+  "name": "Cycle",
+  "kind": "vehicle",
+  "vehicleClass": "MC",
+  "tracked": false,
+  "unarmored": true,
+  "mp": 28,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "motorcycle": {
+   "size": 2,
+   "sidecar": false,
+   "m": 10,
+   "targetDrm": -1
+  },
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0,
+  "movementType": "motorcycle"
+ },
+ "x.sidecar2": {
+  "id": "x.sidecar2",
+  "nationality": "x",
+  "name": "Sidecar",
+  "kind": "vehicle",
+  "vehicleClass": "MC",
+  "tracked": false,
+  "unarmored": true,
+  "pp": 2,
+  "mp": 24,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "motorcycle": {
+   "size": 2,
+   "sidecar": true,
+   "m": 9,
+   "targetDrm": -1
+  },
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0,
+  "movementType": "motorcycle"
+ },
+ "x.cycle3": {
+  "id": "x.cycle3",
+  "nationality": "x",
+  "name": "Cycle",
+  "kind": "vehicle",
+  "vehicleClass": "MC",
+  "tracked": false,
+  "unarmored": true,
+  "mp": 28,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "motorcycle": {
+   "size": 3,
+   "sidecar": false,
+   "m": 10,
+   "targetDrm": -1
+  },
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0,
+  "movementType": "motorcycle"
+ },
+ "x.sidecar3": {
+  "id": "x.sidecar3",
+  "nationality": "x",
+  "name": "Sidecar",
+  "kind": "vehicle",
+  "vehicleClass": "MC",
+  "tracked": false,
+  "unarmored": true,
+  "pp": 3,
+  "mp": 24,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "motorcycle": {
+   "size": 3,
+   "sidecar": true,
+   "m": 9,
+   "targetDrm": -1
+  },
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0,
+  "movementType": "motorcycle"
+ },
+ "am.M3MT": {
+  "id": "am.M3MT",
+  "nationality": "am",
+  "name": "M3 MT",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 13,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 8,
+    "side": 4,
+    "rear": 4
+   },
+   "turret": {
+    "front": 8,
+    "side": 6,
+    "rear": 6
+   }
+  },
+  "turret": "T",
+  "targetSize": "large",
+  "ma": {
+   "type": "AT",
+   "caliber": 37,
+   "barrel": "LL",
+   "rof": 1,
+   "b": 11,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "CANISTER",
+     "steps": [
+      {
+       "n": 5
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "bmg": 2,
+   "bmgFixed": true,
+   "cmg": 4,
+   "aamg": 2
+  },
+  "saGun": {
+   "mount": "B",
+   "type": "AT",
+   "caliber": 75,
+   "ammo": {
+    "he": true,
+    "ap": true
+   }
+  },
+  "cs": 7,
+  "note": 7,
+  "gyro": true,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
+ },
+ "ge.mardiiih": {
+  "id": "ge.mardiiih",
+  "nationality": "ge",
+  "name": "Marder III(t)H",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 14,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 4,
+    "side": 1,
+    "rear": 1
+   },
+   "turret": {
+    "front": 3,
+    "side": 1,
+    "rear": 1
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "ma": {
+   "type": "AT",
+   "caliber": 75,
+   "barrel": "L",
+   "rof": 1,
+   "b": 11,
+   "lowAmmo": true,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 7
+      }
+     ]
+    },
+    {
+     "kind": "HE",
+     "steps": [
+      {
+       "n": 7
+      }
+     ]
+    },
+    {
+     "kind": "APCR",
+     "steps": [
+      {
+       "n": 6,
+       "from": {
+        "year": 1942
+       }
+      },
+      {
+       "n": 5,
+       "from": {
+        "year": 1943
+       }
+      },
+      {
+       "n": 4,
+       "from": {
+        "year": 1944
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "bmg": 4
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 6
+   }
+  ],
+  "cs": 4,
+  "csRed": true,
+  "note": 47,
+  "partiallyArmored": "turretRear",
+  "ceFrontDrm": 3,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.pziiifl": {
+  "id": "ge.pziiifl",
+  "nationality": "ge",
+  "name": "PzKw III(Fl)",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 13,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 8,
+    "side": 3,
+    "rear": 3
+   },
+   "turret": {
+    "front": 8,
+    "side": 4,
+    "rear": 4
+   }
+  },
+  "turret": "1MT",
+  "targetSize": "normal",
+  "mg": {
+   "bmg": 2,
+   "cmg": 2
+  },
+  "ft": {
+   "mount": "T",
+   "fp": 30,
+   "range": 1,
+   "x": 11,
+   "ma": true
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 7
+   }
+  ],
+  "cs": 3,
+  "note": 17,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "br.churcroc": {
+  "id": "br.churcroc",
+  "nationality": "br",
+  "name": "Churchill Crocodile",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 7,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 14,
+    "side": 11,
+    "rear": 11
+   },
+   "turret": {
+    "front": 14,
+    "side": 11,
+    "rear": 11
+   }
+  },
+  "turret": "T",
+  "targetSize": "large",
+  "ma": {
+   "type": "AT",
+   "caliber": 75,
+   "rof": 1,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 8
+      }
+     ]
+    },
+    {
+     "kind": "WP",
+     "steps": [
+      {
+       "n": 6
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "cmg": 4
+  },
+  "ft": {
+   "mount": "B",
+   "fp": 36,
+   "range": 2,
+   "x": 12
+  },
+  "smoke": [
+   {
+    "kind": "sM",
+    "n": 8
+   },
+   {
+    "kind": "sD",
+    "n": 7
+   }
+  ],
+  "cs": 7,
+  "note": 38,
+  "trailerAf": 6,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "br.churvii": {
+  "id": "br.churvii",
+  "nationality": "br",
+  "name": "Churchill VII",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 8,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 14,
+    "side": 11,
+    "rear": 11
+   },
+   "turret": {
+    "front": 14,
+    "side": 11,
+    "rear": 11
+   }
+  },
+  "turret": "T",
+  "targetSize": "large",
+  "ma": {
+   "type": "AT",
+   "caliber": 75,
+   "rof": 1,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 8
+      }
+     ]
+    },
+    {
+     "kind": "WP",
+     "steps": [
+      {
+       "n": 6
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "bmg": 2,
+   "cmg": 4
+  },
+  "smoke": [
+   {
+    "kind": "sM",
+    "n": 8
+   },
+   {
+    "kind": "sD",
+    "n": 7
+   }
+  ],
+  "cs": 7,
+  "note": 35,
+  "counterNotes": [
+   "*MAVN:CC"
+  ],
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "am.Jeep": {
+  "id": "am.Jeep",
+  "nationality": "am",
+  "name": "Jeep",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "truck",
+  "unarmored": true,
+  "pp": 9,
+  "tow": 10,
+  "mp": 37,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {},
+  "cs": 2,
+  "csPassengersOnly": true,
+  "note": 54,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
+ },
+ "x.horse1": {
+  "id": "x.horse1",
+  "nationality": "x",
+  "kind": "horse",
+  "size": 1,
+  "mf": 12
+ },
+ "x.bicycle1": {
+  "id": "x.bicycle1",
+  "nationality": "x",
+  "kind": "sw",
+  "type": "Bicycle",
+  "fp": 0,
+  "range": 0,
+  "pp": 1,
+  "bicycle": {
+   "size": 1
+  }
+ },
+ "x.horse2": {
+  "id": "x.horse2",
+  "nationality": "x",
+  "kind": "horse",
+  "size": 2,
+  "mf": 12
+ },
+ "x.bicycle2": {
+  "id": "x.bicycle2",
+  "nationality": "x",
+  "kind": "sw",
+  "type": "Bicycle",
+  "fp": 0,
+  "range": 0,
+  "pp": 1,
+  "bicycle": {
+   "size": 2
+  }
+ },
+ "x.horse3": {
+  "id": "x.horse3",
+  "nationality": "x",
+  "kind": "horse",
+  "size": 3,
+  "mf": 12
+ },
+ "x.bicycle3": {
+  "id": "x.bicycle3",
+  "nationality": "x",
+  "kind": "sw",
+  "type": "Bicycle",
+  "fp": 0,
+  "range": 0,
+  "pp": 1,
+  "bicycle": {
+   "size": 3
+  }
  }
 }

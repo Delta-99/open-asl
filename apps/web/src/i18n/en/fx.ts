@@ -82,6 +82,7 @@ export const fx = {
   'fx.sniperBeats.effectImmobilized': 'IMMOBILIZED',
   'fx.sniperBeats.effectCrewBroken': 'CREW BROKEN',
   'fx.sniperBeats.effectCrewPinned': 'CREW PINNED',
+  'fx.sniperBeats.effectObserverStun': 'OBSERVER STUNNED',
   'fx.sniperBeats.effectNone': 'NO EFFECT',
   'fx.sniperBeats.effectDummy': 'DUMMY STACK ELIMINATED',
   'fx.sniperBeats.effectDummies': 'DUMMIES ELIMINATED',
@@ -436,6 +437,7 @@ export const fx = {
   'fx.useGameFx.immobTcPassed': 'TC PASSED',
   'fx.useGameFx.abandoned': 'ABANDONED',
   'fx.useGameFx.destroyedWord': 'DESTROYED',
+  'fx.useGameFx.capturedWord': 'CAPTURED',
   /** AF: Armor Factor. */
   'fx.useGameFx.aerialAf': 'Aerial AF',
   /** {aim} is "Aerial AF", or the hit location and facing, e.g. "hull front". */

@@ -25,6 +25,11 @@ import { noteOriginalDr } from '../common/dice';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /**
+     * Whether `unit` takes no check or result of `kind` (full ASL: Cavalry takes no PTC/LLMC/LLTC and no Pin or Heat of
+     * Battle, ASLRB A13.52). None is exempt in the Starter Kit.
+     */
+    'morale.exempt': { ctx: { unit: PieceId; kind: 'ptc' | 'llmc' | 'lltc' | 'pin' | 'hob' }; value: boolean };
     /** Extra DRM for a unit's MC/PTC DR (beyond the attack's own modifier and leadership). */
     'mc.drm': { ctx: { unit: PieceId; kind: CheckKind; reason: string }; value: number };
     /** Whether a unit is not subject to ELR replacement (underlined morale; SSRs may grant it). */
@@ -245,6 +250,8 @@ export const moraleModule: RuleModule = {
       explain?: DrmNote[];
       /** Rally by a leader: who rolled for the unit. */
       leader?: PieceId | null;
+      /** Full ASL: a NMC on an ordnance shot's Original To Hit DR, not an FPF attack's: the rule that makes it (ASLRB C5.64, D7.221). */
+      shotNmc?: string;
     }>({
       type: 'sk1.check',
       apply() {},
@@ -279,6 +286,7 @@ export const moraleModule: RuleModule = {
     r.procedure<UnitFn>(P.pin, () => (ctx, unit) => {
       const p = pieceOf(ctx, unit);
       if (isBroken(p) || isPinned(p) || p.tags[T.pinnedThisTurn]) return;
+      if (ctx.query('morale.exempt', { unit, kind: 'pin' }, false)) return;
       setTags(ctx, unit, { [T.pinned]: true, [T.pinnedThisTurn]: true });
     });
 
@@ -345,6 +353,8 @@ export const moraleModule: RuleModule = {
       const wasBroken = isBroken(p);
       // A PTC only affects unbroken, unpinned units.
       if (opts.kind === 'PTC' && (wasBroken || isPinned(p))) return 'passed';
+      // Full ASL: a unit that takes no PTC (Cavalry, a motorcyclist: ASLRB A13.52, D15.55); none in the Starter Kit.
+      if (opts.kind === 'PTC' && ctx.query('morale.exempt', { unit, kind: opts.reason === 'LLTC' ? 'lltc' : 'ptc' }, false)) return 'passed';
       const morale = ctx.query('unit.morale', { unit, check: opts.reason }, wasBroken ? d.brokenMorale : d.morale);
       const extraRes = ctx.explain('mc.drm', { unit, kind: opts.kind, reason: opts.reason }, 0);
       const extra = extraRes.value;
@@ -471,6 +481,7 @@ export const moraleModule: RuleModule = {
               if (inCloseCombat(ctx, p.id)) return false;
               if (e.only && !e.only.includes(p.id)) return false;
               if (ctx.query('leaderLoss.exempt', { unit: p.id, kind: e.kind }, false)) return false;
+              if (ctx.query('morale.exempt', { unit: p.id, kind: e.kind === 'LLMC' ? 'llmc' : 'lltc' }, false)) return false;
               const m = ctx.query('unit.morale', { unit: p.id }, 0);
               if (!e.anyMorale && m >= e.leaderMorale) return false;
               return e.kind === 'LLMC' || isGoodOrder(ctx, p);

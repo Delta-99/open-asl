@@ -12,6 +12,7 @@ import { isRubbled } from './rubble';
 import { shownCounter } from './fortifications';
 import { laborLoc, laborTag, parseLabor } from './labor';
 import { roadblockBetween } from './roadblocks';
+import { plowedHexside } from './winterGround';
 
 /*
  * Full ASL Manhandling beyond the Starter Kit's (ASLRB C10.3, B24.8, A4.51; SK4 6.5 has no Labor, TI or CX penalty):
@@ -48,12 +49,12 @@ import { roadblockBetween } from './roadblocks';
  *   or Irrigated paddy (Q&A [An96] to C10.3 & E5.2: none is pushed into one).
  */
 
-/** Whether Mud is in effect (E3.6). */
-const mud = (env: QueryEnv) => weatherOf(env).ground === 'mud';
+/** Whether Mud or Deep Snow is in effect (E3.61, E3.7332). */
+const mud = (env: QueryEnv) => weatherOf(env).ground === 'mud' || weatherOf(env).ground === 'deepSnow';
 /** A push along a paved road hexside (B3.1: entry is per the hexside's road; both hexes are paved road hexes here). */
 const pavedPush = (env: QueryEnv, from: HexId, to: HexId) => !!statics(env).map.roadHexside?.(from, to) && hasFeature(env, from, 'road:paved') && hasFeature(env, to, 'road:paved');
-/** The Mud row: +3 under Mud unless along a paved road (E3.6, E3.61, C10.3). */
-const mudDrm = (env: QueryEnv, from: HexId, to: HexId) => mud(env) && !pavedPush(env, from, to);
+/** The Mud row: +3 under Mud unless along a paved road, under Deep Snow unless along a plowed road (E3.61, E3.7332, C10.3). */
+const mudDrm = (env: QueryEnv, from: HexId, to: HexId) => mud(env) && !(weatherOf(env).ground === 'mud' ? pavedPush(env, from, to) : plowedHexside(env, from, to));
 
 /** The helpers row (C10.3): the DRM the pushers other than the possessing crew bring, at most -4. */
 export function helpersDrm(env: QueryEnv, gunId: PieceId, units: PieceId[]): number {
@@ -142,8 +143,8 @@ export const aslManhandleModule: RuleModule = {
     r.contribute({
       id: 'asl.manhandle.mud',
       query: 'manhandle.drm',
-      ref: 'ASLRB C10.3, E3.61',
-      label: '+3 pushing into/from Mud (ASLRB C10.3)',
+      ref: 'ASLRB C10.3, E3.61, E3.7332',
+      label: (_c, env) => (weatherOf(env).ground === 'mud' ? '+3 pushing into/from Mud (ASLRB C10.3)' : '+3 pushing in Deep Snow (ASLRB C10.3, E3.7332)'),
       when: ({ from, to }, env) => mudDrm(env, from, to),
       apply: (v) => v + 3,
     });

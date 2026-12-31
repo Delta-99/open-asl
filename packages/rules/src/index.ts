@@ -8,9 +8,12 @@ export * from './common/losHeights';
 export * from './common/hexCorners';
 export * from './common/tagLifecycle';
 export * from './common/victoryObservation';
+export * from './common/mpText';
 export * from './sk1';
 export * from './sk2';
 export * from './sk3';
 export * from './sk4';
 export * from './labels';
 export * from './asl';
+// A historical module's own rules and its Campaign Game (`commercial/`, private to the modules that use them).
+export * from './commercial';

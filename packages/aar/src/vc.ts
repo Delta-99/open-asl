@@ -218,6 +218,8 @@ export function gameDecision(env: QueryEnv, scenario: ScenarioDef, end: GameEndi
       else if (met[0]) how = `${winningClause(env, scenario, met[0], true)}${met[0].kind === 'controlBuildings' || met[0].kind === 'controlHexes' ? ` at the end of Turn ${turn}` : ''}`;
       // A majority at game end is lost at the end, not never had: "did not hold more … at game end".
       else if (offensive[0]?.kind === 'controlBuildings' && offensive[0].moreThanEnemy && loser) how = `The ${plural(name(loser))} did not ${winningClause(env, scenario, offensive[0], false)}`;
+      // Control judged at game end (or a set turn's end) is missed then, not never had: "did not control … at game end".
+      else if (offensive[0]?.kind === 'controlHexes' && !offensive[0].immediate && loser) how = `The ${plural(name(loser))} did not ${winningClause(env, scenario, offensive[0], false)}`;
       else if (offensive[0] && loser) how = `The ${plural(name(loser))} never ${winningClause(env, scenario, offensive[0], false)}`;
       else how = `${plural(name(winner))} held on to the end of Turn ${turn}`;
       break;
@@ -272,8 +274,15 @@ export function winningClause(env: QueryEnv, scenario: ScenarioDef, vc: VictoryC
       return vc.atLeast >= all.length ? `took ${list(all)}` : `took ${vc.atLeast} of the ${all.length} buildings`;
     }
     case 'controlHexes': {
-      const what = vc.hexesLabel ? `the ${vc.hexes.length} ${vc.hexesLabel}` : vc.hexes.length > 12 ? `${vc.hexes.length} hexes` : list(vc.hexes.map(hexNamer(env)));
-      return met ? `Controlled ${s.have} of ${what}` : `controlled ${vc.atLeast} of ${what} (${s.have} at the end)`;
+      const n = vc.hexes.length;
+      const what = vc.hexesLabel ? `the ${n} ${vc.hexesLabel}` : n > 12 ? `${n} hexes` : list(vc.hexes.map(hexNamer(env)));
+      // "all of N18, O19 and P19", "N18" alone, or "3 of …": never "9 of" nine named hexes.
+      const all = vc.atLeast >= n;
+      const target = all ? (n === 1 ? what : `all of ${what}`) : `${vc.atLeast} of ${what}`;
+      if (met) return `Controlled ${all ? target : `${s.have} of ${what}`}`;
+      // Not met: an immediate condition was never reached; one judged at a set time failed then.
+      const held = n === 1 ? '' : ` (${s.have} of ${n} held)`;
+      return vc.immediate ? `controlled ${target}${held}` : `control ${target} ${vc.atEndOfTurn ? `at the end of Turn ${vc.atEndOfTurn}` : 'at game end'}${held}`;
     }
     case 'eliminateCvp':
       return met ? `Inflicted ${s.have} CVP, ${s.need} needed` : `inflicted ${s.need} CVP (${s.have} by game end)`;

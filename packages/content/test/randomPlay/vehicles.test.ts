@@ -136,6 +136,10 @@ describe('vehicles in weighted random play', () => {
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = withoutOpp((a, _legal, state, engine) => {
       if (a.type === 'fort.place') return 400;
+      // The abandonment options (D5.411 self-destruction, Removal, scrounging at once) and D10.5 scrounging are another
+      // run's subject: this one abandons as it did before they were listed, so its stacks stay manned for the shots at them.
+      if (a.type === 'vehicle.abandon' && (a['destroy'] !== undefined || a['scrounge'] !== undefined || a['remove'] !== undefined)) return 0;
+      if (a.type === 'rally.scrounge') return 0;
       // A German AFV that regained a "?" out of every LOS (A12.2, Case J/K) drops it (A12.14), so the Vehicle Target Type
       // may be fired at the stack: a VTT needs a vehicle the firer sees.
       if (a.type === 'conceal.drop' && (a['units'] as string[]).some((u) => /pzivf2|psw2341/.test(state.pieces[u]?.defId ?? ''))) return 500;

@@ -16,6 +16,7 @@ import { heightOf } from '../sk2/elevation';
 import { OP, shotContext, type CanisterFireInfo, type CanisterFn, type OrdnanceShot, type ShotCtx } from '../sk2/ordnance';
 import { coveredArc, isHidden } from '../sk2/status';
 import { vehicle } from '../sk3/status';
+import { vulnerablePrcOf } from './prc';
 import { isConcealed } from '../sk4/status';
 
 /*
@@ -192,7 +193,7 @@ export function canisterAdjacent(env: QueryEnv, firerHex: HexId, aim: { x: numbe
   return along || out.length <= 1 ? out : out.slice(0, 1);
 }
 
-/** Units a Canister attack reaches in a Location: Personnel, unarmored vehicles and a CE vehicle's crew (ASLRB C8.4, A7.4). */
+/** Units a Canister attack reaches in a Location: Personnel, unarmored vehicles, a CE vehicle's crew and Vulnerable PRC (ASLRB C8.4, A7.4, D.8). */
 function canisterTargets(env: QueryEnv, sc: ShotCtx, loc: LocId, moving?: PieceId[]): Piece[] {
   // A7.4: "affecting all those enemy (or Melee) units in the target Location"; a vertex may hold friendly units too.
   const melee = inMelee(env, loc);
@@ -202,7 +203,8 @@ function canisterTargets(env: QueryEnv, sc: ShotCtx, loc: LocId, moving?: PieceI
       if (isPersonnelDef(defOf(env, p))) return true;
       const v = vehicle(env, p);
       if (!v || p.tags['wreck'] === true) return false;
-      return !!v.unarmored || env.query('ordnance.ittCrew', { vehicle: p.id, target: loc, from: sc.loc ?? sc.hex }, false);
+      // Or one carrying Vulnerable PRC (its Riders, D.8 table: a General Collateral Attack, `asl/prc.ts`).
+      return !!v.unarmored || env.query('ordnance.ittCrew', { vehicle: p.id, target: loc, from: sc.loc ?? sc.hex }, false) || vulnerablePrcOf(env, p.id).length > 0;
     })
     .filter((p) => !moving || moving.includes(p.id))
     .sort(byId);
@@ -305,6 +307,8 @@ function resolveCanister(ctx: Ctx, sc: ShotCtx, info: CanisterFireInfo, results:
       ...(info.movingInfo ? { moving: info.movingInfo } : {}),
       ...(sc.spines > 0 ? { caChange: { weapon: sc.weapon, spines: sc.spines, mount: sc.def.mount } } : {}),
       ...(vsConcealed ? { vsConcealed: true } : {}),
+      // The firing vehicle's Armor Leader directing the MA's canister (Q&A to D3.44).
+      ...(sc.shot.armorLeader ? { armorLeader: true as const } : {}),
     });
     const notes = [...firerHalves, ...(plan.note ? [plan.note] : [])];
     const halves = firerHalves.length + plan.area;

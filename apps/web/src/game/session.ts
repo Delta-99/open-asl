@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { RuleError, type Action, type Engine, type GameState, type LoggedEvent } from '@asl/engine';
+import { RuleError, type Action, type Engine, type GameState, type LoggedEvent, type SideId } from '@asl/engine';
 import { newSk1Game } from '@asl/content';
 import type { CzChoice, ScenarioDef } from '@asl/rules';
 import type { LastSeenBook } from './lastSeen';
@@ -66,6 +66,13 @@ export interface Session {
   czWindow?: { dueAt: number | null; held: CzChoice | null; timeUp?: boolean; answer(choice: CzChoice): Promise<void> };
   /** Online full ASL: the open window's fixed deadline (ms), for every screen (a spectator's too), to count it down. */
   windowDueAt?: number | null;
+  /**
+   * Online, a scheduled game before its start: the start (ms, or null while no one has booked it). The last setup is held
+   * until then (the server refuses it): it stays a draft the opponent can review.
+   */
+  stagedStart?: number | null;
+  /** A scheduled game before its start: show only this side's counters on the board while reviewing the setups (absent: both). */
+  reviewSide?: SideId | null;
   /** The colour this browser's own pings are drawn in, when it is not the seat's (a commentator's). */
   pingColor?: number;
 }

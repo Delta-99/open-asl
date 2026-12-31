@@ -4,7 +4,7 @@ import { byId, personnelAt, statics, swHeldBy, unitsAt } from '../common/pieces'
 import { PHASE_DECISION } from '../common/turn';
 import { CC_MPH_DONE, beginMphCc, ccUnits, type CcMphDoneFn } from '../sk1/closeCombat';
 import { firerLos } from '../sk1/fire';
-import { knownEnemyAt } from '../sk1/known';
+import { knownEnemyOccupantsAt } from '../sk1/known';
 import { MOVE_BEFORE_FIRST_FIRE, MOVE_BEFORE_RESUME, MOVE_ENTER, moveInternals, moveLoc, moveState, stackCap, type MoveEnterFn, type MoveHoldFn, type MoveState, type OvrNtc } from '../sk1/movement';
 import { T, fireMarker, inMelee, isBroken, isGoodOrder, isPinned, lentLeadership, mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { grainInSeason, inPlay, smokeDrmAt, terrainOf } from '../sk1/terrain';
@@ -16,6 +16,7 @@ import { wireKnownTo } from './wire';
 import { ffeAtHex } from './ffeEnter';
 import { noteOriginalDr } from '../common/dice';
 import { isPrisoner } from './prisoners';
+import { isCavalry } from './cavalry';
 
 /*
  * Infantry Overrun (ASLRB A4.15, A4.151, A4.152, footnote 3; A10.1, A10.2, A10.7, A11.1, A11.12, A11.4, A12.15).
@@ -89,7 +90,7 @@ export type OvrPlaceAction = Action & { type: 'ovr.place'; hex: HexId };
 
 /** The lone Known enemy SMC in `to` an Infantry OVR could be made against, or null. */
 export function ovrTarget(env: QueryEnv, to: LocId): Piece | null {
-  const enemy = knownEnemyAt(env, to, env.state.attacker);
+  const enemy = knownEnemyOccupantsAt(env, to, env.state.attacker);
   return enemy.length === 1 && smc(env, enemy[0]!) ? enemy[0]! : null;
 }
 
@@ -97,7 +98,8 @@ export function ovrTarget(env: QueryEnv, to: LocId): Piece | null {
 export function ovrIllegal(env: QueryEnv, ms: MoveState, to: LocId): string | null {
   if (env.state.phase !== 'MPh') return 'Infantry OVR is made in the MPh (ASLRB A4.15)';
   if (ms.vehicle) return 'Only Infantry make an Infantry OVR (ASLRB A4.15)';
-  const enemy = knownEnemyAt(env, to, env.state.attacker);
+  if (ms.units.some((u) => isCavalry(env, u))) return 'Cavalry makes no Infantry OVR: it enters an enemy Location by a Charge (ASLRB A13.35, A4.15)';
+  const enemy = knownEnemyOccupantsAt(env, to, env.state.attacker);
   if (enemy.length === 0) return 'No enemy unit there';
   if (disruptedEntryAllowed(env, to)) return 'Disrupted enemies allow ordinary entry (ASLRB A4.14, A19.12)';
   if (enemy.length > 1) return `${enemy.length} enemy units there: only a Location holding one Known enemy SMC may be overrun (ASLRB A4.15)`;

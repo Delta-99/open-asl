@@ -4,7 +4,7 @@ import { CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, czAt, locOf, 
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
-import { act, makeEngine, type PieceSpec } from '../fixtures';
+import { act, COUNTERS as BASE, makeEngine, type PieceSpec } from '../fixtures';
 
 /*
  * Passengers (ASLRB D6.1, D6.4, D6.5): boarding a stopped vehicle for one MF, the vehicle's MP after loading, unloading for
@@ -104,6 +104,15 @@ describe('D6.5: unloading', () => {
     expect(s.pieces['g1']!.loc).toEqual({ kind: 'hex', hex: 'uQ5' });
     expect(s.pieces['g1']!.tags['unloadMf']).toBe(1);
     expect(moveState(engine.env(s))!.spent['tr']).toBe(7);
+  });
+
+  it('no one unloads from a Stunned vehicle in the Player Turn of the Stun; on its +1 side they may (D5.34; Q&A to D5.34)', () => {
+    const { engine, s: s0 } = loaded();
+    const tr = (s0.pieces as GameState['pieces'])['tr']!;
+    const stun = (side: string): GameState => ({ ...s0, pieces: { ...s0.pieces, tr: { ...tr, tags: { ...tr.tags, stun: side } } } });
+    expect(check(engine, stun('fresh'), { type: 'pass.unload', vehicle: 'tr', units: ['g1'] })).toMatch(/Stunned/);
+    expect(engine.legalActions(stun('fresh'), 'ge').some((a) => a.type === 'pass.unload')).toBe(false);
+    expect(check(engine, stun('plus1'), { type: 'pass.unload', vehicle: 'tr', units: ['g1'] }) ?? '').not.toMatch(/Stunned/);
   });
 
   it('"Unloading pinned Passengers may not leave the Dismount Location during that MPh"', () => {
@@ -275,6 +284,119 @@ describe('A12.2: a Passenger shares its vehicle\'s concealment', () => {
     expect(s.pieces['g1']!.tags['concealed']).toBe(true);
     expect(czAt(engine.env(s), 'uQ5', 'ge').length).toBeGreaterThan(0);
     expect(Object.values(s.pieces).filter((p) => p.loc.kind === 'aboard').map((p) => p.id)).toEqual(['g1']);
+  });
+});
+
+describe('A12.11, A12.2: a concealed truck that unloads its concealed Passengers and drives on', () => {
+  it('the "?" stays over the squad left behind and the truck goes on under a "?" of its own; both are still there next Player Turn', () => {
+    const { engine, state } = makeEngine({
+      board: 'u',
+      scenario: GE_RU,
+      modules: [...ASL, ...aslConcealmentModules],
+      counters: { ...COUNTERS, [CZ_DEF_ID]: CZ_DEF },
+      startPhase: 'MPh',
+      seed: 'pass',
+      pieces: [
+        { id: 'tr', def: 'ge.opel', side: 'ge', hex: 'uQ5', tags: { vca: 0, concealed: true } },
+        { id: 'qt', def: CZ_DEF_ID, side: 'ge', hex: 'uQ5' },
+        { id: 'g1', def: 'ge.467', side: 'ge', aboard: 'tr', tags: { concealed: true } },
+        { id: 'r', def: 'ru.447', side: 'ru', hex: 'uY9', tags: { broken: true } },
+      ],
+    });
+    let s = pass(engine, play(engine, state, { type: 'vmove.start', vehicle: 'tr' }));
+    s = pass(engine, play(engine, s, { type: 'move.step', to: 'uQ4' }));
+    expect(czAt(engine.env(s), 'uQ4', 'ge').map((p) => p.id)).toEqual(['qt']);
+    s = pass(engine, play(engine, s, { type: 'vmove.stop' }));
+    s = pass(engine, play(engine, s, { type: 'pass.unload', vehicle: 'tr', units: ['g1'] }));
+    s = pass(engine, play(engine, s, { type: 'vmove.start', vehicle: 'tr' }));
+    s = pass(engine, play(engine, s, { type: 'move.step', to: 'uQ3' }));
+    expect(s.pieces['tr']!.tags['concealed']).toBe(true);
+    expect(czAt(engine.env(s), 'uQ4', 'ge').map((p) => p.id)).toEqual(['qt']);
+    expect(czAt(engine.env(s), 'uQ3', 'ge')).toHaveLength(1);
+    s = advanceTo(engine, s, 'MPh', 'ge', 2);
+    expect(s.pieces['g1']!.tags['concealed']).toBe(true);
+    expect(czAt(engine.env(s), 'uQ4', 'ge')).toHaveLength(1);
+    expect(czAt(engine.env(s), 'uQ3', 'ge')).toHaveLength(1);
+  });
+});
+
+describe('D6.2, A12.2: a concealed squad rides an AFV', () => {
+  it('the stack\'s own "?" does not bar the Ride; the squad mounts, losing its "?" on an unconcealed AFV, and rides on next Player Turn', () => {
+    const { engine, state } = makeEngine({
+      board: 'u',
+      scenario: GE_RU,
+      modules: [...ASL, ...aslConcealmentModules],
+      counters: { ...COUNTERS, [CZ_DEF_ID]: CZ_DEF, 'ge.pzivf2': { ...BASE['ge.pzivf2']!, riders: 'class' } as CounterDef },
+      startPhase: 'MPh',
+      seed: 'pass',
+      pieces: [
+        { id: 't34', def: 'ge.pzivf2', side: 'ge', hex: 'uQ5', tags: { vca: 0, ca: 0 } },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'uQ5', tags: { concealed: true } },
+        { id: 'q1', def: CZ_DEF_ID, side: 'ge', hex: 'uQ5' },
+        { id: 'r', def: 'ru.447', side: 'ru', hex: 'uQ9', tags: { broken: true } },
+      ],
+    });
+    let s = play(engine, state, { type: 'move.start', units: ['g1', 'q1'] });
+    expect(check(engine, s, { type: 'move.ride', vehicle: 't34' })).toBeNull();
+    s = pass(engine, play(engine, s, { type: 'move.ride', vehicle: 't34' }));
+    if (moveState(engine.env(s))) s = play(engine, s, { type: 'move.end' });
+    s = pass(engine, s);
+    expect(s.pieces['g1']!.loc).toEqual({ kind: 'aboard', by: 't34', as: 'rider' });
+    expect(s.pieces['g1']!.tags['concealed']).toBeUndefined();
+    s = advanceTo(engine, s, 'MPh', 'ge', 2);
+    expect(s.pieces['g1']!.loc).toEqual({ kind: 'aboard', by: 't34', as: 'rider' });
+  });
+});
+
+describe('D6.2, A12.2: a Rider keeps or loses its "?" as on loading (Q&A [K33] to A12., A12.2 & D6.)', () => {
+  const bed = (afvConcealed: boolean, squadConcealed: boolean) =>
+    makeEngine({
+      board: 'u',
+      scenario: GE_RU,
+      modules: [...ASL, ...aslConcealmentModules],
+      counters: { ...COUNTERS, [CZ_DEF_ID]: CZ_DEF, 'ge.pzivf2': { ...BASE['ge.pzivf2']!, riders: 'class' } as CounterDef },
+      startPhase: 'MPh',
+      seed: 'pass',
+      pieces: [
+        { id: 'tk', def: 'ge.pzivf2', side: 'ge', hex: 'uQ5', tags: { vca: 0, ca: 0, ...(afvConcealed ? { concealed: true } : {}) } },
+        ...(afvConcealed ? [{ id: 'qt', def: CZ_DEF_ID, side: 'ge', hex: 'uQ5' }] : []),
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'uQ5', tags: squadConcealed ? { concealed: true } : {} },
+        ...(squadConcealed ? [{ id: 'q1', def: CZ_DEF_ID, side: 'ge', hex: 'uQ5' }] : []),
+        // A broken enemy strips no "?" (A12.14).
+        { id: 'r', def: 'ru.447', side: 'ru', hex: 'uQ9', tags: { broken: true } },
+      ],
+    });
+  const mount = (engine: Engine, state: GameState) => {
+    let s = play(engine, state, { type: 'move.start', units: state.pieces['q1'] ? ['g1', 'q1'] : ['g1'] });
+    s = pass(engine, play(engine, s, { type: 'move.ride', vehicle: 'tk' }));
+    if (moveState(engine.env(s))) s = play(engine, s, { type: 'move.end' });
+    return pass(engine, s);
+  };
+
+  it('a concealed squad mounting a concealed AFV stays concealed with it, its "?" left in the hex; next Player Turn it still rides concealed and the AFV may move', () => {
+    const { engine, state } = bed(true, true);
+    let s = mount(engine, state);
+    expect(s.pieces['g1']!.loc).toEqual({ kind: 'aboard', by: 'tk', as: 'rider' });
+    expect(s.pieces['g1']!.tags['concealed']).toBe(true);
+    expect(s.pieces['tk']!.tags['concealed']).toBe(true);
+    expect(czAt(engine.env(s), 'uQ5', 'ge').length).toBeGreaterThan(0);
+    // No "?" counter goes aboard.
+    expect(Object.values(s.pieces).filter((p) => p.loc.kind === 'aboard').map((p) => p.id)).toEqual(['g1']);
+    s = advanceTo(engine, s, 'MPh', 'ge', 2);
+    expect(s.pieces['g1']!.loc).toEqual({ kind: 'aboard', by: 'tk', as: 'rider' });
+    expect(s.pieces['g1']!.tags['concealed']).toBe(true);
+    expect(s.pieces['tk']!.tags['concealed']).toBe(true);
+    for (const tag of ['boardMf', 'boardMp', 'moved']) expect(s.pieces['g1']!.tags[tag] ?? s.pieces['tk']!.tags[tag]).toBeUndefined();
+    expect(check(engine, s, { type: 'vmove.start', vehicle: 'tk' })).toBeNull();
+  });
+
+  it('an unconcealed squad mounting a concealed AFV strips the AFV\'s "?"', () => {
+    const { engine, state } = bed(true, false);
+    const s = mount(engine, state);
+    expect(s.pieces['g1']!.loc).toEqual({ kind: 'aboard', by: 'tk', as: 'rider' });
+    expect(s.pieces['g1']!.tags['concealed']).toBeUndefined();
+    expect(s.pieces['tk']!.tags['concealed']).toBeUndefined();
+    expect(czAt(engine.env(s), 'uQ5', 'ge')).toEqual([]);
   });
 });
 

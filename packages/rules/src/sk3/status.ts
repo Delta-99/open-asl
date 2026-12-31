@@ -55,6 +55,11 @@ export const T3 = {
   bffRof: 'bffRof',
   /** Full ASL: Abandoned, its crew outside in counter form (ASLRB D5.41, D5.5): it may not move or fire. Never in the Starter Kit. */
   abandoned: 'abandoned',
+  /**
+   * Full ASL: its Inherent crew broke inside it, attacked through an unarmored Target Facing (ASLRB D5.311); it takes counter
+   * form beneath the vehicle at its next RtPh. Never in the Starter Kit.
+   */
+  crewBroken: 'crewBroken',
 } as const;
 
 export const vehicle = (env: QueryEnv, p: Piece): VehicleDef | null => {
@@ -71,8 +76,17 @@ declare module '@asl/engine' {
     'vehicle.movesAs': { ctx: { piece: PieceId }; value: VehicleDef | null };
     /** The VCA of a moving piece that carries none of its own (full ASL: a 5/8" Dummy stack's Covered Arc, ASLRB A12.11); 0 otherwise. */
     'vehicle.moverVca': { ctx: { piece: PieceId }; value: number };
+    /**
+     * Whether the vehicle is manned by an Inherent crew that can check morale, bail out, survive or abandon it (SK4 7.9: every
+     * vehicle). Full ASL: an unarmed vehicle has only an Inherent Driver "who never leaves the vehicle and is never treated
+     * as a crew" (ASLRB D5.1).
+     */
+    'vehicle.hasInherentCrew': { ctx: { vehicle: PieceId }; value: boolean };
   }
 }
+
+/** Whether the vehicle has an Inherent crew (`vehicle.hasInherentCrew`): always in the Starter Kit. */
+export const vehicleHasCrew = (env: QueryEnv, id: PieceId): boolean => env.query('vehicle.hasInherentCrew', { vehicle: id }, true);
 
 /** The vehicle type whose MP, costs and Covered Arc rules a moving piece follows: its own, or the one it moves as (`'vehicle.movesAs'`). */
 export const moverDef = (env: QueryEnv, p: Piece): VehicleDef | null => vehicle(env, p) ?? env.query('vehicle.movesAs', { piece: p.id }, null);
@@ -119,17 +133,24 @@ export const stunLabel = (p: Piece, word: 'Stun' | 'Stunned' = 'Stunned') => (ha
 /** The hull's Covered Arc (hexspine 0–5). */
 /** The hull turn a vehicle made this phase to fire a bow weapon, kept on it (SK4 7.8; `sk3.vehicleFire`, `sk3.vehicleMg`). */
 export const BOW_TURN = { phase: 'vcaTurnPhase', spines: 'vcaTurnSpines', paid: 'vcaTurnPaid' } as const;
+/**
+ * The turret turn a vehicle made this phase, kept on it with the turret weapons that have paid its Case A (ASLRB D3.51;
+ * `sk3.vehicleMg`); a Smoke Mortar's CA change in the opponent's MPh records one that no weapon has paid (ASLRB D13.32).
+ */
+export const TCA_TURN = { phase: 'tcaTurnPhase', spines: 'tcaTurnSpines', paid: 'tcaTurnPaid' } as const;
 export const vcaOf = (p: Piece): number => (p.tags[T3.vca] as number | undefined) ?? 0;
 /** The VCA of the piece that moves as a vehicle (`moverDef`): its own, or what `'vehicle.moverVca'` gives one that has none. */
 export const moverVca = (env: QueryEnv, p: Piece): number => (p.tags[T3.vca] as number | undefined) ?? env.query('vehicle.moverVca', { piece: p.id }, 0);
 /** The turret's Covered Arc: SK2's `ca` tag for a turreted vehicle, the VCA otherwise. */
 export const tcaOf = (env: QueryEnv, p: Piece): number => (vehicle(env, p)?.turret === 'NT' ? vcaOf(p) : ((p.tags[T2.ca] as number | undefined) ?? vcaOf(p)));
-/** A vehicle whose crew can act: not a wreck, not Shocked, not Stunned this turn. */
-export const crewCanAct = (p: Piece) => !isWreck(p) && !isShocked(p) && !isStunned(p) && !isAbandoned(p);
+/** A vehicle whose crew can act: not a wreck, not Shocked, not Stunned this turn, not Abandoned, its crew not broken (full ASL). */
+export const crewCanAct = (p: Piece) => !isWreck(p) && !isShocked(p) && !isStunned(p) && !isAbandoned(p) && p.tags[T3.crewBroken] !== true;
 /** Abandoned (full ASL, ASLRB D5.41, D5.5): no Inherent crew; "may not move or fire". */
 export const isAbandoned = (p: Piece) => p.tags[T3.abandoned] === true;
 /** Why an Abandoned vehicle cannot `what` (ASLRB D5.41), for the reasons that name a Shocked or Stunned crew. */
 export const abandonedReason = (what: string) => `An Abandoned vehicle has no crew to ${what} (ASLRB D5.41)`;
+/** Why a vehicle whose crew broke inside it cannot `what` (full ASL, ASLRB D5.311: it "may not move or fire" and routs out at its RtPh). */
+export const crewBrokenReason = (what: string) => `Its crew is broken inside it and cannot ${what} (ASLRB D5.311)`;
 /** Mobile (SK4 2.0): a Good Order vehicle neither Immobilized, Bogged, Shocked nor Stunned. */
 export const isMobile = (p: Piece) => !isImmobile(p) && crewCanAct(p);
 
@@ -158,9 +179,19 @@ export function vehicleMgs(env: QueryEnv, v: PieceId): Partial<Record<VehicleMgK
   for (const w of swHeldBy(env.state, v)) {
     const d = defOf(env, w);
     if (d.kind !== 'sw' || !d.fixed) continue;
+    // A secondary AAMG (full ASL, `SwDef.secondaryAamg`) is not the vehicle's AAMG: `secondaryAamgs` lists it.
+    if (d.secondaryAamg) continue;
     for (const k of Object.keys(MG_TYPE) as VehicleMgKind[]) if (MG_TYPE[k] === d.type) out[k] = w;
   }
   return out;
+}
+
+/** Full ASL: a vehicle's secondary AAMG pieces (ASLRB U.S. Multi-Applicable Vehicle Notes E, H, I); none in the Starter Kit. */
+export function secondaryAamgs(env: QueryEnv, v: PieceId): Piece[] {
+  return swHeldBy(env.state, v).filter((w) => {
+    const d = defOf(env, w);
+    return d.kind === 'sw' && !!d.fixed && !!d.secondaryAamg;
+  });
 }
 
 /**

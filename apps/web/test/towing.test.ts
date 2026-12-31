@@ -90,6 +90,16 @@ describe('Gun movement on the wheel and in the log (ASLRB C10)', () => {
     expect(abandonEntries(g.engine.env(s), s.pieces[opel.id]!, (a) => refusal(s, a))[0]!.disabled).toBe(true);
   });
 
+  it('D5.1: on the unarmed Opel, Abandon is greyed with the Inherent Driver reason; on the armed SPW 251/1 it is open', () => {
+    const { g, state, refusal, piece } = load('tow-hook');
+    const env = g.engine.env(state);
+    const [opelEntry] = abandonEntries(env, piece(state, 'ge.opel'), (a) => refusal(state, a));
+    expect(opelEntry).toMatchObject({ disabled: true });
+    expect(opelEntry!.hint).toMatch(/Inherent Driver never leaves it \(ASLRB D5\.1\)/);
+    const [spwEntry] = abandonEntries(env, piece(state, 'ge.spw2511'), (a) => refusal(state, a));
+    expect(spwEntry!.disabled).toBeFalsy();
+  });
+
   it('tow-portee: the PaK crew is offered Load en portee (front and rear); the log names the loading', () => {
     const { g, state, submit, settle, refusal, piece, log } = load('tow-portee');
     const pak = piece(state, 'ge.AT37L');

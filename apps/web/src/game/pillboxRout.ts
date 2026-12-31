@@ -1,5 +1,5 @@
 import type { HexId, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { fortificationView, hexOfLoc, pillboxKnownToSide, pillboxLoc, pillboxMf } from '@asl/rules';
+import { mpText, fortificationView, hexOfLoc, pillboxKnownToSide, pillboxLoc, pillboxMf } from '@asl/rules';
 import { t } from '../i18n';
 
 /** How a pillbox reads to a broken unit about to rout (full ASL, ASLRB B30.5: a building for rout). */
@@ -39,7 +39,7 @@ export function pillboxRoutMarks(
     const end = !!ends && (ends.has(pillboxLoc(c.hex)) || endHexes.has(c.hex));
     const near = c.hex === at || neighbors(at).includes(c.hex);
     if (!near) {
-      if (end) marks.set(c.hex, { chip: t('game.pillboxRout.chipEnd', { mf }), text: t('game.pillboxRout.farEnd', { mf }), barred: false });
+      if (end) marks.set(c.hex, { chip: t('game.pillboxRout.chipEnd', { mf: mpText(mf) }), text: t('game.pillboxRout.farEnd', { mf: mpText(mf) }), barred: false });
       continue;
     }
     const why = check({ type: 'rout.step', unit, to: pillboxLoc(c.hex) });
@@ -49,9 +49,9 @@ export function pillboxRoutMarks(
     }
     const oneExpenditure = c.hex !== at;
     const text = end
-      ? t(oneExpenditure ? 'game.pillboxRout.nearEndOneExpenditure' : 'game.pillboxRout.nearEnd', { mf })
-      : t(oneExpenditure ? 'game.pillboxRout.nearOneExpenditure' : 'game.pillboxRout.near', { mf });
-    marks.set(c.hex, { chip: end ? t('game.pillboxRout.chipEnd', { mf }) : t('game.pillboxRout.chipMf', { mf }), text, barred: false });
+      ? t(oneExpenditure ? 'game.pillboxRout.nearEndOneExpenditure' : 'game.pillboxRout.nearEnd', { mf: mpText(mf) })
+      : t(oneExpenditure ? 'game.pillboxRout.nearOneExpenditure' : 'game.pillboxRout.near', { mf: mpText(mf) });
+    marks.set(c.hex, { chip: end ? t('game.pillboxRout.chipEnd', { mf: mpText(mf) }) : t('game.pillboxRout.chipMf', { mf: mpText(mf) }), text, barred: false });
   }
   return marks;
 }

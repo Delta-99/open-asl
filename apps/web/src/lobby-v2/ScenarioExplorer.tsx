@@ -8,10 +8,17 @@ import countries from 'world-atlas/countries-110m.json';
 import regionalAtlasUrl from 'world-atlas/countries-50m.json?url';
 import tacticalAtlasUrl from 'world-atlas/countries-10m.json?url';
 import type { FeatureCollection, LineString, Point, Position } from 'geojson';
-import { SCENARIO_CATALOG, THEATERS, scenarioById, type ScenarioCatalogEntry, type TheaterId } from '@asl/content';
+import { SCENARIO_CATALOG, THEATERS, ownershipProduct, scenarioById, type ScenarioCatalogEntry, type TheaterId } from '@asl/content';
 import { balanceText } from './balanceText';
 import { COL, COMPUTER_AVAILABLE, COMPUTER_OPPONENTS, balanceOf, type RulesetId, type ScenarioStatsDoc } from '@asl/platform';
 import { useLobbyRuleset } from './ruleset';
+
+/** The map's view of a theater, or of the whole world when none is picked. */
+const WORLD_VIEW = { center: [82, 26] as [number, number], zoom: 1.85 };
+const viewOf = (theater: TheaterId | ''): { center: [number, number]; zoom: number } => {
+  const th = theater ? THEATERS.find((x) => x.id === theater) : undefined;
+  return th ? { center: th.center, zoom: th.zoom } : WORLD_VIEW;
+};
 
 /** Scenarios the computer opponent can sit down at. */
 const botPlays = (id: string) => (COMPUTER_OPPONENTS[id]?.length ?? 0) > 0;
@@ -19,7 +26,10 @@ import { db } from '../firebase';
 import { Briefing } from '../panels/Briefing';
 import { Emblem as NationalEmblem } from '../fx/TurnChit';
 import { NATION } from '../game/describe';
-import { addMatchupBadges, badgeId, matchupOf } from './matchupBadge';
+import { addCampaignPlaques, addMatchupBadges, badgeId, matchupOf, plaqueId } from './matchupBadge';
+import { ownsProduct, useAtlasHideUnowned, useOwnedProducts } from './collection';
+import { AbridgedCard, CampaignCard } from './ScenarioCards';
+import { LockIcon, OwnershipActions } from './ProductCover';
 import { byScenarioNumber } from './scenarioOrder';
 import { computerName } from '../computerName';
 import { t, tx, type MessageKey } from '../i18n';
@@ -189,7 +199,7 @@ function project(lon: number, lat: number, zoom: number): [number, number] {
  * globe, so merely rotating it regrouped the pins. Above the max zoom only co-located scenarios
  * are grouped, which is what the card's "several scenarios here" picker needs.
  */
-function clusterData(entries: ScenarioCatalogEntry[], zoom: number): FeatureCollection<Point> {
+function clusterData(entries: ScenarioCatalogEntry[], zoom: number, locked: (s: ScenarioCatalogEntry) => boolean = () => false): FeatureCollection<Point> {
   const z = Math.min(zoom, CLUSTER_MAX_ZOOM);
   const radius = zoom > CLUSTER_MAX_ZOOM ? 0.5 : CLUSTER_RADIUS_PX;
   const pts = entries.map((s) => ({ s, p: project(s.longitude, s.latitude, z) }));
@@ -203,11 +213,11 @@ function clusterData(entries: ScenarioCatalogEntry[], zoom: number): FeatureColl
     pts.forEach((b, j) => { if (!taken.has(j) && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]) <= radius) { taken.add(j); members.push(b); } });
     if (members.length === 1) {
       const { s } = a;
-      features.push({ type: 'Feature', id: entries.indexOf(s), geometry: { type: 'Point', coordinates: [s.longitude, s.latitude] }, properties: { id: s.id, number: s.number, title: s.name, place: s.place, region: s.region, year: s.year, badge: badgeId(matchupOf(s.id)) } });
+      features.push({ type: 'Feature', id: entries.indexOf(s), geometry: { type: 'Point', coordinates: [s.longitude, s.latitude] }, properties: { id: s.id, number: s.number, title: s.name, place: s.place, region: s.region, year: s.year, badge: badgeId(matchupOf(s.id), locked(s)), locked: locked(s) } });
     } else {
       const lon = members.reduce((sum, m) => sum + m.s.longitude, 0) / members.length;
       const lat = members.reduce((sum, m) => sum + m.s.latitude, 0) / members.length;
-      features.push({ type: 'Feature', id: clusterId++, geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { point_count: members.length, point_count_abbreviated: String(members.length), ids: JSON.stringify(members.map((m) => m.s.id)) } });
+      features.push({ type: 'Feature', id: clusterId++, geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { point_count: members.length, point_count_abbreviated: String(members.length), ids: JSON.stringify(members.map((m) => m.s.id)), locked: members.every((m) => locked(m.s)) } });
     }
   });
   return { type: 'FeatureCollection', features };
@@ -221,6 +231,15 @@ function clusterData(entries: ScenarioCatalogEntry[], zoom: number): FeatureColl
  */
 function apparentZoom(map: MlMap): number {
   return map.getZoom() - Math.log2(Math.max(0.05, Math.cos((map.getCenter().lat * Math.PI) / 180)));
+}
+
+/** The Campaign Games among the entries: their plaques, apart from the scenario clusters, and the ground their maps cover. */
+function campaignData(entries: ScenarioCatalogEntry[], locked: (s: ScenarioCatalogEntry) => boolean): { plaques: FeatureCollection<Point>; areas: FeatureCollection } {
+  const games = entries.filter((s) => s.campaign);
+  return {
+    plaques: { type: 'FeatureCollection', features: games.map((s, i) => ({ type: 'Feature', id: i, geometry: { type: 'Point', coordinates: [s.longitude, s.latitude] }, properties: { id: s.id, title: s.name, number: s.number, icon: plaqueId(locked(s)), locked: locked(s) } })) },
+    areas: { type: 'FeatureCollection', features: games.filter((s) => s.mapArea).map((s) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...s.mapArea!, s.mapArea![0]!]] }, properties: { id: s.id, locked: locked(s) } })) },
+  };
 }
 
 /**
@@ -273,15 +292,13 @@ export function ScenarioExplorer() {
   // Each lobby's atlas shows only the scenarios of its ruleset.
   const rulesetCatalog = useMemo(() => SCENARIO_CATALOG.filter((s) => s.rulesetId === ruleset), [ruleset]);
   const [params, setParams] = useSearchParams();
-  // One theater at a time: its scenarios on the map and in the list, its regions and nations in the filters. A link to a
-  // scenario opens on that scenario's theater.
-  const [theater, setTheater] = useState<TheaterId>(() => {
+  // The whole world by default; picking a theater narrows the map, the list, the regions and the nations to it, and
+  // picking it again lifts the filter.
+  const [theater, setTheater] = useState<TheaterId | ''>(() => {
     const asked = params.get('theater') as TheaterId | null;
-    if (asked && THEATERS.some((t) => t.id === asked && t.enabled)) return asked;
-    const linked = params.get('scenario');
-    return (linked && SCENARIO_CATALOG.find((s) => s.id === linked)?.theater) || 'eto';
+    return asked && THEATERS.some((t) => t.id === asked && t.enabled) ? asked : '';
   });
-  const catalog = useMemo(() => rulesetCatalog.filter((s) => s.theater === theater), [rulesetCatalog, theater]);
+  const catalog = useMemo(() => theater ? rulesetCatalog.filter((s) => s.theater === theater) : rulesetCatalog, [rulesetCatalog, theater]);
   const shownRef = useRef<ScenarioCatalogEntry[]>(catalog);
   // The scenario whose briefing opens once the map has flown to it; a later click supersedes it.
   const pendingOpenRef = useRef<string | null>(null);
@@ -300,6 +317,11 @@ export function ScenarioExplorer() {
     return from && to && Number(from) > Number(to) ? from : to;
   });
   const [playableOnly, setPlayableOnly] = useState(params.get('playable') === '1');
+  // Products the account has shown it owns: the others' scenarios are shown greyed, or left out at the player's choice.
+  const owned = useOwnedProducts();
+  const [hideUnowned, setHideUnowned] = useAtlasHideUnowned();
+  const lockedRef = useRef<(s: ScenarioCatalogEntry) => boolean>(() => false);
+  lockedRef.current = (s) => !ownsProduct(owned, s.product);
   const [botOnly, setBotOnly] = useState(params.get('bot') === '1');
   const [selectedIds, setSelectedIds] = useState<string[]>(() => params.get('scenario') ? [params.get('scenario')!] : []);
   // A challenge started from the roster, chat or a profile comes here to pick the scenario; the player being challenged rides along.
@@ -308,7 +330,11 @@ export function ScenarioExplorer() {
   const regions = useMemo(() => Array.from(new Set(catalog.map((s) => s.region))).sort(), [catalog]);
   const alliedNations = useMemo(() => Array.from(new Map(catalog.flatMap(actualNations).filter((nation) => ALLIED_NATION_IDS.has(nation.counterNation)).map((nation) => [nation.value, nation])).values()).sort((a, b) => a.name.localeCompare(b.name)), [catalog]);
   const axisNations = useMemo(() => Array.from(new Map(catalog.flatMap(actualNations).filter((nation) => AXIS_NATION_IDS.has(nation.counterNation)).map((nation) => [nation.value, nation])).values()).sort((a, b) => a.name.localeCompare(b.name)), [catalog]);
-  const products = useMemo(() => Array.from(new Map(catalog.filter((s) => s.product).map((s) => [s.product, s.productName || s.product])).entries()).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)), [catalog]);
+  // Whether the account can play this scenario now: the engine plays it and the account owns its product.
+  const canPlay = (s: ScenarioCatalogEntry) => s.playable && ownsProduct(owned, s.product);
+  // Every product of the ruleset, whichever theater it is set in (picking one while another theater is picked moves
+  // there); "Playable now" leaves out the products the account cannot play.
+  const products = useMemo(() => Array.from(new Map(rulesetCatalog.filter((s) => s.product && (!playableOnly || canPlay(s))).map((s) => [s.product, { name: s.productName || s.product, theater: s.theater }])).entries()).map(([id, p]) => ({ id, ...p })).sort((a, b) => a.name.localeCompare(b.name)), [rulesetCatalog, playableOnly, owned]);
 
   const filtered = useMemo(() => {
     const words = search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -318,17 +344,20 @@ export function ScenarioExplorer() {
       if (axisNation && !hasActualNation(s, axisNation)) return false;
       if (product && s.product !== product) return false;
       if (month && s.month !== Number(month)) return false;
-      if (playableOnly && !s.playable) return false;
+      if (playableOnly && !canPlay(s)) return false;
+      if (hideUnowned && !ownsProduct(owned, s.product)) return false;
       if (botOnly && ruleset === 'starter-kit' && !botPlays(s.id)) return false;
       if (yearFrom && (s.year ?? 0) < Number(yearFrom)) return false;
       if (yearTo && (s.year ?? 9999) > Number(yearTo)) return false;
       return words.every((word) => s.searchText.includes(word));
     }).sort(byScenarioNumber);
-  }, [catalog, search, region, alliedNation, axisNation, product, month, yearFrom, yearTo, playableOnly, botOnly]);
+  }, [catalog, search, region, alliedNation, axisNation, product, month, yearFrom, yearTo, playableOnly, botOnly, hideUnowned, owned]);
+  // How many the switch leaves out, so an empty list says why.
+  const hiddenUnowned = hideUnowned ? catalog.filter((s) => !ownsProduct(owned, s.product)).length : 0;
 
   useEffect(() => {
     const next = new URLSearchParams();
-    if (theater !== 'eto') next.set('theater', theater);
+    if (theater) next.set('theater', theater);
     if (search) next.set('q', search);
     if (region) next.set('region', region);
     if (alliedNation) next.set('allied', alliedNation);
@@ -346,11 +375,12 @@ export function ScenarioExplorer() {
 
   useEffect(() => {
     if (!mapNode.current || mapRef.current) return;
+    const startView = viewOf(theater);
     const map = new MlMap({
       container: mapNode.current,
       style: { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'void', type: 'background', paint: { 'background-color': '#0d100e' } }] },
-      // Europe at the default zoom; another theater opens on its own view.
-      ...(theater === 'eto' ? { center: [18, 45] as [number, number], zoom: 1.65 } : { center: THEATERS.find((t) => t.id === theater)!.center, zoom: THEATERS.find((t) => t.id === theater)!.zoom }),
+      // The whole world, or a chosen theater's own view.
+      ...startView,
       minZoom: 1.2, maxZoom: 13,
       renderWorldCopies: false,
       attributionControl: { compact: true, customAttribution: t('lobby.scenarioExplorer.attribution', MAP_ATTRIBUTION_LINKS) },
@@ -363,6 +393,8 @@ export function ScenarioExplorer() {
     if (import.meta.env.DEV) (window as unknown as { aslAtlas?: MlMap }).aslAtlas = map;
     map.on('load', () => {
       map.setProjection({ type: 'globe' });
+      // The flat map it starts as clamps the centre to keep the world across the width; the globe needs no clamp.
+      map.jumpTo(startView);
       map.addSource('countries', { type: 'geojson', data: COUNTRY_GEOJSON });
       map.addSource('land', { type: 'geojson', data: LAND_GEOJSON });
       map.addSource('graticule-major', { type: 'geojson', data: graticuleData(15) });
@@ -373,22 +405,25 @@ export function ScenarioExplorer() {
       map.addLayer({ id: 'major-grid', type: 'line', source: 'graticule-major', paint: { 'line-color': '#899171', 'line-width': 0.45, 'line-dasharray': [2, 4], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.18, 4, 0.28, 7, 0.08] } });
       map.addLayer({ id: 'minor-grid', type: 'line', source: 'graticule-minor', minzoom: 4, paint: { 'line-color': '#899171', 'line-width': 0.35, 'line-dasharray': [1, 5], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0, 5.2, 0.2, 9, 0.09] } });
       addDeepZoomBasemap(map);
-      map.addSource('scenarios', { type: 'geojson', data: clusterData(shownRef.current, Math.floor(apparentZoom(map))) });
+      map.addSource('scenarios', { type: 'geojson', data: clusterData(shownRef.current.filter((s) => !s.campaign), Math.floor(apparentZoom(map)), lockedRef.current) });
+      const campaigns = campaignData(shownRef.current, lockedRef.current);
+      map.addSource('campaign-areas', { type: 'geojson', data: campaigns.areas });
+      map.addSource('campaigns', { type: 'geojson', data: campaigns.plaques });
       // Regroup only when the apparent zoom crosses a whole number, so rotating or panning never changes the grouping.
       let groupedAt = Math.floor(apparentZoom(map));
       map.on('move', () => {
         const z = Math.floor(apparentZoom(map));
         if (z === groupedAt) return;
         groupedAt = z;
-        (map.getSource('scenarios') as GeoJSONSource | undefined)?.setData(clusterData(shownRef.current, z));
+        (map.getSource('scenarios') as GeoJSONSource | undefined)?.setData(clusterData(shownRef.current.filter((s) => !s.campaign), z, lockedRef.current));
       });
       // A slow pulse ring under every cluster, at every zoom, so the groups read as things to click (a scenario's own
       // pin is its matchup badge, which needs no help to be seen).
-      map.addLayer({ id: 'scenario-pulse', type: 'circle', source: 'scenarios', filter: ['has', 'point_count'], paint: { 'circle-color': '#f0cf72', 'circle-radius': 9, 'circle-opacity': 0.4, 'circle-stroke-color': '#f0cf72', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.6, 'circle-radius-transition': { duration: 0 }, 'circle-opacity-transition': { duration: 0 }, 'circle-stroke-opacity-transition': { duration: 0 } } });
+      map.addLayer({ id: 'scenario-pulse', type: 'circle', source: 'scenarios', filter: ['has', 'point_count'], paint: { 'circle-color': ['case', ['boolean', ['get', 'locked'], false], '#8a8b80', '#f0cf72'], 'circle-radius': 9, 'circle-opacity': 0.4, 'circle-stroke-color': ['case', ['boolean', ['get', 'locked'], false], '#8a8b80', '#f0cf72'], 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.6, 'circle-radius-transition': { duration: 0 }, 'circle-opacity-transition': { duration: 0 }, 'circle-stroke-opacity-transition': { duration: 0 } } });
       map.addLayer({ id: 'scenario-halos', type: 'circle', source: 'scenarios', minzoom: 4.5, filter: ['!', ['has', 'point_count']], paint: { 'circle-color': '#c9a24a', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4.5, 10, 9, 25], 'circle-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, 0, 5.3, 0.14], 'circle-stroke-color': '#c9a24a', 'circle-stroke-width': 1, 'circle-stroke-opacity': 0.35 } });
       const clusterHovered: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
-      map.addLayer({ id: 'scenario-clusters', type: 'circle', source: 'scenarios', filter: ['has', 'point_count'], paint: { 'circle-color': ['case', clusterHovered, '#e2bd63', '#c9a24a'], 'circle-radius': ['+', ['step', ['get', 'point_count'], 18, 8, 22, 25, 28], ['case', clusterHovered, 4, 0]], 'circle-stroke-color': '#f0cf72', 'circle-stroke-width': ['case', clusterHovered, 3, 2], 'circle-opacity': 0.94, 'circle-radius-transition': { duration: 120 } } });
-      map.addLayer({ id: 'cluster-count', type: 'symbol', source: 'scenarios', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12 }, paint: { 'text-color': '#0b1110' } });
+      map.addLayer({ id: 'scenario-clusters', type: 'circle', source: 'scenarios', filter: ['has', 'point_count'], paint: { 'circle-color': ['case', clusterHovered, '#e2bd63', ['boolean', ['get', 'locked'], false], '#6b6d66', '#c9a24a'], 'circle-radius': ['+', ['step', ['get', 'point_count'], 18, 8, 22, 25, 28], ['case', clusterHovered, 4, 0]], 'circle-stroke-color': ['case', ['boolean', ['get', 'locked'], false], '#a7a491', '#f0cf72'], 'circle-stroke-width': ['case', clusterHovered, 3, 2], 'circle-opacity': 0.94, 'circle-radius-transition': { duration: 120 } } });
+      map.addLayer({ id: 'cluster-count', type: 'symbol', source: 'scenarios', filter: ['has', 'point_count'], layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12 }, paint: { 'text-color': ['case', ['boolean', ['get', 'locked'], false], '#e6dec5', '#0b1110'] } });
       const hovered: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
       // Each scenario's pin is a badge of the two nations it pits against each other (Allied left, Axis right); a
       // brass glow under it shows the hovered one. The badges are drawn once per matchup, then the layer goes in.
@@ -398,6 +433,20 @@ export function ScenarioExplorer() {
         map.addLayer({ id: 'scenario-pins', type: 'symbol', source: 'scenarios', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': ['get', 'badge'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 1, 6, 1.2, 9, 1.4], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }, 'scenario-labels');
       });
       map.addLayer({ id: 'scenario-labels', type: 'symbol', source: 'scenarios', minzoom: 6, filter: ['!', ['has', 'point_count']], layout: { 'text-field': ['concat', ['get', 'number'], '  ', ['get', 'title'], '\n', ['get', 'place']], 'text-size': ['interpolate', ['linear'], ['zoom'], 6, 11, 9, 14], 'text-offset': [0, 2.3], 'text-anchor': 'top', 'text-max-width': 18, 'text-optional': true, 'symbol-sort-key': ['get', 'year'] }, paint: { 'text-color': '#e6dec5', 'text-halo-color': '#10140f', 'text-halo-width': 2, 'text-halo-blur': 1 } });
+      // A Campaign Game: the ground its map covers, dashed in brass once zoomed in, and its plaque at every zoom.
+      map.addLayer({ id: 'campaign-area-fill', type: 'fill', source: 'campaign-areas', minzoom: 9, paint: { 'fill-color': ['case', ['get', 'locked'], '#8a8b80', '#c9a24a'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0, 10.5, 0.07] } });
+      map.addLayer({ id: 'campaign-area-line', type: 'line', source: 'campaign-areas', minzoom: 9, paint: { 'line-color': ['case', ['get', 'locked'], '#8a8b80', '#c9a24a'], 'line-width': 2, 'line-dasharray': [3, 2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0, 10.5, 0.85] } });
+      void addCampaignPlaques(map).then(() => {
+        if (map.getLayer('campaign-plaques') || !map.getStyle()) return;
+        map.addLayer({ id: 'campaign-plaques', type: 'symbol', source: 'campaigns', layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.75, 6, 1, 10, 1.25], 'icon-anchor': 'bottom', 'icon-offset': [0, -10], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+        map.addLayer({ id: 'campaign-labels', type: 'symbol', source: 'campaigns', minzoom: 4, layout: { 'text-field': ['concat', ['get', 'title'], '\n', ['get', 'number']], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 11, 9, 14], 'text-offset': [0, -6.4], 'text-anchor': 'bottom', 'text-max-width': 18, 'text-optional': true }, paint: { 'text-color': ['case', ['get', 'locked'], '#a7a491', '#f0cf72'], 'text-halo-color': '#10140f', 'text-halo-width': 2, 'text-halo-blur': 1 } });
+        map.on('click', 'campaign-plaques', (event) => {
+          const id = event.features?.[0]?.properties?.['id'];
+          if (typeof id === 'string') { pendingOpenRef.current = null; setLocatedId(id); setSelectedIds([id]); }
+        });
+        map.on('mouseenter', 'campaign-plaques', () => { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', 'campaign-plaques', () => { map.getCanvas().style.cursor = ''; });
+      });
       map.on('click', 'scenario-pins', (event) => {
         const id = event.features?.[0]?.properties?.['id'];
         if (typeof id === 'string') {
@@ -478,8 +527,12 @@ export function ScenarioExplorer() {
     if (!mapReady) return;
     shownRef.current = filtered;
     const map = mapRef.current;
-    if (map) (map.getSource('scenarios') as GeoJSONSource | undefined)?.setData(clusterData(filtered, Math.floor(apparentZoom(map))));
-  }, [filtered, mapReady]);
+    if (!map) return;
+    (map.getSource('scenarios') as GeoJSONSource | undefined)?.setData(clusterData(filtered.filter((s) => !s.campaign), Math.floor(apparentZoom(map)), lockedRef.current));
+    const campaigns = campaignData(filtered, lockedRef.current);
+    (map.getSource('campaign-areas') as GeoJSONSource | undefined)?.setData(campaigns.areas);
+    (map.getSource('campaigns') as GeoJSONSource | undefined)?.setData(campaigns.plaques);
+  }, [filtered, mapReady, owned]);
 
   const selected = selectedIds.map((id) => catalog.find((s) => s.id === id)).filter((s): s is ScenarioCatalogEntry => !!s);
   const locate = (entry: ScenarioCatalogEntry) => {
@@ -508,6 +561,19 @@ export function ScenarioExplorer() {
       setSelectedIds([entry.id]);
     });
   };
+  // A product "Playable now" has just left out of the list stops filtering, rather than emptying the results unseen.
+  useEffect(() => { if (product && !products.some((p) => p.id === product)) setProduct(''); }, [product, products]);
+  /** Filters by a product, moving to its theater when another theater is picked. */
+  const pickProduct = (id: string) => {
+    setProduct(id);
+    const home = products.find((p) => p.id === id)?.theater;
+    const th = theater && home && home !== theater ? THEATERS.find((x) => x.id === home && x.enabled) : undefined;
+    if (!th) return;
+    setTheater(th.id);
+    setRegion('');
+    setSelectedIds([]);
+    mapRef.current?.flyTo({ center: th.center, zoom: th.zoom, duration: 1300 });
+  };
   const changeYearFrom = (value: string) => {
     setYearFrom(value);
     if (value && yearTo && Number(value) > Number(yearTo)) setYearTo(value);
@@ -521,33 +587,34 @@ export function ScenarioExplorer() {
     <main className="scenario-atlas">
       <aside className="atlas-controls">
         <div className="atlas-title"><p className="eyebrow">{t('lobby.scenarioExplorer.title')}</p></div>
-        <div className="theater-picks">{THEATERS.map((th) => <button key={th.id} disabled={!th.enabled} className={th.id === theater ? 'on' : ''} onClick={() => { if (th.id !== theater) { setTheater(th.id); setRegion(''); setSelectedIds([]); } mapRef.current?.flyTo({ center: th.center, zoom: th.zoom, duration: 1300 }); }}><b>{th.short}</b><span>{th.name}</span>{!th.enabled && <small>{t('lobby.rulesetGate.comingSoon')}</small>}</button>)}</div>
+        <div className="theater-picks">{THEATERS.map((th) => <button key={th.id} disabled={!th.enabled} className={th.id === theater ? 'on' : ''} aria-pressed={th.id === theater} onClick={() => { const next = th.id === theater ? '' : th.id; setTheater(next); setRegion(''); setSelectedIds([]); if (next && products.find((p) => p.id === product)?.theater !== next) setProduct(''); mapRef.current?.flyTo({ ...viewOf(next), duration: 1300 }); }}><b>{th.short}</b><span>{th.name}</span>{!th.enabled && <small>{t('lobby.rulesetGate.comingSoon')}</small>}</button>)}</div>
         <label className="atlas-search"><span>⌕</span><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('lobby.scenarioExplorer.search')} /></label>
         <div className="atlas-filter-grid">
           <label className="region-filter"><span>{t('lobby.scenarioExplorer.region')}</span><select value={region} onChange={(e) => setRegion(e.target.value)}><option value="">{t('lobby.scenarioExplorer.allRegions')}</option>{regions.map((r) => <option key={r}>{r}</option>)}</select></label>
           <NationFilter label={t('lobby.scenarioExplorer.allied')} emptyLabel={t('lobby.scenarioExplorer.anyAllied')} value={alliedNation} choices={alliedNations} onChange={setAlliedNation} />
           <NationFilter label={t('lobby.scenarioExplorer.axis')} emptyLabel={t('lobby.scenarioExplorer.anyAxis')} value={axisNation} choices={axisNations} onChange={setAxisNation} />
-          <label className="product-filter"><span>{t('lobby.scenarioExplorer.product')}</span><select value={product} onChange={(e) => setProduct(e.target.value)}><option value="">{t('lobby.scenarioExplorer.allProducts')}</option>{products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label className="product-filter"><span>{t('lobby.scenarioExplorer.product')}</span><select value={product} onChange={(e) => pickProduct(e.target.value)}><option value="">{t('lobby.scenarioExplorer.allProducts')}</option>{products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label><span>{t('lobby.scenarioExplorer.month')}</span><select value={month} onChange={(e) => setMonth(e.target.value)}><option value="">{t('lobby.scenarioExplorer.anyMonth')}</option>{MONTH_NAMES.map((name, index) => <option key={name} value={index + 1}>{t(name)}</option>)}</select></label>
           <label className="year-range"><span>{t('lobby.scenarioExplorer.years')}</span><div><select aria-label={t('lobby.scenarioExplorer.fromYear')} value={yearFrom} onChange={(e) => changeYearFrom(e.target.value)}><option value="">{t('lobby.scenarioExplorer.from')}</option>{WWII_YEARS.filter((year) => !yearTo || year <= Number(yearTo)).map((year) => <option key={year}>{year}</option>)}</select><select aria-label={t('lobby.scenarioExplorer.toYear')} value={yearTo} onChange={(e) => changeYearTo(e.target.value)}><option value="">{t('lobby.scenarioExplorer.to')}</option>{WWII_YEARS.filter((year) => !yearFrom || year >= Number(yearFrom)).map((year) => <option key={year}>{year}</option>)}</select></div></label>
         </div>
         <div className="atlas-checks">
           <label className="check-row"><input type="checkbox" checked={playableOnly} onChange={(e) => setPlayableOnly(e.target.checked)} /> {t('lobby.scenarioExplorer.playable')}</label>
           {COMPUTER_AVAILABLE && ruleset === 'starter-kit' && <label className="check-row" title={t('lobby.scenarioExplorer.botTip', { computer: computerName() })}><input type="checkbox" checked={botOnly} onChange={(e) => setBotOnly(e.target.checked)} /> {t('lobby.scenarioExplorer.botPlays', { computer: computerName() })}</label>}
+          <label className="check-row" title={t('lobby.collection.showUnownedNote')}><input id="atlas-show-unowned" type="checkbox" checked={!hideUnowned} onChange={(e) => setHideUnowned(!e.target.checked)} /> {t('lobby.collection.showUnowned')}</label>
         </div>
         <p className="atlas-hint">{t('lobby.scenarioExplorer.hint')}</p>
-        <div className="atlas-result-head">{tx('lobby.scenarioExplorer.count', { n: <b>{filtered.length}</b> })} <button onClick={() => { setSearch(''); setRegion(''); setAlliedNation(''); setAxisNation(''); setProduct(''); setMonth(''); setYearFrom(''); setYearTo(''); setPlayableOnly(false); setBotOnly(false); }}>{t('lobby.scenarioExplorer.clear')}</button></div>
-        <div className="atlas-results" aria-label={t('lobby.scenarioExplorer.results')}>{filtered.map((entry) => <button key={entry.id} className={locatedId === entry.id || selectedIds.includes(entry.id) ? 'on' : ''} onClick={() => locateAndOpen(entry)}><b><span className="result-title">{entry.name}</span><span className="result-code">{entry.number}</span></b><small>{[entry.place, entry.year].filter(Boolean).join(' · ')}{botPlays(entry.id) && <span className="result-bot">{computerName()}</span>}</small></button>)}</div>
+        <div className="atlas-result-head">{tx('lobby.scenarioExplorer.count', { n: <b>{filtered.length}</b> })}{hiddenUnowned > 0 && <span className="atlas-hidden-count">{t('lobby.collection.hiddenCount', { count: hiddenUnowned })}</span>} <button onClick={() => { setSearch(''); setRegion(''); setAlliedNation(''); setAxisNation(''); setProduct(''); setMonth(''); setYearFrom(''); setYearTo(''); setPlayableOnly(false); setBotOnly(false); }}>{t('lobby.scenarioExplorer.clear')}</button></div>
+        <div className="atlas-results" aria-label={t('lobby.scenarioExplorer.results')}>{filtered.map((entry) => { const unowned = !ownsProduct(owned, entry.product); return <button key={entry.id} className={[locatedId === entry.id || selectedIds.includes(entry.id) ? 'on' : '', unowned ? 'unowned' : '', entry.campaign ? 'campaign' : ''].filter(Boolean).join(' ')} onClick={() => locateAndOpen(entry)}><b><span className="result-title">{entry.name}</span><span className="result-code">{entry.number}</span></b><small>{entry.campaign && <span className="campaign-tag">{t('lobby.facts.campaignBanner')}</span>}{[entry.place, entry.year].filter(Boolean).join(' · ')}{botPlays(entry.id) && <span className="result-bot">{computerName()}</span>}{unowned && <span className="lock-mark"><LockIcon />{t('lobby.collection.notOwned')}</span>}</small></button>; })}</div>
       </aside>
       <section className="atlas-map-wrap" aria-label={t('lobby.scenarioExplorer.globe')}>
         <div ref={mapNode} className="atlas-map" />
-        {!!selected.length && <ScenarioAtlasDialog entries={selected} ruleset={ruleset} challenge={challenge} onClose={() => { pendingOpenRef.current = null; setSelectedIds([]); }} />}
+        {!!selected.length && <ScenarioAtlasDialog entries={selected} ruleset={ruleset} challenge={challenge} owned={owned} onClose={() => { pendingOpenRef.current = null; setSelectedIds([]); }} />}
       </section>
     </main>
   );
 }
 
-function ScenarioAtlasDialog({ entries, ruleset, challenge, onClose }: { entries: ScenarioCatalogEntry[]; ruleset: RulesetId; challenge: string | null; onClose(): void }) {
+function ScenarioAtlasDialog({ entries, ruleset, challenge, owned, onClose }: { entries: ScenarioCatalogEntry[]; ruleset: RulesetId; challenge: string | null; owned: ReadonlySet<string> | undefined; onClose(): void }) {
   const [activeId, setActiveId] = useState(entries[0]!.id);
   // With a challenge in hand the deploy desk opens straight on sending it to that player.
   const deployLink = (id: string) => `/app/${ruleset}/games?scenario=${id}${challenge ? `&challenge=${challenge}` : ''}`;
@@ -567,21 +634,26 @@ function ScenarioAtlasDialog({ entries, ruleset, challenge, onClose }: { entries
   const scenario = scenarioById(entry.id);
   const stats = useScenarioStats(ruleset, entry.id);
   const label = balanceText(stats ? balanceOf(stats) : null, scenario?.sides ?? []);
+  // A product the account has not shown it owns: the abridged card, with the ways to verify or buy it.
+  const product = scenario ? ownershipProduct(scenario) : undefined;
+  const unowned = !!product && !ownsProduct(owned, product);
+  const campaign = !!scenario?.campaign;
 
   return <div className="atlas-brief-backdrop" onMouseDown={onClose}>
     <section className="atlas-brief-dialog" role="dialog" aria-modal="true" aria-label={`${entry.number} ${entry.name}`} onMouseDown={(event) => event.stopPropagation()}>
       <header className="atlas-brief-toolbar">
         <div className="atlas-brief-heading">
-          <span className="eyebrow">{t('lobby.scenarioExplorer.briefing')}</span>
+          <span className="eyebrow">{t(unowned ? 'lobby.facts.preview' : campaign ? 'lobby.facts.campaignKind' : 'lobby.scenarioExplorer.briefing')}</span>
+          {unowned && <span className="unowned-flag"><LockIcon />{t('lobby.collection.notInCollection')}</span>}
           {entries.length > 1 && <label><span>{t('lobby.scenarioExplorer.atLocation', { n: entries.length })}</span><select value={entry.id} onChange={(event) => setActiveId(event.target.value)}>{entries.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.number} {candidate.name}</option>)}</select></label>}
         </div>
         <div className="atlas-brief-actions">
-          <Link className={`btn primary ${entry.playable ? '' : 'disabled'}`} aria-disabled={!entry.playable} to={entry.playable ? deployLink(entry.id) : '#'}>{entry.playable ? (challenge ? t('lobby.scenarioExplorer.challengeWith') : t('lobby.scenarioExplorer.choose')) : t('lobby.rulesetGate.comingSoon')}</Link>
+          {unowned ? <OwnershipActions product={product!} /> : <Link className={`btn primary ${entry.playable ? '' : 'disabled'}`} aria-disabled={!entry.playable} to={entry.playable ? deployLink(entry.id) : '#'}>{entry.playable ? (challenge ? t('lobby.scenarioExplorer.challengeWith') : campaign ? t('lobby.facts.startCampaign') : t('lobby.scenarioExplorer.choose')) : t('lobby.rulesetGate.comingSoon')}</Link>}
           <button className="atlas-brief-close" onClick={onClose} aria-label={t('lobby.scenarioExplorer.close')} title={t('lobby.scenarioExplorer.closeTip')}>×</button>
         </div>
       </header>
       <div className="atlas-brief-scroll">
-        {scenario ? <Briefing scenario={scenario}>
+        {scenario && unowned ? <AbridgedCard scenario={scenario} stats={stats} /> : scenario && campaign ? <CampaignCard scenario={scenario} /> : scenario ? <Briefing scenario={scenario}>
           <section className="brief-section atlas-community-record">
             <h4>{t('lobby.scenarioExplorer.record')}</h4>
             <dl className="atlas-record-facts">

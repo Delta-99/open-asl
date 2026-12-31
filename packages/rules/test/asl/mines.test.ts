@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule } from '@asl/engine';
 import { acrossSide, aslCoreModules, beltHexes, beltsIllegal, clearanceTasks, fortCounters, fortificationView, moveState, piecesModule, redactState, sideToward, statics, trailBreaksAt, turnModule, type FortPlacement, type HexTerrainSpec } from '../../src';
 import { planRout } from '../../src/sk1/rout';
-import { AERIAL_AF, aerialAf, lastMineAttacks, mineExitExempt, removeMinesIllegal, tbVehicleIllegal } from '../../src/asl/mines';
+import { AERIAL_AF, aerialAf, lastMineAttacks, mineExitExempt, minesUnarmored, removeMinesIllegal, tbVehicleIllegal } from '../../src/asl/mines';
 import { boobyTrapsModule } from '../../src/asl/boobyTraps';
 import { P as MP, type CheckUnitFn } from '../../src/sk1/morale';
 import { fortifiedModule } from '../../src/sk1/fortified';
@@ -11,7 +11,7 @@ import { exitTargets } from '../../src/sk1/movement';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
-import { act, makeEngine, type PieceSpec } from '../fixtures';
+import { COUNTERS, act, makeEngine, type PieceSpec } from '../fixtures';
 
 /*
  * Minefields in play (ASLRB B28.1–B28.413, B28.44, B28.47, A4.32, A8.22, A12.15): the A-P attack on entry and on exit, in
@@ -73,7 +73,7 @@ const testModule: RuleModule = {
   },
 };
 
-export function game(pieces: PieceSpec[], opts: { dice?: number[]; phase?: string; first?: 'ge' | 'ru'; ground?: Record<string, HexTerrainSpec>; extra?: RuleModule[]; ssr?: { module: string; params: Record<string, unknown>; text: string }[]; exits?: { side: string; hexes: string[] }[] } = {}) {
+export function game(pieces: PieceSpec[], opts: { dice?: number[]; phase?: string; first?: 'ge' | 'ru'; ground?: Record<string, HexTerrainSpec>; extra?: RuleModule[]; ssr?: { module: string; params: Record<string, unknown>; text: string }[]; exits?: { side: string; hexes: string[] }[]; counters?: Record<string, unknown> } = {}) {
   const scenario = {
     ...(opts.exits ? { exits: opts.exits } : {}),
     ...(opts.ssr ? { ssr: opts.ssr } : {}),
@@ -84,7 +84,7 @@ export function game(pieces: PieceSpec[], opts: { dice?: number[]; phase?: strin
     ],
     forces: [],
   };
-  return makeEngine({ board: 'u', terrain: { ...GROUND, ...opts.ground }, roadHexsides: [['uM4', 'uM5']], scenario, modules: ASL, extra: [...(opts.extra ?? []), testModule], pieces, startPhase: opts.phase ?? 'MPh', dice: opts.dice ?? [] });
+  return makeEngine({ board: 'u', terrain: { ...GROUND, ...opts.ground }, roadHexsides: [['uM4', 'uM5']], scenario, modules: ASL, extra: [...(opts.extra ?? []), testModule], pieces, startPhase: opts.phase ?? 'MPh', dice: opts.dice ?? [], ...(opts.counters ? { counters: opts.counters as never } : {}) });
 }
 type Eng = Engine;
 export const mines = (hex: string, m: FortPlacement['mines'], hidden = !m?.known && !m?.dummy): FortPlacement => ({ kind: 'mines', hex, hidden, mines: m });
@@ -619,6 +619,87 @@ describe('Vehicles (B28.42, B28.43, B28.5–B28.52, B28.61)', () => {
     expect(q.state.pieces['pz']!.tags['immob']).toBeUndefined();
     // Neither the A-P strength nor the A-T factors had to be verified: the Germans see the minefield, nothing of its strength.
     expect(fortificationView(two.engine.env(q.state), 'ge')).toEqual([expect.objectContaining({ hex: 'uN5', revealed: true, mines: {} })]);
+  });
+
+  it('D.8 table note 9 (B28.43): an A-P KIA immobilizes the CE PzIVF2; its crew (all hull AF > 0) is not attacked, its Rider is', () => {
+    const rider = { ...pz(), id: 'pz' };
+    const { engine, state } = game([rider, ge('g', 'uO5'), ...far], { dice: [1, 2, 2, 2, 2, 2], counters: { 'ge.pzivf2': { ...COUNTERS['ge.pzivf2']!, riders: 'class' } } });
+    let s = place(engine, state, 'ru', [mines('uN5', { ap: 8, at: 2 })]);
+    s = { ...s, pieces: { ...s.pieces, g: { ...s.pieces['g']!, loc: { kind: 'aboard', by: 'pz', as: 'rider' } } } };
+    s = act(engine, s, { type: 'vmove.start', vehicle: 'pz' }).state;
+    // (the crew passes its Immobilization TC on 2,2)
+    s = tag(engine, s, 'pz', { ce: true });
+    const r = act(engine, s, { type: 'move.step', to: 'uN5' });
+    expect(r.state.pieces['pz']!.tags['immob']).toBe(true);
+    // No Collateral Attack on the CE crew; the Rider takes the same DR 3 on the 8 column: a KIA.
+    expect(r.events.some((e) => e.type === 'sk3.collateral')).toBe(false);
+    expect(r.state.pieces['pz']!.tags['ce']).toBe(s.pieces['pz']!.tags['ce']);
+    expect(s.pieces['pz']!.tags['ce']).toBe(true);
+    expect(r.events.find((e) => e.type === 'asl.prc.collateral')?.payload).toMatchObject({ vehicle: 'pz', kind: 'specific', column: 8, dr: 3, units: ['g'] });
+    expect(r.state.pieces['g']!.loc.kind).toBe('eliminated');
+  });
+
+  it('D.8 table note 10 (B28.52): an A-T attack that immobilizes the AFV attacks its Riders on the 16 column with the same DR', () => {
+    const rider = { ...pz(), id: 'pz', tags: { vca: 3 } };
+    // A-P 6,6: nothing. A-T dr 1: an attack, DR 5+6 +2 = 13 on the 36 column: a 1MC, so Immobilized. The Rider: DR 11 on 16, a PTC.
+    const { engine, state } = game([rider, ge('g', 'uO5'), ...far], { dice: [6, 6, 1, 5, 6, 1, 1, 6, 6, 6, 6], counters: { 'ge.pzivf2': { ...COUNTERS['ge.pzivf2']!, riders: 'class' } } });
+    let s = place(engine, state, 'ru', [mines('uN5', { ap: 8, at: 2 })]);
+    s = { ...s, pieces: { ...s.pieces, g: { ...s.pieces['g']!, loc: { kind: 'aboard', by: 'pz', as: 'rider' } } } };
+    s = act(engine, s, { type: 'vmove.start', vehicle: 'pz' }).state;
+    const r = act(engine, s, { type: 'move.step', to: 'uN5' });
+    expect(r.state.pieces['pz']!.tags['immob']).toBe(true);
+    expect(r.events.find((e) => e.type === 'asl.prc.collateral')?.payload).toMatchObject({ vehicle: 'pz', column: 16, dr: 11, units: ['g'] });
+    expect(r.events.filter((e) => e.type === 'sk1.fire.result' && (e.payload as { unit: string }).unit === 'g').map((e) => (e.payload as { result: unknown }).result)).toEqual([{ kind: 'PTC' }]);
+    // The PTC passed (1,1): the Rider stays aboard.
+    expect(r.state.pieces['g']!.loc).toEqual({ kind: 'aboard', by: 'pz', as: 'rider' });
+  });
+
+  it('an AFV whose side and rear are unarmored is an unarmored vehicle to minefields; one open only at its rear is not (B28.42, D1.22)', () => {
+    const base = { af: { hull: { front: 4, side: 1, rear: 1 }, turret: { front: 3, side: 1, rear: 1 } } };
+    expect(minesUnarmored({ ...base, partiallyArmored: 'sideRear' })).toBe(true);
+    expect(minesUnarmored({ ...base, partiallyArmored: 'rear' })).toBe(false);
+    expect(minesUnarmored({ ...base, partiallyArmored: 'turretRear' })).toBe(false);
+    expect(minesUnarmored({ af: { hull: { front: 1, side: 0, rear: 0 }, turret: base.af.turret } })).toBe(true);
+    // A side-and-rear-unarmored AFV takes the A-P attack on the ★ Vehicle line (DR 12: nothing), then any A-T attack eliminates it.
+    const SR = { ...(COUNTERS['ge.pzivf2'] as object), id: 'ge.testSideRear', partiallyArmored: 'sideRear' };
+    const { engine, state } = game([{ ...pz(), def: SR.id }, ...far], { dice: [6, 6, 1], counters: { [SR.id]: SR } });
+    let s = place(engine, state, 'ru', [mines('uN5', { ap: 8, at: 2 })]);
+    s = act(engine, s, { type: 'vmove.start', vehicle: 'pz' }).state;
+    const r = act(engine, s, { type: 'move.step', to: 'uN5' });
+    expect(vev(r.events).map((x) => [x.kind, x.effect])).toEqual([['ap', 'none'], ['atDr', 'attack'], ['at', 'wreck']]);
+  });
+
+  describe('an unarmored vehicle on the ★ Vehicle line (B28.42, B28.43, A7.308)', () => {
+    const TRUCK = { id: 'ge.testOpel', nationality: 'ge', name: 'Opel 6700', kind: 'vehicle', tracked: false, movementType: 'truck', mp: 28, groundPressure: 'normal', unarmored: true, af: { hull: { front: 0, side: 0, rear: 0 }, turret: { front: 0, side: 0, rear: 0 } }, turret: 'NT', targetSize: 'normal', mg: {}, cs: 8, ceDrm: 0, crewMorale: 7, cvp: 0, pp: 21 };
+    const drive = (dice: number[]) => {
+      const { engine, state } = game([{ ...pz(), def: TRUCK.id }, ...far], { dice: [...dice, ...Array(20).fill(6)], counters: { [TRUCK.id]: TRUCK } });
+      let s = place(engine, state, 'ru', [mines('uN5', { ap: 8, at: 2 })]);
+      s = act(engine, s, { type: 'vmove.start', vehicle: 'pz' }).state;
+      return act(engine, s, { type: 'move.step', to: 'uN5' });
+    };
+    const lines = (events: Ev[]) => events.filter((e) => e.type === 'asl.truck.vehicleLine').map((e) => e.payload as { kill: number; dr: number; effect: string });
+    const crew = (events: Ev[]) => events.filter((e) => e.type === 'asl.truck.collateral');
+
+    it('a DR equal to the 8 column\'s Kill 7 immobilizes it and its PRC are attacked Collaterally; no A-T dr follows', () => {
+      const r = drive([3, 4]);
+      expect(lines(r.events)).toEqual([expect.objectContaining({ kill: 7, dr: 7, effect: 'immobilized' })]);
+      expect(vev(r.events).map((x) => [x.kind, x.effect])).toEqual([['ap', 'immobilized']]);
+      expect(crew(r.events)).toHaveLength(1);
+      expect(r.state.pieces['pz']!.tags['immob']).toBe(true);
+    });
+
+    it('a DR above the Kill number does nothing, its PRC immune (B28.43); the A-T dr then may eliminate it', () => {
+      const r = drive([4, 4, 1]);
+      expect(lines(r.events)).toEqual([expect.objectContaining({ dr: 8, effect: 'none' })]);
+      expect(crew(r.events)).toHaveLength(0);
+      expect(vev(r.events).map((x) => [x.kind, x.effect])).toEqual([['ap', 'none'], ['atDr', 'attack'], ['at', 'wreck']]);
+    });
+
+    it('a DR below the Kill number wrecks it', () => {
+      const r = drive([2, 3]);
+      expect(vev(r.events).map((x) => [x.kind, x.effect])[0]).toEqual(['ap', expect.stringMatching(/wreck|burningWreck/)]);
+      expect(r.state.pieces['pz']!.tags['wreck']).toBe(true);
+    });
   });
 
   it('a fully-tracked AFV that gets through leaves a partial TB; driving out by another hexside it is attacked, and the TB then runs through the hex (B28.61, B13.421)', () => {

@@ -94,6 +94,31 @@ export function ordnanceOf(env: QueryEnv, p: Piece): GunDef | null {
   if (d.kind === 'vehicle') {
     // A vehicle's Main Armament (SK4 7.2) seen as a Gun: the vehicle piece is the weapon, its turret type the mount.
     if (!d.ma) return null;
+    // Full ASL: an Anti-Tank Rifle MA (the Carrier B's BATR, ASLRB British Vehicle Note Q): the ATR row of the To Hit Table
+    // and the ATR To Kill numbers, Vehicle Target Type and AP only, 12 hexes ("[12]TH"), its "1" Multiple ROF; no Starter
+    // Kit vehicle has one.
+    if (d.ma.type === 'ATR')
+      return {
+        id: d.id,
+        nationality: d.nationality,
+        kind: 'gun',
+        type: 'ATR',
+        caliber: d.ma.caliber,
+        ...(d.ma.rof ? { rof: d.ma.rof } : {}),
+        m: 0,
+        targetSize: 'normal',
+        mount: d.turret,
+        qsu: false,
+        gunshield: false,
+        ammo: { he: false, ap: true },
+        ...(d.ma.maxRange !== undefined ? { maxRange: d.ma.maxRange } : {}),
+        // "with one FP as Small Arms Fire" vs Personnel (ASLRB C13.24), fired as its IFE.
+        ...(d.ma.ife ? { ife: d.ma.ife } : {}),
+        noIntensive: true,
+        b: d.ma.b ?? 12,
+        repair: 1,
+        vehicle: true,
+      };
     return {
       id: d.id,
       nationality: d.nationality,
@@ -114,6 +139,31 @@ export function ordnanceOf(env: QueryEnv, p: Piece): GunDef | null {
       ...(d.ma.b !== undefined ? { b: d.ma.b } : {}),
       repair: 1,
       vehicle: true,
+    };
+  }
+  if (d.kind === 'sw' && d.vehicleSa) {
+    // Full ASL: a vehicle's ordnance Secondary Armament (ASLRB D1.34), a Gun of its own fired by the vehicle that holds it: a
+    // bow SA is NT, a turret SA turns with the MA's turret (the Starter Kit has no SA).
+    const h = p.loc.kind === 'held' ? env.state.pieces[p.loc.by] : undefined;
+    const hd = h ? defOf(env, h) : undefined;
+    return {
+      id: d.id,
+      nationality: d.nationality,
+      kind: 'gun',
+      type: d.vehicleSa.type,
+      caliber: d.ordnance?.caliber ?? 0,
+      ...(d.ordnance?.barrel ? { barrel: d.ordnance.barrel } : {}),
+      m: 0,
+      targetSize: 'normal',
+      mount: d.vehicleSa.mount === 'B' || hd?.kind !== 'vehicle' ? 'NT' : hd.turret,
+      qsu: false,
+      gunshield: false,
+      ammo: d.vehicleSa.ammo,
+      ...(d.vehicleSa.rof ? { rof: d.vehicleSa.rof } : {}),
+      ...(d.b !== undefined ? { b: d.b } : {}),
+      repair: 1,
+      vehicle: true,
+      sa: true,
     };
   }
   if (d.kind === 'sw' && d.latw) {
@@ -298,19 +348,33 @@ export function acquisitionsAt(env: QueryEnv, hex: HexId): { gun: Piece; type: '
 /**
  * A letter telling a side's Guns apart (A, B, C… by piece id, eliminated ones keeping theirs), so
  * each Gun's Acquired Target counters and fire can be traced to it on the board and in the log.
+ * The letters are dealt over the side's ordnance of the scenario's OB (public: the card lists it) as well as the pieces
+ * in play, so a hidden one, which the other side's view leaves out (SK4 6.4; ASLRB A12.3), shifts no letter there, and
+ * both sides read the same letter for each piece before and after it is revealed.
  */
 export function gunIdents(state: { pieces: Record<string, Piece> }, env: { statics: unknown }): Map<PieceId, string> {
   const out = new Map<PieceId, string>();
-  const bySide = new Map<string, Piece[]>();
-  for (const p of Object.values(state.pieces)) {
-    if (!isOrdnance(env as QueryEnv, p)) continue;
-    const list = bySide.get(p.side) ?? [];
-    list.push(p);
-    bySide.set(p.side, list);
-  }
-  for (const list of bySide.values()) {
-    list.sort((a, b) => (a.id < b.id ? -1 : 1)).forEach((p, i) => out.set(p.id, String.fromCharCode(65 + (i % 26)) + (i >= 26 ? String(Math.floor(i / 26)) : '')));
+  const bySide = new Map<string, Set<PieceId>>();
+  const add = (side: string, id: PieceId) => bySide.set(side, (bySide.get(side) ?? new Set()).add(id));
+  for (const p of Object.values(state.pieces)) if (isOrdnance(env as QueryEnv, p)) add(p.side, p.id);
+  const st = (env as { statics?: { scenario?: { forces?: OrderOfBattle[] }; counters?: Record<string, unknown> } }).statics;
+  (st?.scenario?.forces ?? []).forEach((force, fi) =>
+    force.units.forEach((u, ui) => {
+      for (let n = 1; n <= u.count; n++) {
+        const id = `${force.side}.${fi}.${ui}.${u.def}.${n}`;
+        const probe = (def: string, pid: string): Piece => ({ id: pid as PieceId, defId: def, side: force.side, loc: { kind: 'eliminated' }, tags: {} }) as Piece;
+        if (st?.counters?.[u.def] && isOrdnance(env as QueryEnv, probe(u.def, id))) add(force.side, id as PieceId);
+        (u.withSw ?? []).forEach((sw, si) => {
+          if (st?.counters?.[sw] && isOrdnance(env as QueryEnv, probe(sw, `${id}.sw${si + 1}`))) add(force.side, `${id}.sw${si + 1}` as PieceId);
+        });
+      }
+    }),
+  );
+  for (const ids of bySide.values()) {
+    [...ids].sort((a, b) => (a < b ? -1 : 1)).forEach((id, i) => out.set(id, String.fromCharCode(65 + (i % 26)) + (i >= 26 ? String(Math.floor(i / 26)) : '')));
   }
   return out;
 }
+/** A force of the scenario's OB, as `gunIdents` reads it (the ids `forcePieceIds` gives its pieces). */
+type OrderOfBattle = { side: string; units: { def: string; count: number; withSw?: string[] }[] };
 export const gunIdent = (env: QueryEnv, g: Piece): string => gunIdents(env.state, env).get(g.id) ?? '';

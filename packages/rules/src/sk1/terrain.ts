@@ -120,8 +120,9 @@ export const terrainOf = (env: QueryEnv, loc: HexId | LocId): TerrainDef => {
   return t;
 };
 
-export const hasFeature = (env: QueryEnv, hex: HexId, f: string) =>
-  statics(env).map.hex(hex)?.features.some((x) => x === f || x.startsWith(`${f}:`)) ?? false;
+/** A hex's printed feature; a feature is the whole hex's, so an upper Location (`xN5:1`) reads its hex's. */
+export const hasFeature = (env: QueryEnv, hex: HexId | LocId, f: string) =>
+  statics(env).map.hex(hexOfLoc(hex))?.features.some((x) => x === f || x.startsWith(`${f}:`)) ?? false;
 
 export const isRoadHex = (env: QueryEnv, hex: HexId) => hasFeature(env, hex, 'road');
 /** Whether a map hex is in play (S36: the boards a secret game length leaves out are not). */

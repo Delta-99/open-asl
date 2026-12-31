@@ -29,3 +29,24 @@ describe('deadlineFor', () => {
     expect((deadlineFor({ pace: 'live' }, turn, 0, now, now + 4200).at as Timestamp).toMillis()).toBe(now + 10 * MIN);
   });
 });
+
+describe('setup clocks', () => {
+  const now = Date.UTC(2026, 11, 28, 20, 0);
+  it("opens a scenario's setup on the setup clock, scaled by its profile", async () => {
+    const { PLAYABLE_SCENARIOS } = await import('@asl/content');
+    const { firstDeadline } = await import('../src/lib/clock');
+    const base = PLAYABLE_SCENARIOS.find((s) => !s.clock && !s.campaign)!;
+    const d = firstDeadline({ pace: 'live', seed: 'x' }, base)!;
+    expect(d.class).toBe('setup');
+    const left = (d.at as Timestamp).toMillis() - Date.now();
+    expect(left).toBeGreaterThan(19 * MIN);
+    expect(left).toBeLessThanOrEqual(20 * MIN);
+    const long = firstDeadline({ pace: 'live', seed: 'x' }, { ...base, clock: { setup: 2.25 } })!;
+    expect((long.at as Timestamp).toMillis() - Date.now()).toBeGreaterThan(44 * MIN);
+  });
+  it('a setup decision gets 20 minutes live', () => {
+    const setup = { ...turn, deadlineClass: 'setup' } as Decision;
+    expect((deadlineFor({ pace: 'live' }, setup, 0, now).at as Timestamp).toMillis()).toBe(now + 20 * MIN);
+    expect((deadlineFor({ pace: 'live' }, setup, 0, now, now, { setup: 2.25 }).at as Timestamp).toMillis()).toBe(now + 45 * MIN);
+  });
+});

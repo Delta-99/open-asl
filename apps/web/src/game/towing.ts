@@ -1,5 +1,5 @@
 import type { Action, HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
-import { coveredArc, gun, hookSmcGroups, isLimbered, locOf, mmc, neverMoves, pieceLabel, porteeGunOf, smc, smcCrewGroups, swHeldBy, towBarred, towedGunOf, unhookSmcGroups, vehicle } from '@asl/rules';
+import { afvRidersOf, coveredArc, gun, hookSmcGroups, isLimbered, locOf, mmc, neverMoves, passengersOf, pieceLabel, porteeGunOf, smc, smcCrewGroups, swHeldBy, towBarred, towedGunOf, unhookSmcGroups, vehicle } from '@asl/rules';
 import { t } from '../i18n';
 
 /**
@@ -121,7 +121,9 @@ export function hookEntries(env: QueryEnv, v: Piece, check: Check): TowEntry[] {
 /** A vehicle not yet moved this MPh: its crew may abandon it (D5.41), unhooking a towed Gun as it does. */
 export function abandonEntries(env: QueryEnv, v: Piece, check: Check): TowEntry[] {
   if (v.tags['abandoned']) return [];
-  const out = [entry(t('screen.towing.abandon', { vehicle: name(env, v) }), t('screen.towing.abandonHint'), check({ type: 'vehicle.abandon', vehicle: v.id }), { action: { type: 'vehicle.abandon', vehicle: v.id } })];
+  // Its Passengers/Riders are not crew: they stay aboard (D5.41; a broken Passenger routs out beneath it, D6.1).
+  const hint = afvRidersOf(env, v.id).length ? 'screen.towing.abandonHintRiders' : passengersOf(env, v.id).length ? 'screen.towing.abandonHintPassengers' : 'screen.towing.abandonHint';
+  const out = [entry(t('screen.towing.abandon', { vehicle: name(env, v) }), t(hint), check({ type: 'vehicle.abandon', vehicle: v.id }), { action: { type: 'vehicle.abandon', vehicle: v.id } })];
   const towed = towedGunOf(env, v.id);
   if (towed) {
     const current = coveredArc(towed);

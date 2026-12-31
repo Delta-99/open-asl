@@ -17,6 +17,7 @@ import { isTi, laborTag, parseLabor, tiIllegal } from './labor';
 import { onWire, ownHiddenWire, wireKnownTo } from './wire';
 import { bunkerMove } from './pillboxes';
 import { noteOriginalDr } from '../common/dice';
+import { vehicleColumn } from './vehicleColumns';
 
 /*
  * Foxholes and trenches in play, and Entrenching (ASLRB B27; full ASL only).
@@ -169,6 +170,8 @@ function placeBeneath(ctx: Ctx, units: PieceId[], hex: HexId, beneath: boolean, 
 
 /** Why an entrenching attempt may not be made in `hex` at all (B27.1, B23.5, B27.12, B27.51), or null; a pillbox hex may take one (B30.8). */
 export function entrenchHexIllegal(env: QueryEnv, hex: HexId): string | null {
+  // E3.743: "Foxholes may not be dug (B27.11) during Extreme Winter."
+  if (statics(env).scenario.ssr.some((s) => s.module === 'extreme-winter')) return 'No foxholes may be dug during Extreme Winter (ASLRB E3.743)';
   const why = counterTerrainIllegal(env, { kind: 'foxhole', hex, hidden: false, capacity: 1 });
   if (why) return why;
   const c = entrenchmentAt(env, hex);
@@ -515,14 +518,22 @@ export const aslEntrenchmentsModule: RuleModule = {
     const vehicleBarred = (env: QueryEnv, vid: PieceId, c: FortRecord | null): string | null => {
       if (!c) return null;
       if (c.kind === 'ditch') return `No vehicle may enter an A-T Ditch (${c.hex}; ASLRB B27.56)`;
-      if (c.kind === 'trench' && !vehicle(env, pieceOf(env, vid))?.tracked) return `Wheeled vehicles and halftracks may not enter a trench hex (${c.hex}; ASLRB B27.55)`;
+      // An Aerosan may: its Movement Table gives a Trench 1 + COT and a Wreck Check (ASLRB D17.22).
+      const d = vehicle(env, pieceOf(env, vid));
+      if (c.kind === 'trench' && !d?.tracked && d?.movementType !== 'aerosan') return `Wheeled vehicles and halftracks may not enter a trench hex (${c.hex}; ASLRB B27.55)`;
       return null;
     };
-    /** B27.43: a foxhole slows an Armored Car (2 MP + COT); a tracked vehicle pays nothing for it. */
-    const foxholeSlows = (env: QueryEnv, vid: PieceId, c: FortRecord): boolean => {
+    /**
+     * B27.43: the MP a foxhole adds by the Terrain Chart's column (row 27): an Armored Car 2 + COT, a truck 4 + COT, a
+     * Fully Tracked vehicle or a halftrack the COT alone (ASLRB D2.1), a wagon 1 + COT (MF, D12.1).
+     */
+    const foxholeMp = (env: QueryEnv, vid: PieceId, c: FortRecord): number => {
       const d = vehicle(env, pieceOf(env, vid));
-      return c.kind === 'foxhole' && !!d && !d.tracked && !d.unarmored;
+      if (c.kind !== 'foxhole' || !d) return 0;
+      const col = vehicleColumn(d);
+      return col === 'ac' ? 2 : col === 'truck' ? 4 : col === 'horseDrawn' ? 1 : 0;
     };
+    const foxholeSlows = (env: QueryEnv, vid: PieceId, c: FortRecord): boolean => foxholeMp(env, vid, c) > 0;
     r.contribute({
       id: 'asl.ent.ditchVehicle',
       query: 'vehicle.stepIllegal',
@@ -545,7 +556,8 @@ export const aslEntrenchmentsModule: RuleModule = {
     // B27.52: "Any vehicle beneath a trench counter is considered HD, but may not change its VCA or expend a Start MP" (HD:
     // `asl/hullDown.ts`). Nor may it attempt Motion (Q&A [K33] to B27.52 & D2.401), or pivot its hull to fire (an NT
     // vehicle's CA is its VCA, C3.22); the turret turns freely (D4.221 "the vehicle's TCA may be"). The Infantry in its
-    // Location get no +1 from it (D9.3: "that AFV/wreck is entrenched (B27.52)"); its Hindrance is unchanged. The pivot to
+    // Location get no +1 from it (D9.3: "that AFV/wreck is entrenched (B27.52)"), and it creates no LOS Hindrance (D9.4 "or if
+    // entrenched/Dug-In", `asl/dugIn.ts`). The pivot to
     // fire is refused with every other hull turn, by `vehicle.cannotTurn` (`hullTurnRefusal`).
     const trenchVehicle = (env: QueryEnv, id: PieceId) => isEntrenchedVehicle(env, env.state.pieces[id]);
     r.contribute({ id: 'asl.ent.vehicleNoStart', query: 'vehicle.cannotStart', ref: 'ASLRB B27.52', apply: (v, { vehicle: id }, env) => v ?? (trenchVehicle(env, id) && env.state.pieces[id]!.side === env.state.attacker && env.state.phase === 'MPh' ? 'Beneath the trench: no Start MP (ASLRB B27.52)' : null) });
@@ -557,15 +569,15 @@ export const aslEntrenchmentsModule: RuleModule = {
     // Costs Chart (Terrain Chart row 27) gives an Armored Car 2 MP + COT, a fully-tracked vehicle the COT alone, and no
     // Bog Check on the foxhole line. A foxhole the vehicle's side knows of (its own hidden one too: A12.33's free entry is
     // Infantry's, Q&A [K33] to A12.33 "This is not the case for vehicles", as for Wire) costs it the 2 MP; one it cannot
-    // know of is found by the attempt above. The chart's other vehicle types (Truck 4 + COT, Motorcycle 2 + COT,
-    // Halftrack COT, Cavalry and Horse Drawn 1 + COT) have no counters yet: only an armored, non-tracked vehicle pays.
+    // know of is found by the attempt above. A truck pays 4 + COT and a halftrack the COT alone (row 27); Motorcycle 2 +
+    // COT, Cavalry and Horse Drawn 1 + COT come with those units.
     r.contribute({
       id: 'asl.ent.foxholeVehicleMp',
       query: 'vehicle.extraMp',
       ref: 'ASLRB B27.43',
       apply(v, { vehicle: vid, hex }, env) {
         const c = entrenchmentKnownTo(env, hex, pieceOf(env, vid).side);
-        return c && foxholeSlows(env, vid, c) ? v + 2 : v;
+        return c ? v + foxholeMp(env, vid, c) : v;
       },
     });
     // B27.55: a fully-tracked vehicle enters a trench hex at the COT of its other terrain, is never beneath the trench, and
@@ -751,7 +763,8 @@ export const aslEntrenchmentsModule: RuleModule = {
       label: ({ attack, unit }, env) => {
         const p = pieceOf(env, unit);
         const c = p.loc.kind === 'hex' ? entrenchmentAt(env, p.loc.hex) : null;
-        const notes = [`+${attack.ordnance?.oba ? 4 : 2} TEM (${c ? entName(c) : 'entrenchment'}${attack.ordnance?.oba ? ' vs OBA' : ''})`];
+        const four = !!attack.ordnance?.oba || !!attack.ovr;
+        const notes = [`+${four ? 4 : 2} TEM (${c ? entName(c) : 'entrenchment'}${attack.ordnance?.oba ? ' vs OBA' : attack.ovr ? ' vs OVR' : ''})`];
         const hex = hexOfLoc(attack.target);
         const tem = env.query('hex.tem', { hex: attack.target }, 0);
         if (!attack.ordnance?.airBurst && tem > 0) notes.push(`not with the +${tem} ${terrainOf(env, hex).name} TEM`);
@@ -769,9 +782,9 @@ export const aslEntrenchmentsModule: RuleModule = {
       apply(v, { attack, unit }, env) {
         const hex = hexOfLoc(attack.target);
         const tem = env.query('hex.tem', { hex: attack.target }, 0);
-        // +4 against an OBA attack (B27.3, C1.52); the OVR's +4 waits for vehicle Overrun (D7). A scenario's off-board mortar
-        // special rule is no C1 OBA and takes the +2.
-        let drm = v + (attack.ordnance?.oba ? 4 : 2) - Math.max(0, elevationReduction(env, attack, hex));
+        // +4 against an OBA attack (B27.3, C1.52) and an OVR (B27.3, D7.15; none for a FT-only OVR, which `partsFt` leaves
+        // out). A scenario's off-board mortar special rule is no C1 OBA and takes the +2.
+        let drm = v + (attack.ordnance?.oba || attack.ovr ? 4 : 2) - Math.max(0, elevationReduction(env, attack, hex));
         // Not cumulative with other positive TEM (B27.3); an Air Burst's -1 stays (B13.3), as does FFNAM (A8.2's example).
         if (!attack.ordnance?.airBurst) drm -= Math.max(0, tem);
         // No Height Advantage against a unit with a positive TEM (B10.31): the +1 was added for an Open Ground hex.

@@ -295,7 +295,7 @@ describe('C10.111: five SMC equal a crew', () => {
     const { engine, state } = bed({ pieces: [...five(), tr], enemyHex: 'uN7' });
     let s = pass(engine, play(engine, state, { type: 'vmove.begin', vehicle: 'tr' }));
     const hooks = engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook');
-    expect(hooks).toEqual([expect.objectContaining({ gun: 'gun', smc: ['l2', 'l3', 'l4', 'l5'] })]);
+    expect(hooks).toEqual([expect.objectContaining({ gun: 'gun', smc: ['l2', 'l3', 'l4', 'l5'] }), expect.objectContaining({ gun: 'gun', smc: ['l2', 'l3', 'l4', 'l5'], load: true })]);
     expect(check(engine, s, { type: 'tow.hook', vehicle: 'tr', gun: 'gun' })).toMatch(/five SMC/);
     const r = act(engine, s, { type: 'tow.hook', vehicle: 'tr', gun: 'gun', smc: ['l2', 'l3', 'l4', 'l5'], load: true });
     expect(moveState(engine.env(r.state))?.stopped).toEqual(expect.arrayContaining(['l1', 'l2', 'l3', 'l4', 'l5']));

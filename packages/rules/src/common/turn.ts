@@ -77,9 +77,7 @@ function nextPlayerTurn(ctx: Ctx): boolean {
   const { turns, halfFinalTurn } = gameTurns(ctx);
   const over = nextTurn > turns || (halfFinalTurn && nextTurn === turns && nextAttacker !== first);
   if (over) {
-    ctx.proc<GameSettleEndFn>(GAME_SETTLE_END)(ctx);
-    const winner = ctx.query('game.winner', { reason: 'end of game' }, null);
-    ctx.endGame({ winner, reason: 'scenario end' });
+    ctx.proc<ScenarioEndFn>(SCENARIO_END)(ctx);
     return false;
   }
   ctx.emit('turn.playerTurn', { turn: nextTurn, attacker: nextAttacker });
@@ -110,6 +108,13 @@ export type GameSettleEndFn = (ctx: Ctx) => void;
  * goes straight to the first phase; the scenario rules wrap it to begin Player Turn 1 as they do once a setup is placed.
  */
 export const GAME_BEGIN = 'game.begin';
+/**
+ * (ctx) => void — the last Player Turn of the scenario has been played. By default the game ends: the scenario's end is
+ * settled (`GAME_SETTLE_END`) and its victory conditions name the winner. A Campaign Game goes on to its Refit Phase
+ * instead, and ends only after the last CG Date (`campaign/campaign.ts`).
+ */
+export const SCENARIO_END = 'game.scenarioEnd';
+export type ScenarioEndFn = (ctx: Ctx) => void;
 export type GameBeginFn = (ctx: Ctx) => void;
 
 export const inPhase = (env: QueryEnv, phase: string) => env.state.phase === phase;
@@ -137,6 +142,11 @@ export const turnModule: RuleModule = {
     // next is the `turn.phaseDone` procedure, which multi-step phases wrap.
     r.procedure<GameSettleEndFn>(GAME_SETTLE_END, () => () => {});
     r.procedure<GameBeginFn>(GAME_BEGIN, () => (ctx) => advancePhase(ctx));
+    r.procedure<ScenarioEndFn>(SCENARIO_END, () => (ctx) => {
+      ctx.proc<GameSettleEndFn>(GAME_SETTLE_END)(ctx);
+      const winner = ctx.query('game.winner', { reason: 'end of game' }, null);
+      ctx.endGame({ winner, reason: 'scenario end' });
+    });
     r.procedure<PhaseDoneFn>(PHASE_DONE, () => (ctx) => {
       if (ctx.state.decisions.length === 0) advancePhase(ctx);
     });

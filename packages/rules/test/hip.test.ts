@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Ctx, Engine, GameState, RuleModule } from '@asl/engine';
 import { FP, inCoveredArc, isVisibleTo, redactState, sk2CoreModules, statics, type FireDeclaration, type FireMode, type ResolveFireFn } from '../src';
+import { sk3CoreModules } from '../src/sk3';
 import { GE_VS_BR, act, makeEngine } from './fixtures';
 
 const testFire: RuleModule = {
@@ -169,6 +170,17 @@ describe('Hidden Initial Placement (SK4 6.4)', () => {
     }
     expect(s.pieces['g40']!.tags['hip']).toBeUndefined();
     expect(s.pieces['c1']!.tags['hip']).toBeUndefined();
+  });
+
+  it('is found in Open Ground by an enemy vehicle in Good Order, one neither Shocked nor Stunned (SK4 6.4, glossary)', () => {
+    const seen = (tags: Record<string, unknown>) => {
+      const { state } = makeEngine({ scenario: GE_VS_BR, extra: [...sk2CoreModules, ...sk3CoreModules], startPhase: 'MPh', pieces: [...hidden('yM5'), { id: 'v', def: 'ge.pzivf2', side: 'ge', hex: 'yI5', tags: { vca: 1, ca: 1, ...tags } }, { id: 'e1', def: 'ge.467', side: 'ge', hex: 'yGG10' }] });
+      return state.pieces['g40']!.tags['hip'] === undefined;
+    };
+    expect(seen({})).toBe(true);
+    expect(seen({ shock: 'shock' })).toBe(false);
+    expect(seen({ stun: 'fresh' })).toBe(false);
+    expect(seen({ wreck: true })).toBe(false);
   });
 
   it('turns back enemy Infantry that tries to enter its hex in the MPh: the Gun is revealed and may fire on them where they stand', () => {

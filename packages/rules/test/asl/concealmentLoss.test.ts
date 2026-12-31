@@ -88,11 +88,13 @@ describe('A12.1 with A12.34: a hidden Gun in Open Ground and a crewed AFV in its
     const s = act(engine, state, { type: 'endPhase' } as never).state;
     expect(s.pieces['g75']!.tags['hip']).toBe(true);
   });
-  it('the Starter Kit keeps SK4 6.4\'s Good Order enemy MMC/SMC: the AFV does not', () => {
+  it('the Starter Kit: so does the AFV, in Good Order while neither Shocked nor Stunned (SK4 6.4, glossary)', () => {
     const SK: RuleModule[] = [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, testActs];
-    const { engine, state } = bed(pieces(t34('zK9')), { phase: 'MPh', modules: SK });
-    const s = act(engine, state, { type: 'endPhase' } as never).state;
-    expect(s.pieces['g75']!.tags['hip']).toBe(true);
+    for (const [tags, hides] of [[{}, undefined], [{ shock: 'shock' }, true], [{ stun: 'fresh' }, true]] as const) {
+      const { engine, state } = bed(pieces(t34('zK9', tags)), { phase: 'MPh', modules: SK });
+      const s = act(engine, state, { type: 'endPhase' } as never).state;
+      expect(s.pieces['g75']!.tags['hip']).toBe(hides);
+    }
   });
 });
 

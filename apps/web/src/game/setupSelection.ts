@@ -1,15 +1,13 @@
 import type { HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { gun, gunBuildingIllegal, hexOfLoc, mmc, placementIllegal, weaponDropIllegal } from '@asl/rules';
+import { gun, gunBuildingIllegal, gunSetupHolderIllegal, hexOfLoc, isPlacementHex, mmc, placementIllegal, statics, weaponDropIllegal } from '@asl/rules';
 
 type Assignments = Record<PieceId, PieceId>;
 
-/** A Gun needs an MMC at setup (SK4 1.2.6). Check before offering a carrier, not just at confirmation. */
+/** A Gun needs a MMC at setup (SK4 1.2.6), as the engine's setup check says. Checked before a carrier is offered, not just at confirmation. */
 export function setupWeaponIllegal(env: QueryEnv, side: SideId, units: Piece[], placed: Record<PieceId, HexId>, assigned: Assignments, sw: PieceId, holder: PieceId) {
   const weapon = env.state.pieces[sw]!;
   if (gun(env, weapon)) {
-    if (!mmc(env, env.state.pieces[holder]!)) return 'Only a MMC may possess a Gun';
-    const location = placed[holder];
-    const why = location && gunBuildingIllegal(env, weapon, location);
+    const why = gunSetupHolderIllegal(env, weapon, env.state.pieces[holder]!, placed[holder]);
     if (why) return why;
   }
   return weaponDropIllegal(env, side, units, placed, assigned, sw, holder);
@@ -114,4 +112,16 @@ export function planSetupMove({ env, side, units, weapons, placed, assigned }: D
     carriers[sw] = recipient.id;
   }
   return { placements: next, assignments: carriers };
+}
+
+/**
+ * What to tell a player whose click cannot place an entering unit (reinforcements wait in the offboard hexes along their
+ * entry edge): `pickFirst` for a hex they may wait in clicked with no counter picked up, `waitOffboard` for a map hex clicked
+ * with one. Null where the click needs no such word. `units`: the counter picked up with its group, else those still to place.
+ */
+export function offboardClickHint(env: QueryEnv, units: Piece[], picked: boolean, hex: HexId): 'pickFirst' | 'waitOffboard' | null {
+  const fits = units.some((p) => isPlacementHex(env, p, hex));
+  if (!picked) return fits ? 'pickFirst' : null;
+  // A force the card has appear on map hexes is placed on them (ASLRB A2.51): no waiting off the map for it.
+  return units.length && !fits && !units.some((p) => p.tags['appearHexes'] !== undefined) && statics(env).map.hex(hex) ? 'waitOffboard' : null;
 }

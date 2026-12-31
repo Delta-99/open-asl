@@ -1,3 +1,4 @@
+import { GAME_EXTENSION as ext } from '../commercial';
 import type { Decision } from '@asl/engine';
 import { formatLeft } from '@asl/platform';
 import { czWindowBar } from '../game/czWindowsModel';
@@ -54,5 +55,10 @@ export function playBar(o: PlayBarInput): string {
   const clock = o.left === null ? '' : ` · ${o.window ? (expired ? t('match.matchBar.timeUp') : t('match.matchBar.seconds', { n: Math.ceil(o.left / 1000) })) : expired ? t('match.matchBar.outOfTime') : formatLeft(o.left)}`;
   if (o.window) return `${czWindowBar(o.decision, owner !== null && owner === o.mySide, o.mySide === null && owner ? o.sideName(owner) : undefined)}${clock}`;
   if (owner === null) return '';
+  // A setup runs on a clock of its own (longer than a move's), as may a module's own step: the bar names which.
+  const cls = o.decision?.deadlineClass;
+  if (cls === 'setup') return `${owner === o.mySide ? t('match.matchBar.your.setup') : t('match.matchBar.waiting.setup', { name: o.seatName(owner) })}${clock}`;
+  const own = cls ? ext.deadlineText(cls, owner === o.mySide, o.seatName(owner)) : null;
+  if (own) return `${own}${clock}`;
   return `${owner === o.mySide ? t('match.matchBar.yourMove') : t('match.matchBar.waitingFor', { name: o.seatName(owner) })}${clock}`;
 }

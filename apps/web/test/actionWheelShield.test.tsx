@@ -109,4 +109,28 @@ describe('the action wheel shields what lies under it', () => {
     expect(hits).toEqual([]);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('the "nothing to do" note goes on its own though the screen under it re-renders (a new onClose each time)', () => {
+    // The game screen re-renders every second (a clock) and hands the note a fresh closure each time: had each render
+    // restarted the note's timer, it would stay up for good, and its shield would swallow the next click on the panel.
+    vi.useFakeTimers();
+    try {
+      host = document.createElement('div');
+      document.body.appendChild(host);
+      root = createRoot(host);
+      let closed = 0;
+      const render = () => act(() => root!.render(createElement(ActionWheel, { at: { x: 100, y: 100 }, title: 'uC1', items: [], onClose: () => (closed += 1) })));
+      render();
+      for (let i = 0; i < 5; i++) {
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+        render();
+      }
+      expect(closed).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
+

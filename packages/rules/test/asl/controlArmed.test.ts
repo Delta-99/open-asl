@@ -81,6 +81,14 @@ describe('Armed units gain and deny Control (A26.11, Index "Armed")', () => {
     }
   });
 
+  it('a T-34 in Bypass of the building (D2.3) denies its hex, not the building', () => {
+    const g = game([ge('g', 'zM3'), { id: 't', def: 'ru.T34M41', side: 'ru', hex: 'zK6', tags: { vca: 0, ca: 0, vbm: 'zK6:0:1' } }, ru('r', 'zO3')]);
+    let s = put(g, g.state, 'g', 'zK6');
+    expect(ctl(g, s).hexes['zK6']).not.toBe('ge');
+    s = put(g, s, 'g', 'zK5');
+    expect(ctl(g, s).buildings['K5']).toBe('ge');
+  });
+
   it('a wrecked vehicle denies nothing', () => {
     const g = game([ge('g', 'zM3'), { id: 't', def: 'ru.T34M41', side: 'ru', hex: 'zK6', tags: { wreck: true } }, ru('r', 'zO3')]);
     const s = put(g, g.state, 'g', 'zK6');

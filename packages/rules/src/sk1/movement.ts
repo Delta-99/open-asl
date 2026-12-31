@@ -1,7 +1,7 @@
 import type { Action, Ctx, Decision, DiceRoll, HexId, Piece, PieceId, QueryEnv, RuleModule, Scalar, SideId } from '@asl/engine';
 import { hasLeftMap, byId, defOf, hexOf, isFixedWeapon, isVehicleDef, otherSide, personnelAt, statics, swHeldBy, unpossessedSwAt } from '../common/pieces';
 import { AP, type PaatcFn } from './advance';
-import { isVisibleTo, knownEnemyAt, knownEnemyUnits, visibleEnemyAt } from './known';
+import { isVisibleTo, knownEnemyOccupantsAt, knownEnemyUnits, visibleEnemyAt } from './known';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { FP, areaFireColumn, attackFp, buildAttack, directorsOf, firerLos, discloseDrm, iftColumn, simpleDeclarations, withoutSecrets, type FireAttackCtx, type FireDeclaration, type FireMode, type FireOutcome, type ResolveFireFn, type ApplyResultFn, weaponRange } from './fire';
 import { P as MP, type FlushFn, type UnitFn } from './morale';
@@ -28,14 +28,27 @@ import {
   actionIllegal,
   ppOf,
   dcUserXPenalty,
+  inMelee,
 } from './status';
-import { MOVE, firstFireTargets, moveLoc, moveState } from './moveState';
+import { MOVE, firstFireTargets, moveLoc, moveState, firstFireShotTargets } from './moveState';
 import { LEVEL_CHANGE_MF, adjacentFor, adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locKey, locOf, locationAt, locationsOf, parseLoc, type LocId, type SubLoc } from '../common/location';
 import { SMOKE12, inPlay, inSmoke, isOrchardRoad, isRoadHex, isWoodsRoad, smokeDrmAt, smokeGrenades, terrainOf } from './terrain';
 import { drNeeded, noteOriginalDr } from '../common/dice';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /** Whether `unit` may receive a leader MF bonus at all (full ASL: Cavalry may not, ASLRB A13.3); yes in the Starter Kit. */
+    'move.leaderBonusOk': { ctx: { unit: PieceId }; value: boolean };
+    /**
+     * Whether `unit`, in a Melee Location, may still move out of it (full ASL: mounted Cavalry and bicyclists are not
+     * locked in Melee, ASLRB A11.15, A11.71). No in the Starter Kit: a unit in Melee does not move.
+     */
+    'move.meleeFree': { ctx: { unit: PieceId }; value: boolean };
+    /**
+     * Whether a road step from the stack's hex into `to` keeps the road bonus (SK1 3.3); full ASL weather takes it away off
+     * plowed roads in snow (ASLRB E3.723, E3.733) and on unpaved roads in Mud (E3.6). Yes in the Starter Kit.
+     */
+    'move.roadBonusStep': { ctx: { ms: MoveState; to: LocId }; value: boolean };
     /** Whether a leader may give an MMC moving with him the leader MF bonus (SK1 3.3: any leader; ASLRB A4.12 adds the same nationality). */
     'move.leaderBonusFrom': { ctx: { leader: PieceId; unit: PieceId }; value: boolean };
     /**
@@ -52,6 +65,11 @@ declare module '@asl/engine' {
      * (ASLRB A15.43). The Starter Kit leaves the list as built.
      */
     'move.startList': { ctx: Record<string, never>; value: MoveStartOption[] };
+    /**
+     * The units that must start with `unit` (full ASL: the Riders of one Horse, ASLRB A13.32; of one bicycle, D15.1), so that
+     * `legal()` offers them as a group when none may start alone. The Starter Kit has none.
+     */
+    'move.startCompanions': { ctx: { unit: PieceId }; value: PieceId[] };
     /** Why `stopping` may not stop where the moving stack stands while the rest go on, beyond the base rules, or null (full ASL: a berserk charge, ASLRB A15.43). */
     'move.stopIllegal': { ctx: { ms: MoveState; stopping: PieceId[] }; value: string | null };
     /**
@@ -63,9 +81,14 @@ declare module '@asl/engine' {
      * The MF/MP a step of the moving stack into Location `to` costs (`declared`: extra MP a vehicle announces, SK4
      * 3.3.2). `to` is a hex id at ground level; full ASL steps may name an upper building level ('uK4:1').
      */
-    'move.stepCost': { ctx: { ms: MoveState; to: LocId; declared?: number; woods?: boolean; bypass?: HexId[]; beneath?: boolean; noTb?: boolean; mines?: MineEntry; /** Full ASL: a shellhole hex entered at the Open Ground rate (ASLRB B2.4). */ openGround?: boolean }; value: number };
+    'move.stepCost': { ctx: { ms: MoveState; to: LocId; declared?: number; woods?: boolean; bypass?: HexId[]; beneath?: boolean; noTb?: boolean; mines?: MineEntry; /** Full ASL: a shellhole hex entered at the Open Ground rate (ASLRB B2.4). */ openGround?: boolean; /** Full ASL: the step is a vehicle's Overrun entry (ASLRB D7.1); never set in the Starter Kit. */ ovr?: boolean }; value: number };
     /** Full ASL: further `move.step` forms into `to` (a step that goes straight beneath an entrenchment, ASLRB B27.4); none in the Starter Kit. */
-    'move.stepVariants': { ctx: { ms: MoveState; to: LocId }; value: { type: 'move.step'; to: LocId; beneath?: true; noTb?: true; mines?: MineEntry; hexsides?: [number, number]; ovr?: OvrNtc; openGround?: true }[] };
+    'move.stepVariants': { ctx: { ms: MoveState; to: LocId }; value: { type: 'move.step'; to: LocId; beneath?: true; noTb?: true; mines?: MineEntry; hexsides?: [number, number]; ovr?: OvrNtc; openGround?: true; vovr?: VehicleOvrDecl }[] };
+    /**
+     * Full ASL: why the moving vehicle may not make its step into `to` as an Overrun (`decl`, ASLRB D7.1), or null. The Starter
+     * Kit has no Overrun: the default refuses it.
+     */
+    'move.vovrIllegal': { ctx: { ms: MoveState; to: LocId; decl: VehicleOvrDecl; bypass?: HexId[] }; value: string | null };
     /** Fields a rules module adds to a stack's state as it starts moving (full ASL: its entrenchment position); `{}` in the Starter Kit. */
     'move.startState': { ctx: { units: PieceId[] }; value: Partial<MoveState> };
     /** Full ASL: why a unit may not Recover a weapon (ASLRB B27.13: not across a foxhole's rim); null in the Starter Kit. */
@@ -124,11 +147,26 @@ declare module '@asl/engine' {
      */
     'move.residualHeld': { ctx: { ms: MoveState }; value: boolean };
     /**
+     * Whether a unit already attacked by Residual FP in a Location is attacked again by it once it has increased in strength
+     * (full ASL, ASLRB A8.2 EXC). SK1 3.3.1 names only the more-negative/less-positive DRM: false in the Starter Kit.
+     */
+    'move.residualAgainOnMoreFp': { ctx: { ms: MoveState }; value: boolean };
+    /**
      * Whether the defender's hidden units count toward `move.firstFireAvailable` (the Starter Kit: yes, as it always has).
      * Full ASL asks on a public condition for them instead (a Location where the card lets that side hide units), so the
      * offer's pause never tells that a hidden unit able to fire is there.
      */
     'move.firstFireCountsHidden': { ctx: Record<string, never>; value: boolean };
+    /**
+     * Why the DEFENDER may not pass its Defensive First Fire decision now, or null. The Starter Kit never refuses it; full ASL
+     * refuses it while a unit owes mandatory Reaction Fire against an Overrun (ASLRB D7.212, D7.221, D7.23).
+     */
+    'move.defPassRefusal': { ctx: { side: SideId }; value: string | null };
+    /**
+     * Whether a Defensive First Fire declaration is made as if its firers were marked Final Fire (FPF). Never in the Starter
+     * Kit; full ASL's Gun crew under ASLRB D7.23.
+     */
+    'move.fireAsFinal': { ctx: { decl: FireDeclaration }; value: boolean };
     /**
      * Why the moving stack may not step from its hex into the offboard hex `to`, leaving the map. The scenario's exit
      * rules answer (they own where and when a side may exit); with none, a stack never leaves the map.
@@ -136,6 +174,12 @@ declare module '@asl/engine' {
     'move.exitIllegal': { ctx: { ms: MoveState; to: HexId }; value: string | null };
     /** Why the moving stack may not end its move now (a Recalled AFV that can still head for its edge, SK4 7.10), or null. */
     'move.endIllegal': { ctx: { ms: MoveState }; value: string | null };
+    /**
+     * Why the vehicle taken up without starting (`vmove.begin`) may no longer be put back with `move.cancel`, or null: full
+     * ASL's Passengers/Riders firing Bounding First Fire at the outset of its MPh, which is part of its move (ASLRB D3.3).
+     * Null in the Starter Kit.
+     */
+    'move.cancelIllegal': { ctx: { ms: MoveState }; value: string | null };
     /** Full ASL: why `placer` may not Place a DC (ASLRB B26.45: not from on top of Wire); null in the Starter Kit. */
     'dc.placeIllegal': { ctx: { placer: PieceId; target: LocId }; value: string | null };
     /**
@@ -161,7 +205,13 @@ declare module '@asl/engine' {
      * Full ASL Bypass (ASLRB A4.3): the `move.step` actions that put the moving stack in Bypass of an obstacle hex, or take
      * it further round the one it is bypassing. The Starter Kit has no Bypass: none.
      */
-    'move.bypassSteps': { ctx: { ms: MoveState }; value: { type: 'move.step'; to: LocId; bypass: HexId[] }[] };
+    /** Full ASL: the targets in the moving stack's Location take no FFNAM/FFMO (Cavalry's -2 is not cumulative with them, ASLRB A13.5). */
+    'move.noFfnamFfmo': { ctx: { targets: PieceId[] }; value: boolean };
+    'move.bypassSteps': { ctx: { ms: MoveState }; value: { type: 'move.step'; to: LocId; bypass: HexId[]; vovr?: VehicleOvrDecl }[] };
+    /** The corner of `hex` a moving unit spends its MF/MP at: null for the centre dot (full ASL, a vehicle's CAFP in Bypass, ASLRB C6.15). */
+    'move.trailPoint': { ctx: { unit: PieceId; hex: HexId }; value: number | null };
+    /** Full ASL: the moving vehicle's VCA once an expenditure is made, kept with its trail entry (ASLRB C6.17 "in its current Target Facing"); null in the Starter Kit. */
+    'move.trailVca': { ctx: { unit: PieceId }; value: number | null };
     /**
      * Why a step is refused for Bypass reasons (ASLRB A4.3, A4.31, A4.32): a `bypass` step, or any step of a stack that is
      * in Bypass (only the obstacle of its hex or a hex at its corner may be entered from there). Null when it is not.
@@ -196,6 +246,12 @@ declare module '@asl/engine' {
      * every option a player has is reachable). False in the Starter Kit, whose list stays the plain starts.
      */
     'move.startOptionsListed': { ctx: Record<string, never>; value: boolean };
+    /**
+     * Whether a hex with a road through other terrain, beyond the Woods-Road and Orchard-Road, offers the same choice of the
+     * road or the other terrain to Infantry entering it across a road hexside (`woodsRoadChoice`). False in the Starter
+     * Kit; a module's Brush-Road answers true.
+     */
+    'move.roadTerrainChoice': { ctx: { to: HexId }; value: boolean };
   }
 }
 
@@ -211,6 +267,8 @@ const UNSEEN_NEED = [
   /^((?:Smoke|WP) grenades by \? into \S+) \(dr ≤ -?\d+\)$/,
   /^(MOL Check \?(?: \(Kindling\))?): dr ≤ -?\d+$/,
   /^(Motion attempt by \?) \(needs ≤ -?\d+\)$/,
+  // A smoke dispenser's type and Usage Number name the vehicle beneath a "?" (only a successful firing costs it, A12.2).
+  /^s[DMPN]\d+ (smoke by \?)$/,
 ];
 
 export interface MoveState {
@@ -287,6 +345,11 @@ export interface MoveState {
    * Starter Kit; a step to a new Location leaves them behind with `stopped`.
    */
   assaultVoided?: PieceId[];
+  /**
+   * Full ASL: a step held until the DEFENDER has had his Defensive First Fire at the Riders Bailing Out of the moving AFV
+   * before it (ASLRB D6.21, D6.24; `MOVE_BEFORE_STEP`). Never set in the Starter Kit.
+   */
+  heldStep?: StepAction;
   /** While still offboard: the virtual offboard hex the stack is in. */
   off?: HexId | null;
   allowance: Record<PieceId, number>;
@@ -312,12 +375,22 @@ export interface MoveState {
   firedNow?: { at: number; by: Record<PieceId, number> };
   /** Best (lowest) Residual FP DRM already suffered in this location; null if none. */
   residualDrmHere: number | null;
+  /**
+   * Full ASL: the Residual FP of the last Residual FP attack and its Location (ASLRB A8.2 EXC: an increase attacks again);
+   * read only while `residualDrmHere` is set and the stack is still in that Location.
+   */
+  residualFpAt?: { loc: LocId; fp: number };
   /** Some unit of the stack has attempted Smoke this MPh (kept for the frozen computer opponents). */
   smokeTried: boolean;
   /** The units that have attempted Smoke: "No unit may attempt to place Smoke grenades more than once per MPh" (SK1 3.3). */
   smokeTriedBy?: PieceId[];
   /** Units that started with a leader (2 MF bonus) — lose it if the leader leaves. */
   leaderBonus: PieceId[];
+  /**
+   * The MMC a leader of the stack lends his IPC to and the MF that saves it (SK1 4.0); passed to the one that goes on with
+   * him when the stack parts (`leaderBonusSplit`), and null once one that left him has used those MF.
+   */
+  ipcLent?: { to: PieceId; mf: number } | null;
   /**
    * Pending DC placement awaiting survival of Defensive First Fire (`vehicle`: predesignated against that AFV, SK4 4.3);
    * `target` is a LocId. `breach`: a full ASL Breach attempt (ASLRB B23.9221) against the hexside of `target` toward that
@@ -335,9 +408,18 @@ export interface MoveState {
    */
   dcPlacedHere?: { dc: PieceId; placer: PieceId };
   /** Every MF/MP expenditure this move, by the map hex it was made in (SK3: "MP spent in the firer's LOS"). */
-  trail?: { hex: HexId; mp: number }[];
+  trail?: {
+    hex: HexId;
+    mp: number;
+    /** Full ASL: the corner of `hex` the MP were spent at (a vehicle's CAFP in Bypass, ASLRB C6.15). */
+    at?: number;
+    /** Full ASL: a vehicle's VCA after the expenditure (an MP spent turning counts in the VCA it leaves, ASLRB C6.17). */
+    vca?: number;
+  }[];
   /** A vehicle on the move (SK3 3.3.2): its start/stop state; `allowance`/`spent` are MP. */
   vehicle?: VehicleMoveState;
+  /** Full ASL: the Infantry moving in a combined stack with the moving AFV (Armored Assault, ASLRB D9.31; `asl/armoredAssault.ts`). */
+  armoredAssault?: ArmoredAssaultState;
   /**
    * Full ASL: the stack is in Bypass of the obstacle in `hex` (ASLRB A4.3; `asl/bypass.ts`): the hexsides it has gone along
    * there this MPh (`sides`, 0–5 as in `hexCorners.ts`), the corner it has reached (`at`) and the hex's Bypass cost for one
@@ -365,6 +447,8 @@ export interface MoveState {
   board?: PieceId;
   /** Full ASL: the step being made is an Infantry OVR whose NTC this choice takes (ASLRB A4.15); never kept in the state. */
   ovrNtc?: OvrNtc;
+  /** Full ASL: the step being made is the moving vehicle's Overrun entry (ASLRB D7.1); never kept in the state. */
+  vovrDecl?: VehicleOvrDecl;
   /**
    * Full ASL: an Infantry OVR in progress (ASLRB A4.15–A4.152): the Location entered, the lone SMC there, the units that
    * entered (`units`) and where it stands (`evade`: the SMC's choice to come; `fire`: First Fire, then CC). Never set in
@@ -388,6 +472,30 @@ export interface BypassPos {
 }
 
 /** The vehicle part of a move (SK4 3.3.2), kept by the SK3 vehicle movement module. */
+/**
+ * Armored Assault (full ASL, ASLRB D9.31): the Infantry `units` moving with the AFV `afv` (the moving stack's vehicle), each
+ * with its MF `allowance` and `spent` as Infantry; `hex` where they stand. `cap`/`capSpent`: the most MF any of them started
+ * with and what that unit has spent along the AFV's path, which the AFV may not outrun though the Infantry leave it.
+ * `exposed`: they have entered a hex with it, so Defensive First Fire at the stack attacks them too (not on its start MP).
+ */
+export interface ArmoredAssaultState {
+  afv: PieceId;
+  units: PieceId[];
+  hex: HexId;
+  allowance: Record<PieceId, number>;
+  spent: Record<PieceId, number>;
+  leaderBonus: PieceId[];
+  doubleTime: boolean;
+  capUnit: PieceId;
+  cap: number;
+  capSpent: number;
+  exposed?: true;
+  /** Declared with Assault Movement (ASLRB A4.61, D9.31): no FFNAM, one hex, never all their MF. */
+  assault?: true;
+  /** The MF each of the Infantry has spent in the present Location: what Defensive First Fire may attack them again for (Q&A to A8.3 & D9.31). */
+  mfHere?: Record<PieceId, number>;
+}
+
 export interface VehicleMoveState {
   /** Paid its start MP (or began in Motion): may enter hexes and change its VCA. */
   started: boolean;
@@ -408,6 +516,8 @@ export interface VehicleMoveState {
   /** Bounding First Fire this MPh: the hex the first MA shot was fired from, and MP spent since the last shot (another is needed to fire again). */
   bffFrom?: HexId;
   sinceBff?: number;
+  /** Full ASL: weapon (an SA) → the `trail` length when it last fired Bounding First Fire (another MP is needed to fire again). Never set in the Starter Kit. */
+  weaponBffAt?: Record<PieceId, number>;
   /** The MA itself has fired Bounding First Fire this MPh (its MGs firing alone set only `bffFrom`); whether it kept ROF is the vehicle's `bffRof` tag. */
   maBff?: boolean;
   /** Tried its smoke dispenser this MPh. */
@@ -418,13 +528,48 @@ export interface VehicleMoveState {
   turned?: boolean;
   /** The map hex it began its MPh in (null offboard): a firer that saw it there gives no Restricted/Limited Aim (ASLRB C6.15). */
   origin?: HexId | null;
+  /** Full ASL: the corner of `origin` it began at, its CAFP in Bypass (ASLRB C6.15, D2.32). */
+  originAt?: number;
+  /** Full ASL: moving in Reverse since its last start (ASLRB D2.2, D2.23). */
+  reverse?: boolean;
+  /** Full ASL: made its Excessive Speed Breakdown DR this MPh (ASLRB D2.5: once per MPh). */
+  esbTried?: boolean;
+  /** Entered its hex by a Minimum Move at all its MP: it ends the MPh in Motion, no VCA change (SK4 3.3.2; ASLRB D2.15, D2.7). */
+  minimumMove?: boolean;
+  /**
+   * Full ASL: the VCA a change announced one hexspine at a time is heading for (ASLRB D2.11), and the DEFENDER's First Fire
+   * record when the last hexspine was spent: a shot at it in between leaves the rest of the change to the mover.
+   */
+  turnTo?: { vca: number; fired: string };
+  /**
+   * Full ASL: in Bypass, the direction (0-5) of the hexside its one MP VCA change at the CAFP now heads it along (ASLRB
+   * D2.33): its next move must go along that hexside. It is still at its old CAFP and Target Facing until it does.
+   */
+  vbmTurn?: number;
+  /**
+   * Full ASL: a VBM step refused for want of clearance left it with no MP to stop: it must attempt ESB to stop (Q&A to
+   * D2.3 & D2.5). Gone with the move.
+   */
+  vbmEsb?: true;
+  /**
+   * Full ASL: the `trail` length right after the vehicle entered its hex: while the trail is that long, the entry was its last
+   * expenditure, so an Overrun may still follow the A12.41 PAATC there (ASLRB A12.41, D7.1).
+   */
+  ovrEntry?: number;
+  /** Full ASL: the hex it has overrun since it last entered a hex: no other Overrun there until it leaves (ASLRB D7.14). */
+  ovrHex?: HexId;
 }
 
-export { firstFireTargets, moveLoc, moveState } from './moveState';
+export { firstFireTargets, moveLoc, moveState, firstFireShotTargets } from './moveState';
 /** Full ASL: a step into a minefield along its Trail Break (ASLRB B28.61) or with all MF to clear it (B24.74). */
 export type MineEntry = 'tb' | 'clear';
 /** Full ASL Infantry OVR (ASLRB A4.15): the leader takes the NTC for every MMC with him, or each MMC its own. */
 export type OvrNtc = 'leader' | 'each';
+/**
+ * Full ASL vehicular Overrun (ASLRB D7.1, D7.11): `prc`, the Passengers/Riders that add their FP (none when absent); `ftOnly`,
+ * the vehicle attacks with its FT alone (D7.15).
+ */
+export type VehicleOvrDecl = { prc?: PieceId[]; ftOnly?: true };
 
 export const FIRST_FIRE = 'firstFire';
 /**
@@ -514,7 +659,7 @@ export type MoveAction =
    * `bypass` (full ASL): in Bypass of the obstacle hex `to` along the hexsides it shares with these hexes, in order
    * (ASLRB A2.2 "R3-R4": `to` first); `to` the hex already bypassed goes further round it.
    */
-  | (Action & { type: 'move.step'; to: LocId; declared?: number; woods?: boolean; bypass?: HexId[]; beneath?: true; noTb?: true; /** Full ASL: into a minefield along its TB, or to clear it (ASLRB B28.61, B24.74). */ mines?: MineEntry; hexsides?: [number, number]; /** Full ASL Infantry OVR: who takes the NTC (ASLRB A4.15). */ ovr?: OvrNtc; /** Full ASL: into a shellhole hex at the Open Ground rate (ASLRB B2.4). */ openGround?: true; /** The units of the moving stack that make the step; the rest wait to move separately (SK1 3.3). */ units?: PieceId[] })
+  | (Action & { type: 'move.step'; to: LocId; declared?: number; woods?: boolean; bypass?: HexId[]; beneath?: true; noTb?: true; /** Full ASL: into a minefield along its TB, or to clear it (ASLRB B28.61, B24.74). */ mines?: MineEntry; hexsides?: [number, number]; /** Full ASL Infantry OVR: who takes the NTC (ASLRB A4.15). */ ovr?: OvrNtc; /** Full ASL: into a shellhole hex at the Open Ground rate (ASLRB B2.4). */ openGround?: true; /** Full ASL: the moving vehicle's entry is an Overrun (ASLRB D7.1). */ vovr?: VehicleOvrDecl; /** The units of the moving stack that make the step; the rest wait to move separately (SK1 3.3). */ units?: PieceId[] })
   | (Action & { type: 'move.stopUnits'; units: PieceId[] })
   | (Action & { type: 'move.split'; units: PieceId[] })
   | (Action & { type: 'move.end' })
@@ -615,7 +760,7 @@ function markHeldSwMoved(ctx: Ctx, u: PieceId) {
 
 const isLeader = (env: QueryEnv, id: PieceId) => !!smc(env, pieceOf(env, id));
 /** A leader whose presence earns `unit` the leader MF bonus (SK1 3.3, ASLRB A4.12). */
-const bonusLeader = (env: QueryEnv, leader: PieceId, unit: PieceId) => isLeader(env, leader) && env.query('move.leaderBonusFrom', { leader, unit }, true);
+const bonusLeader = (env: QueryEnv, leader: PieceId, unit: PieceId) => isLeader(env, leader) && env.query('move.leaderBonusOk', { unit }, true) && env.query('move.leaderBonusFrom', { leader, unit }, true);
 
 /** PP carried by a unit. */
 export const ppCarried = (env: QueryEnv, unit: PieceId) =>
@@ -630,17 +775,29 @@ const moveIpc = (env: QueryEnv, unit: PieceId, doubleTime: boolean) => Math.max(
  * too, SK1 3.3) or wounded.
  */
 function ipcFor(env: QueryEnv, unit: PieceId, stack: PieceId[], doubleTime: boolean, dtUnits?: PieceId[]): number {
+  const base = moveIpc(env, unit, doubleTime);
+  const loan = ipcLoan(env, stack, doubleTime, dtUnits);
+  return loan?.to === unit ? base + loan.ipc : base;
+}
+
+/** The IPC a leader of the stack lends, and the MMC that takes it: the one carrying the most excess PP. */
+function ipcLoan(env: QueryEnv, stack: PieceId[], doubleTime: boolean, dtUnits?: PieceId[]): { to: PieceId; ipc: number } | null {
   // Each unit's own Double Time: the whole stack's, or its own when only some Double Time.
   const dt = (id: PieceId) => (dtUnits ? dtUnits.includes(id) : doubleTime);
-  const base = moveIpc(env, unit, doubleTime);
-  if (isLeader(env, unit)) return base;
-  // The MMC carrying the most excess PP borrows the best lender's IPC.
+  // The best lender's IPC.
   const lent = Math.max(0, ...stack.filter((id) => isLeader(env, id) && isGoodOrder(env, pieceOf(env, id)) && ppCarried(env, id) === 0).map((id) => moveIpc(env, id, dt(id))));
-  if (lent === 0) return base;
+  if (lent === 0) return null;
   const mmcs = stack
     .filter((id) => mmc(env, pieceOf(env, id)))
     .sort((a, b) => ppCarried(env, b) - moveIpc(env, b, dt(b)) - (ppCarried(env, a) - moveIpc(env, a, dt(a))) || (a < b ? -1 : 1));
-  return mmcs[0] === unit ? base + lent : base;
+  return mmcs[0] !== undefined ? { to: mmcs[0], ipc: lent } : null;
+}
+
+/** `ipcLoan` as the MF it is worth to the unit that takes it: a PP over its IPC that no longer costs one. */
+function ipcLent(env: QueryEnv, stack: PieceId[], dt: Pick<MoveState, 'doubleTime' | 'dtUnits'>): NonNullable<MoveState['ipcLent']> | null {
+  const loan = ipcLoan(env, stack, dt.doubleTime, dt.dtUnits);
+  if (!loan) return null;
+  return { to: loan.to, mf: Math.min(loan.ipc, Math.max(0, ppCarried(env, loan.to) - moveIpc(env, loan.to, doubleTiming(dt, loan.to)))) };
 }
 
 /** Whether `unit` of the moving stack Double Times: the whole stack does, or it alone announced it (SK1 3.3). */
@@ -694,6 +851,11 @@ export const movementModule: RuleModule = {
     r.event<{ unit: PieceId; target: HexId; loc?: LocId; dr: number; placed: boolean; wp?: true }>({ type: 'sk1.move.smoke', apply() {} });
     /** A DC placement attempt (SK1 4.3), before any PAATC: the attempt itself costs a concealed placer its "?". */
     r.event<{ dc: PieceId; placer: PieceId; target: LocId }>({ type: 'sk1.move.dcAttempt', apply() {} });
+    /**
+     * A move taken back (`move.cancel`): the units, the tags it put back on each piece (a Gallop's CX on its Horse, full ASL
+     * A13.36) and the units whose Double Time declared before any MF was spent it took back (A4.5), for the log.
+     */
+    r.event<{ units: PieceId[]; tags: Record<PieceId, string[]>; doubleTime?: PieceId[] }>({ type: MOVE_CANCELLED_EVENT, apply() {} });
     r.event<{ state: MoveState | null }>({
       type: 'sk1.move.state',
       apply(d, p) {
@@ -748,6 +910,7 @@ export const movementModule: RuleModule = {
     r.procedure<MoveLeftInBypassFn>(MOVE_LEFT_IN_BYPASS, () => () => {});
     r.procedure<MoveSpentFn>(MOVE_SPENT, () => () => {});
     r.procedure<MoveHoldFn>(MOVE_BEFORE_FIRST_FIRE, () => () => false);
+    r.procedure<MoveStepHoldFn>(MOVE_BEFORE_STEP, () => () => false);
     // A successful Smoke grenade attempt: one more ½" counter in the hex (SK1 3.3).
     r.procedure<SmokePlaceFn>(MOVE_SMOKE_PLACE, () => (ctx, _ms, t) => {
       ctx.emit('hex.marker', { hex: t.target, key: 'smoke', value: smokeGrenades(ctx.state.hexMarkers[t.target]) + 1 });
@@ -873,7 +1036,7 @@ export const movementModule: RuleModule = {
           if (isBroken(p)) return `${id} is broken`;
           if (isPinned(p)) return `${id} is pinned`;
           // In Melee (a full ASL berserk unit, not in Good Order, still moves: it must charge, ASLRB A15.43).
-          if (!isGoodOrder(env, p) && p.tags['berserk'] !== true) return `${id} is in Melee`;
+          if (!isGoodOrder(env, p) && p.tags['berserk'] !== true && !env.query('move.meleeFree', { unit: id }, false)) return `${id} is in Melee`;
           if (p.tags[T.moved]) return `${id} has already moved this phase`;
           if (p.loc.kind === 'offboard' && (p.tags['entryTurn'] as number | undefined ?? 0) > env.state.turn) return `${id} enters on turn ${p.tags['entryTurn']}`;
           if (p.loc.kind === 'offboard' && (p.loc.edge === 'setup' || hasLeftMap(p))) return `${id} cannot move`;
@@ -884,9 +1047,12 @@ export const movementModule: RuleModule = {
           // No Double Time while wounded or CX, nor in the MPh that took the CX counter off (SK1 3.3: the
           // counter "does not affect that unit during that MPh other than prohibiting its use of Double Time").
           const dt = doubleTime && (!dtUnits || dtUnits.includes(id));
-          if (dt && wounds(p) > 0) return `${id} cannot Double Time: it is wounded (SK1 3.3)`;
-          if (dt && isCx(p)) return `${id} cannot Double Time: it is already CX (SK1 3.3)`;
-          if (dt && p.tags['cxPrev'] !== undefined) return `${id} cannot Double Time: it was CX when this MPh began, which bars Double Time this MPh (SK1 3.3)`;
+          // Full ASL: A4.5 ("neither broken, wounded, nor CX") and A4.51 (the CX counter taken off at the start of a MPh).
+          const full = statics(env).scenario.ruleset === 'full-asl';
+          const dtRule = full ? 'ASLRB A4.5' : 'SK1 3.3';
+          if (dt && wounds(p) > 0) return `${id} cannot Double Time: it is wounded (${dtRule})`;
+          if (dt && isCx(p)) return `${id} cannot Double Time: it is already CX (${dtRule})`;
+          if (dt && p.tags['cxPrev'] !== undefined) return `${id} cannot Double Time: it was CX when this MPh began, which bars Double Time this MPh (${full ? 'ASLRB A4.51' : 'SK1 3.3'})`;
           if (smc(env, p) && ppCarried(env, id) > 2) return `${id}: a SMC may never carry more than 2 PP`;
         }
         if (doubleTime && assault) return 'Assault Movement and Double Time are exclusive';
@@ -954,6 +1120,8 @@ export const movementModule: RuleModule = {
         // Units that may start neither alone nor pushing alone, but hold a Gun others in their stack may help push (full ASL:
         // a SMC possessing a Gun pushes it as one of five SMC, ASLRB C10.111): offered only as the whole stack pushing it.
         const stackOnly = new Map<string, { p: Piece; gun: PieceId }[]>();
+        // Full ASL: per stack, the groups of units that may start only together (`move.startCompanions`).
+        const groups = new Map<string, Map<string, PieceId[]>>();
         for (const p of Object.values(env.state.pieces).sort(byId)) {
           if (p.side !== env.state.attacker || !(mmc(env, p) || smc(env, p))) continue;
           // Full ASL: units beneath an entrenchment and units on top of it are separate stacks (ASLRB B27.4, A4.12); the
@@ -965,6 +1133,17 @@ export const movementModule: RuleModule = {
             if (!manhandle) {
               const held = swHeldBy(env.state, p.id).find((w) => defOf(env, w).kind === 'gun');
               if (held) stackOnly.set(k, [...(stackOnly.get(k) ?? []), { p, gun: held.id }]);
+              // Units that start only together (the Riders of one Horse or bicycle): the group, and it joins the whole stack.
+              const mates = env.query('move.startCompanions', { unit: p.id }, [] as PieceId[]);
+              if (mates.length) {
+                const units = [...new Set([p.id, ...mates])].sort();
+                const key = units.join('+');
+                const g = groups.get(k) ?? new Map<string, PieceId[]>();
+                if (!g.has(key) && !env.query('move.cannotStart', { units, doubleTime: false, assault: false }, null)) {
+                  g.set(key, units);
+                  groups.set(k, g);
+                }
+              }
               continue;
             }
           }
@@ -979,12 +1158,17 @@ export const movementModule: RuleModule = {
             if (!env.query('move.cannotStart', { units: a.units, doubleTime, assault: !doubleTime, ...(a.manhandle ? { manhandle: a.manhandle } : {}) }, null)) out.push({ ...a, ...(doubleTime ? { doubleTime: true } : { assault: true }) });
           }
         };
-        for (const ps of byHex.values()) {
+        for (const [k, g] of groups) {
+          if (!byHex.has(k)) byHex.set(k, []);
+          for (const units of g.values()) push({ type: 'move.start', units });
+        }
+        for (const [k, ps] of byHex) {
           for (const { p, manhandle } of ps) push({ type: 'move.start', units: [p.id], ...(manhandle ? { manhandle } : {}) });
-          if (ps.length > 1) {
+          const grouped = [...new Set([...(groups.get(k)?.values() ?? [])].flat())];
+          if (ps.length + (groups.get(k)?.size ?? 0) > 1) {
             // The whole stack: pushing the one Gun among them (a stack cannot push two).
             const guns = [...new Set(ps.map((x) => x.manhandle).filter((g): g is PieceId => !!g))];
-            const units = ps.map((x) => x.p.id);
+            const units = [...ps.map((x) => x.p.id), ...grouped].sort();
             // Only a stack the rules let start together (the list offers nothing that validation refuses).
             if (guns.length === 0) {
               if (!env.query('move.cannotStart', { units, doubleTime: false, assault: false }, null)) push({ type: 'move.start', units });
@@ -1018,6 +1202,7 @@ export const movementModule: RuleModule = {
           allowance[id] = ctx.query('unit.mf', { ...mfCtx(dt, id, units), ...(a.czLeader ? { czLeader: true as const } : {}) }, 0);
         }
         const leaderBonus = units.filter((id) => mmc(ctx, pieceOf(ctx, id)) && units.some((l) => bonusLeader(ctx, l, id)));
+        const lent = ipcLent(ctx, units, dt);
         for (const id of units) if (doubleTiming(dt, id)) setTags(ctx, id, { [T.cx]: true });
         restack(ctx, units);
         const tagsBefore = changedTagsSince(before, ctx.state.pieces);
@@ -1052,6 +1237,7 @@ export const movementModule: RuleModule = {
             residualDrmHere: null,
             smokeTried: false,
             leaderBonus,
+            ...(lent ? { ipcLent: lent } : {}),
             from: null,
             ...ctx.query('move.startState', { units }, {}),
             // Manhandling a Gun: no road bonus (SK4 6.5); the push steps are the sk2 module's.
@@ -1071,6 +1257,8 @@ export const movementModule: RuleModule = {
       legal(env) {
         const ms = moveState(env);
         if (!ms || env.state.phase !== 'MPh') return [];
+        // A viewer a moving vehicle is hidden from sees its move with no units (`redactState`): no step to list.
+        if (ms.vehicle && !env.state.pieces[ms.units[0] ?? '']) return [];
         // The ADJACENT Locations (ASLRB A.8): the neighbouring hexes in the Starter Kit; in full ASL also the other
         // levels of a building hex (B23.4) and, from an upper level, only its own floor of the building (B23.25).
         // From the map also the offboard hexes beyond the edge (exiting, where the scenario allows it).
@@ -1082,9 +1270,11 @@ export const movementModule: RuleModule = {
             ...(stepRefusal(env, ms, to) ? [] : [{ type: 'move.step', to }]),
             ...(woodsRoadChoice(env, ms, to) && !stepRefusal(env, ms, to, undefined, true) ? [{ type: 'move.step', to, woods: true }] : []),
             // Full ASL: the step straight beneath the entrenchment of the hex (ASLRB B27.4), where a module offers it.
-            ...env.query('move.stepVariants', { ms, to }, []).filter((v) => !stepRefusal(env, ms, v.to, undefined, false, undefined, v.beneath, v.noTb, v.mines, v.hexsides, v.openGround)),
+            ...env.query('move.stepVariants', { ms, to }, []).filter((v) => !stepRefusal(env, ms, v.to, undefined, false, undefined, v.beneath, v.noTb, v.mines, v.hexsides, v.openGround) && !(v.vovr && env.query('move.vovrIllegal', { ms, to: v.to, decl: v.vovr }, 'No vehicular Overrun in the Starter Kit'))),
           ]),
-          ...(ms.hex && !ms.vehicle ? env.query('move.bypassSteps', { ms }, []) : []),
+          // Full ASL Bypass: Infantry (ASLRB A4.3) and vehicles (VBM, D2.3); none in the Starter Kit. Each is offered only if
+          // validate accepts it: every module's Bypass refusal (a Water Obstacle hexside, A4.3; wire; Drifts) applies to it.
+          ...(ms.hex ? env.query('move.bypassSteps', { ms }, []).filter((v) => !stepRefusal(env, ms, v.to, undefined, false, v.bypass) && !(v.vovr && env.query('move.vovrIllegal', { ms, to: v.to, decl: v.vovr, bypass: v.bypass }, 'No vehicular Overrun in the Starter Kit'))) : []),
         ];
       },
       validate(env, a) {
@@ -1098,38 +1288,17 @@ export const movementModule: RuleModule = {
           ms = stackAfterStop(env, ms, stopping);
           if (!ms.units.length) return 'None of them has MF left to go on';
         }
-        return stepRefusal(env, ms, a.to, a.declared, !!a.woods, a.bypass, a.beneath, a.noTb, a.mines, a.hexsides, a.openGround);
+        return stepRefusal(env, ms, a.to, a.declared, !!a.woods, a.bypass, a.beneath, a.noTb, a.mines, a.hexsides, a.openGround) ?? (a.vovr ? env.query('move.vovrIllegal', { ms, to: a.to, decl: a.vovr, ...(a.bypass ? { bypass: a.bypass } : {}) }, 'No vehicular Overrun in the Starter Kit') : null);
       },
       resolve(ctx, a) {
         // A split stack finishes moving separately, before any other stack starts (SK1 3.3, ASLRB A4.2).
         const stopping = a.units ? moveState(ctx)!.units.filter((u) => !a.units!.includes(u)) : [];
         if (stopping.length) splitUnits(ctx, moveState(ctx)!, stopping);
-        const ms = moveState(ctx)!;
-        const cost = ctx.query('move.stepCost', { ms, to: a.to, ...(a.declared !== undefined ? { declared: a.declared } : {}), ...(a.woods ? { woods: true } : {}), ...(a.bypass ? { bypass: a.bypass } : {}), ...(a.beneath ? { beneath: true } : {}), ...(a.noTb ? { noTb: true } : {}), ...(a.mines ? { mines: a.mines } : {}), ...(a.openGround ? { openGround: true } : {}) }, 1);
-        // Full ASL Bypass (`asl/bypass.ts`): into Bypass, further round, or into the obstacle of the hex bypassed.
-        if (a.bypass || (ms.bypass && hexOfLoc(a.to) === ms.bypass.hex)) {
-          ctx.proc<MoveBypassFn>(MOVE_BYPASS)(ctx, ms, a.to, a.bypass, cost);
-          return;
-        }
-        // From the map into an offboard hex: the whole stack exits.
-        if (ms.hex && isGroundLoc(a.to) && statics(ctx).map.offboardHex(a.to)) {
-          ctx.proc<MoveExitFn>(MOVE_EXIT)(ctx, ms, a.to, cost);
-          return;
-        }
-        if (isGroundLoc(a.to) && statics(ctx).map.offboardHex(a.to)) {
-          // Sideways along the edge while still offboard: Open Ground cost (or the hex's own terrain where an
-          // SSR says off-board terrain exists), no Defensive First Fire.
-          for (const id of ms.units) {
-            const l = pieceOf(ctx, id).loc;
-            ctx.emit('piece.moved', { id, loc: { kind: 'offboard', edge: l.kind === 'offboard' ? l.edge : undefined, hex: a.to } });
-          }
-          ctx.emit('sk1.move.state', {
-            state: { ...ms, off: a.to, spent: Object.fromEntries(ms.units.map((u) => [u, (ms.spent[u] ?? 0) + cost])), roadOnly: false, mfHere: cost },
-          });
-          reAskMover(ctx);
-          return;
-        }
-        ctx.proc<MoveEnterFn>(MOVE_ENTER)(ctx, ms, a.to, cost, !!a.woods, a.beneath || a.noTb || a.mines || a.ovr || a.openGround ? { ...(a.beneath ? { ent: true as const } : {}), ...(a.noTb ? { noTb: true as const } : {}), ...(a.mines ? { mineEntry: a.mines, ...(a.hexsides ? { mineSides: a.hexsides } : {}) } : {}), ...(a.ovr ? { ovrNtc: a.ovr } : {}), ...(a.openGround ? { shellholeOg: true as const } : {}) } : undefined);
+        // A module may hold the step for something that happens before it, in the Location being left (none in the Starter Kit).
+        const step: StepAction = { ...a };
+        delete step.units;
+        if (ctx.proc<MoveStepHoldFn>(MOVE_BEFORE_STEP)(ctx, step)) return;
+        resolveStep(ctx, step);
       },
     });
 
@@ -1186,7 +1355,13 @@ export const movementModule: RuleModule = {
       validate: (env) => cancelRefusal(env),
       resolve(ctx) {
         const ms = moveState(ctx)!;
-        for (const [id, tags] of Object.entries(ms.cancel!.tags).sort(([a], [b]) => (a < b ? -1 : 1))) setTags(ctx, id as PieceId, tags);
+        const restored = Object.entries(ms.cancel!.tags).sort(([a], [b]) => (a < b ? -1 : 1));
+        for (const [id, tags] of restored) setTags(ctx, id as PieceId, tags);
+        ctx.emit(MOVE_CANCELLED_EVENT, {
+          units: [...ms.units],
+          tags: Object.fromEntries(restored.map(([id, tags]) => [id, Object.keys(tags).sort()])),
+          ...(ms.lateDt?.length ? { doubleTime: [...ms.lateDt] } : {}),
+        });
         ctx.emit('sk1.move.state', { state: null });
         reAskMover(ctx);
       },
@@ -1297,6 +1472,8 @@ export const movementModule: RuleModule = {
           const holder = pieceOf(env, s.loc.by);
           if (holder.side !== env.state.attacker || holder.loc.kind !== 'hex') return 'Not your unit on the map';
           if (isBroken(holder)) return 'A broken unit cannot drop a SW';
+          // Held in Melee: no "activity other than CC" (SK1 3.8; ASLRB A11.15); a concealed unit is not held (SK4 8.3).
+          if (holder.tags['concealed'] !== true && inMelee(env, locOf(env.state, holder))) return 'A unit in Melee can do nothing but Close Combat, so it cannot drop a SW (SK1 3.8)';
           if (env.state.phase === 'MPh' && holder.tags[T.moved]) return 'That unit has already moved this phase';
           return null;
         }
@@ -1352,7 +1529,9 @@ export const movementModule: RuleModule = {
           const v = env.state.pieces[a.vehicle];
           // Only an AFV the placing side can see is named (SK4 4.3 "predesignated"): one hidden from it is refused as an id
           // that names nothing, so the refusal tells no secret.
-          if (!v || v.side === a.side || locOf(env.state, v) !== a.target || !isVehicleDef(defOf(env, v)) || v.tags['wreck'] === true || !isVisibleTo(env, v, a.side)) return 'The predesignated AFV is not in the target hex';
+          // Full ASL: a non-burning wreck of either side (ASLRB D10.1, `fire.wreckTarget`).
+          const wreck = !!v && v.tags['wreck'] === true;
+          if (!v || locOf(env.state, v) !== a.target || !isVehicleDef(defOf(env, v)) || !isVisibleTo(env, v, a.side) || (wreck ? !env.query('fire.wreckTarget', { piece: v.id }, false) : v.side === a.side)) return 'The predesignated AFV is not in the target hex';
         }
         return null;
       },
@@ -1364,7 +1543,8 @@ export const movementModule: RuleModule = {
         setTags(ctx, placer, { [T.ftDcUsed]: a.dc });
         // Against an AFV an MMC first passes a PAATC (SK4 4.3); a failure pins it and the DC stays in hand. Pinned, it
         // "may not move/advance farther during that Player Turn" (ASLRB A7.8): it leaves the moving stack.
-        if (a.vehicle && mmc(ctx, pieceOf(ctx, placer)) && !ctx.proc<PaatcFn>(AP.paatc)(ctx, placer, a.vehicle, 'dc')) {
+        // A wreck is no "enemy AFV" occupying the target Location: no PAATC (ASLRB A23.3, A11.6, D10.1).
+        if (a.vehicle && ctx.state.pieces[a.vehicle]?.tags['wreck'] !== true && mmc(ctx, pieceOf(ctx, placer)) && !ctx.proc<PaatcFn>(AP.paatc)(ctx, placer, a.vehicle, 'dc')) {
           pruneMovers(ctx);
           reAskMover(ctx);
           return;
@@ -1375,7 +1555,7 @@ export const movementModule: RuleModule = {
       },
     });
 
-    r.event<{ id: PieceId; side: SideId }>({
+    r.event<{ id: PieceId; side: SideId; /** The side it belonged to before (for the log's names). */ from?: SideId }>({
       type: 'sk1.sw.owner',
       apply(d, p) {
         d.pieces[p.id]!.side = p.side;
@@ -1462,7 +1642,8 @@ export const movementModule: RuleModule = {
     r.action<Action>({
       type: 'defPass',
       decisionKinds: [FIRST_FIRE, ROF_RESIDUAL],
-      legal: () => [{ type: 'defPass' }],
+      legal: (env, d) => (d.kind === FIRST_FIRE && env.query('move.defPassRefusal', { side: d.owner }, null) ? [] : [{ type: 'defPass' }]),
+      validate: (env, a, d) => (d.kind === FIRST_FIRE ? env.query('move.defPassRefusal', { side: a.side }, null) : null),
       resolve(ctx) {
         if (rofChoices(ctx).length) ctx.emit('sk1.rofChoice', { choices: null });
         ctx.popDecision();
@@ -1531,6 +1712,7 @@ export const movementModule: RuleModule = {
         decisionKind,
         resolve: (env, d, reason) => {
           const orders = (env.state.ext['sk1.orders'] as Record<SideId, string> | undefined)?.[d.owner] ?? 'ask';
+          if (decisionKind === FIRST_FIRE && env.query('move.defPassRefusal', { side: d.owner }, null)) return null;
           if (reason === 'timeout' || orders === 'pass') return { type: 'defPass' };
           return null;
         },
@@ -1655,7 +1837,7 @@ function roadSideTo(env: QueryEnv, ms: MoveState, to: LocId): boolean {
  * Roads and Orchard-Road, ASLRB B3.43, B14.6). The `woods` flag of `move.step` makes that choice in either hex.
  */
 export function woodsRoadChoice(env: QueryEnv, ms: MoveState, to: LocId): boolean {
-  return !ms.vehicle && isGroundLoc(to) && !statics(env).map.offboardHex(to) && (isWoodsRoad(env, to) || isOrchardRoad(env, to)) && roadSideTo(env, ms, to);
+  return !ms.vehicle && isGroundLoc(to) && !statics(env).map.offboardHex(to) && (isWoodsRoad(env, to) || isOrchardRoad(env, to) || env.query('move.roadTerrainChoice', { to }, false)) && roadSideTo(env, ms, to);
 }
 
 function stepCost(env: QueryEnv, ms: MoveState, to: LocId, woods = false, noTb = false, openGround = false) {
@@ -1701,6 +1883,8 @@ function stepRefusal(env: QueryEnv, ms: MoveState, to: LocId, declared?: number,
   if (bypass || ms.bypass) {
     const why = env.query('move.bypassIllegal', { ms, to, ...(bypass ? { bypass } : {}) }, bypass ? 'There is no Bypass in the Starter Kit rules' : null);
     if (why) return why;
+    // A Bypass step costs what the hexsides cost: no higher expenditure is declared for it (Q&A to D2.18).
+    if (bypass && declared !== undefined) return 'No higher MP expenditure may be declared for a step in Bypass (Q&A to D2.18)';
     if (bypass || (ms.bypass && hexOfLoc(to) === ms.bypass.hex)) return null;
   }
   if ((mines || hexsides) && (ms.vehicle ? mines === 'clear' || !!hexsides : false)) return 'Only Infantry clear a minefield (ASLRB B24.74)';
@@ -1740,8 +1924,10 @@ function stepIllegal(env: QueryEnv, ms: MoveState, to: LocId, pushing = false, d
   if (ms.manhandle && !isGroundLoc(to)) return parseLoc(to).sub === 'cave' ? 'A Gun may not enter a Cave' : parseLoc(to).sub === 'pb' ? 'No Gun may enter or leave a pillbox during play (ASLRB B30.45)' : 'A Gun may not occupy an upper building level (ASLRB B23.423)';
   if (ms.manhandle && !pushing) return 'The stack is manhandling a Gun: push it (double MF, manhandling DR)';
   // Per Location (ASLRB A4.14): in full ASL an enemy on another level of the hex does not bar this one. A Location
-  // holding only a concealed enemy stack may be *attempted* (SK4 8.3.2: both "?" come off and the mover stops short).
-  if (knownEnemyAt(env, to, env.state.attacker).length > 0 && !env.query('move.enemyEntryAllowed', { ms, to }, false)) return isGroundLoc(to) && !ms.level ? (ms.sub === 'pb' && hexOfLoc(to) === ms.hex ? 'An enemy unit is in the hex outside the pillbox: a unit inside may only advance out (ASLRB B30.6)' : 'Cannot enter an enemy-occupied hex in the MPh') : parseLoc(to).sub === 'pb' ? 'Enemy Infantry hold the pillbox: no unit may enter it (ASLRB B30.44)' : 'Cannot enter an enemy-occupied Location in the MPh (ASLRB A4.14)';
+  // holding only a concealed enemy stack may be *attempted* (SK4 8.3.2: both "?" come off and the mover stops short). An
+  // Abandoned vehicle (full ASL D5.41) is "neither friendly nor enemy" (Q&A A7.4 & D5.4; E1.91: "not an enemy unit"), so it
+  // bars nothing: Infantry may enter its Location, where it is captured at the end of the CCPh (A21.2).
+  if (knownEnemyOccupantsAt(env, to, env.state.attacker).length > 0 && !env.query('move.enemyEntryAllowed', { ms, to }, false)) return isGroundLoc(to) && !ms.level ? (ms.sub === 'pb' && hexOfLoc(to) === ms.hex ? 'An enemy unit is in the hex outside the pillbox: a unit inside may only advance out (ASLRB B30.6)' : 'Cannot enter an enemy-occupied hex in the MPh') : parseLoc(to).sub === 'pb' ? 'Enemy Infantry hold the pillbox: no unit may enter it (ASLRB B30.44)' : 'Cannot enter an enemy-occupied Location in the MPh (ASLRB A4.14)';
   if (ms.assault && ms.hexesEntered >= 1) return 'Assault Movement is limited to one hex';
   const extra = env.query('move.stepIllegal', { ms, to, ...(beneath ? { beneath: true } : {}), ...(mines ? { mines } : {}), ...(hexsides ? { hexsides } : {}), ...(openGround ? { openGround: true } : {}) }, mines || hexsides ? 'No minefields in the Starter Kit' : openGround ? 'No shellhole Open Ground entry in the Starter Kit' : null);
   if (extra) return extra;
@@ -1750,7 +1936,7 @@ function stepIllegal(env: QueryEnv, ms: MoveState, to: LocId, pushing = false, d
   // Road bonus is only usable if this step keeps the move on road hexsides (taking the woods of a Woods-Road
   // hex claims its protective benefits and gives up the bonus, SK1 3.3), and never for a step into Smoke:
   // the bonus is forfeited by a unit that "has to pay the extra movement costs for entering Smoke" (SK1 1.1.1).
-  const bonusStep = !offTo && roadSideTo(env, ms, to) && !woods && !inSmoke(env, to);
+  const bonusStep = !offTo && roadSideTo(env, ms, to) && !woods && !inSmoke(env, to) && env.query('move.roadBonusStep', { ms, to }, true);
   for (const u of ms.units) {
     const left = (ms.allowance[u] ?? 0) + (ms.roadOnly && bonusStep ? 1 : 0) - (ms.spent[u] ?? 0);
     // Must have the MF (SK1 3.3); full ASL's Minimum Move may enter one hex regardless (ASLRB A4.134).
@@ -1858,9 +2044,35 @@ export function spendInPlace(ctx: Ctx, ms: MoveState, cost: number, patch: Parti
       ...patch,
       spent: Object.fromEntries(ms.units.map((u) => [u, (ms.spent[u] ?? 0) + cost])),
       mfHere: ms.mfHere + cost,
-      ...(ms.hex && cost > 0 ? { trail: [...(ms.trail ?? []), { hex: ms.hex, mp: cost }] } : {}),
+      ...(ms.hex && cost > 0 ? { trail: [...(ms.trail ?? []), trailEntry(ctx, ms, ms.hex, cost)] } : {}),
     },
   });
+}
+
+/**
+ * Full ASL: MF spent in place by the Infantry moving with an AFV in Armored Assault (ASLRB D9.31), such as a Search's MF
+ * (Q&A to A4.8, A12.152 & D9.31). Their MF live on the AFV's `armoredAssault` record: the cost is charged there, to each
+ * of them, not to the AFV's MP (nor its MP trail); it counts in the Location for Defensive First Fire (`mfHere`, A8.1).
+ * Never in the Starter Kit (no Armored Assault there).
+ */
+function spendInPlaceArmoredAssault(ctx: Ctx, ms: MoveState, cost: number, patch: Partial<MoveState>) {
+  const aa = ms.armoredAssault!;
+  if (cost > 0) ctx.proc<MoveSpentFn>(MOVE_SPENT)(ctx, aa.units, []);
+  const { trenchMove: _trench, tb: _tb, mineEntry: _mineEntry, mineSides: _mineSides, ...base } = ms;
+  void _trench;
+  void _tb;
+  void _mineEntry;
+  void _mineSides;
+  ctx.emit('sk1.move.state', {
+    state: { ...base, ...patch, armoredAssault: { ...aa, spent: { ...aa.spent, ...Object.fromEntries(aa.units.map((u) => [u, (aa.spent[u] ?? 0) + cost])) }, mfHere: { ...aa.mfHere, ...Object.fromEntries(aa.units.map((u) => [u, (aa.mfHere?.[u] ?? 0) + cost])) } }, mfHere: ms.mfHere + cost },
+  });
+}
+
+/** A trail entry: MP spent in `hex`, at the corner a rule names (full ASL: a vehicle's CAFP in Bypass, ASLRB C6.15) and, full ASL, the vehicle's VCA then (C6.17). */
+function trailEntry(env: QueryEnv, ms: MoveState, hex: HexId, mp: number): NonNullable<MoveState['trail']>[number] {
+  const at = ms.units[0] !== undefined ? env.query('move.trailPoint', { unit: ms.units[0], hex }, null) : null;
+  const vca = ms.vehicle && ms.units[0] !== undefined ? env.query('move.trailVca', { unit: ms.units[0] }, null) : null;
+  return { hex, mp, ...(at === null ? {} : { at }), ...(vca === null ? {} : { vca }) };
 }
 
 export function movingInfo(env: QueryEnv, ms: MoveState): NonNullable<FireAttackCtx['moving']> {
@@ -1868,9 +2080,17 @@ export function movingInfo(env: QueryEnv, ms: MoveState): NonNullable<FireAttack
   // Movement; units pinned here are not subject to them while pinned (SK1 3.3.1). The DRM is the attack's, so
   // it goes by the targets as a whole: Assault Movement while any target is still moving, none if all are pinned.
   const targets = firstFireTargets(env, ms).map((u) => pieceOf(env, u));
-  const assault = ms.assault && (ms.units.length > 0 || targets.some((p) => !isBroken(p)));
+  // Full ASL: Infantry in Armored Assault with Assault Movement are not subject to FFNAM while any of them is unbroken (ASLRB
+  // D9.31 "(unless Assault Movement is declared)", A4.61: one broken by Defensive First Fire is no longer using it).
+  const aa = armoredAssaultIn(ms) ? ms.armoredAssault! : null;
+  const assault = aa ? !!aa.assault && targets.some((p) => aa.units.includes(p.id) && !isBroken(p)) : ms.assault && (ms.units.length > 0 || targets.some((p) => !isBroken(p)));
   const pinned = !!ms.stopped?.length && targets.length > 0 && targets.every((p) => isPinned(p) && !isBroken(p));
-  return { assault, viaRoadIntoWoodsRoad: ms.viaRoad && !!ms.hex && isWoodsRoad(env, ms.hex), ...(ms.viaRoad && ms.hex && isOrchardRoad(env, ms.hex) ? { viaRoadIntoOrchardRoad: true } : {}), ...(ms.trenchMove ? { noFfnamFfmo: true } : {}), ...(ms.shellholeOg ? { openGround: true } : {}), ...(ms.manhandle || ms.hazardous ? { hazardous: true } : {}), ...(ms.vehicle ? { vehicle: true } : {}), ...(pinned ? { pinned: true } : {}), from: ms.from ?? null };
+  return { assault, viaRoadIntoWoodsRoad: ms.viaRoad && !!ms.hex && isWoodsRoad(env, ms.hex), ...(ms.viaRoad && ms.hex && isOrchardRoad(env, ms.hex) ? { viaRoadIntoOrchardRoad: true } : {}), ...(ms.trenchMove || (targets.length > 0 && env.query('move.noFfnamFfmo', { targets: targets.map((p) => p.id) }, false)) ? { noFfnamFfmo: true } : {}), ...(ms.shellholeOg ? { openGround: true } : {}), ...(ms.manhandle || ms.hazardous ? { hazardous: true } : {}), ...(ms.vehicle && !armoredAssaultIn(ms) ? { vehicle: true } : {}), ...(armoredAssaultIn(ms) ? { armoredAssault: true } : {}), ...(pinned ? { pinned: true } : {}), from: ms.from ?? null };
+}
+
+/** Full ASL: Infantry moving with the AFV are in the stack's Location (Armored Assault, ASLRB D9.31): FFNAM, not FFMO. */
+function armoredAssaultIn(ms: MoveState): boolean {
+  return !!ms.armoredAssault?.exposed && ms.armoredAssault.hex === ms.hex && ms.armoredAssault.units.length > 0;
 }
 
 /** Procedure run when a stack starts manhandling a Gun: (ctx, gun, units). Registered by the SK2 manhandling module. */
@@ -1922,6 +2142,15 @@ export type MoveSpentFn = (ctx: Ctx, units: PieceId[], exempt: PieceId[]) => voi
  * Procedures that may hold the move up for a decision of their own, returning true when they did: before the First Fire
  * at an expenditure (after its Residual FP attack), and before the mover gets the decision back. False in the Starter Kit.
  */
+/** A `move.step` as it is resolved: the step itself, its stack already split off (no `units`). */
+export type StepAction = MoveAction & { type: 'move.step' };
+/**
+ * Before a `move.step` is resolved, once its stack is split: a module may hold it for something that happens first in the
+ * Location being left (full ASL: Riders Bailing Out before their AFV enters terrain barred to them, ASLRB D6.21), returning
+ * true; it resolves the step itself later (`moveInternals.step`). False in the Starter Kit.
+ */
+export const MOVE_BEFORE_STEP = 'sk1.move.beforeStep';
+export type MoveStepHoldFn = (ctx: Ctx, a: StepAction) => boolean;
 export const MOVE_BEFORE_FIRST_FIRE = 'sk1.move.beforeFirstFire';
 export const MOVE_BEFORE_RESUME = 'sk1.move.beforeResume';
 /** After a Defensive First Fire attack, before the next opportunity is offered: true when a module holds the flow (`resumeFirstFire`). */
@@ -1938,7 +2167,7 @@ export function resolveDefFire(ctx: Ctx, a: DefFireAction, opts: { roll?: DiceRo
   const ms = moveState(ctx)!;
   const view = firstFireView(ctx, ms, a.decl.target) ?? ms;
   const mode = firstFireMode(ctx, a.decl);
-  const targets = firstFireTargets(ctx, view);
+  const targets = firstFireShotTargets(ctx, view, [...a.decl.units, ...a.decl.sw, ...directorsOf(a.decl)]);
   const out = ctx.proc<ResolveFireFn>(FP.resolve)(ctx, a.decl, mode, {
     moving: targets,
     movingInfo: movingInfo(ctx, view),
@@ -1985,6 +2214,36 @@ export const firstFireTargetsAt = (env: QueryEnv, ms: MoveState, target: LocId):
   return v ? firstFireTargets(env, v) : [];
 };
 
+/** The step itself, once nothing holds it (`MOVE_BEFORE_STEP`). */
+function resolveStep(ctx: Ctx, a: StepAction) {
+  const ms = moveState(ctx)!;
+  const cost = ctx.query('move.stepCost', { ms, to: a.to, ...(a.declared !== undefined ? { declared: a.declared } : {}), ...(a.woods ? { woods: true } : {}), ...(a.bypass ? { bypass: a.bypass } : {}), ...(a.beneath ? { beneath: true } : {}), ...(a.noTb ? { noTb: true } : {}), ...(a.mines ? { mines: a.mines } : {}), ...(a.openGround ? { openGround: true } : {}), ...(a.vovr ? { ovr: true } : {}) }, 1);
+  // Full ASL Bypass (`asl/bypass.ts`): into Bypass, further round, or into the obstacle of the hex bypassed.
+  if (a.bypass || (ms.bypass && hexOfLoc(a.to) === ms.bypass.hex)) {
+    ctx.proc<MoveBypassFn>(MOVE_BYPASS)(ctx, a.vovr ? { ...ms, vovrDecl: a.vovr } : ms, a.to, a.bypass, cost);
+    return;
+  }
+  // From the map into an offboard hex: the whole stack exits.
+  if (ms.hex && isGroundLoc(a.to) && statics(ctx).map.offboardHex(a.to)) {
+    ctx.proc<MoveExitFn>(MOVE_EXIT)(ctx, ms, a.to, cost);
+    return;
+  }
+  if (isGroundLoc(a.to) && statics(ctx).map.offboardHex(a.to)) {
+    // Sideways along the edge while still offboard: Open Ground cost (or the hex's own terrain where an
+    // SSR says off-board terrain exists), no Defensive First Fire.
+    for (const id of ms.units) {
+      const l = pieceOf(ctx, id).loc;
+      ctx.emit('piece.moved', { id, loc: { kind: 'offboard', edge: l.kind === 'offboard' ? l.edge : undefined, hex: a.to } });
+    }
+    ctx.emit('sk1.move.state', {
+      state: { ...ms, off: a.to, spent: Object.fromEntries(ms.units.map((u) => [u, (ms.spent[u] ?? 0) + cost])), roadOnly: false, mfHere: cost },
+    });
+    reAskMover(ctx);
+    return;
+  }
+  ctx.proc<MoveEnterFn>(MOVE_ENTER)(ctx, ms, a.to, cost, !!a.woods, a.beneath || a.noTb || a.mines || a.ovr || a.openGround || a.vovr ? { ...(a.beneath ? { ent: true as const } : {}), ...(a.noTb ? { noTb: true as const } : {}), ...(a.mines ? { mineEntry: a.mines, ...(a.hexsides ? { mineSides: a.hexsides } : {}) } : {}), ...(a.ovr ? { ovrNtc: a.ovr } : {}), ...(a.openGround ? { shellholeOg: true as const } : {}), ...(a.vovr ? { vovrDecl: a.vovr } : {}) } : undefined);
+}
+
 function enterHex(ctx: Ctx, ms: MoveState, toLoc: LocId, cost: number, woods = false, extra?: Partial<MoveState>) {
   const to = hexOfLoc(toLoc);
   const level = levelOfLoc(toLoc);
@@ -1994,7 +2253,7 @@ function enterHex(ctx: Ctx, ms: MoveState, toLoc: LocId, cost: number, woods = f
   const viaRoad = roadSide && (isRoadHex(ctx, to) || isWoodsRoad(ctx, to));
   // Entering Smoke forfeits the road bonus for the MPh (SK1 1.1.1), though the unit is still on the road
   // for the Woods-Road TEM rule.
-  const bonusStep = roadSide && !inSmoke(ctx, toLoc);
+  const bonusStep = roadSide && !inSmoke(ctx, toLoc) && ctx.query('move.roadBonusStep', { ms, to: toLoc }, true);
   for (const id of ms.units) {
     ctx.emit('piece.moved', { id, loc: locationAt(toLoc) });
     // SK1 4.0: no SW can be portaged more than once per MPh.
@@ -2007,7 +2266,7 @@ function enterHex(ctx: Ctx, ms: MoveState, toLoc: LocId, cost: number, woods = f
   // A new Location: its MF and First Fire counts start afresh (ASLRB A8.12). `level` only above ground, never 0.
   // Units stopped in the old one stay behind: their MPh ends as the others move on (SK1 3.3.1).
   // A Bypass (full ASL) ends with its hex: the stack is out of it, or (`extra`) in Bypass of the next.
-  const { level: _was, sub: _in, stopped: _left, bypass: _round, stoppedBypass: _strand, ent: _ent, trenchMove: _trench, tb: _tb, noTb: _noTb, shellholeOg: _og, assaultVoided: _voided, mineEntry: _mineEntry, mineSides: _mineSides, mineTbIn: _mineTbIn, dcPlacedHere: _placed, ...rest } = ms;
+  const { level: _was, sub: _in, stopped: _left, bypass: _round, stoppedBypass: _strand, ent: _ent, trenchMove: _trench, tb: _tb, noTb: _noTb, shellholeOg: _og, assaultVoided: _voided, mineEntry: _mineEntry, mineSides: _mineSides, mineTbIn: _mineTbIn, dcPlacedHere: _placed, heldStep: _held, ...rest } = ms;
   const next: MoveState = {
     ...rest,
     from: ms.hex,
@@ -2020,7 +2279,7 @@ function enterHex(ctx: Ctx, ms: MoveState, toLoc: LocId, cost: number, woods = f
     mfHere: cost,
     firedHere: {},
     residualDrmHere: null,
-    trail: [...(ms.trail ?? []), { hex: to, mp: cost }],
+    trail: [...(ms.trail ?? []), trailEntry(ctx, ms, to, cost)],
     ...(level ? { level } : {}),
     ...(sub ? { sub } : {}),
     ...extra,
@@ -2041,6 +2300,7 @@ export const moveInternals = {
   endStack: (ctx: Ctx) => endStack(ctx),
   reAskMover: (ctx: Ctx) => reAskMover(ctx),
   spendInPlace: (ctx: Ctx, ms: MoveState, cost: number, patch: Partial<MoveState>) => spendInPlace(ctx, ms, cost, patch),
+  spendInPlaceArmoredAssault: (ctx: Ctx, ms: MoveState, cost: number, patch: Partial<MoveState>) => spendInPlaceArmoredAssault(ctx, ms, cost, patch),
   roadSideTo: (env: QueryEnv, ms: MoveState, to: HexId) => roadSideTo(env, ms, to),
   offerFirstFire: (ctx: Ctx) => offerFirstFire(ctx),
   offboardTargets: (env: QueryEnv, ms: MoveState) => offboardTargets(env, ms),
@@ -2050,6 +2310,13 @@ export const moveInternals = {
   /** Why the moving stack may not step into `to` (every rule `move.step` checks), or null. */
   stepRefusal: (env: QueryEnv, ms: MoveState, to: LocId, woods = false) => stepRefusal(env, ms, to, undefined, woods),
   enter: (ctx: Ctx, ms: MoveState, to: LocId, cost: number, extra?: Partial<MoveState>) => ctx.proc<MoveEnterFn>(MOVE_ENTER)(ctx, ms, to, cost, false, extra),
+  /** Why the moving stack may not make the step `a` now (every rule `move.step` checks), or null. */
+  stepActionRefusal: (env: QueryEnv, a: StepAction) => {
+    const ms = moveState(env);
+    return ms ? stepRefusal(env, ms, a.to, a.declared, !!a.woods, a.bypass, a.beneath, a.noTb, a.mines, a.hexsides, a.openGround) : 'No stack is moving';
+  },
+  /** Resolve a step a module held (`MOVE_BEFORE_STEP`). */
+  step: (ctx: Ctx, a: StepAction) => resolveStep(ctx, a),
 };
 
 /**
@@ -2101,7 +2368,7 @@ function pruneMovers(ctx: Ctx) {
     ms = { ...ms, dcPlacedHere: undefined };
   }
   // A leader pinned, broken, killed or stopped by a wound on the way takes the leader bonus with him.
-  const { units: going, allowance } = withoutLeaderBonus(ctx, ms, walking, capped);
+  const { units: going, allowance, ...lent } = withoutLeaderBonus(ctx, ms, walking, capped);
   // A broken/pinned DC placer cancels the placement (SK1 4.3, ASLRB A23.3). One that has only run out of MF (its
   // leader's bonus lost after the MF for the placement was spent) still places it.
   const dcPending = ms.dcPending && movers.includes(ms.dcPending.placer) ? ms.dcPending : undefined;
@@ -2120,11 +2387,11 @@ function pruneMovers(ctx: Ctx) {
     : undefined;
   if (going.length === 0) {
     // Nobody left to move on: the move ends here once the defender has had his follow-up shots (`halted`).
-    const halted = ms.hex && stopped.length ? { ...ms, units: [], allowance, stopped, ...(stoppedBypass ? { stoppedBypass } : {}), halted: true, ending: true, dcPending } : null;
+    const halted = ms.hex && stopped.length ? { ...ms, ...lent, units: [], allowance, stopped, ...(stoppedBypass ? { stoppedBypass } : {}), halted: true, ending: true, dcPending } : null;
     ctx.emit('sk1.move.state', { state: halted });
     return;
   }
-  ctx.emit('sk1.move.state', { state: { ...ms, units: going, allowance, ...(stopped.length ? { stopped } : {}), ...(stoppedBypass ? { stoppedBypass } : {}), ...(dcPending ? { dcPending } : { dcPending: undefined }) } });
+  ctx.emit('sk1.move.state', { state: { ...ms, ...lent, units: going, allowance, ...(stopped.length ? { stopped } : {}), ...(stoppedBypass ? { stoppedBypass } : {}), ...(dcPending ? { dcPending } : { dcPending: undefined }) } });
 }
 
 /**
@@ -2136,13 +2403,13 @@ function pruneMovers(ctx: Ctx) {
  * Good Order DEFENDER unit"), and its move ends when the attacker ends it, as for any stack out of MF. Full ASL strands
  * it there instead (`move.strandedStay`, A4.33), which keeps it a target in the same way.
  */
-function withoutLeaderBonus(ctx: Ctx, ms: MoveState, units: PieceId[], allowance: Record<PieceId, number> = { ...ms.allowance }): { units: PieceId[]; allowance: Record<PieceId, number> } {
-  const split = leaderBonusSplit(ctx, ms, units, allowance);
-  for (const u of split.stopped) {
+function withoutLeaderBonus(ctx: Ctx, ms: MoveState, units: PieceId[], allowance: Record<PieceId, number> = { ...ms.allowance }): Pick<MoveState, 'units' | 'allowance' | 'ipcLent'> {
+  const { stopped, ...split } = leaderBonusSplit(ctx, ms, units, allowance);
+  for (const u of stopped) {
     setTags(ctx, u, { [T.moved]: true });
     markHeldSwMoved(ctx, u);
   }
-  return { units: split.units, allowance: split.allowance };
+  return split;
 }
 
 /** Why `stopping` may not stop where the moving stack stands while the rest go on (SK1 3.3). */
@@ -2156,8 +2423,8 @@ function stopRefusal(env: QueryEnv, ms: MoveState, stopping: PieceId[]): string 
 
 /** The stack going on once `stopping` have stopped (SK1 3.3), with nothing set. */
 function stackAfterStop(env: QueryEnv, ms: MoveState, stopping: PieceId[]): MoveState {
-  const { units, allowance } = leaderBonusSplit(env, ms, ms.units.filter((u) => !stopping.includes(u)));
-  return { ...ms, units, allowance };
+  const { stopped: _stopped, ...going } = leaderBonusSplit(env, ms, ms.units.filter((u) => !stopping.includes(u)));
+  return { ...ms, ...going };
 }
 
 const WAITING_MOVERS = 'sk1.move.waiting';
@@ -2165,14 +2432,14 @@ const waitingMovers = (env: QueryEnv): MoveState[] => (env.state.ext[WAITING_MOV
 
 /** A separated subgroup waits for the active subgroup to finish, retaining its expenditure history (A4.2). */
 function splitUnits(ctx: Ctx, ms: MoveState, waiting: PieceId[]) {
-  const held = leaderBonusSplit(ctx, ms, waiting);
+  const { stopped: heldStopped, ...held } = leaderBonusSplit(ctx, ms, waiting);
   const going = withoutLeaderBonus(ctx, ms, ms.units.filter((u) => !waiting.includes(u)));
   // A subgroup cannot cancel back to the original stack, recover its leader bonus, or start with fresh MF.
   const deferred: MoveState = {
-    ...ms, units: held.units, allowance: held.allowance, cancel: undefined,
+    ...ms, ...held, cancel: undefined,
     stopped: undefined, stoppedBypass: undefined,
   };
-  for (const u of held.stopped) {
+  for (const u of heldStopped) {
     setTags(ctx, u, { [T.moved]: true });
     markHeldSwMoved(ctx, u);
   }
@@ -2203,19 +2470,30 @@ function stopUnits(ctx: Ctx, ms: MoveState, stopping: PieceId[]): boolean {
     setTags(ctx, u, { [T.moved]: true });
     markHeldSwMoved(ctx, u);
   }
-  const { units: remaining, allowance } = withoutLeaderBonus(ctx, ms, ms.units.filter((u) => !stopping.includes(u)));
+  const { units: remaining, ...split } = withoutLeaderBonus(ctx, ms, ms.units.filter((u) => !stopping.includes(u)));
   if (remaining.length === 0) {
     endStack(ctx);
     return false;
   }
-  ctx.emit('sk1.move.state', { state: { ...ms, units: remaining, allowance } });
+  ctx.emit('sk1.move.state', { state: { ...ms, ...split, units: remaining } });
   return true;
 }
 
-/** `withoutLeaderBonus` with nothing set: the units going on, their allowances, and those that stop for want of MF. */
-function leaderBonusSplit(env: QueryEnv, ms: MoveState, units: PieceId[], allowance: Record<PieceId, number> = { ...ms.allowance }): { units: PieceId[]; allowance: Record<PieceId, number>; stopped: PieceId[] } {
+/**
+ * `withoutLeaderBonus` with nothing set: the units going on, their allowances, and those that stop for want of MF. A leader's
+ * IPC goes with him to a MMC that moves on with him ("if they start the MPh together and move as a stack", SK1 4.0; ASLRB
+ * A4.42), unless the one he lent it to has left having already used the MF it saved: he lends it to one MMC only.
+ */
+function leaderBonusSplit(env: QueryEnv, ms: MoveState, units: PieceId[], allowance: Record<PieceId, number> = { ...ms.allowance }): { units: PieceId[]; allowance: Record<PieceId, number>; stopped: PieceId[]; ipcLent?: MoveState['ipcLent'] } {
   const lacking = units.filter((x) => ms.leaderBonus.includes(x) && !units.some((l) => bonusLeader(env, l, x)));
-  if (units.some((u) => isLeader(env, u)) && !lacking.length) return { units, allowance, stopped: [] };
+  if (units.some((u) => isLeader(env, u)) && !lacking.length) {
+    const was = ms.ipcLent;
+    if (!was || units.includes(was.to)) return { units, allowance, stopped: [] };
+    const now = ipcLent(env, units, ms);
+    if (!now) return { units, allowance, stopped: [] };
+    if (was.mf > 0 && (ms.spent[was.to] ?? 0) > (ms.allowance[was.to] ?? 0) - was.mf) return { units, allowance, stopped: [], ipcLent: null };
+    return { units, allowance: { ...allowance, [now.to]: (allowance[now.to] ?? 0) + now.mf }, stopped: [], ipcLent: now };
+  }
   const strands = lacking.length > 0 && env.query('move.strandedStay', {}, false);
   const stopped: PieceId[] = [];
   for (const u of lacking) {
@@ -2290,6 +2568,9 @@ function changedTagsSince(before: Record<PieceId, Piece>, after: Record<PieceId,
   return out;
 }
 
+/** The event of a move taken back (`move.cancel`), told in the log when it takes back a logged declaration. */
+export const MOVE_CANCELLED_EVENT = 'sk1.move.cancelled';
+
 /**
  * Why the stack now moving may not be taken back (`move.cancel`), or null. Once any MF is spent (a step, Smoke, a
  * recovery, a DC) the move is under way and ends only with `move.end`. Not either once anything else has happened
@@ -2302,7 +2583,7 @@ export function cancelRefusal(env: QueryEnv): string | null {
   const c = ms.cancel;
   // A vehicle taken up without starting (`vmove.begin`) goes back until it spends a MP, fires or tries its smoke.
   if (c && ms.vehicle && !ms.vehicle.started && !ms.vehicle.bffFrom && !ms.vehicle.smokeTried && !ms.vehicle.ending && !ms.halted)
-    return ms.units.some((u) => (ms.spent[u] ?? 0) !== (c.spent[u] ?? 0)) ? 'MP have been spent: the move can only be ended' : null;
+    return ms.units.some((u) => (ms.spent[u] ?? 0) !== (c.spent[u] ?? 0)) ? 'MP have been spent: the move can only be ended' : env.query('move.cancelIllegal', { ms }, null);
   if (!c || ms.vehicle || ms.manhandle || ms.bypass || ms.dcPending || ms.halted || ms.ending) return 'This move can no longer be cancelled';
   const spentAny = ms.units.some((u) => (ms.spent[u] ?? 0) !== (c.spent[u] ?? 0)) || ms.hexesEntered > 0 || ms.mfHere > 0 || (ms.trail?.length ?? 0) > 0;
   if (spentAny) return 'MF have been spent: the move can only be ended';
@@ -2369,8 +2650,11 @@ function residualAttack(ctx: Ctx) {
   if (attack.targets.every((unit) => ctx.query('fire.immune', { attack, unit }, false))) return;
   const fullDrm = ctx.explain('fire.drm', { attack }, 0);
   // Once per location, unless later MF expenditure makes the DRM worse for the mover.
-  if (ms.residualDrmHere !== null && fullDrm.value >= ms.residualDrmHere) return;
-  ctx.emit('sk1.move.state', { state: { ...ms, residualDrmHere: fullDrm.value } });
+  // Full ASL (A8.2 EXC): also again "if, since that first Residual FP attack, the Residual FP has increased in strength".
+  const more = !!ms.residualFpAt && ms.residualFpAt.loc === here && fp > ms.residualFpAt.fp && ctx.query('move.residualAgainOnMoreFp', { ms }, false);
+  if (ms.residualDrmHere !== null && fullDrm.value >= ms.residualDrmHere && !more) return;
+  const againOnMore = ctx.query('move.residualAgainOnMoreFp', { ms }, false);
+  ctx.emit('sk1.move.state', { state: { ...ms, residualDrmHere: ms.residualDrmHere !== null && more ? Math.min(ms.residualDrmHere, fullDrm.value) : fullDrm.value, ...(againOnMore ? { residualFpAt: { loc: here, fp } } : {}) } });
   const column = iftColumn(ctx, fp);
   // Full ASL: no DR where, on what the side that left it may know, it can yield no game result but a SAN (ASLRB A14.1).
   if (column !== null && !drNeeded(ctx, { kind: 'IFT', by: attack.side, target: here, fire: { mode: 'first', attacks: [{ attack, column }] } })) {
@@ -2471,7 +2755,7 @@ export function firstFireMode(env: QueryEnv, decl: FireDeclaration): FireMode {
   // Subsequent First Fire, where the forfeit is lifted (SK1 4.0; Q&A to A7.353 & A8.31: a HS that used its LMG in First
   // Fire "can use its LMG or its inherent FP in Subsequent First Fire").
   const marks = [...decl.units.map((id) => shownFireMarker(pieceOf(env, id))), ...decl.sw.flatMap((id) => [fireMarker(pieceOf(env, id)), holderMark(id)])];
-  if (marks.includes('final')) return 'fpf';
+  if (marks.includes('final') || env.query('move.fireAsFinal', { decl }, false)) return 'fpf';
   if (marks.includes('first')) return 'subsequentFirst';
   return 'first';
 }
@@ -2592,6 +2876,7 @@ export function firstFireIllegal(env: QueryEnv, ms: MoveState, decl: FireDeclara
       // is not one, so it does not bar the shot.
       const closest = Math.min(
         ...knownEnemyUnits(env, side)
+          .filter((x) => env.query('fire.sffKeu', { unit: x.id }, true))
           .map((x) => locOf(env.state, x)!)
           .filter((h) => env.query('los.trace', { from, to: h }, { clear: true, hindrance: 0, parts: [] }).clear)
           .map((h) => map.distance(at, hexOfLoc(h))),

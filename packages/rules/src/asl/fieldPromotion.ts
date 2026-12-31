@@ -17,7 +17,9 @@ const attackerMmcRallied = (env: QueryEnv): boolean =>
 
 /**
  * ASLRB A18.11: "The first MMC Rally attempt of a player's own RPh may be performed as Self-Rally regardless of
- * Self-Rally capability"; if that attempt rolls an Original 2, "the ATTACKER may roll on the Leader Creation Table".
+ * Self-Rally capability"; if that attempt rolls an Original 2, "the MMC is rallied and, in addition, the ATTACKER may roll
+ * on the Leader Creation Table": it rallies whatever the DRM (DM's +4 included). SK (3.1, 5.3) gives only the leader, and
+ * the unit still needs its final DR.
  *
  * The SK text (SK1/SK4 5.3) only says "the first self-rally attempt of a RPh", naming neither side, so in SK each
  * side's first self-rally attempt may promote and a leader's own self-rally uses it up (`sk1/rally.ts`). Full ASL:
@@ -38,6 +40,13 @@ export const aslFieldPromotionModule: RuleModule = {
       query: 'rally.promotes',
       ref: 'ASLRB A18.11',
       apply: (_v, { unit }, env) => env.state.pieces[unit]?.side === env.state.attacker && !attackerMmcRallied(env) && !createsNoLeader(env, unit),
+    });
+    // The rally does not depend on the leader: a Finnish or Japanese MMC, which creates none (A18.2), still rallies.
+    r.contribute({
+      id: 'asl.fieldPromotion.original2',
+      query: 'rally.original2Rallies',
+      ref: 'ASLRB A18.11',
+      apply: (_v, { unit }, env) => env.state.pieces[unit]?.side === env.state.attacker && !attackerMmcRallied(env),
     });
     r.contribute({
       id: 'asl.fieldPromotion.freeSelfRally',

@@ -50,6 +50,8 @@ export * from './terrainCost';
 export * from './embankmentRailroad';
 export * from './secretSw';
 export * from './secretLength';
+export * from './playArea';
+export * from './repairNumber';
 export * from './reinforcementTable';
 export * from './selfRallyOnly';
 export * from './offboardArtillery';

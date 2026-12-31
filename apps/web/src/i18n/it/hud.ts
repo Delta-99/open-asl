@@ -42,6 +42,7 @@ export const hud = {
     'Vento forte: niente Smoke; un incendio si propaga direttamente nei suoi tre esagoni sottovento e mai controvento (B25.63)',
   'hud.weatherChip.weather': 'Meteo: {weather}',
   'hud.weatherChip.wx': 'METEO',
+  'hud.weatherChip.night': 'Notte',
   'hud.weatherChip.breeze': 'Brezza',
   'hud.weatherChip.heavy': 'Vento forte',
   'hud.weatherChip.gusts': 'Raffiche',

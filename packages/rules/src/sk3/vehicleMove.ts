@@ -1,8 +1,9 @@
 import { cubeEquals, type Action, type Ctx, type HexId, type Piece, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
-import { isFireTargetFor } from '../sk1/known';
+import { isFireTargetFor, redactUnseenMembers } from '../sk1/known';
 import { byId, hexOf, statics, swHeldBy, vehiclesInHex } from '../common/pieces';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { hexOfLoc } from '../common/location';
+import { mpText } from '../common/mpText';
 import type { VehicleDef } from '../common/statics';
 import {
   MOVE_ENTER,
@@ -18,11 +19,11 @@ import {
 } from '../sk1/movement';
 import { T, fireMarker, isGoodOrder, pieceOf, setTags } from '../sk1/status';
 import { inSmoke, isRoadHex, isWoodsRoad, smoke58Counters, smoke58Markers, terrainOf } from '../sk1/terrain';
-import { SPINES, arcNeighbours, inCoveredArc, spineChange } from '../sk2/arc';
+import { SPINES, arcNeighbours, caChangeDrm, pieceArcChange, pieceCovers, pieceNearestSpine, spineChange } from '../sk2/arc';
 import { levelOf } from '../sk2/elevation';
 import { T2 } from '../sk2/status';
-import { OP, simpleShots, type OrdnanceFireFn, type OrdnancePauseFn, type OrdnanceResumeFn, type OrdnanceShot } from '../sk2/ordnance';
-import { T3, abandonedReason, crewCanAct, inMotion, isBogged, isCe, isImmobile, isMobile, isAbandoned, isWreck, moverDef, moverVca, smokeDispenser, stunWord, tcaOf, vcaOf, vehicle } from './status';
+import { OP, simpleShots, woodsBuildingOrRubble, type OrdnanceFireFn, type OrdnancePauseFn, type OrdnanceResumeFn, type OrdnanceShot } from '../sk2/ordnance';
+import { T3, TCA_TURN, abandonedReason, firePhaseKeyOf, crewBrokenReason, crewCanAct, inMotion, isBogged, isCe, isImmobile, isMobile, isAbandoned, isMovingTarget, isWreck, moverDef, moverVca, smokeDispenser, stunWord, tcaOf, vcaOf, vehicle } from './status';
 import { applyVehicleEffect } from './vehicleStatus';
 import { installRecall } from './recall';
 import { enemyAfvStopBar } from './enemyAfvHex';
@@ -38,24 +39,67 @@ import { enemyAfvStopBar } from './enemyAfvHex';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /** The MP `vehicle` pays per road hexside along a road (SK4 1.1.1: ½, 1 if Buttoned Up); full ASL wagons 1 (ASLRB D12.1). */
+    'vehicle.roadRate': { ctx: { vehicle: PieceId }; value: number };
+    /** The MP `vehicle` pays to start or stop (SK4 3.3.2: 1); full ASL wagons none (ASLRB D12.1). */
+    'vehicle.startStopMp': { ctx: { vehicle: PieceId; kind: 'start' | 'stop' }; value: number };
+    /**
+     * The MP `vehicle` pays to enter a hex `levels` higher whose COT is `cost` (`road`: along a road), the Starter Kit's
+     * answer being the default; full ASL wagons pay double the COT (ASLRB D12.1).
+     */
+    'vehicle.uphillMp': { ctx: { vehicle: PieceId; cost: number; levels: number; road: boolean }; value: number };
+    /** Whether `vehicle` may end its MPh in Motion for no MP (full ASL wagons, ASLRB D12.1); no in the Starter Kit. */
+    'vehicle.freeMotion': { ctx: { vehicle: PieceId }; value: boolean };
+    /** A DRM to the colored dr of a Bog Removal attempt (SK4 7.6: none). Full ASL: an Armor Leader's leadership (ASLRB D3.44, D8.3). */
+    'vehicle.bogRemovalDrm': { ctx: { vehicle: PieceId }; value: number };
+    /** Why `vehicle` may not turn its turret in its MPh though it has the MP (none in the Starter Kit; full ASL, an AFV assisting a Bog Removal and the one it assists, ASLRB D8.3), or null. */
+    'vehicle.turretRefusal': { ctx: { vehicle: PieceId }; value: string | null };
     /** Why a vehicle may never be Crew Exposed (full ASL: an unarmored vehicle, ASLRB D5.3), or null; never in the Starter Kit. */
     'vehicle.cannotCe': { ctx: { vehicle: PieceId }; value: string | null };
+    /** Why a vehicle may never be Buttoned Up (full ASL: a Carrier, ASLRB D6.84), or null; never in the Starter Kit. */
+    'vehicle.cannotBu': { ctx: { vehicle: PieceId }; value: string | null };
+    /**
+     * Whether the vehicle makes a Mechanical Reliability DR as it starts: its red MP number (SK4 3.3.2). Full ASL: also one
+     * manned by another nationality's vehicular crew, which takes the red MP penalties (ASLRB A21.22, D2.51).
+     */
+    'vehicle.redMp': { ctx: { vehicle: PieceId }; value: boolean };
     /** Why a vehicle may not start (or restart) moving now, or null. */
-    'vehicle.cannotStart': { ctx: { vehicle: PieceId }; value: string | null };
+    /** `withPlatoon`: asked for the start of its platoon's move (full ASL, ASLRB D14.2), which a member's own refusal to move alone leaves out. */
+    'vehicle.cannotStart': { ctx: { vehicle: PieceId; withPlatoon?: boolean }; value: string | null };
+    /** Why the attacker's vehicle may not begin its MPh where it stands now, after the Starter Kit's own tests (none there), or null. */
+    'vehicle.cannotBegin': { ctx: { vehicle: PieceId }; value: string | null };
+    /**
+     * The parts of a vehicle's smoke usage DRM, were it to use its dispenser now (`target`: a Smoke Mortar's hex): +1 BU, +2 an
+     * sM fired moving, the Hindrance to an sM's hex, Case A to turn the turret to it (SK4 7.5; ASLRB D13.32). Empty when none.
+     */
+    'vehicle.smokeDrms': { ctx: { vehicle: PieceId; target?: HexId; tca?: number; kind?: string }; value: SmokeDrms };
     /** Why a vehicle may never change its VCA, whatever the phase (a dug-in AFV by SSR), or null. Immobilization is checked apart. */
     'vehicle.cannotTurn': { ctx: { vehicle: PieceId }; value: string | null };
     /** Why a vehicle may never attempt Motion Status (a dug-in AFV by SSR), or null. Mobility is checked apart. */
     'vehicle.cannotAttemptMotion': { ctx: { vehicle: PieceId }; value: string | null };
-    /** Bog Check DRM for a vehicle entering `hex` (SK4 7.6; `halfMp`: it spent half its MP to enter woods/a building). */
-    'vehicle.bogDrm': { ctx: { vehicle: PieceId; hex: HexId; halfMp: boolean }; value: number };
+    /**
+     * Whether the moving units were in the vehicle's LOS earlier in this MPh, before they last entered it (ASLRB D2.401).
+     * The Starter Kit checks only the start of the Player Turn (SK4 3.3.2.1): false.
+     */
+    'vehicle.motionSeenEarlier': { ctx: { vehicle: PieceId; ms: MoveState }; value: boolean };
+    /**
+     * Bog Check DRM for a vehicle entering `hex` (SK4 7.6; `halfMp`: it spent half its MP to enter woods/a building). Full ASL
+     * `crossing`: the check is for crossing a wall/hedge/bocage hexside from `hex` into that hex (ASLRB B9.4, B9.54), so only
+     * the DRM of the vehicle itself apply, none of the terrain entered. The Starter Kit never sets it.
+     */
+    'vehicle.bogDrm': { ctx: { vehicle: PieceId; hex: HexId; halfMp: boolean; crossing?: HexId }; value: number };
     /** The dr a Motion Status attempt by `vehicle` must make now: MF/MP the mover has spent in its LOS this MPh (SK4 3.3.2.1). */
     'vehicle.motionMp': { ctx: { vehicle: PieceId }; value: number };
     /** MP for `vehicle` to enter `hex` by its terrain, off a road and outside a building (an SSR may change it, S28 wetland). */
     'vehicle.terrainMp': { ctx: { vehicle: PieceId; hex: HexId }; value: number };
     /** Why the moving vehicle may not stop, Delay or end its move while it could go on (a Recalled AFV, SK4 7.10), or null. */
     'vehicle.mustMoveOn': { ctx: { ms: MoveState }; value: string | null };
-    /** Full ASL: MP a vehicle pays to enter `hex` on top of its COT, by road or not (ASLRB B26.43: Wire); 0 in the Starter Kit. */
-    'vehicle.extraMp': { ctx: { vehicle: PieceId; hex: HexId }; value: number };
+    /**
+     * MP a vehicle pays to enter `hex` (from `from`, when it comes from a hex on the map) on top of its COT, by road or not:
+     * full ASL's Wire (ASLRB B26.43) and plowed road hexsides (E3.7331); a hexside crossed on the way (a hedge).
+     * 0 in the Starter Kit.
+     */
+    'vehicle.extraMp': { ctx: { vehicle: PieceId; hex: HexId; from?: HexId }; value: number };
     /**
      * Whether `side`'s vehicles may end the MPh sharing a hex: no in the Starter Kit ("each side may have only one
      * non-wrecked vehicle in each hex at the end of the MPh", SK4 3.3.2); full ASL allows it with penalties (ASLRB A5.2).
@@ -63,6 +107,105 @@ declare module '@asl/engine' {
     'vehicle.overstackAllowed': { ctx: { side: SideId }; value: boolean };
     /** Whether entering `hex` (`turn`: changing VCA in it) calls for a Bog Check; the Starter Kit's woods, buildings and rubble (full ASL adds Wire, B26.43, D8.21). */
     'vehicle.bogIn': { ctx: { vehicle: PieceId; hex: HexId; turn: boolean }; value: boolean };
+    /**
+     * MP for `vehicle` to enter `hex` where the terrain query is not asked: an offboard hex (`offboard`), a road hex along the
+     * road where the road rate does not apply (`roadOg`, the Open Ground rate), and the road rate itself (`road`). The
+     * Starter Kit's values are the default: Fully Tracked 1, Armored Car 3; ½ MP along a road, 1 if Buttoned Up (SK4 1.1.1).
+     */
+    'vehicle.columnMp': { ctx: { vehicle: PieceId; hex: HexId; kind: 'offboard' | 'roadOg' | 'road' }; value: number };
+    /**
+     * The hexspine whose two hexes the moving vehicle may enter (SK4 3.3.2: its VCA); full ASL Reverse Movement turns it to
+     * the rear Target Facing (ASLRB D2.22).
+     */
+    'vehicle.moveSpine': { ctx: { ms: MoveState }; value: number };
+    /** The moving vehicle's whole cost to enter `to` before a Minimum Move or a declaration (full ASL multiplies it in Reverse, ASLRB D2.21). */
+    'vehicle.stepEntryCost': { ctx: { ms: MoveState; to: HexId }; value: number };
+    /**
+     * Whether the moving vehicle's step into `to`, whose whole entry cost is `cost`, is a Minimum Move at all the MP it has left
+     * (SK4 3.3.2: one hex, its first, no VCA change made, the cost above the MP left, not into woods/building/rubble); full ASL
+     * judges it by the printed MP allotment and lets it into Bog terrain (ASLRB D2.15).
+     */
+    'vehicle.minimumMove': { ctx: { ms: MoveState; to: HexId; cost: number }; value: boolean };
+    /** Whether a VCA change is announced one hexspine at a time, each its own expenditure (full ASL, ASLRB D2.11). */
+    'vehicle.turnPerSpine': { ctx: { vehicle: PieceId }; value: boolean };
+    /**
+     * Whether the moving vehicle's CE counter placed or removed in its MPh reopens the DEFENDER's First Fire (and a
+     * Residual FP attack) on its preceding MP expenditure (full ASL, ASLRB D5.33). The Starter Kit (SK4 3.3.2) is silent: no.
+     */
+    'vehicle.ceChangeFire': { ctx: { vehicle: PieceId }; value: boolean };
+    /**
+     * The MP the moving vehicle pays to change its VCA by `spines` hexspines in `hex` (SK4 3.3.2: one per hexspine, two in
+     * woods or a building, `cost`). Full ASL: an amphibian in a Water Obstacle pays them as amphibious MP (ASLRB D16.2).
+     */
+    /**
+     * The most hexspines a vehicle may change its VCA by at once outside its MPh (a Motion attempt, a turn to fire, the end
+     * of a fire phase): any (3) in the Starter Kit; full ASL an Aerosan one (ASLRB D17.25).
+     */
+    /** Whether a vehicle never takes a Bog Check: none in the Starter Kit; full ASL an Aerosan (ASLRB D17.24). */
+    'vehicle.bogExempt': { ctx: { vehicle: PieceId }; value: boolean };
+    'vehicle.maxHullTurn': { ctx: { vehicle: PieceId }; value: number };
+    /** Why the moving vehicle may not change its VCA by `spines` now, for a rule of its own (full ASL Aerosans, ASLRB D17.25), or null. */
+    'vehicle.moveTurnIllegal': { ctx: { vehicle: PieceId; spines: number }; value: string | null };
+    'vehicle.turnMp': { ctx: { vehicle: PieceId; hex: HexId | null; spines: number; cost: number }; value: number };
+    /**
+     * The MP a turret change during the MPh needs since the last one (SK4 3.3.2 "woods or building": 2, else 1); full ASL
+     * D3.12 adds rubble and spares the road of a Woods-Road hex.
+     */
+    'vehicle.turretTurnMp': { ctx: { vehicle: PieceId; hex: HexId; trail: readonly { hex: HexId }[] }; value: number };
+    /**
+     * Whether `vehicle` is in (or entering) Vehicular Bypass of `hex` rather than its obstacle (full ASL, ASLRB D2.3): no Bog
+     * Check for the obstacle, no all-MP or Minimum Move entry, the turret turned for one MP (D3.12). Never in the Starter Kit.
+     */
+    'vehicle.inBypass': { ctx: { vehicle: PieceId; hex: HexId }; value: boolean };
+    /** Why the moving vehicle may not change its VCA to hexspine `vca` now; the default is the Starter Kit's answer (SK4 3.3.2). */
+    'vehicle.turnRefusal': { ctx: { ms: MoveState; vehicle: PieceId; vca: number }; value: string | null };
+    /** Why the moving vehicle may not end its move now, before the Starter Kit's own tests (full ASL: mid Bypass VCA change, ASLRB D2.33). */
+    'vehicle.endIllegal': { ctx: { ms: MoveState }; value: string | null };
+    /** Why the moving vehicle may not dispense smoke in its MPh now, before the Starter Kit's own tests; none in the Starter Kit. */
+    'vehicle.mphSmokeIllegal': { ctx: { vehicle: PieceId }; value: string | null };
+    /** MP costs of moves other than a step into an adjacent hex the moving vehicle could still make (full ASL VBM, ASLRB D2.3); none in the Starter Kit. */
+    'vehicle.otherStepCosts': { ctx: { ms: MoveState; /** Only the ways into this hex. */ to?: HexId }; value: number[] };
+    /**
+     * A drm to a Motion attempt's dr (ASLRB D2.401): none in the Starter Kit (SK4 3.3.2.1). Full ASL: +1 for a lone radioless
+     * AFV (D14.23), the number of AFV of a platoon (D14.211).
+     */
+    'vehicle.motionDrm': { ctx: { vehicle: PieceId }; value: number };
+    /**
+     * The vehicles one Motion attempt is made for (the asking vehicle among them); the Starter Kit: itself alone. Full ASL: the
+     * AFV of a platoon, one dr for all, triggered by a unit in the LOS of any one of them (ASLRB D14.211).
+     */
+    'vehicle.motionGroup': { ctx: { vehicle: PieceId }; value: PieceId[] };
+    /**
+     * The Motion attempt `vehicle` would make now, as its owner is offered it: the vehicles it is made for (`vehicle` first;
+     * one attempt for all, ASLRB D14.211), the dr it must make (`mp`) and the drm to it. Null when it may not attempt.
+     */
+    'vehicle.motionOffer': { ctx: { vehicle: PieceId }; value: { group: PieceId[]; mp: number; drm: number } | null };
+    /**
+     * Whether the moving vehicle's Bog Check and start Mechanical Reliability DR wait for the end of its Impulse, one DR for its
+     * platoon (full ASL, ASLRB D14.21); never in the Starter Kit.
+     */
+    'vehicle.checksHeld': { ctx: { vehicle: PieceId }; value: boolean };
+    /** Whether the moving vehicle may Delay though Non-Stopped (full ASL Platoon Movement, ASLRB D2.17, D14.21); never in the Starter Kit. */
+    'vehicle.delayWhileMoving': { ctx: { vehicle: PieceId }; value: boolean };
+    /** Why the moving vehicle may not Stop now, after the Starter Kit's own tests; none in the Starter Kit. Full ASL: a platoon's D14.21 requirements. */
+    'vehicle.stopIllegal': { ctx: { ms: MoveState }; value: string | null };
+    /** Why the moving vehicle may not Delay `mp` MP now, after the Starter Kit's own tests; none in the Starter Kit. Full ASL: a platoon's Impulse (ASLRB D14.21, D14.31). */
+    'vehicle.delayIllegal': { ctx: { ms: MoveState; mp: number }; value: string | null };
+    /**
+     * Why `vehicle` may not use a smoke dispenser now (in its MPh, or `defending` in the enemy MPh), before the Starter Kit's own
+     * tests; none in the Starter Kit. Full ASL: its Passengers/Riders fired this Player Turn (ASLRB D13.2).
+     */
+    'vehicle.smokeIllegal': { ctx: { vehicle: PieceId; defending: boolean }; value: string | null };
+    /**
+     * Why `vehicle`'s Smoke Mortar may not put its SMOKE into `target` for a rule of the target hex, or null; none in the
+     * Starter Kit. Full ASL: no SMOKE in a Water Obstacle, marsh or sewer (ASLRB A24.1), nor in Mud/Deep Snow (E3.734).
+     */
+    'vehicle.smTargetIllegal': { ctx: { vehicle: PieceId; from: HexId; target: HexId }; value: string | null };
+    /**
+     * The smoke dispensers `vehicle` may choose among (each with its Usage Number at the scenario date): the first its counter
+     * lists in the Starter Kit (SK4 7.5); full ASL, every one (a counter with both an sM and an sD, ASLRB D13.2).
+     */
+    'vehicle.smokeDispensers': { ctx: { vehicle: PieceId }; value: { kind: 'sD' | 'sM' | 'sP' | 'sN'; n: number }[] };
   }
 }
 
@@ -80,7 +223,46 @@ export type VehicleMoveAction =
   | (Action & { type: 'vmove.ce'; vehicle: PieceId; ce: boolean })
   | (Action & { type: 'vmove.wreck'; vehicle: PieceId });
 
+export type SmokeDispenser = { kind: 'sD' | 'sM' | 'sP' | 'sN'; n: number };
+/** A smoke usage DR's DRM by part (SK4 7.5; ASLRB D13.3, D13.32): BU, an sM fired moving, Hindrance, Case A. */
+export type SmokeDrms = { bu?: number; moving?: number; hindrance?: number; caseA?: number };
+/**
+ * The smoke dispensers `id` may choose among at the scenario date (`vehicle.smokeDispensers`): the first its counter lists
+ * in the Starter Kit (SK4 7.5 speaks of one); full ASL offers each of a counter's two (ASLRB D13.1-D13.2).
+ */
+export function smokeDispensers(env: QueryEnv, id: PieceId): SmokeDispenser[] {
+  const p = env.state.pieces[id];
+  const d = p && vehicle(env, p);
+  const first = d ? smokeDispenser(env, d) : undefined;
+  return env.query('vehicle.smokeDispensers', { vehicle: id }, first ? [first] : []);
+}
+/** The dispenser of `kind` among `smokeDispensers`, or the first when no kind is named. */
+export function dispenserOf(env: QueryEnv, id: PieceId, kind?: string): SmokeDispenser | undefined {
+  const list = smokeDispensers(env, id);
+  return kind ? list.find((x) => x.kind === kind) : list[0];
+}
+
 const MOVING_TARGET_EVENT = 'sk3.vehicle.move';
+/** A Bog Check, Mechanical Reliability or Stall DR held for the end of an Impulse (`vehicle.checksHeld`; full ASL only). */
+export const CHECK_HELD_EVENT = 'sk3.vehicle.checkHeld';
+export type CheckHeldEvent = { vehicle: PieceId; kind: 'bog' | 'mr' | 'stall'; hex?: HexId; drm?: number; why?: 'enter' | 'turn' | 'exit' | 'rubble' };
+/**
+ * Procedure: a vehicle's smoke dispenser has fired successfully, before its result is told (nothing in the Starter Kit;
+ * full ASL: a concealed AFV loses its "?" in a Good Order enemy's LOS, ASLRB A12.2, so its result reaches every side).
+ */
+export const VEHICLE_SMOKE_FIRED = 'sk3.vehicle.smokeFired';
+export type VehicleSmokeFiredFn = (ctx: Ctx, vehicle: PieceId) => void;
+/**
+ * Procedure asked before the moving vehicle's first kinds of MP expenditure in its MPh (its start, a Delay, a smoke dispenser):
+ * true to go on. False when it has itself ended the vehicle's move instead (full ASL: a lone radioless AFV that fails its NTC
+ * spends the rest of its MP as Delay, ASLRB D14.23). The Starter Kit always goes on.
+ */
+export const VEHICLE_BEFORE_MP = 'sk3.vehicle.beforeMp';
+export type VehicleBeforeMpFn = (ctx: Ctx, vehicle: PieceId) => boolean;
+const beforeMp = (ctx: Ctx, id: PieceId): boolean => ctx.proc<VehicleBeforeMpFn>(VEHICLE_BEFORE_MP)(ctx, id);
+/** Procedure that turns the moving vehicle's hull toward `vca` once the turn is legal: `turnHull` unless a module turns it otherwise (full ASL Bypass, ASLRB D2.33). */
+export const VEHICLE_TURN = 'sk3.vehicle.turn';
+export type VehicleTurnFn = (ctx: Ctx, vca: number) => void;
 
 /** The moving vehicle, when a vehicle is what moves. */
 export const movingVehicle = (env: QueryEnv): { ms: MoveState & { vehicle: VehicleMoveState }; p: Piece } | null => {
@@ -121,7 +303,7 @@ export const closeTerrain = (env: QueryEnv, hex: HexId | null) => !!hex && !!sta
 export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to: HexId, opts: { viaRoad: boolean; all?: boolean; remaining?: number; fresh?: boolean } = { viaRoad: false }): number {
   const d = moverDef(env, p)!;
   const map = statics(env).map;
-  if (map.offboardHex(to) && !map.hex(to)) return d.tracked ? 1 : 3;
+  if (map.offboardHex(to) && !map.hex(to)) return env.query('vehicle.columnMp', { vehicle: p.id, hex: to, kind: 'offboard' }, d.tracked ? 1 : 3);
   const t = terrainOf(env, to).id;
   // A hut is a building the vehicle enters at its own rate (the PTO module's `vehicle.terrainMp`), not at half its MP. A
   // building hex rubbled at ground level (full ASL) is rubble, not a building (ASLRB B24.4).
@@ -131,8 +313,8 @@ export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to
   const roadRate = env.query('move.roadRate', {}, true);
   const road = alongRoad && roadRate;
   let cost: number;
-  if (road) cost = isCe(p) ? 0.5 : 1;
-  else if (alongRoad) cost = d.tracked ? 1 : 3;
+  if (road) cost = env.query('vehicle.columnMp', { vehicle: p.id, hex: to, kind: 'road' }, env.query('vehicle.roadRate', { vehicle: p.id }, isCe(p) ? 0.5 : 1));
+  else if (alongRoad) cost = env.query('vehicle.columnMp', { vehicle: p.id, hex: to, kind: 'roadOg' }, d.tracked ? 1 : 3);
   else if (building) cost = d.tracked && !isCe(p) ? d.mp / 2 : Infinity;
   // "All its total MP" is the whole allotment, so only the vehicle's one hex of its MPh, after its start MP alone (SK4
   // 1.1.1; ASLRB B13.41, D2.7; Q&A to B13.41: only as a Minimum Move). Without a word on it, a vehicle with its whole
@@ -150,17 +332,26 @@ export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to
   else cost = Infinity;
   if (!alongRoad && !building) cost = env.query('vehicle.terrainMp', { vehicle: p.id, hex: to }, cost);
   if (!Number.isFinite(cost)) return cost;
-  if (map.hex(to)) cost += env.query('vehicle.extraMp', { vehicle: p.id, hex: to }, 0);
   // From offboard too: an offboard hex is at level 0 (ASLRB A2.51).
-  if (from && (map.hex(from) || map.offboardHex(from)) && levelOf(env, to) > levelOf(env, from)) cost += opts.viaRoad && roadRate ? 2 : 4;
+  if (from && (map.hex(from) || map.offboardHex(from)) && levelOf(env, to) > levelOf(env, from)) {
+    const viaRoadUp = opts.viaRoad && roadRate;
+    cost = env.query('vehicle.uphillMp', { vehicle: p.id, cost, levels: levelOf(env, to) - levelOf(env, from), road: viaRoadUp }, cost + (viaRoadUp ? 2 : 4));
+  }
+  // Full ASL's extra MP (snow, wire, a foxhole, overstacking, a towed Gun) come after the climb: a wagon's doubling for
+  // higher terrain (ASLRB B10.4, D12.1) doubles the terrain's cost, not theirs. The Starter Kit adds none.
+  if (map.hex(to)) cost += env.query('vehicle.extraMp', { vehicle: p.id, hex: to, ...(from ? { from } : {}) }, 0);
   // A hidden enemy vehicle is not on the map until it loses HIP, which the entry itself causes (SK4 6.4 "not placed
   // onboard until" it loses HIP; ASLRB A12.3 "by written side record rather than placing them on board"), so it adds
   // nothing to the cost of the entry that finds it.
-  const others = vehiclesInHex(env, to).filter((v) => v.id !== p.id && !(v.side !== p.side && v.tags[T2.hip] === true)).length;
+  // Full ASL: a motorcycle neither pays nor causes it (ASLRB D15.42, `vehicle.entryCrowds`).
+  const others = vehiclesInHex(env, to).filter((v) => v.id !== p.id && !(v.side !== p.side && v.tags[T2.hip] === true) && env.query('vehicle.entryCrowds', { mover: p.id, other: v.id }, true)).length;
   if (others) cost += others * (road ? 2 : 1) * (t === 'woods' ? 2 : 1);
   if (inSmoke(env, to)) cost += 1;
   return cost;
 }
+
+/** The MP `vehicle` pays to stop (SK4 3.3.2: 1; full ASL wagons none, ASLRB D12.1). */
+const stopMp = (env: QueryEnv, vehicle: PieceId): number => env.query('vehicle.startStopMp', { vehicle, kind: 'stop' }, 1);
 
 /** MP to turn the hull `spines` hexspines in `hex` (SK4 3.3.2): 1 per hexspine, 2 in woods or a building. */
 export const vehicleTurnCost = (env: QueryEnv, hex: HexId | null, spines: number): number => spines * (closeTerrain(env, hex) ? 2 : 1);
@@ -199,15 +390,31 @@ function vehicleStepCost(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveSt
   // Onto the map from offboard: the step comes from the vehicle's offboard hex (its Crest Line, SK4 1.1.1).
   const fromHex = from ?? ms.off ?? null;
   const all = declared !== undefined && declared >= left;
-  let cost = vehicleEntryCost(env, p, fromHex, to, { viaRoad, all, remaining: left, fresh: allMpOpen(ms) });
-  // The minimum move: one hex at all its MP, no VCA change made (SK4 3.3.2).
-  if (Number.isFinite(cost) && cost > left && ms.hexesEntered === 0 && !ms.vehicle.turned && left > 0 && !bogTerrain(env, to)) cost = left;
+  let cost = env.query('vehicle.stepEntryCost', { ms, to }, vehicleEntryCost(env, p, fromHex, to, { viaRoad, all, remaining: left, fresh: allMpOpen(ms) }));
+  if (minimumMoveStep(env, ms, to, cost)) cost = left;
   if (declared !== undefined && declared > cost) cost = declared;
   return cost;
 }
 
+/** Whether a step at whole entry cost `cost` is a Minimum Move at all the MP left (SK4 3.3.2; full ASL ASLRB D2.15 by `vehicle.minimumMove`). */
+function minimumMoveStep(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId, cost: number): boolean {
+  if (!Number.isFinite(cost)) return false;
+  const left = remaining(ms);
+  // The minimum move: one hex at all its MP, no VCA change made (SK4 3.3.2).
+  const sk = cost > left && ms.hexesEntered === 0 && !ms.vehicle.turned && left > 0 && !bogTerrain(env, to);
+  return env.query('vehicle.minimumMove', { ms, to, cost }, sk);
+}
+/** Whether the moving vehicle's step into `to` would be a Minimum Move (its entry cost before the Minimum Move rule). */
+export function isMinimumMoveInto(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId): boolean {
+  const p = pieceOf(env, ms.units[0]!);
+  const fromHex = ms.hex ?? ms.off ?? null;
+  const viaRoad = !!fromHex && moveInternals.roadSideTo(env, ms, to);
+  const cost = env.query('vehicle.stepEntryCost', { ms, to }, vehicleEntryCost(env, p, fromHex, to, { viaRoad, remaining: remaining(ms), fresh: allMpOpen(ms) }));
+  return minimumMoveStep(env, ms, to, cost);
+}
+
 /** A vehicle that is not Fully Tracked, by its movement type (ASLRB D1.14, D1.15): an Armored Car in the Starter Kit. */
-const nonTrackedName = (d: { movementType?: 'halftrack' | 'truck' }): string => (d.movementType === 'truck' ? 'A truck' : d.movementType === 'halftrack' ? 'A halftrack' : 'An Armored Car');
+const nonTrackedName = (d: Pick<VehicleDef, 'movementType'>): string => (d.movementType === 'truck' ? 'A truck' : d.movementType === 'halftrack' ? 'A halftrack' : 'An Armored Car');
 
 /** Why the moving vehicle may not step into `to` (SK4 3.3.2, 1.1.1). */
 function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId, declared?: number, ignoreMp = false): string | null {
@@ -221,7 +428,7 @@ function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMov
   const toHex = map.hex(to);
   if (at && toHex) {
     // A vehicle moves within its VCA (SK4 3.3.2): into one of the two hexes its front points between.
-    const front = arcNeighbours(at.cube, moverVca(env, p));
+    const front = arcNeighbours(at.cube, env.query('vehicle.moveSpine', { ms }, moverVca(env, p)));
     if (!front.some((c) => cubeEquals(c, toHex.cube))) return map.hex(at.id) ? 'A vehicle moves within its Vehicle Covered Arc: turn first' : 'A vehicle enters within its Vehicle Covered Arc: turn first';
   }
   if (map.hex(to)) {
@@ -262,6 +469,7 @@ function cheapestStep(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState
     const c = vehicleStepCost(env, ms, to);
     if (best === null || c < best) best = c;
   }
+  for (const c of env.query('vehicle.otherStepCosts', { ms }, [])) if (best === null || c < best) best = c;
   return best;
 }
 
@@ -279,20 +487,30 @@ function wishIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState 
   if (barred) return barred;
   const cost = vehicleStepCost(env, ms, to);
   const left = remaining(ms);
-  return cost <= left ? `It has the ${cost} MP to enter ${to} (${left} left): move on, stop (1 MP) or spend them all` : null;
+  if (cost <= left) return `It has the ${cost} MP to enter ${to} (${left} left): move on, stop (1 MP) or spend them all`;
+  // Another way into that hex it can still pay for (full ASL: in Bypass, Q&A to D2.1 & D2.4).
+  const other = env.query('vehicle.otherStepCosts', { ms, to }, []).filter((c) => c <= left);
+  return other.length ? `It has the ${Math.min(...other)} MP to enter ${to} another way (${left} left): move on, stop (1 MP) or spend them all` : null;
 }
 
 /**
  * Why a vehicle may not turn its hull outside its MPh (to fire outside its VCA, or at the end of a fire phase), or null:
  * an Immobilized or Bogged vehicle may not change its VCA (SK4 glossary, 7.6), nor one a rule forbids (dug in).
  */
+/** Why `p` may not turn its hull to `vca` outside its MPh for the hexspines it would change (`vehicle.maxHullTurn`), or null. */
+export function hullTurnTooFar(env: QueryEnv, p: Piece, vca: number): string | null {
+  const max = env.query('vehicle.maxHullTurn', { vehicle: p.id }, SPINES);
+  if (spineChange(vcaOf(p), vca) <= max) return null;
+  return max <= 0 ? 'It has already changed its VCA (ASLRB D17.25)' : `An Aerosan changes its VCA by one hexspine only outside its MPh (ASLRB D17.25)`;
+}
+
 export function hullTurnRefusal(env: QueryEnv, p: Piece): string | null {
   if (isImmobile(p)) return 'An Immobilized or Bogged vehicle may not turn its hull';
   return env.query('vehicle.cannotTurn', { vehicle: p.id }, null);
 }
 
 /** Spend MP in place and update the vehicle's state in one event. */
-function spendVehicle(ctx: Ctx, ms: MoveState & { vehicle: VehicleMoveState }, cost: number, patch: Partial<VehicleMoveState>, more: Partial<MoveState> = {}) {
+export function spendVehicle(ctx: Ctx, ms: MoveState & { vehicle: VehicleMoveState }, cost: number, patch: Partial<VehicleMoveState>, more: Partial<MoveState> = {}) {
   moveInternals.spendInPlace(ctx, ms, cost, { ...more, vehicle: { ...ms.vehicle, sinceTurret: ms.vehicle.sinceTurret + cost, turretTurned: false, sinceBff: (ms.vehicle.sinceBff ?? 0) + cost, ...patch } });
 }
 
@@ -312,9 +530,20 @@ export function turnRiskingBog(ctx: Ctx, p: Piece, hex: HexId, to: number): { vc
   return { vca, tried: n, bogged: false };
 }
 
-/** Bog Check (SK4 7.6) for the moving vehicle entering or turning in `hex`: true when it bogs. */
-function bogCheck(ctx: Ctx, p: Piece, hex: HexId, halfMp: boolean, why: 'enter' | 'turn'): boolean {
-  const drmRes = ctx.explain('vehicle.bogDrm', { vehicle: p.id, hex, halfMp }, 0);
+/**
+ * Bog Check (SK4 7.6) for the moving vehicle entering or turning in `hex`: true when it bogs. Full ASL also checks on leaving
+ * a woods hex off its Trail Break or road (`exit`, ASLRB B13.421) and under falling rubble (`rubble`, B24.121: the DRM of the
+ * vehicle alone, `crossing` set to the hex).
+ */
+export function bogCheck(ctx: Ctx, p: Piece, hex: HexId, halfMp: boolean, why: 'enter' | 'turn' | 'exit' | 'rubble'): boolean {
+  // Full ASL: an Aerosan is not subject to Bog (ASLRB D17.24); every vehicle is in the Starter Kit.
+  if (ctx.query('vehicle.bogExempt', { vehicle: p.id }, false)) return false;
+  const drmRes = ctx.explain('vehicle.bogDrm', { vehicle: p.id, hex, halfMp, ...(why === 'rubble' ? { crossing: hex } : {}) }, 0);
+  // Full ASL Platoon Movement: the check waits for the end of the Impulse, one DR for the platoon (ASLRB D14.21).
+  if (ctx.query('vehicle.checksHeld', { vehicle: p.id }, false)) {
+    ctx.emit(CHECK_HELD_EVENT, { vehicle: p.id, kind: 'bog', hex, drm: drmRes.value, why });
+    return false;
+  }
   const roll = ctx.roll(`Bog Check in ${hex}`);
   const bogged = roll.total + drmRes.value >= 12;
   ctx.emit('sk3.vehicle.bog', { vehicle: p.id, hex, dr: roll.dice as [number, number], drm: drmRes.value, explain: drmRes.trace.filter((t) => !t.suppressedBy && t.label).map((t) => ({ id: t.id, label: t.label! })), bogged, why });
@@ -377,7 +606,7 @@ export function vehicleCannotStart(env: QueryEnv, id: PieceId, as?: VehicleDef):
   if (isWreck(p)) return 'A wreck does not move';
   if (p.tags[T3.immob]) return 'The vehicle is Immobilized';
   if (p.tags[T3.dugIn]) return 'A dug-in vehicle never moves';
-  if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('move it') : p.tags[T3.shock] ? 'A Shocked vehicle may not move' : `A ${stunWord(p, 'Stunned')} vehicle may not move this Player Turn`;
+  if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('move it') : p.tags[T3.crewBroken] === true ? crewBrokenReason('move it') : p.tags[T3.shock] ? 'A Shocked vehicle may not move' : `A ${stunWord(p, 'Stunned')} vehicle may not move this Player Turn`;
   const ms = moveState(env);
   if (ms) {
     if (ms.units[0] !== id) return 'Finish moving the current stack first';
@@ -392,11 +621,23 @@ export function vehicleCannotStart(env: QueryEnv, id: PieceId, as?: VehicleDef):
   if (p.loc.kind === 'offboard' && (p.loc.edge === 'setup' || p.loc.edge === 'exited')) return 'The vehicle cannot move';
   if (p.loc.kind === 'offboard' && !p.loc.hex) return 'The vehicle has not been set up offboard';
   // A vehicle that Prep Fired (MA or MG) does not move (SK4 3.3); a Bogged one may try to free itself only if it did not fire.
-  if (fireMarker(p) || swHeldBy(env.state, id).some((w) => fireMarker(w))) return 'The vehicle fired in the PFPh';
+  const fired = firedReason(env, p);
+  if (fired) return fired;
   // Its Covered Arc changed without MP at the end of the PFPh: no movement this Player Turn (ASLRB C3.22, "even a
   // vehicular Gun"; SK4 3.3.2 is silent).
   if (p.tags[T2.caLocked]) return 'It turned without MP at the end of the PFPh and does not move this Player Turn (ASLRB C3.22)';
   return null;
+}
+
+/**
+ * Why a vehicle that fired this Player Turn does not move, or null: its (or its MGs') fire counter. A Prep Fire counter keeps
+ * it from moving (SK4 3.3); a full ASL Bounding First Fire counter alone (its Passengers firing a secondary AAMG at the
+ * outset of its MPh, ASLRB D3.3) is named as such.
+ */
+function firedReason(env: QueryEnv, p: Piece): string | null {
+  const marks = [fireMarker(p), ...swHeldBy(env.state, p.id).map((w) => fireMarker(w))].filter(Boolean);
+  if (!marks.length) return null;
+  return marks.every((m) => m === 'bff') ? 'The vehicle fired Bounding First Fire this MPh: its move is over' : 'The vehicle fired in the PFPh';
 }
 
 /**
@@ -417,10 +658,11 @@ export function vehicleCannotBegin(env: QueryEnv, id: PieceId): string | null {
   if (p.loc.kind !== 'hex') return 'Only a vehicle on the map stays where it is';
   if (inMotion(p)) return 'In Motion it carries on without a start MP';
   if (p.tags[T.moved]) return 'The vehicle has already moved this phase';
-  if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('act') : p.tags[T3.shock] ? 'A Shocked crew does nothing' : `A ${stunWord(p, 'Stunned')} crew does nothing this Player Turn`;
-  if (fireMarker(p) || swHeldBy(env.state, id).some((w) => fireMarker(w))) return 'The vehicle fired in the PFPh';
+  if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('act') : p.tags[T3.crewBroken] === true ? crewBrokenReason('act') : p.tags[T3.shock] ? 'A Shocked crew does nothing' : `A ${stunWord(p, 'Stunned')} crew does nothing this Player Turn`;
+  const fired = firedReason(env, p);
+  if (fired) return fired;
   if (p.tags[T2.caLocked]) return 'It turned without MP at the end of the PFPh (ASLRB C3.22)';
-  return null;
+  return env.query('vehicle.cannotBegin', { vehicle: id }, null);
 }
 
 /** A vehicle's MP allowance less what the card says it has already expended on entering. */
@@ -435,8 +677,9 @@ export function entrySpent(env: QueryEnv, p: Piece, mp: number): number {
 const exposed = (ctx: Ctx) => moveInternals.afterMfExpenditure(ctx);
 
 /** The move state of a vehicle taken up to move: stopped (or in Motion), nothing spent yet. */
-function openVehicleMove(ctx: Ctx, p: Piece, d: VehicleDef, opts: { def?: VehicleDef; czAs?: string }): MoveState & { vehicle: VehicleMoveState } {
+export function openVehicleMove(ctx: Ctx, p: Piece, d: VehicleDef, opts: { def?: VehicleDef; czAs?: string }): MoveState & { vehicle: VehicleMoveState } {
   const motion = inMotion(p);
+  const originAt = ctx.query('vehicle.losPoint', { vehicle: p.id }, null)?.vertex;
   return {
     units: [p.id],
     started: [p.id],
@@ -456,7 +699,7 @@ function openVehicleMove(ctx: Ctx, p: Piece, d: VehicleDef, opts: { def?: Vehicl
     leaderBonus: [],
     from: null,
     trail: [],
-    vehicle: { started: motion, stopped: !motion, sinceTurret: 0, origin: p.loc.kind === 'hex' ? p.loc.hex : null },
+    vehicle: { started: motion, stopped: !motion, sinceTurret: 0, origin: p.loc.kind === 'hex' ? p.loc.hex : null, ...(originAt !== undefined ? { originAt } : {}) },
     ...(opts.czAs ? { czAs: opts.czAs } : {}),
   };
 }
@@ -474,8 +717,9 @@ export function startVehicle(ctx: Ctx, id: PieceId, opts: { def?: VehicleDef; cz
     ms = openVehicleMove(ctx, p, d, opts);
     ctx.emit('sk1.move.state', { state: ms });
     if (motion) {
+      if (!beforeMp(ctx, p.id)) return;
       // Already in Motion: no start MP, it simply goes on (SK4 3.3.2).
-      ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: 'start', mp: 0, hex: ms.hex });
+      ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: 'start', mp: 0, motion: true, hex: ms.hex });
       moveInternals.reAskMover(ctx);
       return;
     }
@@ -485,31 +729,49 @@ export function startVehicle(ctx: Ctx, id: PieceId, opts: { def?: VehicleDef; cz
     const roll = ctx.roll(`Bog removal for ${p.id}`);
     const [white, colored] = roll.dice as [number, number];
     const mired = p.tags[T3.bog] === 'mired';
-    const c = colored + (mired ? 1 : 0);
+    const drmRes = ctx.explain('vehicle.bogRemovalDrm', { vehicle: p.id }, 0);
+    const drm = drmRes.value;
+    const c = colored + (mired ? 1 : 0) + drm;
+    // The die as rolled and each modifier of the colored dr, for the log: SK4 7.6's +1 Mired, and full ASL's (D8.3, D3.44).
+    const explain = [
+      ...(mired ? [{ id: 'sk3.bog.mired', label: '+1 Mired' }] : []),
+      ...drmRes.trace
+        .filter((t) => !t.suppressedBy && t.label && t.after !== t.before)
+        .map((t) => {
+          const n = (t.after as number) - (t.before as number);
+          return { id: t.id, label: `${n > 0 ? '+' : ''}${n} ${t.label!}` };
+        }),
+    ];
+    const shown = { die: colored, ...(explain.length ? { explain } : {}) };
     let mp = colored * white * (d.tracked ? 1 : 2);
     const left = remaining(ms);
     if (c <= 4) {
       setTags(ctx, p.id, { [T3.bog]: null });
       mp = Math.min(mp, left);
-      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'freed', mp });
+      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'freed', mp, ...(drm ? { drm } : {}), ...shown });
       spendVehicle(ctx, ms, mp, { started: true, stopped: false, startMp: mp });
     } else if (c === 5) {
       setTags(ctx, p.id, { [T3.bog]: 'mired' });
-      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'mired', mp: 0 });
+      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'mired', mp: 0, ...(drm ? { drm } : {}), ...shown });
       ctx.emit('sk1.move.state', { state: { ...ms, halted: true } });
     } else {
       setTags(ctx, p.id, { [T3.bog]: null, [T3.immob]: true });
-      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'immobilized', mp: 0 });
+      ctx.emit('sk3.vehicle.unbog', { vehicle: p.id, colored: c, white, result: 'immobilized', mp: 0, ...(drm ? { drm } : {}), ...shown });
       ctx.emit('sk1.move.state', { state: { ...ms, halted: true } });
     }
     exposed(ctx);
     return;
   }
   // The start MP, in the hex it stands in (not yet a moving target), then Mechanical Reliability (SK4 3.3.2).
+  if (!beforeMp(ctx, p.id)) return;
   const restart = ms.hexesEntered > 0 || ms.spent[p.id]! > entrySpent(ctx, p, d.mp);
-  spendVehicle(ctx, ms, 1, { started: true, stopped: false, freeStop: false, startMp: 1 });
-  ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: restart ? 'restart' : 'start', mp: 1, hex: ms.hex });
-  if (d.redMp) {
+  const startMp = ctx.query('vehicle.startStopMp', { vehicle: p.id, kind: 'start' }, 1);
+  spendVehicle(ctx, ms, startMp, { started: true, stopped: false, freeStop: false, startMp });
+  ctx.emit(MOVING_TARGET_EVENT, { vehicle: p.id, kind: restart ? 'restart' : 'start', mp: startMp, hex: ms.hex });
+  if (ctx.query('vehicle.redMp', { vehicle: p.id }, !!d.redMp) && ctx.query('vehicle.checksHeld', { vehicle: p.id }, false)) {
+    // Full ASL Platoon Movement: one DR for the platoon at the end of the Impulse (ASLRB D14.21).
+    ctx.emit(CHECK_HELD_EVENT, { vehicle: p.id, kind: 'mr' });
+  } else if (ctx.query('vehicle.redMp', { vehicle: p.id }, !!d.redMp)) {
     const roll = ctx.roll(`Mechanical Reliability for ${p.id}`);
     const cur = moveState(ctx) as MoveState & { vehicle: VehicleMoveState };
     if (roll.total === 12) {
@@ -534,18 +796,50 @@ export const vehicleMoveModule: RuleModule = {
   summary: 'Vehicle movement: start/stop/Delay MP, VCA and TCA changes, MP costs, Bog, Mechanical Reliability, Motion, CE/BU.',
   requires: ['sk1.movement', 'sk3.vehicles', 'sk2.elevation'],
   install(r) {
-    r.event<{ vehicle: PieceId; kind: 'begin' | 'start' | 'restart' | 'stop' | 'delay' | 'turn' | 'turret' | 'end' | 'motion'; mp: number; vca?: number; tca?: number; spines?: number; hex: HexId | null }>({ type: MOVING_TARGET_EVENT, apply() {} });
+    r.event<{ vehicle: PieceId; kind: 'begin' | 'start' | 'restart' | 'stop' | 'delay' | 'turn' | 'turret' | 'end' | 'motion'; mp: number; /** A start of a vehicle already in Motion (no start MP). */ motion?: true; vca?: number; tca?: number; spines?: number; hex: HexId | null }>({ type: MOVING_TARGET_EVENT, apply() {} });
     r.event<{ vehicle: PieceId; dr: [number, number]; result: 'ok' | 'stall' | 'immobilized'; wasted?: number }>({ type: 'sk3.vehicle.reliability', apply() {} });
-    r.event<{ vehicle: PieceId; hex: HexId; dr: [number, number]; drm: number; explain: { id: string; label: string }[]; bogged: boolean; why: 'enter' | 'turn' }>({ type: 'sk3.vehicle.bog', apply() {} });
-    r.event<{ vehicle: PieceId; colored: number; white: number; result: 'freed' | 'mired' | 'immobilized'; mp: number }>({ type: 'sk3.vehicle.unbog', apply() {} });
+    r.event<CheckHeldEvent>({ type: CHECK_HELD_EVENT, apply() {} });
+    r.event<{ vehicle: PieceId; hex: HexId; dr: [number, number]; drm: number; explain: { id: string; label: string }[]; bogged: boolean; why: 'enter' | 'turn' | 'exit' | 'rubble'; /** Full ASL: one DR for a platoon's Impulse (D14.21), its colored-dr effects resolved by Random Selection there. */ held?: boolean }>({ type: 'sk3.vehicle.bog', apply() {} });
+    // `colored` is the modified colored dr; `die` the colored die as rolled, `explain` its modifiers (+1 Mired, SK4 7.6).
+    r.event<{ vehicle: PieceId; colored: number; white: number; result: 'freed' | 'mired' | 'immobilized'; mp: number; drm?: number; die?: number; explain?: { id: string; label: string }[] }>({ type: 'sk3.vehicle.unbog', apply() {} });
     r.event<{ vehicle: PieceId; ce: boolean; phase: string }>({ type: 'sk3.vehicle.ce', apply() {} });
+    // The CE/BU change is once per phase (SK4 3.7; ASLRB D5.33): its record is that phase's alone, gone when the next Player
+    // Turn begins.
+    r.on({
+      id: 'sk3.vehicle.ceChanged-clear',
+      event: 'turn.playerTurn',
+      handler(ctx) {
+        for (const p of Object.values(ctx.state.pieces).filter((x) => x.tags[T3.ceChanged] !== undefined).sort(byId)) setTags(ctx, p.id, { [T3.ceChanged]: null });
+      },
+    });
 
     r.contribute({ id: 'sk3.vehicle.cannotStart.base', query: 'vehicle.cannotStart', layer: 0, apply: (v, { vehicle: id }, env) => v ?? vehicleCannotStart(env, id) });
+    r.procedure<VehicleTurnFn>(VEHICLE_TURN, () => (ctx, vca) => turnHull(ctx, vca));
+    r.procedure<VehicleBeforeMpFn>(VEHICLE_BEFORE_MP, () => () => true);
+    r.procedure<VehicleSmokeFiredFn>(VEHICLE_SMOKE_FIRED, () => () => {});
     // A dug-in AFV (S28/S35 SSR) never changes its VCA nor attempts Motion.
     r.contribute({ id: 'sk3.vehicle.cannotTurn.dugIn', query: 'vehicle.cannotTurn', layer: 0, apply: (v, { vehicle: id }, env) => v ?? (env.state.pieces[id]?.tags[T3.dugIn] ? 'A dug-in vehicle never changes its VCA' : null) });
     r.contribute({ id: 'sk3.vehicle.cannotAttemptMotion.dugIn', query: 'vehicle.cannotAttemptMotion', layer: 0, apply: (v, { vehicle: id }, env) => v ?? (env.state.pieces[id]?.tags[T3.dugIn] ? 'Only a mobile vehicle may attempt Motion' : null) });
     // A Recalled AFV drives for its friendly board edge (SK4 7.10).
     installRecall(r);
+    // The stack move's own end (`move.end`) ends a moving vehicle's move only where the vehicle's end would: "A vehicle may
+    // end its MPh in Motion without using all its MP only if it has insufficient MP remaining to enter the next hex it
+    // wishes to enter" (SK4 3.3.2), never in an enemy AFV's hex it may not stop in, and a stopped vehicle's MP left are
+    // spent as Delay first, which only the vehicle's end does.
+    r.contribute({
+      id: 'sk3.vehicle.move-end',
+      query: 'move.endIllegal',
+      ref: 'SK4 3.3.2',
+      layer: 900,
+      apply: (v, _c, env) => {
+        if (v) return v;
+        const m = movingVehicle(env);
+        if (!m) return null;
+        const why = endIllegal(env, m.ms, m.p);
+        if (why) return why;
+        return m.ms.vehicle.stopped && remaining(m.ms) > 0 && m.ms.hex ? 'A stopped vehicle spends its MP left as Delay: end the move with the vehicle' : null;
+      },
+    });
 
     // ---------------------------------------------------------------- one vehicle per hex at the end of the MPh
     // Vehicles may share a hex while moving (an extra MP per vehicle there), but "each side may have only
@@ -615,10 +909,12 @@ export const vehicleMoveModule: RuleModule = {
       apply: (_v, { ms, to, declared, ignoreMp }, env) => (env.state.pieces[ms.units[0]!] ? vehicleStepIllegal(env, ms as MoveState & { vehicle: VehicleMoveState }, to, declared, !!ignoreMp) : 'The moving vehicle is not in view'),
     });
     // Bog Check DRM (ASLSK chart p.3): ground pressure, entering woods/a building at half MP, higher terrain.
-    const bog = (id: string, label: string | ((c: { vehicle: PieceId; hex: HexId; halfMp: boolean }, env: QueryEnv) => string), when: (c: { vehicle: PieceId; hex: HexId; halfMp: boolean }, env: QueryEnv) => boolean, drm: (c: { vehicle: PieceId; hex: HexId; halfMp: boolean }, env: QueryEnv) => number) =>
-      r.contribute({ id: `sk3.bog.${id}`, query: 'vehicle.bogDrm', ref: 'SK4 7.6', label, when, apply: (v, c, env) => v + drm(c, env) });
-    bog('ground-pressure', (c, env) => (vehicle(env, pieceOf(env, c.vehicle))!.groundPressure === 'high' ? '+2 high ground pressure' : '+1 normal ground pressure'), (c, env) => vehicle(env, pieceOf(env, c.vehicle))!.groundPressure !== 'low', (c, env) => (vehicle(env, pieceOf(env, c.vehicle))!.groundPressure === 'high' ? 2 : 1));
-    bog('tracked', '+1 not Fully Tracked', (c, env) => !vehicle(env, pieceOf(env, c.vehicle))!.tracked, () => 1);
+    type BogCtx = { vehicle: PieceId; hex: HexId; halfMp: boolean; crossing?: HexId };
+    // `terrain`: a DRM for the terrain entered, which a hexside crossing (full ASL `crossing`) does not enter.
+    const bog = (id: string, label: string | ((c: BogCtx, env: QueryEnv) => string), when: (c: BogCtx, env: QueryEnv) => boolean, drm: (c: BogCtx, env: QueryEnv) => number, terrain = true) =>
+      r.contribute({ id: `sk3.bog.${id}`, query: 'vehicle.bogDrm', ref: 'SK4 7.6', label, when: (c, env) => !(terrain && c.crossing) && when(c, env), apply: (v, c, env) => v + drm(c, env) });
+    bog('ground-pressure', (c, env) => (vehicle(env, pieceOf(env, c.vehicle))!.groundPressure === 'high' ? '+2 high ground pressure' : '+1 normal ground pressure'), (c, env) => vehicle(env, pieceOf(env, c.vehicle))!.groundPressure !== 'low', (c, env) => (vehicle(env, pieceOf(env, c.vehicle))!.groundPressure === 'high' ? 2 : 1), false);
+    bog('tracked', '+1 not Fully Tracked', (c, env) => !vehicle(env, pieceOf(env, c.vehicle))!.tracked, () => 1, false);
     bog('half-mp', (c, env) => (isBuildingHex(env, c.hex) && terrainOf(env, c.hex).id === 'building-stone' ? '+4 entering a stone building at half MP' : `+3 entering ${isBuildingHex(env, c.hex) ? 'a wooden building' : 'woods'} at half MP`), (c, env) => c.halfMp && !isRubbleHex(env, c.hex), (c, env) => (isBuildingHex(env, c.hex) && terrainOf(env, c.hex).id === 'building-stone' ? 4 : 3));
     // A building rubbled at ground level (full ASL) is a rubble hex too (ASLRB B24.4).
     bog('rubble', '+3 entering rubble', (c, env) => isRubbleHex(env, c.hex), () => 3);
@@ -636,9 +932,14 @@ export const vehicleMoveModule: RuleModule = {
       const hex = hexOfLoc(to);
       // An entry into woods that spends every MP left, its first hex of the MPh, is the all-MP one, also where that equals
       // half the allotment: it has spent "all of its movement capability" (B13.41, D2.7). After moving, it is the half-MP one.
-      const allMp = vehicleEntryTerrain(ctx, ms, hex) === 'woods' && allMpOpen(ms) && cost >= remaining(ms);
+      // A Minimum Move ends in Motion (ASLRB D2.15, D2.7): no free stop after it, and it is no half-MP entry for the Bog DRM
+      // (Q&A [K33] to D2.15, D2.24 & D8.21: no +3 into woods; a stone building's +4 still applies).
+      // Into Bypass of the hex (full ASL VBM): neither, the obstacle is not entered (ASLRB D2.3).
+      const bypass = ctx.query('vehicle.inBypass', { vehicle: ms.units[0]!, hex }, false);
+      const minimum = !bypass && cost >= remaining(ms) && isMinimumMoveInto(ctx, ms as MoveState & { vehicle: VehicleMoveState }, hex);
+      const allMp = !bypass && vehicleEntryTerrain(ctx, ms, hex) === 'woods' && allMpOpen(ms) && cost >= remaining(ms) && !minimum;
       const v = extra?.vehicle ?? ms.vehicle;
-      next?.(ctx, ms, to, cost, woods, { ...extra, vehicle: { ...v, freeStop: allMp } });
+      next?.(ctx, ms, to, cost, woods, { ...extra, vehicle: { ...v, freeStop: allMp, ...(minimum ? { minimumMove: true } : {}) } });
     });
     r.procedure<MoveEnteredFn>(MOVE_ENTERED, (next) => (ctx, ms) => {
       next?.(ctx, ms);
@@ -650,11 +951,13 @@ export const vehicleMoveModule: RuleModule = {
       // another Bounding First Fire shot (SK4 3.3.2.2), which the in-place spends count the same way.
       const cost = ms.mfHere;
       ctx.emit('sk1.move.state', { state: { ...ms, vehicle: { ...ms.vehicle, sinceTurret: ms.vehicle.sinceTurret + cost, turretTurned: false, sinceBff: (ms.vehicle.sinceBff ?? 0) + cost } } });
-      if (ctx.query('vehicle.bogIn', { vehicle: p.id, hex: ms.hex, turn: false }, bogTerrain(ctx, ms.hex))) {
+      const bypass = ctx.query('vehicle.inBypass', { vehicle: p.id, hex: ms.hex }, false);
+      if (ctx.query('vehicle.bogIn', { vehicle: p.id, hex: ms.hex, turn: false }, bogTerrain(ctx, ms.hex) && !bypass)) {
         // Half MP is the choice the terrain offered, not the MP spent: a vehicle or wreck already there, a Crest Line or
         // Smoke add to the cost of a half-MP entry without making it an all-MP one (SK4 1.1.1, 7.6; ASLRB B13.42, B23.41).
         // Wire or a trench in other terrain is no half-MP entry (ASLRB B26.43, B27.55).
-        const halfMp = !!entryTerrain(ctx, ms.hex, ms.viaRoad) && !ms.vehicle.freeStop;
+        const terrain = entryTerrain(ctx, ms.hex, ms.viaRoad);
+        const halfMp = !bypass && (terrain === 'building' ? !ms.vehicle.freeStop : !!terrain && !ms.vehicle.freeStop && !ms.vehicle.minimumMove);
         if (bogCheck(ctx, p, ms.hex, halfMp, 'enter')) {
           const after = moveState(ctx)!;
           ctx.emit('sk1.move.state', { state: { ...after, halted: true, vehicle: { ...after.vehicle!, stopped: true, started: false, freeStop: false } } });
@@ -718,19 +1021,19 @@ export const vehicleMoveModule: RuleModule = {
       decisionKinds: [PHASE_DECISION],
       legal: (env) => {
         const m = movingVehicle(env);
-        return m && m.ms.vehicle.started && !m.ms.vehicle.stopped && !m.ms.halted && (m.ms.vehicle.freeStop || remaining(m.ms) >= 1) && !env.query('vehicle.mustMoveOn', { ms: m.ms }, null) && !enemyAfvStopBar(env, m.ms, m.p) ? [{ type: 'vmove.stop' }] : [];
+        return m && m.ms.vehicle.started && !m.ms.vehicle.stopped && !m.ms.halted && (m.ms.vehicle.freeStop || remaining(m.ms) >= stopMp(env, m.p.id)) && !env.query('vehicle.mustMoveOn', { ms: m.ms }, null) && !enemyAfvStopBar(env, m.ms, m.p) && !env.query('vehicle.stopIllegal', { ms: m.ms }, null) ? [{ type: 'vmove.stop' }] : [];
       },
       validate(env) {
         const m = movingVehicle(env);
         if (!m) return 'No vehicle is moving';
         if (!m.ms.vehicle.started || m.ms.vehicle.stopped) return 'The vehicle is already stopped';
         if (m.ms.halted) return 'The vehicle has already come to a halt';
-        if (!m.ms.vehicle.freeStop && remaining(m.ms) < 1) return 'Stopping costs 1 MP';
-        return env.query('vehicle.mustMoveOn', { ms: m.ms }, null) ?? enemyAfvStopBar(env, m.ms, m.p);
+        if (!m.ms.vehicle.freeStop && remaining(m.ms) < stopMp(env, m.p.id)) return 'Stopping costs 1 MP';
+        return env.query('vehicle.mustMoveOn', { ms: m.ms }, null) ?? enemyAfvStopBar(env, m.ms, m.p) ?? env.query('vehicle.stopIllegal', { ms: m.ms }, null);
       },
       resolve(ctx) {
         const m = movingVehicle(ctx)!;
-        const cost = m.ms.vehicle.freeStop ? 0 : 1;
+        const cost = m.ms.vehicle.freeStop ? 0 : stopMp(ctx, m.p.id);
         spendVehicle(ctx, m.ms, cost, { stopped: true, started: false, freeStop: false });
         // Motion status ends with the stop (SK4 2.0: "started since the last time it stopped"); it stays a moving target this turn.
         if (inMotion(m.p)) setTags(ctx, m.p.id, { [T3.motion]: null, [T3.movingTarget]: true });
@@ -739,23 +1042,26 @@ export const vehicleMoveModule: RuleModule = {
         else moveInternals.reAskMover(ctx);
       },
     });
+    // Delay while Non-Stopped: full ASL Platoon Movement (ASLRB D2.17 "only while the vehicle is stopped or using platoon movement").
+    const delayMoving = (env: QueryEnv, id: PieceId) => env.query('vehicle.delayWhileMoving', { vehicle: id }, false);
     r.action<VehicleMoveAction & { type: 'vmove.delay' }>({
       type: 'vmove.delay',
       decisionKinds: [PHASE_DECISION],
       legal: (env) => {
         const m = movingVehicle(env);
-        return m && m.ms.vehicle.stopped && !m.ms.halted && remaining(m.ms) >= 1 && !env.query('vehicle.mustMoveOn', { ms: m.ms }, null) ? [{ type: 'vmove.delay', mp: 1 }] : [];
+        return m && (m.ms.vehicle.stopped || delayMoving(env, m.p.id)) && !m.ms.halted && remaining(m.ms) >= 1 && !env.query('vehicle.mustMoveOn', { ms: m.ms }, null) && !env.query('vehicle.delayIllegal', { ms: m.ms, mp: 1 }, null) ? [{ type: 'vmove.delay', mp: 1 }] : [];
       },
       validate(env, a) {
         const m = movingVehicle(env);
         if (!m) return 'No vehicle is moving';
-        if (!m.ms.vehicle.stopped) return 'Only a stopped vehicle may Delay';
+        if (!m.ms.vehicle.stopped && !delayMoving(env, m.p.id)) return 'Only a stopped vehicle may Delay';
         if (m.ms.halted) return 'The vehicle has come to a halt';
         const mp = a.mp ?? 1;
         if (!(mp > 0) || mp > remaining(m.ms)) return `Delay 1 to ${remaining(m.ms)} MP`;
-        return env.query('vehicle.mustMoveOn', { ms: m.ms }, null);
+        return env.query('vehicle.mustMoveOn', { ms: m.ms }, null) ?? env.query('vehicle.delayIllegal', { ms: m.ms, mp }, null);
       },
       resolve(ctx, a) {
+        if (!beforeMp(ctx, movingVehicle(ctx)!.p.id)) return;
         const m = movingVehicle(ctx)!;
         const mp = a.mp ?? 1;
         spendVehicle(ctx, m.ms, mp, {});
@@ -772,34 +1078,16 @@ export const vehicleMoveModule: RuleModule = {
         const m = movingVehicle(env);
         if (!m || !m.ms.vehicle.started || m.ms.halted) return [];
         const out: { type: 'vmove.turn'; vca: number }[] = [];
-        for (let vca = 0; vca < SPINES; vca++) if (!turnIllegal(env, m.ms, m.p, vca)) out.push({ type: 'vmove.turn', vca });
+        for (let vca = 0; vca < SPINES; vca++) if (!turnRefusal(env, m.ms, m.p, vca)) out.push({ type: 'vmove.turn', vca });
         return out;
       },
       validate(env, a) {
         const m = movingVehicle(env);
         if (!m) return 'No vehicle is moving';
-        return turnIllegal(env, m.ms, m.p, a.vca);
+        return turnRefusal(env, m.ms, m.p, a.vca);
       },
       resolve(ctx, a) {
-        const m = movingVehicle(ctx)!;
-        const from = moverVca(ctx, m.p);
-        const close = closeTerrain(ctx, m.ms.hex);
-        // In woods or a building each hexspine risks Bog, and the turn stops where the vehicle bogs (SK4 7.6, D8.2).
-        const bogRisk = !!m.ms.hex && ctx.query('vehicle.bogIn', { vehicle: m.p.id, hex: m.ms.hex, turn: true }, close);
-        const turn = bogRisk && m.ms.hex ? turnRiskingBog(ctx, m.p, m.ms.hex, a.vca) : { vca: a.vca, tried: spineChange(from, a.vca), bogged: false };
-        const cost = turn.tried * (close ? 2 : 1);
-        const d = moverDef(ctx, m.p)!;
-        const delta = ((turn.vca - from) % 6 + 6) % 6;
-        const newTca = d.turret === 'NT' ? turn.vca : (tcaOf(ctx, m.p) + delta) % 6;
-        if (turn.vca !== from) setTags(ctx, m.p.id, { [T3.vca]: turn.vca, [T2.ca]: newTca });
-        if (turn.bogged) {
-          spendVehicle(ctx, m.ms, cost, { stopped: true, started: false }, { halted: true });
-          exposed(ctx);
-          return;
-        }
-        spendVehicle(ctx, m.ms, cost, { turned: true });
-        ctx.emit(MOVING_TARGET_EVENT, { vehicle: m.p.id, kind: 'turn', mp: cost, vca: turn.vca, tca: newTca, spines: turn.tried, hex: m.ms.hex });
-        exposed(ctx);
+        ctx.proc<VehicleTurnFn>(VEHICLE_TURN)(ctx, a.vca);
       },
     });
     r.action<VehicleMoveAction & { type: 'vmove.turret' }>({
@@ -846,6 +1134,7 @@ export const vehicleMoveModule: RuleModule = {
         const m = movingVehicle(ctx)!;
         const left = remaining(m.ms);
         if (m.ms.vehicle.stopped && left > 0 && m.ms.hex) {
+          if (!beforeMp(ctx, m.p.id)) return;
           // MP left when the move ends are spent in that hex as Delay (SK4 3.3.2): one more First Fire chance.
           spendVehicle(ctx, m.ms, left, { ending: true });
           ctx.emit(MOVING_TARGET_EVENT, { vehicle: m.p.id, kind: 'delay', mp: left, hex: m.ms.hex });
@@ -859,6 +1148,8 @@ export const vehicleMoveModule: RuleModule = {
     });
 
     // ---------------------------------------------------------------- Bounding First Fire (SK4 3.3.2.2)
+    // The moving vehicle's MA; full ASL, its ordnance Secondary Armament too (`vehicle.bffWeapon`, ASLRB D3.3).
+    const bffWeapon = (env: QueryEnv, v: PieceId, w: PieceId) => env.query('vehicle.bffWeapon', { vehicle: v, weapon: w }, w === v);
     r.action<Action & { type: 'vmove.bff'; shot: OrdnanceShot }>({
       type: 'vmove.bff',
       decisionKinds: [PHASE_DECISION],
@@ -872,12 +1163,12 @@ export const vehicleMoveModule: RuleModule = {
           (t) => t === from || env.query('los.trace', { from, to: t }, { clear: true, hindrance: 0, parts: [] }).clear,
         );
         // The Area Target Type is never Bounding First Fire (SK4 3.3.2.2).
-        return simpleShots(env, m.p.side, targets, 'bounding').filter((s) => s.weapon === m.p.id && s.targetType !== 'ATT').map((shot) => ({ type: 'vmove.bff' as const, shot }));
+        return simpleShots(env, m.p.side, targets, 'bounding').filter((s) => bffWeapon(env, m.p.id, s.weapon) && s.targetType !== 'ATT').map((shot) => ({ type: 'vmove.bff' as const, shot }));
       },
       validate(env, a) {
         const m = movingVehicle(env);
         if (!m) return 'No vehicle is moving';
-        if (a.shot.weapon !== m.p.id) return 'Only the moving vehicle fires Bounding First Fire';
+        if (!bffWeapon(env, m.p.id, a.shot.weapon)) return 'Only the moving vehicle fires Bounding First Fire';
         if (!m.ms.hex) return 'Fire from the map';
         if (a.shot.targetType === 'ATT') return 'The Area Target Type cannot be used as Bounding First Fire';
         return env.query('ordnance.illegal', { shot: a.shot, mode: 'bounding', side: m.p.side }, null);
@@ -893,29 +1184,64 @@ export const vehicleMoveModule: RuleModule = {
     r.procedure<OrdnanceResumeFn>(OP.resume, (next) => (ctx, a, d) => (a.type === 'vmove.bff' ? resolveBff(ctx, a as Action & { shot: OrdnanceShot }) : next?.(ctx, a, d)));
 
     // ---------------------------------------------------------------- vehicular smoke dispensers (SK4 7.5)
-    r.event<{ vehicle: PieceId; kind: 'sD' | 'sM' | 'sP' | 'sN'; dr: [number, number]; drm: number; n: number; placed: boolean; hex: HexId }>({ type: 'sk3.vehicle.smoke', apply() {} });
+    r.event<{ vehicle: PieceId; kind: 'sD' | 'sM' | 'sP' | 'sN'; dr: [number, number]; drm: number; n: number; placed: boolean; hex: HexId; drms?: SmokeDrms; caChange?: { tca: number; spines: number; drm: number } }>({ type: 'sk3.vehicle.smoke', apply() {} });
     const SM_NO_TARGET = 'Choose a hex for the Smoke Mortar';
-    // "any hex of the firer's choice that is at a range of 1-3 hexes from the AFV within its LOS and TCA"; "An AFV may
-    // not fire a sM from inside a building" (SK4 7.5). The cheap tests first: the LOS is traced last.
-    const smTargetIllegal = (env: QueryEnv, p: Piece, at: HexId, target: HexId): string | null => {
+    /**
+     * The TCA a Smoke Mortar at `at` fires into `target` with: the current one if it covers the hex, else `tca` when given,
+     * else the nearest that does. "If the AFV changes its TCA to fire a sM, a DRM will apply to the usage DR as if it were
+     * firing" (SK4 7.5; ASLRB D13.32 "Whenever an AFV changes its CA to fire its sM, the appropriate Case A TH DRM
+     * applies"). Null when no turn can cover it: an NT AFV's sM fires within its VCA (SK4 7.5 speaks of a TCA change).
+     */
+    const smSpine = (env: QueryEnv, p: Piece, at: HexId, target: HexId, tca?: number): number | null => {
+      const map = statics(env).map;
+      const from = map.hex(at)!.cube;
+      const to = map.hex(target)!.cube;
+      const now = tcaOf(env, p);
+      if (tca === undefined && pieceCovers(env, p.id, from, now, to, target)) return now;
+      if (vehicle(env, p)!.turret === 'NT') return null;
+      if (tca !== undefined) return Number.isInteger(tca) && tca >= 0 && tca < SPINES && pieceCovers(env, p.id, from, tca, to, target) ? tca : null;
+      return pieceNearestSpine(env, p.id, from, now, to, target);
+    };
+    /** The Case A DRM of a turret turned `spines` hexspines, doubled in woods, a building or rubble (ASLRB C5.11), as the MA's. */
+    const smCaDrm = (env: QueryEnv, p: Piece, at: HexId, spines: number): number => {
+      const close = woodsBuildingOrRubble(env, at) && !isWoodsRoad(env, at) && !env.query('vehicle.inBypass', { vehicle: p.id, hex: at }, false);
+      return caChangeDrm(vehicle(env, p)!.turret, spines) * (close ? 2 : 1);
+    };
+    // "any hex of the firer's choice that is at a range of 1-3 hexes from the AFV within its LOS and TCA" (turning the TCA
+    // to it if need be); "An AFV may not fire a sM from inside a building" (SK4 7.5). The cheap tests first: the LOS last.
+    const smTargetIllegal = (env: QueryEnv, p: Piece, at: HexId, target: HexId, tca?: number): string | null => {
       const map = statics(env).map;
       const dist = map.distance(at, target);
       if (!map.hex(target) || dist < 1 || dist > 3) return 'A Smoke Mortar reaches 1 to 3 hexes';
-      if (!inCoveredArc(map.hex(at)!.cube, tcaOf(env, p), map.hex(target)!.cube)) return 'A Smoke Mortar fires within the TCA';
+      if (smSpine(env, p, at, target, tca) === null)
+        return tca !== undefined ? 'That Turret Covered Arc does not hold the target hex' : 'A Smoke Mortar fires within the TCA (this AFV has no turret to turn)';
       if (isBuildingHex(env, at)) return 'A Smoke Mortar cannot fire from inside a building';
+      const hexRule = env.query('vehicle.smTargetIllegal', { vehicle: p.id, from: at, target }, null);
+      if (hexRule) return hexRule;
       if (!env.query('los.trace', { from: at, to: target }, { clear: true, hindrance: 0, parts: [] }).clear) return "The Smoke Mortar's target hex is out of the AFV's LOS";
       return null;
     };
-    const smokeIllegal = (env: QueryEnv, id: PieceId, side: string, target: HexId | undefined, defending: boolean): string | null => {
+    /** The hexes a Smoke Mortar at `at` may fire into, as validation accepts them (1 to 3 hexes away, TCA, LOS). */
+    const smTargets = (env: QueryEnv, p: Piece, at: HexId): HexId[] => {
+      const map = statics(env).map;
+      const near = new Set<HexId>([at]);
+      let ring: HexId[] = [at];
+      for (let i = 0; i < 3; i++) ring = ring.flatMap((h) => map.neighbors(h)).filter((h) => !near.has(h) && !!near.add(h));
+      near.delete(at);
+      return [...near].sort().filter((h) => !smTargetIllegal(env, p, at, h));
+    };
+    const smokeIllegal = (env: QueryEnv, id: PieceId, side: string, target: HexId | undefined, defending: boolean, tca?: number, kind?: string): string | null => {
       const p = env.state.pieces[id];
       const d = p && vehicle(env, p);
       if (!p || !d) return 'Not a vehicle';
       if (p.side !== side) return 'Not your vehicle';
-      const disp = smokeDispenser(env, d);
-      if (!disp) return 'The vehicle has no smoke dispenser';
+      const disp = dispenserOf(env, id, kind);
+      if (!disp) return kind && smokeDispensers(env, id).length ? `The vehicle has no ${kind} it may use` : 'The vehicle has no smoke dispenser';
       if (isWreck(p) || !crewCanAct(p)) return 'The crew cannot use the dispenser now';
       if (p.tags[T3.smokeUsed]) return 'The dispenser was used this Player Turn';
       if (fireMarker(p) || p.tags[T3.bff] || swHeldBy(env.state, id).some((w) => fireMarker(w))) return 'A vehicle that has fired a weapon this Player Turn may not dispense smoke';
+      const barred = env.query('vehicle.smokeIllegal', { vehicle: id, defending }, null);
+      if (barred) return barred;
       if (disp.kind === 'sP' && !isCe(p)) return 'Smoke Pots need a Crew Exposed crew';
       if (disp.kind === 'sN' && isCe(p)) return 'The Nahverteidigungswaffe needs a Buttoned Up crew';
       const at = hexOf(env.state, p);
@@ -923,28 +1249,54 @@ export const vehicleMoveModule: RuleModule = {
       if (!defending) {
         const ms = moveState(env);
         if (!ms?.vehicle || ms.units[0] !== id) return 'In your MPh the vehicle must be the one moving';
+        const bar = env.query('vehicle.mphSmokeIllegal', { vehicle: id }, null);
+        if (bar) return bar;
         if (!disp || remaining(ms) < 1) return 'Dispensing smoke costs 1 MP';
       }
       if (disp.kind === 'sM') {
         if (!target) return SM_NO_TARGET;
-        return smTargetIllegal(env, p, at, target);
+        return smTargetIllegal(env, p, at, target, tca);
       } else if (target && target !== at) return 'This dispenser smokes its own hex';
       return null;
     };
-    const dispense = (ctx: Ctx, id: PieceId, target: HexId | undefined, defending: boolean) => {
+    /** The usage DRM's parts of `p`'s dispenser `disp` at `hex` (its own hex, or an sM's target), and the sM's TCA turn. */
+    const smokeDrms = (env: QueryEnv, p: Piece, disp: SmokeDispenser, at: HexId, hex: HexId, tca?: number) => {
+      const out: SmokeDrms = {};
+      if (!isCe(p)) out.bu = 1;
+      const ms = moveState(env);
+      // "A moving/Non-Stopped AFV must add +2 to its sM usage DR" (SK4 7.5; ASLRB D13.32): moving as a Moving Target is
+      // (C.8: it entered a new hex this Player Turn or is in Motion), even if it has Stopped since (Q&A to D13.32).
+      if (disp.kind === 'sM' && (inMotion(p) || isMovingTarget(p) || (ms?.vehicle && ms.units[0] === p.id && !ms.vehicle.stopped))) out.moving = 2;
+      if (disp.kind === 'sM') {
+        const h = env.query('los.trace', { from: at, to: hex }, { clear: true, hindrance: 0, parts: [] }).hindrance;
+        if (h) out.hindrance = h;
+      }
+      // A TCA change to fire the sM pays Case A on the usage DR (SK4 7.5; ASLRB D13.32).
+      const spine = disp.kind === 'sM' ? smSpine(env, p, at, hex, tca) : null;
+      const spines = spine === null ? 0 : pieceArcChange(env, p.id, tcaOf(env, p), spine);
+      if (spines > 0) out.caseA = smCaDrm(env, p, at, spines);
+      return { drms: out, spine, spines };
+    };
+    const dispense = (ctx: Ctx, id: PieceId, target: HexId | undefined, defending: boolean, tca?: number, kind?: string) => {
       const p = pieceOf(ctx, id);
       const d = vehicle(ctx, p)!;
-      const disp = smokeDispenser(ctx, d)!;
+      const disp = dispenserOf(ctx, id, kind)!;
       const at = hexOf(ctx.state, p)!;
       const hex = disp.kind === 'sM' ? target! : at;
-      let drm = isCe(p) ? 0 : 1;
       const ms = moveState(ctx);
-      if (disp.kind === 'sM' && (inMotion(p) || (ms?.vehicle && ms.units[0] === id && !ms.vehicle.stopped))) drm += 2;
-      if (disp.kind === 'sM') drm += ctx.query('los.trace', { from: at, to: hex }, { clear: true, hindrance: 0, parts: [] }).hindrance;
+      const { drms, spine, spines } = smokeDrms(ctx, p, disp, at, hex, tca);
+      const caDrm = drms.caseA ?? 0;
+      const drm = (drms.bu ?? 0) + (drms.moving ?? 0) + (drms.hindrance ?? 0) + caDrm;
       const roll = ctx.roll(`${disp.kind}${disp.n} smoke by ${id}`);
       const placed = roll.total + drm <= disp.n;
       setTags(ctx, id, { [T3.smokeUsed]: true });
-      ctx.emit('sk3.vehicle.smoke', { vehicle: id, kind: disp.kind, dr: roll.dice as [number, number], drm, n: disp.n, placed, hex });
+      if (placed) ctx.proc<VehicleSmokeFiredFn>(VEHICLE_SMOKE_FIRED)(ctx, id);
+      ctx.emit('sk3.vehicle.smoke', { vehicle: id, kind: disp.kind, dr: roll.dice as [number, number], drm, n: disp.n, placed, hex, ...(drm ? { drms } : {}), ...(spines > 0 ? { caChange: { tca: spine!, spines, drm: caDrm } } : {}) });
+      // "in all cases the CA actually changes ... only if the sM successfully fires" (ASLRB D13.32). In the opponent's MPh the
+      // turn is this phase's, owed by its later Defensive First Fire by CA-restricted weapons (D3.51, the turret's turn record,
+      // no weapon having paid); in its own MPh its Bounding First Fire pays no Case A (C5.13) and the turn uses the turret
+      // change its 1 MP earns (3.3.2).
+      if (placed && spines > 0) setTags(ctx, id, { [T2.ca]: spine!, ...(defending ? { [TCA_TURN.phase]: firePhaseKeyOf(ctx), [TCA_TURN.spines]: spines, [TCA_TURN.paid]: '' } : {}) });
       if (placed) {
         // Dispersed Smoke, a +2 ⅝" counter (SK4 1.2.5, 7.5), added to any already in the hex (ASLRB A24.2).
         const m = ctx.state.hexMarkers[hex];
@@ -953,42 +1305,54 @@ export const vehicleMoveModule: RuleModule = {
       }
       // In its own MPh a successful attempt costs 1 MP (an opportunity for Defensive First Fire).
       if (!defending && placed && ms?.vehicle) {
-        spendVehicle(ctx, ms as MoveState & { vehicle: VehicleMoveState }, 1, {});
+        spendVehicle(ctx, ms as MoveState & { vehicle: VehicleMoveState }, 1, spines > 0 ? { sinceTurret: 0 } : {});
         exposed(ctx);
         return;
       }
       if (!defending) moveInternals.reAskMover(ctx);
     };
-    r.action<Action & { type: 'vmove.smoke'; target?: HexId }>({
+    r.contribute({
+      id: 'sk3.vehicle.smokeDrms',
+      query: 'vehicle.smokeDrms',
+      ref: 'SK4 7.5',
+      apply(v, { vehicle: id, target, tca, kind }, env) {
+        const p = env.state.pieces[id];
+        const disp = p && dispenserOf(env, id, kind);
+        const at = p && hexOf(env.state, p);
+        if (!p || !disp || !at) return v;
+        return smokeDrms(env, p, disp, at, disp.kind === 'sM' ? (target ?? at) : at, tca).drms;
+      },
+    });
+    // `kind` names the dispenser when the vehicle may choose among several (`vehicle.smokeDispensers`; full ASL only).
+    r.action<Action & { type: 'vmove.smoke'; target?: HexId; tca?: number; kind?: SmokeDispenser['kind'] }>({
       type: 'vmove.smoke',
       decisionKinds: [PHASE_DECISION],
       legal(env) {
         const m = movingVehicle(env);
         if (!m || !m.ms.hex) return [];
-        const d = vehicle(env, m.p);
-        const disp = d && smokeDispenser(env, d);
-        if (!disp) return [];
-        if (disp.kind !== 'sM') return smokeIllegal(env, m.p.id, m.p.side, undefined, false) ? [] : [{ type: 'vmove.smoke' as const }];
-        // A Smoke Mortar's target: any hex 1 to 3 hexes away (SK4 7.5), as validation accepts. The vehicle's own
-        // conditions are judged once, then each hex.
-        if (smokeIllegal(env, m.p.id, m.p.side, undefined, false) !== SM_NO_TARGET) return [];
-        const map = statics(env).map;
-        const at = m.ms.hex;
-        const near = new Set<HexId>([at]);
-        let ring: HexId[] = [at];
-        for (let i = 0; i < 3; i++) ring = ring.flatMap((h) => map.neighbors(h)).filter((h) => !near.has(h) && !!near.add(h));
-        near.delete(at);
-        return [...near].sort().filter((h) => !smTargetIllegal(env, m.p, at, h)).map((target) => ({ type: 'vmove.smoke' as const, target }));
+        const list = smokeDispensers(env, m.p.id);
+        return list.flatMap((disp) => {
+          const kind = list.length > 1 ? { kind: disp.kind } : {};
+          if (disp.kind !== 'sM') return smokeIllegal(env, m.p.id, m.p.side, undefined, false, undefined, disp.kind) ? [] : [{ type: 'vmove.smoke' as const, ...kind }];
+          // A Smoke Mortar's target: any hex 1 to 3 hexes away (SK4 7.5), as validation accepts. The vehicle's own
+          // conditions are judged once, then each hex.
+          if (smokeIllegal(env, m.p.id, m.p.side, undefined, false, undefined, disp.kind) !== SM_NO_TARGET) return [];
+          return smTargets(env, m.p, m.ms.hex!).map((target) => ({ type: 'vmove.smoke' as const, target, ...kind }));
+        });
       },
       validate(env, a) {
         const m = movingVehicle(env);
         if (!m) return 'No vehicle is moving';
-        return smokeIllegal(env, m.p.id, m.p.side, a.target, false);
+        return smokeIllegal(env, m.p.id, m.p.side, a.target, false, a.tca, a.kind);
       },
-      resolve: (ctx, a) => dispense(ctx, movingVehicle(ctx)!.p.id, a.target, false),
+      resolve: (ctx, a) => {
+        if (beforeMp(ctx, movingVehicle(ctx)!.p.id)) dispense(ctx, movingVehicle(ctx)!.p.id, a.target, false, a.tca, a.kind);
+      },
     });
-    // During the enemy MPh a dispenser may be used like Defensive First Fire, after a MF/MP expenditure in the vehicle's LOS (7.5).
-    r.action<Action & { type: 'defSmoke'; vehicle: PieceId; target?: HexId }>({
+    // During the enemy MPh any dispenser, a Smoke Mortar too, may be used like Defensive First Fire, after a MF/MP
+    // expenditure in the vehicle's LOS ("a smoke dispenser usage attempt can be made following any MP/MF expenditure by an
+    // opposing unit in the vehicle's LOS as if it were intervening with Defensive First Fire", SK4 7.5; ASLRB D13.2).
+    r.action<Action & { type: 'defSmoke'; vehicle: PieceId; target?: HexId; tca?: number; kind?: SmokeDispenser['kind'] }>({
       type: 'defSmoke',
       decisionKinds: ['firstFire'],
       legal(env) {
@@ -996,13 +1360,21 @@ export const vehicleMoveModule: RuleModule = {
         if (!ms?.hex) return [];
         const side = env.state.sides.find((s) => s !== env.state.attacker)!;
         return Object.values(env.state.pieces)
-          .filter((p) => { const d = vehicle(env, p); const disp = d && smokeDispenser(env, d); return p.side === side && !!disp && disp.kind !== 'sM' && !smokeIllegal(env, p.id, side, undefined, true); })
-          .filter((p) => {
-            const at = hexOf(env.state, p);
-            return !!at && env.query('los.trace', { from: at, to: ms.hex! }, { clear: true, hindrance: 0, parts: [] }).clear;
-          })
+          .filter((p) => p.side === side && !!vehicle(env, p))
           .sort(byId)
-          .map((p) => ({ type: 'defSmoke' as const, vehicle: p.id }));
+          .flatMap((p) => {
+            const at = hexOf(env.state, p);
+            const list = smokeDispensers(env, p.id);
+            if (!at || !list.length) return [];
+            if (!env.query('los.trace', { from: at, to: ms.hex! }, { clear: true, hindrance: 0, parts: [] }).clear) return [];
+            return list.flatMap((disp) => {
+              const kind = list.length > 1 ? { kind: disp.kind } : {};
+              const why = smokeIllegal(env, p.id, side, undefined, true, undefined, disp.kind);
+              if (why && !(disp.kind === 'sM' && why === SM_NO_TARGET)) return [];
+              if (disp.kind !== 'sM') return [{ type: 'defSmoke' as const, vehicle: p.id, ...kind }];
+              return smTargets(env, p, at).map((target) => ({ type: 'defSmoke' as const, vehicle: p.id, target, ...kind }));
+            });
+          });
       },
       validate(env, a) {
         const ms = moveState(env);
@@ -1010,10 +1382,10 @@ export const vehicleMoveModule: RuleModule = {
         const p = env.state.pieces[a.vehicle];
         const at = p && hexOf(env.state, p);
         if (!at || !env.query('los.trace', { from: at, to: ms.hex }, { clear: true, hindrance: 0, parts: [] }).clear) return 'The moving unit is not in the vehicle\'s LOS';
-        return smokeIllegal(env, a.vehicle, a.side, a.target, true);
+        return smokeIllegal(env, a.vehicle, a.side, a.target, true, a.tca, a.kind);
       },
       resolve(ctx, a) {
-        dispense(ctx, a.vehicle, a.target, true);
+        dispense(ctx, a.vehicle, a.target, true, a.tca, a.kind);
         // The defender keeps the floor: the dispenser is no weapon, it may still fire.
         ctx.popDecision();
         moveInternals.offerFirstFire(ctx);
@@ -1021,16 +1393,40 @@ export const vehicleMoveModule: RuleModule = {
     });
 
     // ---------------------------------------------------------------- Motion Status attempt (SK4 3.3.2.1)
-    r.event<{ vehicle: PieceId; dr: number; mp: number; success: boolean }>({ type: 'sk3.vehicle.motionAttempt', apply() {} });
-    const motionIllegal = (env: QueryEnv, id: PieceId, side: string): string | null => {
+    // `group`: the vehicles of one group attempt (full ASL, ASLRB D14.211), each with an event of its own.
+    r.event<{ vehicle: PieceId; dr: number; mp: number; success: boolean; drm?: number; group?: PieceId[] }>({ type: 'sk3.vehicle.motionAttempt', apply() {} });
+    // The other side reads a group attempt with the vehicles he sees (a "?" member left out, A12.1); the event of a
+    // vehicle he does not see is not told at all.
+    r.redact({ id: 'sk3.vehicle.motionAttempt.redact', events: ['sk3.vehicle.motionAttempt'], redactEvent: redactUnseenMembers });
+    /** Why vehicle `id` itself may not take part in a Motion attempt, whatever moves. */
+    const motionSelfIllegal = (env: QueryEnv, id: PieceId, side: string): string | null => {
       const p = env.state.pieces[id];
       if (!p || !vehicle(env, p)) return 'Not a vehicle';
       if (p.side !== side) return 'Not your vehicle';
       if (!isMobile(p)) return 'Only a mobile vehicle may attempt Motion';
       const never = env.query('vehicle.cannotAttemptMotion', { vehicle: id }, null);
       if (never) return never;
-      if (fireMarker(p) || p.tags[T2.intensive] || swHeldBy(env.state, id).some((w) => fireMarker(w))) return 'A vehicle marked First/Final/Intensive Fire may not attempt Motion';
+      if (fireMarker(p) || p.tags[T2.intensive] || swHeldBy(env.state, id).some((w) => fireMarker(w) && !env.query('vehicle.mgFiredByOther', { mg: w.id }, false))) return 'A vehicle marked First/Final/Intensive Fire may not attempt Motion';
       if (p.tags[MOTION_TRIED]) return 'One Motion attempt per enemy MPh';
+      return null;
+    };
+    /** The vehicles of `id`'s Motion attempt that may take part in it (`id` first). */
+    const motionGroup = (env: QueryEnv, id: PieceId, side: string): PieceId[] => {
+      const group = env.query('vehicle.motionGroup', { vehicle: id }, [id]);
+      return [id, ...group.filter((g) => g !== id).sort()].filter((g) => !motionSelfIllegal(env, g, side));
+    };
+    const motionIllegal = (env: QueryEnv, id: PieceId, side: string): string | null => {
+      const self = motionSelfIllegal(env, id, side);
+      if (self) return self;
+      const group = motionGroup(env, id, side);
+      if (group.length <= 1) return motionTriggerIllegal(env, id);
+      // One AFV of the group in whose LOS the unit spent its MF/MP suffices (ASLRB D14.211).
+      const whys = group.map((g) => motionTriggerIllegal(env, g));
+      return whys.every(Boolean) ? whys[0]! : null;
+    };
+    /** Why the enemy unit now moving is no trigger for `id`'s Motion attempt. */
+    const motionTriggerIllegal = (env: QueryEnv, id: PieceId): string | null => {
+      const p = env.state.pieces[id]!;
       const ms = moveState(env);
       if (!ms?.hex) return 'Nothing is moving';
       const at = hexOf(env.state, p);
@@ -1038,8 +1434,25 @@ export const vehicleMoveModule: RuleModule = {
       // The enemy unit must not have been in the AFV's LOS at the start of the Player Turn.
       const seen = (env.state.ext['sk3.losStart'] as Record<PieceId, PieceId[]> | undefined)?.[id] ?? [];
       if (ms.units.some((u) => seen.includes(u))) return 'That unit was already in the vehicle\'s LOS when the Player Turn began';
+      if (env.query('vehicle.motionSeenEarlier', { vehicle: id, ms }, false)) return 'That unit was in the vehicle\'s LOS earlier in this MPh, before it entered it again (ASLRB D2.401)';
       return null;
     };
+    /**
+     * The MF/MP the enemy unit spent in the LOS of a member it may trigger the attempt for (D14.211: "in the LOS of only one
+     * AFV in that platoon"): a member that saw it at the start of the Player Turn adds nothing (Q&A [K33] to D2.401 & D14.2).
+     */
+    const groupMp = (env: QueryEnv, group: PieceId[]): number => Math.max(0, ...group.filter((id) => !motionTriggerIllegal(env, id)).map((id) => motionMp(env, pieceOf(env, id))));
+    r.contribute({
+      id: 'sk3.vehicle.motionOffer',
+      query: 'vehicle.motionOffer',
+      layer: 0,
+      apply: (_v, { vehicle: id }, env) => {
+        const p = env.state.pieces[id];
+        if (!p || motionIllegal(env, id, p.side)) return null;
+        const group = motionGroup(env, id, p.side);
+        return { group, mp: group.length > 1 ? groupMp(env, group) : motionMp(env, p), drm: env.query('vehicle.motionDrm', { vehicle: id }, 0) };
+      },
+    });
     r.action<Action & { type: 'defMotion'; vehicle: PieceId }>({
       type: 'defMotion',
       decisionKinds: ['firstFire'],
@@ -1051,11 +1464,18 @@ export const vehicleMoveModule: RuleModule = {
       resolve(ctx, a) {
         const p = pieceOf(ctx, a.vehicle);
         const at = hexOf(ctx.state, p)!;
+        const group = motionGroup(ctx, a.vehicle, a.side);
+        if (group.length > 1) {
+          motionGroupAttempt(ctx, a.side, group);
+          return;
+        }
         const mp = motionMp(ctx, p);
-        const dr = ctx.roll(`Motion attempt by ${a.vehicle} (needs ≤ ${mp})`, 1).dice[0]!;
-        const success = dr <= mp;
+        // A drm to the dr (none in the Starter Kit; full ASL radioless AFV, ASLRB D14.23, D14.211).
+        const drm = ctx.query('vehicle.motionDrm', { vehicle: a.vehicle }, 0);
+        const dr = ctx.roll(`Motion attempt by ${a.vehicle} (needs ≤ ${mp}${drm ? `, drm ${drm > 0 ? '+' : ''}${drm}` : ''})`, 1).dice[0]!;
+        const success = dr + drm <= mp;
         setTags(ctx, a.vehicle, { [MOTION_TRIED]: true });
-        ctx.emit('sk3.vehicle.motionAttempt', { vehicle: a.vehicle, dr, mp, success });
+        ctx.emit('sk3.vehicle.motionAttempt', { vehicle: a.vehicle, dr, mp, success, ...(drm ? { drm } : {}) });
         // "Each time a vehicle with a red MP number expends a start MP or makes a successful Motion Attempt, its owner must
         // make a DR" (SK4 3.3.2), a vehicle already in Motion that attempts to change its facing among them (3.3.2.1: "A
         // vehicle already in Motion may also attempt"; ASLRB D2.401 "In any case"). A 12 Immobilizes it and a stall (11 for a
@@ -1063,7 +1483,7 @@ export const vehicleMoveModule: RuleModule = {
         let moving = false;
         if (success) {
           const d = vehicle(ctx, p)!;
-          const roll = d.redMp ? ctx.roll(`Mechanical Reliability for ${a.vehicle}`) : null;
+          const roll = ctx.query('vehicle.redMp', { vehicle: a.vehicle }, !!d.redMp) ? ctx.roll(`Mechanical Reliability for ${a.vehicle}`) : null;
           if (roll && roll.total === 12) {
             setTags(ctx, a.vehicle, { [T3.immob]: true, [T3.motion]: null });
             ctx.emit('sk3.vehicle.reliability', { vehicle: a.vehicle, dr: roll.dice as [number, number], result: 'immobilized' });
@@ -1107,7 +1527,60 @@ export const vehicleMoveModule: RuleModule = {
       return null;
     };
     const endFacing = (ctx: Ctx, id: PieceId) => {
+      const top = ctx.state.decisions[ctx.state.decisions.length - 1];
+      const queue = (top?.data?.['queue'] as PieceId[] | undefined) ?? [];
       ctx.popDecision();
+      // The next vehicle of a group's Motion attempt turns in its turn (ASLRB D14.211).
+      const next = queue.filter((q) => { const n = ctx.state.pieces[q]; return !!n && isMobile(n) && !!hexOf(ctx.state, n); });
+      if (next.length && top) {
+        ctx.pushDecision({ kind: MOTION_FACING, owner: top.owner, deadlineClass: 'interrupt', data: { vehicle: next[0]!, hex: hexOf(ctx.state, pieceOf(ctx, next[0]!))!, queue: next.slice(1) } });
+        return;
+      }
+      moveInternals.offerFirstFire(ctx);
+    };
+    /**
+     * A group's one Motion attempt (full ASL, ASLRB D14.211): one dr with the group's drm, for all; one Mechanical Reliability DR for those with red MP that succeed (D14.21: one DR per condition, Random
+     * Selection, A.9, for a 12; a stall fails the attempt for all, D2.401); then each in Motion changes its facing in turn.
+     */
+    const motionGroupAttempt = (ctx: Ctx, side: SideId, group: PieceId[]) => {
+      const drm = ctx.query('vehicle.motionDrm', { vehicle: group[0]! }, 0);
+      const dr = ctx.roll(`Motion attempt by ${group.join(', ')}${drm ? ` (drm ${drm > 0 ? '+' : ''}${drm})` : ''}`, 1).dice[0]!;
+      const mp = groupMp(ctx, group);
+      const success = dr + drm <= mp;
+      for (const id of group) {
+        setTags(ctx, id, { [MOTION_TRIED]: true });
+        ctx.emit('sk3.vehicle.motionAttempt', { vehicle: id, dr, mp, success, ...(drm ? { drm } : {}), group });
+      }
+      const ok: PieceId[] = success ? group : [];
+      const red = ok.filter((id) => ctx.query('vehicle.redMp', { vehicle: id }, !!vehicle(ctx, pieceOf(ctx, id))!.redMp));
+      let moving = ok;
+      if (red.length) {
+        const roll = ctx.roll(`Mechanical Reliability for ${red.join(', ')}`);
+        if (roll.total === 12) {
+          let hit = red;
+          if (red.length > 1) {
+            const rolls = red.map((id) => ({ id, dr: ctx.roll(`Random Selection (Mechanical Reliability): ${id}`, 1).total }));
+            const top = Math.max(...rolls.map((r) => r.dr));
+            hit = rolls.filter((r) => r.dr === top).map((r) => r.id);
+          }
+          for (const id of red) {
+            if (hit.includes(id)) {
+              setTags(ctx, id, { [T3.immob]: true, [T3.motion]: null });
+              ctx.emit('sk3.vehicle.reliability', { vehicle: id, dr: roll.dice as [number, number], result: 'immobilized' });
+            } else ctx.emit('sk3.vehicle.reliability', { vehicle: id, dr: roll.dice as [number, number], result: 'ok' });
+          }
+          moving = ok.filter((id) => !hit.includes(id));
+        } else if (roll.total === 11 && red.some((id) => vehicle(ctx, pieceOf(ctx, id))!.stallOn11)) {
+          for (const id of red) ctx.emit('sk3.vehicle.reliability', { vehicle: id, dr: roll.dice as [number, number], result: 'stall' });
+          moving = [];
+        } else for (const id of red) ctx.emit('sk3.vehicle.reliability', { vehicle: id, dr: roll.dice as [number, number], result: 'ok' });
+      }
+      for (const id of moving) setTags(ctx, id, { [T3.motion]: true, [T3.movingTarget]: true });
+      ctx.popDecision();
+      if (moving.length) {
+        ctx.pushDecision({ kind: MOTION_FACING, owner: side, deadlineClass: 'interrupt', data: { vehicle: moving[0]!, hex: hexOf(ctx.state, pieceOf(ctx, moving[0]!))!, queue: moving.slice(1) } });
+        return;
+      }
       moveInternals.offerFirstFire(ctx);
     };
     r.action<Action & { type: 'defMotion.turn'; vehicle: PieceId; vca: number }>({
@@ -1115,14 +1588,14 @@ export const vehicleMoveModule: RuleModule = {
       decisionKinds: [MOTION_FACING],
       legal(env) {
         const p = facingVehicle(env);
-        return p ? [0, 1, 2, 3, 4, 5].filter((vca) => vca !== vcaOf(p)).map((vca) => ({ type: 'defMotion.turn' as const, vehicle: p.id, vca })) : [];
+        return p ? [0, 1, 2, 3, 4, 5].filter((vca) => vca !== vcaOf(p) && !hullTurnTooFar(env, p, vca)).map((vca) => ({ type: 'defMotion.turn' as const, vehicle: p.id, vca })) : [];
       },
       validate(env, a) {
         const err = facingIllegal(env, a);
         if (err) return err;
         if (!Number.isInteger(a.vca) || a.vca < 0 || a.vca >= SPINES) return 'A Vehicle Covered Arc is a hexspine 0-5';
         if (a.vca === vcaOf(env.state.pieces[a.vehicle]!)) return 'The vehicle already faces that way';
-        return null;
+        return hullTurnTooFar(env, env.state.pieces[a.vehicle]!, a.vca);
       },
       resolve(ctx, a) {
         const p = pieceOf(ctx, a.vehicle);
@@ -1218,7 +1691,8 @@ export const vehicleMoveModule: RuleModule = {
         ctx.emit('sk3.vehicle.ce', { vehicle: a.vehicle, ce: a.ce, phase: ctx.state.phase });
         const ms = moveState(ctx);
         if (ms && ms.units[0] === a.vehicle) {
-          moveInternals.reAskMover(ctx);
+          if (ctx.state.phase === 'MPh' && ctx.query('vehicle.ceChangeFire', { vehicle: a.vehicle }, false)) moveInternals.afterMfExpenditure(ctx);
+          else moveInternals.reAskMover(ctx);
           return;
         }
         ctx.popDecision();
@@ -1255,6 +1729,66 @@ export const vehicleMoveModule: RuleModule = {
   },
 };
 
+/**
+ * Turn the moving vehicle's hull toward `vca` (SK4 3.3.2, 7.6): in woods or a building each hexspine risks Bog and the turn
+ * stops where it bogs. Full ASL announces each hexspine separately "so that the DEFENDER may intervene to Defensive First
+ * Fire at the target at that point" (ASLRB D2.11, `vehicle.turnPerSpine`): one hexspine is spent now, and the rest of the
+ * change waits in `turnTo` until the DEFENDER has had its chance (`continueTurn`).
+ */
+export function turnHull(ctx: Ctx, vca: number) {
+  const m = movingVehicle(ctx)!;
+  const from = moverVca(ctx, m.p);
+  const perSpine = spineChange(from, vca) > 1 && ctx.query('vehicle.turnPerSpine', { vehicle: m.p.id }, false);
+  const to = perSpine ? (from + ((vca - from + SPINES) % SPINES <= 3 ? 1 : SPINES - 1)) % SPINES : vca;
+  const close = closeTerrain(ctx, m.ms.hex);
+  // In woods or a building each hexspine risks Bog, and the turn stops where the vehicle bogs (SK4 7.6, D8.2).
+  const bogRisk = !!m.ms.hex && ctx.query('vehicle.bogIn', { vehicle: m.p.id, hex: m.ms.hex, turn: true }, close);
+  const turn = bogRisk && m.ms.hex ? turnRiskingBog(ctx, m.p, m.ms.hex, to) : { vca: to, tried: spineChange(from, to), bogged: false };
+  const base = turn.tried * (close ? 2 : 1);
+  const cost = ctx.query('vehicle.turnMp', { vehicle: m.p.id, hex: m.ms.hex ?? null, spines: turn.tried, cost: base }, base);
+  const d = moverDef(ctx, m.p)!;
+  const delta = ((turn.vca - from) % 6 + 6) % 6;
+  const newTca = d.turret === 'NT' ? turn.vca : (tcaOf(ctx, m.p) + delta) % 6;
+  if (turn.vca !== from) setTags(ctx, m.p.id, { [T3.vca]: turn.vca, [T2.ca]: newTca });
+  if (turn.bogged) {
+    spendVehicle(ctx, m.ms, cost, { stopped: true, started: false }, { halted: true });
+    exposed(ctx);
+    return;
+  }
+  spendVehicle(ctx, m.ms, cost, { turned: true });
+  if (turn.vca !== vca) {
+    const cur = moveState(ctx) as MoveState & { vehicle: VehicleMoveState };
+    ctx.emit('sk1.move.state', { state: { ...cur, vehicle: { ...cur.vehicle, turnTo: { vca, fired: firedRecord(cur) } } } });
+  }
+  ctx.emit(MOVING_TARGET_EVENT, { vehicle: m.p.id, kind: 'turn', mp: cost, vca: turn.vca, tca: newTca, spines: turn.tried, hex: m.ms.hex });
+  exposed(ctx);
+}
+
+/** The DEFENDER's First Fire record at the moving stack (a shot changes it). */
+const firedRecord = (ms: MoveState): string => JSON.stringify([ms.firedHere ?? null, ms.firedNow ?? null]);
+
+/**
+ * The next hexspine of a VCA change announced one hexspine at a time (full ASL, ASLRB D2.11), once the DEFENDER has had its
+ * chance at the last one; true when it went on. A shot at the vehicle in between, or anything that halted it, leaves the rest
+ * of the change to the mover: it decides again.
+ */
+export function continueTurn(ctx: Ctx): boolean {
+  const m = movingVehicle(ctx);
+  const t = m?.ms.vehicle.turnTo;
+  if (!m || !t) return false;
+  const { turnTo: _t, ...rest } = m.ms.vehicle;
+  void _t;
+  ctx.emit('sk1.move.state', { state: { ...m.ms, vehicle: rest } });
+  const now = movingVehicle(ctx)!;
+  if (firedRecord(now.ms) !== t.fired || turnRefusal(ctx, now.ms, now.p, t.vca)) return false;
+  turnHull(ctx, t.vca);
+  return true;
+}
+
+/** Why the moving vehicle may not turn to `vca` (the Starter Kit's answer, which a full ASL module may replace: `vehicle.turnRefusal`). */
+const turnRefusal = (env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, p: Piece, vca: number): string | null =>
+  env.query('vehicle.turnRefusal', { ms, vehicle: p.id, vca }, turnIllegal(env, ms, p, vca));
+
 function turnIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, p: Piece, vca: number): string | null {
   if (!Number.isInteger(vca) || vca < 0 || vca >= SPINES) return 'A Vehicle Covered Arc is a hexspine 0-5';
   if (!ms.vehicle.started) return 'Start the vehicle first (1 MP)';
@@ -1262,8 +1796,12 @@ function turnIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState 
   if (isBogged(p)) return 'A bogged vehicle may not change its VCA';
   const spines = spineChange(moverVca(env, p), vca);
   if (spines === 0) return 'The vehicle already faces that way';
-  const cost = vehicleTurnCost(env, ms.hex, spines);
-  if (cost > remaining(ms)) return `Turning ${spines} hexspine${spines > 1 ? 's' : ''} costs ${cost} MP (${remaining(ms)} left)`;
+  const own = env.query('vehicle.moveTurnIllegal', { vehicle: p.id, spines }, null);
+  if (own) return own;
+  const base = vehicleTurnCost(env, ms.hex, spines);
+  const cost = env.query('vehicle.turnMp', { vehicle: p.id, hex: ms.hex ?? null, spines, cost: base }, base);
+  if (cost > remaining(ms)) return `Turning ${spines} hexspine${spines > 1 ? 's' : ''} costs ${mpText(cost)} MP (${mpText(remaining(ms))} left)`;
+  if (ms.vehicle.minimumMove) return 'No VCA change in the MPh of a Minimum Move (ASLRB D2.15)';
   return null;
 }
 
@@ -1273,18 +1811,25 @@ function turretIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveStat
   if (!crewCanAct(p)) return 'The crew cannot act';
   if (tca !== null && (!Number.isInteger(tca) || tca < 0 || tca >= SPINES)) return 'A Turret Covered Arc is a hexspine 0-5';
   if (tca !== null && tca === tcaOf(env, p)) return 'The turret already points that way';
+  const barred = env.query('vehicle.turretRefusal', { vehicle: p.id }, null);
+  if (barred) return barred;
   // A change already announced on the last expenditure may be refined freely (any number of hexspines, 3.3.2).
   if (ms.vehicle.turretTurned) return null;
-  const need = closeTerrain(env, ms.hex) ? 2 : 1;
-  if (ms.vehicle.sinceTurret < need) return need === 2 ? 'In woods or a building the turret turns only after 2 MP are spent' : 'The turret turns as MP are spent: spend MP first';
+  // Not in Bypass of the woods or building (full ASL, ASLRB D3.12: "not when Bypassing the obstacle").
+  const base = closeTerrain(env, ms.hex) && !(ms.hex && env.query('vehicle.inBypass', { vehicle: p.id, hex: ms.hex }, false)) ? 2 : 1;
+  const need = ms.hex ? env.query('vehicle.turretTurnMp', { vehicle: p.id, hex: ms.hex, trail: ms.trail ?? [] }, base) : base;
+  if (ms.vehicle.sinceTurret < need)
+    return need === 2 ? (base === 2 ? 'In woods or a building the turret turns only after 2 MP are spent' : 'In rubble the turret turns only after 2 MP are spent (ASLRB D3.12)') : 'The turret turns as MP are spent: spend MP first';
   return null;
 }
 
 function endIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, p: Piece, toward?: HexId): string | null {
   if (ms.vehicle.ending) return 'The move is ending';
   if (ms.halted) return null;
+  const mid = env.query('vehicle.endIllegal', { ms }, null);
+  if (mid) return mid;
   const left = remaining(ms);
-  if (!ms.vehicle.stopped && left > 0 && !ms.vehicle.freeStop) {
+  if (!ms.vehicle.stopped && left > 0 && !ms.vehicle.freeStop && !env.query('vehicle.freeMotion', { vehicle: p.id }, false)) {
     const cheapest = cheapestStep(env, ms);
     const free = cheapest === null || cheapest > left;
     if (toward !== undefined && !free) {
@@ -1293,7 +1838,7 @@ function endIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }
       // A vehicle that could still move on ends in Motion by choice: not in an enemy AFV's hex it may not stop in (SK4 3.3.2).
       const bar = enemyAfvStopBar(env, ms, p);
       if (bar) return bar;
-    } else if (!free) return `A moving vehicle spends all its MP, stops (1 MP) or ends in Motion only when it cannot enter another hex (${left} MP left), or short of the MP for the hex it wishes to enter: name that hex`;
+    } else if (!free) return `A moving vehicle spends all its MP, stops (1 MP) or ends in Motion only when it cannot enter another hex (${mpText(left)} MP left), or short of the MP for the hex it wishes to enter: name that hex`;
   }
   const onward = env.query('vehicle.mustMoveOn', { ms }, null);
   if (onward) return onward;
@@ -1309,12 +1854,12 @@ function ceIllegal(env: QueryEnv, id: PieceId, ce: boolean): string | null {
   if (p.side !== env.state.attacker) return 'Not your vehicle';
   if (env.state.phase !== 'MPh' && env.state.phase !== 'APh') return 'CE/BU changes in your Movement or Advance Phase';
   if (isWreck(p)) return 'A wreck has no crew';
-  const never = ce ? env.query('vehicle.cannotCe', { vehicle: id }, null) : null;
+  const never = env.query(ce ? 'vehicle.cannotCe' : 'vehicle.cannotBu', { vehicle: id }, null);
   if (never) return never;
   // "A 1MT AFV that has been Stunned is automatically Recalled and may not become CE for the remainder of its time onboard"
   // (SK4 7.10; ASLRB D1.322): the Stun counter, fresh or flipped to +1, stays with it for the rest of the game.
   if (ce && d.turret === '1MT' && p.tags[T3.stun] !== undefined) return `A One Man Turret AFV that has been ${stunWord(p, 'Stunned')} may not become CE again (SK4 7.10)`;
-  if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('change its CE status') : p.tags[T3.shock] ? 'A Shocked crew stays Buttoned Up' : `A ${stunWord(p, 'Stunned')} crew stays Buttoned Up`;
+  if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('change its CE status') : p.tags[T3.crewBroken] === true ? crewBrokenReason('change its CE status') : p.tags[T3.shock] ? 'A Shocked crew stays Buttoned Up' : `A ${stunWord(p, 'Stunned')} crew stays Buttoned Up`;
   if (isCe(p) === ce) return ce ? 'Already Crew Exposed' : 'Already Buttoned Up';
   if (p.tags[T3.ceChanged] === `${env.state.turn}:${env.state.attacker}:${env.state.phase}`) return 'CE/BU may change once per phase';
   if (env.state.phase === 'MPh' && (fireMarker(p) === 'prep' || swHeldBy(env.state, id).some((w) => fireMarker(w) === 'prep'))) return 'No CE/BU change in the MPh after Prep Fire';

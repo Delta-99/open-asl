@@ -568,9 +568,9 @@ function withdrawLegal(env: QueryEnv, d: Decision): Omit<WithdrawAction, 'side' 
 
 /** Take units that have left the Location out of a planned attack (A11.22): the strengths left, the DRM as declared. */
 function replan(env: QueryEnv, hex: LocId, it: RunItem): RunItem | null {
-  // In the Location's CC: there, or across its pillbox (B30.6).
+  // In the Location's CC: there, across its pillbox (B30.6), or a Rider on a vehicle there (A11.611).
   const inCc = (p: Piece) => isAt(p, hex) || env.query('cc.across', { hex: hex as HexId, unit: p.id }, false);
-  const here = (u: PieceId) => !!env.state.pieces[u] && env.state.pieces[u]!.loc.kind === 'hex' && inCc(env.state.pieces[u]!);
+  const here = (u: PieceId) => !!env.state.pieces[u] && (env.state.pieces[u]!.loc.kind === 'hex' || env.state.pieces[u]!.loc.kind === 'aboard') && inCc(env.state.pieces[u]!);
   // A unit eliminated by an attack already applied still attacks (A11.12 "even if those units have been eliminated");
   // only one that withdrew is out of it.
   const gone = (u: PieceId) => {

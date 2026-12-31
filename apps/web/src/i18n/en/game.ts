@@ -143,6 +143,10 @@ export const game = {
   'game.cz58Move.movesAsType': 'Moves as a {type} · {mp} MP',
   'game.cz58Move.movesAsHint':
     'The Dummy stack drives as a {type}: its MP, terrain costs and Covered Arc; the enemy sees the MP it spends, never the type (ASLRB A12.11, A12.16). Then click a green hex ahead, or turn first',
+  /** The same, started in Reverse Movement. */
+  'game.cz58Move.movesAsTypeReverse': 'Moves as a {type} in Reverse · {mp} MP',
+  'game.cz58Move.movesAsReverseHint':
+    'The Dummy stack drives as a {type} in Reverse: into the two hexes behind it at the Reverse multiple of each cost (ASLRB A12.11, D2.2, D2.21). Then click a green hex behind it',
   /** Moving stack's badge, when only what it spent is known. */
   'game.cz58Move.mpSpent': 'MP spent {spent}',
   'game.cz58Move.mfSpent': 'MF spent {spent}',
@@ -360,6 +364,14 @@ export const game = {
   'game.ftTarget.afvHintFinalMods':
     'Predesignate the AFV: {final} (TK {tk}, {mods}, +1 vs the rear; ASLRB C7.344, C7.21). A To Kill DR on the HE & Flame table, armor ignored; DRM +2 concealed, each Hindrance, +2 moving (ASLRB C7.344, C.8); at or below the Final TK# it is destroyed (C7.5), otherwise a CE crew takes a Collateral Attack (A22.34)',
 
+  /** As afvHint/afvHintFinal(Mods), at a wreck: it has no crew and never moves (ASLRB D10.1). */
+  'game.ftTarget.wreckHint':
+    'Predesignate the wreck: TK {tk}. A To Kill DR on the HE & Flame table, armor ignored; DRM each Hindrance (ASLRB C7.344); one below the Final TK# (or an Original 2) sets the wreck burning, any other result does nothing to it (ASLRB C7.6, D10.1)',
+  'game.ftTarget.wreckHintFinal':
+    'Predesignate the wreck: {final} (TK {tk}, +1 vs the rear; ASLRB C7.344, C7.21). A To Kill DR on the HE & Flame table, armor ignored; DRM each Hindrance (ASLRB C7.344); one below the Final TK# (or an Original 2) sets the wreck burning, any other result does nothing to it (ASLRB C7.6, D10.1)',
+  'game.ftTarget.wreckHintFinalMods':
+    'Predesignate the wreck: {final} (TK {tk}, {mods}, +1 vs the rear; ASLRB C7.344, C7.21). A To Kill DR on the HE & Flame table, armor ignored; DRM each Hindrance (ASLRB C7.344); one below the Final TK# (or an Original 2) sets the wreck burning, any other result does nothing to it (ASLRB C7.6, D10.1)',
+
   /** A Location's name: its hex and its building level. */
   'game.overstacking.hexLevel': '{hex} level {level}',
   /** Board badge on an overstacked Location; `n` is the DRM to its attacks. */
@@ -512,6 +524,8 @@ export const game = {
   'game.counterNotes.gunshield': 'gunshield',
   'game.counterNotes.unknown':
     'a concealed enemy stack: its counters cannot be inspected (SK4 8.3.2)',
+  /** A Horse counter: `mf` its MF allotment. */
+  'game.counterNotes.horse': 'Horse: {mf} MF (ASLRB A13.34)',
   'game.counterNotes.morale': 'morale {morale}',
   /** `drm` is the leader's signed leadership modifier. */
   'game.counterNotes.leadership': '{drm} leadership DRM',
@@ -564,6 +578,7 @@ export const game = {
   'game.counterNotes.openTopped': 'Open-Topped',
   'game.counterNotes.crewMorale': 'crew morale {morale}',
   'game.counterNotes.ce': 'CE +{drm} DRM',
+  'game.counterNotes.ceFront': 'CE +{drm} DRM through its front Target Facing (from 1943 for the Marder III(t)H)',
 
   'game.ccWithdrawal.forced': 'Broken in Melee: must attempt to Withdraw (ASLRB A11.16)',
   /** Close Combat overlay: what a withdrawer keeps; `sw` names the SW, joined by ", ". */
@@ -823,6 +838,8 @@ export const game = {
   'game.locationTasks.clearSetDc': 'Clear the Set DC{where}…',
   /** `hexsides` names the roadblock's hexside by its two hexes ("K5–K6"). */
   'game.locationTasks.removeRoadblock': 'Remove the roadblock ({hexsides})…',
+  /** `hexsides` names the Drift's hexside by its two hexes ("K5–K6"). */
+  'game.locationTasks.clearDrift': 'Clear the Drift ({hexsides})…',
   /** `loc` names the Location. */
   'game.locationTasks.setDcHint':
     'Set DC Clearance in {loc}: unpinned Good Order Infantry here that has not moved or fired this Player Turn; Final DR ≤ 2 at the end of the CCPh removes it (-1 per hero taking part); every unit ticked is TI for the Player Turn (A4.8); either side may clear a Set DC it knows of (ASLRB B24.75, A23.72)',
@@ -1093,6 +1110,8 @@ export const game = {
   'game.molotov.onlyAfvs':
     'Only AFVs are seen there: a MOL attacks an AFV by predesignating it, {entries} (ASLRB A22.612); the IFT attack of "Fire with a MOL" is against non-armored units (A22.611)',
   'game.molotov.molAt': 'MOL at {vehicle}',
+  /** `vehicle` is the wrecked vehicle's name. */
+  'game.molotov.molAtWreck': 'MOL at the wreck of {vehicle}',
   'game.molotov.molAtConcealed': 'MOL at the 5/8" "?" (an AFV, if one is there)',
   'game.molotov.concealedHint':
     'Predesignate the concealed AFV that may be beneath: the attack\'s DR is a MOL To Kill DR on TK {tk} (+2 Open-Topped or +1 CE, -2 moving, +1 vs its rear Target Facing, +1 from higher; ASLRB A22.612, C7.21, C7.22); a vehicle there loses its "?"; a Dummy stack is removed.',
@@ -1100,6 +1119,11 @@ export const game = {
   /** `final` is a Final TK# text, `mods` its modifiers, joined by ", ". */
   'game.molotov.afvHintFinal':
     "{final}: TK {tk}; the attack's DR below it makes a burning wreck, equal eliminates (ASLRB A22.612, C7.5); otherwise its Vulnerable crew takes the Small Arms FP + 4 on the same DR, and the rest of the Location the Small Arms FP.",
+  /** A wreck has no crew: a kill only sets it burning (ASLRB D10.1). */
+  'game.molotov.wreckHintFinal':
+    "{final}: TK {tk}; the attack's DR below it sets the wreck burning, any other result does nothing to it (ASLRB A22.612, C7.6, D10.1); the rest of the Location takes the Small Arms FP.",
+  'game.molotov.wreckHintFinalMods':
+    "{final}: TK {tk}, {mods}; the attack's DR below it sets the wreck burning, any other result does nothing to it (ASLRB A22.612, C7.6, D10.1); the rest of the Location takes the Small Arms FP.",
   'game.molotov.afvHintFinalMods':
     "{final}: TK {tk}, {mods}; the attack's DR below it makes a burning wreck, equal eliminates (ASLRB A22.612, C7.5); otherwise its Vulnerable crew takes the Small Arms FP + 4 on the same DR, and the rest of the Location the Small Arms FP.",
   /** Map handle of a thrower. */
@@ -1146,6 +1170,8 @@ export const game = {
   'game.czWindowsModel.ownerChecks': 'Your "?" stack is attacked out of every enemy Good Order LOS',
   'game.czWindowsModel.ownerPaatc':
     'An enemy vehicle enters the Location of your "?" or hidden units',
+  'game.czWindowsModel.ownerPaatcNone':
+    'An enemy vehicle enters a Location where you could hold hidden units: a fixed wait, nothing to answer (ASLRB A12.41)',
   'game.czWindowsModel.ownerWa': 'An enemy claims Wall Advantage against your "?" stack',
   'game.czWindowsModel.ownerInterdict':
     'Enemy units rout in the LOS of your "?" stacks or of where you may hide units',
@@ -1194,6 +1220,9 @@ export const game = {
   /** Labels of the window's handles on the map, in capitals. */
   'game.czWindowsModel.yes': 'YES',
   'game.czWindowsModel.no': 'NO',
+  /** The A12.41 window's handles: what each answer does, short. */
+  'game.czWindowsModel.paatcYesTag': 'REVEAL',
+  'game.czWindowsModel.paatcNoTag': 'TAKE PAATC',
   'game.czWindowsModel.checksTag': { one: '{count} CHECK', other: '{count} CHECKS' },
   'game.czWindowsModel.checksHint': {
     one: 'Roll {count} Morale Level 7 check; a Dummy stack goes on the first failure or Pin (A12.14); a real stack rolls for its units',
@@ -1342,6 +1371,69 @@ export const game = {
   /** `hint` is the shot's own hint. */
   'game.ordnance.directedHint':
     "{hint}; the {leader}'s leadership DRM modifies the To Hit DR, and he directs no other fire this phase",
+  /** Full ASL Armor Leader log lines (ASLRB D3.4-D3.45). `vehicle` is a unit name, `leader` an Armor Leader's, `why` the roll he modified. */
+  'game.describe.alAssigned': 'Armor Leader assigned to the {vehicle} (secret)',
+  'game.describe.alRevealed': 'The {vehicle} has a {leader} ({why})',
+  'game.describe.alKilled': 'The {leader} of the {vehicle} is eliminated with his crew (D3.43)',
+  'game.describe.alRecalled': 'The {leader} of the {vehicle} is eliminated by its Recall (D5.341)',
+  'game.describe.alWithCrew': 'The Armor Leader of the {vehicle} goes with its crew (D3.43)',
+  'game.describe.alRestored': 'The Armor Leader is back in the {vehicle} with its crew (D3.43)',
+  /** Full ASL British Vehicle Note 38: `vehicle` (the `from` counter) disconnects its trailer and becomes the `to` counter. */
+  'game.describe.trailerDisconnected': '{vehicle} disconnects its trailer: the {from} becomes a {to} (British Vehicle Note 38)',
+  /** Full ASL SW Removal (ASLRB D6.631): `unit` takes vehicle weapon `weapon` off `vehicle` as the SW `sw`, or puts it back. */
+  'game.describe.removal': '{unit} Removes the {weapon} from {vehicle} as the {sw} (D6.631)',
+  /** The inherent SW a vehicle carries (U.S. Note Z's BAZ), taken out: `sw` names it. */
+  'game.describe.removalCarriedSw': '{unit} Removes the carried {sw} from {vehicle} (D6.631)',
+  'game.describe.removalRestored': '{unit} puts the {sw} back in {vehicle}: its {weapon} is no longer Disabled (D6.631)',
+  /** A Removed weapon put back in a vehicle the reader cannot see: `sw` names the weapon. */
+  'game.describe.removalRestoredUnseen': 'The {sw} is put back in its vehicle (D6.631)',
+  'game.describe.removalSecondaryAamg': 'secondary AAMG',
+  'game.describe.removalCarried': 'inherent SW',
+  'game.describe.carrierAaOn': '{vehicle}: AA counter on, its BMG MA now a 2 FP AAMG (British Vehicle Note 64)',
+  'game.describe.carrierAaOff': '{vehicle}: AA counter off, its AAMG the BMG MA again (British Vehicle Note 64)',
+  'game.describe.inherentSwForm': '{vehicle}: its inherent {sw} takes counter form for its crew to fire (U.S. Vehicle Note Z)',
+  'game.describe.inherentSwAgain': '{sw}: inherent again as the phase ends (Q&A to D5.42 & D6.631)',
+  'game.inherentSw.fire': '{vehicle}: fire the inherent {sw}',
+  /** Full ASL: a malfunctioned inherent PIAT/ATR repaired by the Inherent crew in the RPh (ASLRB A9.72). */
+  'game.inherentSw.repair': '{vehicle}: repair the inherent {sw}',
+  'game.obaOp.repair': '{vehicle}: repair the OP tank\'s radio',
+  'game.obaOp.leave': '{vehicle}: its Observer leaves the tank',
+  'game.obaOp.leaveHint': 'The inherent Observer takes counter form beside it as an x-0 leader, all his MF spent; the radio stays in the tank, which cannot Observe until he re-enters (ASLRB H1.461, D5.41)',
+  'game.obaOp.leaveRadio': '{vehicle}: its Observer leaves the tank with its extra radio',
+  'game.obaOp.leaveRadioHint': 'As leaving the tank, and he takes its extra radio in counter form: only he may use it, to call the battery from outside the tank (ASLRB H1.464, H1.4641)',
+  'game.obaOp.enter': '{leader}: re-enter {vehicle} as its Observer',
+  'game.obaOp.enterHint': 'Only the Observer who left it; his counter goes back into the tank and it may Observe again (ASLRB H1.461, D5.42)',
+  'game.obaOp.repairHint': 'Its inherent Observer rolls a dr in the RPh: ≤ the radio\'s repair number repairs it, a 6 eliminates it and the OP tank is Recalled (ASLRB C1.22, A9.72, H1.461)',
+  'game.inherentSw.repairHint': 'Its Inherent crew rolls a dr: ≤ the SW\'s repair number repairs it, a 6 eliminates it for good (ASLRB A9.72, D3.7; {rule})',
+  /** `result` is one of the three lines below. */
+  'game.describe.opRadioRepair': '{vehicle}: its inherent Observer repairs the OP tank\'s radio, dr {dr}: {result}',
+  'game.describe.opRadioRepaired': 'repaired',
+  'game.describe.opObsLeave': '{vehicle}: its inherent Observer leaves the OP tank as {leader}; the tank cannot Observe until he re-enters (H1.461)',
+  'game.describe.opObsLeaveWounded': '{vehicle}: its inherent Observer leaves the OP tank as {leader}, a wounded leader: he was Stunned while CE (H1.461)',
+  'game.describe.opObsLeaveRadio': '{vehicle}: he takes the OP tank\'s extra radio with him; only he may use it (H1.464)',
+  'game.describe.opObsEnter': '{vehicle}: its Observer re-enters the OP tank and may Observe again (H1.461)',
+  'game.describe.opObsStun': '{vehicle}: the hit on the CE OP tank falls on its Observer, Stunned; the crew is untouched ({by}; H1.461)',
+  'game.describe.opObsPinned': '{vehicle}: the OP tank\'s Observer is pinned and the tank Buttons Up ({by}; H1.461)',
+  'game.describe.opRadioNotRepaired': 'still broken down',
+  'game.describe.opRadioEliminated': 'eliminated; the OP tank is Recalled (ASLRB H1.461)',
+  'game.describe.c1obaAccOpTank': '[+{drm}: Observer BU in the OP tank, ASLRB H1.463] ',
+  'game.describe.inherentSwRepair': '{vehicle}: repair of its inherent {sw}, dr {dr} (repair # {repair}): {result}',
+  'game.describe.inherentSwRepaired': 'repaired',
+  'game.describe.inherentSwEliminated': 'eliminated: it is no longer aboard (ASLRB A9.72)',
+  'game.describe.inherentSwNotRepaired': 'still malfunctioned',
+  'game.inherentSw.hint': 'It takes counter form (1 PP of room) for its crew to fire as any SW, a BAZ/PSK only as a Desperation attack on the Passengers; no other armament of it fires this Player Turn ({rule})',
+  /** Full ASL Armor Leaders (ASLRB D3.4-D3.45). `grade` is the counter's "9-1". */
+  'game.armorLeader.name': '{grade} Armor Leader',
+  /** `shot` is a shot's label, `drm` the leader's DRM ("-1"). */
+  'game.armorLeader.shot': '{shot} · Armor Leader ({drm})',
+  'game.armorLeader.shotHint': '{hint}; the Armor Leader directs it: {drm} on the To Hit DR (or the IFT DR), and he is revealed (ASLRB D3.44)',
+  'game.armorLeader.note': '{name}: {drm} to the MA To Hit, IFT and CC DR; the crew checks on Morale {morale} (ASLRB D3.4)',
+  'game.armorLeader.inexperienced': 'Inexperienced Crew (ASLRB D3.45)',
+  'game.armorLeader.inexperiencedTag': 'Inexperienced Crew',
+  'game.armorLeader.inexperiencedFull': 'Inexperienced Crew: {drm} to the MA To Hit, IFT and CC DR; the crew checks on Morale {morale} (ASLRB D3.45)',
+  'game.armorLeader.assignAll': 'Assign every Armor Leader to an AFV first (ASLRB D3.41)',
+  /** `name` is an Armor Leader's name, `vehicle` the AFV's. */
+  'game.armorLeader.badge': '{name} · {vehicle}',
   /** Full ASL mortar Spotters (ASLRB C9.3). `mortar` and `spotter` are counter names. */
   'game.spotters.entry': 'Designate a Spotter for the {mortar}…',
   'game.spotters.entryOne': 'Designate the {spotter} Spotter for the {mortar}',
@@ -1380,6 +1472,9 @@ export const game = {
   'game.ordnance.buildingDrm': 'Firing from a building: +2 To Hit DRM; {effect}',
   'game.ordnance.buildingBackblast':
     'Firing from a building: everyone in this hex takes a 1 FP attack on the colored dr, no TEM; {effect}',
+  /** `effect` is the shot's effect. A Backblast weapon fired from a vehicle, pillbox or cave, or a building's upper level. */
+  'game.ordnance.desperationBackblast':
+    'Desperation (ASLRB C13.81): every occupant of the firing Location takes a 1 FP attack on the colored dr, no drm; {effect}',
   'game.ordnance.latwVehicleEffect':
     '{toHit}; aim at one enemy vehicle: a hit rolls To Kill (HEAT TK {tk}) less the Armor Factor struck; Critical Hit on an original 2',
   'game.ordnance.vehicleHeat': 'Vehicle · HEAT',
@@ -1409,6 +1504,14 @@ export const game = {
   /** `tk` is the round's Basic To Kill number. */
   'game.ordnance.deliberateImmobilizationHint':
     'Case G +5 To Hit, at 6 hexes or less, only if the Basic TK# ({tk}) exceeds the target\'s lowest hull AF and it is neither Hull Down nor Immobilized: a hull hit Immobilizes it, a turret hit does nothing; no To Kill DR, no Acquisition DRM (ASLRB C5.7-C5.72)',
+  /** `shot` is the shot's own label ("Vehicle · AP"). Full ASL Underbelly Hit attempt (ASLRB D4.3). */
+  'game.ordnance.underbelly': '{shot} · Underbelly',
+  'game.ordnance.underbellyHint':
+    'At the AFV on top of the wall: the attacker picks the hexside vertex your LOS is traced to (no LOS: a miss); Case Q by the hex it enters, no wall TEM or Hull Down; a turret hit strikes its Aerial AF, a hull hit is normal (ASLRB D4.3-D4.32)',
+  /** `shot` is the shot's own label ("Vehicle · AP"). Full ASL: aimed at a towed trailer (ASLRB C10.41). */
+  'game.ordnance.trailer': '{shot} · at the trailer',
+  'game.ordnance.trailerHint':
+    'At the trailer the target tows: +3 To Hit instead of the vehicle size, only through its side Target Facing and not if it is Hull Down to you; AF 6, no TK +1 for the rear, no Collateral Attack, no wreck; immobilized or destroyed, it stops its vehicle until disconnected (ASLRB C10.41)',
   /** `shot` is the shot's own label ("Vehicle · AP"). */
   'game.ordnance.mpSplit': '{shot} · one MP',
   'game.ordnance.mpSplitHint':
@@ -1539,6 +1642,14 @@ export const game = {
     'then his own Location {location} is attacked too, +3, every unit there (ASLRB A23.6)',
   'game.demolition.ownAttackedAfph':
     'then his own Location {location} is attacked too, +3 +1, every unit there (ASLRB A23.6)',
+  'game.demolition.ownAttackedMoving':
+    'then his own Location {location} is attacked too, +4 (Thrown from a non-stopped/Motion vehicle), every unit there but an AFV he is aboard, whose Vulnerable PRC are attacked (ASLRB A23.6)',
+  'game.demolition.ownAttackedCavalry':
+    'then his own Location {location} is attacked too, +4 (Thrown by Cavalry), every unit there (ASLRB A23.6)',
+  'game.demolition.ownAttackedCavalryAfph':
+    'then his own Location {location} is attacked too, +4 (Thrown by Cavalry) +1 (AFPh), every unit there (ASLRB A23.6, A23.62)',
+  'game.demolition.ownAttackedMovingAfph':
+    'then his own Location {location} is attacked too, +4 (Thrown from a non-stopped/Motion vehicle) +1 (AFPh), every unit there but an AFV he is aboard, whose Vulnerable PRC are attacked (ASLRB A23.6, A23.62)',
   /** `x` is the DC's X#; `own` says whether the thrower's own Location is attacked. */
   'game.demolition.throws':
     '{name} throws it (X# {x}: an Original DR ≥ {x} on the first attack malfunctions, no attack; ASLRB A23.4): {own}; 30 FP, no leadership or Hindrance (A23.1); a SW use, his one FT/DC of the Player Turn (A22.3)',
@@ -1553,6 +1664,10 @@ export const game = {
     "Then the thrower's own Location is attacked too, +3, every unit there, unless it is two or more levels above (ASLRB A23.6)",
   'game.demolition.thenOwnAfph':
     "Then the thrower's own Location is attacked too, +3 +1, every unit there, unless it is two or more levels above (ASLRB A23.6)",
+  'game.demolition.thenOwnMoving':
+    "Then the thrower's own Location is attacked too, +3 (+4 if Thrown from a non-stopped/Motion vehicle or by Cavalry), every unit there, unless it is two or more levels above (ASLRB A23.6)",
+  'game.demolition.thenOwnMovingAfph':
+    "Then the thrower's own Location is attacked too, +3 +1 (+4 +1 if Thrown from a non-stopped/Motion vehicle or by Cavalry), every unit there, unless it is two or more levels above (ASLRB A23.6)",
   'game.demolition.throw': 'Throw DC',
   'game.demolition.plainLead':
     'The 30 FP column at {location}, +2 and its TEM, every enemy unit there; an AFV there is not harmed unless predesignated (Q&A to A23.6).',
@@ -1562,11 +1677,27 @@ export const game = {
     'The 30 FP column at {location}, +2 and its TEM, every enemy unit there that is moving (A8.1); an AFV there is not harmed unless predesignated (Q&A to A23.6).',
   'game.demolition.plainLeadAfphMoving':
     'The 30 FP column at {location}, +2 +1 (AFPh, ASLRB A23.62) and its TEM, every enemy unit there that is moving (A8.1); an AFV there is not harmed unless predesignated (Q&A to A23.6).',
+  /** A23.6: Thrown from a non-stopped/Motion vehicle or by Cavalry, +3 rather than +2. */
+  'game.demolition.plainLeadFromMoving':
+    'The 30 FP column at {location}, +3 (Thrown from a non-stopped/Motion vehicle or by Cavalry) and its TEM, every enemy unit there; an AFV there is not harmed unless predesignated (Q&A to A23.6).',
+  'game.demolition.plainLeadFromMovingAfph':
+    'The 30 FP column at {location}, +3 (Thrown from a non-stopped/Motion vehicle or by Cavalry) +1 (AFPh, ASLRB A23.62) and its TEM, every enemy unit there; an AFV there is not harmed unless predesignated (Q&A to A23.6).',
+  'game.demolition.plainLeadFromMovingMoving':
+    'The 30 FP column at {location}, +3 (Thrown from a non-stopped/Motion vehicle or by Cavalry) and its TEM, every enemy unit there that is moving (A8.1); an AFV there is not harmed unless predesignated (Q&A to A23.6).',
+  'game.demolition.plainLeadFromMovingAfphMoving':
+    'The 30 FP column at {location}, +3 (Thrown from a non-stopped/Motion vehicle or by Cavalry) +1 (AFPh, ASLRB A23.62) and its TEM, every enemy unit there that is moving (A8.1); an AFV there is not harmed unless predesignated (Q&A to A23.6).',
   'game.demolition.throwAt': 'Throw DC at {vehicle}',
+  /** `vehicle` is the wrecked vehicle's name. */
+  'game.demolition.throwAtWreck': 'Throw DC at the wreck of {vehicle}',
   'game.demolition.afvLead':
     'Predesignate the AFV: a Position DR {position}: ≤ 5 its Aerial AF, 6–8 its AF, then a To Kill DR on TK {tk} (+1 rear); 9–11 a new DR vs its Vulnerable crew; ≥ 12 Area Fire vs the other unarmored units there (ASLRB A23.5, C7.346).',
   'game.demolition.afvLeadEach':
     "Predesignate the AFV: a Position DR (each thrower's own, on his handle): ≤ 5 its Aerial AF, 6–8 its AF, then a To Kill DR on TK {tk} (+1 rear); 9–11 a new DR vs its Vulnerable crew; ≥ 12 Area Fire vs the other unarmored units there (ASLRB A23.5, C7.346).",
+  /** As afvLead, at a wreck: it has no crew, and a kill only sets it burning (ASLRB D10.1, C7.6). */
+  'game.demolition.wreckLead':
+    'Predesignate the wreck: a Position DR {position}: ≤ 5 its Aerial AF, 6–8 its AF, then a To Kill DR on TK {tk} (+1 rear): one at or below half the Final TK# sets the wreck burning, any other result does nothing to it; 9–11 nothing; ≥ 12 Area Fire vs the other unarmored units there (ASLRB A23.5, C7.346, C7.6, D10.1).',
+  'game.demolition.wreckLeadEach':
+    "Predesignate the wreck: a Position DR (each thrower's own, on his handle): ≤ 5 its Aerial AF, 6–8 its AF, then a To Kill DR on TK {tk} (+1 rear): one at or below half the Final TK# sets the wreck burning, any other result does nothing to it; 9–11 nothing; ≥ 12 Area Fire vs the other unarmored units there (ASLRB A23.5, C7.346, C7.6, D10.1).",
   /** Map handles of the throwers; `drm` is the signed Position DRM. */
   'game.demolition.tagNoThrow': '{unit} · NO THROW',
   'game.demolition.tagX': '{unit} · X# {x}',
@@ -1708,6 +1839,14 @@ export const game = {
     one: 'Declare Human Wave ({mmc} MMC, {count} hex)',
     other: 'Declare Human Wave ({mmc} MMC, {count} hexes)',
   },
+  /** `afv` is the AFV's name. */
+  'game.humanWave.afvOn': 'Human Wave with {afv} (D14.332)',
+  'game.humanWave.afvOff': 'Human Wave without {afv}',
+  /** `count` is the number of ticked units beneath the AFV. */
+  'game.humanWave.afvHint': {
+    one: 'The ticked unit beneath it moves with it by the Human Wave\'s Impulses: FFNAM, no FFMO, +1 in the DFPh while with it (ASLRB D14.332, D9.31)',
+    other: 'The {count} ticked units beneath it move with it by the Human Wave\'s Impulses: FFNAM, no FFMO, +1 in the DFPh while with it (ASLRB D14.332, D9.31)',
+  },
   /** `hex` is the enemy hex it goes for. */
   'game.humanWave.declareHint':
     'Toward {hex}: every unit ticked moves by Impulse along the HW Direction with 8 MF, +1 Morale and Lax for the Player Turn, exempt from pins, PAATC and Heat of Battle (ASLRB A25.23-A25.234)',
@@ -1817,7 +1956,6 @@ export const game = {
   'game.movementEntries.tpbf':
     'Mandatory TPBF (A8.312): {required} must attack the units that entered {hex} at once; no other First Fire until it is made',
 
-  /** Ammunition names for the log (SK4 6.2). */
   'game.describe.ammoHe': 'HE',
   'game.describe.ammoAp': 'AP',
   'game.describe.ammoHeat': 'HEAT',
@@ -1832,6 +1970,9 @@ export const game = {
   'game.describe.clearRoadblock': 'roadblock',
   'game.describe.clearMines': 'minefield',
   'game.describe.clearSetDc': 'Set DC',
+  'game.describe.clearDrift': 'Drift',
+  /** `a`, `b`: the two hexes of the Drift's hexside. */
+  'game.describe.driftCleared': 'the Drift on {a}–{b} removed: cleared as a roadblock (ASLRB E3.751, B24.76)',
   'game.describe.noEffect': 'no effect',
   /** Why a SW did not keep its Rate of Fire (SK1 1.2.4, 3.2). */
   'game.describe.rofCowered':
@@ -1863,7 +2004,9 @@ export const game = {
   'game.describe.modeFpf': 'FPF',
   'game.describe.modeFinal': 'Final Fire',
   'game.describe.modeAdvancing': 'Advancing Fire',
-  'game.describe.modeBounding': 'Bounding Fire',
+  'game.describe.modeBounding': 'Bounding First Fire',
+  /** A Cavalry Charge's attack (ASLRB A13.6), resolved as Bounding First Fire. */
+  'game.describe.modeCharge': 'Charge attack (A13.6)',
   'game.describe.fire': 'Fire',
   /** What the log calls each Heat of Battle result (ASLRB A15.1's table). */
   'game.describe.hobHero': 'hero',
@@ -1991,6 +2134,7 @@ export const game = {
   'game.describe.sniperEffectImmobilized': 'immobilized (A14.33)',
   'game.describe.sniperEffectCrewBroken': 'its Inherent crew broken (A14.33)',
   'game.describe.sniperEffectCrewPinned': 'its Inherent crew pinned (A14.33)',
+  'game.describe.sniperEffectObserverStun': 'its OP tank Observer Stunned, in place of the CE crew (H1.461)',
   'game.describe.sniperEffectNone': 'no further effect',
   'game.describe.sniperEffectDummy': 'a Dummy stack, eliminated',
   'game.describe.sniperEffectDummies': 'Dummies, eliminated',
@@ -2114,6 +2258,8 @@ export const game = {
     '{mode} with a MOL at {target} in {hex}: DR {dr}, the To Kill DR; no IFT attack, no other non-armored unit in its Location (ASLRB A22.612)',
   'game.describe.molThrows': '{unit} throws it: +4 FP after all modification (ASLRB A22.611)',
   'game.describe.rowFiredBy': 'Fired by',
+  /** A vehicle's `weapon` fired by `unit`, one of its Passengers/Riders. */
+  'game.describe.firedByUnit': '{weapon}: {unit}',
   /** A Gun's IFE fired by two SMC (ASLRB A21.13): `first` and `second` are the two. */
   'game.describe.firedByPair': '{first} and {second} as a non-qualified MMC (ASLRB A21.13): B# -2, ROF one less',
   /** The kind of fire, then the two SMC firing a Gun's IFE as a non-qualified MMC. */
@@ -2122,6 +2268,10 @@ export const game = {
    * A fire attack's line; `kind` is the kind of fire, with a MOL, a Snap Shot or Spraying Fire said after it; the rest as
    * in `setDcText`.
    */
+  /** The Backblast attack of a BAZ/PSK/PF fired from restrictive terrain (SK4 4.4.3; ASLRB C13.81): `dr` the colored dr of its To Hit DR. */
+  'game.describe.backblastTitle': 'Backblast on {hex}',
+  'game.describe.backblastRoll': 'colored dr {dr}, 1 FP column, no TEM or DRM',
+  'game.describe.backblastText': 'Backblast of the {weapon} on {hex}: 1 FP column on the colored dr {dr}, no TEM or DRM',
   'game.describe.attackText': '{kind} on {hex}: {fp} FP → {strength}{area}, DR {dr}, DRM {drm}',
 
   /** Fire set by an attack; `dice` is the DR with its DRM and their notes, `needed` the Kindle number. */
@@ -2223,6 +2373,19 @@ export const game = {
   /** A rubbled hex; `where` is the hex, or the next message; `kind` the rubble's id from the rules engine ("stone"); `note` one of the notes below. */
   'game.describe.rubbleFromLevel': '{hex} from level {level} up',
   'game.describe.rubble': '{where} is {kind} rubble {note}',
+  'game.describe.rubbleVehicleCrushed': '{vehicle} in {hex} is buried by the falling rubble (B24.121)',
+  'game.describe.rubbleVehicleStun': '{vehicle} in {hex} is CE under falling rubble: Stunned (B24.121, D5.34)',
+  'game.describe.rubbleVehicleBog': '{vehicle} in {hex} must check for Bog under the falling rubble (B24.121)',
+  'game.describe.buildingEntryRubble': '{vehicle} entering {hex}: colored dr {colored} ≤ 0, the building is rubbled (B23.41)',
+  'game.describe.buildingEntryCellar': '{vehicle} entering {hex}: Original colored 6, it falls through the floor into the cellar (B23.41)',
+  'game.describe.vehicleBlazeEliminated': '{vehicle} did not leave the Blaze in {hex}: a Burning Wreck, removed (B25.4, D10.41)',
+  'game.describe.woodsTbMade': '{vehicle} leaves a Trail Break through the woods of {hex} (B13.421)',
+  'game.describe.woodsTbMadeUnseen': 'A Trail Break is made through the woods of {hex} (B13.421)',
+  'game.describe.woodsTbRemoved': 'The Trail Break in {hex} is gone (B13.4211)',
+  'game.describe.aaStart': '{units} Armored Assault with {vehicle} (D9.31)',
+  'game.describe.aaStop': '{units} stop: {vehicle} goes on alone (D9.31)',
+  'game.describe.aaSplit': '{units} leave {vehicle} to move on alone after it (D9.31, A4.2)',
+  'game.describe.aaPostpone': '{units} move on first; {vehicle} waits for them (D14.331)',
   'game.describe.rubbleBurning': '{where} is {kind} rubble, burning {note}',
   'game.describe.rubbleByCollapse': '(the burning building collapsed, ASLRB B25.66)',
   'game.describe.rubbleByFalling': '(falling rubble, ASLRB B24.121)',
@@ -2276,7 +2439,198 @@ export const game = {
   'game.describe.wreckBurningMines': '{vehicle} burns: a 4KIA A-T mine attack (B28.52)',
   'game.describe.wreckBurningVehicleLine': '{vehicle} burns: Final DR {dr} is at most half the Kill Number {limit} (A7.308)',
   'game.describe.wreckBurningVehicleLineUnlikely': '{vehicle} burns: a 1 on the Unlikely Kill dr (A7.309)',
+  'game.describe.wreckBurningSsr': '{vehicle} begins play a burning wreck (SSR; C7.6)',
+  'game.describe.wreckBurningBombardment': '{vehicle} burns: it failed its Bombardment NMC by three or more (C1.821)',
   'game.describe.passengersBoarded': '{units} boarded {vehicle} (D6.4)',
+  /** `weapons` lists the MGs, joined by ", ". */
+  'game.describe.ccMgMalfunction': '{vehicle}: Original CC DR 12, {weapons} malfunction (SK4 7.8; ASLRB D3.7)',
+  'game.cdws.fire': 'Fire sN{n} of {vehicle}',
+  'game.cdws.hint': 'Close Defense Weapon System (SK4 Close Combat; ASLRB A11.622): 16 FP on the IFT against every Infantry unit in this Location, yours too (full ASL: every unarmored unit); no effect if the Original DR is above the Usage Number. No other CC attack by the AFV this phase',
+  'game.describe.cdwsFired': '{vehicle} fires its sN{n}: DR {dr}{effect}',
+  'game.describe.cdwsNoEffect': ', above the Usage Number: no effect (D13.34)',
+  'game.describe.cdwsEffect': ': 16 FP on {targets} (A11.622)',
+  'game.riders.ride': 'Ride {vehicle}',
+  'game.riders.rideHint': 'One MF to mount on the outside as Riders (ASLRB D6.2, D6.4): up to {pp} PP; they Bail Out if the AFV enters woods, buildings or rubble off a road, or turns its turret (D6.21), and are always Vulnerable to fire (D6.23)',
+  'game.riders.aboard': 'Riders: {units}',
+  /** Mounting a motorcycle (ASLRB D15.41). */
+  /** DD tanks and amphibians (ASLRB D16-D16.12). `vehicle` is the DD tank's name. */
+  'game.amphibians.dropScreens': '{vehicle}: drop screens',
+  'game.amphibians.holdOffboard': '{vehicle}: keep offboard (enter later)',
+  'game.amphibians.holdOffboardHint': 'Keep it offboard: it enters along your friendly board edge in any of your later Movement Phases, as a reinforcement (ASLRB D16.8).',
+  'game.amphibians.holdOffboardLaterHint': 'Keep it offboard this Player Turn: it waits by its own entry edge, and your next Rally Phase asks again (ASLRB D16.8).',
+  'game.amphibians.dropScreensHint': 'Drop the flotation screens, at no MP, on a land hex (ASLRB D16.11): it is no longer amphibious, may Button Up, fire, carry Riders and enter any terrain. They are never raised again.',
+  /** The moving stack's badge (`badge`, its MP left) with the amphibious MP its amphibian still has (D16.2). */
+  'game.amphibians.badge': '{badge} · {left} amphibious MP',
+  /** The drift hex an amphibian's owner picks (ASLRB B21.121). `vehicle` is the amphibian's name, `hexes` the two hexes. */
+  'game.amphibians.driftHere': '{vehicle}: drift here',
+  'game.amphibians.driftHereHint': 'The current carries it one hex downstream: you pick which of the two (ASLRB B21.121)',
+  'game.amphibians.driftPick': '{vehicle}: choose its drift hex',
+  'game.amphibians.driftPickHint': 'Two hexes lie downstream: click {hexes} on the map and pick "drift here" (ASLRB B21.121)',
+  'game.amphibians.screensErect': 'Screens erect: amphibious; must be CE to move, may not fire or carry Riders (D16.1, D16.12)',
+  'game.amphibians.screensDropped': 'Screens dropped: no longer amphibious (D16.11)',
+  'game.amphibians.screensWorthless': 'Screens worthless after an HE/HEAT hit: no longer amphibious (D16.1)',
+  'game.describe.screensDropped': '{vehicle} drops its screens (D16.11)',
+  'game.describe.screensWorthless': '{vehicle}: an HE/HEAT hit on land makes its screens worthless (D16.1)',
+  'game.aerosan.fourMp': 'Enter {hex} spending 4 MP: no Wreck Check',
+  /** `mp` is the hex's entry cost, 3 MP or less. */
+  'game.aerosan.fourMpHint': 'Entering across this road hexside for {mp} MP calls for a Wreck Check; spending 4 MP to enter the hex avoids it (ASLRB D17.22)',
+  'game.aerosan.announceTurn': 'Turn on entering…',
+  'game.aerosan.announceHint': 'Announce a one-hexspine VCA change made as it enters its next hex, for its MP there (ASLRB D17.25) · pick a hexspine on the map',
+  'game.aerosan.announcedHint': 'A VCA change is announced for the next hex · pick its hexspine again, or the present VCA to withdraw it (ASLRB D17.25)',
+  'game.describe.aerosanWreckPassed': '{vehicle} Wreck Check entering {hex}: dr {dr}, no harm (D17.22)',
+  'game.describe.aerosanWreckFailed': '{vehicle} Wreck Check entering {hex}: dr {dr}: Immobilized; its Riders Bail Out and its crew takes a NMC (D17.22)',
+  'game.describe.aerosanWire': '{vehicle} enters the Wire in {hex}: its Wreck Check fails at once: Immobilized (D17.22)',
+  'game.describe.aerosanDriftCrossed': '{vehicle} crosses the Drift into {hex}: DR {white}+{colored}, {mp} MP; the colored {colored} is its Wreck Check (E3.75, D17)',
+  'game.describe.aerosanDriftShort': '{vehicle} is short of the {mp} MP the Drift into {hex} takes (DR {white}+{colored}): its MPh ends in Motion where it is (D17)',
+  'game.describe.amphibianSunk': '{vehicle} sinks: no wreck, everyone aboard is lost (D16.5)',
+  /** D16.8: `units` the vehicles kept offboard, `turn` the Player Turn they are asked about again. */
+  'game.describe.heldOffboard': '{units} stay offboard, to enter in a later friendly MPh (D16.8)',
+  'game.describe.heldOffboardOne': '{units} stays offboard, to enter in a later friendly MPh (D16.8)',
+  /** Bicycles (ASLRB D15.8-D15.85). */
+  'game.bicycles.mount': '{unit}: mount bicycle',
+  'game.bicycles.mountHint': 'No MF to mount (ASLRB D15.81): ridden only across road hexsides, at half the MF (not up a hill, into shellholes, or on dirt roads in Mud); no Assault Movement, no SW carried, -1 to be hit (D15.81-D15.85)',
+  'game.bicycles.dismount': '{unit}: dismount bicycle',
+  'game.bicycles.dismountHint': 'No MF to dismount (ASLRB D15.81): the unit keeps the bicycle as one PP, and walks at the Infantry rate',
+  'game.cycles.mount': 'Mount {vehicle}',
+  /** A motorcycle counter and its size (game.cycles.size1-3). */
+  'game.cycles.named': '{vehicle} ({size})',
+  /** U.S. Vehicle Note 51: the LVT4's Gun and vehicle Passengers. */
+  'game.lvtCargo.loadGun': 'Load {gun} aboard',
+  'game.lvtCargo.loadGunCrew': 'Load {gun} aboard with {crew}',
+  'game.lvtCargo.loadGunHint': 'As hooking it up: half the LVT\'s MP; the DEFENDER may fire first; then all are TI and the LVT\'s move ends (U.S. Vehicle Note 51, ASLRB C10.11)',
+  'game.lvtCargo.unloadGun': 'Unload {gun}',
+  'game.lvtCargo.unloadGunHint': 'As unhooking it: half the LVT\'s MP; a crew aboard or here takes it; then all are TI (U.S. Vehicle Note 51, ASLRB C10.12)',
+  'game.lvtCargo.driveOn': 'Drive aboard {lvt}',
+  'game.lvtCargo.driveOnHint': '¼ of its MP, one for CoT and one to stop; the LVT keeps ¾ of its MP; it may not attack while aboard (U.S. Vehicle Note 51)',
+  'game.lvtCargo.driveOff': 'Drive {vehicle} off',
+  'game.lvtCargo.driveOffRear': 'Drive {vehicle} off to the rear',
+  'game.lvtCargo.driveOffHint': 'It starts, then pays ¼ of its MP and the CoT, facing the LVT\'s VCA (or its rear), and may move on (U.S. Vehicle Note 51)',
+  'game.lvtCargo.hookAboard': 'Hook {gun} to {vehicle} aboard',
+  'game.lvtCargo.unhookAboard': 'Unhook {gun} from {vehicle} aboard',
+  'game.lvtCargo.hookAboardHint': 'Both stay Passengers of the LVT4; the vehicle spends its hook-up MP, and it, the Gun and the crew are TI this Player Turn; the LVT4 is not (U.S. Vehicle Note 51)',
+  'game.lvtCargo.carrying': 'Carrying: {pieces}',
+  'game.describe.lvtLoaded': '{piece} loaded aboard {lvt} (U.S. Vehicle Note 51)',
+  'game.describe.lvtUnloaded': '{piece} unloaded from {lvt} (U.S. Vehicle Note 51)',
+  'game.describe.lvtFailed': '{piece} was not (un)loaded: its crew was pinned or broken (ASLRB D5.43)',
+  'game.describe.lvtLost': '{piece} is destroyed with {lvt} (U.S. Vehicle Note 51)',
+  'game.describe.lvtAfvRepeat': '{afv} aboard the destroyed {lvt}: the attack repeated, Original DR {original} {drm} (+2 and the AFV\'s own) = {final} vs To Hit {th}: {result} (U.S. Vehicle Note 51)',
+  'game.describe.lvtAfvHit': 'a hit',
+  'game.describe.lvtAfvMiss': 'a miss',
+  'game.describe.lvtAfvSurvived': '{afv} survives the destruction of {lvt}: Bogged in its Location, its PRC aboard (U.S. Vehicle Note 51)',
+  'game.describe.lvtAfvRepeatAttack': '{lvt} was destroyed with {afv} aboard: its attack is repeated against {afv}, Original DR +2 (U.S. Vehicle Note 51)',
+  'game.describe.lvtAfvLost': '{afv} is destroyed with {lvt} (U.S. Vehicle Note 51)',
+  'game.cycles.push': 'Push {vehicle}',
+  'game.cycles.basicMf': '{left} of 4: each {quarter} MP spent uses one (D15.41)',
+  'game.cycles.split': 'Ride alone: {unit}',
+  'game.cycles.splitHint': 'The SMC takes a single machine counter of its own to move apart from the MMC counter (ASLRB D15.44)',
+  'game.cycles.recombine': 'Recombine {a} and {b}',
+  'game.cycles.recombineHint': 'Unmounted motorcycles of the same type become one larger counter: two singles a HS counter, a single and a HS counter a squad counter (ASLRB D15.44)',
+  'game.cycles.ridersRecombine': 'Recombine Riders of {a} and {b}',
+  'game.cycles.ridersRecombineHint': 'Their two HS Recombine into a squad (ASLRB A1.32) on one squad counter, the other counter\'s SMC aboard (D15.44)',
+  'game.cycles.pushInto': 'into {hex}',
+  'game.cycles.pushHint': 'Pushed as a Gun (ASLRB D15.4, C10.3): double MF, a Manhandling DR against its M# {m}; the stack moves only by pushing it from then on and is TI when done',
+  'game.cycles.mountHint': 'One MF and {quarter} MP to mount as its Riders (ASLRB D15.41); each ¼ of its MP spent costs them one of their four basic MF, and they ride no farther once all four are used. Cycle Riders may not attack (D15.6)',
+  'game.cycles.mountSidecarHint': 'One MF and {quarter} MP to mount as its Riders (ASLRB D15.41); each ¼ of its MP spent costs them one of their four basic MF. Sidecar Riders fire at half FP, with a LMG or Thrown DC only (D15.6)',
+  /** Cavalry (ASLRB A13) and horse-drawn wagons (D12) on the wheel. */
+  'game.cavalry.mount': 'Mount {horse}',
+  'game.cavalry.mountHint': 'One MF plus a quarter of the Horse\'s MF per MF already spent on foot (ASLRB A13.31); mounted, the unit moves on the Horse\'s 12 MF by the Cavalry column and fires at half FP (A13.34, A13.4)',
+  'game.cavalry.dismount': 'Dismount',
+  'game.cavalry.dismountHint': 'One MF plus a quarter of the MF the Horse has used (ASLRB A13.31); no Assault Movement for the rest of this Player Turn',
+  'game.cavalry.gallop': 'Gallop ({horse})',
+  'game.cavalry.gallopHint': '+8 MF before the stack spends any MF, +4 after (ASLRB A13.36); the Horse becomes CX, enters woods only by road and may not cross an Abrupt Elevation Change',
+  'game.cavalry.charge': 'Charge',
+  'game.cavalry.chargeAt': 'Charge {hex}',
+  'game.cavalry.chargeHint': 'A Known enemy Location three hexes or more away in LOS (ASLRB A13.6): +3 MF to enter it, then after Defensive First Fire a TPBF attack not halved for Mounted Fire. No AFPh attack afterwards (A13.61)',
+  'game.cavalry.lead': 'Lead {horse}',
+  'game.cavalry.leadHint': 'The stack takes this unmounted Horse counter along at no MF cost (ASLRB A13.7): up to triple the size of its unbroken units, never into terrain Cavalry may not enter except by Bypass',
+  'game.cavalry.killHorse': 'Eliminate {horse}',
+  'game.cavalry.killHorseHint': 'A unit leading a Horse counter may eliminate it as if it were a SW (ASLRB A13.7)',
+  'game.cavalry.smcHorse': 'SMC Horse for {unit}',
+  'game.cavalry.smcHorseHint': 'A Cavalry SMC creates a SMC Horse from its MMC Horse to move apart from it (ASLRB A13.32)',
+  'game.cavalry.capture': 'Capture {horse} ({unit})',
+  'game.cavalry.captureHint': 'Recovery of an enemy Horse for one MF: captured on a Final dr < 6 (ASLRB A13.7, A4.44)',
+  'game.cavalry.captureRphHint': 'Recovery of an enemy Horse as the unit\'s sole RPh action: captured on a Final dr < 6 (ASLRB A13.7, A4.44)',
+  'game.cavalry.recombine': 'Recombine {a} and {b}',
+  'game.cavalry.recombineHint': 'Two unmounted HS Horse counters accompanied by a unit of their side become one squad Horse (ASLRB A13.32)',
+  'game.cavalry.wave': 'Cavalry Wave at {hex} (grain {grain})',
+  'game.cavalry.waveHint': 'A Human Wave of Cavalry (ASLRB A13.62): {units} units, every Horse Gallops at once (20 MF, no +1 Morale); they move by Impulses along the Hex Grain, First Fire at each Impulse\'s end. Charging: {chargers}',
+  'game.cavalry.waveNone': 'Cavalry Wave',
+  'game.cavalry.waveNoneHint': 'A chain of three or more hexes, each with a squad-equivalent of Cavalry and an average of one MMC per hex, a leader, no unit within three hexes of an enemy unit, and a unit within 16 MF of and in LOS of one (ASLRB A13.62)',
+  /** `unit` names the unit, or the Riders of one Horse counter joined by " + ". */
+  'game.cavalry.waveStep': '{unit}: ride into {hex}',
+  'game.cavalry.waveStepHint': 'This Impulse\'s one expenditure (ASLRB A25.232, D14.31); Defensive First Fire waits for the Impulse\'s end (D14.32)',
+  'game.cavalry.waveStepEnemyHint': 'Into the enemy Location: its Charge, +3 MF; the Charge attack follows the Impulse-end Defensive First Fire (ASLRB A13.6, A13.62)',
+  'game.cavalry.waveCharge': '{unit}: Charge {hex}',
+  'game.cavalry.waveChargeHint': 'Declare a Charge for this unit (ASLRB A13.6, A13.62): a Known enemy Location three hexes or more away in LOS',
+  'game.cavalry.waveWindow': 'Fire at the Cavalry Wave in {hex} first',
+  'game.cavalry.waveWindowHint': 'The Impulse\'s Locations are fired on in the order you pick (ASLRB D14.32); this one comes back after',
+  'game.cavalry.setupMount': 'Set up {unit} mounted on {horse}',
+  'game.cavalry.setupMountOn': '✓ {unit} set up mounted on {horse}',
+  'game.cavalry.setupMountHint': 'The unit starts as Cavalry, atop its Horse counter (ASLRB A13.1), within the Horse\'s capacity (A13.32)',
+  'game.cavalry.setupMountOffHint': 'Set the unit up on foot beside the Horse instead',
+  'game.cavalry.prevent': '{gun}: fire at the Cavalry',
+  'game.cavalry.preventAmmo': '{gun}: fire {ammo} at the Cavalry',
+  'game.cavalry.preventHint': 'OVR Prevention vs Cavalry (ASLRB A13.351, C5.641): one To Hit shot at the Location; its Original DR is a NMC for the crew',
+  'game.cavalry.preventIntensiveHint': 'OVR Prevention vs Cavalry (ASLRB A13.351, C5.64): an Intensive Fire shot; its Original DR is a NMC for the crew, and the Gun is marked No Fire for the rest of the Player Turn',
+  'game.cavalry.preventTitle': 'Cavalry in your Gun\'s Location {at}',
+  'game.cavalry.preventText': 'Infantry manning a Gun must use OVR Prevention against Cavalry entering their hex, as if it were an overrunning vehicle (ASLRB A13.351). Pick the Gun\'s shot on the wheel of its hex.',
+  'game.cavalry.chargeGallopHint': 'Declares the Gallop too (ASLRB A13.36, A13.6). A Known enemy Location three hexes or more away in LOS: +3 MF to enter it, then a TPBF attack not halved for Mounted Fire. No AFPh attack afterwards (A13.61)',
+  'game.wagon.gallop': 'Gallop',
+  'game.wagon.gallopHint': 'Half again its MF, CX for the wagon and its Passengers (ASLRB D12.4); a Wreck Check dr in every hex where it changes VCA or pays more than one MF',
+  'game.wagon.combine': 'Combine with {other}',
+  'game.wagon.combineHint': 'Two Stopped wagons in one Location move as one counter at the start of their MPh (ASLRB D12.2): Large Target, eliminated together',
+  'game.wagon.split': 'Split the pair',
+  'game.wagon.splitHint': 'The combined wagons become two counters again, Stopped, at the start of their MPh (ASLRB D12.2)',
+  'game.describe.cavMount': '{units} mounted {horse} for {cost} MF (A13.31)',
+  'game.describe.cavDismount': '{units} dismounted from {horse} for {cost} MF (A13.31)',
+  'game.describe.cavCaptured': '{unit} captures {horse}: dr {dr} (A4.44)',
+  'game.describe.cavCaptureFailed': '{unit} fails to capture {horse}: dr {dr} (A4.44)',
+  'game.describe.cavHorseSplit': '{horse} is split: a second Horse counter is made for the unit mounting alone (A13.32)',
+  'game.describe.cavHorseSplitDeploy': '{horse} becomes two HS Horses, one for each HS of the Deployed squad (A13.32)',
+  'game.describe.cavHorseSmc': 'A SMC Horse is made from {horse} for the SMC riding alone (A13.32)',
+  'game.describe.cavHorseMerged': '{horse} and the other HS Horse become one squad Horse for the Recombined squad (A13.32)',
+  'game.describe.cavGallop': '{horse} Gallops: +{add} MF, CX (A13.36)',
+  /** A move taken back before any MF was spent; `units` the stack, `horses` the Horses whose Gallop it takes back. */
+  'game.describe.moveCancelledGallop': '{units}: move cancelled: the Gallop of {horses} and its CX are taken back (ASLRB A13.36)',
+  /** As moveCancelledGallop; `dt` the units whose Double Time it takes back. */
+  'game.describe.moveCancelledDoubleTime': '{units}: move cancelled: the Double Time of {dt} and its CX are taken back (ASLRB A4.5)',
+  'game.describe.cavCharge': '{units} Charge {hex} (A13.6)',
+  'game.describe.cavChargeNone': 'The Charge of {units} into {hex} ends with no attack (A13.6)',
+  'game.describe.cavChargeOne': '{units} Charges {hex} (A13.6)',
+  'game.describe.cavChargeNoFp': 'The Charge of {units} into {hex} makes no attack: a leader has no FP of his own to attack with (A13.6)',
+  'game.describe.horseLine': 'Horses in {hex} on the ★ Vehicle line: DR {dr} vs Kill {kill} (A13.511)',
+  'game.describe.horseReduced': '{horse} is Casualty Reduced (A13.511)',
+  'game.describe.waClaimed': '{unit} claims Wall Advantage (B9.322)',
+  'game.describe.waForfeited': '{unit} forfeits Wall Advantage (B9.322)',
+  'game.describe.waTaken': '{unit} takes Wall Advantage: {reason}',
+  'game.describe.waLost': '{unit} loses Wall Advantage: {reason}',
+  'game.describe.wagonGallop': '{vehicle} Gallops: ×1½ MF, CX (D12.4)',
+  'game.describe.wagonCombined': '{a} and {b} are combined: they move as one wagon, a Large Target (D12.2)',
+  'game.describe.wagonSplit': '{a} and {b} are no longer combined (D12.2)',
+  'game.describe.wreckCheck': '{vehicle} Wreck Check dr {dr} (need {need} to wreck): {result}',
+  'game.describe.wreckCheckOk': 'no wreck',
+  'game.describe.wreckCheckWrecked': 'wrecked',
+  'game.describe.wagonWrecked': '{vehicle} is wrecked: its Passengers break, no wreck counter left (D12.4)',
+  'game.passengers.aboard': 'Passengers: {units}',
+  /** An armored halftrack's (or Carrier's) Passengers and their CE/BU status (ASLRB D6.62). */
+  'game.passengers.aboardCe': 'Passengers: {units} · CE',
+  'game.passengers.aboardBu': 'Passengers: {units} · BU',
+  /** ASLRB D6.62, D5.33: the Passengers of `vehicle` become CE or BU. */
+  'game.describe.paxCe': 'The Passengers of {vehicle} become CE (D6.62)',
+  'game.describe.paxBu': 'The Passengers of {vehicle} Button Up (D6.62)',
+  'game.describe.ridersMounted': '{units} mounted {vehicle} as Riders (D6.2, D6.4)',
+  'game.describe.bicycleMounted': '{unit} mounts its bicycle (D15.8)',
+  'game.describe.bicycleDismounted': '{unit} dismounts its bicycle (D15.8)',
+  'game.describe.cycleWreckOk': '{vehicle} Wreck Check dr {dr}: no wreck (D15.46)',
+  'game.describe.cycleWrecked': '{vehicle} Wreck Check dr {dr}: its Riders break and are dismounted in the hex it was leaving (D15.46)',
+  'game.describe.cycleRemoved': '{vehicle} is removed with its KIA Rider: no wreck (D15.51)',
+  'game.describe.ridersBailOut': '{units} Bailed Out of {vehicle}: {cause}; beneath it, NMC (D6.24)',
+  /** Only for an X# SW whose Bail Out dr malfunctions it, eliminating it; a SW lost with its holder has no line of its own. */
+  'game.describe.bailOutSwLost': '{sw} of {unit} is eliminated Bailing Out (D6.24)',
+  'game.describe.bailOutSwMalf': '{sw} of {unit}: dr {dr} Bailing Out, malfunctioned (D6.24)',
+  'game.describe.bailOutSwOk': '{sw} of {unit}: dr {dr} Bailing Out, still works (D6.24)',
+  'game.describe.prcCollateralGeneral': 'General Collateral Attack on {units} aboard {vehicle}: {column} column, DR {dr} (D.8B)',
+  'game.describe.prcCollateralSpecific': 'Specific Collateral Attack on {units} aboard {vehicle}: {column} column, DR {dr} (D.8A)',
   'game.describe.gunLimbered': '{unit} limbers {gun}: neither fires again this Player Turn (C10.2)',
   'game.describe.gunUnlimbered': '{unit} unlimbers {gun}: neither fires again this Player Turn (C10.2)',
   'game.describe.gunLimberedMany': '{unit} limber {gun}: neither the Gun nor they fire again this Player Turn (C10.2, C10.111)',
@@ -2292,9 +2646,28 @@ export const game = {
   'game.describe.porteeLoaded': '{crew} loads {gun} en portee onto {vehicle} (C10.51)',
   'game.describe.porteeUnloaded': '{crew} unloads {gun} from {vehicle} (C10.51)',
   'game.describe.porteeFailed': '{crew} fails to (un)load {gun}: pinned or broken during its MPh (C10.51)',
+  /** Full ASL: a Carrier's crew dismounts quickly, an unload that leaves the Carrier Abandoned (ASLRB D6.83, D6.5). */
+  'game.describe.vehicleQuickDismount': 'The crew of {vehicle} dismounts quickly, leaving it Abandoned: {crew} on foot, free to move on (D6.83)',
   'game.describe.vehicleAbandoned': 'The crew of {vehicle} abandons it: {crew} on foot (D5.41)',
   'game.describe.vehicleAbandonedUnhook': 'The crew of {vehicle} abandons it, unhooking {gun}: {crew} on foot (D5.41)',
   'game.describe.vehicleReentered': '{crew} enters {vehicle} as its crew (D5.42)',
+  'game.describe.vehicleAbandonedRecall': 'The Recalled {vehicle} cannot get away: its crew abandons it, {crew} on foot, and may not re-crew it (D5.341)',
+  'game.describe.crewBroken': 'The crew of {vehicle} breaks inside it, and it Stops ({by}; D5.311)',
+  'game.describe.crewPinned': 'The crew of {vehicle} is pinned ({by}; A7.82)',
+  'game.describe.crewEliminated': 'The crew of {vehicle} is eliminated, and it is Abandoned ({by}; D5.311)',
+  'game.describe.vehicleCaptured': '{vehicle} is captured by the {side} (A21.2, A11.52)',
+  'game.describe.vehicleMannedAtCapture': '{units} man the captured {vehicle} (D5.42, A21.2, A21.22)',
+  'game.describe.vehiclePaxTaken': 'All the Passengers of {vehicle} are captured: so is the vehicle (A11.52)',
+  'game.describe.vehicleCapturedDriver': '{vehicle} is captured by the {side} with a Temporary Driver (A11.52, A21.21)',
+  'game.describe.tempStart.ok': 'Temporary crew start dr for {vehicle}: {dr}, it may move (A21.22)',
+  'game.describe.tempStart.noMove': 'Temporary crew start dr for {vehicle}: {dr}, no movement this phase (A21.22)',
+  'game.describe.tempStart.bog': 'Temporary crew start dr for {vehicle}: {dr}, it Bogs (A21.22)',
+  'game.describe.selfDestructWreck': 'Its crew leaves {vehicle} a wreck (D5.411)',
+  'game.describe.selfDestructMalf': 'Its crew malfunctions the {weapons} of {vehicle} (D5.411)',
+  'game.describe.scrounged': '{unit} scrounges {vehicle}: dr {dr}, {weapons} taken; the vehicle is Scrounged (D10.5)',
+  'game.describe.scroungedNothing': '{unit} scrounges {vehicle}: dr {dr}, nothing taken; the vehicle is Scrounged (D10.5)',
+  'game.describe.scroungeRearmed': '; {unit} is rearmed from its small arms',
+  'game.describe.crewRoutedOut': 'The broken crew of {vehicle} routs out beneath it: {crew}; the vehicle is Abandoned (D5.311)',
   'game.describe.vehicleReenteredHook': '{crew} enters {vehicle} as its crew and hooks up {gun} (D5.42, C10.11)',
   'game.describe.vehicleReenterFailed': '{crew} fails to enter {vehicle}: pinned or broken during its MPh (D5.42)',
   'game.describe.passengersUnloaded': '{units} unloaded beneath {vehicle} (D6.5)',
@@ -2431,6 +2804,10 @@ export const game = {
     '{unit}: {result} (final DR {dr}: {own}) — no effect: already pinned or broken (a PTC affects only unbroken, unpinned units)',
   'game.describe.resultRow': '{unit}: final DR {dr}',
   'game.describe.resultRowNoCheck': 'no effect (already pinned or broken)',
+  /** The same three for a PTC on Cavalry, which takes none (ASLRB A13.52). */
+  'game.describe.resultLineNoCheckCav': '{unit}: {result} (final DR {dr}) — no effect: Cavalry takes no PTC (ASLRB A13.52)',
+  'game.describe.resultLineOwnNoCheckCav': '{unit}: {result} (final DR {dr}: {own}) — no effect: Cavalry takes no PTC (ASLRB A13.52)',
+  'game.describe.resultRowNoCheckCav': 'no effect (Cavalry takes no PTC)',
   /** `units` lists the units, joined by ", ". */
   'game.describe.dmPlaced': '{units}: placed under DM (the attack could inflict a NMC)',
   /** A SW's Rate of Fire (SK1 1.2.4); `dr` is the colored die, `rof` the SW's ROF. */
@@ -2552,15 +2929,45 @@ export const game = {
   'game.describe.vehicleSmokePlaced':
     '{vehicle} {dispenser} smoke: DR {dr} → Dispersed Smoke in {hex}',
   'game.describe.vehicleSmokeNone': '{vehicle} {dispenser} smoke: DR {dr} → no smoke',
+  /** Appended to the two lines above when a Smoke Mortar turned its turret to fire: `spines` turned, `drm` its Case A. */
+  /** The smoke usage DR's DRM by part, listed after the lines above. */
+  'game.describe.smokeDrm.bu': '+{drm} BU',
+  'game.describe.smokeDrm.moving': '+{drm} moving',
+  'game.describe.smokeDrm.hindrance': '+{drm} Hindrance',
+  /** `spines` the turret turned to fire. */
+  'game.describe.smokeDrm.caseA': '+{drm} Case A, turret turned {spines} hexspine(s)',
+  /** A miss: the Case A was paid for the turn, but the turret turns only if the Smoke is placed (ASLRB D13.32). */
+  'game.describe.smokeDrm.caseAMiss': '+{drm} Case A for {spines} hexspine(s), the turret not turned',
+  /** A Smoke Mortar's wheel hint at a hex (SK4 7.5; ASLRB D13.32); `items` lists the DRM by part. */
+  'game.smoke.smHintDrm': 'DR ≤ {n} with +{drm} here ({items}) places Dispersed Smoke (+2) in this hex; the turret turns only if it fires; in its own MPh it costs 1 MP, a miss costs nothing ({rule})',
+  'game.smoke.smHintNone': 'DR ≤ {n}, no DRM here, places Dispersed Smoke (+2) in this hex; in its own MPh it costs 1 MP, a miss costs nothing ({rule})',
+  'game.smoke.smCaseA': '+{drm} Case A to turn the turret here',
+  'game.describe.vehicleSmokeCa': ' (turret turned {spines} hexspine(s) to fire: Case A +{drm} included)',
+  'game.describe.vehicleSmokeCaMiss': ' (Case A +{drm} for {spines} hexspine(s) included; the turret not turned, ASLRB D13.32)',
+  /** Vehicular smoke grenades (ASLRB D13.35): `dr` the die, `need` the dr needed (1 or 2), `loc` the vehicle's Location. */
+  'game.describe.vehicleGrenadesPlaced': '{vehicle} smoke grenades: dr {dr} (≤ {need}) → ½" Smoke in {loc}',
+  'game.describe.vehicleGrenadesNone': '{vehicle} smoke grenades: dr {dr} (needs ≤ {need}) → no smoke',
   'game.describe.vehicleMotionAttemptSucceeds':
     '{vehicle} Motion attempt: dr {dr} vs {mp} MP in its LOS → in Motion',
+  /** A platoon's one Motion attempt (ASLRB D14.211): `vehicles` its AFV, `dr` the dr with the platoon's +n. */
+  'game.describe.platoonMotionAttemptSucceeds':
+    'Platoon Motion attempt ({vehicles}): dr {dr} vs {mp} MP in the LOS of any of them → all in Motion (ASLRB D14.211)',
+  'game.describe.platoonMotionAttemptFails':
+    'Platoon Motion attempt ({vehicles}): dr {dr} vs {mp} MP in the LOS of any of them → fails (ASLRB D14.211)',
   'game.describe.vehicleMotionAttemptFails':
     '{vehicle} Motion attempt: dr {dr} vs {mp} MP in its LOS → fails',
   /** A vehicle's move, step by step (SK3). */
   'game.describe.vehicleMoveBegin': '{vehicle} begins its move stopped, without starting',
   'game.describe.vehicleMoveOnInMotion': '{vehicle} moves on in Motion (no start MP)',
   'game.describe.vehicleMoveStart': '{vehicle} starts ({mp} MP)',
+  /** A start that costs no MP (a horse-drawn wagon or sledge, ASLRB D12.1). */
+  'game.describe.vehicleMoveStartFree': '{vehicle} starts (no MP)',
+  'game.describe.vehicleReverse': '{vehicle} moves in Reverse: into its rear Target Facing, at a multiple of each entry cost (ASLRB D2.2-D2.23)',
+  'game.describe.vehicleReverseMotion': '{vehicle} carries on in Reverse Motion (ASLRB D2.24)',
+  /** One hex entered in Reverse (ASLRB D2.21-D2.22): `mp` is its multiplied entry cost. */
+  'game.describe.vehicleReverseStep': '{vehicle} backs into {hex} in Reverse ({mp} MP)',
   'game.describe.vehicleMoveRestart': '{vehicle} starts again (1 MP)',
+  'game.describe.vehicleMoveRestartFree': '{vehicle} starts again (no MP)',
   'game.describe.vehicleMoveStop': '{vehicle} stops',
   'game.describe.vehicleMoveStopMp': '{vehicle} stops (1 MP)',
   'game.describe.vehicleMoveDelay': '{vehicle} delays {mp} MP',
@@ -2568,6 +2975,11 @@ export const game = {
   'game.describe.vehicleMoveTurn': {
     one: '{vehicle} turns its hull {count} hexspine ({mp} MP)',
     other: '{vehicle} turns its hull {count} hexspines ({mp} MP)',
+  },
+  /** The same for a horse-drawn wagon or sledge, which expends MF (ASLRB D12.1). */
+  'game.describe.vehicleMoveTurnMf': {
+    one: '{vehicle} turns {count} hexspine ({mp} MF)',
+    other: '{vehicle} turns {count} hexspines ({mp} MF)',
   },
   'game.describe.vehicleMoveTurret': '{vehicle} points its turret',
   'game.describe.vehicleMoveEndInMotion': '{vehicle} ends its move in Motion',
@@ -2577,6 +2989,8 @@ export const game = {
     other: '{vehicle} turns its hull {count} hexspines in Motion (free)',
   },
   'game.describe.vehicleMotionTurnTurret': '{vehicle} points its turret (in Motion)',
+  'game.describe.esbGained': '{vehicle} Excessive Speed for {mp} MP: DR {dr} +{drm} = {final}, gains {mp} MP (ASLRB D2.5)',
+  'game.describe.esbImmobilized': '{vehicle} Excessive Speed for {mp} MP: DR {dr} +{drm} = {final}, Immobilized (ASLRB D2.5)',
   'game.describe.vehicleReliabilityRuns': '{vehicle} Mechanical Reliability DR {dr}: runs',
   /** `wasted` is the MP the stall wastes. */
   'game.describe.vehicleReliabilityStalls':
@@ -2730,11 +3144,17 @@ export const game = {
    */
   'game.describe.checkFpf':
     'FPF NMC on firer {unit}: Original DR {dr} → {final} vs {vs} — {outcome}',
+  /** Full ASL: the NMC a Gun's crew takes on its shot's Original To Hit DR (OVR Prevention C5.64, Reaction Fire D7.221). */
+  'game.describe.checkShotNmc':
+    'NMC on the crew {unit} on its Original To Hit DR (ASLRB {rule}): {dr} → {final} vs {vs} — {outcome}',
   'game.describe.checkLine': '{check} {unit}: DR {dr} → {final} vs {vs} — {outcome}',
   'game.describe.checkLineReversed':
     '{check} {unit}: DR {dr} {mod} reversed leadership → {final} vs {vs} — {outcome}',
   /** The check's row in the expanded entry: its label, then its value; `reason` is why it was taken. */
   'game.describe.checkRowFpf': 'FPF NMC',
+  'game.describe.checkRowShotNmc': 'NMC on the To Hit DR',
+  /** Put before an ordnance shot's line when it is Reaction Fire at an overrunning vehicle (D7.22). */
+  'game.describe.shotAsReaction': 'Reaction Fire (ASLRB D7.22): ',
   'game.describe.checkRowFpfValue': '{unit}: Original DR {dr} → {final} vs {vs}',
   'game.describe.checkRowValue': '{unit}: DR {dr} → {final} vs {vs}',
   'game.describe.checkRowReason': '{unit} ({reason}): DR {dr} → {final} vs {vs}',
@@ -2783,6 +3203,7 @@ export const game = {
   'game.describe.swMalfunctionsFixed': "{vehicle}'s {weapon} malfunctions",
   /** A vehicle's weapon in its repair line: its Main Armament, or its MG. */
   'game.describe.repairMa': 'MA',
+  'game.describe.repairBy': '(by the hero Rider {unit})',
   'game.describe.repairMg': 'MG',
   /** A vehicle's repair dr (SK4 7.8); `weapon` is the weapon repaired ("MA", "CMG"), `dr` the roll. */
   'game.describe.repairRepaired': "{vehicle}'s {weapon} is repaired (repair dr {dr})",
@@ -2872,6 +3293,7 @@ export const game = {
   'game.describe.replacedCommissarCr':
     'Failed to rally under the Commissar, Casualty Reduction (A25.222): {unit} becomes {counter}',
   'game.describe.replacedBecomes': '{unit} becomes {counter}',
+  'game.describe.horseShrunk': '{unit} becomes {counter}: just enough Horse for the Cavalry still mounted and unbroken (A13.51)',
   'game.describe.replacedCr': 'Casualty Reduction: {unit} becomes {counter}',
   'game.describe.replacedCommissar':
     'Failed to rally under the Commissar (A25.222): {unit} becomes {counter}',
@@ -2901,8 +3323,12 @@ export const game = {
   /** `wire` lists the hexes with Wire, `units` the units, joined by ", ". */
   'game.describe.wireBypassRefused':
     'Wire in {wire}: {units} cannot bypass {hex} (ASLRB B26.44); nothing is spent and the move goes on',
+  /** Vehicular Bypass (ASLRB D2.3): `hexside` the one gone along. */
+  'game.describe.vbmStep': '{vehicle} Bypasses {hex} along {hexside} ({mp} MP)',
+  'game.describe.vbmRefused': '{vehicle} cannot clear the {hexside} hexside of {hex}: {mp} MP spent where it stands (ASLRB D2.3)',
   'game.describe.wireVehicleRefused':
     '{vehicle} finds Wire in {hex}: nothing is spent, and entering it costs its Wire MP and a Bog Check (ASLRB B26.43)',
+  'game.describe.wireCavalryRefused': '{units} find Wire in {hex}: nothing is spent, and Cavalry may not enter it (ASLRB B26.42)',
   /** A vehicle stopped by an entrenchment in the hex it would enter. */
   'game.describe.entVehicleDitch':
     '{vehicle} finds an A-T Ditch: no vehicle may enter it (ASLRB B27.56) in {hex}; nothing is spent',
@@ -3316,10 +3742,10 @@ export const game = {
   'game.describe.noLosNoAmmo':
     '{weapon} at {target}: no LOS ({blockedBy}) — and no ammo: it has not fired',
   'game.describe.noLosFired':
-    '{weapon} at {target}: no LOS ({blockedBy}) — the Gun has fired for nothing',
+    '{weapon} at {target}: no LOS ({blockedBy}) — it has fired for nothing',
   /** `dr` is the To Hit DR, which still counts for breakdown, depletion and ROF. */
   'game.describe.noLosFiredDr':
-    '{weapon} at {target}: no LOS ({blockedBy}) — the Gun has fired for nothing (TH DR {dr} for breakdown, depletion and ROF)',
+    '{weapon} at {target}: no LOS ({blockedBy}) — it has fired for nothing (TH DR {dr} for breakdown, depletion and ROF)',
   /** A Gun's Rate of Fire (SK4 1.2.4.1): `colored` is the colored dr, `rof` the Gun's ROF, `why` why it lost it. */
   'game.describe.gunRofKept':
     '{weapon} keeps ROF (colored dr {colored} ≤ {rof}): it may fire again this phase',
@@ -3553,11 +3979,11 @@ export const game = {
     'Original 12 under Ammunition Shortage (A19.131): Random Selection among {among} → {results}',
   /** Cowering (A7.9); `units` lists the units marked, joined by " and ", `sw` their weapons, joined by ", ". */
   'game.describe.cowerMarked': 'Cowers (A7.9): {units} marked',
-  'game.describe.cowerMarkedSw': 'Cowers (A7.9): {units} marked with {sw}',
+  'game.describe.cowerMarkedSw': 'Cowers (A7.9): {units} marked as having fired, and its {sw} with it',
   'game.describe.cowerMarkedRandom':
     'Cowers (A7.9): Random Selection among {among} → {units} marked',
   'game.describe.cowerMarkedRandomSw':
-    'Cowers (A7.9): Random Selection among {among} → {units} marked with {sw}',
+    'Cowers (A7.9): Random Selection among {among} → {units} marked as having fired, and its {sw} with it',
   /** Encirclement (A7.7). */
   'game.describe.encircledUpper':
     '{loc} Encircled (upper level, A7.72): no path down free of armed enemy units and Blazes',
@@ -3656,8 +4082,23 @@ export const game = {
     'To Kill {target}: {location} {facing} AF {af}, {ammo} TK {tk} − {af} = {final}, DR {dr} → {result}',
   'game.describe.toKillCh':
     'To Kill {target}: {location} {facing} AF {af}, {ammo} CH ×2 TK {tk} − {af} = {final}, DR {dr} → {result}',
+  /**
+   * Full ASL: an ordnance hit on a wreck, resolved as the original vehicle (ASLRB D10.1); `final` is the Final TK#. Only a
+   * burn has an effect.
+   */
+  'game.describe.wreckAttacked': 'To Kill the {target} wreck: {location} {facing} AF {af}, Final TK {final}, DR {dr}',
+  'game.describe.wreckAttackedNoEffect': 'no effect: a wreck only burns, on a kill at most half the Final TK# (ASLRB D10.1, C7.6)',
+  'game.describe.wreckAttackedNoTk': 'The {target} wreck is hit ({location} {facing}): no To Kill number, no effect (ASLRB D10.1)',
   /** `by` is what destroyed it, as the rules say it. */
   'game.describe.vehicleWrecked': '{vehicle} is destroyed ({by})',
+  /**
+   * Full ASL A12.41: the combined PAATC of the "?" or hidden units in `hex` that `vehicle` entered: `dr` the dice only (no
+   * Morale, no DRM: neither is told to the other side). The NoDr forms are for games recorded before the dice were kept.
+   */
+  'game.describe.czPaatcPasses': 'Combined PAATC in {hex} vs {vehicle} (ASLRB A12.41): DR {dr} → passes',
+  'game.describe.czPaatcFails': 'Combined PAATC in {hex} vs {vehicle} (ASLRB A12.41): DR {dr} → fails',
+  'game.describe.czPaatcPassesNoDr': 'Combined PAATC in {hex} vs {vehicle} (ASLRB A12.41): passes',
+  'game.describe.czPaatcFailsNoDr': 'Combined PAATC in {hex} vs {vehicle} (ASLRB A12.41): fails',
   /** Why a unit takes a PAATC against a vehicle. */
   'game.describe.paatcAdvance': 'to advance in',
   'game.describe.paatcDc': 'to place the DC',
@@ -3669,10 +4110,17 @@ export const game = {
     '{unit} PAATC vs {vehicle} ({reason}; morale {morale}): DR {dr} → fails: pinned',
   /** CC against a vehicle (SK3): its outcome. */
   'game.describe.ccVehicleDestroyed': 'DESTROYED',
+  'game.describe.ccVehicleCaptured': 'CAPTURED',
   'game.describe.ccVehicleImmobilized': 'Immobilized',
   'game.describe.ccVehicleCasualty': 'original 12: Casualty Reduction for the attacker',
   /** `attackers` are joined by " + ", `ccv` is the vehicle's CCV, `dr` the roll with its DRM, `third` the third die. */
   'game.describe.ccVehicle': 'CC: {attackers} vs {vehicle}: CCV {ccv}, DR {dr} → {result}',
+  /** A CC attack on a wreck (ASLRB D10.1); `dr` the roll with its DRM, `third` the third die if one was rolled ("" if not). */
+  'game.describe.ccWreck': 'CC: {attackers} vs the wreck of {vehicle} (CE and Abandoned, no PAATC or Ambush; ASLRB D10.1): CCV {ccv}, DR {dr}{third} → {result}',
+  'game.describe.ccWreckThird': ', third die {third}',
+  /** A CC attack declared on a wreck that no longer may be made as the CCPh ends (ASLRB D10.1); `reason` the engine's. */
+  'game.describe.ccWreckLapsed': 'CC: {attackers} vs the wreck of {vehicle} lapses: {reason}',
+  'game.describe.ccWreckHit': 'a kill, which burns it only at a Final DR of at most half the CCV',
   'game.describe.ccVehicleThird':
     'CC: {attackers} vs {vehicle}: CCV {ccv}, DR {dr}, third die {third} → {result}',
   'game.describe.ccVehicleReaction':
@@ -3733,6 +4181,12 @@ export const game = {
   'game.describe.dcPlacementArea':
     'Area Fire on the other units in the Location: the AFV is spared',
 
+  /** A vehicle Gyrostabilized by the scenario's SSR (ASLRB D11.1); the secret one is logged to its owner only. */
+  'game.describe.gyroFitted': '{vehicle} is Gyrostabilized (ASLRB D11.1)',
+  'game.describe.gyroFittedSecret': '{vehicle} is Gyrostabilized, secret from the opponent until it counts (ASLRB D11.1)',
+  /** A secret Gyrostabilizer revealed on its first use: a shot it changed, or an Acquisition it kept while moving. */
+  'game.describe.gyroRevealed': '{vehicle} revealed as Gyrostabilized (ASLRB D11.1)',
+  'game.describe.gyroRevealedAcq': '{vehicle} revealed as Gyrostabilized: it keeps its Acquisition while moving (ASLRB D11.12)',
   /** A radioless AFV's DR to leave its hex; `rule` is the scenario's rule that calls for it. */
   'game.describe.radiolessMayLeave':
     '{vehicle} radioless: DR {dr} vs ≤ {need} → may leave its hex this MPh',
@@ -3742,6 +4196,50 @@ export const game = {
     '{vehicle} radioless ({rule}): DR {dr} vs ≤ {need} → may leave its hex this MPh',
   'game.describe.radiolessRuleMayNotLeave':
     '{vehicle} radioless ({rule}): DR {dr} vs ≤ {need} → may not leave its hex this MPh',
+  /** Full ASL radioless AFV and platoons (ASLRB D14): log lines. `members` is a list of vehicle names. */
+  'game.describe.platoonFormed': 'Platoon {platoon} formed: {members} (ASLRB D14.2)',
+  'game.describe.platoonLeft.leave': '{vehicle} leaves platoon {platoon} (ASLRB D14.23)',
+  'game.describe.platoonLeft.destroyed': '{vehicle} is out of platoon {platoon}: destroyed (ASLRB D14.22)',
+  'game.describe.platoonLeft.recalled': '{vehicle} is out of platoon {platoon}: Recalled, and treated as radio-equipped from now on (ASLRB D14.22)',
+  'game.describe.platoonLeft.immobile': '{vehicle} is out of platoon {platoon}: no longer Mobile (ASLRB D.7, D14.22)',
+  'game.describe.platoonLeft.behind': '{vehicle} is left behind by platoon {platoon} (ASLRB D14.2)',
+  'game.describe.platoonLeft.exited': '{vehicle} of platoon {platoon} exits: the rest exit via the same hex or one beside it (ASLRB D14.22)',
+  'game.describe.platoonDissolvedAlone': 'Platoon {platoon} ends: {members} is on its own (ASLRB D14.22)',
+  'game.describe.platoonDissolvedEmpty': 'Platoon {platoon} ends (ASLRB D14.22)',
+  'game.describe.platoonDissolvedApart': 'Platoon {platoon} ends: {members} no longer meet the platoon requirements (ASLRB D14.21, D14.22)',
+  /** The `platoon` of the AFV moving with a Human Wave that are no platoon of their own. */
+  'game.describe.platoonHw': '(with the Human Wave)',
+  'game.describe.platoonMoveStarted': 'Platoon {platoon} moves by Impulses: {members} (ASLRB D14.21, D14.3)',
+  'game.describe.platoonImpulseStart': 'Platoon {platoon}: Impulse {impulse} (ASLRB D14.31)',
+  /** `entered` lists the AFV that entered a new hex. */
+  'game.describe.platoonImpulseEnd': 'Platoon {platoon}: Impulse {impulse} over, {mp} MP charged to every AFV; entered a new hex: {entered} (ASLRB D14.31)',
+  'game.describe.platoonImpulseEndNone': 'Platoon {platoon}: Impulse {impulse} over, {mp} MP charged to every AFV; none entered a new hex (ASLRB D14.31)',
+  /** `members` lists the AFV that called for the DR, each with its own DRM and final DR where it has one; `result` is a platoonCheck result. */
+  'game.describe.platoonCheck.bog': 'Platoon Bog Check DR {dr} ({members}) → {result} (ASLRB D14.21, D8.21)',
+  'game.describe.platoonCheck.mr': 'Platoon Mechanical Reliability DR {dr} ({members}) → {result} (ASLRB D14.21, D2.51)',
+  'game.describe.platoonCheck.stall': 'Platoon Stall DR {dr} ({members}) → {result} (ASLRB D14.21)',
+  'game.describe.platoonCheck.bogNone': 'none bogs',
+  'game.describe.platoonCheck.bogHit': '{hit} bogs (Random Selection among those it would bog, ASLRB A.9)',
+  'game.describe.platoonCheck.mrNone': 'no breakdown',
+  'game.describe.platoonCheck.mrHit': '{hit} Immobilized (Random Selection, ASLRB A.9)',
+  'game.describe.platoonCheck.stallNone': 'no Stall',
+  'game.describe.platoonCheck.stallHit': 'Stall',
+  'game.describe.platoonStall': 'Platoon {platoon} Stalls: every AFV Stopped; Delay DR {wasted}, the Impulse costs {mp} MP (ASLRB D14.21)',
+  'game.describe.platoonFinalDelay': 'Platoon {platoon} ends its move Stopped: every AFV Delays its last {mp} MP, a last Impulse (ASLRB D2.17, D14.31)',
+  /** `why` is the engine's reason (destroyed, Immobile, out of the platoon, no MP left). */
+  'game.describe.platoonMemberOut': '{vehicle} stops moving with platoon {platoon}: {why} (ASLRB D14.22)',
+  'game.describe.platoonAlone': '{vehicle} is the last AFV of platoon {platoon} moving: free from platoon restrictions for the rest of its MPh (ASLRB D14.22)',
+  'game.describe.platoonMoveEnded': "Platoon {platoon}'s move ends (ASLRB D14.21)",
+  'game.describe.radiolessNtcPassed': '{vehicle}, radioless and on its own: NTC DR {dr} vs {morale} → passed, it may move (ASLRB D14.23)',
+  'game.describe.radiolessNtcFailed': '{vehicle}, radioless and on its own: NTC DR {dr} vs {morale} → failed: it stops and Delays the rest of its MP (ASLRB D14.23)',
+  /** A list's joining word ("A, B and C"). */
+  'game.platoon.and': ' and ',
+  /** Stack card lines of a vehicle. */
+  'game.platoon.radioless': 'Radioless (ASLRB D14.1)',
+  'game.platoon.radiolessUntil': 'Radioless until {year} (ASLRB D14.1)',
+  'game.platoon.member': 'Platoon {platoon} with {others} (ASLRB D14.2)',
+  'game.platoon.memberGap': 'Platoon {platoon} with {others}: must close up this MPh (ASLRB D14.22)',
+  'game.platoon.ntcFailed': 'Failed its radioless NTC: no more action this MPh (ASLRB D14.23)',
   /** A scenario's Immobilization DR for a vehicle entering a hex; `rule` is the scenario's rule. */
   'game.describe.immobilizationImmobilized':
     '{vehicle} enters {hex}: DR {dr} vs ≥ {atLeast} → Immobilized',
@@ -3809,14 +4307,52 @@ export const game = {
   /** `rule` is the scenario's rule. */
   'game.describe.digInHullHitRule': 'hull hit on the dug-in {target} ({rule}): a miss',
   /** `dr` is the DR with its signed DRM ("3+2=5 +1"). */
+  /** Full ASL hexside crossings (ASLRB B9.4, B9.54); `kind` one of the three names below. */
+  'game.describe.hexsideCross': '{vehicle} crosses the {kind} from {from} toward {to}: {mp} MP',
+  'game.describe.hexside.wall': 'wall',
+  'game.describe.hexside.hedge': 'hedge',
+  'game.describe.hexside.bocage': 'bocage',
+  'game.describe.hexsideBogBogged': '{vehicle} Bog Check crossing the {kind}: DR {dr} → bogged in {hex} (ASLRB B9.4)',
+  'game.describe.hexsideBogPasses': '{vehicle} Bog Check crossing the {kind}: DR {dr} → passes',
+  /** D4.31: its move ended on the wall; it is placed in the hex it was entering. */
+  'game.describe.hexsideLeft': '{vehicle} stops on the crossing and is left in {to} (ASLRB D4.31)',
+  /** `dr` is the secret Bog DR (with the vehicle's Bog DRM there), `d` the secret dr naming the hex. */
+  'game.describe.secretBogBogged': '{vehicle} bogs in {hex}: secret Bog DR {dr}, dr {d} (ASLRB D8.23)',
+  'game.describe.secretBogNone': '{vehicle}: secret Bog DR {dr}, dr {d}: no Bog this move (ASLRB D8.23)',
+  'game.describe.secretBogMoot': '{vehicle}: secret Bog DR {dr}, dr {d}: moot, the vehicle bogged in its own Bog Check this move (ASLRB D8.23)',
+  'game.describe.extremeWinterImmob': '{vehicle} will not start in the cold: dr {dr}, Immobilized (ASLRB E3.744)',
+  'game.describe.extremeWinterRuns': '{vehicle} starts in the cold: dr {dr} (ASLRB E3.744)',
+  'game.describe.currentDrift': 'The current carries {vehicle} from {from} to {to} (ASLRB B21.121)',
+  'game.describe.iceCollapsed': 'The ice in {hex} gives way under {weight} tons (limit {limit}, dr {dr}): every unit on it is lost (ASLRB B21.6)',
+  'game.describe.iceHolds': 'The ice in {hex} holds {weight} tons (limit {limit}, dr {dr}) (ASLRB B21.6)',
+  /** `vertex` the three hexes meeting there. */
+  'game.describe.underbellyVertex': 'Underbelly shots at {vehicle} are traced to the {vertex} vertex (ASLRB D4.3)',
+  /** `how` is one of the game.describe.trailerHow* lines; `result` one of the game.describe.trailerResult* lines. */
+  /** Added to a shot's Target Type in its log line when it was aimed at the trailer (ASLRB C10.41). */
+  'game.describe.shotAtTrailer': ', at the trailer',
+  'game.describe.trailerHit': '{how}: To Kill vs AF {af}, Final TK {tk}, DR {dr}: {result} (ASLRB C10.41)',
+  'game.describe.trailerHowAimed': "{vehicle}'s trailer is hit",
+  'game.describe.trailerHowRear': "a rear hull hit on {vehicle} strikes its trailer",
+  'game.describe.trailerHowMiss': "missed by one, dr {dr1}: {vehicle}'s trailer is hit",
+  'game.describe.trailerMissed': "missed by one, dr {dr1}: {vehicle}'s trailer is not hit (it needed a 1; ASLRB C10.41)",
+  'game.describe.trailerResultDestroyed': 'the trailer is destroyed (no wreck); the vehicle stops until it disconnects it',
+  'game.describe.trailerResultImmobilized': 'the trailer is immobilized; the vehicle stops until it disconnects it',
+  'game.describe.trailerResultDud': 'a Dud',
+  'game.describe.trailerResultNone': 'no effect',
+  'game.describe.underbellyHit': 'Underbelly Hit on {target}: Aerial AF {af} (ASLRB D4.3, C7.12)',
   'game.describe.vehicleBogCheckBogged': '{vehicle} Bog Check in {hex}: DR {dr} → bogged',
   'game.describe.vehicleBogCheckPasses': '{vehicle} Bog Check in {hex}: DR {dr} → passes',
+  /** `colored`/`white` the dice as rolled; `mod` is empty or `vehicleUnbogMod` (the modified colored dr). */
   'game.describe.vehicleUnbogFreed':
-    '{vehicle} Bog removal: colored {colored} × white {white} → freed ({mp} MP to start)',
+    '{vehicle} Bog removal: colored {colored} × white {white}{mod} → freed ({mp} MP to start)',
   'game.describe.vehicleUnbogMired':
-    '{vehicle} Bog removal: colored {colored} × white {white} → Mired',
+    '{vehicle} Bog removal: colored {colored} × white {white}{mod} → Mired',
   'game.describe.vehicleUnbogImmobilized':
-    '{vehicle} Bog removal: colored {colored} × white {white} → Immobilized',
+    '{vehicle} Bog removal: colored {colored} × white {white}{mod} → Immobilized',
+  /** The colored dr after its modifiers (SK4 7.6 Mired, ASLRB D8.3); `drm` signed. */
+  'game.describe.vehicleUnbogMod': ', {drm} = {final}',
+  /** `mp` the MP the assisting AFV spends in Delay. */
+  'game.describe.bogAssist': '{assistant} spends all its {mp} MP in Delay to help {target} unbog: -1 to its colored dr; both TI, Stopped, no CA change this MPh (ASLRB D8.3)',
   'game.describe.vehicleCeExposed': '{vehicle} goes Crew Exposed',
   'game.describe.vehicleCeButtonsUp': '{vehicle} Buttons Up',
   /** A Gun's Covered Arc change; `count` is the number of hexspines. */
@@ -3873,6 +4409,15 @@ export const game = {
   'game.describe.gunEmplacementLost': '{gun} loses its Emplacement: {unit} gave up Wall Advantage (ASLRB C11.3, B9.322)',
   /** `dr` is the DR with its signed DRM, `m` the Manhandling Number. */
   'game.describe.gunManhandleLowAmmo': '{gun}: a Low Ammo counter is placed on it before it is pushed (-2)',
+  'game.describe.cycleResized': '{vehicle} is now a {size} counter (ASLRB D15.44, D15.52)',
+  'game.describe.cycleCreated': '{vehicle} placed for {units} (ASLRB D15.44, D15.53)',
+  'game.describe.cycleCreatedEmpty': '{vehicle} left unmounted (ASLRB D15.53)',
+  'game.cycles.size1': 'single machine',
+  'game.cycles.size2': 'HS',
+  'game.cycles.size3': 'squad',
+  'game.describe.cyclePushMoved': '{vehicle} pushed into {hex}: DR {dr} vs M{m} — moved on',
+  'game.describe.cyclePushStopped': '{vehicle} pushed into {hex}: DR {dr} vs M{m} — moved and stopped',
+  'game.describe.cyclePushNotMoved': '{vehicle} pushed toward {hex}: DR {dr} vs M{m} — did not move',
   'game.describe.gunManhandleMoved': '{gun} manhandled toward {hex}: DR {dr} vs M{m} — moved on',
   'game.describe.gunManhandleStopped':
     '{gun} manhandled toward {hex}: DR {dr} vs M{m} — moved and stopped',
@@ -3908,6 +4453,9 @@ export const game = {
     '{unit} (offboard) deploys with no leader: NTC {dr} vs {morale} — passed: two {halves} (ASLRB A1.31 EXC)',
   'game.describe.deployOffboardNoLeaderFailed':
     '{unit} (offboard) deploys with no leader: NTC {dr} vs {morale} — failed: {squad} takes no other action this RPh (ASLRB A1.31 EXC)',
+  /** A Carrier squad Deploys to mount its Carriers (ASLRB D6.82): automatic, no NTC and no DR. */
+  'game.describe.deployCarrier': '{unit} deploys into two {halves} to mount their Carriers — automatic, no NTC (ASLRB D6.82)',
+  'game.describe.deployOffboardCarrier': '{unit} (offboard) deploys into two {halves} to mount their Carriers — automatic, no NTC (ASLRB D6.82)',
   'game.describe.deployHalfSquads': 'half-squads',
   'game.describe.deployTheSquad': 'the squad',
 
@@ -3941,6 +4489,10 @@ export const game = {
   'game.describe.ovrAnswerSlips': '{smc} slips away from the overrun (ASLRB A4.151)',
   'game.describe.ovrSlipped': '{smc} slips away to {hex}, free of fire (ASLRB A4.151)',
   /** `units` names the units and SW that must fire, joined by ", ". */
+  'game.describe.ovrPrevention': '{gun} ({crew}) fires at the overrunning {vehicle}: OVR Prevention (ASLRB C5.641)',
+  'game.describe.ovrPreventionIntensive': '{gun} ({crew}) fires at the overrunning {vehicle}: OVR Prevention as Intensive Fire, then marked No Fire (ASLRB C5.64)',
+  'game.describe.ovrMustReact': '{units} must make Reaction Fire at the {vehicle} in {hex} (ASLRB D7.212, D7.221, D7.23)',
+  'game.describe.ovrThVoided': "{weapon}'s To Hit is void: its crew was pinned or broken by its NMC (ASLRB C5.64)",
   'game.describe.tpbfMandatory': 'Mandatory TPBF in {hex}: {units} (ASLRB A8.312)',
   /** `units` names the units that may move on, joined by ", ". */
   'game.describe.ovrCcEliminatedGoOn':
@@ -3983,6 +4535,10 @@ export const game = {
     '{firers} must fire Triple Point Blank at {unit} entering {hex} (SK4 8.1.8.7)',
   'game.describe.banzaiEnded': 'The Banzai Charge is over',
   /** `units` names the units the leader leads, `hexes` the hexes they start from, both joined by ", ". */
+  /** `vehicles` names the AFV, `units` the HW Units beneath them (or humanWaveAfvNone). */
+  'game.describe.humanWaveAfv': '{vehicles} move with the Human Wave by its Impulses; Armored Assault with {units} (ASLRB D14.332, D9.31)',
+  'game.describe.humanWaveAfvOne': '{vehicles} moves with the Human Wave by its Impulses; Armored Assault with {units} (ASLRB D14.332, D9.31)',
+  'game.describe.humanWaveAfvNone': 'none',
   'game.describe.humanWaveDeclared':
     'Human Wave! {leader} leads {units} from {hexes} at {hex} (ASLRB A25.23: 8 MF, +1 Morale, Lax, one Location per Impulse)',
   /** `units` names the units, joined by ", ". */
@@ -4018,6 +4574,24 @@ export const game = {
   'game.describe.humanWavePtcExempt':
     '{unit} takes no PTC: a HW Unit is exempt from pin results (ASLRB A25.23)',
   'game.describe.humanWaveEnded': 'The Human Wave is over: {why}',
+  /** Full ASL Cavalry Wave (ASLRB A13.62). */
+  'game.describe.cavWaveDeclared':
+    'Cavalry Wave! {leader} leads {units} from {hexes} at {hex} (ASLRB A13.62: Galloping, no Morale increase, one Location per Impulse)',
+  'game.describe.cavWaveImpulse':
+    'Cavalry Wave Impulse {impulse}: {units} each act once, then the defender may fire at each Location (ASLRB A13.62, D14.31)',
+  'game.describe.cavWaveStep': '{unit} rides {from} → {to} ({cost} MF, Impulse {impulse})',
+  'game.describe.cavWaveStepForced':
+    '{unit} rides {from} → {to} ({cost} MF, Impulse {impulse}, forced toward the enemy (ASLRB A25.233))',
+  /** `units` names the Riders of one Horse counter, joined by " and ". */
+  'game.describe.cavWaveStepTogether': '{units} ride their Horse {from} → {to} together ({cost} MF, Impulse {impulse}; A13.32)',
+  'game.describe.cavWaveStepTogetherForced':
+    '{units} ride their Horse {from} → {to} together ({cost} MF, Impulse {impulse}; A13.32), forced toward the enemy (ASLRB A25.233)',
+  'game.describe.cavWaveOut': '{unit} is no longer part of the Cavalry Wave: {why} (ASLRB A13.62)',
+  'game.describe.cavWaveEnded': 'The Cavalry Wave is over: {why}',
+  /** `units` names the Charging units, joined by ", ". */
+  'game.describe.horseKilled': '{horse} is eliminated by the unit leading it (A13.7)',
+  'game.describe.cavChargeDeclared': '{units} declare a Charge against {hex} (A13.6)',
+  'game.describe.cavChargeDeclaredOne': '{units} declares a Charge against {hex} (A13.6)',
   /** `to` is the counter the unit becomes. */
   'game.describe.jaStepReduced': 'Step Reduction (SK4 8.1.2): {unit} becomes {to}',
   'game.describe.jaStepReducedBroken': 'Step Reduction (SK4 8.1.2): {unit} becomes {to}, broken',
@@ -4040,6 +4614,7 @@ export const game = {
   /** `units` names the units, joined by ", "; `why` is one of the concealedWhy texts, or the engine's reason. */
   'game.describe.concealed': '{units} concealed: {why}',
   'game.describe.concealedIn': '{units} concealed in {hex}: {why}',
+  'game.describe.concealedOffboard': '{units} concealed offboard: {why}',
   /** What the enemy reads of a "?" placed over units it may not know; `side` is the side's name (German). */
   'game.describe.concealmentCounter': 'A {side} concealment counter',
   'game.describe.concealmentCounterIn': 'A {side} concealment counter in {hex}',
@@ -4404,4 +4979,87 @@ export const game = {
   'game.describe.c1obaRemovedMistaken': '{battery}: the Mistaken Attack\'s FFE:C is removed: that Fire Mission is over (E7.62)',
   'game.describe.c1obaCancelled': '{battery}: the Fire Mission is Cancelled; Battery Access is lost',
   'game.describe.c1obaKept': '{battery}: the opponent lets the Fire Mission stand (C1.3)',
+  // Full ASL Hull Down on a Crest Line, the Dug-In AFV and Schuerzen (ASLRB D4.22-D4.221, D9.54, D11.2-D11.23).
+  'game.hd.maneuver': 'Hull Down Maneuver (2 MP)',
+  'game.hd.maneuverHint': 'Attempt to go Hull Down behind this hex\'s lower Crest Line hexsides: two MP, then a dr ({drm}); a Final dr of 1 or less gives three contiguous hexsides, 2 two, 3 one, 4 or more nothing. Then it must Stop (ASLRB D4.22)',
+  'game.hd.maneuverHintNoDrm': 'Attempt to go Hull Down behind this hex\'s lower Crest Line hexsides: two MP, then a dr; a Final dr of 1 or less gives three contiguous hexsides, 2 two, 3 one, 4 or more nothing. Then it must Stop (ASLRB D4.22)',
+  'game.hd.sidesTag': '{n} HD',
+  'game.hd.sidesHint': 'Hull Down behind the Crest Line toward {hexes} (ASLRB D4.221)',
+  'game.hd.cardLine': 'Hull Down behind the Crest Line toward {hexes} (ASLRB D4.221)',
+  'game.hd.dugInCardLine': 'Dug-In: Hull Down to all Direct Fire, +1 Target Size, no Hindrance (ASLRB D9.54)',
+  'game.hd.szCardLine': 'Schuerzen: a HEAT To Kill DR on its sides (and turret rear) doubles its lower dr (ASLRB D11.23)',
+  'game.hd.szLostCardLine': 'Schuerzen lost (ASLRB D11.22)',
+  'game.describe.hdHullHitCrest':
+    'hull hit on {target}: no effect, it is Hull Down behind the Crest Line (ASLRB D4.221, D4.2)',
+  'game.describe.hdHullHitDugIn':
+    'hull hit on {target}: no effect, the Dug-In AFV is Hull Down to all Direct Fire (ASLRB D9.54, D4.2)',
+  'game.describe.hdHullHitWater': 'hull hit on {target}: no effect, the amphibian afloat is Hull Down (ASLRB D16.3, D4.2)',
+  'game.describe.hdAttempt': '{vehicle} HD Maneuver Attempt in {hex}: dr {dr}{drm} = {final}: {result} (ASLRB D4.22)',
+  'game.describe.hdAttemptSetup': '{vehicle} HD Maneuver Attempt at setup in {hex}: dr {dr}{drm} = {final}: {result} (ASLRB D4.221, D4.22)',
+  'game.describe.hdAttemptNone': 'no effect',
+  'game.describe.hdAttemptSides': 'up to {n} Crest Line hexside(s)',
+  'game.describe.hdPlaced': '{vehicle} is Hull Down behind the Crest Line toward {hexes} (ASLRB D4.221)',
+  'game.describe.hdLost': '{vehicle}: its HD counter comes off ({why}) (ASLRB D4.221)',
+  'game.describe.hdLostStart': 'Start MP',
+  'game.describe.hdLostVca': 'VCA change',
+  'game.describe.hdLostMotion': 'in Motion',
+  'game.describe.hdLostMoved': 'left the hex',
+  'game.describe.hdLostWreck': 'wrecked',
+  'game.describe.hdLostBypass': 'Bypass changed',
+  'game.describe.szLost': '{vehicle} loses its Schuerzen entering {hex} (ASLRB D11.22)',
+  'game.describe.toKillSchuerzen': '{text}; Schuerzen: DR {rolled} rolled, the lower dr doubled (ASLRB D11.23)',
+
+  /** Full ASL vehicular Overrun wheel entries (ASLRB D7.1); `hex` names the Location, `mp` the MP of the entry with the OVR's ¼, `fp` its frozen FP. */
+  'game.ovr.overrun': 'Overrun {hex} · {mp} MP · {fp} FP',
+  'game.ovr.vehicleOnly': 'Overrun {hex}, vehicle only · {mp} MP · {fp} FP',
+  'game.ovr.ftOnly': 'Overrun {hex} with FT only · {mp} MP · {fp} FP',
+  'game.ovr.bypass': 'Overrun {hex} in Bypass · {mp} MP · {fp} FP',
+  'game.ovr.bypassVehicleOnly': 'Overrun {hex} in Bypass, vehicle only · {mp} MP · {fp} FP',
+  'game.ovr.here': 'Overrun here · {mp} MP · {fp} FP',
+  'game.ovr.hereVehicleOnly': 'Overrun here, vehicle only · {mp} MP · {fp} FP',
+  'game.ovr.hereFtOnly': 'Overrun here with FT only · {mp} MP · {fp} FP',
+  /** A greyed entry: an Overrun the engine refuses there; its hint is the engine's reason. */
+  'game.ovr.none': 'Overrun {hex}',
+  'game.ovr.hereNone': 'Overrun here',
+  'game.ovr.noneHint': 'No Overrun is possible here now',
+  /** Hints; `targets` lists the Known units attacked, `prc` the Passengers/Riders that add their FP. */
+  'game.ovr.hint': 'Enter and attack {targets} on the IFT after the DEFENDER\'s First Fire at this entry.',
+  'game.ovr.hintBypass': 'Enter in Bypass and attack the units in Bypass there ({targets}) after the DEFENDER\'s First Fire.',
+  /** Overrun in place, after the entry that found no Known enemy unit (A12.41). */
+  'game.ovr.hintHere':
+    'Attack {targets} in this Location on the IFT, after the DEFENDER\'s First Fire against the Overrun\'s MP.',
+  /** In place against units still concealed: Area Fire. */
+  'game.ovr.hintArea': 'Units still concealed here are attacked as Area Fire, at half this FP (ASLRB A12.13, A7.23).',
+  /**
+   * The Overrun's FP and how it is made up (D7.11): `parts` joins the fp* items below with " + ". A Passenger's or Rider's
+   * SW never adds: only their own printed FP.
+   */
+  'game.ovr.fpBreakdown': 'FP {total} = {parts} (ASLRB D7.11).',
+  'game.ovr.fpBase': 'base {fp}',
+  'game.ovr.fpMg': 'MGs {fp} (their FP ×3 ÷ 2)',
+  'game.ovr.fpIfe': 'IFE {fp} (its FP ×3 ÷ 2)',
+  'game.ovr.fpFtPart': 'FT {fp}',
+  'game.ovr.fpPrc': 'PRC {fp} (their share of their own printed FP, ×3; a SW they carry never adds)',
+  'game.ovr.fpFt': 'FP {fp}: the FT\'s own (ASLRB D7.15).',
+  'game.ovr.targetsUnknown': 'whatever is found there',
+  'game.ovr.hintPrc': 'Adding their FP: {prc} (they may not unload this MPh).',
+  'game.ovr.hintFtOnly': 'Only the FT attacks: no TEM, and no other weapon or PRC adds.',
+  'game.ovr.hintAfter': 'The vehicle and the weapons used are marked Bounding First Fire ({rule}).',
+  /** Log lines of a vehicular Overrun. */
+  'game.describe.vovrDeclared': '{vehicle} overruns {hex}: {fp} FP, {mp} extra MP (ASLRB D7.1, D7.11)',
+  'game.describe.vovrResolved': '{vehicle} Overrun in {hex} resolved: {fp} FP',
+  'game.describe.vovrResolvedHalved': '{vehicle} Overrun in {hex} resolved at half FP: {fp} FP ({why})',
+  /** Appended to the resolution line: the units attacked as Area Fire, at halved FP (A7.23). */
+  'game.describe.vovrResolvedArea': {
+    one: '; {fp} FP as Area Fire vs {count} concealed unit (ASLRB A7.23)',
+    other: '; {fp} FP as Area Fire vs {count} concealed units (ASLRB A7.23)',
+  },
+  'game.describe.vovrHalvedDestroyed': 'destroyed before it could resolve its OVR',
+  'game.describe.vovrHalvedImmobile': 'Immobilized before it could resolve its OVR',
+  'game.describe.vovrHalvedBogged': 'Bogged before it could resolve its OVR',
+  'game.describe.vovrEmpty': '{vehicle} overruns {hex}: no Personnel there (ASLRB A9.74, D7.17)',
+  'game.describe.vovrCancelled': '{vehicle} Overrun in {hex} cancelled: the vehicle is no longer there (ASLRB D7.1)',
+  'game.describe.vovrMalfunction': '{vehicle} Overrun DR {dr}: {weapon} malfunctions (ASLRB D7.17)',
+  'game.describe.vovrDisabled': '{vehicle} Overrun DR {dr}: {weapon} is disabled (ASLRB D7.17)',
+  'game.describe.vovrImmobilized': '{vehicle} Overrun DR 12: the vehicle is Immobilized (ASLRB D7.17)',
 } as const satisfies Catalog;

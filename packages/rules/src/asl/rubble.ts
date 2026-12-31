@@ -10,10 +10,14 @@ import { P as MP, eliminate, type FlushFn, type RandomSelectFn } from '../sk1/mo
 import { updateControl, type ControlState } from '../sk1/scenario';
 import { blazeAt, blazeLocations, flamesAt, placeBlaze, removeFlames } from './fire';
 import { hexsideForDr } from './wind';
-import { vehicle } from '../sk3/status';
+import { T3, isCe, isWreck, vehicle } from '../sk3/status';
+import { applyVehicleEffect } from '../sk3/vehicleStatus';
+import { bogCheck } from '../sk3/vehicleMove';
+import { vehiclesInHex } from '../common/pieces';
 import { MOVE_ENTER, type MoveEnterFn } from '../sk1/movement';
 import { moveLoc, moveState } from '../sk1/moveState';
 import { isGroundLoc } from '../common/location';
+import { opObserverTakesCeStun } from './opObserver';
 
 /*
  * Rubble in full ASL (ASLRB B24.1–B24.6, B24.11, B24.12, B24.121, B25.66).
@@ -42,9 +46,14 @@ import { isGroundLoc } from '../common/location';
  *   changes no LOS or TEM; once every hexside is crossed the rubble and the TB go. Falling rubble removes the TB of the hex
  *   it falls into (B24.121), and a road under fallen rubble gives no road rate (B24.121).
  *
- * Fortifications under falling rubble are removed by `asl.fortifications` and `asl.entrenchments` (B24.121). Vehicles in the
- * way of falling rubble (B24.121), vehicles on a TB (B13.421, B13.4211, the One-Lane rule B6.431) and printed rubble (B24.55)
- * wait for their rules. The Starter Kit has no rubble creation: nothing here runs there.
+ * - **Vehicles under falling rubble** (B24.121): non-armored vehicles, non-AFV wrecks and OT AFVs are eliminated (buried: the
+ *   vehicle is wrecked with no Crew Survival and removed); each surviving armored vehicle takes an immediate Bog Check with
+ *   the DRM of the vehicle itself (Q&A to B24.121 & D8.21), and a CE CT AFV is also Stunned (D5.34). Woods TBs there go too.
+ * - **An AFV's building entry** (B23.41, `asl/buildingEntry.ts`) rubbles the hex with `by: 'vehicle'`: a Single Story House's
+ *   occupants are spared, a building with an upper level follows B24.11–B24.121.
+ *
+ * Fortifications under falling rubble are removed by `asl.fortifications` and `asl.entrenchments` (B24.121). Printed rubble
+ * (B24.55) waits for its rule. The Starter Kit has no rubble creation: nothing here runs there.
  */
 
 export const RUBBLE_EXT = 'asl.rubble';
@@ -119,7 +128,7 @@ export function isBuildingLoc(env: QueryEnv, loc: LocId): boolean {
  * the fortification goes (B24.5), Flames go out and a Blaze there (or `burning` rubble) burns on as rubble (B24.6);
  * then the falling rubble DR if the hex has an upper level (B24.12).
  */
-export function rubbleLocation(ctx: Ctx, loc: LocId, opts: { by: 'he' | 'dc' | 'collapse' | 'falling' | 'bombardment'; burning?: boolean; kind?: 'stone' | 'wood' }) {
+export function rubbleLocation(ctx: Ctx, loc: LocId, opts: { by: 'he' | 'dc' | 'collapse' | 'falling' | 'bombardment' | 'vehicle'; burning?: boolean; kind?: 'stone' | 'wood' }) {
   const hex = hexOfLoc(loc);
   const from = levelOfLoc(loc);
   const existing = rubbleAt(ctx, hex);
@@ -131,9 +140,11 @@ export function rubbleLocation(ctx: Ctx, loc: LocId, opts: { by: 'he' | 'dc' | '
     ctx.emit('asl.rubble', { hex, from, kind, by: opts.by, burning });
     updateControl(ctx);
   }
-  // Everyone and every weapon on the rubbled levels (B24.11 "All unarmored occupants (including SW) ... are eliminated").
-  const units = levels.flatMap((l) => personnelAt(ctx, l).map((p) => p.id)).sort();
-  const weapons = levels.flatMap((l) => unpossessedWeaponsAt(ctx, l).map((p) => p.id)).sort();
+  // Everyone and every weapon on the rubbled levels (B24.11 "All unarmored occupants (including SW) ... are eliminated"),
+  // but for a Single Story House an AFV rubbles (B23.41 "Rubbling a Single Story House has no effect upon any occupants").
+  const spared = opts.by === 'vehicle' && upperLevels(ctx, hex) === 0;
+  const units = spared ? [] : levels.flatMap((l) => personnelAt(ctx, l).map((p) => p.id)).sort();
+  const weapons = spared ? [] : levels.flatMap((l) => unpossessedWeaponsAt(ctx, l).map((p) => p.id)).sort();
   if (units.length || weapons.length) ctx.emit('asl.rubble.eliminated', { hex, loc, units, weapons });
   for (const u of units) if (ctx.state.pieces[u]?.loc.kind === 'hex') eliminate(ctx, u, 'buried in the rubble (ASLRB B24.11)');
   for (const w of weapons) if (ctx.state.pieces[w]?.loc.kind === 'hex') ctx.emit('piece.eliminated', { id: w, reason: 'buried in the rubble' });
@@ -176,8 +187,10 @@ function rubbleFallsInto(ctx: Ctx, hex: HexId, kind: 'stone' | 'wood', burning: 
   const units = personnelInHex(ctx, hex).map((p) => p.id).sort();
   const weapons = unpossessedWeaponsInHex(ctx, hex).map((p) => p.id).sort();
   const existing = rubbleAt(ctx, hex);
-  // Falling rubble eliminates any TB in the hex it falls into (B24.121).
+  // Falling rubble eliminates any TB in the hex it falls into (B24.121), a woods partial TB too.
   if (trailBreaksAt(ctx, hex).length) ctx.emit('asl.tb', { hex, tbs: [] });
+  if ((ctx.state.ext['asl.woodsTb.partial'] as Record<HexId, unknown> | undefined)?.[hex]) ctx.emit('asl.woodsTb.partial', { hex, tbs: [] });
+  rubbleOnVehicles(ctx, hex);
   if (units.length || weapons.length) ctx.emit('asl.rubble.eliminated', { hex, loc: hex, units, weapons, falling: true });
   for (const u of units) if (ctx.state.pieces[u]?.loc.kind === 'hex') eliminate(ctx, u, 'crushed by falling rubble (ASLRB B24.121)');
   for (const w of weapons) if (ctx.state.pieces[w]?.loc.kind === 'hex') ctx.emit('piece.eliminated', { id: w, reason: 'buried by falling rubble' });
@@ -200,6 +213,43 @@ function rubbleFallsInto(ctx: Ctx, hex: HexId, kind: 'stone' | 'wood', burning: 
   if (burning || blazeAt(ctx, hex)) {
     const blaze = blazeAt(ctx, hex);
     placeBlaze(ctx, hex, { kindledBy: blaze?.kindledBy ?? null, source: 'rubble', rubble: true });
+  }
+}
+
+/**
+ * Falling rubble on the vehicles of `hex` (B24.121): "eliminates any non-armored (including non-AFV wrecks) or OT AFV unit
+ * ... Each surviving armored unit must immediately check for Bog (even if its Bog Check caused that rubble; 23.41). A CE, CT
+ * AFV is also Stunned (D5.34)." The Bog Check takes the vehicle's own DRM (Q&A to B24.121 & D8.21); a moving vehicle that
+ * bogs ends its move there.
+ */
+export function rubbleOnVehicles(ctx: Ctx, hex: HexId) {
+  for (const v of vehiclesInHex(ctx, hex).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const p = ctx.state.pieces[v.id];
+    if (!p || p.loc.kind !== 'hex') continue;
+    const d = vehicle(ctx, p);
+    if (!d) continue;
+    if (isWreck(p)) {
+      if (d.unarmored) ctx.emit('piece.eliminated', { id: p.id, reason: 'a wreck buried by falling rubble (ASLRB B24.121)', cvp: { side: p.side, vp: 0 } });
+      continue;
+    }
+    if (d.unarmored || d.openTopped) {
+      ctx.emit('asl.rubble.vehicle', { vehicle: p.id, hex, effect: 'eliminated' });
+      applyVehicleEffect(ctx, p.id, 'wreck', 'crushed by falling rubble (ASLRB B24.121)', { noSurvival: true });
+      if (ctx.state.pieces[p.id]?.loc.kind === 'hex') ctx.emit('piece.eliminated', { id: p.id, reason: 'buried by falling rubble (ASLRB B24.121)', cvp: { side: p.side, vp: 0 } });
+      continue;
+    }
+    // An OP tank's CE hit falls on its Observer (H1.461).
+    if (isCe(p) && !opObserverTakesCeStun(ctx, p.id, 'falling rubble on a CE AFV (ASLRB B24.121, H1.461)')) {
+      ctx.emit('asl.rubble.vehicle', { vehicle: p.id, hex, effect: 'stun' });
+      applyVehicleEffect(ctx, p.id, 'stun', 'falling rubble on a CE AFV (ASLRB B24.121, D5.34)');
+    }
+    const now = ctx.state.pieces[p.id];
+    if (!now || now.loc.kind !== 'hex' || isWreck(now) || now.tags[T3.bog] !== undefined || now.tags[T3.immob] === true) continue;
+    ctx.emit('asl.rubble.vehicle', { vehicle: p.id, hex, effect: 'bogCheck' });
+    if (bogCheck(ctx, now, hex, false, 'rubble')) {
+      const ms = moveState(ctx);
+      if (ms?.vehicle && ms.units[0] === p.id) ctx.emit('sk1.move.state', { state: { ...ms, halted: true, vehicle: { ...ms.vehicle, stopped: true, started: false, freeStop: false } } });
+    }
   }
 }
 
@@ -316,6 +366,7 @@ export const aslRubbleModule: RuleModule = {
     r.event<{ hex: HexId; dr: [number, number]; drm: number; falls: boolean; hexside: number; to?: HexId }>({ type: 'asl.rubble.falling', apply() {} });
     r.event<{ hex: HexId; loc: LocId; units: PieceId[]; weapons: PieceId[]; falling?: boolean }>({ type: 'asl.rubble.eliminated', apply() {} });
     r.event<{ candidates: LocId[]; chosen: LocId[] }>({ type: 'asl.rubble.collapse', apply() {} });
+    r.event<{ vehicle: PieceId; hex: HexId; effect: 'eliminated' | 'stun' | 'bogCheck' }>({ type: 'asl.rubble.vehicle', apply() {} });
 
     // ---------------------------------------------------------------- the rubbled hex plays as rubble terrain
     r.contribute({

@@ -125,7 +125,8 @@ export function heroesInAttack(env: Parameters<typeof isHeroLike>[0], a: FireAtt
   if (a.parts.some((p) => p.kind === 'sw' && ['FT', 'DC'].includes((defOf(env, pieceOf(env, p.piece)) as { type?: string }).type ?? ''))) return [];
   const out = new Set<PieceId>();
   for (const part of a.parts) {
-    const f = env.state.pieces[part.firer];
+    // A vehicle's AAMG fired by a hero Rider (A15.23, `vehicleMgBy`) is his.
+    const f = env.state.pieces[a.vehicleMgBy?.[part.piece] ?? part.firer];
     if (!f || !isHeroLike(env, f) || (a.directors ?? []).includes(f.id)) continue;
     if (part.kind === 'ordnance') continue;
     // A15.23: a Gun he fires (its IFE too) takes no heroic DRM.
@@ -145,7 +146,14 @@ function ccHeroes(env: Parameters<typeof isHeroLike>[0], attackers: PieceId[], h
 
 /** MG fired by a hero with no second SMC helping (A15.23, SW Chart note D: +1). */
 function heroMgParts(env: Parameters<typeof isHeroLike>[0], a: FireAttackCtx): number {
-  return a.parts.filter((p) => p.kind === 'sw' && ['LMG', 'MMG', 'HMG'].includes(sw(env, pieceOf(env, p.piece))?.type ?? '') && !!env.state.pieces[p.firer] && isHeroLike(env, env.state.pieces[p.firer]!) && !a.mgHelpers?.[p.piece]).length;
+  return a.parts.filter((p) => {
+    if (p.kind !== 'sw' || a.mgHelpers?.[p.piece]) return false;
+    // A hero Rider firing his AFV's AAMG (`vehicleMgBy`, A15.23) fires a MG too.
+    const by = a.vehicleMgBy?.[p.piece];
+    const user = env.state.pieces[by ?? p.firer];
+    const type = sw(env, pieceOf(env, p.piece))?.type ?? '';
+    return !!user && isHeroLike(env, user) && (['LMG', 'MMG', 'HMG'].includes(type) || (!!by && type === 'AAMG'));
+  }).length;
 }
 
 /** A15.23: the hero used a SW this phase (any weapon he fired, helped fire or took a PF check for); off as the phase ends. */
@@ -176,7 +184,7 @@ export function heroOwnFpForfeit(env: Parameters<typeof isHeroLike>[0], unit: Pi
 
 /** A15.23: why this IFT declaration both uses a hero's SW and fires his inherent FP in one phase, or null. */
 function heroForfeitIllegal(env: Parameters<typeof isHeroLike>[0], decl: FireDeclaration): string | null {
-  const swUsers = new Set<PieceId>([...decl.sw.map((w) => holderOf(env, w)).filter((h): h is PieceId => !!h), ...Object.values(decl.mgHelpers ?? {})]);
+  const swUsers = new Set<PieceId>([...decl.sw.map((w) => decl.vehicleMgBy?.[w] ?? holderOf(env, w)).filter((h): h is PieceId => !!h), ...Object.values(decl.mgHelpers ?? {})]);
   for (const id of decl.units) {
     const h = heroAt(env, id);
     if (h && (swUsers.has(id) || h.tags[HERO_SW] === true)) return FORFEIT;
@@ -399,7 +407,7 @@ export const aslHeroesModule: RuleModule = {
     });
     r.procedure<FireResolvedFn>(FP.fireResolved, (next) => (ctx, info) => {
       next?.(ctx, info);
-      for (const part of info.attack.parts) if (part.kind !== 'inherent') markHeroSw(ctx, part.firer);
+      for (const part of info.attack.parts) if (part.kind !== 'inherent') markHeroSw(ctx, info.attack.vehicleMgBy?.[part.piece] ?? part.firer);
       for (const helper of Object.values(info.attack.mgHelpers ?? {})) markHeroSw(ctx, helper);
     });
     r.procedure<OrdnanceFireFn>(OP.fire, (next) => (ctx, shot, mode, opts) => {

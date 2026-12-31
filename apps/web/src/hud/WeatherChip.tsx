@@ -16,6 +16,8 @@ interface Props {
   /** Where the wind blows to, in screen degrees clockwise from up (see `windScreenAngle`). */
   windAngle: number;
   aslWind?: AslWindView | null;
+  /** Night (ASLRB E1): a clear sky shows the moon, and the label says Night. */
+  night?: boolean;
 }
 
 /** The hexsides by B.8 number (0: south-east), as the ring names them and as the wind blows toward them. */
@@ -28,14 +30,23 @@ function windRing(dir: number): string {
   return [0, 1, 2, 3, 4, 5].map((k) => `${t(RING_NAME[k]!)} ${[2, 1, 0, -1][off(k)]! >= 0 ? '+' : ''}${[2, 1, 0, -1][off(k)]}`).join(' · ');
 }
 
+/** The chip's word for the ground. */
+const GROUND_KEY = { mud: 'hud.weatherChip.groundMud', snow: 'hud.weatherChip.groundSnow', deepSnow: 'hud.weatherChip.groundDeepSnow' } as const satisfies Record<Exclude<Weather['ground'], 'normal'>, MessageKey>;
+
 /** The sky and ground part of the weather label (the Starter Kit's compass wind is replaced by the full ASL wind). */
 const SKY_NAME_OF = (w: Weather) => weatherLabel(w).split(' · ').slice(0, w.ground !== 'normal' ? 2 : 1).join(' · ');
 
 /** Small line icons, one per sky condition, drawn in the HUD's brass. */
-function SkyIcon({ sky }: { sky: Sky }) {
+function SkyIcon({ sky, night }: { sky: Sky; night?: boolean }) {
   const cloud = <path d="M7 15.5h8.5a3 3 0 0 0 .4-6 4.5 4.5 0 0 0-8.6-1.2A3.6 3.6 0 0 0 7 15.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />;
   switch (sky) {
     case 'clear':
+      if (night)
+        return (
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" data-icon="moon">
+            <path d="M13.8 3.4A7 7 0 1 0 16.6 13a5.6 5.6 0 0 1-2.8-9.6z" fill="currentColor" />
+          </svg>
+        );
       return (
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
           <circle cx="10" cy="10" r="3.6" fill="currentColor" />
@@ -81,7 +92,7 @@ function SkyIcon({ sky }: { sky: Sky }) {
 }
 
 /** The weather in play: the sky's icon, the ground when it matters, and an arrow the wind blows along. */
-export function WeatherChip({ weather, windAngle, aslWind }: Props) {
+export function WeatherChip({ weather, windAngle, aslWind, night }: Props) {
   const dir = aslWind ? (aslWind.force !== 'none' ? aslWind.dir : aslWind.gustDir) : undefined;
   // Full ASL: the wind blows toward a hexside of the hex grid (B25.64), with Gusts for the Player Turn (B25.651) and the EC (B25.5).
   const aslLabel = aslWind
@@ -93,16 +104,16 @@ export function WeatherChip({ weather, windAngle, aslWind }: Props) {
         ...(aslWind.force === 'heavy' ? [t('hud.weatherChip.heavyLine')] : []),
       ].join('\n')
     : null;
-  const label = aslLabel ? `${SKY_NAME_OF(weather)} · ${aslLabel}` : weatherLabel(weather);
+  const label = `${night ? `${t('hud.weatherChip.night')} · ` : ''}${aslLabel ? `${SKY_NAME_OF(weather)} · ${aslLabel}` : weatherLabel(weather)}`;
   const calm = aslWind ? aslWind.force === 'none' && !aslWind.gusts : weather.wind.force === 'calm';
   const force = aslWind ? (aslWind.gusts ? 'gusts' : aslWind.force === 'none' ? 'calm' : aslWind.force) : weather.wind.force;
   return (
-    <div className={`weather-chip sky-${weather.sky}`} title={t('hud.weatherChip.weather', { weather: label })} aria-label={t('hud.weatherChip.weather', { weather: label })}>
+    <div className={`weather-chip sky-${weather.sky}${night ? ' night' : ''}`} title={t('hud.weatherChip.weather', { weather: label })} aria-label={t('hud.weatherChip.weather', { weather: label })}>
       <span className="lbl muted small">{t('hud.weatherChip.wx')}</span>
       <span className="sky">
-        <SkyIcon sky={weather.sky} />
+        <SkyIcon sky={weather.sky} night={night} />
       </span>
-      {weather.ground !== 'normal' && <span className={`ground ground-${weather.ground}`}>{weather.ground}</span>}
+      {weather.ground !== 'normal' && <span className={`ground ground-${weather.ground}`}>{t(GROUND_KEY[weather.ground])}</span>}
       {aslWind && aslWind.force !== 'none' && <span className="ground wind-word">{aslWind.force === 'breeze' ? t('hud.weatherChip.breeze') : t('hud.weatherChip.heavy')}</span>}
       {aslWind?.gusts && <span className="ground gusts">{t('hud.weatherChip.gusts')}</span>}
       {aslWind?.ec && <span className="ground ec" title={t('hud.weatherChip.ecTitle', { name: aslWind.ec.name })}>{t('hud.weatherChip.ec', { drm: `${aslWind.ec.drm >= 0 ? '+' : ''}${aslWind.ec.drm}` })}</span>}

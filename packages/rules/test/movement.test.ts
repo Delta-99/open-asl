@@ -78,6 +78,19 @@ describe('Movement Phase', () => {
     expect(after.pieces['r1']!.tags['cxPrev']).toBeUndefined();
   });
 
+  it('in full ASL the same reasons cite the full rules: A4.51 for the CX counter taken off, A4.5 for a CX or wounded unit', () => {
+    const bed = (tags: Record<string, boolean | number>, ruleset?: 'full-asl', def = 'ru.447') =>
+      makeEngine({ board: 'z', terrain, scenario: { ...RU_VS_GE, ...(ruleset ? { ruleset } : {}) }, startPhase: 'PFPh', pieces: [{ id: 'r1', def, side: 'ru', hex: 'zI4', tags }, { id: 'g1', def: 'ge.467', side: 'ge', hex: 'zK5' }] });
+    const why = (g: ReturnType<typeof bed>) => {
+      const mph = act(g.engine, g.state, { type: 'endPhase' }).state;
+      const d = g.engine.currentDecision(mph)!;
+      return g.engine.validate(mph, { type: 'move.start', units: ['r1'], doubleTime: true, side: 'ru', decisionId: d.id } as never);
+    };
+    expect(why(bed({ cx: true }, 'full-asl'))).toMatch(/it was CX when this MPh began.*\(ASLRB A4\.51\)$/);
+    expect(why(bed({ cx: true }))).toMatch(/\(SK1 3\.3\)$/);
+    expect(why(bed({ wounds: 1 }, 'full-asl', 'ru.L91'))).toMatch(/wounded \(ASLRB A4\.5\)$/);
+  });
+
   it('First Fire on a moving stack: FFNAM/FFMO, Residual FP and First Fire markers', () => {
     // German 4-6-7 fires at J3: DR 4+3 (+2 DRM) → no effect. MMG fires at K3: DR 5+4 (-2 DRM).
     const { engine, state } = setup([4, 3, 5, 4]);

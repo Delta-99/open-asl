@@ -40,7 +40,8 @@ import { hasSpecialStatus, isCommandoBySsr } from './specialStatus';
  *   MPh, any Russian AFV that wishes to move must do so before any friendly non-Berserk Infantry unit moves [EXC: if
  *   (un)loading]": once such Infantry has moved, an unmoved AFV of the side may not start (`vehicle.cannotStart`). No
  *   Infantry rides or is carried in full ASL play yet, so the (un)loading EXC has nothing to except.
- * Not here: Armored Assault (D9.31, not built, so A25.212's ban has nothing to refuse); Russian OBA and aircraft (Chapters C
+ *   "Russian units may not use Armored Assault (D9.31)": `EWD_ARMORED_ASSAULT`, refused by `asl/armoredAssault.ts`.
+ * Not here: Russian OBA and aircraft (Chapters C
  * and E); the Deploy EXC of A21.22 (vehicle capture).
  *
  * British, Italian and Allied Minor Nationality Distinctions (ASLRB A25.43, A25.44, A25.64, A25.9):
@@ -144,6 +145,7 @@ const isAfv = (env: QueryEnv, p: Piece) => {
   return isVehicleDef(d) && !(d as VehicleDef).unarmored;
 };
 
+export const EWD_ARMORED_ASSAULT = 'Early War Doctrine: Russian units may not use Armored Assault (ASLRB A25.212)';
 export const EWD_AFV_FIRST = 'Early War Doctrine: an AFV moves before any Infantry, and Infantry has moved this MPh (ASLRB A25.212)';
 
 /** Why Early War Doctrine bars `vehicle` from starting now (A25.212), or null. */

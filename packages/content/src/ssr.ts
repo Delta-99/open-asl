@@ -1,4 +1,5 @@
 import type { QueryEnv, RuleModule } from '@asl/engine';
+import { EXTENSION_SSR_MODULES } from './extensions';
 import {
   placeBlaze,
   OBA_MODULE,
@@ -58,6 +59,8 @@ import {
   terrainCostModule,
   DIG_IN_MODULE,
   digInModule,
+  INEXPERIENCED_CREWS_MODULE,
+  inexperiencedCrewsModule,
   MP_LIMIT_MODULE,
   mpLimitModule,
   EMBANKMENT_RAILROAD_MODULE,
@@ -69,6 +72,10 @@ import {
   offboardArtilleryModule,
   SECRET_LENGTH_MODULE,
   secretLengthModule,
+  PLAY_AREA_MODULE,
+  playAreaModule,
+  REPAIR_NUMBER_MODULE,
+  repairNumberModule,
   REINFORCEMENT_TABLE_MODULE,
   reinforcementTableModule,
   STUKA_ATTACK_MODULE,
@@ -143,6 +150,8 @@ import {
   NO_QUARTER_MODULE,
   SET_UP_PRISONERS_MODULE,
   aslPrisonersModule,
+  SET_UP_VEHICLES_MODULE,
+  aslSetUpVehiclesModule,
   LAX_MODULE,
   STEALTHY_MODULE,
   SPECIAL_STATUS_MODULE,
@@ -155,11 +164,17 @@ import {
   aslFanaticModule,
   aslStealthModule,
   EARLY_WAR_DOCTRINE_MODULE,
+  ARMORED_CUPOLA_MODULE,
+  aslArmoredCupolaModule,
   ELITE_FORMATION_MODULE,
   LATE_WAR_SS_MODULE,
   GURKHA_MODULE,
   ANZAC_MODULE,
   aslNationalityModule,
+  GYRO_MODULE,
+  aslGyroModule,
+  SCHUERZEN_MODULE,
+  aslSchuerzenModule,
 } from '@asl/rules';
 
 /**
@@ -852,8 +867,15 @@ const redrawTerrainModule: RuleModule = {
   install() {},
 };
 
+/** An SSR whose rule is a core full ASL module that reads the SSR's params: this entry only marks the rule as applied. */
+function weatherMarker(id: string, summary: string): RuleModule {
+  return { id: `ssr.${id}`, summary, install() {} };
+}
+
 export const SSR_MODULES: Record<string, RuleModule> = {
   text: textModule,
+  // The SSR modules of the historical modules installed (`extensions.ts`).
+  ...EXTENSION_SSR_MODULES,
   /**
    * Full ASL Offboard Artillery (ASLRB C1): the scenario's batteries, each with its nationality, caliber, ammunition,
    * Pre-Registration and the radio or Field Phone that represents it (or an Offboard Observer); params `ObaParams`.
@@ -912,6 +934,8 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [NO_QUARTER_MODULE]: aslPrisonersModule,
   /** Full ASL: units set up in given hexes begin as prisoners, or abandoned Unarmed units (ASLRB A20.5); params `SetUpPrisonersParams`. */
   [SET_UP_PRISONERS_MODULE]: aslPrisonersModule,
+  /** Full ASL: vehicles set up in given hexes begin bogged, Recalled and bogged, crew broken, or a (burning) wreck (ASLRB D5.311, D5.341, D8.2, D10.1); params `SetUpVehiclesParams`. */
+  [SET_UP_VEHICLES_MODULE]: aslSetUpVehiclesModule,
   /** Full ASL: Battlefield Integrity for the sides whose bracketed MMC BPV the card prints (ASLRB A16); params `BattlefieldIntegrityParams`. */
   [BATTLEFIELD_INTEGRITY_MODULE]: aslIntegrityModule,
   /** Full ASL: a side suffers Ammunition Shortage (ASLRB A19.131); params `AmmoShortageParams`. */
@@ -932,6 +956,8 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [LATE_WAR_SS_MODULE]: aslNationalityModule,
   /** Full ASL: Russian Early War Doctrine (ASLRB A25.212): -1 CC vs 4-2-6/2-2-6, AFV move before Infantry; params `NationalitySsrParams`. */
   [EARLY_WAR_DOCTRINE_MODULE]: aslNationalityModule,
+  /** Full ASL: a side's Armored Cupolas (ASLRB D9.5): a turret's armament, one AF all round, an Infantry crew; the def is built at load (`fullAslCounters`); params `ArmoredCupolaParams`. */
+  [ARMORED_CUPOLA_MODULE]: aslArmoredCupolaModule,
   /** Full ASL: a side's weapons/AFV of a SS or Guards formation, Depletion Numbers +1 (ASLRB A25.11, A25.2); params `EliteFormationParams`. */
   [ELITE_FORMATION_MODULE]: aslNationalityModule,
   /** Full ASL: a side's units (by counter type) are Gurkhas (ASLRB A25.43): Hand-to-Hand at their option, Commandos, Stealthy, no RtPh surrender or Disruption; params `TroopSsrParams`. */
@@ -1001,6 +1027,8 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [TERRAIN_COST_MODULE]: terrainCostModule,
   /** SK3: a side may dig in its AFV at setup (never moves, +1 To Hit against it, a hull hit misses); params `DigInParams`. */
   [DIG_IN_MODULE]: digInModule,
+  /** Full ASL: listed vehicles have Inexperienced Crews, a quasi 6+1 Armor Leader each (ASLRB D3.45); params `InexperiencedCrewsParams`. */
+  [INEXPERIENCED_CREWS_MODULE]: inexperiencedCrewsModule,
   /** SK3: a side's vehicles use only part of their printed MP each MPh; half MP into woods is "all" for Bog; params `MpLimitParams`. */
   [MP_LIMIT_MODULE]: mpLimitModule,
   /** An Embankment Railroad: half-level LOS obstacle, 2 MF (1 along it), no TEM, no road; params `EmbankmentRailroadParams`. */
@@ -1009,6 +1037,10 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [SECRET_SW_MODULE]: secretSwModule,
   /** A game length recorded secretly before setup, setting turns, boards in play and OB; params `SecretLengthParams`. */
   [SECRET_LENGTH_MODULE]: secretLengthModule,
+  /** Only the card's playing area is in play, with entry edges inside the map; params `PlayAreaParams`. */
+  [PLAY_AREA_MODULE]: playAreaModule,
+  /** A weapon's repair number after its first malfunction and after later ones; params `RepairNumberParams`. */
+  [REPAIR_NUMBER_MODULE]: repairNumberModule,
   /** Reinforcements whose composition a dr on the card's table decides; params `ReinforcementTableParams`. */
   [REINFORCEMENT_TABLE_MODULE]: reinforcementTableModule,
   /** Counters' Special Ammo changed by SSR (applied to the counter data); params `{ defs: { [def]: SpecialAmmoDef[] } }`. */
@@ -1071,4 +1103,25 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [DC_BANZAI_MODULE]: dcBanzaiModule,
   /** A victory condition stated in a special rule; `ScenarioDef.victory` does the work. */
   'victory-rule': victoryRuleModule,
+  /** Full ASL: a side's "G" AFV have Gyrostabilizers in use (ASLRB D11.1), secretly or not; params `GyroParams`. */
+  [GYRO_MODULE]: aslGyroModule,
+  /** Full ASL: a side's "Sz" AFV have Schuerzen (ASLRB D11.2), from July 1943; params `SchuerzenParams`. */
+  [SCHUERZEN_MODULE]: aslSchuerzenModule,
+  /**
+   * Full ASL Water Obstacles (ASLRB B21): a river's Current and depth, a pond defined fordable, frigid water, ice by SSR;
+   * params `WaterParams`. The core water rules read them.
+   */
+  water: weatherMarker('water', 'Water Obstacles: Current, depth, fordable ponds, frigid water and ice (SSR); read by the core water rules.'),
+  /** Full ASL: roads plowed by SSR (ASLRB E3.733); params `{ hexes }`, the road hexsides between them plowed. */
+  'plowed-roads': weatherMarker('plowed-roads', 'Plowed roads (SSR, E3.733); read by the core snow rules.'),
+  /** Full ASL: ground specified as soft (ASLRB D8.21: +1 Bog DRM unless on a paved road or in a building); no params. */
+  'soft-ground': weatherMarker('soft-ground', 'Soft ground (SSR, D8.21); read by the core Bog rules.'),
+  /** Full ASL: Drift hexsides in play from the start (ASLRB E3.75); params `{ hexsides: [a, b][] }`. */
+  drifts: weatherMarker('drifts', 'Drift hexsides (SSR, E3.75); read by the core Drift rules.'),
+  /** Full ASL: units with Winter Camouflage (ASLRB E3.712); params `{ side?, defs? }`. */
+  'winter-camouflage': weatherMarker('winter-camouflage', 'Winter Camouflage (SSR, E3.712); read by the core snow rules.'),
+  /** Full ASL: Extreme Winter (ASLRB E3.74); no params. */
+  'extreme-winter': weatherMarker('extreme-winter', 'Extreme Winter (SSR, E3.74); read by the core Extreme Winter rules.'),
+  /** Full ASL: Guns with transport-skis (ASLRB D17.26): an Aerosan towing one pays one MP more per hex, not two; params `{ defs? }`. */
+  'transport-skis': weatherMarker('transport-skis', 'Transport-skis (SSR, D17.26); read by the core Aerosan rules.'),
 };

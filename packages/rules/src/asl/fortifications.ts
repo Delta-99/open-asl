@@ -10,6 +10,7 @@ import { hasFeature, terrainOf } from '../sk1/terrain';
 import { T2 } from '../sk2/status';
 import { interiorBuildingHex } from './levels';
 import { isRubbled } from './rubble';
+import { isFrozen, isWaterObstacle, printedWater } from './water';
 
 /*
  * Fortification counters at setup (ASLRB A12.33, B26.1, B27.1, B27.12, B27.51, B27.56, B28.1, B28.45–B28.48, B28.5,
@@ -33,6 +34,12 @@ import { isRubbled } from './rubble';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /**
+     * Whether reveals by a moving unit's entry or LOS wait for the end of an Impulse (Q&A [K33] to A12.33, D14.3 & E1.16:
+     * HIP Fortifications and hidden units an Impulse's movers would reveal are revealed "at the end of the impulse"; Human
+     * Wave and Platoon Movement). False by default and in the Starter Kit.
+     */
+    'impulse.revealsHeld': { ctx: Record<string, never>; value: boolean };
     /** Whether the pillbox of `hex` holds units `viewer` may not inspect (B30.7; `asl/pillboxes.ts`): shown as occupied. */
     'pillbox.occupiedUnseen': { ctx: { hex: HexId; viewer: SideId | null }; value: boolean };
     /**
@@ -263,7 +270,9 @@ const isBuildingHex = (env: QueryEnv, hex: HexId) => !!statics(env).map.hex(hex)
 const pavedRoad = (env: QueryEnv, hex: HexId) => hasFeature(env, hex, 'road:paved');
 const anyRoad = (env: QueryEnv, hex: HexId) => (statics(env).map.hex(hex)?.features ?? []).some((f) => f.startsWith('road:'));
 /** Terrain that takes no entrenchment, Wire or pillbox on any board (B26.1, B27.1, B28.1, B30.1): none of it is on boards t–z. */
-const waterLike = (env: QueryEnv, hex: HexId) => /marsh|water|stream|crag|bridge|runway|sewer/.test(terrainOf(env, hex).id);
+const waterLike = (env: QueryEnv, hex: HexId) => /marsh|water|stream|crag|bridge|runway|sewer/.test(terrainOf(env, hex).id) || isWaterObstacle(env, hex);
+/** A frozen Water Obstacle hex (ASLRB B21.6): Wire and unhidden mines are the only Fortifications allowed there. */
+const iceHex = (env: QueryEnv, hex: HexId) => !!printedWater(env, hex) && isFrozen(env, hex);
 
 /** The hexes the special rule lets `side` place counters in: the card's list, else the side's at-start setup area. */
 export function fortArea(env: QueryEnv, side: SideId): HexId[] {
@@ -309,6 +318,7 @@ export function counterTerrainIllegal(env: QueryEnv, c: FortPlacement): string |
     case 'trench':
     case 'ditch':
       if (c.kind === 'foxhole' && !c.capacity) return 'A foxhole is a 1S, 2S or 3S counter (ASLRB B27.1)';
+      if (iceHex(env, hex)) return `${hex} is ice: only Wire and unhidden mines are allowed there (ASLRB B21.6)`;
       if (pavedRoad(env, hex)) return `${hex} is a paved road hex: no ${KIND_NAME[c.kind]} (ASLRB B27.1, B3.5)`;
       if (rubble || waterLike(env, hex)) return `A ${KIND_NAME[c.kind]} cannot be placed in ${hex} (ASLRB B27.1)`;
       return null;
@@ -325,6 +335,7 @@ export function counterTerrainIllegal(env: QueryEnv, c: FortPlacement): string |
       }
       if (interiorBuildingHex(env, hex)) return `${hex} is an Interior Building Hex: no minefield (ASLRB B28.1)`;
       if (rubble || waterLike(env, hex)) return `A minefield cannot be placed in ${hex} (ASLRB B28.1)`;
+      if (iceHex(env, hex) && c.hidden) return `${hex} is ice: mines there are placed unhidden (ASLRB B21.6)`;
       // A-P mines never on a paved road; A-T mines may, but in full view (B28.53).
       if (pavedRoad(env, hex)) {
         if (m.ap !== undefined || m.dummy || m.known || m.at === undefined) return `${hex} is a paved road hex: no minefield (ASLRB B28.1, B3.5)`;
@@ -345,6 +356,7 @@ export function counterTerrainIllegal(env: QueryEnv, c: FortPlacement): string |
       if (c.pillbox.nca !== c.pillbox.ca + 2) return `No pillbox counter is ${c.pillbox.capacity}+${c.pillbox.ca}+${c.pillbox.nca}: its NCA Defense Modification is its CA one plus two (ASLRB B30.11)`;
       if (c.ca === undefined || c.ca < 0 || c.ca > 5) return 'A pillbox needs a Covered Arc: a hexspine (ASLRB B30.1)';
       const t = terrainOf(env, hex).id;
+      if (iceHex(env, hex)) return `${hex} is ice: only Wire and unhidden mines are allowed there (ASLRB B21.6)`;
       if (rubble || !['open', 'brush', 'orchard', 'grain', 'woods', 'shellholes'].includes(t)) return `A pillbox goes only in Open Ground, brush, orchard, grain or woods (ASLRB B30.1): not in ${hex}`;
       return null;
     }
@@ -613,8 +625,9 @@ export function removeFortification(ctx: Ctx, id: string, reason: string) {
  * The reveal sweep: every hidden counter (minefields excepted, B28.1) a Good Order enemy ground unit can now see; and
  * the factors of A-T mines set up in full view on a paved road, "revealed per A12.33" (B28.53).
  */
-function sweep(ctx: Ctx) {
+function sweep(ctx: Ctx, force = false) {
   if (ctx.state.phase === 'setup') return;
+  if (!force && ctx.query('impulse.revealsHeld', {}, false)) return;
   for (const c of fortCounters(ctx)) {
     const m = c.mines;
     if (c.kind === 'mines' && !c.hidden && m?.at && !m.known && !m.dummy && !m.strengthRevealed) {
@@ -625,6 +638,9 @@ function sweep(ctx: Ctx) {
     if (seenByEnemy(ctx, c)) revealFortification(ctx, c.id, 'los');
   }
 }
+
+/** The reveal sweep made at the end of an Impulse, for what its movers' entries and LOS revealed (Q&A [K33] to A12.33). */
+export const fortRevealSweep = (ctx: Ctx) => sweep(ctx, true);
 
 // ---------------------------------------------------------------- geometry for the board and later rules
 

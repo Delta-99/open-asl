@@ -16,6 +16,10 @@ const profiles: Record<string, Profile> = {
   M4A3: [91, 94, 20, 22, 24, 91, 37, 4.5],
   M4A3E2: [88, 91, 22, 22, 24, 89, 30, 4.5],
   M4A2L: [88, 92, 19, 23, 24, 90, 34, 5],
+  // The DD tanks' screen hides the barrel: the M4 DD art is the M4A3's drawing in the same place, so it takes the M4A3's
+  // measurements; the Sherman III DD's larger drawing is the M4A3's scaled by its hull (about 1.2 long, 1.15 wide).
+  M4dd: [91, 94, 20, 22, 24, 91, 37, 4.5],
+  sherdd: [90, 97, 23, 25, 28, 90, 29, 5],
   ruShermanIII: [96, 96, 21, 22, 22, 93, 40, 4.4, 140],
   M5A1: [90, 91, 15, 17, 18, 90, 53, 3.4],
   M8AC: [90, 87, 14, 17, 17, 90, 56, 3.6],
@@ -23,6 +27,10 @@ const profiles: Record<string, Profile> = {
   pziia: [86, 86, 13, 18, 16, 89, 50, 3],
   pziif: [88, 84, 13, 17, 17, 90, 43, 3],
   pziiig: [88, 86, 18, 20, 20, 88, 43, 4],
+  // The PzKpfw III(Fl) is the PzKpfw III's drawing in the same place: its turret as the IIIG's, the shorter flame gun's tube.
+  pziiifl: [88, 86, 18, 20, 20, 88, 52, 4],
+  // The M3 Medium's 37LL top turret (its bow 75 sponson is not the turret's), on a drawing set as the PzKpfw III's.
+  M3MT: [89, 88, 13, 15, 15, 89, 46, 3],
   pziiin: [88, 87, 17, 18, 21, 89, 42, 5.4],
   pzivd: [88, 87, 19, 18, 23, 89, 42, 5.4],
   pzivf2: [89, 90, 17, 22, 24, 89, 13, 6],
@@ -36,10 +44,16 @@ const profiles: Record<string, Profile> = {
   psw2342: [87, 79, 15, 17, 18, 88, 16, 4],
   mkvib: [93, 94, 12, 15, 15, 94, 64, 2.8],
   cromiv: [88, 80, 16, 17, 20, 90, 28, 5],
+  sheriia: [90, 87, 20, 22, 21, 90, 36, 4.5],
+  // The Churchill VII's 75 turret mid-hull; the Crocodile's smaller drawing, set higher to leave room for its trailer.
+  churvii: [90, 82, 15, 16, 18, 90, 33, 4],
+  churcroc: [88, 65, 12, 10, 11, 88, 32, 3.5],
   sheriiaa: [88, 89, 20, 23, 23, 90, 14, 6.2],
   daimac: [90, 91, 14, 16, 17, 90, 54, 3],
   ty97Bchiha: [90, 83, 15, 16, 18, 89, 43, 3.4],
   ty89Bchiro: [91, 76, 12, 13, 13, 91, 60, 3.5],
+  ty89Achiro: [90, 78, 12, 11, 11, 90, 64, 3.2],
+  ty92A: [90, 75, 9, 10, 10, 90, 64, 2],
   ty95hago: [89, 91, 13, 15, 15, 91, 51, 3],
 };
 

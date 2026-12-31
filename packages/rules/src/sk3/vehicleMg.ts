@@ -1,19 +1,20 @@
 import { hexOfLoc } from '../common/location';
 import { isFireTargetFor } from '../sk1/known';
-import type { Action, Ctx, DiceRoll, HexId, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
+import type { Action, Ctx, DiceRoll, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { defOf, hexOf, statics, swHeldBy } from '../common/pieces';
+import { hexPixel } from '../common/map';
 import { PHASE_DECISION } from '../common/turn';
 import { FP, firedAt, isRofShot, type FireAttackCtx, type FireDeclaration, type FireMode, type FireOutcome, type FirePart, type ResolveFireFn } from '../sk1/fire';
 import { moveState, movingInfo, moveInternals } from '../sk1/movement';
 import { T, fireMarker, inMelee, pieceOf, setTags, sw, vehicleIfe } from '../sk1/status';
 import { isWoodsRoad, terrainOf } from '../sk1/terrain';
-import { SPINES, caChangeDrm, inCoveredArc, nearestSpine, spineChange } from '../sk2/arc';
+import { SPINES, caChangeDrm, pieceArcChange, pieceCovers, pieceNearestSpine, spineChange } from '../sk2/arc';
 import { OP, woodsBuildingOrRubble, type OrdnanceFireFn, type OrdnancePauseFn, type OrdnanceResumeFn, type ShotCtx } from '../sk2/ordnance';
 import { ACQ_CLEAR, acqClearOf, T2, caTurnedIllegal, coveredArc, ordnanceOf } from '../sk2/status';
 import type { VehicleDef } from '../common/statics';
-import { BOW_TURN, FIRED_PHASE, T3, abandonedReason, crewCanAct, firePhaseKeyOf, firedThisPhase, inMotion, isCe, isAbandoned, isWreck, stunWord, tcaOf, vcaOf, vehicle, vehicleMgs, type VehicleMgKind } from './status';
+import { BOW_TURN, FIRED_PHASE, T3, TCA_TURN, abandonedReason, crewBrokenReason, crewCanAct, firePhaseKeyOf, firedThisPhase, inMotion, isCe, isAbandoned, isWreck, stunWord, tcaOf, vcaOf, vehicle, vehicleMgs, type VehicleMgKind } from './status';
 import { recallPrepRefusal } from './recall';
-import { hullTurnRefusal, movingVehicle, turnRiskingBog, closeTerrain } from './vehicleMove';
+import { hullTurnRefusal, hullTurnTooFar, movingVehicle, turnRiskingBog, closeTerrain } from './vehicleMove';
 import { firerNonStoppedVehicle, maRmgRefusal } from './vehicleFire';
 
 /*
@@ -26,6 +27,138 @@ import { firerNonStoppedVehicle, maRmgRefusal } from './vehicleFire';
  */
 
 const MG_KIND: Record<string, VehicleMgKind> = { BMG: 'bmg', CMG: 'cmg', AAMG: 'aamg', RMG: 'rmg' };
+
+/**
+ * Where a vehicle MG may fire (ASLRB D1.81-D1.83; SK4 7.8): every one of `arcs` must hold the target (`vca` the Vehicle
+ * Covered Arc, `tca` the Turret Covered Arc, `rmg` the turret Rear MG's own arc, `hullRear` the rear hull Target Facing,
+ * `notVca` anywhere outside the VCA); none is the AAMG's all-round fire. `ownHex`: it may fire at a target in its own hex.
+ */
+export interface MgArc {
+  /**
+   * Full ASL arcs by bearing from the vehicle's front (ASLRB D1.83 and the Vehicle Notes): `notRearVca` anywhere but its
+   * "rear" VCA (Russian Vehicle Note 47.2), `frontHalf` between the centerlines of its side Target Facings (47.3), `port` /
+   * `starboard` from that border of its VCA round to the centerline of its "rear" VCA, never within the VCA (U.S. Vehicle
+   * Note 51's secondary AA-MMG). None in the Starter Kit.
+   */
+  arcs: ('vca' | 'tca' | 'rmg' | 'hullRear' | 'notVca' | 'notRearVca' | 'frontHalf' | 'port' | 'starboard')[];
+  ownHex: boolean;
+}
+
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /** Whether a vehicle's RMG is a hull Rear MG (ASLRB D1.81): the Starter Kit's answer is the RMG of an NT vehicle. */
+    'vehicle.hullRmg': { ctx: { vehicle: PieceId }; value: boolean };
+    /** Where a vehicle MG of `kind` may fire (`MgArc`); the default is the Starter Kit's (SK4 7.8). */
+    'vehicle.mgArc': { ctx: { vehicle: PieceId; kind: VehicleMgKind; /** The MG itself, when known (a secondary AAMG has an arc of its own). */ mg?: PieceId }; value: MgArc };
+    /**
+     * Why `firer` may not fire vehicle MG `mg` of `vehicle` (in `mode`, when known), or null when it may. `firer` is the
+     * vehicle itself for its crew, else the unit `FireDeclaration.vehicleMgBy` names. The Starter Kit's answer: its crew
+     * fires every MG, and nobody else (SK4 7.8). Full ASL: a hero Rider fires the AAMG (ASLRB A15.23), a Good Order
+     * Passenger a secondary AAMG, which the crew fires only while the MA AAMG is malfunctioned or disabled (U.S.
+     * Multi-Applicable Vehicle Note E).
+     */
+    'vehicle.mgFirerIllegal': { ctx: { vehicle: PieceId; firer: PieceId; mg: PieceId; mode?: FireMode }; value: string | null };
+    /**
+     * Why an attack whose vehicle MGs are joined by anything but each other and their MA's IFE (other units, SW, or another
+     * vehicle's MGs) is no Fire Group, or null. The Starter Kit's answer: never one (SK4 7.8). Full ASL: ASLRB D6.64.
+     */
+    'vehicle.mgFireGroupIllegal': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId }; value: string | null };
+    /**
+     * Why a leader may not direct an attack by vehicle MGs, or null. The Starter Kit's answer: leadership never directs
+     * vehicle fire. Full ASL: a leader may direct a halftrack's MG fire (ASLRB D6.65; Q&A to A7.53 & D6.6).
+     */
+    'vehicle.mgDirectionIllegal': { ctx: { decl: FireDeclaration; mode: FireMode; side: SideId }; value: string | null };
+    /**
+     * Whether a vehicle MG that fired this Player Turn was fired by someone other than its vehicle's crew (full ASL: a
+     * Passenger's secondary AAMG or a hero Rider's AAMG, `FireDeclaration.vehicleMgBy`): its fire counter is that unit's,
+     * not the vehicle's (no First Fire counter on the vehicle for its Motion attempt, ASLRB D2.401). The Starter Kit's
+     * answer: never (only the crew fires a vehicle's MGs, SK4 7.8). The MG is still one of the vehicle's armaments for its
+     * fire phase and Mandatory Fire Group (ASLRB D3.5).
+     */
+    'vehicle.mgFiredByOther': { ctx: { mg: PieceId }; value: boolean };
+  }
+}
+
+
+/** The Starter Kit's Fire Group rule for vehicle MGs (SK4 7.8). */
+export const VEHICLE_MG_FG_ONLY = "A vehicle's MGs form a Fire Group only with each other and its MA's IFE";
+/** The Starter Kit's: no leader directs vehicle fire. */
+export const VEHICLE_MG_NO_DIRECTION = 'Leadership never directs vehicle fire';
+
+/** A hull Rear MG (ASLRB D1.81), which fires through the rear hull Target Facing, unbound by the MA's phase (D1.82). */
+export function hullRmg(env: QueryEnv, v: Piece): boolean {
+  return env.query('vehicle.hullRmg', { vehicle: v.id }, !turreted(env, v));
+}
+
+/** Where `v`'s MG of `kind` may fire: the BMG through the VCA, the CMG the TCA, the RMG its own arc, the AAMG all round (SK4 7.8). */
+export function mgArc(env: QueryEnv, v: Piece, kind: VehicleMgKind, mg?: PieceId): MgArc {
+  const arcs: MgArc['arcs'] = kind === 'bmg' ? ['vca'] : kind === 'cmg' ? ['tca'] : kind === 'rmg' ? [hullRmg(env, v) ? 'hullRear' : 'rmg'] : [];
+  return env.query('vehicle.mgArc', { vehicle: v.id, kind, ...(mg ? { mg } : {}) }, { arcs, ownHex: true });
+}
+
+/** The arcs judged by bearing from the hull's front (`MgArc`): all but the hexspine-bounded VCA/TCA/RMG ones. */
+const BEARING_ARCS = new Set<MgArc['arcs'][number]>(['notRearVca', 'frontHalf', 'port', 'starboard']);
+/**
+ * The bearing, in degrees counterclockwise from the centre of the VCA (-180..180], of the hex at `to` seen from `from`:
+ * hexspine `vca` points 60 - 60·vca degrees from east, the board's hexes flat-topped (neighbour 0 to the north).
+ */
+function bearingFromFront(from: { x: number; y: number }, to: { x: number; y: number }, vca: number): number {
+  const target = (Math.atan2(-(to.y - from.y), to.x - from.x) * 180) / Math.PI;
+  const d = target - (60 - 60 * vca);
+  return ((((d + 180) % 360) + 360) % 360) - 180;
+}
+/** Whether a bearing `b` (`bearingFromFront`) lies in `arc`; a hex its border runs through lies in the arc bounded there (`EPS`). */
+function inBearingArc(arc: MgArc['arcs'][number], b: number): boolean {
+  const EPS = 0.5;
+  const abs = Math.abs(b);
+  if (arc === 'notRearVca') return abs < 150 - EPS;
+  if (arc === 'frontHalf') return abs <= 90 + EPS;
+  // Never within the VCA (a hex on its border is within it); round to the rear centerline (shared by both).
+  if (arc === 'port') return b > 30 + EPS || abs >= 180 - EPS;
+  if (arc === 'starboard') return b < -(30 + EPS) || abs >= 180 - EPS;
+  return false;
+}
+
+/** Whether `v`'s MG of `kind` bears on the hex of `targetLoc` (a hex or Location id) from `at` with the hull at `vca` and the turret at `tca`. */
+export function mgBears(env: QueryEnv, v: Piece, kind: VehicleMgKind, at: HexId, targetLoc: string, vca: number, tca: number, mg?: PieceId): boolean {
+  const arc = mgArc(env, v, kind, mg);
+  const target = hexOfLoc(targetLoc);
+  const map = statics(env).map;
+  const me = map.hex(at);
+  const to = map.hex(target);
+  const d = vehicle(env, v)!;
+  const covers = (spine: number) => !!me && !!to && pieceCovers(env, v.id, me.cube, spine, to.cube, target);
+  const spineOf = (a: MgArc['arcs'][number]) => (a === 'vca' || a === 'notVca' ? vca : a === 'tca' ? tca : a === 'hullRear' ? (vca + 3) % SPINES : rmgSpine(d, tca));
+  // Its own hex: as the counter allows, and (full ASL, a vehicle in Bypass) only through the side facing it lies in.
+  if (at === target) return arc.ownHex && (!me || arc.arcs.every((a) => a === 'notVca' || BEARING_ARCS.has(a) || covers(spineOf(a))));
+  if (!me || !to) return false;
+  return arc.arcs.every((a) => (a === 'notVca' ? !covers(vca) : BEARING_ARCS.has(a) ? inBearingArc(a, bearingFromFront(hexPixel(me.cube), hexPixel(to.cube), vca)) : covers(spineOf(a))));
+}
+
+/** Why `v`'s MG of `kind` does not bear (`mgBears` false): the arc it missed, in the words of its rule. */
+function mgArcRefusal(env: QueryEnv, v: Piece, d: VehicleDef, kind: VehicleMgKind, ownHex: boolean, mg?: PieceId): string {
+  const arcs = mgArc(env, v, kind, mg).arcs;
+  if (ownHex) return kind === 'rmg' ? 'A hull Rear MG fires only into its rear hull Target Facing, never at its own hex (ASLRB D1.81)' : `The ${kind.toUpperCase()} may not fire at its own hex`;
+  if (kind === 'bmg') return 'The BMG fires through the Vehicle Covered Arc: turn first';
+  if (arcs.includes('notRearVca')) return 'This AAMG may not fire into its "rear" VCA: turn the hull first, paying Case A (Russian Vehicle Note 47.2)';
+  if (arcs.includes('frontHalf')) return 'This AAMG fires only between the centerlines of its side Target Facings: turn the hull first, paying Case A (Russian Vehicle Note 47.3)';
+  if (arcs.includes('port') || arcs.includes('starboard')) return `This secondary AA-MMG fires only on its own (${arcs.includes('port') ? 'port' : 'starboard'}) side, outside the VCA round to the "rear" VCA centerline: turn the hull first, paying Case A (U.S. Vehicle Note 51)`;
+  if (kind === 'aamg') return arcs.includes('notVca') ? 'This AAMG may not fire within the Vehicle Covered Arc: turn the hull first, paying Case A (ASLRB D1.83)' : 'This AAMG fires only within the Vehicle Covered Arc: turn the hull first, paying Case A (ASLRB D1.83)';
+  if (arcs.includes('hullRear')) return 'A hull Rear MG fires only through its rear hull Target Facing (ASLRB D1.81)';
+  if (kind === 'cmg' && arcs.includes('vca')) return 'A "CMG: VCA Only" CMG fires only within the Vehicle Covered Arc, wherever the turret points (ASLRB D1.82)';
+  return `The ${kind.toUpperCase()} fires through ${turretArcName(d, kind)}: turn the turret first`;
+}
+
+/**
+ * Whether a vehicle MG of `kind` turns the hull to fire: the BMG (SK4 7.8), and an AAMG whose CA is the VCA or outside it
+ * (ASLRB D1.83, its VCA change paying Case A).
+ */
+function turnsWithHull(env: QueryEnv, v: Piece, kind: VehicleMgKind, mg?: PieceId): boolean {
+  if (kind === 'bmg') return true;
+  if (kind !== 'aamg') return false;
+  const arcs = mgArc(env, v, kind, mg).arcs;
+  return arcs.includes('vca') || arcs.includes('notVca') || arcs.some((a) => BEARING_ARCS.has(a));
+}
 
 /**
  * The hexspine at the centre of a vehicle's turret Rear MG Covered Arc while its turret points at `tca`: the rear of the
@@ -46,9 +179,15 @@ export function vehicleMgOf(env: QueryEnv, id: PieceId): { vehicle: PieceId; kin
   const p = env.state.pieces[id];
   const d = p && defOf(env, p);
   if (!p || !d || d.kind !== 'sw' || !d.fixed || p.loc.kind !== 'held') return null;
-  const kind = MG_KIND[d.type];
+  // A full ASL vehicular FT (ASLRB D1.8, D3.6) bears as the MG of its mount: bow as the BMG, turret as the CMG.
+  const kind = MG_KIND[d.type] ?? (d.vehicleFt?.mount === 'B' ? 'bmg' : d.vehicleFt?.mount === 'T' ? 'cmg' : undefined);
+  // A BMG under its vehicle's AA counter is an AAMG (set only in full ASL: British Vehicle Note 64, `asl/carrierAa.ts`).
+  if (kind === 'bmg' && env.state.pieces[p.loc.by]?.tags[AAMG_REMOUNTED] === true) return { vehicle: p.loc.by, kind: 'aamg' };
   return kind ? { vehicle: p.loc.by, kind } : null;
 }
+
+/** The vehicle tag of an AA counter: its BMG repositioned as an AAMG (ASLRB British Vehicle Note 64). */
+export const AAMG_REMOUNTED = 'aamgRemounted';
 
 /** The fire phase class a marker or mode belongs to: the MPh and DFPh count as one (SK4 7.8). */
 const phaseClass = (m: FireMode | 'prep' | 'adv' | 'first' | 'final' | 'bff' | undefined): 'PFPh' | 'AFPh' | 'DF' | null =>
@@ -71,7 +210,8 @@ function armamentFgIllegal(env: QueryEnv, v: PieceId, decl: FireDeclaration, mod
   if (!at) return null;
   const earlier = firedAt(env, at, decl.target, moving).filter((id) => !decl.sw.includes(id) && (id === v || vehicleMgOf(env, id)?.vehicle === v));
   if (!earlier.length) return null;
-  const names = earlier.map((id) => (id === v ? 'MA (IFE)' : (sw(env, pieceOf(env, id))?.type ?? id))).join(' and ');
+  // Full ASL: a U.S. secondary AAMG is an AAMG of its own (U.S. Vehicle Notes H, I), named apart from the MA AAMG.
+  const names = earlier.map((id) => (id === v ? 'MA (IFE)' : `${(sw(env, pieceOf(env, id)) as { secondaryAamg?: unknown } | null)?.secondaryAamg ? 'secondary ' : ''}${sw(env, pieceOf(env, id))?.type ?? id}`)).join(' and ');
   return `The ${names} already fired at this target: a vehicle's IFE and MGs attacking one target fire together (Mandatory Fire Group)`;
 }
 
@@ -82,7 +222,7 @@ function armamentFgIllegal(env: QueryEnv, v: PieceId, decl: FireDeclaration, mod
 // 7.8: "once a vehicle fires any turret-mounted weapon, any of its other turret-mounted weapons must pay the same CA
 // penalties as the first weapon that fired"; ASL D3.51 Maintaining CA). The turn this phase is kept on the vehicle: the
 // phase, the hexspines, and the turret weapons that have paid for it.
-const TURN = { phase: 'tcaTurnPhase', spines: 'tcaTurnSpines', paid: 'tcaTurnPaid' } as const;
+const TURN = TCA_TURN;
 // The bow-mounted weapons the same (SK4 7.8: "These same principles apply to bow-mounted weapons if changing the VCA to
 // fire"): a BMG, or an NT vehicle's MA or its IFE, that turned the hull to fire; the other bow weapon firing in that VCA
 // this phase pays the same NT penalty ("BMG = NT").
@@ -104,19 +244,59 @@ function recordTurn(ctx: Ctx, v: PieceId, rec: typeof TURN | typeof BOW, ids: Pi
   const turn = turnThisPhase(ctx, pieceOf(ctx, v), rec);
   if (turn) setTags(ctx, v, { [rec.paid]: [...new Set([...turn.paid, ...ids])].join(',') });
 }
+/**
+ * Make the turns a vehicle's MG/IFE attack declares (`decl.vca`, `decl.tca`): the hull first (the turret riding round with
+ * it), then the turret on from there; fired together, the worst applicable Covered Arc DRM applies to the whole attack (SK4
+ * 7.8). In woods or a building each hull hexspine takes a Bog Check (SK4 7.6; ASLRB D8.2): bogging stops the hull short, and
+ * the attack is not made (`stoppedShort`). The declaration returned carries the turns as its `caChange` and `turnsMade`.
+ */
+export function turnToFire(ctx: Ctx, declared: FireDeclaration): { decl: FireDeclaration; stoppedShort: boolean } {
+  const tw = turretWeapons(ctx, declared.sw);
+  const bw = bowWeapons(ctx, declared.sw);
+  let hullSpines = 0;
+  let turretSpines = 0;
+  const turns: NonNullable<FireDeclaration['caChange']>[] = [];
+  if (bw && declared.vca !== undefined) {
+    const v = bw.v;
+    const from = vcaOf(v);
+    const tca0 = tcaOf(ctx, v);
+    const hex = hexOf(ctx.state, v);
+    const reached = closeTerrain(ctx, hex) ? turnRiskingBog(ctx, v, hex!, declared.vca) : { vca: declared.vca, bogged: false };
+    const delta = (reached.vca - from + 6) % 6;
+    hullSpines = pieceArcChange(ctx, v.id, from, declared.vca);
+    ctx.emit('sk3.vehicle.hullTurnToFire', { vehicle: v.id, from, to: reached.vca, spines: hullSpines, bogged: reached.bogged });
+    setTags(ctx, v.id, { [T3.vca]: reached.vca, [T2.ca]: turreted(ctx, v) ? (tca0 + delta) % 6 : reached.vca });
+    if (reached.vca !== declared.vca) return { decl: declared, stoppedShort: true };
+    turns.push({ weapon: v.id, spines: hullSpines, mount: 'NT' });
+  }
+  if (tw && declared.tca !== undefined) {
+    // The MGs' own turn (from where the hull carried the turret), paid as a Gun's IFE pays (case 8, doubled in a building).
+    const from = tcaOf(ctx, tw.v);
+    turretSpines = pieceArcChange(ctx, tw.v.id, from, declared.tca);
+    ctx.emit('sk2.gun.ca', { gun: tw.v.id, from, to: declared.tca, spines: turretSpines, reason: 'fire' });
+    turns.push({ weapon: tw.v.id, spines: turretSpines, mount: vehicle(ctx, tw.v)!.turret });
+  }
+  if (!turns.length) return { decl: declared, stoppedShort: false };
+  const { tca: _tca, vca: _vca, ...rest } = declared;
+  void _tca;
+  void _vca;
+  const worst = turns.reduce((a, b) => (caChangeDrm(b.mount, b.spines) > caChangeDrm(a.mount, a.spines) ? b : a));
+  return { decl: { ...rest, caChange: worst, turnsMade: { hull: hullSpines, turret: turretSpines } }, stoppedShort: false };
+}
+
 /** Case 8 for a hull turned `spines` hexspines to fire a bow weapon: NT (SK4 7.8 "BMG = NT"), doubled as a turret's. */
-function hullDrm(env: QueryEnv, v: Piece, spines: number): number {
+export function hullDrm(env: QueryEnv, v: Piece, spines: number): number {
   const hex = hexOf(env.state, v);
-  const close = !!hex && woodsBuildingOrRubble(env, hex) && !isWoodsRoad(env, hex);
+  const close = !!hex && woodsBuildingOrRubble(env, hex) && !isWoodsRoad(env, hex) && !env.query('vehicle.inBypass', { vehicle: v.id, hex }, false);
   return caChangeDrm('NT', spines) * (close ? 2 : 1);
 }
 /** The bow-mounted weapons among an attack's: the BMG, and an NT vehicle's MA as IFE. */
-function bowWeapons(env: QueryEnv, ids: PieceId[]): { v: Piece; ids: PieceId[] } | null {
+export function bowWeapons(env: QueryEnv, ids: PieceId[]): { v: Piece; ids: PieceId[] } | null {
   let v: Piece | null = null;
   const out: PieceId[] = [];
   for (const id of ids) {
     const mg = vehicleMgOf(env, id);
-    const veh = mg?.kind === 'bmg' ? mg.vehicle : ifeOf(env, id) && !turreted(env, pieceOf(env, id)) ? id : null;
+    const veh = mg && turnsWithHull(env, pieceOf(env, mg.vehicle), mg.kind, id) ? mg.vehicle : ifeOf(env, id) && !turreted(env, pieceOf(env, id)) ? id : null;
     if (!veh) continue;
     v = pieceOf(env, veh);
     out.push(id);
@@ -128,19 +308,19 @@ function bowWeapons(env: QueryEnv, ids: PieceId[]): { v: Piece; ids: PieceId[] }
  * Case 8 for a turret turned `spines` hexspines: by turret type, doubled for a vehicle in woods, a building or rubble,
  * though not on the road of a Woods-Road hex (ASLRB C5.11).
  */
-function turretDrm(env: QueryEnv, v: Piece, spines: number): number {
+export function turretDrm(env: QueryEnv, v: Piece, spines: number): number {
   const hex = hexOf(env.state, v);
-  const close = !!hex && woodsBuildingOrRubble(env, hex) && !isWoodsRoad(env, hex);
+  const close = !!hex && woodsBuildingOrRubble(env, hex) && !isWoodsRoad(env, hex) && !env.query('vehicle.inBypass', { vehicle: v.id, hex }, false);
   return caChangeDrm(vehicle(env, v)!.turret, spines) * (close ? 2 : 1);
 }
 
 /** The vehicle whose turret weapons (CMG, RMG, its turreted MA's IFE) take part in an attack, with those weapons. */
-function turretWeapons(env: QueryEnv, ids: PieceId[]): { v: Piece; ids: PieceId[] } | null {
+export function turretWeapons(env: QueryEnv, ids: PieceId[]): { v: Piece; ids: PieceId[] } | null {
   let v: Piece | null = null;
   const out: PieceId[] = [];
   for (const id of ids) {
     const mg = vehicleMgOf(env, id);
-    const veh = mg && (mg.kind === 'cmg' || mg.kind === 'rmg') ? mg.vehicle : ifeOf(env, id) ? id : null;
+    const veh = mg && (mg.kind === 'cmg' || (mg.kind === 'rmg' && !hullRmg(env, pieceOf(env, mg.vehicle)))) ? mg.vehicle : ifeOf(env, id) ? id : null;
     if (!veh) continue;
     v = pieceOf(env, veh);
     out.push(id);
@@ -159,15 +339,16 @@ export function turretTurnFor(env: QueryEnv, decl: Pick<FireDeclaration, 'sw' | 
   const map = statics(env).map;
   const me = at ? map.hex(at) : undefined;
   const target = map.hex(hexOfLoc(decl.target));
-  if (!me || !target || at === decl.target) return undefined;
-  const d = vehicle(env, tw.v)!;
+  if (!me || !target || (at === decl.target && !env.query('vehicle.inBypass', { vehicle: tw.v.id, hex: at }, false))) return undefined;
   const tca = tcaOf(env, tw.v);
+  const vca = vcaOf(tw.v);
   // Each weapon through its own arc: the CMG and the MA's IFE the TCA, the RMG its own (`rmgSpine`); the turret turns to
   // the nearest TCA at which every one of them bears, if any.
-  const bears = (t: number) => tw.ids.every((id) => inCoveredArc(me.cube, vehicleMgOf(env, id)?.kind === 'rmg' ? rmgSpine(d, t) : t, target.cube));
+  const bears = (t: number) => tw.ids.every((id) => { const k = vehicleMgOf(env, id)?.kind; return k ? mgBears(env, tw.v, k, at!, decl.target, vca, t, id) : pieceCovers(env, tw.v.id, me.cube, t, target.cube, target.id); });
   if (bears(tca)) return undefined;
   let best: number | undefined;
-  for (let t = 0; t < SPINES; t++) if (bears(t) && (best === undefined || spineChange(tca, t) < spineChange(tca, best))) best = t;
+  const change = (t: number) => pieceArcChange(env, tw.v.id, tca, t) * 10 + spineChange(tca, t);
+  for (let t = 0; t < SPINES; t++) if (bears(t) && (best === undefined || change(t) < change(best))) best = t;
   return best;
 }
 
@@ -178,13 +359,22 @@ export function turretTurnFor(env: QueryEnv, decl: Pick<FireDeclaration, 'sw' | 
  */
 export function hullTurnFor(env: QueryEnv, decl: Pick<FireDeclaration, 'sw' | 'target'>): number | undefined {
   const bw = bowWeapons(env, decl.sw);
-  if (!bw || decl.sw.some((id) => !bw.ids.includes(id)) || !decl.sw.some((id) => vehicleMgOf(env, id)?.kind === 'bmg')) return undefined;
+  if (!bw || decl.sw.some((id) => !bw.ids.includes(id)) || !decl.sw.some((id) => !!vehicleMgOf(env, id))) return undefined;
   const at = hexOf(env.state, bw.v);
   const map = statics(env).map;
   const me = at ? map.hex(at) : undefined;
   const target = map.hex(hexOfLoc(decl.target));
-  if (!me || !target || at === decl.target || inCoveredArc(me.cube, vcaOf(bw.v), target.cube)) return undefined;
-  return nearestSpine(me.cube, vcaOf(bw.v), target.cube) ?? undefined;
+  if (!me || !target || at === decl.target) return undefined;
+  const vca0 = vcaOf(bw.v);
+  const tca0 = tcaOf(env, bw.v);
+  // Every hull weapon bears with the hull at `t` (an AAMG barred from the VCA needs the target outside it, ASLRB D1.83).
+  const bears = (t: number) => bw.ids.every((id) => { const k = vehicleMgOf(env, id)?.kind; return k ? mgBears(env, bw.v, k, at!, decl.target, t, tca0, id) : pieceCovers(env, bw.v.id, me.cube, t, target.cube, target.id); });
+  if (bears(vca0)) return undefined;
+  if (bw.ids.every((id) => vehicleMgOf(env, id)?.kind === 'bmg' || !vehicleMgOf(env, id))) return pieceNearestSpine(env, bw.v.id, me.cube, vca0, target.cube, target.id) ?? undefined;
+  let best: number | undefined;
+  const change = (t: number) => pieceArcChange(env, bw.v.id, vca0, t) * 10 + spineChange(vca0, t);
+  for (let t = 0; t < SPINES; t++) if (bears(t) && !hullTurnTooFar(env, bw.v, t) && (best === undefined || change(t) < change(best))) best = t;
+  return best;
 }
 
 /**
@@ -210,14 +400,14 @@ export function armamentTurnFor(env: QueryEnv, decl: Pick<FireDeclaration, 'sw' 
   const target = map.hex(hexOfLoc(decl.target));
   if (!me || !target || at === decl.target) return {};
   const vca0 = vcaOf(v);
-  const vca = inCoveredArc(me.cube, vca0, target.cube) ? vca0 : nearestSpine(me.cube, vca0, target.cube);
+  const vca = pieceCovers(env, v.id, me.cube, vca0, target.cube, target.id) ? vca0 : pieceNearestSpine(env, v.id, me.cube, vca0, target.cube, target.id);
   if (vca === null || vca === undefined) return null;
   const carried = (tcaOf(env, v) + vca - vca0 + SPINES) % SPINES;
-  const d = vehicle(env, v)!;
-  const bears = (t: number) => tw.ids.every((id) => inCoveredArc(me.cube, vehicleMgOf(env, id)?.kind === 'rmg' ? rmgSpine(d, t) : t, target.cube));
+  const bears = (t: number) => tw.ids.every((id) => { const k = vehicleMgOf(env, id)?.kind; return k ? mgBears(env, v, k, at!, decl.target, vca, t, id) : pieceCovers(env, v.id, me.cube, t, target.cube, target.id); });
   let tca: number | undefined;
   if (!bears(carried)) {
-    for (let t = 0; t < SPINES; t++) if (bears(t) && (tca === undefined || spineChange(carried, t) < spineChange(carried, tca))) tca = t;
+    const change = (t: number) => pieceArcChange(env, v.id, carried, t) * 10 + spineChange(carried, t);
+    for (let t = 0; t < SPINES; t++) if (bears(t) && (tca === undefined || change(t) < change(tca))) tca = t;
     if (tca === undefined) return null;
   }
   return { ...(vca !== vca0 ? { vca } : {}), ...(tca !== undefined ? { tca } : {}) };
@@ -227,18 +417,24 @@ export function armamentTurnFor(env: QueryEnv, decl: Pick<FireDeclaration, 'sw' 
  * Why a vehicle MG may not fire now whatever its target (disabled, or barred by the crew's posture: the AAMG only
  * Crew Exposed, SK4 7.8; ASLRB D1.83), or null. The wheel offers only the MGs this passes.
  */
-export function vehicleMgUnavailable(env: QueryEnv, id: PieceId): string | null {
+export function vehicleMgUnavailable(env: QueryEnv, id: PieceId, by?: PieceId, mode?: FireMode): string | null {
   const mg = vehicleMgOf(env, id);
   if (!mg) return null;
   const v = pieceOf(env, mg.vehicle);
   const d = vehicle(env, v);
   const kind = mg.kind;
-  if (pieceOf(env, id).tags[T3.mgDisabled]) return `The ${kind.toUpperCase()} is disabled`;
+  const ft = sw(env, pieceOf(env, id))?.vehicleFt !== undefined;
+  if (pieceOf(env, id).tags[T3.mgDisabled]) return `The ${ft ? 'FT' : kind.toUpperCase()} is disabled`;
+  // Who fires it: its crew, or (full ASL) the unit named for it (`vehicleMgBy`), whose own posture then counts, not the crew's.
+  const firer = by ?? v.id;
+  const who = env.query('vehicle.mgFirerIllegal', { vehicle: v.id, firer, mg: id, ...(mode ? { mode } : {}) }, firer === v.id ? null : "Only its crew fires a vehicle's MGs (SK4 7.8)");
+  if (who) return who;
+  if (firer !== v.id) return null;
   if (kind === 'aamg' && !isCe(v)) return 'The AAMG fires only while Crew Exposed';
   if (d?.openTopped && !isCe(v) && kind !== 'bmg') return 'A Buttoned Up Open-Topped AFV fires only its bow MG';
-  if (kind === 'cmg' && isCe(v) && (d?.turret === 'RST' || d?.turret === '1MT')) return 'A Restricted Slow Traverse or One Man Turret cannot fire its CMG while Crew Exposed';
+  if (kind === 'cmg' && !ft && isCe(v) && (d?.turret === 'RST' || d?.turret === '1MT')) return 'A Restricted Slow Traverse or One Man Turret cannot fire its CMG while Crew Exposed';
   // ASLRB D1.82 (`FIRED_PHASE`): never in the phase the MA fired; a hull RMG (D1.81) is not bound.
-  if (kind === 'rmg' && turreted(env, v) && firedThisPhase(env, v, 'ma')) return 'The Main Armament fired this phase: a turret Rear MG may not fire in the same phase (ASLRB D1.82)';
+  if (kind === 'rmg' && !hullRmg(env, v) && firedThisPhase(env, v, 'ma')) return 'The Main Armament fired this phase: a turret Rear MG may not fire in the same phase (ASLRB D1.82)';
   return null;
 }
 
@@ -248,7 +444,7 @@ export function vehicleMgUnavailable(env: QueryEnv, id: PieceId): string | null 
  */
 export function vehicleCrewFireRefusal(v: Piece): string | null {
   if (crewCanAct(v)) return null;
-  return isAbandoned(v) ? abandonedReason('fire') : v.tags[T3.shock] ? 'A Shocked crew cannot fire' : `A ${stunWord(v, 'Stunned')} crew cannot fire this Player Turn`;
+  return isAbandoned(v) ? abandonedReason('fire') : v.tags[T3.crewBroken] === true ? crewBrokenReason('fire') : v.tags[T3.shock] ? 'A Shocked crew cannot fire' : `A ${stunWord(v, 'Stunned')} crew cannot fire this Player Turn`;
 }
 
 /** Why a vehicle's MGs (and its MA's IFE with them) may not fire this declaration, or null. */
@@ -259,8 +455,29 @@ export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: Fir
   if (mgs.length === 0 && decl.vca !== undefined) return 'The Main Armament turns the hull as it fires its own shot';
   if (mgs.length === 0) return ife.length === 1 && decl.sw.length === 1 && decl.units.length === 0 ? (maRmgRefusal(env, ife[0]!) ?? armamentFgIllegal(env, ife[0]!, decl, mode, !!moving)) : null;
   const vehicles = new Set([...mgs.map((x) => x.mg!.vehicle), ...ife]);
-  if (vehicles.size > 1 || decl.units.length > 0 || decl.sw.length !== mgs.length + ife.length) return "A vehicle's MGs form a Fire Group only with each other and its MA's IFE";
-  if (decl.directors?.length) return 'Leadership never directs vehicle fire';
+  if (vehicles.size > 1 || decl.units.length > 0 || decl.sw.length !== mgs.length + ife.length) {
+    // Joined by other units or another vehicle's MGs: a Fire Group only where the seam allows it (never in the Starter
+    // Kit); then each vehicle's own weapons must be able to make the attack, as if alone.
+    const why = env.query('vehicle.mgFireGroupIllegal', { decl, mode, side }, VEHICLE_MG_FG_ONLY);
+    if (why) return why;
+    const turns = decl.tca !== undefined || decl.vca !== undefined;
+    if (turns && vehicles.size > 1) return 'A Fire Group of several vehicles\' MGs turns none of them';
+    if (decl.directors?.length) {
+      const dir = env.query('vehicle.mgDirectionIllegal', { decl, mode, side }, VEHICLE_MG_NO_DIRECTION);
+      if (dir) return dir;
+    }
+    for (const vid of [...vehicles].sort()) {
+      const own = decl.sw.filter((id) => id === vid || vehicleMgOf(env, id)?.vehicle === vid);
+      const sub: FireDeclaration = { units: [], sw: own, target: decl.target, ...(decl.tca !== undefined ? { tca: decl.tca } : {}), ...(decl.vca !== undefined ? { vca: decl.vca } : {}) };
+      const why2 = vehicleMgIllegal(env, sub, mode, side, moving);
+      if (why2) return why2;
+    }
+    return null;
+  }
+  if (decl.directors?.length) {
+    const dir = env.query('vehicle.mgDirectionIllegal', { decl, mode, side }, VEHICLE_MG_NO_DIRECTION);
+    if (dir) return dir;
+  }
   // FPF is an option of DEFENDING Infantry only (ASLRB A8.31): a vehicle never takes its NMC.
   if (mode === 'fpf') return 'Final Protective Fire is for Infantry only: a vehicle’s MGs cannot use it';
   // A MG firing again under its First Fire counter, as Subsequent First Fire or in the DFPh, is using Sustained Fire,
@@ -272,9 +489,11 @@ export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: Fir
   const d = vehicle(env, v)!;
   if (v.side !== side) return 'Not your vehicle';
   if (isWreck(v)) return 'A wreck does not fire';
-  const crew = vehicleCrewFireRefusal(v);
+  // The crew's state bars only the MGs its crew fires (full ASL: a Passenger or hero Rider fires as itself, `vehicleMgBy`).
+  const crewFires = mgs.some((x) => (decl.vehicleMgBy?.[x.id] ?? v.id) === v.id) || ife.length > 0;
+  const crew = crewFires ? vehicleCrewFireRefusal(v) : null;
   if (crew) return crew;
-  const recalled = mode === 'prep' ? recallPrepRefusal(env, v) : null;
+  const recalled = mode === 'prep' && crewFires ? recallPrepRefusal(env, v) : null;
   if (recalled) return recalled;
   // "A Motion vehicle may not fire in the PFPh; it must wait until the Movement Phase" (SK4 3.2.5, 3.3.2): its MGs no more
   // than its MA (`maIllegal`).
@@ -283,7 +502,7 @@ export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: Fir
   const turned = caTurnedIllegal(env, v);
   if (turned) return turned;
   // ASLRB D1.82: the MA (its IFE) and the turret RMG never fire in one phase, so never in one attack.
-  if (ife.length && turreted(env, v) && mgs.some((x) => x.mg!.kind === 'rmg')) return 'The turret Rear MG may not fire in the phase the Main Armament fires, so not with its IFE (ASLRB D1.82)';
+  if (ife.length && !hullRmg(env, v) && mgs.some((x) => x.mg!.kind === 'rmg')) return 'The turret Rear MG may not fire in the phase the Main Armament fires, so not with its IFE (ASLRB D1.82)';
   const at = hexOf(env.state, v)!;
   const map = statics(env).map;
   const target = map.hex(hexOfLoc(decl.target));
@@ -314,20 +533,16 @@ export function vehicleMgIllegal(env: QueryEnv, decl: FireDeclaration, mode: Fir
     if (mode === 'bounding') return 'In its MPh a vehicle turns its hull only by spending MP: a Bounding First Firer fires within its Covered Arc';
     if (decl.vca === vcaOf(v)) return 'The hull already faces that way';
     if (!bowWeapons(env, decl.sw)) return 'Only the bow-mounted weapons (BMG, an NT Main Armament) turn with the hull';
-    const never = hullTurnRefusal(env, v);
+    const never = hullTurnRefusal(env, v) ?? hullTurnTooFar(env, v, decl.vca);
     if (never) return never;
   }
   const vca = decl.vca ?? vcaOf(v);
   const tca = decl.tca ?? carried;
   for (const { id, mg } of mgs) {
     const kind = mg!.kind;
-    const unavailable = vehicleMgUnavailable(env, id);
+    const unavailable = vehicleMgUnavailable(env, id, decl.vehicleMgBy?.[id], mode);
     if (unavailable) return unavailable;
-    if (decl.target !== at && kind !== 'aamg') {
-      const spine = kind === 'bmg' ? vca : kind === 'rmg' ? rmgSpine(d, tca) : tca;
-      if (!inCoveredArc(me.cube, spine, target.cube))
-        return kind === 'bmg' ? 'The BMG fires through the Vehicle Covered Arc: turn first' : `The ${kind.toUpperCase()} fires through ${turretArcName(d, kind)}: turn the turret first`;
-    }
+    if (!mgBears(env, v, kind, at, hexOfLoc(decl.target), vca, tca, id)) return mgArcRefusal(env, v, d, kind, decl.target === at, id);
   }
   // Same fire phase as the Main Armament (MPh and DFPh counting as one), either way round (7.8).
   // A vehicle is never an Opportunity Firer (ASLRB D3.3).
@@ -369,13 +584,13 @@ export function vehicleMayInterdict(env: QueryEnv, id: PieceId, hex: HexId): boo
   const to = map.hex(hex);
   if (!me || !to) return false;
   const dist = map.distance(at, hex);
-  const bears = (spine: number) => at === hex || inCoveredArc(me.cube, spine, to.cube);
+  const bears = (spine: number) => at === hex || pieceCovers(env, v.id, me.cube, spine, to.cube, hex);
   const tca = tcaOf(env, v);
   for (const [kind, mg] of Object.entries(vehicleMgs(env, v.id)) as [VehicleMgKind, Piece | undefined][]) {
     if (!mg || mg.tags[T.malf] || vehicleMgUnavailable(env, mg.id)) continue;
     const def = sw(env, mg);
     if (!def || def.fp < 1 || def.range < dist) continue;
-    if (kind === 'aamg' || bears(kind === 'bmg' ? vcaOf(v) : kind === 'rmg' ? rmgSpine(d, tca) : tca)) return true;
+    if (mgBears(env, v, kind, at, hex, vcaOf(v), tca, mg.id)) return true;
   }
   return !!d.ma && isCe(v) && !v.tags[T.malf] && !v.tags[T3.maDisabled] && dist < 17 && bears(tca);
 }
@@ -417,11 +632,15 @@ export const vehicleMgModule: RuleModule = {
         if (mode === 'bounding') return v;
         const out = [...v];
         for (const id of sw) {
-          const kind = vehicleMgOf(env, id)?.kind;
-          if (!kind || kind === 'aamg') continue;
+          const mg = vehicleMgOf(env, id);
+          const kind = mg?.kind;
+          if (!mg || !kind) continue;
+          const hull = turnsWithHull(env, pieceOf(env, mg.vehicle), kind, id);
+          // An AAMG fires all round (ASLRB D1.83), unless its CA is restricted: then it turns the hull, paying Case A.
+          if (kind === 'aamg' && !hull) continue;
           const decl = { sw: [id], target };
-          const tca = kind === 'bmg' ? undefined : turretTurnFor(env, decl);
-          const vca = kind === 'bmg' ? hullTurnFor(env, decl) : undefined;
+          const tca = hull ? undefined : turretTurnFor(env, decl);
+          const vca = hull ? hullTurnFor(env, decl) : undefined;
           if (tca !== undefined) out.push({ units: [], sw: [id], target, tca });
           if (vca !== undefined) out.push({ units: [], sw: [id], target, vca });
         }
@@ -435,45 +654,17 @@ export const vehicleMgModule: RuleModule = {
     r.procedure<ResolveFireFn>(FP.resolve, (next) => (ctx, declared, mode, opts) => {
       const tw = mode === 'bounding' ? null : turretWeapons(ctx, declared.sw);
       const bw = mode === 'bounding' ? null : bowWeapons(ctx, declared.sw);
-      let decl = declared;
-      // The turns this attack makes: the hull first (the turret riding round with it), then the turret on from there;
-      // fired together, the worst applicable Covered Arc DRM applies to the whole attack (SK4 7.8).
-      let hullSpines = 0;
-      let turretSpines = 0;
-      const turns: NonNullable<FireDeclaration['caChange']>[] = [];
-      if (bw && declared.vca !== undefined) {
-        // In woods or a building each hexspine takes a Bog Check (SK4 7.6; ASLRB D8.2): bogging stops the hull, and
-        // the attack is not made.
-        const v = bw.v;
-        const from = vcaOf(v);
-        const tca0 = tcaOf(ctx, v);
-        const hex = hexOf(ctx.state, v);
-        const reached = closeTerrain(ctx, hex) ? turnRiskingBog(ctx, v, hex!, declared.vca) : { vca: declared.vca, bogged: false };
-        const delta = (reached.vca - from + 6) % 6;
-        hullSpines = spineChange(from, declared.vca);
-        ctx.emit('sk3.vehicle.hullTurnToFire', { vehicle: v.id, from, to: reached.vca, spines: hullSpines, bogged: reached.bogged });
-        setTags(ctx, v.id, { [T3.vca]: reached.vca, [T2.ca]: turreted(ctx, v) ? (tca0 + delta) % 6 : reached.vca });
-        if (reached.vca !== declared.vca) return { column: null, dr: [0, 0], cowered: false, results: {}, rofKept: [], malfunctioned: [], residualFp: 0 };
-        turns.push({ weapon: v.id, spines: hullSpines, mount: 'NT' });
-      }
-      if (tw && declared.tca !== undefined) {
-        // The MGs' own turn (from where the hull carried the turret), paid as a Gun's IFE pays (case 8, doubled in a building).
-        const from = tcaOf(ctx, tw.v);
-        turretSpines = spineChange(from, declared.tca);
-        ctx.emit('sk2.gun.ca', { gun: tw.v.id, from, to: declared.tca, spines: turretSpines, reason: 'fire' });
-        turns.push({ weapon: tw.v.id, spines: turretSpines, mount: vehicle(ctx, tw.v)!.turret });
-      }
-      if (turns.length) {
-        const { tca: _tca, vca: _vca, ...rest } = declared;
-        const worst = turns.reduce((a, b) => (caChangeDrm(b.mount, b.spines) > caChangeDrm(a.mount, a.spines) ? b : a));
-        decl = { ...rest, caChange: worst };
-      }
+      // The turns this attack makes, unless made already (before a Gun Duel roll-off, `turnsMade`).
+      const pre = mode === 'bounding' || declared.turnsMade ? null : turnToFire(ctx, declared);
+      if (pre?.stoppedShort) return { column: null, dr: [0, 0], cowered: false, results: {}, rofKept: [], malfunctioned: [], residualFp: 0 };
+      const decl = pre?.decl ?? declared;
+      const hullSpines = decl.turnsMade?.hull ?? 0;
       const out = next!(ctx, decl, mode, opts);
       // ASLRB D1.82 (`FIRED_PHASE`): the phase the MA's IFE or a turret RMG fired in.
       for (const id of decl.sw) {
         const mg = vehicleMgOf(ctx, id);
         const v = ifeOf(ctx, id) ?? (mg?.kind === 'rmg' ? ctx.state.pieces[mg.vehicle] : undefined);
-        if (v && turreted(ctx, v) && ctx.state.pieces[v.id]?.loc.kind === 'hex') setTags(ctx, v.id, { [ifeOf(ctx, id) ? FIRED_PHASE.ma : FIRED_PHASE.rmg]: firePhaseKeyOf(ctx) });
+        if (v && (ifeOf(ctx, id) ? turreted(ctx, v) : !hullRmg(ctx, v)) && ctx.state.pieces[v.id]?.loc.kind === 'hex') setTags(ctx, v.id, { [ifeOf(ctx, id) ? FIRED_PHASE.ma : FIRED_PHASE.rmg]: firePhaseKeyOf(ctx) });
       }
       if (decl.sw.some((id) => vehicleMgOf(ctx, id)))
         for (const id of decl.sw) if (ifeOf(ctx, id)) setTags(ctx, id, { ...acqClearOf(pieceOf(ctx, id)), [T2.firedNonSmoke]: true });
@@ -481,14 +672,14 @@ export const vehicleMgModule: RuleModule = {
       // and RMG are named in neither.
       for (const id of decl.sw) {
         const mg = vehicleMgOf(ctx, id);
-        const v = mg?.kind === 'cmg' ? ctx.state.pieces[mg.vehicle] : undefined;
+        const v = mg?.kind === 'cmg' && sw(ctx, pieceOf(ctx, id))?.type === 'CMG' ? ctx.state.pieces[mg.vehicle] : undefined;
         if (v && v.tags[T2.acqHex] !== undefined && v.tags[T2.acqHex] !== hexOfLoc(decl.target)) setTags(ctx, v.id, ACQ_CLEAR);
       }
       // The hull turned for this attack (a bow weapon's own turn, or an NT MA's IFE fired with a new CA), or it paid.
       // (An NT MA's IFE fired with a new CA turned the hull through the ordnance rules, which recorded it with the VCA.)
-      if (bw && ctx.state.pieces[bw.v.id]?.loc.kind === 'hex') recordTurn(ctx, bw.v.id, BOW, bw.ids, declared.vca !== undefined ? hullSpines : 0);
+      if (bw && ctx.state.pieces[bw.v.id]?.loc.kind === 'hex') recordTurn(ctx, bw.v.id, BOW, bw.ids, hullSpines);
       if (tw && ctx.state.pieces[tw.v.id]?.loc.kind === 'hex') {
-        const own = declared.tca !== undefined ? turretSpines : declared.vca === undefined && decl.caChange && decl.caChange.weapon === tw.v.id ? decl.caChange.spines : 0;
+        const own = decl.turnsMade ? decl.turnsMade.turret : decl.caChange && decl.caChange.weapon === tw.v.id ? decl.caChange.spines : 0;
         if (own > 0) {
           // The turret turned for this attack (the MGs' own turn, or the MA's IFE fired with a new CA).
           setTags(ctx, tw.v.id, { [TURN.phase]: phaseKey(ctx), [TURN.spines]: own, [TURN.paid]: tw.ids.join(',') });
@@ -521,7 +712,7 @@ export const vehicleMgModule: RuleModule = {
     r.procedure<OrdnanceFireFn>(OP.fire, (next) => (ctx, shot, mode, opts) => {
       const g = ctx.state.pieces[shot.weapon];
       const v = g && ordnanceOf(ctx, g)?.vehicle && mode !== 'bounding' && shot.targetType !== 'IFE' ? g : null;
-      const spines = v && shot.ca !== undefined ? spineChange(coveredArc(v), shot.ca) : 0;
+      const spines = v && shot.ca !== undefined ? pieceArcChange(ctx, v.id, coveredArc(v), shot.ca) : 0;
       const out = next!(ctx, shot, mode, opts);
       // ASLRB D1.82 (`FIRED_PHASE`): the phase a turreted vehicle's MA fired in (Bounding First Fire too).
       const ma = g && ordnanceOf(ctx, g)?.vehicle ? ctx.state.pieces[g.id] : undefined;
@@ -539,7 +730,7 @@ export const vehicleMgModule: RuleModule = {
       const tw = turretWeapons(env, attack.parts.map((p) => p.piece));
       if (!tw || attack.tca === undefined) return 0;
       const from = attack.vca !== undefined ? (tcaOf(env, tw.v) + attack.vca - vcaOf(tw.v) + 6) % 6 : tcaOf(env, tw.v);
-      return turretDrm(env, tw.v, spineChange(from, attack.tca));
+      return turretDrm(env, tw.v, pieceArcChange(env, tw.v.id, from, attack.tca));
     };
     const turnOf = (env: QueryEnv, attack: FireAttackCtx) => (turretOwn(env, attack) > hullOwn(env, attack) ? turretOwn(env, attack) : 0);
     r.contribute({
@@ -563,7 +754,9 @@ export const vehicleMgModule: RuleModule = {
     const owedBowIft = (env: QueryEnv, attack: FireAttackCtx) => {
       if (attack.mode === 'bounding' || attack.vca !== undefined || (attack.caChange && attack.caChange.spines > 0)) return 0;
       const bw = bowWeapons(env, attack.parts.map((p) => p.piece));
-      return bw ? owedBow(env, bw.v, bw.ids) : 0;
+      // An AAMG pays no Case A for a turn another weapon made (Q&A [VFTT] to ASLRB D1.83 (a), (c)).
+      const ids = bw?.ids.filter((id) => vehicleMgOf(env, id)?.kind !== 'aamg') ?? [];
+      return bw && ids.length ? owedBow(env, bw.v, ids) : 0;
     };
     r.contribute({
       id: 'sk3.drm.maintain-vca',
@@ -576,7 +769,7 @@ export const vehicleMgModule: RuleModule = {
     // Case 8 on the IFT for a bow weapon's own hull turn, as declared (previews); once resolving, the turn is a `caChange`.
     function hullOwn(env: QueryEnv, attack: FireAttackCtx): number {
       const bw = bowWeapons(env, attack.parts.map((p) => p.piece));
-      return bw && attack.vca !== undefined ? hullDrm(env, bw.v, spineChange(vcaOf(bw.v), attack.vca)) : 0;
+      return bw && attack.vca !== undefined ? hullDrm(env, bw.v, pieceArcChange(env, bw.v.id, vcaOf(bw.v), attack.vca)) : 0;
     }
     const hullTurnOf = (env: QueryEnv, attack: FireAttackCtx) => (hullOwn(env, attack) >= turretOwn(env, attack) ? hullOwn(env, attack) : 0);
     r.contribute({
@@ -666,16 +859,20 @@ export const vehicleMgModule: RuleModule = {
       legal(env) {
         const m = movingVehicle(env);
         if (!m || !m.ms.hex) return [];
-        const mgs = swHeldBy(env.state, m.p.id).filter((w) => vehicleMgOf(env, w.id) && !fireMarker(w)).map((w) => w.id);
-        if (!mgs.length) return [];
+        const all = swHeldBy(env.state, m.p.id).filter((w) => vehicleMgOf(env, w.id) && !fireMarker(w));
+        // A full ASL vehicular FT fires alone (ASLRB A22.31): offered on its own.
+        const fts = all.filter((w) => sw(env, w)?.vehicleFt).map((w) => w.id);
+        const mgs = all.filter((w) => !sw(env, w)?.vehicleFt).map((w) => w.id);
+        if (!mgs.length && !fts.length) return [];
         const out: { type: 'vmove.bffMg'; decl: FireDeclaration }[] = [];
         // Hexes holding an enemy unit or "?" the moving side may fire at (`piece.fireTarget`): a hidden one is never offered.
         const targets = [...new Set(Object.values(env.state.pieces).filter((p) => p.side !== m.p.side && p.loc.kind === 'hex' && isFireTargetFor(env, p, m.p.side)).map((p) => (p.loc as { hex: string }).hex))];
         const ok = (sw: PieceId[], target: string) => !env.query('fire.illegal', { decl: { units: [], sw, target }, mode: 'bounding', side: m.p.side }, null);
         for (const target of targets) {
           // Every MG, or else those whose own arc covers the target (the CMG need not wait for the BMG).
-          const sw = ok(mgs, target) ? mgs : mgs.filter((id) => ok([id], target));
-          if (sw.length && ok(sw, target)) out.push({ type: 'vmove.bffMg', decl: { units: [], sw, target } });
+          const fire = mgs.length && ok(mgs, target) ? mgs : mgs.filter((id) => ok([id], target));
+          if (fire.length && ok(fire, target)) out.push({ type: 'vmove.bffMg', decl: { units: [], sw: fire, target } });
+          for (const ft of fts) if (ok([ft], target)) out.push({ type: 'vmove.bffMg', decl: { units: [], sw: [ft], target } });
         }
         return out;
       },

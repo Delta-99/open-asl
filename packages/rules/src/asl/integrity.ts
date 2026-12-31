@@ -6,6 +6,7 @@ import type { Casualty } from '../sk1/scenario';
 import { isGoodOrder, mmc, sideSetup, smc } from '../sk1/status';
 import { gunManner, gunsOf, ordnanceOf } from '../sk2/status';
 import { isMobile, isRecalled, isWreck, T3, vehicle, vehicleMgs } from '../sk3/status';
+import { armorLeaderships } from './armorLeaders';
 import { CAPTURE_VOID_EVENT } from './capture';
 import { underlined, withMassacre, massacreBonus } from './disruption';
 import { HOB_HARDENED, isLeaderUnit, type HardenedFn } from './heatOfBattle';
@@ -307,6 +308,8 @@ export function bestGoodOrderLeadership(env: QueryEnv, side: SideId): number | n
     const v = env.query('unit.leadership', { unit: p.id }, l.leadership);
     if (best === null || v < best) best = v;
   }
+  // Case C: "Armor Leaders are applicable" (A16.2), those in a Good Order AFV (crew neither Stunned nor Shocked; D3.4).
+  for (const v of armorLeaderships(env, side)) if (best === null || v < best) best = v;
   return best;
 }
 

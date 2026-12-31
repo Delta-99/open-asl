@@ -7,10 +7,11 @@ import { FIRST_FIRE, finishDefensiveFire, moveState, shotsLeft } from '../sk1/mo
 import { P as MP, type CasualtyFn, type RandomSelectFn } from '../sk1/morale';
 import { RP, type FieldPromotionFn } from '../sk1/rally';
 import { T, fireMarker, inMelee, isBroken, isCx, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc, sw } from '../sk1/status';
-import { T3, abandonedReason, crewCanAct, hasStunPlus1, inMotion, isCe, isImmobile, isAbandoned, isWreck, stunWord, vehicle, vehicleMgs } from './status';
+import { T3, abandonedReason, crewBrokenReason, crewCanAct, hasStunPlus1, inMotion, isCe, isImmobile, isAbandoned, isWreck, stunWord, vehicle, vehicleMgs } from './status';
 import { paatc } from './paatc';
 import { applyVehicleEffect } from './vehicleStatus';
 import { isKnownTo } from '../sk1/known';
+import { installSnCc } from './snCc';
 
 /*
  * Infantry against vehicles in and around Close Combat (SK4 3.3.4, 3.8, 3.2.2.1, 3.6):
@@ -41,6 +42,11 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** Whether an enemy unit in a firer's Location confines its fire to that Location (SK4 3.2.2.1: any; ASLRB A7.212: not an unarmed, unarmored vehicle). */
     'fire.confinesFire': { ctx: { unit: PieceId }; value: boolean };
+    /**
+     * Whether a vehicle's MG of this kind may add its FP to the vehicle's Close Combat attack: the Starter Kit's CMG (not one
+     * restricted to the VCA), the AAMG when CE and the RMG; full ASL, every MG of a Dug-In AFV (ASLRB D9.51).
+     */
+    'vehicle.ccMg': { ctx: { vehicle: PieceId; kind: 'bmg' | 'cmg' | 'aamg' | 'rmg' }; value: boolean };
     /** Close Combat Value of a unit attacking a vehicle (SK4 3.8). */
     'cc.ccv': { ctx: { unit: PieceId; combined: boolean }; value: number };
     /**
@@ -48,6 +54,22 @@ declare module '@asl/engine' {
      * The Starter Kit has no ATMM: any named check is refused.
      */
     'cc.atmmIllegal': { ctx: { side: SideId; attackers: PieceId[]; atmm: PieceId[]; vehicle: PieceId }; value: string | null };
+    /**
+     * Why `unit` may not make a CC Reaction Fire attack on the moving `vehicle` now, asked once the Starter Kit's own checks
+     * pass, or null. Nothing in the Starter Kit; full ASL refuses Unarmed units, units in Melee, and any before an Overrun is
+     * resolved (ASLRB D7.2, D7.21).
+     */
+    'vehicle.reactionFireRefusal': { ctx: { unit: PieceId; side: SideId; vehicle: PieceId }; value: string | null };
+    /**
+     * Whether `unit` may make its CC Reaction Fire attack on `vehicle` though pinned, a failed PAATC included. Never in the
+     * Starter Kit; full ASL's FPF CC Reaction Fire against an Overrun (ASLRB D7.212).
+     */
+    'vehicle.reactionFirePinnedOk': { ctx: { unit: PieceId; side: SideId; vehicle: PieceId }; value: boolean };
+    /**
+     * Whether `unit`'s CC Reaction Fire attack on `vehicle` is made as if it were marked Final Fire (CCV -1, the attack DR a
+     * NMC). Never in the Starter Kit; full ASL's Gun crew under D7.23.
+     */
+    'vehicle.reactionFireAsFinal': { ctx: { unit: PieceId; side: SideId; vehicle: PieceId }; value: boolean };
   }
 }
 
@@ -105,33 +127,38 @@ export function nonStopped(env: QueryEnv, v: Piece): boolean {
 }
 
 /** MG/IFE FP a vehicle may use in Close Combat (SK4 3.8): CMG (not one the counter restricts to the VCA), AAMG when CE, RMG, turreted IFE ≤ 15mm; halved in Motion; nothing when Shocked/Stunned. */
-export function vehicleCcFp(env: QueryEnv, v: Piece): { fp: number; parts: string[] } {
+export function vehicleCcFp(env: QueryEnv, v: Piece): { fp: number; parts: string[]; weapons: PieceId[] } {
   const d = vehicle(env, v)!;
-  if (!crewCanAct(v)) return { fp: 0, parts: [] };
+  if (!crewCanAct(v)) return { fp: 0, parts: [], weapons: [] };
   const parts: string[] = [];
+  /** The MGs used, and the vehicle itself for its MA's IFE. */
+  const weapons: PieceId[] = [];
   let fp = 0;
   const mgs = vehicleMgs(env, v.id);
-  for (const kind of ['cmg', 'aamg', 'rmg'] as const) {
+  for (const kind of ['cmg', 'aamg', 'rmg', 'bmg'] as const) {
     const mg = mgs[kind];
     if (!mg || mg.tags[T.malf] || mg.tags[T3.mgDisabled]) continue;
     // Only a CMG the counter restricts to the VCA stays out (SK4 3.8 "unless that CMG may fire through the VCA only";
-    // ASLRB A11.62, D1.82 "CMG: VCA Only" on the counter back), not every CMG of a vehicle without a turret frame.
-    if (kind === 'cmg' && d.cmgVcaOnly) continue;
+    // ASLRB A11.62, D1.82 "CMG: VCA Only" on the counter back), not every CMG of a vehicle without a turret frame; a BMG never
+    // attacks in CC (SK4 3.8). Full ASL lets every MG of a Dug-In AFV attack (ASLRB D9.51).
+    if (!env.query('vehicle.ccMg', { vehicle: v.id, kind }, kind !== 'bmg' && !(kind === 'cmg' && d.cmgVcaOnly))) continue;
     if (kind === 'aamg' && !isCe(v)) continue;
     const def = sw(env, mg);
     if (!def) continue;
     fp += def.fp;
     parts.push(`${kind.toUpperCase()} ${def.fp}`);
+    weapons.push(mg.id);
   }
   if (d.ma?.ife && d.ma.caliber <= 15 && d.turret !== 'NT' && !v.tags[T.malf] && !v.tags[T3.maDisabled]) {
     fp += d.ma.ife;
     parts.push(`IFE ${d.ma.ife}`);
+    weapons.push(v.id);
   }
   if (inMotion(v) && fp) {
     fp /= 2;
     parts.push('½ Motion');
   }
-  return { fp, parts };
+  return { fp, parts, weapons };
 }
 
 /**
@@ -148,7 +175,7 @@ export function hasUsableMg(env: QueryEnv, v: Piece): boolean {
   return !!d?.ma && d.ma.caliber <= 15 && d.turret !== 'NT' && !v.tags[T.malf] && !v.tags[T3.maDisabled];
 }
 
-export type CcVsVehicleResult = 'eliminated' | 'immobilized' | 'none' | 'casualtyReduction';
+export type CcVsVehicleResult = 'eliminated' | 'immobilized' | 'none' | 'casualtyReduction' | 'captured';
 
 /** What the checks made before a CC attack on a vehicle bring to it (full ASL ATMM, ASLRB C13.7): a DRM, void on an Original 12 (C13.74). */
 export interface VehicleCcPre {
@@ -161,6 +188,52 @@ export interface VehicleCcPre {
  */
 export const VCC_ATMM = 'sk3.cc.atmm';
 export type VehicleCcAtmmFn = (ctx: Ctx, side: SideId, attackers: PieceId[], vehicle: PieceId, atmm: PieceId[]) => VehicleCcPre | null;
+/**
+ * (ctx, side, attackers, vehicle) => VehicleCcPre | null: a CC attack on a vehicle predesignated as a capture attempt (full
+ * ASL, ASLRB A21.2, A11.52; Q&A to A11.52): its DRM, or null when the attack is no capture attempt. The Starter Kit never
+ * declares one: always null.
+ */
+/** A vehicle's MGs malfunctioned on its Original CC DR of 12 (SK4 7.8). */
+export const VCC_MG_MALF_EVENT = 'sk3.cc.mgMalfunction';
+export const VCC_CAPTURE = 'sk3.cc.captureAttempt';
+export type VehicleCcCaptureFn = (ctx: Ctx, side: SideId, attackers: PieceId[], vehicle: PieceId) => VehicleCcPre | null;
+/** (ctx, side, attackers, vehicle) => void: a capture attempt's Final DR < CCV captures the vehicle instead of eliminating it. Nothing in the Starter Kit. */
+export const VCC_CAPTURED = 'sk3.cc.captured';
+export type VehicleCcCapturedFn = (ctx: Ctx, side: SideId, attackers: PieceId[], vehicle: PieceId) => void;
+
+/**
+ * Full ASL (U.S. Vehicle Note 51 SURVIVAL): "repeat the original attack, using its original DR but now vs the AFV and adding an
+ * extra +2 ... DRM as well as all other DRM applicable to that AFV". The CC attack that eliminated an LVT4, against the AFV
+ * aboard it: the same CCV and Original DR (and third die, if one was rolled), the CC DRM of an attack on that AFV with the
+ * attack's own (`attackDrm`: SSR, ATMM), and `extra`. No Starter Kit rule calls it.
+ */
+export function ccRepeatOnAfv(
+  ctx: Ctx,
+  o: { side: SideId; attackers: PieceId[]; ccv: number; explain: { id: string; label: string }[]; attackDrm: number; dice: [number, number]; third?: number; reaction: boolean },
+  afvId: PieceId,
+  extra: number,
+) {
+  const v = pieceOf(ctx, afvId);
+  const hex = hexOf(ctx.state, v);
+  if (!hex) return;
+  const own = ctx.explain('cc.drm', { hex, attackers: o.attackers, targets: [afvId], side: o.side }, 0);
+  const drm = own.value + o.attackDrm + extra;
+  const drmExplain = [...own.trace.filter((t) => !t.suppressedBy && t.label).map((t) => ({ id: t.id, label: t.label! })), { id: 'asl.lvt4.repeat', label: `+${extra} aboard a destroyed LVT4 (U.S. Vehicle Note 51)` }];
+  const dr = o.dice[0] + o.dice[1];
+  let third = o.third;
+  let result: CcVsVehicleResult = 'none';
+  if (dr === 2 && o.ccv - drm <= 2) {
+    third ??= ctx.roll(`CC third die vs ${afvId}`, 1).total;
+    result = third <= 2 ? 'eliminated' : third === 3 ? 'immobilized' : 'none';
+  } else if (dr !== 12) {
+    third = undefined;
+    result = dr + drm < o.ccv ? 'eliminated' : dr + drm === o.ccv ? 'immobilized' : 'none';
+  }
+  ctx.emit('sk3.cc.vsVehicle', { hex, side: o.side, attackers: o.attackers, vehicle: afvId, ccv: o.ccv, explain: o.explain, drm, drmExplain, dr: o.dice, ...(third !== undefined ? { third } : {}), result, reaction: o.reaction, repeat: true });
+  const by = `${o.reaction ? 'CC Reaction Fire' : 'Close Combat'}, repeated on the AFV aboard the LVT4 (CCV ${o.ccv}, DR ${dr}+${drm})`;
+  if (result === 'eliminated') applyVehicleEffect(ctx, afvId, 'wreck', by, { cc: true });
+  else if (result === 'immobilized') applyVehicleEffect(ctx, afvId, 'immobilized', by, { cc: true });
+}
 
 /**
  * One CC (or CC Reaction Fire) attack on a vehicle (SK4 3.8): DR + DRM against the attackers' CCV.
@@ -171,12 +244,14 @@ export function resolveVsVehicle(
   side: SideId,
   attackers: PieceId[],
   vehicleId: PieceId,
-  opts: { reaction?: boolean; alreadyFired?: boolean; ccv?: { value: number; label: string }; extraDrm?: { value: number; label: string }; atmm?: PieceId[] } = {},
+  opts: { reaction?: boolean; alreadyFired?: boolean; ccv?: { value: number; label: string }; extraDrm?: { value: number; label: string }; atmm?: PieceId[]; capture?: boolean } = {},
 ): { dr: number; result: CcVsVehicleResult; dice: readonly number[] } {
   const v = pieceOf(ctx, vehicleId);
   const hex = hexOf(ctx.state, v)!;
   // Full ASL: the ATMM Checks, before the CCV is read (an Original 6 pins the checker, ASLRB C13.7).
   const pre = opts.atmm?.length ? ctx.proc<VehicleCcAtmmFn>(VCC_ATMM)(ctx, side, attackers, vehicleId, opts.atmm) : null;
+  // Full ASL: a capture attempt's DRM (ASLRB A21.2, A11.52); never in the Starter Kit.
+  const cap = opts.capture ? ctx.proc<VehicleCcCaptureFn>(VCC_CAPTURE)(ctx, side, attackers, vehicleId) : null;
   // A card may fix the CCV (S71 SSR 2: "using a CCV of 5").
   const { ccv: base, explain } = opts.ccv ? { ccv: opts.ccv.value, explain: [{ id: 'ssr.ccv', label: opts.ccv.label }] } : attackCcv(ctx, attackers);
   let ccv = base;
@@ -188,8 +263,8 @@ export function resolveVsVehicle(
   const roll = ctx.roll(`CC ${side} vs ${vehicleId} in ${hex}`);
   // "An ATMM malfunctions on an Original CC DR of 12 and therefore its CC DRM is not applicable" (ASLRB C13.74).
   const preDrm = pre && roll.total !== 12 ? pre : null;
-  const drm = drmRes.value + (opts.extraDrm?.value ?? 0) + (preDrm?.drm ?? 0);
-  const drmExplain = [...drmRes.trace.filter((t) => !t.suppressedBy && t.label).map((t) => ({ id: t.id, label: t.label! })), ...(opts.extraDrm ? [{ id: 'ssr.cc.drm', label: opts.extraDrm.label }] : []), ...(preDrm ? [{ id: 'asl.atmm.drm', label: preDrm.label }] : [])];
+  const drm = drmRes.value + (opts.extraDrm?.value ?? 0) + (preDrm?.drm ?? 0) + (cap?.drm ?? 0);
+  const drmExplain = [...drmRes.trace.filter((t) => !t.suppressedBy && t.label).map((t) => ({ id: t.id, label: t.label! })), ...(opts.extraDrm ? [{ id: 'ssr.cc.drm', label: opts.extraDrm.label }] : []), ...(preDrm ? [{ id: 'asl.atmm.drm', label: preDrm.label }] : []), ...(cap ? [{ id: 'asl.capture.vehicle', label: cap.label }] : [])];
   let result: CcVsVehicleResult = 'none';
   let third: number | undefined;
   if (roll.total === 12 && crewCanAct(v)) {
@@ -205,6 +280,8 @@ export function resolveVsVehicle(
     const final = roll.total + drm;
     result = final < ccv ? 'eliminated' : final === ccv ? 'immobilized' : 'none';
   }
+  // A capture attempt that would eliminate the vehicle captures it instead (full ASL, ASLRB A21.2, A11.52).
+  if (cap && result === 'eliminated') result = 'captured';
   // Leader Creation on an original 2 (SK1 5.3), with the chart's -1 for "CC vs AFV or per odds column < 1-1"
   // (ASLRB A18.2; the SK text gives no drm list), one row with the odds drm, so it counts as one column.
   // The base MMC is the best by Morale in SK (SK1 5.3), the highest BPV in full ASL (A18.2): `promotionBase`.
@@ -213,8 +290,15 @@ export function resolveVsVehicle(
     const best = bestId ? pieceOf(ctx, bestId) : undefined;
     if (best && ctx.state.pieces[best.id]?.loc.kind === 'hex') ctx.proc<FieldPromotionFn>(RP.fieldPromotion)(ctx, best.id, mmc(ctx, best)!.morale, { ccColumnsBelowEven: 1 });
   }
-  ctx.emit('sk3.cc.vsVehicle', { hex, side, attackers, vehicle: vehicleId, ccv, explain, drm, drmExplain, dr: roll.dice as [number, number], ...(third !== undefined ? { third } : {}), result, reaction: !!opts.reaction });
-  if (result === 'eliminated') applyVehicleEffect(ctx, vehicleId, 'wreck', `${opts.reaction ? 'CC Reaction Fire' : 'Close Combat'} (CCV ${ccv}, DR ${roll.total})`, { cc: true });
+  // Full ASL: a wreck attacked in CC (ASLRB D10.1), named so for the log; none in the Starter Kit.
+  ctx.emit('sk3.cc.vsVehicle', { hex, side, attackers, vehicle: vehicleId, ccv, explain, drm, drmExplain, dr: roll.dice as [number, number], ...(third !== undefined ? { third } : {}), result, reaction: !!opts.reaction, ...(isWreck(v) ? { wreck: true } : {}) });
+  if (result === 'captured') ctx.proc<VehicleCcCapturedFn>(VCC_CAPTURED)(ctx, side, attackers, vehicleId);
+  else if (result === 'eliminated')
+    applyVehicleEffect(ctx, vehicleId, 'wreck', `${opts.reaction ? 'CC Reaction Fire' : 'Close Combat'} (CCV ${ccv}, DR ${roll.total})`, {
+      cc: true,
+      // Full ASL (U.S. Vehicle Note 51): repeated against an AFV aboard the LVT4 it destroyed; nothing in the Starter Kit.
+      repeat: (c, afv, extra) => ccRepeatOnAfv(c, { side, attackers, ccv, explain, attackDrm: drm - drmRes.value, dice: roll.dice as [number, number], ...(third !== undefined ? { third } : {}), reaction: !!opts.reaction }, afv, extra),
+    });
   else if (result === 'immobilized') applyVehicleEffect(ctx, vehicleId, 'immobilized', `${opts.reaction ? 'CC Reaction Fire' : 'Close Combat'} (CCV ${ccv}, DR ${roll.total})`, { cc: true });
   return { dr: roll.total, result, dice: roll.dice };
 }
@@ -230,11 +314,12 @@ export function reactionFireIllegal(env: QueryEnv, unit: PieceId, side: SideId):
   if (!isPersonnel(env, p)) return 'Only Infantry may Reaction Fire';
   // In the vehicle's Location (a vehicle is always at ground level).
   if (locOf(env.state, p) !== ms.hex) return 'Only Infantry in the vehicle\'s hex may Reaction Fire';
-  if (isBroken(p) || isPinned(p)) return 'The unit must be Good Order and unpinned';
+  const vehicleId = ms.units[0]!;
+  if (isBroken(p) || (isPinned(p) && !env.query('vehicle.reactionFirePinnedOk', { unit, side, vehicle: vehicleId }, false))) return 'The unit must be Good Order and unpinned';
   const m = fireMarker(p);
   if (m === 'prep' || m === 'adv' || m === 'bff') return 'The unit has fired this Player Turn';
   if (shotsLeft(env, ms, unit) <= 0) return 'No more attacks here than MP the vehicle spent here';
-  return null;
+  return env.query('vehicle.reactionFireRefusal', { unit, side, vehicle: vehicleId }, null);
 }
 
 /**
@@ -252,11 +337,15 @@ export function reactionPairIllegal(env: QueryEnv, unit: PieceId, partner: Piece
 
 export const vehicleCcModule: RuleModule = {
   id: 'sk3.cc',
-  ref: 'SK4 3.3.4, 3.8, 3.2.2.1',
-  summary: 'Close Combat with vehicles: CCV attacks, vehicle MG attacks, sequential CC, Reaction Fire, Melee, TPBF, Interdiction by vehicles.',
+  ref: 'SK4 3.3.4, 3.8, 3.2.2.1, 7.5',
+  summary: 'Close Combat with vehicles: CCV attacks, vehicle MG attacks, the sN attack, sequential CC, Reaction Fire, Melee, TPBF, Interdiction by vehicles.',
   requires: ['sk1.cc', 'sk1.movement', 'sk3.vehicles', 'sk3.paatc', 'sk3.vehicleStatus'],
   install(r) {
+    // The sN's CC attack (SK4 Close Combat sidebar, 7.5) lives here so the module list, and so the ruleset hash, stays as it was.
+    installSnCc(r);
     r.procedure<VehicleCcAtmmFn>(VCC_ATMM, () => () => null);
+    r.procedure<VehicleCcCaptureFn>(VCC_CAPTURE, () => () => null);
+    r.procedure<VehicleCcCapturedFn>(VCC_CAPTURED, () => () => {});
     // An ATMM Check is full ASL's (ASLRB C13.7): the declaration naming one is refused where no rule allows it.
     r.contribute({
       id: 'sk3.cc.atmm',
@@ -265,7 +354,7 @@ export const vehicleCcModule: RuleModule = {
     });
     r.event<{
       hex: HexId; side: SideId; attackers: PieceId[]; vehicle: PieceId; ccv: number; explain: { id: string; label: string }[]; drm: number; drmExplain: { id: string; label: string }[];
-      dr: [number, number]; third?: number; result: CcVsVehicleResult; reaction: boolean;
+      dr: [number, number]; third?: number; result: CcVsVehicleResult; reaction: boolean; repeat?: true; wreck?: true;
     }>({ type: 'sk3.cc.vsVehicle', apply() {} });
 
     // ---------------------------------------------------------------- who fights in CC
@@ -366,7 +455,7 @@ export const vehicleCcModule: RuleModule = {
         if (attackerVehicles.length) {
           if (attack.attackers.length !== 1) return 'A vehicle attacks in Close Combat on its own';
           const veh = pieceOf(env, attackerVehicles[0]!);
-          if (!crewCanAct(veh)) return isAbandoned(veh) ? abandonedReason('attack in Close Combat') : veh.tags[T3.shock] ? 'A Shocked crew cannot attack in Close Combat' : `A ${stunWord(veh, 'Stunned')} crew cannot attack in Close Combat`;
+          if (!crewCanAct(veh)) return isAbandoned(veh) ? abandonedReason('attack in Close Combat') : veh.tags[T3.crewBroken] === true ? crewBrokenReason('attack in Close Combat') : veh.tags[T3.shock] ? 'A Shocked crew cannot attack in Close Combat' : `A ${stunWord(veh, 'Stunned')} crew cannot attack in Close Combat`;
           const { fp } = vehicleCcFp(env, veh);
           if (fp <= 0) return 'The vehicle has no weapon it can use in Close Combat';
           const ccv = attack.targets.reduce((a, t) => a + env.query('cc.defenseFp', { unit: t, attackers: attack.attackers }, 0), 0);
@@ -378,13 +467,28 @@ export const vehicleCcModule: RuleModule = {
     });
 
     // ---------------------------------------------------------------- resolution
+    // A vehicle's CC attack with its MGs: "MGs malfunction on a DR of 12" (SK4 7.8; ASLRB D3.7 "Original 12"), the CC DR
+    // being the MGs' DR as any other attack's.
+    r.event<{ vehicle: PieceId; weapons: PieceId[]; dr: [number, number] }>({ type: VCC_MG_MALF_EVENT, apply() {} });
+    r.procedure<ResolveCcAttackFn>(CCP.resolveAttack, (next) => (ctx, side, at, plan) => {
+      const veh = at.attackers.length === 1 ? vehicleOf(ctx, at.attackers[0]!) : null;
+      if (!veh) return next?.(ctx, side, at, plan);
+      const mgs = vehicleCcFp(ctx, veh).weapons.filter((w) => w !== veh.id);
+      const out = next?.(ctx, side, at, plan);
+      const dice = out?.dice as [number, number] | undefined;
+      if (dice && dice[0] + dice[1] === 12 && mgs.length) {
+        for (const w of mgs) setTags(ctx, w, { [T.malf]: true });
+        ctx.emit(VCC_MG_MALF_EVENT, { vehicle: veh.id, weapons: mgs, dr: dice });
+      }
+      return out;
+    });
     r.procedure<ResolveCcAttackFn>(CCP.resolveAttack, (next) => (ctx, side, at, plan) => {
       const target = at.targets.length === 1 ? vehicleOf(ctx, at.targets[0]!) : null;
       if (!target) return next?.(ctx, side, at, plan);
       const attackers = at.attackers.filter((a) => ctx.state.pieces[a]?.loc.kind === 'hex');
       if (attackers.length === 0) return;
       const atmm = at.atmm?.filter((a) => attackers.includes(a));
-      return { dice: resolveVsVehicle(ctx, side, attackers, target.id, atmm?.length ? { atmm } : {}).dice };
+      return { dice: resolveVsVehicle(ctx, side, attackers, target.id, { ...(atmm?.length ? { atmm } : {}), ...(at.capture ? { capture: true } : {}) }).dice };
     });
 
     // ---------------------------------------------------------------- CC Reaction Fire (SK4 3.3.4)
@@ -421,12 +525,14 @@ export const vehicleCcModule: RuleModule = {
         const ids = a.with !== undefined ? [a.unit, a.with] : [a.unit];
         // An MMC first passes its PAATC (once per AFV per Player Turn); a failure pins it and ends the attempt, its SMC
         // partner's included (ASLRB D7.21: it "can neither make that CC Reaction Fire attack").
-        if (mmc(ctx, pieceOf(ctx, a.unit)) && !paatc(ctx, a.unit, vehicleId, 'reactionFire')) {
+        // Full ASL: a unit that must make FPF CC Reaction Fire attacks even so, pinned (ASLRB D7.212; `vehicle.reactionFirePinnedOk`).
+        if (mmc(ctx, pieceOf(ctx, a.unit)) && !paatc(ctx, a.unit, vehicleId, 'reactionFire') && !ctx.query('vehicle.reactionFirePinnedOk', { unit: a.unit, side: a.side, vehicle: vehicleId }, false)) {
           finishDefensiveFire(ctx, []);
           return;
         }
-        // Each unit is judged by its own fire marker (SK1 3.3.1): unmarked First Fire, First Fire SFF, Final Fire FPF.
-        const markers = new Map(ids.map((id) => [id, fireMarker(pieceOf(ctx, id))]));
+        // Each unit is judged by its own fire marker (SK1 3.3.1): unmarked First Fire, First Fire SFF, Final Fire FPF; full
+        // ASL's D7.23 Gun crew as if marked Final Fire (`vehicle.reactionFireAsFinal`).
+        const markers = new Map(ids.map((id) => [id, ctx.query('vehicle.reactionFireAsFinal', { unit: id, side: a.side, vehicle: vehicleId }, false) ? ('final' as const) : fireMarker(pieceOf(ctx, id))]));
         const fired = (id: PieceId) => !!markers.get(id) || !!pieceOf(ctx, id).tags[T.firedSw] || swHeldBy(ctx.state, id).some((w) => fireMarker(w));
         const { dr } = resolveVsVehicle(ctx, a.side, ids, vehicleId, { reaction: true, alreadyFired: ids.some(fired), ...(a.atmm?.length ? { atmm: a.atmm } : {}) });
         for (const id of ids) if (ctx.state.pieces[id]?.loc.kind === 'hex') setTags(ctx, id, { [T.fire]: markers.get(id) ? 'final' : 'first' });

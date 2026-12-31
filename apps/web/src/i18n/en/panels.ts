@@ -75,12 +75,6 @@ export const panels = {
 
   /** Two identical counters told apart: `n` is the counter's rank among them. */
   'panels.setupWeaponAssignments.nth': '{name} #{n}',
-  'panels.setupWeaponAssignments.title': 'Weapon assignments',
-  'panels.setupWeaponAssignments.hint':
-    'Choose a carrier for each weapon, or return it to the tray. Place the carrier first; the weapon moves with it.',
-  'panels.setupWeaponAssignments.carrierFor': 'Carrier for {weapon}',
-  'panels.setupWeaponAssignments.inTray': 'In tray',
-  'panels.setupWeaponAssignments.placeFirst': 'Place this unit first',
 
   'panels.shortcuts.title': 'Controls',
   'panels.shortcuts.kicker': 'Shortcuts',
@@ -312,6 +306,12 @@ export const panels = {
     'Final TK vs hull front {front} / side {side}: a TK DR below kills, equal Immobilizes (hull) or Shocks (turret)',
   'panels.gunComposer.finalTkTurret':
     'Final TK vs hull front {front} / side {side} · turret front {turretFront} / side {turretSide}: a TK DR below kills, equal Immobilizes (hull) or Shocks (turret)',
+  /** Full ASL: the target is a wreck (ASLRB D10.1): `name` is its vehicle's. */
+  'panels.gunComposer.wreckTarget': '{name} wreck',
+  'panels.gunComposer.finalTkWreck':
+    'Final TK vs hull front {front} / side {side}: a wreck only burns, on a TK DR at most half the Final TK; nothing else has an effect (ASLRB D10.1, C7.6)',
+  'panels.gunComposer.finalTkWreckTurret':
+    'Final TK vs hull front {front} / side {side} · turret front {turretFront} / side {turretSide}: a wreck only burns, on a TK DR at most half the Final TK; nothing else has an effect (ASLRB D10.1, C7.6)',
   /** The last of the To Hit DRM items, joined by " · ". */
   'panels.gunComposer.losChecked': 'LOS and hindrances are checked when you fire',
   'panels.gunComposer.fireAt': 'Fire at {target}',
@@ -502,6 +502,10 @@ export const panels = {
   /** A unit riding its vehicle as a Passenger (ASLRB D6.1). */
   'panels.stackInspector.aboard': 'Passenger',
   'panels.stackInspector.aboardTitle': 'Aboard the vehicle below it: it moves with it, and unloads beneath it (ASLRB D6.1, D6.5)',
+  'panels.stackInspector.rider': 'Rider',
+  'panels.stackInspector.riderTitle': 'Riding on the AFV below it: it moves with it, fires at half FP (a quarter once the AFV moved) and unloads beneath it (ASLRB D6.2, D6.22, D6.5)',
+  'panels.stackInspector.smcCrew': 'Crew',
+  'panels.stackInspector.smcCrewTitle': 'Mans the vehicle below it as its crew: he leaves it by Abandoning it (ASLRB A21.22, D5.41)',
   /** Vehicular and turret Covered Arcs: `dir` is a hexspine direction ("NE"). */
   'panels.stackInspector.vca': 'VCA {dir}',
   'panels.stackInspector.tca': 'TCA {dir}',
@@ -520,6 +524,11 @@ export const panels = {
   /** `labor` is the Labor the unit has put into an entrenchment. */
   'panels.stackInspector.labor': 'Labor {labor}',
   'panels.stackInspector.concealedFull': 'Concealed (ASLRB A12)',
+  'panels.stackInspector.gyro': 'Gyro',
+  'panels.stackInspector.gyroTitle':
+    'Gyrostabilized (ASLRB D11.1): Bounding First Fire stopped at Case B +1; moving, Case C/C1/C2 +1 with no doubled die; keeps Acquisition while moving; its CMG unhalved at its acquired target',
+  'panels.stackInspector.gyroSecretTitle':
+    'Gyrostabilized, secret from the opponent until it first counts (ASLRB D11.1): Bounding First Fire stopped at Case B +1; moving, Case C/C1/C2 +1 with no doubled die; keeps Acquisition while moving',
   'panels.stackInspector.preparedTitle':
     'In its prepared position: +TEM against fire until it leaves this hex, never regained (SSR)',
   /** `ammo` lists the ammunition types used up, joined by ", " ("HEAT, APCR"). */
@@ -530,6 +539,10 @@ export const panels = {
   'panels.stackInspector.halted': 'Halted ({rule})',
   'panels.stackInspector.swFired': 'SW fired',
   'panels.stackInspector.swFiredTitle': 'Its SW has fired; its own FP may still fire this phase',
+  'panels.stackInspector.swFiredForfeitTitle': 'Its SW has fired; its own FP may not fire this phase',
+  'panels.stackInspector.gunFired': 'Gun fired',
+  'panels.stackInspector.gunFiredTitle': 'Its Gun has fired; its own FP may still fire this phase',
+  'panels.stackInspector.gunFiredForfeitTitle': 'Its Gun has fired; its own FP may not fire this phase',
   /** `nation` is the side's nationality. */
   'panels.stackInspector.sniper': '{nation} Sniper counter',
   /** `san` is the side's Sniper Activation Number. */
@@ -826,6 +839,17 @@ export const panels = {
   'panels.briefing.vcNoAreaFire': 'no Area Fire or Long Range Fire',
   'panels.briefing.vcPbf': 'adjacent fire doubled',
   'panels.briefing.vcTpbf': 'same hex fire tripled',
+  /** Judged against the enemy: `units` is `vcUnitsInfantryMmc` or `vcUnitsAll`, `fp` is `vcInherentFp` or `vcFp`, `enemy` the other side's name. */
+  'panels.briefing.vcLosFirepowerVersus':
+    'their Good Order {units} with a LOS to any of the {n} {label} can apply at least {margin} more {fp} against them than {enemy} units counted the same way',
+  'panels.briefing.vcUnitsInfantryMmc': 'Infantry MMC',
+  'panels.briefing.vcUnitsAll': 'units',
+  'panels.briefing.vcInherentFp': 'Inherent FP',
+  'panels.briefing.vcFp': 'FP',
+  'panels.briefing.vcNormalRange': 'within Normal Range only',
+  'panels.briefing.vcHindranceReduces': 'each Hindrance DRM other than Smoke takes 1 FP off that unit',
+  /** `enemy` is the other side's name. */
+  'panels.briefing.vcPerControlledHex': 'the {enemy} total less {fp} FP for each of those hexes they Control, to a minimum of 0',
   /** `sources` lists where the VP come from (`vcVpForEach`, or the card's words), joined by ", ". */
   'panels.briefing.vcVpTallyAtEnd': 'they have at least {vp} VP at game end ({sources})',
   'panels.briefing.vcVpTallyAnyTime': 'they have at least {vp} VP at any time ({sources})',
@@ -878,6 +902,9 @@ export const panels = {
    */
   'panels.briefing.enterEdge': 'Enter on Turn {turn} along the {edge} edge',
   'panels.briefing.enterAnyEdge': 'Enter on Turn {turn} along any edge',
+  /** A force due on Turn {turn} still offboard on a later turn. */
+  'panels.briefing.enterLater': 'Due on Turn {turn}, still offboard: enter along the {edge} edge in this or a later friendly MPh',
+  'panels.briefing.enterLaterAnyEdge': 'Due on Turn {turn}, still offboard: enter along any edge in this or a later friendly MPh',
   'panels.briefing.enterAt': 'at {hexes}',
   'panels.briefing.enterBetween': 'between {from} and {to}',
   'panels.briefing.spentHalfMp': 'having already expended half their MP',

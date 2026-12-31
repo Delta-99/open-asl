@@ -122,7 +122,9 @@ export const isMortar = (env: QueryEnv, p: Piece | undefined): boolean => !!p &&
 
 const onMap = (p: Piece | undefined): boolean => !!p && (p.loc.kind === 'hex' || p.loc.kind === 'held');
 const hexDistance = (env: QueryEnv, a: LocId, b: LocId) => statics(env).map.distance(hexOfLoc(a), hexOfLoc(b));
-const unitLoc = (env: QueryEnv, p: Piece): LocId | null => (p.loc.kind === 'hex' || p.loc.kind === 'held' ? locOf(env.state, p) : null);
+/** Where a unit stands for Spotting: on the map, held, or a Passenger/Rider at its vehicle's Location (D6.61, D6.62). */
+const unitLoc = (env: QueryEnv, p: Piece): LocId | null =>
+  p.loc.kind === 'hex' || p.loc.kind === 'held' || (p.loc.kind === 'aboard' && p.loc.as !== 'crew' && env.state.pieces[p.loc.by]?.loc.kind === 'hex' && !!(mmc(env, p) || smc(env, p))) ? locOf(env.state, p) : null;
 
 /**
  * When `side` may designate a Spotter now, or why not: its own PFPh (ASOP 2.22A) and DFPh (4.21D), Defensive First Fire
@@ -169,9 +171,15 @@ export function spotterCandidateIllegal(env: QueryEnv, side: SideId, mortar: Pie
   if (!m || !p || p.side !== side) return 'Not your unit';
   if (!mmc(env, p) && !smc(env, p)) return 'A Spotter is a Personnel unit (ASLRB C9.3)';
   if (isPrisoner(p)) return 'A prisoner cannot be a Spotter';
+  // A Passenger/Rider may Spot from its vehicle's Location unless it may not fire now: a BU armored halftrack's Passengers
+  // may not "Spot/Observe for Indirect Fire" (D6.61, D6.62); C9.3 itself bars no PRC. A SMC crew is no Spotter.
   const at = unitLoc(env, p);
   const mAt = unitLoc(env, m);
   if (!at || !mAt) return 'A Spotter must be on the map';
+  if (p.loc.kind === 'aboard') {
+    const why = env.query('prc.fireRefusal', { unit, mode: env.state.phase === 'DFPh' ? 'final' : 'prep' }, null);
+    if (why) return why;
+  }
   if (!isGoodOrder(env, p)) return 'A Spotter must be in Good Order (ASLRB C9.3)';
   if (m.loc.kind === 'held' && m.loc.by === unit) return `${unit} possesses the mortar: its Spotter is another unit (ASLRB C9.3)`;
   if (hexDistance(env, at, mAt) > 1) return 'A Spotter is in the mortar\'s hex or an adjacent one (ASLRB C9.3)';

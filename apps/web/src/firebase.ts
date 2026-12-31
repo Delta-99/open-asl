@@ -1,5 +1,4 @@
 import { loadGameUpdate } from './diagnostics/gameRecovery';
-import runtimeManifest from '../../../runtime-archive/manifest.json';
 import { initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, connectAuthEmulator, getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, initializeFirestore } from 'firebase/firestore';
@@ -7,7 +6,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { getStorage } from 'firebase/storage';
 import { getDatabase } from 'firebase/database';
 import type { CallableName, Callables } from '@asl/platform';
-import { unreleasedRuntimeId } from '@asl/content';
+import { RUNTIME_MANIFEST as runtimeManifest, unreleasedRuntimeId } from '@asl/content';
 import { connectSameOriginStorageEmulator } from './storageEmulator';
 
 /**

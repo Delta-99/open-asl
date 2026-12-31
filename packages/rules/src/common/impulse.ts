@@ -37,6 +37,8 @@ export interface ImpulseState {
   dff?: string[];
   /** This Impulse's First Fire at each place whose window the DEFENDER left for another one: who fired there, how often. */
   dffFired?: Record<string, Record<PieceId, number>>;
+  /** With `ImpulseDriver.oneStack`: every attack of this Impulse's windows so far, all places together (D14.32). */
+  dffFiredAll?: Record<PieceId, number>;
 }
 
 export interface ImpulseDriver<S extends ImpulseState> {
@@ -50,9 +52,22 @@ export interface ImpulseDriver<S extends ImpulseState> {
   openWindow?(ctx: Ctx): void;
   /** The Impulse's end, once every unit has acted: its event (the MF it cost). */
   impulseEnded(ctx: Ctx, st: S, mf: number): void;
-  /** Every window has been run: the next Impulse (or the end). */
-  next(ctx: Ctx): void;
+  /** Every window has been run: the next Impulse (or the end). `fired`: what fired in the windows (`oneStack`). */
+  next(ctx: Ctx, fired?: Record<PieceId, number>): void;
+  /**
+   * Whether the Impulse's units are one stack for First Fire (full ASL, ASLRB D14.32): a DEFENDER unit's attacks at any of
+   * its windows count against all of them, at most one per MF/MP of the Impulse (the D14.22 EX 2). Without it (the Starter
+   * Kit's Banzai) each window counts its own.
+   */
+  oneStack?: boolean;
 }
+
+/** `a` and `b` together: each firer's most attacks. */
+const mergeFired = (a: Record<PieceId, number> | undefined, b: Record<PieceId, number> | undefined): Record<PieceId, number> => {
+  const out: Record<PieceId, number> = { ...a };
+  for (const [id, n] of Object.entries(b ?? {})) out[id as PieceId] = Math.max(out[id as PieceId] ?? 0, n);
+  return out;
+};
 
 /** A one-unit MoveState for an Impulse mover standing in `hex`: the movement machinery's view of its step. */
 export function impulseUnitMove(st: ImpulseState, unit: PieceId, hex: string | null, patch: Partial<MoveState> = {}): MoveState {
@@ -104,9 +119,10 @@ export function impulseReAsk(ctx: Ctx) {
 }
 
 /** Every unit has acted: all have spent the Impulse's most; the DEFENDER may fire at each of `places` in turn. */
-export function impulseEnd<S extends ImpulseState>(ctx: Ctx, d: ImpulseDriver<S>, places: string[]) {
+export function impulseEnd<S extends ImpulseState>(ctx: Ctx, d: ImpulseDriver<S>, places: string[], floor = 0) {
   const st = d.get(ctx)!;
-  const max = Math.max(0, ...st.units.map((u) => (st.spent[u] ?? 0) - (st.startSpent[u] ?? 0)));
+  // `floor`: what other units of the same Impulse spent (full ASL: AFV moving with a Human Wave, ASLRB D14.332, D14.31).
+  const max = Math.max(0, floor, ...st.units.map((u) => (st.spent[u] ?? 0) - (st.startSpent[u] ?? 0)));
   const spent = { ...st.spent };
   for (const u of st.units) spent[u] = (st.startSpent[u] ?? spent[u] ?? 0) + max;
   d.impulseEnded(ctx, st, max);
@@ -120,8 +136,8 @@ export function impulseNextWindow<S extends ImpulseState>(ctx: Ctx, d: ImpulseDr
   if (!st?.dff) return;
   const [place, ...rest] = st.dff;
   if (!place) {
-    d.set(ctx, { ...st, dff: undefined, dffFired: undefined });
-    d.next(ctx);
+    d.set(ctx, { ...st, dff: undefined, dffFired: undefined, dffFiredAll: undefined });
+    d.next(ctx, st.dffFiredAll);
     return;
   }
   d.set(ctx, { ...st, dff: rest });
@@ -130,9 +146,23 @@ export function impulseNextWindow<S extends ImpulseState>(ctx: Ctx, d: ImpulseDr
     impulseNextWindow(ctx, d);
     return;
   }
-  ctx.emit('sk1.move.state', { state: ms });
+  ctx.emit('sk1.move.state', { state: d.oneStack ? { ...ms, firedHere: mergeFired(ms.firedHere, st.dffFiredAll) } : ms });
   if (d.openWindow) d.openWindow(ctx);
   else moveInternals.offerFirstFire(ctx);
+}
+
+/**
+ * With `oneStack`: the open window adds its attacks to the Impulse's record (any number of times: each firer's most counts).
+ * A driver calls it before the movement machinery finishes the window's stack (`MOVE_BEFORE_RESUME`).
+ */
+export function impulseRecordWindow<S extends ImpulseState>(ctx: Ctx, d: ImpulseDriver<S>) {
+  recordWindow(ctx, d);
+}
+function recordWindow<S extends ImpulseState>(ctx: Ctx, d: ImpulseDriver<S>) {
+  if (!d.oneStack) return;
+  const st = d.get(ctx);
+  const ms = moveState(ctx);
+  if (st?.dff && ms?.halted) d.set(ctx, { ...st, dffFiredAll: mergeFired(st.dffFiredAll, ms.firedHere) });
 }
 
 /** The places whose Impulse-end First Fire window is still to come, while one is open. */
@@ -152,7 +182,8 @@ export function impulseSwitchWindow<S extends ImpulseState>(ctx: Ctx, d: Impulse
   const st = d.get(ctx)!;
   const ms = moveState(ctx)!;
   if (rofChoices(ctx).length) ctx.emit('sk1.rofChoice', { choices: null });
-  d.set(ctx, { ...st, dff: [place, here, ...st.dff!.filter((h) => h !== place)], dffFired: { ...st.dffFired, [here]: { ...ms.firedHere } } });
+  recordWindow(ctx, d);
+  d.set(ctx, { ...d.get(ctx)!, dff: [place, here, ...st.dff!.filter((h) => h !== place)], dffFired: { ...st.dffFired, [here]: { ...ms.firedHere } } });
   ctx.popDecision();
   impulseNextWindow(ctx, d);
 }
@@ -165,6 +196,7 @@ export function impulseWindowAsked<S extends ImpulseState>(ctx: Ctx, d: ImpulseD
   const st = d.get(ctx);
   if (!st?.dff || decision.kind !== PHASE_DECISION || ctx.state.phase !== 'MPh') return false;
   ctx.popDecision(decision.id);
+  recordWindow(ctx, d);
   impulseNextWindow(ctx, d);
   return true;
 }

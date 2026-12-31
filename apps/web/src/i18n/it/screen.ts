@@ -72,12 +72,21 @@ export const screen = {
   'screen.cc.pillboxScreened':
     "Le unità nella casamatta non partecipano: schermate da {unit} all'esterno (ASLRB B30.6).",
   'screen.setup.group': 'Gruppo {n}',
+  'screen.setup.enterBy': 'Entra nel turno {turn}: {where}',
   'screen.setup.weaponNeedsUnit':
     "Un'arma deve essere schierata con un'unità del suo gruppo: piazzane prima una in quell'esagono",
+  'screen.setup.missingCarrier': 'Nessuna unità può portare {weapon} in {hex}. Non si è mosso nulla.',
+  'screen.setup.pickFirst': 'Scegli prima una pedina dal vassoio, poi fai clic su un esagono verde',
+  'screen.setup.waitOffboard': 'Le unità che entrano in questo turno attendono fuori mappa: fai clic su un esagono verde oltre il bordo da cui entrano',
+  'screen.setup.noOtherCarrier': 'Nessun\'altra unità qui può portare quest\'arma. Deve muoversi con chi la porta.',
   'screen.setup.autoPlaceRefused': 'Impossibile piazzare automaticamente il resto: {why}',
   'screen.setup.autoPlaceNoFit':
     'Impossibile sistemare le unità rimanenti attorno a quelle già piazzate',
   'screen.setup.confirm': 'Conferma schieramento',
+  'screen.setup.heldForStart':
+    'Il tuo schieramento diventa definitivo quando la partita inizia ({time}). Fino ad allora è una bozza che il tuo avversario può rivedere, e puoi modificarla.',
+  'screen.setup.heldUnbooked':
+    'Il tuo schieramento diventa definitivo quando la partita inizia. Fino ad allora è una bozza che puoi modificare.',
   'screen.setup.setDcFirst':
     'Prima piazza le DC ("Piazza la DC" nel pannello degli ordini), o riprendile',
   'screen.setup.unitsLeft': '{n} unità ancora da piazzare',
@@ -133,7 +142,7 @@ export const screen = {
     'Sostituisci questo squad con due half-squad: il primo mantiene esagono e armi, il secondo va nel vassoio (SK4 8.4; ASLRB A2.9)',
   'screen.vehicle.repairMa': 'MA di {vehicle}',
   'screen.vehicle.repairHint':
-    'Un dr di 1 lo ripara; un 6 lo mette fuori uso definitivamente (SK4 3.1)',
+    'Un dr di 1 lo ripara; un 6 lo mette fuori uso definitivamente ({rule})',
   'screen.vehicle.chooseHint': 'Dai ordini a questo {vehicle} (passa in cima alla pila)',
   'screen.vehicle.chooserCurrent': 'Veicolo: {vehicle}',
   'screen.vehicle.chooser': 'Quale veicolo…',
@@ -143,7 +152,7 @@ export const screen = {
   'screen.vehicle.goCe': 'Passa a CE',
   'screen.vehicle.buIcon': 'BU',
   'screen.vehicle.ceIcon': 'CE',
-  'screen.vehicle.ceHint': 'Una volta per fase (SK4 7.7)',
+  'screen.vehicle.ceHint': 'Una volta per fase ({rule})',
   'screen.vehicle.pointTurret': 'Punta la torretta verso…',
   'screen.vehicle.turnHull': 'Ruota lo scafo verso…',
   'screen.vehicle.repairChitMa': 'Ripara MA',
@@ -221,8 +230,6 @@ export const screen = {
   'screen.facing.turretMoving': 'gratis, di quanto vuoi, una volta per MP speso',
   'screen.facing.hullMotion': 'gratis, in Motion; prima un Bog Check in bosco o edificio',
   'screen.facing.turretMotion': 'gratis, in Motion',
-  'screen.motion.attemptHint':
-    "dr ≤ {mp}: gli MP/MF spesi dall'unità in movimento nella LOS di questo veicolo in questa MPh",
   'screen.fortify.building': '{hex} ({n} esagoni)',
   'screen.fortify.locLevel': '{hex} livello {level}',
   'screen.fortify.locGround': '{hex} piano terra',
@@ -252,6 +259,7 @@ export const screen = {
   'screen.fire.severalAfvsFt':
     "Diversi AFV qui: clic destro sull'esagono per scegliere quale attacca il lanciafiamme",
   'screen.fire.noVehicle': 'Nessun veicolo nemico da mirare lì',
+  'screen.fire.needsVehicleShot': 'Il tiro preparato è contro la fanteria: annullalo e scegli il tiro contro veicolo per sparare a questo veicolo',
   'screen.fire.atLoc': 'Spara a {loc}',
   'screen.fire.atLocNames': 'Spara a {loc}: {names}',
   'screen.fire.caveHint':
@@ -600,10 +608,10 @@ export const screen = {
   'screen.woodsEntry.noBog': 'nessun Bog Check (una pila di esche)',
   'screen.woodsEntry.bog': 'Bog Check DRM {drm}',
   'screen.woodsEntry.half': 'Entra con metà MP ({mp} MP)',
-  'screen.woodsEntry.halfHint': '{bog}; ne restano {left} MP dopo (SK4 1.1.1)',
+  'screen.woodsEntry.halfHint': '{bog}; ne restano {left} MP dopo ({rule})',
   'screen.woodsEntry.all': 'Entra con tutti gli MP ({mp} MP)',
   'screen.woodsEntry.allHint':
-    '{bog}; usa tutti gli MP che gli restano, e può ancora fermarsi (SK4 1.1.1)',
+    '{bog}; usa tutti gli MP che gli restano, e può ancora fermarsi ({rule})',
   'screen.pushWheel.title': 'Spingi in {hex}',
   'screen.pushWheel.push': 'Spingi {where}({mf} MF, DRM {drm})',
   'screen.pushWheel.lowAmmo':
@@ -615,18 +623,18 @@ export const screen = {
     'Una pedina di munizioni scarse va sul Gun prima del DR: -2 a questo e a ogni successivo DR di Manhandling, e il suo B# diventa un X# con un nuovo B# inferiore di uno (ASLRB C10.3, D3.71).',
   'screen.roadOrWoods.road': 'Lungo la strada ({mf} MF)',
   'screen.roadOrWoods.orchardRoadHint':
-    'Mantiene il bonus stradale. Contro il Defensive First Fire: -1 FFMO da un tiratore la cui LOS resta sulla strada in questo esagono (SK4 1.1.1 Orchard-Road)',
+    'Mantiene il bonus stradale. Contro il Defensive First Fire: -1 FFMO da un tiratore la cui LOS resta sulla strada in questo esagono ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': 'Nel frutteto ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
     'Non è Open Ground: niente FFMO; rinuncia al bonus stradale (SK4 1.1.1 Roads, ASLRB B3.43)',
   'screen.roadOrWoods.roadRoutHint':
-    "Esposto a Interdiction qui, a meno che il nemico veda l'esagono attraverso i suoi alberi (SK1 1.1.1, 3.6)",
+    "Esposto a Interdiction qui, a meno che il nemico veda l'esagono attraverso i suoi alberi ({rule})",
   'screen.roadOrWoods.roadHint':
-    "Mantiene il bonus stradale. Contro il Defensive First Fire: niente TEM del bosco e -1 FFMO, a meno che il tiratore veda l'esagono attraverso i suoi alberi (SK1 1.1.1)",
+    "Mantiene il bonus stradale. Contro il Defensive First Fire: niente TEM del bosco e -1 FFMO, a meno che il tiratore veda l'esagono attraverso i suoi alberi ({rule})",
   'screen.roadOrWoods.woods': 'Nel bosco ({mf} MF)',
-  'screen.roadOrWoods.woodsRoutHint': 'Non esposto a Interdiction qui (SK1 1.1.1)',
+  'screen.roadOrWoods.woodsRoutHint': 'Non esposto a Interdiction qui ({rule})',
   'screen.roadOrWoods.woodsHint':
-    '+1 TEM del bosco contro il Defensive First Fire; rinuncia al bonus stradale (SK1 1.1.1, 3.3)',
+    '+1 TEM del bosco contro il Defensive First Fire; rinuncia al bonus stradale ({rule})',
   'screen.firstFire.wireExit':
     'Unità nemiche hanno effettuato il dr di uscita dal reticolato in {where}: {drs} (ASLRB B26.4).',
   'screen.firstFire.mines':
@@ -796,6 +804,7 @@ export const screen = {
   'screen.connection.advance': 'Avanza in {loc}',
   'screen.connection.rout': 'Rotta di {unit} in {loc}',
   'screen.connection.setUpHere': 'Schiera {unit} qui',
+  'screen.connection.setUpGroup': 'Schiera {n} unità qui',
   'screen.move.end': 'Fine movimento',
   'screen.move.cancel': 'Annulla movimento',
   'screen.move.cancelHint':
@@ -838,10 +847,13 @@ export const screen = {
   'screen.setupLevel.ground': 'Schiera al livello del suolo',
   'screen.setupLevel.hint':
     '{who} {where}; spunta le unità nella scheda della pila per spostarne solo alcune',
+  'screen.setupLevel.pickedHint': '{who} {where}. Cambia solo questo esagono. Poi tutte le pedine vengono deselezionate.',
   'screen.setupLevel.theseUnits': 'Queste {n} unità',
   'screen.setupLevel.inCave':
     'nella Location di grotta, sotto la pedina della grotta (+2 TEM; S70 SSR 2)',
   'screen.setupLevel.inPillbox': 'dentro la casamatta, una Location a sé (ASLRB B30.1, B30.111)',
+  'screen.setup.concealLevel': '{label}: livello {level}',
+  'screen.setup.concealGround': '{label}: livello del suolo',
   'screen.setupLevel.onLevel':
     "al livello {level} dell'edificio (pedina di livello, ASLRB B23.421)",
   'screen.setupLevel.onGround': 'al livello del suolo',
@@ -1024,12 +1036,14 @@ export const screen = {
     'Un passeggero demoralizzato può restare a bordo, libero dagli obblighi di rotta, o andare in rotta sotto il suo veicolo fermo, il che occupa tutta la sua rotta (ASLRB D6.1, D5.311)',
   'screen.vehicleMove.stayPutHint':
     'Inizia la MPh fermo dove si trova: attendi, punta la torretta, spara in Bounding First Fire o usa il lanciafumogeni, poi avvia (1 MP) o termina il movimento (ASLRB D3.3; SK4 3.3.2.2)',
+  'screen.vehicleMove.stayPutHintAsl':
+    'Inizia la sua MPh fermo dov\'è: attesa (Delay), orienta la torretta, spara in Bounding First Fire o usa il lanciafumogeni, poi avvia (1 MP) o termina il movimento (ASLRB D3.3)',
   'screen.vehicleMove.wreck': 'gira sul lato relitto',
   'screen.vehicleMove.wreckHint':
     'Solo un veicolo per schieramento può terminare la MPh in un esagono: fanne proseguire uno, o trasformane uno in relitto (SK4 3.3.2)',
   'screen.vehicleMove.enterAll': 'Entra con tutti gli MP ({mp} MP)',
   'screen.vehicleMove.enterAllHint':
-    'Spendi tutti gli MP rimasti per entrare in questo esagono senza fermarti, così il veicolo può terminare il movimento in Motion (SK4 3.3.2)',
+    'Spendi tutti gli MP rimasti per entrare in questo esagono senza fermarti, così il veicolo può terminare il movimento in Motion ({rule})',
   'screen.vehicleMove.stopFree': 'Fermati (gratis)',
   'screen.vehicleMove.stop': 'Fermati (1 MP)',
   'screen.vehicleMove.stopHint': 'Un veicolo fermo può attendere, e riparte per 1 MP',
@@ -1227,7 +1241,7 @@ export const screen = {
     'Passa prima a questo esagono Banzai, poi scegli i tiratori; {hex} torna di nuovo dopo (SK4 8.1.8.6)',
   'screen.fireWheel.blind': 'Spara a questo esagono (nessun nemico visto)',
   'screen.fireWheel.blindHint':
-    'Area Fire su un esagono dove non vedi nemici: tutto ciò che vi è nascosto viene attaccato a metà FP e rivelato se colpito (SK4 6.4); altrimenti il fuoco va sprecato',
+    'Area Fire su un esagono dove non vedi nemici: tutto ciò che vi è nascosto viene attaccato a metà FP e rivelato se colpito ({rule}); altrimenti il fuoco va sprecato',
   'screen.fireWheel.ftAfvHint':
     "Predesigna l'AFV: un tiro To Kill sulla tabella HE e fiamma (TK 8, ½ a 2 esagoni, +1 CE, +2 scoperto), corazza ignorata; con un risultato pari o inferiore al TK è distrutto (ASLRB C7.5), altrimenti una crew CE subisce un attacco collaterale (SK4 4.2, 7.12)",
   'screen.fireWheel.ftAt': 'Lanciafiamme contro {vehicle}',
@@ -1249,11 +1263,11 @@ export const screen = {
   'screen.fireWheel.rofAgain': 'Spara di nuovo con {weapons} (ROF)',
   'screen.fireWheel.rofHint':
     "L'arma da sola, grazie alla cadenza di tiro mantenuta; un leader che l'ha diretta può dirigerla di nuovo (SK4 1.2.3)",
-  'screen.fireWheel.ftPinned': "Un'unità pinned non può usare un FT (SK1 4.2)",
+  'screen.fireWheel.ftPinned': "Un'unità pinned non può usare un FT ({rule})",
   'screen.fireWheel.ftBy': 'Spara con il lanciafiamme ({unit})',
   'screen.fireWheel.ft': 'Spara con il lanciafiamme',
   'screen.fireWheel.ftHint':
-    'Il FT spara da solo, senza Fire Group né leader (SK1 4.2): scegli il bersaglio, 24 FP a 1 esagono o 12 a 2',
+    'Il FT spara da solo, senza Fire Group né leader ({rule}): scegli il bersaglio, 24 FP a 1 esagono o 12 a 2',
   'screen.fireWheel.addToGroup': 'Aggiungi al Fire Group',
   'screen.fireWheel.noLeaderUndirected': 'Nessun leader (non diretto)',
   'screen.fireWheel.addToGroupHint': 'Spara insieme alle unità dichiarate (solo esagoni adiacenti)',
@@ -1974,8 +1988,6 @@ export const screen = {
   'screen.gunDuel.declareMgFirst': 'Gun Duel, {mgs} ({drm}): spara per primo',
   'screen.gunDuel.declareMgSecond': 'Gun Duel, {mgs} ({drm}): spara dopo',
   'screen.gunDuel.declareMgDrOff': 'Gun Duel, {mgs} ({drm}): spareggio',
-  'screen.gunDuel.hintBff':
-    '{vehicle} dichiara Bounding First Fire prima di spendere MP (DRM di Gun Duel {drm}). Dichiarare un Gun Duel con le unità a cui spara? Un DRM di Gun Duel più basso spara per primo; a parità si spareggia (ASLRB C5.33).',
   'screen.gunDuel.attackShot': '{weapon} {ammo}',
   'screen.gunDuel.attackPf': 'PF ({unit})',
   'screen.gunDuel.bffFirst': 'Gun Duel, {attack} ({drm}): spara per primo',
@@ -2035,9 +2047,9 @@ export const screen = {
   'screen.breach.side': 'Il lato di {hex}',
   'screen.setupTray.title': 'Unità da piazzare',
   'screen.setupTray.setupHint':
-    "Trascina ogni pedina su un esagono verde, oppure fai clic su di essa e poi su un esagono. Un'arma va in un esagono con un'unità del suo gruppo, che poi la porta (anche un leader da solo). Trascina le pedine piazzate per spostarle, o riportale qui per ritirarle; un'unità si porta dietro le sue armi. Fai di nuovo clic su una pila per prendere la pedina successiva, un'arma da sola.",
+    'Seleziona le pedine nel vassoio o nella scheda della pila, poi fai clic su un esagono verde, oppure trascinale lì. Prendere un\'unità include le sue armi. Togli la spunta all\'unità per spostare solo le sue armi. Fai clic più volte su una pila per scorrerne le pedine. Riporta qui una pedina piazzata per toglierla. Esc annulla la selezione.',
   'screen.setupTray.setupGunHint':
-    "Trascina ogni pedina su un esagono verde, oppure fai clic su di essa e poi su un esagono. Un'arma va in un esagono con un'unità del suo gruppo, che poi la porta (anche un leader da solo). Trascina le pedine piazzate per spostarle, o riportale qui per ritirarle; un'unità si porta dietro le sue armi. Fai di nuovo clic su una pila per prendere la pedina successiva, un'arma da sola. Un Gun va con un crew; una volta piazzato, fai clic su un segmento dell'anello intorno al suo esagono per fissarne l'arco di tiro (o clic destro sul suo esagono).",
+    'Seleziona le pedine nel vassoio o nella scheda della pila, poi fai clic su un esagono verde, oppure trascinale lì. Prendere un\'unità include le sue armi. Togli la spunta all\'unità per spostare solo le sue armi. Fai clic più volte su una pila per scorrerne le pedine. Riporta qui una pedina piazzata per toglierla. Esc annulla la selezione. Prendere un Gun seleziona anche il suo crew; togli la spunta a uno dei due per separarli. Fai clic sull\'anello intorno a un Gun piazzato per fissarne l\'arco di tiro.',
   'screen.setupTray.appearHint':
     "Schiera in un esagono verde ogni unità che compare in questo turno: gli esagoni della mappa indicati dalla sua scheda (compare lì, senza bordo da cui entrare). Un'arma va in un esagono con un'unità del suo gruppo, che poi la porta.",
   'screen.setupTray.appearSome':
@@ -2093,18 +2105,8 @@ export const screen = {
   'screen.caFacing.turret':
     "Orientamento della torretta di {unit} in {hex}: fai clic su un segmento dell'anello intorno al suo esagono per puntarne l'arco di tiro lungo quel vertice d'esagono (passa sopra uno per vedere l'anteprima dell'arco).",
   'screen.caFacing.later': 'Più tardi',
-  'screen.setupVehicles.faces': '{vehicle} in {hex}: orientato verso {spine}',
-  'screen.setupVehicles.dugIn': 'interrato',
-  'screen.setupVehicles.face': 'orienta…',
-  'screen.setupVehicles.makeBu': 'metti BU',
-  'screen.setupVehicles.makeCe': 'metti CE',
-  'screen.setupVehicles.digIn': 'interra',
   'screen.setupGuns.entry': '{gun} in {hex}: {arc}',
-  'screen.setupGuns.ca': 'arco di tiro {spine}',
   'screen.setupGuns.needsCa': 'arco di tiro da fissare',
-  'screen.setupGuns.inTow': 'a rimorchio',
-  'screen.setupGuns.enPortee': 'en portee',
-  'screen.setupGuns.hip': 'nascosto (HIP)',
   'screen.hiddenSetup.forces':
     "{rule}: {groups} si schierano nascosti: il motore tiene loro e le loro armi fuori dalla mappa del nemico finché non sparano o muovono, o un'unità nemica entra o tenta di entrare nel loro esagono (o li vede in Open Ground).",
   'screen.hiddenSetup.forcesTerrain':

@@ -54,6 +54,11 @@ export interface PublicProfileDoc {
   notAvailable?: boolean;
   /** The season wreath worn around the picture (`wornWreath`), or none. */
   wreath?: import('./season').WreathId | null;
+  /**
+   * The products this player has shown they own (`users/{uid}/entitlements`), in the order verified: their public
+   * collection. Written by the server with the entitlement.
+   */
+  collection?: string[];
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

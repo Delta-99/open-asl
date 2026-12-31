@@ -1,4 +1,4 @@
-import { cubeNeighbors, type Cube } from '@asl/engine';
+import { cubeNeighbors, type Cube, type HexId, type PieceId, type QueryEnv } from '@asl/engine';
 import type { Mount } from '../common/statics';
 
 /*
@@ -58,6 +58,37 @@ export function nearestSpine(gun: Cube, current: number, target: Cube): number |
   for (let s = 0; s < SPINES; s++) {
     if (!inCoveredArc(gun, s, target)) continue;
     if (best === null || spineChange(current, s) < spineChange(current, best)) best = s;
+  }
+  return best;
+}
+
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * Whether `piece` (a Gun, a vehicle or a weapon it holds) pointing at hexspine `spine` covers hex `target`; the default
+     * is the hex wedge of `inCoveredArc`. Full ASL: a vehicle in Bypass has its own arcs from its CAFP (ASLRB D2.32, D2.321).
+     */
+    'arc.covers': { ctx: { piece: PieceId; spine: number; target: HexId }; value: boolean };
+    /**
+     * The Covered Arc change of `piece` from hexspine `from` to `to` as Case A counts it; the default is `spineChange`. Full
+     * ASL: a vehicle in Bypass counts Target Facings moved, plus one to or through a side one (ASLRB D2.321).
+     */
+    'arc.change': { ctx: { piece: PieceId; from: number; to: number }; value: number };
+  }
+}
+
+/** `inCoveredArc` for `piece` at `gun`, a rule permitting (`'arc.covers'`): the Starter Kit's wedge unless full ASL says otherwise. */
+export const pieceCovers = (env: QueryEnv, piece: PieceId, gun: Cube, spine: number, target: Cube, targetHex: HexId): boolean =>
+  env.query('arc.covers', { piece, spine, target: targetHex }, inCoveredArc(gun, spine, target));
+/** `spineChange` for `piece` (`'arc.change'`). */
+export const pieceArcChange = (env: QueryEnv, piece: PieceId, from: number, to: number): number => env.query('arc.change', { piece, from, to }, spineChange(from, to));
+/** `nearestSpine` for `piece`: the spine covering `target` with the least change (`pieceCovers`, `pieceArcChange`), else the fewest hexspines. */
+export function pieceNearestSpine(env: QueryEnv, piece: PieceId, gun: Cube, current: number, target: Cube, targetHex: HexId): number | null {
+  let best: number | null = null;
+  const key = (s: number) => pieceArcChange(env, piece, current, s) * 10 + spineChange(current, s);
+  for (let s = 0; s < SPINES; s++) {
+    if (!pieceCovers(env, piece, gun, s, target, targetHex)) continue;
+    if (best === null || key(s) < key(best)) best = s;
   }
   return best;
 }

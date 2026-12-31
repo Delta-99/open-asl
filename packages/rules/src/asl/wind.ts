@@ -1,6 +1,7 @@
 import type { Ctx, HexId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { adjacentLoc, hexOfLoc, locOf, parseLoc, type LocId } from '../common/location';
 import { defOf, statics } from '../common/pieces';
+import { weatherOf } from '../sk1/weather';
 import type { Ec } from '../common/statics';
 import { mod6, sideToward } from '../common/hexCorners';
 import { insideDepiction, interiorBuildingHex } from './levels';
@@ -51,6 +52,20 @@ export interface WindState {
 export const EC_DRM: Record<Ec, number> = { snow: -3, mud: -3, wet: -2, moist: -1, moderate: 0, dry: 1, veryDry: 2 };
 export const EC_NAME: Record<Ec, string> = { snow: 'Snow', mud: 'Mud', wet: 'Wet', moist: 'Moist', moderate: 'Moderate', dry: 'Dry', veryDry: 'Very Dry' };
 export const WIND_NAME: Record<WindForce, string> = { none: 'No Wind', breeze: 'Mild Breeze', heavy: 'Heavy Winds' };
+
+/**
+ * The EC the scenario's weather fixes (ASLRB E3.6 "EC are always 'Mud'"; E3.72 "always 'Wet' unless Deep-Snow/Extreme-Winter";
+ * E3.73, E3.74 "always 'Snow'"; E3.713 Falling Snow "Moist (unless Ground/Deep Snow)"), or null.
+ */
+export function weatherEc(env: QueryEnv): Ec | null {
+  const w = weatherOf(env);
+  const extreme = statics(env).scenario.ssr.some((s) => s.module === 'extreme-winter');
+  if (w.ground === 'deepSnow' || extreme) return 'snow';
+  if (w.ground === 'snow') return 'wet';
+  if (w.ground === 'mud') return 'mud';
+  if (w.sky === 'fallingSnow') return 'moist';
+  return null;
+}
 
 /** The EC Chart's month drm (B25.5). */
 export function ecMonthDrm(month: number): number {
@@ -218,6 +233,12 @@ export const aslWindModule: RuleModule = {
       priority: -5,
       run(ctx) {
         const sc = statics(ctx).scenario;
+        // E3.6, E3.72-E3.74, E3.713: the weather sets the EC, with no dr.
+        const byWeather = weatherEc(ctx);
+        if (byWeather) {
+          ctx.emit('asl.ec.set', { ec: { ec: byWeather, drm: EC_DRM[byWeather] } });
+          return;
+        }
         if (sc.ec) {
           ctx.emit('asl.ec.set', { ec: { ec: sc.ec, drm: EC_DRM[sc.ec] } });
           return;

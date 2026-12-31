@@ -25,6 +25,17 @@ function redrawnTo(sc: ArtScenario, terrain: string): string | undefined {
 }
 
 /**
+ * Whether an SSR makes a printed terrain's depiction a hill (LMA7 SSR 1: "the fields are in fact hills"). The pixel LOS
+ * reads that art as the hill's ground and its edge as the Crest Line (SK4 1.1.1, 3.2.1), so it must stay drawn.
+ */
+function raisedArt(sc: ArtScenario, terrain: string): boolean {
+  return sc.ssr.some((s) => {
+    const p = s.params as { terrain?: Record<string, string>; elevation?: number } | undefined;
+    return s.module === 'redraw-terrain' && !!p?.elevation && !!p.terrain?.[terrain];
+  });
+}
+
+/**
  * The board art a scenario's board is drawn with, bottom layer first, as asset paths. The rules in play pick it, so the
  * map shows the terrain the game plays:
  * - PTO Terrain (SK4 8.2) draws the board's PTO art: woods as jungle, brush as bamboo, orchards as palm trees, grain as
@@ -36,7 +47,8 @@ function redrawnTo(sc: ArtScenario, terrain: string): string | undefined {
  * - Snow on the ground (the scenario's starting weather) draws the winter art: grain gone, orchards bare.
  * - Otherwise grain out of season (SK1: Open Ground outside June–September, or by SSR), or grain an SSR makes open
  *   ground, is covered by the grain overlay; orchards out of season (April–October, or by SSR) by the orchard overlay.
- *   Terrain an SSR redraws as something else keeps its art and gets the scenario's own overlay, if any.
+ *   Terrain an SSR redraws as something else keeps its art and gets the scenario's own overlay, if any. Grain an SSR
+ *   makes a hill keeps its art in any month: the field drawing is the hill the LOS is traced over.
  * - The board entry's `art` adds what no rule picks: a scenario map drawn as its own base, and scenario overlays.
  * A layer the board does not have is left out.
  */
@@ -49,12 +61,12 @@ export function boardArtLayers(sc: ArtScenario, entry: Pick<BoardEntry, 'board' 
   const ptoParams = pto?.params as { roads?: boolean; light?: boolean; interiorDense?: boolean } | undefined;
   // `interiorDense`: "Interior jungle hexes are Dense jungle; all other jungle hexes are Light jungle".
   const ptoArt = !!pto && !ptoParams?.roads && !ptoParams?.light && !ptoParams?.interiorDense;
-  const ruled = ptoArt ? 'pto' : !pto && sc.weather?.ground === 'snow' ? 'winter' : undefined;
+  const ruled = ptoArt ? 'pto' : !pto && (sc.weather?.ground === 'snow' || sc.weather?.ground === 'deepSnow') ? 'winter' : undefined;
   const variant = [entry.art?.base, ruled].find((v) => v && have.has(v));
   const out = [variant ? at(variant) : base];
   if (!variant && !pto) {
     const grain = redrawnTo(sc, 'grain');
-    if (grain ? BARE.has(grain) : !scenarioGrainInSeason(sc)) out.push('grain-oos');
+    if (!raisedArt(sc, 'grain') && (grain ? BARE.has(grain) : !scenarioGrainInSeason(sc))) out.push('grain-oos');
     if (!redrawnTo(sc, 'orchard') && !scenarioOrchardsInSeason(sc)) out.push('orchard-oos');
   }
   for (const o of entry.art?.overlays ?? []) out.push(o);

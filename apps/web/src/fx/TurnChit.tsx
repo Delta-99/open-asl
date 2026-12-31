@@ -1,7 +1,7 @@
 import type { SideId } from '@asl/engine';
 
 /** Counter stock colours of the Starter Kit nationalities (sampled from the counter art). */
-const STOCK: Record<string, string> = { am: '#ebf0b3', ge: '#d3ebfb', ru: '#eed1a3', br: '#e5cea0', al: '#bfe3c4', it: '#d2d6d8', ja: '#f3d867' };
+const STOCK: Record<string, string> = { am: '#ebf0b3', ge: '#d3ebfb', ru: '#eed1a3', br: '#e5cea0', al: '#bfe3c4', it: '#d2d6d8', ja: '#f3d867', ch: '#d2e6f0' };
 /** The stock colour of a nationality's counters (a neutral card for one without its own). */
 export const chitStock = (nationality: string) => STOCK[nationality] ?? '#e5e2d0';
 
@@ -41,6 +41,16 @@ export function Emblem({ side }: { side: SideId }) {
           ))}
         </g>
       );
+    case 'ch':
+      // A white twelve-rayed sun on blue, the mark of the Chinese counters.
+      return (
+        <g>
+          <circle r="21" fill="#1c3f94" stroke="#111" strokeWidth="1.5" />
+          <path d={sun(17, 9.5)} fill="#fff" />
+          <circle r="8.6" fill="#1c3f94" />
+          <circle r="7.2" fill="#fff" />
+        </g>
+      );
     case 'ja':
       // The red disc of the Japanese scenario cards.
       return <circle r="19" fill="#c8102e" stroke="#111" strokeWidth="1.5" />;
@@ -51,6 +61,17 @@ export function Emblem({ side }: { side: SideId }) {
         </text>
       );
   }
+}
+
+/** A sun of twelve triangular rays, tips at `r`, bases on a circle of `base`. */
+function sun(r: number, base: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (-90 + i * 15) * (Math.PI / 180);
+    const rr = i % 2 === 0 ? r : base;
+    pts.push(`${(Math.cos(a) * rr).toFixed(2)},${(Math.sin(a) * rr).toFixed(2)}`);
+  }
+  return `M${pts.join(' L')} Z`;
 }
 
 function star(r: number): string {

@@ -853,7 +853,7 @@ export const SK_S31: ScenarioDef = {
     '(Only hexrows T-GG are playable)',
     'Engine note: the Embankment Railroad depiction is taken as the line through its hexes’ centre dots; a LOS crossing it at a hex adjacent to neither end is blocked.',
   ],
-  boards: [{ board: 'x', position: '0,0', columns: S31_ROWS }],
+  boards: [{ board: 'x', position: '0,0', columns: S31_ROWS, art: { overlays: ['s31'] } }],
   turns: 6,
   halfFinalTurn: true,
   month: 7,
@@ -1034,7 +1034,7 @@ export const SK_S32: ScenarioDef = {
  * so their GG hexrows meet. y is listed first, so the half hexes they share keep y's names (the VC counts from yFF5).
  */
 const S33_BOARDS: ScenarioDef['boards'] = [
-  { board: 'y', position: '1,0', rotation: 180, columns: ['Z', 'GG'] },
+  { board: 'y', position: '1,0', rotation: 180, columns: ['Z', 'GG'], art: { overlays: ['s33'] } },
   { board: 'u', position: '0,0', columns: ['Z', 'GG'] },
 ];
 const S33_MAP = buildMap(
@@ -1265,7 +1265,7 @@ export const SK_S35: ScenarioDef = {
     '(Only hexrows A-P are playable)',
     'Engine note: a shellhole hex is always entered at 2 MF (the 1 MF entry as Open Ground is not offered). The Russian balance option replaces the 9-1 of the Turn 4 reinforcements.',
   ],
-  boards: [{ board: 'z', position: '0,0', columns: S35_ROWS }],
+  boards: [{ board: 'z', position: '0,0', columns: S35_ROWS, art: { overlays: ['s35'] } }],
   compass: Y_PORTRAIT,
   turns: 7,
   halfFinalTurn: false,

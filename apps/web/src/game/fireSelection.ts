@@ -1,7 +1,8 @@
-import type { HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
+import type { GameState, HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
 import type { FireMode } from '@asl/rules';
-import { UNKNOWN_DEF_ID, defOf, heroOwnFpForfeit, enemyVehicleAt, fireGroupContiguous, fireMarker, firedMarker, hexOf, hexOfLoc, isCz, isGoodOrder, isRofShot, leaderSwBar, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle, vehicleIfe } from '@asl/rules';
+import { UNKNOWN_DEF_ID, chargedAfphIllegal, defOf, heroOwnFpForfeit, enemyVehicleAt, fireGroupContiguous, fireMarker, firedMarker, hexOf, hexOfLoc, isCz, isGoodOrder, isRofShot, leaderSwBar, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle, vehicleIfe, vehicleMgOf, vehicleMgUnavailable } from '@asl/rules';
 import { t, type MessageKey } from '../i18n';
+import { wreckTargetAt } from './wreckUi';
 
 /**
  * What a click on an own stack picks up in a fire phase, so the stack is ready to shoot as
@@ -25,7 +26,10 @@ export function fireSelectable(env: QueryEnv, here: Piece[], opts: { firstFire: 
   const isDc = (sw: Piece) => (defOf(env, sw) as { type?: string }).type === 'DC';
   // An ATR is both: its "Fire ATR" entry at a vehicle, and a 1 FP SW firing with its unit at Infantry (SK4 4.4.4).
   const isAtr = (sw: Piece) => (defOf(env, sw) as { type?: string }).type === 'ATR';
-  const swReady = (p: Piece) => swHeldBy(env.state, p.id).filter((sw) => !sw.tags['malf'] && (!ordnanceOf(env, sw) || isAtr(sw)) && !isDc(sw) && !done(sw)).map((sw) => sw.id);
+  // A vehicle's MG is picked only when its crew may fire it now (the AAMG Crew Exposed; full ASL, a secondary AAMG only by a
+  // Passenger, U.S. Vehicle Note E): the others are greyed on its own entries, and would make the whole attack illegal.
+  const crewMayFire = (sw: Piece) => !vehicleMgOf(env, sw.id) || !vehicleMgUnavailable(env, sw.id);
+  const swReady = (p: Piece) => swHeldBy(env.state, p.id).filter((sw) => !sw.tags['malf'] && (!ordnanceOf(env, sw) || isAtr(sw)) && !isDc(sw) && !done(sw) && crewMayFire(sw)).map((sw) => sw.id);
   // A unit that has fired keeps offering the SW it has not fired, and one that kept its Rate of Fire (left
   // unmarked, SK1 1.2.4): a squad may fire its own FP and its SW in separate attacks (SK1 3.2, 4.2; player
   // report 2026-11-06: a Para's FT after the squad fired). The rules judge whether its holder still may.
@@ -34,8 +38,9 @@ export function fireSelectable(env: QueryEnv, here: Piece[], opts: { firstFire: 
   const ifeReady = (p: Piece) => !!vehicleIfe(env, p) && !p.tags['malf'] && !p.tags['maDisabled'];
   const pick = (ps: Piece[]) =>
     ps.filter((p) => isGoodOrder(env, p)).flatMap((p) => (!done(p) && (!vehicle(env, p) || ifeReady(p)) ? [p.id, ...swReady(p)] : swReady(p)));
-  // Concealment "?" counters are never firers (ASLRB A12.1) and have no combat counter def.
-  const units = here.filter((p) => !isCz(p));
+  // Concealment "?" counters are never firers (ASLRB A12.1) and have no combat counter def; nor is a Horse, which has no
+  // FP of its own (ASLRB A13.7).
+  const units = here.filter((p) => !isCz(p) && defOf(env, p).kind !== 'horse');
   // Beside Infantry that may fire, a vehicle and the weapons it holds stay out: its MG/IFE form Fire Groups only with
   // each other (SK4 3.2), and it fires from its own entries (MA, MGs, IFE + MGs). A vehicle alone in the hex is picked up.
   const infantry = pick(units.filter((p) => !vehicle(env, p)));
@@ -107,6 +112,18 @@ export function addToGroupBlocked(env: QueryEnv, selected: Iterable<PieceId>, ow
     return !!p && (p.loc.kind === 'held' || !smc(env, p));
   });
   return fireGroupContiguous(env, firers) ? null : t('game.fireSelection.notAdjacent');
+}
+
+/**
+ * What a stack's "Fire" entry declares: the stack's chosen firers `units` (out of `own`, the stack's), and, when the selection
+ * takes in this stack, its firers in other hexes too: a Fire Group across Locations (ASLRB A7.5), a vehicle's MGs or a
+ * Carrier B's BATR joining it (D6.64; C13.24 "may be used as part of a FG"), as the selection's preview counts them.
+ */
+export function fireEntryIds(state: GameState, units: PieceId[], own: PieceId[], selected: Iterable<PieceId>, side: SideId): PieceId[] {
+  const sel = [...selected];
+  if (!sel.some((id) => own.includes(id))) return units;
+  const elsewhere = sel.filter((id) => !own.includes(id) && !units.includes(id) && state.pieces[id]?.side === side && state.pieces[id]?.loc.kind !== 'eliminated');
+  return [...units, ...elsewhere];
 }
 
 /**
@@ -215,5 +232,24 @@ export function aimsAt(env: QueryEnv, hex: HexId, side: SideId, special: { targe
   const enemyThere = Object.values(env.state.pieces).filter((p) => p.side !== side && p.loc.kind === 'hex' && p.loc.hex === hex);
   if (enemyThere.some((p) => p.defId === UNKNOWN_DEF_ID)) return true;
   if (personnelInHex(env, hex).some((p) => p.side !== side)) return true;
+  // Full ASL: a non-burning wreck of either side is a Vehicle Target Type target (ASLRB D10.1).
+  if (special?.targetType === 'VTT' && wreckTargetAt(env, hex, side)) return true;
   return !!enemyVehicleAt(env, hex, side) && (special ? special.targetType === 'VTT' : true);
+}
+
+/** A click with an Infantry Target Type shot lined up at a hex where only a vehicle could be meant: that takes the Vehicle Target Type (SK4 3.2.4). */
+export const needsVehicleShot = (env: QueryEnv, hex: HexId, side: SideId, special: { targetType: string } | null): boolean =>
+  special?.targetType === 'ITT' && !aimsAt(env, hex, side, special) && !!enemyVehicleAt(env, hex, side);
+
+/**
+ * Why the stack's "Fire" entry is greyed when nothing in it may fire this phase because its units declared a Cavalry Charge
+ * (ASLRB A13.61: no attack in the ensuing AFPh, even if dismounted), or null.
+ */
+export function stackFireBar(env: QueryEnv, here: Piece[], phase: string): string | null {
+  if (phase !== 'AFPh') return null;
+  for (const p of here) {
+    const why = chargedAfphIllegal(env, p.id);
+    if (why) return why;
+  }
+  return null;
 }

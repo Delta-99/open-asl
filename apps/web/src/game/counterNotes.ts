@@ -105,6 +105,7 @@ export function counterNotes(d: CounterDef): string[] {
   }
   if (d.kind === 'vehicle') return vehicleNotes(d);
   if (d.kind === 'unknown') return [t('game.counterNotes.unknown')];
+  if (d.kind === 'horse') return [t('game.counterNotes.horse', { mf: d.mf })];
   if (d.kind === 'leader') {
     const n = [t('game.counterNotes.morale', { morale: d.morale }), t('game.counterNotes.leadership', { drm: `${d.leadership > 0 ? '+' : ''}${d.leadership}` }), t('game.counterNotes.selfRallies')];
     // The broken side's Morale is always given, equal or not: a broken unit rallies and takes MC on it (SK1 3.1).
@@ -157,5 +158,7 @@ function vehicleNotes(d: VehicleDef): string[] {
   if (d.targetSize !== 'normal') n.push(t(SIZE_NAME[d.targetSize]));
   if (d.openTopped) n.push(t('game.counterNotes.openTopped'));
   n.push(t('game.counterNotes.crewMorale', { morale: d.crewMorale }), t('game.counterNotes.ce', { drm: d.ceDrm }));
+  // "CE: +3F" (ASLRB D5.31; German Vehicle Note G): the CE DRM through its front Target Facing.
+  if (d.ceFrontDrm) n.push(t('game.counterNotes.ceFront', { drm: d.ceFrontDrm }));
   return n;
 }

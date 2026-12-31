@@ -1,3 +1,4 @@
+import { EXTENSIONS } from './extensions';
 /**
  * The products scenario cards come from. Scenarios name one by id (`ScenarioDef.product`);
  * the lobby filters by it. Add a product here before encoding its scenarios.
@@ -13,7 +14,24 @@ export interface ProductDef {
   publisher: string;
   /** Four-digit year of first publication, when known. */
   year?: number;
+  /**
+   * Its scenarios are played only by accounts that have shown they own the printed product (a question answered from its
+   * rulebook, once); in a game between people, by every player.
+   */
+  ownership?: 'verified';
+  /** Where the printed product is sold: every screen that asks for proof of ownership links here. */
+  buyUrl?: string;
+  /**
+   * Not playable yet: sold now, so a player can have it in hand by the time it opens. Its ownership cannot be verified
+   * until then.
+   */
+  status?: 'coming-soon';
+  /** What the box holds, for a product whose scenarios are not encoded yet (the collection counts the others). */
+  contents?: { scenarios: number; campaignGames: number };
 }
+
+/** The box art of a product that needs proof of ownership: a deployment asset, absent from a self-hosted build. */
+export const productCoverPath = (id: string): string => `products/${id}.jpg`;
 
 export const SERIES_NAME: Record<ProductSeries, string> = {
   'starter-kit': 'Starter Kits',
@@ -39,6 +57,10 @@ export const PRODUCTS: ProductDef[] = [
   { id: 'sk-bp2', name: 'ASL Starter Kit Bonus Pack #2', short: 'SK BP2', series: 'starter-kit', publisher: MMP },
   /** Scenario cards MMP publishes free at mmpgamers.com/aslsk-downloads-ezp-6. */
   { id: 'sk-dl', name: 'ASL Starter Kit downloads (free from MMP)', short: 'SK DL', series: 'starter-kit', publisher: MMP },
+  // Historical modules
+  { id: 'dae', name: 'Decision at Elst', short: 'DaE', series: 'historical', publisher: MMP, year: 2014, ownership: 'verified', status: 'coming-soon', buyUrl: 'https://mmpgamers.com/decision-at-elst-p-13', contents: { scenarios: 4, campaignGames: 1 } },
+  // The historical modules installed with this build (`extensions.ts`).
+  ...EXTENSIONS.flatMap((e) => e.products ?? []),
   // Core modules
   { id: 'bv', name: 'Beyond Valor', short: 'BV', series: 'core', publisher: AH, year: 1985 },
   { id: 'pb', name: 'Paratrooper', short: 'PB', series: 'core', publisher: AH, year: 1986 },
@@ -64,3 +86,13 @@ export const PRODUCTS: ProductDef[] = [
 ];
 
 export const productById = (id: string | undefined): ProductDef | undefined => PRODUCTS.find((p) => p.id === id);
+
+/** The products a player shows they own to play (`ownership: 'verified'`): the collection's store, in catalogue order. */
+export const COLLECTIBLE_PRODUCTS: ProductDef[] = PRODUCTS.filter((p) => p.ownership === 'verified');
+
+/** Whether a product's ownership can be verified now (it is not coming soon). */
+export const verifiable = (p: ProductDef | undefined): boolean => p?.ownership === 'verified' && p.status !== 'coming-soon';
+
+/** The product a scenario's players must have shown they own, if any (`ProductDef.ownership`). */
+export const ownershipProduct = (scenario: { product?: string }): string | undefined =>
+  productById(scenario.product)?.ownership === 'verified' ? scenario.product : undefined;

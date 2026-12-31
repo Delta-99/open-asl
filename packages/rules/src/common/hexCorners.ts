@@ -108,9 +108,12 @@ export function cornerName(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex
   return [hs[0], hs[1]].sort() as [HexId, HexId];
 }
 
-/** "R3-S4-R4": a corner of `hex` written as the rulebook does, the hex itself first, without board letters. */
-export function cornerLabel(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex' | 'offboard'>, hex: HexId, k: number): string {
-  const short = (h: HexId) => map.hex(h)?.colLabel !== undefined ? `${map.hex(h)!.colLabel}${map.hex(h)!.row}` : h.replace(/^[a-z]+/, '');
+/**
+ * "R3-S4-R4": a corner of `hex` written as the rulebook does, the hex itself first, without board letters; or with each hex
+ * named by `name` (the log's naming, which keeps the board letter where the map has more than one board).
+ */
+export function cornerLabel(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex' | 'offboard'>, hex: HexId, k: number, name?: (h: HexId) => string): string {
+  const short = (h: HexId) => (name ? name(h) : map.hex(h)?.colLabel !== undefined ? `${map.hex(h)!.colLabel}${map.hex(h)!.row}` : h.replace(/^[a-z]+/, ''));
   const hs = [sideHex(map, hex, k - 1), sideHex(map, hex, k)];
   return [hex, ...hs].map((h) => (h ? short(h) : '?')).join('-');
 }

@@ -25,7 +25,7 @@ declare module '@asl/engine' {
 const MG_RANGE: Record<VehicleMgKind, number> = { bmg: 8, cmg: 12, aamg: 8, rmg: 8 };
 
 /** The vehicular MG defs of a vehicle def (the content package registers them as counters). */
-export function vehicleMgDefs(d: { id: string; nationality: string; mg: { bmg?: number; bmgFixed?: boolean; cmg?: number; aamg?: number; rmg?: number }; maMg?: { mg: 'bmg' | 'cmg'; rof?: number } }): SwDef[] {
+export function vehicleMgDefs(d: { id: string; nationality: string; mg: { bmg?: number; bmgFixed?: boolean; cmg?: number; aamg?: number; rmg?: number; aamgSecondary?: number[] }; maMg?: { mg: 'bmg' | 'cmg' | 'aamg'; rof?: number } }): SwDef[] {
   const out: SwDef[] = [];
   const add = (kind: VehicleMgKind, type: SwDef['type'], fp: number | undefined, fixedMount = false) => {
     if (fp === undefined || fp <= 0) return;
@@ -37,7 +37,30 @@ export function vehicleMgDefs(d: { id: string; nationality: string; mg: { bmg?: 
   add('cmg', 'CMG', d.mg.cmg);
   add('aamg', 'AAMG', d.mg.aamg);
   add('rmg', 'RMG', d.mg.rmg);
+  // Full ASL: each secondary AAMG is a MG of its own (ASLRB U.S. Multi-Applicable Vehicle Notes H, I); none in the Starter Kit.
+  (d.mg.aamgSecondary ?? []).forEach((fp, i) => {
+    if (fp > 0) out.push({ id: secondaryAamgDefId(d.id, i), nationality: d.nationality, kind: 'sw', type: 'AAMG', fp, range: MG_RANGE.aamg, pp: 0, fixed: true, secondaryAamg: true, b: 12, repair: 1 });
+  });
   return out;
+}
+
+/** The def id of a vehicle's `i`-th secondary AAMG (0-based): `<vehicle>.aamg2`, `<vehicle>.aamg3`. */
+export const secondaryAamgDefId = (vehicleDefId: string, i: number) => `${vehicleDefId}.aamg${i + 2}`;
+
+/**
+ * The MG defs of a vehicle's optional armament (ASLRB D1.84: "Some vehicles have different armament assortments"; the Chapter
+ * H Listing's "Opt" MG factors): an AAMG, BMG or RMG the printed counter lacks. A scenario OB that shows the vehicle with that
+ * armament gives it the MG piece (`withSw: ['ge.pzivh.aamg']`); a vehicle without it has none.
+ */
+export function optionalMgDefs(d: { id: string; nationality: string; mg: { bmg?: number; cmg?: number; aamg?: number; rmg?: number }; optionalArmament?: { weapon: string; fp?: number }[]; maMg?: { mg: 'bmg' | 'cmg' | 'aamg'; rof?: number } }): SwDef[] {
+  const kinds: Record<string, VehicleMgKind> = { AAMG: 'aamg', BMG: 'bmg', RMG: 'rmg' };
+  const mg: Partial<Record<VehicleMgKind, number>> = {};
+  for (const o of d.optionalArmament ?? []) {
+    const kind = kinds[o.weapon.split(' ')[0]!];
+    if (kind && o.fp && d.mg[kind] === undefined) mg[kind] = o.fp;
+  }
+  // An optional MG that is the MA fires with the MA's printed ROF (British Vehicle Note I).
+  return vehicleMgDefs({ id: d.id, nationality: d.nationality, mg, ...(d.maMg ? { maMg: d.maMg } : {}) });
 }
 
 const isBuildingHex = (env: QueryEnv, hex: HexId) => !!statics(env).map.hex(hex)?.buildingId;
@@ -96,6 +119,8 @@ function placeVehicle(ctx: Ctx, id: PieceId, spec: NonNullable<SetupAction['vehi
   const tags: Record<string, number | boolean> = { [T3.vca]: spec.vca, [T2.ca]: d.turret === 'NT' ? spec.vca : (spec.tca ?? spec.vca) };
   // An unarmored vehicle has no CE status (ASLRB D5.3): a CE asked for at setup is ignored.
   if ((spec.ce ?? d.openTopped) && !ctx.query('vehicle.cannotCe', { vehicle: id }, null)) tags[T3.ce] = true;
+  // A vehicle that may never be Buttoned Up starts CE (full ASL: a Carrier, ASLRB D6.84).
+  else if (ctx.query('vehicle.cannotBu', { vehicle: id }, null)) tags[T3.ce] = true;
   if (spec.dugIn) tags[T3.dugIn] = true;
   // All vehicles that start offboard start in Motion (SK4 3.3.2), and those a fixed setup starts in Motion.
   const motion = p.loc.kind === 'offboard' || !!spec.motion;

@@ -1,4 +1,4 @@
-import { HexGridMap, SK4_TERRAIN, type BoardPlacement, type HexGridMapOptions, type HexTerrainSpec, type MapHex } from '@asl/rules';
+import { HexGridMap, SK4_TERRAIN, type BoardPlacement, type BoardShape, type HexGridMapOptions, type HexTerrainSpec, type MapHex } from '@asl/rules';
 import boards from './generated/boards.json';
 import { BUILDING_LEVELS } from './buildingLevels';
 import { LOS_M } from './generated/los-m';
@@ -18,27 +18,38 @@ interface BoardJson {
   roadHexsides: [string, string][];
 }
 
+/** Private sheets can arrive with a session without entering the public board catalog. */
+export interface BoardSource extends BoardJson {
+  raster: RasterSource;
+  hexsideTerrain?: HexGridMapOptions['hexsideTerrain'];
+}
+
 const BOARDS = boards as unknown as Record<string, BoardJson>;
 /** The feature of a hex a path an SSR draws runs through (SK4 8.2.1). */
 const SSR_PATH = 'path:ssr';
 const RASTERS: Record<string, RasterSource> = { m: LOS_M, n: LOS_N, o: LOS_O, t: LOS_T, u: LOS_U, v: LOS_V, w: LOS_W, x: LOS_X, y: LOS_Y, z: LOS_Z };
 const decoded = new Map<string, BoardRaster>();
 
-/**
- * Pixels where VASL's LOS raster misses terrain the board art shows: [x, y, terrain code]. The raster is half the art's
- * resolution, so a building corner can come out a pixel short.
- * - Board y N5: the stone building's south-east roof corner reaches one raster pixel further than VASL records, so the
- *   yL7–yP4 line crosses roof on both sides of it and is blocked (A6.1), as on the printed board art.
- */
-const RASTER_CORRECTIONS: Record<string, [x: number, y: number, code: number][]> = {
-  y: [[749, 341, 40]],
-};
-
 export const availableBoards = () => Object.keys(BOARDS).sort();
+
+/**
+ * Historical sheets that are not bundled with the app, registered where their data is at hand (the server, a test, a
+ * client that has fetched it). `buildMap` and the scenario data helpers read a registered sheet like a bundled board.
+ */
+const REGISTERED: Record<string, BoardSource> = {};
+const REGISTERED_SHAPE: Record<string, BoardShape> = {};
+export function registerBoardSource(id: string, source: BoardSource, shape?: BoardShape): void {
+  REGISTERED[id] = source;
+  if (shape) REGISTERED_SHAPE[id] = shape;
+}
+export const registeredBoardSource = (id: string): BoardSource | undefined => REGISTERED[id];
+/** Every board registered at run time, so a separately loaded runtime can be given the same ones. */
+export const registeredBoards = (): { id: string; source: BoardSource; shape?: BoardShape }[] =>
+  Object.keys(REGISTERED).map((id) => ({ id, source: REGISTERED[id]!, ...(REGISTERED_SHAPE[id] ? { shape: REGISTERED_SHAPE[id] } : {}) }));
 
 /** A board's hexes as recorded: id (with board letter) → terrain spec. For scenario data helpers. */
 export const boardHexes = (board: string): Record<string, HexTerrainSpec> => {
-  const b = BOARDS[board];
+  const b = BOARDS[board] ?? REGISTERED[board];
   if (!b) throw new Error(`Unknown board ${board}`);
   return b.hexes;
 };
@@ -49,15 +60,14 @@ function raster(board: string): BoardRaster {
     const src = RASTERS[board];
     if (!src) throw new Error(`No LOS raster for board ${board}`);
     r = decodeRaster(board, src);
-    for (const [x, y, code] of RASTER_CORRECTIONS[board] ?? []) r.terrain[y * r.w + x] = code;
     decoded.set(board, r);
   }
   return r;
 }
 
 /** A board's raster without its elevation layer: the board played flat (SSR "Hills do not exist"). */
-function flatRaster(board: string): BoardRaster {
-  const { elevation: _elevation, ...rest } = raster(board);
+function flatRaster(grid: BoardRaster): BoardRaster {
+  const { elevation: _elevation, ...rest } = grid;
   return rest;
 }
 
@@ -80,7 +90,7 @@ const hasRoad = (h: HexTerrainSpec | undefined) => !!h?.features?.some((f) => f.
  * turns west and south). Two roads that merely run along the seam keep their own hexsides and are not joined.
  */
 function seamRoads(placements: readonly BoardPlacement[], terrain: Record<string, HexTerrainSpec>, roads: [string, string][]): [string, string][] {
-  const grid = new HexGridMap({ boards: placements.map(({ board, x, y, rotation }) => ({ board, x, y, ...(rotation ? { rotation } : {}) })), terrain, roadHexsides: roads, losEffect: () => 'none' });
+  const grid = new HexGridMap({ boards: placements.map(({ board, x, y, rotation, shape }) => ({ board, x, y, shape, ...(rotation ? { rotation } : {}) })), terrain, roadHexsides: roads, losEffect: () => 'none' });
   const boardOf = (id: string) => grid.hex(id)?.board;
   const ownRoads = (id: string) => grid.neighbors(id).filter((n) => boardOf(n) === boardOf(id) && grid.roadHexside(id, n));
   const deadEnd = (id: string) => ownRoads(id).length <= 1;
@@ -221,9 +231,10 @@ export interface PtoMapOptions {
  * when `los: 'grid'`).
  */
 export function buildMap(
-  placements: BoardPlacement[],
+  given: BoardPlacement[],
   opts: {
     los?: 'pixel' | 'grid';
+    sources?: Record<string, BoardSource>;
     compass?: HexGridMapOptions['compass'];
     offboardTerrain?: boolean;
     /** SSR terrain that is another terrain in every respect: printed id → id, `bareOnly` for hexes with no other feature. */
@@ -250,13 +261,18 @@ export function buildMap(
     pto?: boolean | PtoMapOptions;
   } = {},
 ): HexGridMap {
+  const placements = given.map((p) => (p.shape || !REGISTERED_SHAPE[p.board] ? p : { ...p, shape: REGISTERED_SHAPE[p.board] }));
   const terrain: Record<string, HexTerrainSpec> = {};
   let roads: [string, string][] = [];
+  const hexsideTerrain: NonNullable<HexGridMapOptions['hexsideTerrain']> = [];
   for (const p of placements) {
-    const b = BOARDS[p.board];
+    const source = opts.sources?.[p.board] ?? REGISTERED[p.board];
+    const b = source ?? BOARDS[p.board];
     if (!b) throw new Error(`Unknown board ${p.board}`);
     Object.assign(terrain, b.hexes);
-    roads.push(...b.roadHexsides, ...cornerRoads(p.board));
+    roads.push(...b.roadHexsides);
+    if (source) hexsideTerrain.push(...source.hexsideTerrain ?? []);
+    else roads.push(...cornerRoads(p.board));
     addBuildingLevels(terrain, p.board);
   }
   if (placements.length > 1) roads.push(...seamRoads(placements, terrain, roads));
@@ -322,7 +338,9 @@ export function buildMap(
         ...(isBuildingTerrain(to) ? spec : kept),
         terrain: to,
         ...(r.nonInherent ? { features: [...(spec.features ?? []), NON_INHERENT] } : {}),
-        ...(r.elevation !== undefined ? { elevation: Math.max(spec.elevation ?? 0, r.elevation) } : {}),
+        // A Water Obstacle is one level beneath the surrounding terrain (ASLRB B21.2): a level below ground replaces the
+        // hex's own; a hill (LMA7) raises it.
+        ...(r.elevation !== undefined ? { elevation: r.elevation < 0 ? r.elevation : Math.max(spec.elevation ?? 0, r.elevation) } : {}),
       };
     }
   }
@@ -359,7 +377,11 @@ export function buildMap(
   const pixel =
     opts.los !== 'grid'
       ? pixelTracers(
-          placements.map((p) => ({ raster: flat ? flatRaster(p.board) : raster(p.board), x: p.x, y: p.y, ...(p.rotation ? { rotation: p.rotation } : {}) })),
+          placements.map((p) => {
+            const source = opts.sources?.[p.board] ?? REGISTERED[p.board];
+            const grid = source ? decodeRaster(p.board, source.raster) : raster(p.board);
+            return { ...p, raster: flat ? flatRaster(grid) : grid };
+          }),
           {
             hinderingArt,
             inherentObstacle,
@@ -378,11 +400,12 @@ export function buildMap(
     boards: placements,
     terrain,
     roadHexsides: openRoads,
+    hexsideTerrain,
     ...(paths.length ? { pathHexsides: paths } : {}),
     losEffect: (t) => SK4_TERRAIN[t]?.los ?? 'none',
     inherent: (t, h) => !!SK4_TERRAIN[t]?.inherent && !h?.features.includes(NON_INHERENT),
     height: (t) => SK4_TERRAIN[t]?.height,
-    ...(pixel ? { los: pixel.los, losAt: pixel.losAt, bypassSides: pixel.bypassSides } : {}),
+    ...(pixel ? { los: pixel.los, losAt: pixel.losAt, bypassSides: pixel.bypassSides, vbmSides: pixel.vbmSides, crestSides: pixel.crestSides } : {}),
     ...(opts.compass ? { compass: opts.compass } : {}),
     ...(opts.offboardTerrain ? { offboardTerrain: true } : {}),
     ...(opts.stagingEdges?.length ? { stagingEdges: opts.stagingEdges } : {}),

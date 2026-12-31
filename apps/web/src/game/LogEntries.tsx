@@ -80,8 +80,9 @@ function LogCard({ entry, onClose }: { entry: LogLine[]; onClose: () => void }) 
       {rowsOf(head, true).map((r, i) => (
         <Row key={`h${i}`} row={r} />
       ))}
-      {rest.map((l) => (
-        <div key={l.seq + l.text} className={`log-card-line log-${l.kind}`}>
+      {rest.map((l, i) => (
+        // Two lines may read the same (two MMGs of one fire group each lose ROF): the position keeps them apart.
+        <div key={`${l.seq}:${i}:${l.text}`} className={`log-card-line log-${l.kind}`}>
           <NationBadge nation={l.nation} />
           <div>
             {rowsOf(l, false).map((r, i) => (
@@ -170,7 +171,7 @@ export function LogSections({
                       <LogCard entry={entry} onClose={() => toggle(entry)} />
                     ) : (
                       entry.map((l, i) => (
-                        <div key={l.seq + l.text} className={`log-line log-${l.kind} ${i ? 'cont' : ''}`}>
+                        <div key={`${l.seq}:${i}:${l.text}`} className={`log-line log-${l.kind} ${i ? 'cont' : ''}`}>
                           <NationBadge nation={l.nation} />
                           <span className="log-txt">
                             <LogText text={l.text.trim()} />

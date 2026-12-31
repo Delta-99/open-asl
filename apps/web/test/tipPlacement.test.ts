@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeSpot, clearTip, type PlaceBox } from '../src/board/tipPlacement';
+import { badgeSpot, clampSpan, clearTip, type PlaceBox } from '../src/board/tipPlacement';
 
 /** A hint card 100 wide between y 80 and 120, beside a hovered dot at x 200. */
 const hovered = { x: 200, y: 100, r: 10 };
@@ -112,5 +112,16 @@ describe('a hex badge keeps clear of the handles about its hex and their tags', 
     const down = badgeSpot(0, 180, 20, [BELOW, ABOVE], 0, boxes, 3);
     expect(down).toBeGreaterThan(BELOW);
     expect(covers(down, boxes)).toBe(false);
+  });
+});
+
+describe('a hex badge pill near the edge of the pane', () => {
+  it('slides inward just enough to keep its words in view; fits as it is otherwise', () => {
+    // A 200-wide caption on a hex at x 40, the pane from 0 to 1000: it starts at the pane's left edge.
+    expect(clampSpan(40, 200, 0, 1000)).toBe(100);
+    expect(clampSpan(980, 200, 0, 1000)).toBe(900);
+    expect(clampSpan(500, 200, 0, 1000)).toBe(500);
+    // Wider than the pane: centred in it.
+    expect(clampSpan(40, 300, 0, 200)).toBe(100);
   });
 });

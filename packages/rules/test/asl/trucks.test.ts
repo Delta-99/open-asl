@@ -20,7 +20,7 @@ const COUNTERS: Record<string, CounterDef> = {
 
 /** A test-only DRM on every attack, to push a Final DR past the Kill Number. */
 const plus = (n: number): RuleModule => ({ id: 'test.plus', ref: 'test', summary: 'test DRM', install: (r) => r.contribute({ id: 'test.plus', query: 'fire.drm', apply: (v) => v + n }) });
-const setup = (extra: PieceSpec[] = [], drm = 0) => {
+const setup = (extra: PieceSpec[] = [], drm = 0, at: string = 'open') => {
   const { engine, state } = makeEngine({
     ...(drm ? { extra: [plus(drm)] } : {}),
     board: 'u',
@@ -28,7 +28,7 @@ const setup = (extra: PieceSpec[] = [], drm = 0) => {
     modules: ASL,
     counters: COUNTERS,
     startPhase: 'PFPh',
-    terrain: { uQ5: { terrain: 'open' }, uQ6: { terrain: 'open' }, uQ7: { terrain: 'open' } },
+    terrain: { uQ5: { terrain: at }, uQ6: { terrain: 'open' }, uQ7: { terrain: 'open' } },
     pieces: [
       { id: 'tr', def: 'ge.opel', side: 'ge', hex: 'uQ5', tags: { vca: 0 } },
       { id: 'h', def: 'ge.247', side: 'ge', hex: 'uQ5' },
@@ -40,7 +40,7 @@ const setup = (extra: PieceSpec[] = [], drm = 0) => {
   const s: GameState = { ...state, pieces: { ...state.pieces, h: { ...state.pieces['h']!, loc: { kind: 'aboard', by: 'tr' } } } };
   return { engine, s };
 };
-const fire8 = (engine: Engine, s: GameState, dice: [number, number]) => {
+const fire8 = (engine: Engine, s: GameState, dice: number[]) => {
   engine.forceDice(...dice);
   return act(engine, s, { type: 'fire', decl: { units: ['r1', 'r2'], sw: [], target: 'uQ5' } });
 };
@@ -54,9 +54,12 @@ describe('A7.308: the ★ Vehicle line', () => {
 
   it('A7.308 EX: a Final DR of 7 on the 8 column immobilizes the truck; its HS Passenger takes a 1MC', () => {
     const { engine, s } = setup();
-    const r = fire8(engine, s, [3, 4]);
+    // The HS passes its 1MC on 2,2; the unarmed truck's Driver takes no Immobilization TC (ASLRB D5.1).
+    const r = fire8(engine, s, [3, 4, 2, 2]);
     const t = r.state;
     expect(t.pieces['tr']!.tags['immob']).toBe(true);
+    expect(t.pieces['tr']!.tags['abandoned']).toBeUndefined();
+    expect(r.events.some((e) => e.type === 'asl.vehicle.immobilizationTc')).toBe(false);
     expect(t.pieces['h']!.loc).toEqual({ kind: 'aboard', by: 'tr' });
     expect(resultsOf(r.events, 'h')).toEqual([{ kind: 'MC', n: 1 }]);
   });
@@ -85,6 +88,16 @@ describe('A7.308: the ★ Vehicle line', () => {
     engine.forceDice(2, 4, 6, 5);
     const t = act(engine, s, { type: 'fire', decl: { units: ['r1', 'r2'], sw: [], target: 'uQ5' } }).state;
     expect(t.pieces['h']!.loc.kind).toBe('eliminated');
+  });
+
+  it('A7.308 EX, D6.7: in a shellhole hex the truck and its HS Passenger take no shellhole TEM; the squad beside them does', () => {
+    // The shellhole's +1 applies only to Infantry (A7.308 EX, B2.3): the Final DR 7 immobilizes the truck and is the HS
+    // Passenger's 1MC (General Collateral, D.8B); the squad in the shellhole takes the attack at 8, a NMC.
+    const { engine, s } = setup([{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uQ5' }], 0, 'shellholes');
+    const r = fire8(engine, s, [3, 4, 2, 2, 2, 2]);
+    expect(r.state.pieces['tr']!.tags['immob']).toBe(true);
+    expect(resultsOf(r.events, 'h')).toEqual([{ kind: 'MC', n: 1 }]);
+    expect(resultsOf(r.events, 'g')).toEqual([{ kind: 'NMC' }]);
   });
 
   it('A7.308: Infantry beneath the truck take the attack on its own DR; the truck is no TEM to them', () => {
@@ -206,5 +219,26 @@ describe('B23.41: only a Fully Tracked vehicle enters a building', () => {
     const why = near.map((to) => engine.validate(s, { type: 'move.step', to, side: 'ge', decisionId: engine.currentDecision(s)!.id } as never));
     expect(why.filter((w) => /A truck may not enter a building: only a Fully Tracked vehicle may/.test(w ?? ''))).toHaveLength(2);
     expect(why.some((w) => /Armored Car/.test(w ?? ''))).toBe(false);
+  });
+});
+
+describe('A11.51 CC DRM vs vehicles', () => {
+  const MG15: CounterDef = { ...(COUNTERS['ge.opel'] as object), id: 'ge.test15', name: '15mm turret', unarmored: undefined, movementType: 'ac', turret: 'T', ma: { type: 'MG', caliber: 15, ammo: { he: false, ap: true }, ife: 4 }, mg: {}, ceDrm: 2, af: { hull: { front: 1, side: 0, rear: 0 }, turret: { front: 1, side: 0, rear: 0 } } } as unknown as CounterDef;
+  const ccDrm = (def: string) => {
+    const { engine, state } = makeEngine({
+      board: 'u', scenario: RU_GE, modules: ASL, counters: { ...COUNTERS, 'ge.test15': MG15 }, startPhase: 'CCPh',
+      pieces: [{ id: 'v', def, side: 'ge', hex: 'uQ5', tags: { vca: 0 } }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'uQ5' }],
+    });
+    const env = engine.env(state);
+    return { drm: env.query('cc.drm', { hex: 'uQ5', attackers: ['r1'], targets: ['v'], side: 'ru' }, 0), labels: env.explain('cc.drm', { hex: 'uQ5', attackers: ['r1'], targets: ['v'], side: 'ru' }, 0).trace.filter((t) => !t.suppressedBy && t.label).map((t) => t.label) };
+  };
+
+  it('-3 vs an unarmored vehicle, with the -1 for no manned MG armament; none of it vs a BU AFV with MGs', () => {
+    expect(ccDrm('ge.opel')).toEqual({ drm: -4, labels: ['-1 vs vehicle without a usable MG', '-3 vs unarmored vehicle'] });
+    expect(ccDrm('ge.pzivf2').drm).toBe(0);
+  });
+
+  it('a turreted MA ≤ 15mm counts as MG armament: no -1', () => {
+    expect(ccDrm('ge.test15').labels).not.toContain('-1 vs vehicle without a usable MG');
   });
 });

@@ -1,12 +1,14 @@
 import { refreshStaleGame } from '../diagnostics/gameRecovery';
 import { prepareRecording } from './recordingRuntime';
-import { decodeRecordedAction } from '@asl/content';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { decodeRecordedAction, ownershipProduct } from '@asl/content';
+import { ensurePrivateBoards, PrivateBoardUnavailable } from '../game/privateBoards';
+import { OwnershipNotice } from '../lobby-v2/ownership';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { collection, doc, getDocsFromServer, onSnapshot, orderBy, query } from 'firebase/firestore';
 import type { Action } from '@asl/engine';
 import type { CzChoice, ScenarioDef } from '@asl/rules';
-import { COL, COMPUTER_AVAILABLE, WINDOW_CLOSE_GRACE_MS, officialProgressFrom, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
+import { COL, COMPUTER_AVAILABLE, WINDOW_CLOSE_GRACE_MS, allowanceMs, officialProgressFrom, reachedOfficialProgress, type MatchActionDoc, type MatchDoc } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
 import { Splash } from '../auth/RequireMember';
 import { api, db, errorOf } from '../firebase';
@@ -21,6 +23,9 @@ import { WaitingRoom } from './WaitingRoom';
 import { aarPath } from '../aar/links';
 import type { AarCue } from '../fx/Overlays';
 import { useUndoRequest } from './useUndoRequest';
+import { usePostponeRequest } from './usePostponeRequest';
+import { PostponedRoom } from './PostponedRoom';
+import { PreStartBanner } from './PreStartBanner';
 import { Warnings } from './Warnings';
 import { useWindowAnswer } from './useWindowAnswer';
 import { useDevFixture } from './useDevFixture';
@@ -33,6 +38,7 @@ import { SsSettings } from '../superSpectator/SsSettings';
 import { boardShown, playBar, type ShownReport } from './matchBar';
 import { computerName } from '../computerName';
 import { t, tx } from '../i18n';
+import { GAME_EXTENSION as ext } from '../commercial';
 
 type Loaded = { match: MatchDoc; scenario: ScenarioDef; actions: Action[]; runtimeId?: string };
 
@@ -43,7 +49,7 @@ const myAwards = (match: MatchDoc, uid: string) => match.awards?.[uid] ?? null;
 export function MatchRoute() {
   const { id } = useParams<{ id: string }>();
   const { user } = useMember();
-  const [loaded, setLoaded] = useState<Loaded | { error: string } | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | { error: ReactNode } | null>(null);
   // Bumped to read the recording again (a hotseat board that fell behind another device).
   const [generation, setGeneration] = useState(0);
   const reload = () => {
@@ -71,11 +77,13 @@ export function MatchRoute() {
           // A hotseat recording is read once; after that this browser is the one writing it.
           // An online game subscribes to its recording itself.
           try {
+            // A printed module's own map comes from the server, to its verified owners only.
+            await ensurePrivateBoards(scenario);
             const recorded = match.mode === 'hotseat' || match.mode === 'computer' ? await getDocsFromServer(query(collection(snap.ref, COL.actions), orderBy('seq'))) : null;
             const actions = recorded?.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc)) ?? [];
             const runtimeId = match.mode !== 'online' ? await prepareRecording(match, actions, match.status === 'active') : undefined;
             if (live && token === loadToken) { first = false; setLoaded({ match, scenario, actions, runtimeId }); }
-          } catch (error) { if (live && token === loadToken) setLoaded({ error: (error as Error).message }); }
+          } catch (error) { if (live && token === loadToken) setLoaded({ error: boardError(scenario, error) }); }
         } else {
           setLoaded((l) => (l && 'match' in l ? { ...l, match } : l));
         }
@@ -100,7 +108,14 @@ export function MatchRoute() {
   return <HotseatMatch key={generation} matchId={id} match={loaded.match} scenario={loaded.scenario} actions={loaded.actions} runtimeId={loaded.runtimeId} onReload={reload} />;
 }
 
-function Gate({ title, text, warn = true }: { title: string; text: string; warn?: boolean }) {
+/** A map this account may not have is explained with the way to verify and the shop; other failures keep their message. */
+function boardError(scenario: ScenarioDef, error: unknown): ReactNode {
+  const product = ownershipProduct(scenario);
+  if (error instanceof PrivateBoardUnavailable && product) return <OwnershipNotice product={product} missing="you" />;
+  return (error as Error).message;
+}
+
+function Gate({ title, text, warn = true }: { title: string; text: ReactNode; warn?: boolean }) {
   return (
     <div className="gate">
       <div className="gate-card">
@@ -386,7 +401,8 @@ function LockedBoard({ lock, onReload }: { lock: HotseatLock; onReload: (() => v
 function OnlineMatch({ matchId, match, scenario }: { matchId: string; match: MatchDoc; scenario: ScenarioDef }) {
   const { user } = useMember();
   const mySide = Object.entries(match.seats).find(([, s]) => s?.uid === user.uid)?.[0] ?? null;
-  const seat = match.status === 'active' ? mySide : null;
+  // Before a scheduled start the seats set up (`staged`): a seat acts as in a match under way.
+  const seat = match.status === 'active' || match.status === 'staged' ? mySide : null;
   return match.model === 'views' ? <ViewsMatch matchId={matchId} match={match} scenario={scenario} mySide={mySide} seat={seat} /> : <LegacyMatch matchId={matchId} match={match} scenario={scenario} mySide={mySide} seat={seat} />;
 }
 
@@ -440,17 +456,21 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
   const now = useNow(match.status === 'active' ? (match.deadline?.class === 'window' ? 250 : 1000) : 60_000, match.status === 'active' && match.deadline?.class === 'window' ? (toDate(match.deadline.at)?.getTime() ?? null) : null);
   const undo = useUndoRequest(matchId, match, session, Object.entries(match.seats).find(([side]) => side !== mySide)?.[1]?.displayName ?? t('match.matchRoute.yourOpponent'));
   const win = useWindowClose(matchId, match, session, mySide, now);
+  const [review, setReview] = useState<string | null>(null);
+  const postpone = usePostponeRequest(matchId, match, mySide, Object.entries(match.seats).find(([side]) => side !== mySide)?.[1]?.displayName ?? t('match.matchRoute.yourOpponent'));
   // What the board shows (it may still be revealing results): the bar follows it, never the latest position ahead of it.
   const [report, setReport] = useState<ShownReport | null>(null);
   const onShown = useCallback((x: ShownReport) => setReport((y) => (y && y.resolving === x.resolving && y.owner === x.owner && y.seq === x.seq ? y : x)), []);
   const shown = boardShown(report, session.state.seq);
 
+  // Postponed: the clock is stopped until both players rejoin; a spectator is told so.
+  if (match.status === 'postponed') return mySide ? <PostponedRoom matchId={matchId} match={match} scenario={scenario} /> : <Gate title={t('match.postpone.chip')} text={t('match.postpone.spectator')} />;
   if (session.loadError) return <Gate title={t('match.matchRoute.unavailable')} text={session.loadError} />;
   if (session.replayError && match.recording) return <Gate title={t('match.matchRoute.savedUnavailable')} text={`${session.replayError} ${t('match.matchRoute.preserved')}`} />;
   if (session.replayError) return <OutdatedGate matchId={matchId} text={`${session.replayError} ${t('match.matchRoute.oldRules')}`} canEnd={match.status === 'active' && mySide !== null} />;
   if (!session.ready) return <Splash text={t('match.publicReplay.readingPosition')} />;
   // Ended without the engine reaching a result: a concession.
-  if (match.status !== 'active' && !session.state.result) return <WaitingRoom matchId={matchId} match={match} scenario={scenario} />;
+  if (match.status !== 'active' && match.status !== 'staged' && !session.state.result) return <WaitingRoom matchId={matchId} match={match} scenario={scenario} />;
 
   const sideName = (s: string | null | undefined) => (s ? (scenario.sides.find((x) => x.side === s)?.name ?? s) : '');
   const opponent = Object.entries(match.seats).find(([side]) => side !== mySide)?.[1];
@@ -465,13 +485,15 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
   const left = dueAt === undefined ? null : dueAt - now;
   const expired = left !== null && left <= 0;
   const windowOpen = deadline?.class === 'window';
+  // A module's game may show its clock as a chip named by what it times, with the allowance used as a bar.
+  const chip = scenario.campaign && deadline && !windowOpen && left !== null && !session.state.result && !shown.resolving && latest ? ext.clockChip({ cls: deadline.class as 'turn', mine: latest.owner === mySide, name: match.seats[latest.owner]?.displayName ?? sideName(latest.owner), left, total: allowanceMs(match.pace, deadline.class, (session.engine.statics as { scenario?: ScenarioDef }).scenario?.clock ?? scenario.clock), env: session.engine.env(session.state) }) : null;
   const status = session.state.result
     ? match.result
       ? match.result.eloDelta ? t('match.matchRoute.scoredElo', { delta: match.result.eloDelta }) : t('match.matchRoute.scored')
       : t('match.matchRoute.scoring')
     : session.sending
       ? t('match.matchRoute.sending')
-      : playBar({ resolving: shown.resolving || atOnce, shownOwner: shown.owner, mySide, decision: latest, left, window: windowOpen, seatName: (s) => match.seats[s]?.displayName ?? sideName(s), sideName });
+      : playBar({ resolving: shown.resolving || atOnce, shownOwner: shown.owner, mySide, decision: latest, left: chip ? null : left, window: windowOpen, seatName: (s) => match.seats[s]?.displayName ?? sideName(s), sideName });
   const officialConcession = reachedOfficialProgress(match.summary, scenario);
 
   const claim = async (outcome: 'pass' | 'forfeit') => {
@@ -499,7 +521,7 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
 
   return (
     <>
-      <GameScreen scenario={scenario} players={seatNames(match)} session={mySide && match.status === 'active' ? { ...session, canUndo: undo.canUndo, askUndo: undo.askUndo, czWindow: win, windowDueAt: win.dueAt } : { ...session, windowDueAt: win.dueAt }} onShown={onShown} matchId={matchId} onQuit={() => navigate('/app')} aside={mySide ? <ChatDock variant="rail" channelId={matchId} title={t('match.matchRoute.tableChat')} storageKey="asl.matchChat" /> : undefined} aar={aarCue(matchId, match, match.status === 'complete' && !!match.result)} awards={myAwards(match, user.uid)} settingsExtra={mySide ? undefined : <SsSettings matchId={matchId} match={match} on={false} />} />
+      <GameScreen scenario={scenario} players={seatNames(match)} moduleClock={chip} session={mySide && match.status === 'active' ? { ...session, canUndo: undo.canUndo, askUndo: undo.askUndo, czWindow: win, windowDueAt: win.dueAt } : match.status === 'staged' ? { ...session, stagedStart: toDate(match.clockFrom)?.getTime() ?? null, reviewSide: review } : { ...session, windowDueAt: win.dueAt }} onShown={onShown} matchId={matchId} onQuit={() => navigate('/app')} aside={mySide ? <ChatDock variant="rail" channelId={matchId} title={t('match.matchRoute.tableChat')} storageKey="asl.matchChat" /> : undefined} aar={aarCue(matchId, match, match.status === 'complete' && !!match.result)} awards={myAwards(match, user.uid)} settingsExtra={mySide ? undefined : <SsSettings matchId={matchId} match={match} on={false} />} />
       <div className={`online-strip ${toMove && toMove === mySide && !session.sending ? 'mine' : ''} ${folded ? 'folded' : ''}`}>
         <StripFold folded={folded} onToggle={toggleFold} />
         {mySide ? (
@@ -509,7 +531,8 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
         ) : (
           <span>{t('match.matchRoute.watching')}</span>
         )}
-        <span className={`status ${shown.resolving ? '' : expired ? 'expired' : left !== null && left < 60_000 ? 'urgent' : ''}`}>{status}</span>
+        <span className={`status ${shown.resolving || chip ? '' : expired ? 'expired' : left !== null && left < 60_000 ? 'urgent' : ''}`}>{status}</span>
+        {chip}
         {session.state.result && match.result && (match.visibility ?? 'public') === 'public' && (
           <Link className="btn ghost small" to={aarPath(matchId)}>
             {t('match.waitingRoom.aar')}
@@ -525,14 +548,22 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
             {t('match.matchRoute.claim')}
           </button>
         )}
+        {postpone.canAsk && !session.state.result && (
+          <button className="ghost small" onClick={postpone.ask}>
+            {t('match.postpone.button')}
+          </button>
+        )}
         {mySide && match.status === 'active' && (
           <button className="ghost small" onClick={() => setConceding('ask')}>
             {t('match.matchRoute.concede')}
           </button>
         )}
       </div>
-      <Warnings items={[session.sendError ? t('match.matchRoute.refused', { error: session.sendError }) : claimError, undo.error]} />
+      <Warnings items={[session.sendError ? t('match.matchRoute.refused', { error: session.sendError }) : claimError, undo.error, postpone.error]} />
+      {postpone.banner}
+      {match.status === 'staged' && <PreStartBanner match={match} scenario={scenario} review={review} onReview={setReview} />}
       {undo.dialogs}
+      {postpone.dialogs}
       {claiming === 'ask' && (
         <Modal title={t('match.matchRoute.claimTitle')} kicker={t('match.matchRoute.outOfTime')} onClose={() => setClaiming(null)}>
           <p>{t('match.matchRoute.ranOut', { name: opponent?.displayName ?? sideName(deadline?.side) })} {officialConcession ? t('match.matchRoute.claimScores', { side: sideName(mySide) }) : t('match.matchRoute.claimAbandons')} {t('match.matchRoute.claimWait')}</p>
@@ -569,3 +600,4 @@ function OnlineMatchBody({ matchId, match, scenario, mySide, session }: { matchI
     </>
   );
 }
+

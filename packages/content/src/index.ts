@@ -25,4 +25,7 @@ export * from './service';
 export * from './season';
 export * from './recording';
 export * from './runtimeLoader';
+export * from './runtimeManifest';
 export * from './storedRecording';
+export * from './scenarioFacts';
+export * from './extensions';

@@ -40,11 +40,18 @@ export const screen = {
   'screen.cc.pillboxScreened':
     'トーチカ内のユニットは参加しません: 外部の {unit} が遮蔽しています (ASLRB B30.6)。',
   'screen.setup.group': 'グループ {n}',
+  'screen.setup.enterBy': 'ターン{turn}に進入: {where}',
   'screen.setup.weaponNeedsUnit':
     '兵器は同じグループのユニットと一緒に配置する必要があります: 先にそのヘクスにユニットを置いてください',
+  'screen.setup.missingCarrier': '{hex} で {weapon} を携行できるユニットがいません。何も動いていません。',
+  'screen.setup.pickFirst': '先にトレイの駒を選び、それから緑のヘクスをクリックしてください',
+  'screen.setup.waitOffboard': 'このターンに進入するユニットはマップ外で待機します: 進入する端の外側にある緑のヘクスをクリックしてください',
+  'screen.setup.noOtherCarrier': 'ここには他にこの武器を携行できるユニットがいません。携行ユニットと一緒に動かしてください。',
   'screen.setup.autoPlaceRefused': '残りを自動配置できません: {why}',
   'screen.setup.autoPlaceNoFit': '配置済みのユニットの周りに残りのユニットを収められません',
   'screen.setup.confirm': '初期配置を確定',
+  'screen.setup.heldForStart': '初期配置は対局開始時 ({time}) に確定します。それまでは対戦相手が確認できる下書きで、変更できます。',
+  'screen.setup.heldUnbooked': '初期配置は対局開始時に確定します。それまでは変更できる下書きです。',
   'screen.setup.setDcFirst': '先にDCを設置するか(命令パネルの「DCを設置」)、取り消してください',
   'screen.setup.unitsLeft': '未配置のユニット {n}',
   'screen.setup.weaponsLeft': '未配置の兵器 {n}',
@@ -94,7 +101,7 @@ export const screen = {
   'screen.setup.deployHint':
     'このSquadをHalf-Squad 2つに置き換えます: 1つ目はヘクスと兵器を保持し、2つ目はトレイに入ります (SK4 8.4; ASLRB A2.9)',
   'screen.vehicle.repairMa': '{vehicle} MA',
-  'screen.vehicle.repairHint': 'drが1で修理、6で恒久的に使用不能 (SK4 3.1)',
+  'screen.vehicle.repairHint': 'drが1で修理、6で恒久的に使用不能 ({rule})',
   'screen.vehicle.chooseHint': 'この {vehicle} に命令する(スタックの一番上に来ます)',
   'screen.vehicle.chooserCurrent': '車両: {vehicle}',
   'screen.vehicle.chooser': 'どの車両か…',
@@ -103,7 +110,7 @@ export const screen = {
   'screen.vehicle.goCe': 'CEにする',
   'screen.vehicle.buIcon': 'BU',
   'screen.vehicle.ceIcon': 'CE',
-  'screen.vehicle.ceHint': 'フェイズごとに1回 (SK4 7.7)',
+  'screen.vehicle.ceHint': 'フェイズごとに1回 ({rule})',
   'screen.vehicle.pointTurret': '砲塔を向ける…',
   'screen.vehicle.turnHull': '車体を向ける…',
   'screen.vehicle.repairChitMa': 'MAを修理',
@@ -180,7 +187,6 @@ export const screen = {
   'screen.facing.turretMoving': '無料、消費したMPごとに1回、好きなだけ旋回',
   'screen.facing.hullMotion': 'Motion中は無料。森か建物では先にBog Checkを1回',
   'screen.facing.turretMotion': 'Motion中は無料',
-  'screen.motion.attemptHint': 'dr ≤ {mp}: 移動側がこのMPh中にこの車両のLOS内で消費したMP/MF',
   'screen.fortify.building': '{hex}({n}ヘクス)',
   'screen.fortify.locLevel': '{hex} {level}階',
   'screen.fortify.locGround': '{hex} 地上階',
@@ -204,6 +210,7 @@ export const screen = {
   'screen.fire.severalAfvsFt':
     'ここにはAFVが複数います: ヘクスを右クリックして火炎放射器で攻撃するものを選んでください',
   'screen.fire.noVehicle': '狙える敵車両がいません',
+  'screen.fire.needsVehicleShot': '準備中の射撃は歩兵が目標です: 取り消して、車両への射撃を選んでください',
   'screen.fire.atLoc': '{loc} を射撃',
   'screen.fire.atLocNames': '{loc} を射撃: {names}',
   'screen.fire.caveHint':
@@ -530,9 +537,9 @@ export const screen = {
   'screen.woodsEntry.noBog': 'Bog Checkなし(ダミースタック)',
   'screen.woodsEntry.bog': 'Bog Check {drm} DRM',
   'screen.woodsEntry.half': 'MPの半分で進入({mp} MP)',
-  'screen.woodsEntry.halfHint': '{bog}。その後残り {left} MP (SK4 1.1.1)',
+  'screen.woodsEntry.halfHint': '{bog}。その後残り {left} MP ({rule})',
   'screen.woodsEntry.all': '全MPで進入({mp} MP)',
-  'screen.woodsEntry.allHint': '{bog}。残りの全MPを使いますが、停止することもできます (SK4 1.1.1)',
+  'screen.woodsEntry.allHint': '{bog}。残りの全MPを使いますが、停止することもできます ({rule})',
   'screen.pushWheel.title': '{hex} へ押し進む',
   'screen.pushWheel.push': '{where}押し進む({mf} MF、DRM {drm})',
   'screen.pushWheel.lowAmmo': '{gun} に弾薬不足を置き、{where}押し進む({mf} MF、DRM {drm})',
@@ -543,18 +550,18 @@ export const screen = {
     'DRの前にGunに弾薬不足駒を置く: このDRと以後すべてのManhandling DRに-2。B#はX#になり、新しいB#は1つ小さくなります (ASLRB C10.3, D3.71)。',
   'screen.roadOrWoods.road': '道路沿いに({mf} MF)',
   'screen.roadOrWoods.orchardRoadHint':
-    '道路ボーナスを維持。Defensive First Fireに対しては、このヘクスでLOSが道路上に留まる射撃者から-1 FFMO (SK4 1.1.1 Orchard-Road)',
+    '道路ボーナスを維持。Defensive First Fireに対しては、このヘクスでLOSが道路上に留まる射撃者から-1 FFMO ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': '果樹園へ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
     'Open Groundではない: FFMOなし。道路ボーナスは失います (SK4 1.1.1 Roads, ASLRB B3.43)',
   'screen.roadOrWoods.roadRoutHint':
-    'ここではInterdictionを受け得ます。敵が木々越しにヘクスを見ている場合を除く (SK1 1.1.1, 3.6)',
+    'ここではInterdictionを受け得ます。敵が木々越しにヘクスを見ている場合を除く ({rule})',
   'screen.roadOrWoods.roadHint':
-    '道路ボーナスを維持。Defensive First Fireに対しては森のTEMなし、-1 FFMO。射撃者が木々越しにヘクスを見ている場合を除く (SK1 1.1.1)',
+    '道路ボーナスを維持。Defensive First Fireに対しては森のTEMなし、-1 FFMO。射撃者が木々越しにヘクスを見ている場合を除く ({rule})',
   'screen.roadOrWoods.woods': '森へ({mf} MF)',
-  'screen.roadOrWoods.woodsRoutHint': 'ここではInterdictionを受けません (SK1 1.1.1)',
+  'screen.roadOrWoods.woodsRoutHint': 'ここではInterdictionを受けません ({rule})',
   'screen.roadOrWoods.woodsHint':
-    'Defensive First Fireに対し森のTEM +1。道路ボーナスは失います (SK1 1.1.1, 3.3)',
+    'Defensive First Fireに対し森のTEM +1。道路ボーナスは失います ({rule})',
   'screen.firstFire.wireExit':
     '敵ユニットが {where} で鉄条網脱出drを行いました: {drs} (ASLRB B26.4)。',
   'screen.firstFire.mines': '{where} を移動中の敵ユニットは地雷原攻撃({attacks})を生き延びました。',
@@ -711,6 +718,7 @@ export const screen = {
   'screen.connection.advance': '{loc} へAdvance',
   'screen.connection.rout': '{unit} を {loc} へ敗走',
   'screen.connection.setUpHere': '{unit} をここに配置',
+  'screen.connection.setUpGroup': '{n} ユニットをここに配置',
   'screen.move.end': '移動終了',
   'screen.move.cancel': '移動を取り消す',
   'screen.move.cancelHint': 'まだMFを消費していません: このフェイズ中に後で移動できます',
@@ -747,9 +755,12 @@ export const screen = {
   'screen.setupLevel.outsidePillbox': 'トーチカの外に配置',
   'screen.setupLevel.ground': '地上階に配置',
   'screen.setupLevel.hint': '{who} を{where}。一部だけ動かすにはスタックカードでユニットにチェック',
+  'screen.setupLevel.pickedHint': '{who} を{where}。このヘクスだけが変わります。その後すべての駒の選択が解除されます。',
   'screen.setupLevel.theseUnits': 'この {n} ユニット',
   'screen.setupLevel.inCave': '洞窟Location内、洞窟駒の下へ(+2 TEM。S70 SSR 2)',
   'screen.setupLevel.inPillbox': 'トーチカ内、独立したLocationへ (ASLRB B30.1, B30.111)',
+  'screen.setup.concealLevel': '{label}: {level}階',
+  'screen.setup.concealGround': '{label}: 地上階',
   'screen.setupLevel.onLevel': '建物の{level}階へ(Level駒、ASLRB B23.421)',
   'screen.setupLevel.onGround': '地上階へ',
   'screen.setupHide.ssr': 'SSR',
@@ -912,12 +923,14 @@ export const screen = {
     '混乱したPassengerは敗走要件なしに乗車したままでいるか、停止中の車両の下へ敗走できます(これで敗走のすべてとなります) (ASLRB D6.1, D5.311)',
   'screen.vehicleMove.stayPutHint':
     'その場で停止した状態でMPhを開始: Delay、砲塔旋回、Bounding First Fire、発煙装置の使用を行い、その後発進(1 MP)するか移動を終えます (ASLRB D3.3; SK4 3.3.2.2)',
+  'screen.vehicleMove.stayPutHintAsl':
+    'その場で停止した状態でMPhを開始: Delay、砲塔旋回、Bounding First Fire、発煙装置の使用を行い、その後発進(1 MP)するか移動を終えます (ASLRB D3.3)',
   'screen.vehicleMove.wreck': 'Wreckに裏返す',
   'screen.vehicleMove.wreckHint':
     'MPh終了時に1ヘクスにいられるのは各陣営1両のみ: 1両を移動させるか、1両をWreckにしてください (SK4 3.3.2)',
   'screen.vehicleMove.enterAll': '全MPで進入({mp} MP)',
   'screen.vehicleMove.enterAllHint':
-    '停止せずにこのヘクスへの進入に残りの全MPを使い、車両がMotionで移動を終えられるようにします (SK4 3.3.2)',
+    '停止せずにこのヘクスへの進入に残りの全MPを使い、車両がMotionで移動を終えられるようにします ({rule})',
   'screen.vehicleMove.stopFree': '停止(無料)',
   'screen.vehicleMove.stop': '停止 (1 MP)',
   'screen.vehicleMove.stopHint': '停止した車両はDelayでき、1 MPで再発進します',
@@ -1105,7 +1118,7 @@ export const screen = {
     '先にこのBanzaiヘクスに向かい、射撃ユニットを選びます。この後 {hex} が再び回ってきます (SK4 8.1.8.6)',
   'screen.fireWheel.blind': 'このヘクスを射撃(敵は見えない)',
   'screen.fireWheel.blindHint':
-    '敵が見えないヘクスへのArea Fire: そこに隠匿されたものはFP半減で攻撃され、影響を受ければ明らかになります (SK4 6.4)。いなければ射撃は無駄になります',
+    '敵が見えないヘクスへのArea Fire: そこに隠匿されたものはFP半減で攻撃され、影響を受ければ明らかになります ({rule})。いなければ射撃は無駄になります',
   'screen.fireWheel.ftAfvHint':
     'AFVを事前指定: HE & 炎表でTo Killロール(TK 8、2ヘクスで½、CE +1、オープントップ +2)、装甲は無視。TK以下で撃破 (ASLRB C7.5)、そうでなければCEのcrewが付随攻撃を受けます (SK4 4.2, 7.12)',
   'screen.fireWheel.ftAt': '{vehicle} に火炎放射器',
@@ -1126,11 +1139,11 @@ export const screen = {
   'screen.fireWheel.rofAgain': '{weapons} を再射撃 (ROF)',
   'screen.fireWheel.rofHint':
     '維持したROFで兵器のみが射撃。それを指揮したleaderは再び指揮できます (SK4 1.2.3)',
-  'screen.fireWheel.ftPinned': 'pinnedのユニットはFTを射撃できません (SK1 4.2)',
+  'screen.fireWheel.ftPinned': 'pinnedのユニットはFTを射撃できません ({rule})',
   'screen.fireWheel.ftBy': '火炎放射器を射撃 ({unit})',
   'screen.fireWheel.ft': '火炎放射器を射撃',
   'screen.fireWheel.ftHint':
-    'FTはFire Groupもleaderもなしに単独で射撃します (SK1 4.2): 目標を選んでください。1ヘクスで24 FP、2ヘクスで12',
+    'FTはFire Groupもleaderもなしに単独で射撃します ({rule}): 目標を選んでください。1ヘクスで24 FP、2ヘクスで12',
   'screen.fireWheel.addToGroup': 'Fire Groupに追加',
   'screen.fireWheel.noLeaderUndirected': 'leaderなし(指揮なし)',
   'screen.fireWheel.addToGroupHint': '宣言済みのユニットと一緒に射撃(隣接ヘクスのみ)',
@@ -1813,8 +1826,6 @@ export const screen = {
   'screen.gunDuel.declareMgFirst': 'Gun Duel、{mgs} ({drm}): 先に射撃',
   'screen.gunDuel.declareMgSecond': 'Gun Duel、{mgs} ({drm}): 後から射撃',
   'screen.gunDuel.declareMgDrOff': 'Gun Duel、{mgs} ({drm}): 競りロール',
-  'screen.gunDuel.hintBff':
-    '{vehicle}がMPを消費する前にBounding First Fireを宣言しました (Gun Duel DRM {drm})。射撃を受けるユニットでGun Duelを宣言しますか? Gun Duel DRMが低い方が先に射撃し、同じなら競りロールします (ASLRB C5.33)。',
   'screen.gunDuel.attackShot': '{weapon} {ammo}',
   'screen.gunDuel.attackPf': 'PF ({unit})',
   'screen.gunDuel.bffFirst': 'Gun Duel、{attack} ({drm}): 先に射撃',
@@ -1872,9 +1883,9 @@ export const screen = {
   'screen.breach.side': '{hex}側',
   'screen.setupTray.title': '配置するユニット',
   'screen.setupTray.setupHint':
-    '各駒を緑のヘクスへドラッグするか、クリックしてからヘクスをクリックします。武器は同じグループのユニットがいるヘクスに置き、そのユニットが携行します (leaderのみでも可)。配置済みの駒はドラッグで移動、ここへ戻せば取り消しです。ユニットは武器ごと移動します。スタックをもう一度クリックすると次の駒、または武器単体を選べます。',
+    'トレイかスタックカードで駒を選び、緑のヘクスをクリックするか、そこへドラッグします。ユニットを選ぶと武器も一緒に選ばれます。武器だけを動かすにはユニットのチェックを外してください。スタックを繰り返しクリックすると駒が順に選ばれます。配置済みの駒はここへドラッグで戻せば取り消しです。Escで選択を解除します。',
   'screen.setupTray.setupGunHint':
-    '各駒を緑のヘクスへドラッグするか、クリックしてからヘクスをクリックします。武器は同じグループのユニットがいるヘクスに置き、そのユニットが携行します (leaderのみでも可)。配置済みの駒はドラッグで移動、ここへ戻せば取り消しです。ユニットは武器ごと移動します。スタックをもう一度クリックすると次の駒、または武器単体を選べます。Gunはcrewと共に置きます。置いたらヘクス周囲のリングの一区画をクリックして射界を設定してください (またはヘクスを右クリック)。',
+    'トレイかスタックカードで駒を選び、緑のヘクスをクリックするか、そこへドラッグします。ユニットを選ぶと武器も一緒に選ばれます。武器だけを動かすにはユニットのチェックを外してください。スタックを繰り返しクリックすると駒が順に選ばれます。配置済みの駒はここへドラッグで戻せば取り消しです。Escで選択を解除します。Gunを選ぶとcrewも選ばれます。分けるにはどちらかのチェックを外してください。配置したGunの周囲のリングをクリックすると射界を設定できます。',
   'screen.setupTray.appearHint':
     'このターンに登場する各ユニットを緑のヘクスに配置してください: カードが指定するマップ上のヘクスです (そこに登場し、進入する盤端はありません)。武器は同じグループのユニットがいるヘクスに置き、そのユニットが携行します。',
   'screen.setupTray.appearSome':
@@ -1929,18 +1940,8 @@ export const screen = {
   'screen.caFacing.turret':
     '{hex}の{unit}の砲塔の向き: ヘクス周囲のリングの一区画をクリックして、そのヘクススパインに砲塔射界を向けます (ポイントすると射界をプレビュー)。',
   'screen.caFacing.later': '後で',
-  'screen.setupVehicles.faces': '{hex}の{vehicle}: 向き{spine}',
-  'screen.setupVehicles.dugIn': '塹壕内',
-  'screen.setupVehicles.face': '向き…',
-  'screen.setupVehicles.makeBu': 'BUにする',
-  'screen.setupVehicles.makeCe': 'CEにする',
-  'screen.setupVehicles.digIn': '塹壕に入る',
   'screen.setupGuns.entry': '{hex}の{gun}: {arc}',
-  'screen.setupGuns.ca': '射界{spine}',
   'screen.setupGuns.needsCa': '射界の設定が必要',
-  'screen.setupGuns.inTow': '牽引中',
-  'screen.setupGuns.enPortee': 'ポーティー搭載',
-  'screen.setupGuns.hip': '隠匿 (HIP)',
   'screen.hiddenSetup.forces':
     '{rule}: {groups}は隠匿配置されます: 射撃または移動するか、敵ユニットがそのヘクスに進入する・進入を試みる (またはOpen Groundで視認する) まで、エンジンはそれらと武器を敵のマップに表示しません。',
   'screen.hiddenSetup.forcesTerrain':

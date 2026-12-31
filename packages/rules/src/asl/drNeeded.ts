@@ -15,6 +15,7 @@ import { isPillboxLoc } from './fortifications';
 import { pillboxKnownToSide } from './pillboxes';
 import { isBuildingLoc } from './rubble';
 import { isHwActive } from './hwStatus';
+import { vulnerablePrcOf } from './prc';
 
 /*
  * A DR that can yield no game result other than a SAN is not made (ASLRB A14.1: "Any such DR that can yield no game result
@@ -126,7 +127,10 @@ function attackYields(env: QueryEnv, item: DrNeededFire['attacks'][number], f: D
   const chCrews = new Set(attack.ordnance?.ch ? guns.map((g) => (g.loc.kind === 'held' ? g.loc.by : null)).filter((u): u is PieceId => !!u) : []);
 
   const long = new Set(fixed ? [] : mgLongTargets(env, attack));
-  for (const u of units) {
+  // The Vulnerable PRC of a vehicle the attack reaches take it as a Collateral Attack (D.8): a BU AFV's Riders make the DR
+  // matter though the AFV is immune.
+  const prc = units.flatMap((u) => (vehicle(env, pieceOf(env, u)) ? vulnerablePrcOf(env, u, attack) : []));
+  for (const u of [...units, ...prc]) {
     const p = pieceOf(env, u);
     // The Area Target Type attacks a Buttoned Up AFV itself, on the IFT (C3.332, C7.345, C1.55; SK4 7.11): it is not immune.
     const attVsAfv = attack.ordnance?.targetType === 'ATT' && !!vehicle(env, p);

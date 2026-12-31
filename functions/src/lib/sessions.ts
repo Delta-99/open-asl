@@ -4,6 +4,8 @@
  * (either player may make the first one, and only the first visitor is recorded as present); else `no-show`.
  * A played session leaves both players' schedules; the match itself stays in their games until it ends.
  */
-export function closedSession(listing: { presentUids?: string[] }, match: { actionCount: number } | undefined): 'played' | 'no-show' {
-  return (listing.presentUids?.length ?? 0) >= 2 || (match?.actionCount ?? 0) > 0 ? 'played' : 'no-show';
+export function closedSession(listing: { presentUids?: string[] }, match: { actionCount: number; stagedActions?: number; status?: string } | undefined): 'played' | 'no-show' {
+  // Setups made before the start (`stagedActions`) prove nothing about the session; a match never opened was not played.
+  if (match?.status === 'staged') return 'no-show';
+  return (listing.presentUids?.length ?? 0) >= 2 || (match?.actionCount ?? 0) > (match?.stagedActions ?? 0) ? 'played' : 'no-show';
 }

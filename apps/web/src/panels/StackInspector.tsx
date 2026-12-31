@@ -1,11 +1,13 @@
+import { GAME_EXTENSION as ext } from '../commercial';
 import { CounterPortrait } from '../game/CounterPortrait';
+import { armorLeaderTag } from '../game/armorLeaderUi';
 import { useState, type CSSProperties } from 'react';
 import { woundedHeroFace } from '../game/heatOfBattle';
 import { controlLine } from '../game/victory';
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
-import { isCz, leaderName, czAt, entrenchmentAt, entrenchmentName, entrenchmentRoom, hexName, isEntrenched, locKey, realConcealedAt, stunLabel } from '@asl/rules';
+import { GYRO_EXT, type GyroRecord, isArmoredCupola, isCz, leaderName, czAt, entrenchmentAt, entrenchmentName, entrenchmentRoom, hexName, isEntrenched, locKey, realConcealedAt, stunLabel } from '@asl/rules';
 import { AMMO_NAME, haltedUnits, hexOfLoc, isCaveLoc, ppOf, terrainOf, acquisitionsAt, ammoOut, coveredArc, defOf, fireMarker, gunIdent, isWeaponDef, levelOfLoc, locOf, locationsOf, moveState, shownFireMarker, smokeDrm, smokeGrenades, stackOrder, swHeldBy, unitsInHex, unpossessedWeaponsAt, unpossessedWeaponsInHex, type Statics } from '@asl/rules';
-import { counterFace, hasBack, markerImage } from '../game/assets';
+import { banzaiMarker, counterFace, hasBack, markerImage } from '../game/assets';
 import { ownCzNote, qmarkArt, standInNote } from '../game/cz58Entries';
 import { counterNotes, latwToHit } from '../game/counterNotes';
 import { defLabel, nationName, pieceLabel } from '../game/describe';
@@ -89,7 +91,7 @@ const isFixedMg = (d: { kind: string; fixed?: boolean }) => d.kind === 'sw' && !
 /** A hexspine's compass point as the compass rose shows it: a Covered Arc's or a vehicle's facing. */
 const spineName = (env: QueryEnv, i: number) => spineCompass((env.statics as Statics).scenario, i);
 /** The chit colour of each nationality's own markers (CE, the hidden "?"), as the board draws them (art/markers). */
-const CHIT: Record<string, string> = { ge: '#97d0f5', ru: '#d78f1e', am: '#cad842', br: '#e5d0a5', it: '#aab0b5', al: '#8aefc2' };
+const CHIT: Record<string, string> = { ge: '#97d0f5', ru: '#d78f1e', am: '#cad842', br: '#e5d0a5', it: '#aab0b5', al: '#8aefc2', ja: '#ffe129', ch: '#98c7df' };
 /** Where the board's marker for a status says something more particular (Mired, not Bogged; Unconfirmed Kill, not Shocked). */
 const VALUE_LABEL = {
   'rphAction-rally': 'panels.stackInspector.rallied',
@@ -283,23 +285,44 @@ export function StackInspector({ env, hex, selected, selectable, onToggle, actin
           </span>
         </label>
         <span className="tags">
-          {STATUS.filter(([k]) => p.tags[k] && !(k === 'motion' && p.id === moving) && !(k === 'rphAction' && typeof p.tags[k] !== 'string')).map(([k, label]) => (
+          {/* An Armored Cupola is played as Dug-In but is no Dug-In AFV: no tag (ASLRB D9.53, D9.54). */}
+          {STATUS.filter(([k]) => p.tags[k] && !(k === 'motion' && p.id === moving) && !(k === 'rphAction' && typeof p.tags[k] !== 'string') && !(k === 'dugIn' && isArmoredCupola(env, p))).map(([k, label]) => (
             <span
               key={k}
               className={`tag tag-${k}${typeof p.tags[k] === 'string' ? ` tag-${k}-${p.tags[k]}` : ''}${d.kind === 'vehicle' ? ` vehicle-${k}` : ''}`}
               style={k === 'ce' || k === 'hip' ? ({ '--chit': CHIT[d.nationality] } as CSSProperties) : undefined}
             >
-              {k === 'stun' ? <StunCase text={stunLabel(p)} /> : k === 'concealed' && (env.statics as Statics).scenario.ruleset === 'full-asl' ? t('panels.stackInspector.concealedFull') : t(tagLabel(k, p.tags[k], label))}
+              {k === 'stun' ? <StunCase text={stunLabel(p)} /> : k === 'concealed' && (env.statics as Statics).scenario.ruleset === 'full-asl' ? t('panels.stackInspector.concealedFull') : k === 'banzai' && banzaiMarker(d.nationality) === 'HumanWave' ? (ext.chargeText('status') || t('board.stackPeek.humanWaveCharge')) : t(tagLabel(k, p.tags[k], label))}
             </span>
           ))}
+          {/* Full ASL: its Armor Leader, as this viewer knows him, or its Inexperienced Crew (ASLRB D3.4, D3.45). */}
+          {d.kind === 'vehicle' &&
+            (() => {
+              const al = armorLeaderTag(env, p.id);
+              return al ? (
+                <span className="tag tag-al" title={al.title}>
+                  {al.text}
+                </span>
+              ) : null;
+            })()}
+          {/* Full ASL: Gyrostabilized by SSR (ASLRB D11.1); a secret one only on its owner's card until it is revealed. */}
+          {d.kind === 'vehicle' &&
+            (() => {
+              const g = (env.state.ext[GYRO_EXT] as GyroRecord | undefined)?.[p.id];
+              return g ? (
+                <span className="tag tag-gyro" title={t(g.secret && !g.revealed ? 'panels.stackInspector.gyroSecretTitle' : 'panels.stackInspector.gyroTitle')}>
+                  {t('panels.stackInspector.gyro')}
+                </span>
+              ) : null;
+            })()}
           {p.loc.kind === 'hex' && p.tags['prepared'] === p.loc.hex && (
             <span className="tag tag-dugIn" title={t('panels.stackInspector.preparedTitle')}>
               {t('panels.stackInspector.statusDugIn')}
             </span>
           )}
           {p.loc.kind === 'aboard' && !p.tags['inTow'] && (
-            <span className="tag tag-aboard" title={t('panels.stackInspector.aboardTitle')}>
-              {t('panels.stackInspector.aboard')}
+            <span className="tag tag-aboard" title={t(p.loc.as === 'rider' ? 'panels.stackInspector.riderTitle' : p.loc.as === 'crew' ? 'panels.stackInspector.smcCrewTitle' : 'panels.stackInspector.aboardTitle')}>
+              {t(p.loc.as === 'rider' ? 'panels.stackInspector.rider' : p.loc.as === 'crew' ? 'panels.stackInspector.smcCrew' : 'panels.stackInspector.aboard')}
             </span>
           )}
           {ammoOut(p).length > 0 && <span className="tag tag-malf">{t('panels.stackInspector.outOf', { ammo: ammoOut(p).map((k) => AMMO_NAME[k]).join(', ') })}</span>}
@@ -309,7 +332,17 @@ export function StackInspector({ env, hex, selected, selectable, onToggle, actin
             </span>
           )}
           {/* A unit that fired only its SW keeps its own FP until the phase ends (SK4 4.0), when the marker goes on. */}
-          {fire && fire !== 'bff' && (fireMarker(p) || d.kind === 'sw' ? <span className={`tag tag-fire-${fire}`}>{t(FIRE_LABEL[fire])}</span> : <span className={`tag tag-fire-${fire}`} title={t('panels.stackInspector.swFiredTitle')}>{t('panels.stackInspector.swFired')}</span>)}
+          {/* A crew that fired its Gun: "Gun fired", its own FP forfeit when the rules say so (a crew fires its Gun or its own FP). */}
+          {fire && fire !== 'bff' && (() => {
+            if (fireMarker(p) || d.kind === 'sw') return <span className={`tag tag-fire-${fire}`}>{t(FIRE_LABEL[fire])}</span>;
+            const gunFired = swHeldBy(env.state, p.id).some((w) => defOf(env, w).kind === 'gun');
+            const forfeit = !!p.tags['ownFpForfeit'];
+            return (
+              <span className={`tag tag-fire-${fire}`} title={t(forfeit ? (gunFired ? 'panels.stackInspector.gunFiredForfeitTitle' : 'panels.stackInspector.swFiredForfeitTitle') : gunFired ? 'panels.stackInspector.gunFiredTitle' : 'panels.stackInspector.swFiredTitle')}>
+                {t(gunFired ? 'panels.stackInspector.gunFired' : 'panels.stackInspector.swFired')}
+              </span>
+            );
+          })()}
         </span>
       </li>
     );

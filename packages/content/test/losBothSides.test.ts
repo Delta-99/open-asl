@@ -33,6 +33,17 @@ describe('a thread grazing obstacle art (A6.1)', () => {
     expect(y.losAt(at('yM6', 0), at('yP5', 0)).clear).toBe(false);
   });
 
+  it('a thread that runs along the outermost pixels of a woods tip, and clears it moved half a pixel, grazes it', () => {
+    // N7 on board u to M4 on board v below it runs almost straight down past the tip of the woods at the join: 2 px along
+    // the art's last pixel column, with the art on one side only.
+    const uv = buildMap([{ board: 'u', x: 0, y: 0 }, { board: 'v', x: 0, y: 1 }]);
+    expect(uv.los('uN7', 'vM4').clear).toBe(true);
+    expect(uv.los('vM4', 'uN7').clear).toBe(true);
+    expect(uv.losAt(at('uN7', 0), at('vM4', 0)).clear).toBe(true);
+    // M7 to M4 runs down through the same woods.
+    expect(uv.los('uM7', 'vM4').clear).toBe(false);
+  });
+
   it('a thread through the middle of the same building is still blocked', () => {
     // R4 to R6 runs through the middle of R5's building depiction, with the art on both sides of the thread.
     const r = w.losAt(at('wR4', 0), at('wR6', 0), AUGUST);

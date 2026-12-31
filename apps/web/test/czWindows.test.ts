@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Decision, GameState, Piece } from '@asl/engine';
 import { ALL_SCENARIOS, newSk1Game } from '@asl/content';
 import { CZ_DEF_ID, CZ_WINDOW, type CzWindowData } from '@asl/rules';
-import { czOrderEntries, czPromptChoices, standingChoice } from '../src/game/czWindowsModel';
+import { czOrderEntries, czPromptChoices, czWindowTitle, standingChoice } from '../src/game/czWindowsModel';
 
 const T15 = ALL_SCENARIOS.find((s) => s.id === 'asl-testbed-concealment')!;
 const cz = (id: string, hex: string): Piece => ({ id, defId: CZ_DEF_ID, side: 'ru', loc: { kind: 'hex', hex }, tags: {} });
@@ -68,6 +68,14 @@ describe('standing orders on the wheel', () => {
     const tank: Piece = { id: 't1', defId: 'ru.T34M43', side: 'ru', loc: { kind: 'hex', hex: 'uM5' }, tags: { hip: true } };
     const env = w.engine.env({ ...w.state, pieces: { ...w.state.pieces, t1: tank } });
     expect(czOrderEntries(env, 'uM5', 'ru', {}, ['t1']).map((e) => e.label).some((l) => l.endsWith('Reveal rather than PAATC'))).toBe(false);
+  });
+
+  it('a PAATC window opened with nothing of the owner\'s there tells the owner so, not "your \"?\" or hidden units" (A12.41, A12.1 footnote 18)', () => {
+    const none = bed({ window: 'paatc', loc: 'uM5', stacks: [], units: [], fallback: { yes: false } });
+    expect(czWindowTitle(none.state.decisions[0]!, 'owner')).toMatch(/nothing to answer \(ASLRB A12\.41\)/);
+    expect(czWindowTitle(none.state.decisions[0]!, 'owner')).not.toMatch(/your "\?"/);
+    const some = bed({ window: 'paatc', loc: 'uM5', stacks: [], units: ['h1'], fallback: { yes: false } });
+    expect(czWindowTitle(some.state.decisions[0]!, 'owner')).toMatch(/your "\?" or hidden units/);
   });
 
   it('"Unmask to force out" answers the forceOut window: a stack by default, a hidden unit only when told (A12.14, A12.34)', () => {

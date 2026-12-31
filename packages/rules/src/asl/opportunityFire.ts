@@ -41,8 +41,10 @@ import { isTi } from './labor';
  *   attacks" (Q&A to A7.25 & A12.14), when firing reveals it as always (A12.31).
  * - A MOL: an Opportunity Firer may make its MOL Check and attack in the AFPh (A7.25), at full FP and the MOL's 4 (`asl/molotov.ts`).
  * - A Thrown DC (A23.62): an Opportunity Firer's throw in the AFPh takes no +1 (`asl/dcThrown.ts`).
+ * - Cavalry ("Any Good Order Infantry/Cavalry"): a mounted unit is a MMC/SMC Riding a Horse (`asl/cavalry.ts`) and is
+ *   designated as Infantry is; its AFPh fire takes the mounted-fire rules of its other fire.
  * Not here: a mortar's Spotter (C9.3), Berserk units (A15.432), non-Desperation LATW fire from
- * a ground-level building (C13.8), Cavalry and "?" counters (A12.14).
+ * a ground-level building (C13.8), and "?" counters (A12.14).
  */
 
 /** Tag on a unit designated an Opportunity Firer this Player Turn, and on the SW and Guns it possessed then (ASLRB A7.25). */

@@ -1,5 +1,7 @@
 // Build a self-contained browser/server rules artifact. Keep the output directory across releases.
 // Usage: node scripts/runtime/archive.mjs runtime-archive
+//    or: node scripts/runtime/archive.mjs runtime-archive/commercial  (a deployment whose rules include material it may
+//        not publish: the artifact and its entry in runtime-archive/commercial/manifest.json stay out of the public tree)
 // Rules release workflow:
 // 1. Build an artifact here; its printed SHA-256 becomes manifest.currentId and a new runtimeIds entry.
 // 2. Retain all previous artifacts and migration entries. For each possible preceding runtime, review
@@ -20,7 +22,8 @@ const output = process.argv[2];
 if (!output) throw new Error('Pass a persistent archive directory; existing runtime artifacts must be retained.');
 const result = await build({
   absWorkingDir: root,
-  stdin: { contents: "export { newGame as create } from './packages/content/src/game';", resolveDir: root, loader: 'ts' },
+  // A board delivered at run time (a printed module's own map) is handed to the runtime through registerBoardSource.
+  stdin: { contents: "export { newGame as create } from './packages/content/src/game'; export { registerBoardSource } from './packages/content/src/maps';", resolveDir: root, loader: 'ts' },
   tsconfig: 'functions/tsconfig.json',
   bundle: true,
   platform: 'browser',

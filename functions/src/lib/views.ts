@@ -13,7 +13,8 @@
  * - consecutive `view.patch` events become one patch (their number counted the hidden events behind them);
  * - every event and the snapshot carry the viewer's own sequence, not the real event count;
  * - decision ids are opaque: a keyed hash of the real id (`d<seq+1>`), keyed by the match's secret seed; so is a
- *   moving stack's number (`MoveState.stack`, the event count at the move's start) wherever it stands (`m<n>#<k>`);
+ *   moving stack's number (`MoveState.stack`, the event count at the move's start) wherever it stands (`m<n>#<k>`, a
+ *   `moveStack` field, a platoon member's move state), and so is a Banzai Charge's (its record, its windows' stacks);
  * - a snapshot lists its pieces in a canonical order, stand-ins first, so key order does not tell creation order.
  * None of this changes an event, a state or a recording: only what `views/*` hold.
  */
@@ -92,16 +93,28 @@ export function opaqueMoveNumber(key: string, n: number | string): string {
 
 const mapDecisions = (key: string, ds: Decision[]): Decision[] => ds.map((d) => ({ ...d, id: opaqueDecisionId(key, d.id) }));
 
-/** An expenditure key (`expenditureKey`: `m<move number>#<count>`) with its move number made opaque. */
-const EXPENDITURE = /^m(\d+)#(\d+)$/;
+/**
+ * An expenditure key (`expenditureKey`: `m<move number>#<count>`) with its move number made opaque, whole or inside a
+ * key built from it (the fire log's `<firer>><target>@<expenditure>`).
+ */
+const EXPENDITURE = /(?<![\w#])m(\d+)#(\d+)(?![\w#])/g;
+/**
+ * A Banzai Charge's number (`BanzaiState.charge`, the real event count at its declaration) as views show it, and the
+ * moving stack its Impulse-end windows name after it (`banzai<charge>.<impulse>.<hex>`, SK4 8.1.8.6), whole or inside an
+ * expenditure key (`mbanzai<charge>.<impulse>.<hex>#<count>`). Keyed the same in both, so a view's own window state
+ * (`banzaiWindowState`, built from the record's `charge`) still names the move record's stack.
+ */
+const opaqueCharge = (key: string, n: number) => opaqueMoveNumber(key, `banzai:${n}`);
+const BANZAI_STACK = /(?<![\w#])(m?banzai)(\d+)(?=\.)/g;
 const mapString = (key: string, v: string) => {
-  const m = EXPENDITURE.exec(v);
-  return m ? `m${opaqueMoveNumber(key, Number(m[1]))}#${m[2]}` : v;
+  const w = v.includes('#') ? v.replace(EXPENDITURE, (_m, n: string, k: string) => `m${opaqueMoveNumber(key, Number(n))}#${k}`) : v;
+  return w.includes('banzai') ? w.replace(BANZAI_STACK, (_m, pre: string, n: string) => `${pre}${opaqueCharge(key, Number(n))}`) : w;
 };
 
 /**
  * Every place a decision id or a move number stands in a value: `decisions` lists, any `decisionId` field (a pending
- * record's), the move state's `stack`, and expenditure keys as values or as record keys (fire logs).
+ * record's), the move state's `stack`, any `moveStack` field (a record of the move it was made in), and expenditure keys
+ * as values or as record keys (fire logs).
  */
 function mapIds(key: string, v: unknown): unknown {
   if (typeof v === 'string') return mapString(key, v);
@@ -113,6 +126,9 @@ function mapIds(key: string, v: unknown): unknown {
     if (k === 'decisionId' && typeof x === 'string') out[kk] = opaqueDecisionId(key, x);
     else if (k === 'decisions' && Array.isArray(x)) out[kk] = mapIds(key, mapDecisions(key, x as Decision[]));
     else if (k === MOVE && x && typeof x === 'object' && typeof (x as { stack?: unknown }).stack === 'number') out[kk] = mapIds(key, { ...(x as object), stack: opaqueMoveNumber(key, (x as { stack: number }).stack) });
+    else if (k === MOVE_STACK && typeof x === 'number') out[kk] = opaqueMoveNumber(key, x);
+    else if (k === BANZAI && x && typeof x === 'object') out[kk] = mapBanzai(key, x as Record<string, unknown>);
+    else if (k === PLATOON_MOVE && x && typeof x === 'object' && (x as { vms?: unknown }).vms) out[kk] = mapIds(key, { ...(x as object), vms: mapVms(key, (x as { vms: Record<string, unknown> }).vms) });
     else out[kk] = mapIds(key, x);
   }
   return out;
@@ -120,6 +136,20 @@ function mapIds(key: string, v: unknown): unknown {
 
 /** The movement module's `ext` key (`sk1/movement.ts`), whose `stack` numbers the move. */
 const MOVE = 'sk1.move';
+/** The field other records name a move by (its `MoveState.stack`), wherever they stand: shown as the move state's is. */
+const MOVE_STACK = 'moveStack';
+/**
+ * The full ASL Platoon Movement record (`asl/platoonMove.ts`, ASLRB D14.31): each member's vehicle move state (`vms`),
+ * kept while another member acts, carries its `stack` as the movement module's record does.
+ */
+const PLATOON_MOVE = 'asl.platoonMove';
+const mapVms = (key: string, vms: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(vms).map(([id, ms]) => [id, ms && typeof ms === 'object' && typeof (ms as { stack?: unknown }).stack === 'number' ? { ...(ms as object), stack: opaqueMoveNumber(key, (ms as { stack: number }).stack) } : ms]));
+
+/** The Banzai module's `ext` key (`sk4/banzai.ts`) and the event that sets it, both carrying the charge's number. */
+const BANZAI = 'sk4.banzai';
+const BANZAI_STATE = 'sk4.banzai.state';
+const mapBanzai = (key: string, st: Record<string, unknown>): unknown => mapIds(key, typeof st.charge === 'number' ? { ...st, charge: opaqueCharge(key, st.charge) } : st);
 
 /** Pieces in canonical order: stand-ins (`?…`) first, then by id. */
 function canonicalPieces(pieces: Record<string, Piece>): Record<string, Piece> {
@@ -142,6 +172,10 @@ function viewEvent(key: string, ev: LoggedEvent): LoggedEvent {
   if (ev.type === 'decision.pushed') {
     const p = ev.payload as { decision: Decision };
     return { ...ev, payload: mapIds(key, { ...p, decision: { ...p.decision, id: opaqueDecisionId(key, p.decision.id) } }) };
+  }
+  if (ev.type === BANZAI_STATE) {
+    const p = ev.payload as { state: Record<string, unknown> | null };
+    return { ...ev, payload: { ...p, state: p.state && mapBanzai(key, p.state) } };
   }
   if (ev.type === 'view.patch') {
     const p = mapIds(key, ev.payload) as ViewPatch;

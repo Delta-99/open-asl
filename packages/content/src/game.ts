@@ -1,11 +1,12 @@
 import { Engine, buildRuleset, type RuleModule } from '@asl/engine';
-import { BATTLEFIELD_INTEGRITY_MODULE, CAVES_MODULE, LATE_WAR_SS_MODULE, battlefieldIntegrityIllegal, type CavesParams, PANZERFAUST_MODULE, PTO_TERRAIN_MODULE, RIVER_MODULE, type RiverParams, SECRET_LENGTH_MODULE, SK4_TERRAIN, aslCoreModules, aslConcealmentModules, scenarioRuleset, type CounterDef, type SecretLengthParams, type SpecialAmmoDef, exitVpCondition, panzerfaustModule, pfDeniedBySsr, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, sk4CoreModules, turnModule, type ScenarioDef, type Statics } from '@asl/rules';
+import { BATTLEFIELD_INTEGRITY_MODULE, CAVES_MODULE, LATE_WAR_SS_MODULE, battlefieldIntegrityIllegal, type CavesParams, PANZERFAUST_MODULE, PTO_TERRAIN_MODULE, RIVER_MODULE, type RiverParams, SECRET_LENGTH_MODULE, PLAY_AREA_MODULE, type PlayAreaParams, SK4_TERRAIN, aslCoreModules, aslConcealmentModules, scenarioRuleset, type CounterDef, type SecretLengthParams, type SpecialAmmoDef, exitVpCondition, panzerfaustModule, pfDeniedBySsr, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, sk4CoreModules, turnModule, type ScenarioDef, type Statics, optionalMgDefs, saDefs, vehicleFtDefs, ARMORED_CUPOLA_MODULE, armoredCupolaDef, type ArmoredCupolaParams, vehicleMgDefs } from '@asl/rules';
 import { SSR_MODULES, type RedrawTerrainParams } from './ssr';
 import { ASSETS, COUNTERS, SK1_COUNTER_IDS, aslExtraCounters, lateWarSsCounters, sk1Counters, sk2Counters, sk3Counters, sk4Counters, withCanister } from './counters';
 
 const SK1_IDS = new Set(SK1_COUNTER_IDS);
-import { buildMap, type PtoMapOptions } from './maps';
+import { buildMap, type BoardSource, type PtoMapOptions } from './maps';
 import { SK1_TABLES } from './tables';
+import { extensionOf } from './extensions';
 
 export { SSR_MODULES };
 
@@ -45,6 +46,8 @@ export const SK4_SSR_MODULES = new Set(['pto-terrain', 'concealment']);
  */
 export function needsSk4(scenario: ScenarioDef): boolean {
   if (scenario.product === 'sk4') return true;
+  // A historical module played on the SK4 rules.
+  if (extensionOf(scenario)?.sk4) return true;
   if (scenario.ssr.some((s) => SK4_SSR_MODULES.has(s.module))) return true;
   return scenario.forces.some((f) => f.units.some((u) => COUNTERS[u.def]?.nationality === 'ja'));
 }
@@ -92,7 +95,8 @@ export function needsPanzerfaust(scenario: ScenarioDef): boolean {
  */
 export function rulesetFor(scenario: ScenarioDef) {
   const ssr: RuleModule[] = [];
-  for (const s of scenario.ssr) {
+  // A Campaign Game installs every CG Date's special rules; each reads the date's own (`statics(env).scenario.ssr`).
+  for (const s of [...scenario.ssr, ...(scenario.campaign?.dates.flatMap((d) => d.ssr ?? []) ?? [])]) {
     const m = SSR_MODULES[s.module];
     if (!m) throw new Error(`Unknown SSR module ${s.module}`);
     // A module is installed once however many rules use it; its parameters are read from the scenario.
@@ -109,7 +113,9 @@ export function rulesetFor(scenario: ScenarioDef) {
   if (needsSk4(scenario)) {
     // SK4 installs some SSR modules as core rules (hidden units for the Japanese 10%, SK4 8.1.8.5): a card listing the same module adds nothing.
     const core = [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...panzerfaust, ...sk4CoreModules];
-    return buildRuleset('asl-sk4', [...core, ...ssr.filter((m) => !core.includes(m))]);
+    // A historical module's own rules follow the SK4 core and the card's SSRs.
+    const module = extensionOf(scenario)?.modules?.(scenario) ?? [];
+    return buildRuleset('asl-sk4', [...core, ...ssr.filter((m) => !core.includes(m)), ...module]);
   }
   if (needsSk3(scenario)) return buildRuleset('asl-sk3', [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...panzerfaust, ...ssr]);
   return needsSk2(scenario)
@@ -136,29 +142,39 @@ function withSpecialAmmo(counters: Record<string, CounterDef>, scenario: Scenari
   return counters;
 }
 
+interface GameMapOptions {
+  los?: 'pixel' | 'grid';
+  /** Extra board data held by the caller for this session. */
+  sources?: Record<string, BoardSource>;
+}
+
 /** Board position strings are "x,y" in board units. */
-export function staticsFor(scenario: ScenarioDef, opts: { los?: 'pixel' | 'grid' } = {}): Statics {
+export function staticsFor(scenario: ScenarioDef, opts: GameMapOptions = {}): Statics {
   const placements = scenario.boards.map((b) => {
     const [x, y] = b.position.split(',').map(Number) as [number, number];
-    return { board: b.board, x, y, ...(b.columns ? { columns: b.columns } : {}), ...(b.rows ? { rows: b.rows } : {}), ...(b.rotation ? { rotation: b.rotation } : {}) };
+    return { board: b.board, x, y, ...(b.shape ? { shape: b.shape } : {}), ...(b.columns ? { columns: b.columns } : {}), ...(b.rows ? { rows: b.rows } : {}), ...(b.rotation ? { rotation: b.rotation } : {}) };
   });
-  return {
-    map: buildMap(placements, {
+  const mapOpts = {
       ...opts,
       ...(scenario.compass ? { compass: scenario.compass } : {}),
       // SSR "Treat all off-board terrain as if it exists": the cut-away hexrows keep their printed terrain.
-      ...(scenario.ssr.some((s) => s.module === 'offboard-terrain') ? { offboardTerrain: true } : {}),
+      // A historical module may keep on-map terrain out of play in effect for movement and entry.
+      ...(scenario.ssr.some((s) => s.module === 'offboard-terrain') || extensionOf(scenario)?.offboardTerrain ? { offboardTerrain: true } : {}),
       // SSR terrain that is another terrain in every respect ("hexes that depict only Brush are Orchard").
       // SSR roads that are an Embankment Railroad instead.
       ...(scenario.ssr.some((s) => s.module === 'embankment-railroad')
         ? { railroad: scenario.ssr.filter((s) => s.module === 'embankment-railroad').map((s) => s.params as unknown as { hexes: string[]; roads?: string[] }) }
         : {}),
       // A playing area a secret game length may shrink: its entry edges inside the map (S36 SSR 1).
-      ...(scenario.ssr.some((s) => s.module === SECRET_LENGTH_MODULE)
+      ...(scenario.ssr.some((s) => s.module === SECRET_LENGTH_MODULE || s.module === PLAY_AREA_MODULE)
         ? {
-            stagingEdges: (scenario.ssr.find((s) => s.module === SECRET_LENGTH_MODULE)!.params as unknown as SecretLengthParams).options.flatMap((o) =>
-              o.entry ? [{ name: o.entry.edge, hexes: o.entry.hexes, side: o.entry.beyond }] : [],
-            ),
+            stagingEdges: [
+              ...scenario.ssr
+                .filter((s) => s.module === SECRET_LENGTH_MODULE)
+                .flatMap((s) => (s.params as unknown as SecretLengthParams).options.flatMap((o) => (o.entry ? [{ name: o.entry.edge, hexes: o.entry.hexes, side: o.entry.beyond }] : []))),
+              // A playing area bounded by a line inside the map: its entry edges (`PlayAreaParams.entry`).
+              ...scenario.ssr.filter((s) => s.module === PLAY_AREA_MODULE).flatMap((s) => ((s.params as unknown as PlayAreaParams).entry ?? []).map((e) => ({ name: e.name, hexes: e.hexes, side: e.beyond }))),
+            ],
           }
         : {}),
       ...(scenario.ssr.some((s) => s.module === 'redraw-terrain')
@@ -177,18 +193,54 @@ export function staticsFor(scenario: ScenarioDef, opts: { los?: 'pixel' | 'grid'
         : {}),
       // PTO Terrain is in effect (SK4 8.2): the map is transformed before any redraw.
       ...(scenario.ssr.some((s) => s.module === PTO_TERRAIN_MODULE) ? { pto: { ...(scenario.ssr.find((s) => s.module === PTO_TERRAIN_MODULE)!.params as PtoMapOptions | undefined) } } : {}),
-    }),
-    counters: withSpecialAmmo(needsSk4(scenario) ? sk4Counters() : scenarioRuleset(scenario) === 'full-asl' ? fullAslCounters(scenario) : needsSk3(scenario) ? sk3Counters() : needsSk2(scenario) ? sk2Counters() : sk1Counters(), scenario),
+    };
+  let map = buildMap(placements, mapOpts);
+  // A historical module's playing areas with entry edges inside the map, once the map is built.
+  const extension = extensionOf(scenario);
+  const moreEdges = extension?.stagingEdges?.(scenario, map) ?? [];
+  if (moreEdges.length) map = buildMap(placements, { ...mapOpts, stagingEdges: [...(mapOpts.stagingEdges ?? []), ...moreEdges] });
+  return {
+    map,
+    counters: withSpecialAmmo(extension?.counters ? extension.counters() : needsSk4(scenario) ? sk4Counters() : scenarioRuleset(scenario) === 'full-asl' ? fullAslCounters(scenario) : needsSk3(scenario) ? sk3Counters() : needsSk2(scenario) ? sk2Counters() : sk1Counters(), scenario),
     terrain: SK4_TERRAIN,
-    tables: SK1_TABLES,
+    // A historical module may play on its own charts.
+    tables: extension?.tables ?? SK1_TABLES,
     scenario,
   };
+}
+
+/**
+ * The SW counters a vehicle's weapons may become: each Removable weapon's and inherent SW's (a BAZ of every model, C13.1; the
+ * 3-in. mortar of either range, British Ordnance Note 2), the ATR its ATR MA is Scrounged as (British Vehicle Note Q), and
+ * the LMG a Scrounged MG becomes (D10.52; the U.S. take the British LMG).
+ */
+function vehicleSwIds(d: Extract<CounterDef, { kind: 'vehicle' }>): string[] {
+  const nat = d.nationality;
+  const kinds = [...(d.removable ?? []).map((r) => r.sw), ...(d.carriedSw ?? []).map((c) => c.kind), ...(d.ma?.type === 'ATR' ? ['ATR'] : []), 'LMG'];
+  const ids = kinds.flatMap((k) => (k === 'BAZ' ? [43, 44, 45].map((y) => `${nat}.BAZ${y}`) : k === 'MTR76' ? [`${nat}.MTR76`, `${nat}.MTR76s`] : [k.includes('.') ? k : `${nat}.${k}`]));
+  return nat === 'am' ? [...ids, 'br.LMG'] : ids;
 }
 
 /** The full ASL counter set: the SK1–SK3 counters with the full ASL additions (`aslExtraCounters`). */
 function fullAslCounters(scenario: ScenarioDef): Record<string, CounterDef> {
   const base = sk3Counters();
   const all = withCanister({ ...base, ...aslExtraCounters(base) });
+  // Optional armament (ASLRB D1.84): the MG pieces an OB may give a vehicle shown with them.
+  for (const d of Object.values(all)) if (d.kind === 'vehicle') for (const mg of optionalMgDefs(d)) all[mg.id] ??= mg;
+  // An ordnance Secondary Armament (ASLRB D1.34): the weapon piece the vehicle holds.
+  for (const d of Object.values(all)) if (d.kind === 'vehicle') for (const sa of [...saDefs(d), ...vehicleFtDefs(d)]) all[sa.id] ??= sa;
+  // The SW counter each vehicle's weapon becomes when Removed (D6.631) or Scrounged (D10.5, D10.51), or its inherent SW
+  // in counter form (U.S. Vehicle Note Z): its nationality's, from the full set (the Carrier B's BATR as the British ATR,
+  // British Vehicle Note Q), so the rules find it whichever SW the scenario's forces bring.
+  for (const d of Object.values(all)) if (d.kind === 'vehicle') for (const id of vehicleSwIds(d)) if (!all[id] && COUNTERS[id]) all[id] = COUNTERS[id];
+  // Armored Cupolas (ASLRB D9.5): the def each `armored-cupola` SSR describes, built from the turret it names.
+  for (const s of scenario.ssr.filter((x) => x.module === ARMORED_CUPOLA_MODULE)) {
+    const d = armoredCupolaDef(s.params as unknown as ArmoredCupolaParams, all);
+    if (!d) continue;
+    all[d.id] = d;
+    // Its MG pieces (the turret's CMG), as every vehicle's (SK4 7.8): without them its MG could never fire (D9.51).
+    for (const mg of vehicleMgDefs(d)) all[mg.id] ??= mg;
+  }
   // Late War SS (ASLRB A25.111): the SSR's progression on the scenario's SS counters.
   return scenario.ssr.some((s) => s.module === LATE_WAR_SS_MODULE) ? lateWarSsCounters(all) : all;
 }
@@ -197,12 +249,12 @@ function fullAslCounters(scenario: ScenarioDef): Record<string, CounterDef> {
 export const sk1Statics = staticsFor;
 
 /** An engine for a scenario without a game: a client that only reads server-built views needs no seed. */
-export function engineFor(scenario: ScenarioDef, opts: { los?: 'pixel' | 'grid' } = {}) {
+export function engineFor(scenario: ScenarioDef, opts: GameMapOptions = {}) {
   return new Engine(rulesetFor(scenario), staticsFor(scenario, opts));
 }
 
 /** Create an engine and a fresh game for a scenario. */
-export function newGame(scenario: ScenarioDef, seed: string, opts: { los?: 'pixel' | 'grid' } = {}) {
+export function newGame(scenario: ScenarioDef, seed: string, opts: GameMapOptions = {}) {
   const engine = engineFor(scenario, opts);
   const init = { scenarioId: scenario.id, sides: scenario.sides.map((s) => s.side), attacker: scenario.firstSide, seed };
   const t = engine.createGame(init);
@@ -373,6 +425,7 @@ export function applyBalance(scenario: ScenarioDef, sides: string[]): ScenarioDe
           if (force?.setup.kind !== 'enter') throw new Error(`Balance: ${c.force} is not an entering force`);
           force.setup.turn = c.turn;
           if (c.noRoll) delete force.setup.provisional;
+          if (c.orLater) force.setup.orLater = true;
           break;
         }
         case 'setEntryDr': {

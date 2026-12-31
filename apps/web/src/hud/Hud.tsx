@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { GAME_EXTENSION as ext } from '../commercial';
 import type { SideId } from '@asl/engine';
 import type { ScenarioDef, Weather } from '@asl/rules';
 import { NATION } from '../game/describe';
@@ -42,6 +43,8 @@ interface Props {
   windAngle: number;
   /** Full ASL (ASLRB B25.5, B25.63–B25.651): the wind force and direction, Gusts this Player Turn, and the EC; null under the Starter Kit. */
   aslWind?: AslWindView | null;
+  /** A Night scenario (ASLRB E1): the weather chip shows a moon in a clear sky, not a sun. */
+  night?: boolean;
   fx: FxLevel;
   onFx(l: FxLevel): void;
   /** Turn the map a quarter turn: +1 clockwise, -1 counterclockwise. */
@@ -53,6 +56,8 @@ interface Props {
   onCharts(): void;
   /** Open the mission briefing. */
   onBriefing(): void;
+  /** The way into a module's own screen (absent in a scenario without one). */
+  moduleButton?: { label: string; title: string; attention: boolean; onClick(): void } | null;
   /** The dice log (the last rolls) is open; the button toggles it. */
   diceLog: boolean;
   onToggleDiceLog(): void;
@@ -267,12 +272,52 @@ export function northWords(north: number): string {
   return n === 0 ? t('hud.hud.northUp') : n === 90 ? t('hud.hud.northRight') : n === 180 ? t('hud.hud.northDown') : n === 270 ? t('hud.hud.northLeft') : t('hud.hud.northAngle', { degrees: n });
 }
 
-export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, objectivesHidden, onToggleObjectives, controlMarkersHidden, onToggleControlMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, sanNow, sniperMarks, integrity }: Props) {
+/** How long the reason a greyed End/Confirm button gives stays under it, once shown. */
+const BLOCKED_SHOWN_MS = 4000;
+
+/**
+ * The End/Confirm button. Why it is greyed shows under it (a tooltip never shows on a touch screen) when the reason
+ * first appears or changes, while the pointer is over it, and for a while after a tap on it; then it fades, so the
+ * caption never sits over the tool buttons below it for a whole setup.
+ */
+function EndButton({ endPhase }: { endPhase: NonNullable<Props['endPhase']> }) {
+  const [shown, setShown] = useState(!!endPhase.blocked);
+  const [hover, setHover] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flash = () => {
+    if (timer.current) clearTimeout(timer.current);
+    setShown(true);
+    timer.current = setTimeout(() => setShown(false), BLOCKED_SHOWN_MS);
+  };
+  useEffect(() => {
+    if (endPhase.blocked) flash();
+    else setShown(false);
+  }, [endPhase.blocked]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const visible = !!endPhase.blocked && (shown || hover);
+  return (
+    <div
+      className={`end-wrap${endPhase.blocked ? ' blocked' : ''}`}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHover(true); }}
+      onPointerLeave={() => setHover(false)}
+      onPointerDown={() => { if (endPhase.blocked) flash(); }}
+    >
+      <button className={`end-btn primary${endPhase.attention ? ' attention' : ''}`} onClick={endPhase.onClick} disabled={!!endPhase.blocked} title={endPhase.blocked ?? endPhase.hint ?? t('hud.hud.endPhaseTitle', { action: endPhase.label })}>
+        {endPhase.label}
+      </button>
+      {endPhase.blocked && <span className={`end-blocked${visible ? '' : ' faded'}`} role="status" aria-hidden={!visible}>{endPhase.blocked}</span>}
+    </div>
+  );
+}
+
+export function Hud({ scenario, length, phases, phase, turn, attacker, acting, sideName, players, tally, onTally, pf, oba, weather, windAngle, aslWind, night, fx, onFx, onRotate, onSettings, onShortcuts, onCharts, onBriefing, moduleButton, diceLog, onToggleDiceLog, unitsHidden, onToggleUnits, markersHidden, onToggleMarkers, objectivesHidden, onToggleObjectives, controlMarkersHidden, onToggleControlMarkers, endPhase, tools, ammoShort, noQuarter, elrNow, sanNow, sniperMarks, integrity }: Props) {
   const [code, ...rest] = scenario.title.split(' ');
   const defender = scenario.sides.find((s) => s.side !== attacker)?.side ?? attacker;
   const attackerNat = scenario.sides.find((s) => s.side === attacker)?.nationality ?? attacker;
   const idx = phases.indexOf(phase);
-  const setup = phase === 'setup';
+  // A module's phase outside the Player Turn has none, as setup has none.
+  const modulePhase = ext.phaseLabel(phase);
+  const setup = phase === 'setup' || modulePhase !== null;
   // The bar wraps onto more rows in a narrow window: what sits under it (the "your call" strip) reads its height.
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -360,10 +405,10 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
           ))}
         </div>
         <Ratings sc={scenario} sideName={sideName} elrNow={elrNow} sanNow={sanNow} {...(sniperMarks ? { sniperMarks } : {})} integrity={integrity} onLedger={onTally} />
-        <WeatherChip weather={weather} windAngle={windAngle} aslWind={aslWind} />
+        <WeatherChip weather={weather} windAngle={windAngle} aslWind={aslWind} night={night} />
         <div className={`phase-strip side-${attacker}`} style={{ ['--def-side' as string]: `var(--${defender})` }}>
           {setup ? (
-            <span className="ph now">{t('hud.hud.setup')}</span>
+            <span className="ph now">{modulePhase ?? t('hud.hud.setup')}</span>
           ) : (
             phases.map((p, i) => (
               <span key={p} className={`ph ${i === idx ? 'now' : i < idx ? 'done' : ''} ${p === 'DFPh' ? 'defender' : ''}`} title={p}>
@@ -373,15 +418,7 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
           )}
         </div>
       </div>
-      {endPhase && (
-        <div className="end-wrap">
-          <button className={`end-btn primary${endPhase.attention ? ' attention' : ''}`} onClick={endPhase.onClick} disabled={!!endPhase.blocked} title={endPhase.blocked ?? endPhase.hint ?? t('hud.hud.endPhaseTitle', { action: endPhase.label })}>
-            {endPhase.label}
-          </button>
-          {/* Why the phase cannot end, under the greyed button: a tooltip never shows on a touch screen. */}
-          {endPhase.blocked && <span className="end-blocked" role="status">{endPhase.blocked}</span>}
-        </div>
-      )}
+      {endPhase && <EndButton endPhase={endPhase} />}
       <div className="hud-tools">
         <div className="map-ctl">
           <span className="lbl muted small">{t('hud.hud.map')}</span>
@@ -410,6 +447,11 @@ export function Hud({ scenario, length, phases, phase, turn, attacker, acting, s
             ))}
           </span>
         </div>
+        {moduleButton && (
+          <button className={`keys-btn module-hud-btn${moduleButton.attention ? ' attention' : ''}`} onClick={moduleButton.onClick} title={moduleButton.title}>
+            {moduleButton.label}
+          </button>
+        )}
         <button className={`log-btn ${diceLog ? 'on' : ''}`} onClick={onToggleDiceLog} title={diceLog ? t('hud.hud.diceLogClose') : t('hud.hud.diceLogOpen')} aria-label={t('hud.hud.diceLog')} aria-pressed={diceLog}>
           <DiceIcon />
           <span>{t('hud.hud.dice')}</span>

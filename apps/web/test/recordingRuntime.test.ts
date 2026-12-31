@@ -1,8 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import type { MatchDoc } from '@asl/platform';
-import { scenarioById } from '@asl/content';
-import manifest from '../../../runtime-archive/manifest.json';
+import { RUNTIME_MANIFEST as manifest, scenarioById } from '@asl/content';
 
 const release = vi.hoisted(() => ({ active: '', reads: vi.fn() }));
 vi.mock('../src/firebase', () => ({ activeRuntimeId: async () => { release.reads(); return release.active; } }));
@@ -10,7 +9,7 @@ vi.mock('../src/firebase', () => ({ activeRuntimeId: async () => { release.reads
 vi.mock('@asl/content', async (original) => {
   const content = await original<typeof import('@asl/content')>();
   return { ...content, recordingLoader: (m: Parameters<typeof content.recordingLoader>[0]) => content.recordingLoader(m, async (id) => {
-    const source = await readFile(new URL(`../../../runtime-archive/${id}.mjs`, import.meta.url));
+    const source = await readFile(new URL(`../../../runtime-archive/${content.runtimeFile(id)}`, import.meta.url));
     return import(`data:text/javascript;base64,${source.toString('base64')}`);
   }) };
 });

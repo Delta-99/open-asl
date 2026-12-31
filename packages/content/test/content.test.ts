@@ -88,7 +88,7 @@ describe('VASL counter import', () => {
       [
         'am.558', 'am.558p', 'am.558r', 'am.747', 'am.747.ae', 'am.768', 'am.768.ae', 'br.648', 'br.648.ae',
         'ge.436', 'ge.537', 'ge.447', 'ge.447.s', 'ge.467', 'ge.468', 'ge.468.s', 'ge.468.ae', 'ge.548', 'ge.548.ae', 'ge.548.p', 'ge.548.s', 'ge.548.sae',
-        'ge.658.s', 'ge.838', 'ge.838.ae', 'ge.838.s', 'ge.838.sae', 'ru.527', 'ru.628', 'ru.628.ae',
+        'ch.537', 'ch.537.ae', 'ge.658.s', 'ge.838', 'ge.838.ae', 'ge.838.s', 'ge.838.sae', 'ru.527', 'ru.628', 'ru.628.ae',
       ].sort(),
     );
     for (const d of Object.values(COUNTERS)) {
@@ -139,9 +139,9 @@ describe('SK3 vehicles (VASL import)', () => {
   it('keeps the counter back\'s "No IF": the IS-2 and the KV-2 MA never use Intensive Fire (ASLRB C5.6, SK4 3.2.4)', () => {
     expect(v('ru.IS2').ma!.noIntensive).toBe(true);
     expect(v('ru.KV2').ma!.noIntensive).toBe(true);
-    // Every other vehicle may.
+    // Every other vehicle may, but for the full ASL Carrier B's BATR MA, an ATR with no Intensive Fire (British Vehicle Note Q).
     const others = Object.values(sk3Counters()).filter((c): c is VehicleDef => c.kind === 'vehicle' && !!c.ma?.noIntensive).map((c) => c.id);
-    expect(others.sort()).toEqual(['ru.IS2', 'ru.KV2']);
+    expect(others.sort()).toEqual(['br.carrb', 'ru.IS2', 'ru.KV2']);
   });
   it('generates each vehicle\'s machine guns as fixed SW pieces', () => {
     const c = sk3Counters();
@@ -161,7 +161,7 @@ describe('SK3 vehicles (VASL import)', () => {
   });
   it('keeps every existing scenario on its SK1/SK2 ruleset', () => {
     // The free download cards with vehicles (S28) play under the SK3 rules too, as do the armor and jungle demos, Jay Richardson's tutorial examples 14–25, and the minefield, pillbox, vehicle and Battlefield Integrity test beds (German AFV).
-    const withVehicles = ['sk-s28', 'sk-s30', 'sk-s33', 'sk-s34', 'sk-s35', 'sk-s36', 'lma-10', 'lma-8', 'lma-5', 'lma-4', 'demo-armor', 'demo-jungle', 'jay-example-14', 'jay-example-15', 'jay-example-16', 'jay-example-17', 'jay-example-18', 'jay-example-19', 'jay-example-20', 'jay-example-21', 'jay-example-22', 'jay-example-23', 'jay-example-24', 'jay-example-25', 'asl-testbed-mines', 'asl-testbed-pillbox', 'asl-testbed-vehicles', 'asl-testbed-integrity', 'asl-testbed-concealment', 'asl-testbed-search', 'asl-testbed-concealment-vehicles', 'asl-testbed-flame', 'asl-testbed-demolition', 'asl-testbed-smoke', 'asl-testbed-russians', 'asl-testbed-late-war', 'asl-testbed-victory', 'asl-testbed-ordnance', 'asl-testbed-towing'];
+    const withVehicles = ['sk-s28', 'sk-s30', 'sk-s33', 'sk-s34', 'sk-s35', 'sk-s36', 'lma-10', 'lma-8', 'lma-5', 'lma-4', 'demo-armor', 'demo-jungle', 'jay-example-14', 'jay-example-15', 'jay-example-16', 'jay-example-17', 'jay-example-18', 'jay-example-19', 'jay-example-20', 'jay-example-21', 'jay-example-22', 'jay-example-23', 'jay-example-24', 'jay-example-25', 'asl-testbed-mines', 'asl-testbed-pillbox', 'asl-testbed-vehicles', 'asl-testbed-integrity', 'asl-testbed-concealment', 'asl-testbed-search', 'asl-testbed-concealment-vehicles', 'asl-testbed-flame', 'asl-testbed-demolition', 'asl-testbed-smoke', 'asl-testbed-russians', 'asl-testbed-radioless', 'asl-testbed-late-war', 'asl-testbed-victory', 'asl-testbed-ordnance', 'asl-testbed-towing', 'asl-testbed-motion', 'asl-testbed-motion-dug-in', 'asl-testbed-motion-overrun', 'asl-testbed-transports', 'asl-testbed-transports-1943', 'asl-testbed-transports-trailer', 'asl-testbed-cavalry', 'asl-testbed-cycles', 'asl-testbed-water', 'asl-testbed-snow', 'asl-testbed-deep-snow', 'asl-testbed-deep-snow-wa', 'asl-testbed-mud', 'asl-testbed-extreme-winter', 'asl-testbed-water-cargo', 'asl-testbed-op-tank', 'asl-testbed-demolition-wreck', 'asl-testbed-transports-1943-pax', 'asl-testbed-water-cargo-afv', 'asl-testbed-deep-snow-cavalry'];
     const commercial = new Set(COMMERCIAL_SCENARIOS.map((x) => x.id));
     for (const sc of ALL_SCENARIOS.filter((x) => !commercial.has(x.id) && !withVehicles.includes(x.id))) expect(needsSk3(sc), sc.id).toBe(false);
     for (const id of withVehicles) expect(needsSk3(ALL_SCENARIOS.find((x) => x.id === id)!), id).toBe(true);
@@ -2400,11 +2400,17 @@ describe('LMA4 Frères d’arme 4: Nuenen (Laurent Martin)', () => {
     expect(sws('am')).toEqual(['am.BAZ44', 'am.DC', 'am.MTR']);
     expect(sws('ge')).toEqual(['ge.AT50L', 'ge.MMG']);
     expect(force('ge').units.map((u) => u.def)).toEqual(expect.arrayContaining(['ge.stgiiig', 'ge.pzviel']));
-    expect(force('br').units).toEqual([{ def: 'br.cromiv', count: 6 }]);
+    expect(force('br').units).toEqual([{ def: 'br.M4A2L', count: 3 }, { def: 'br.sheriia', count: 2 }, { def: 'br.sheriiaa', count: 1 }]);
+    // The counters the card prints, every crew British.
+    const front = { hull: { front: 11, side: 4 }, turret: { front: 8, side: 6 } };
+    expect(COUNTERS['br.M4A2L']).toMatchObject({ nationality: 'br', crewMorale: 8, mp: 14, af: front, ma: { caliber: 75, rof: 1 }, mg: { bmg: 2, cmg: 4, aamg: 4 } });
+    expect(COUNTERS['br.sheriia']).toMatchObject({ nationality: 'br', crewMorale: 8, mp: 13, af: front, ma: { caliber: 75, rof: 1 }, mg: { bmg: 2, cmg: 4 }, redThBefore: 1944 });
+    expect(COUNTERS['br.sheriiaa']).toMatchObject({ nationality: 'br', crewMorale: 8, mp: 13, af: front, ma: { caliber: 76, barrel: 'L', rof: 1 }, mg: { bmg: 2, cmg: 4, aamg: 4 } });
+    expect(COUNTERS['am.M4A2L']).toMatchObject({ nationality: 'am', crewMorale: 7 });
+    for (const id of ['br.M4A2L', 'br.sheriia', 'br.sheriiaa']) expect(ASSETS.counters[id], id).toMatchObject({ front: expect.any(String), back: expect.any(String) });
     // The Tiger the card prints (88L, 12 MP, MGs 3/5/2) is the Tiger (L), with its AAMG.
     expect(COUNTERS['ge.pzviel']).toMatchObject({ mp: 12, ma: { caliber: 88, barrel: 'L' }, mg: { bmg: 3, cmg: 5, aamg: 2 } });
     expect(COUNTERS['ge.psw2342']).toMatchObject({ mp: 33, tracked: false, af: { hull: { front: 4, side: 1 } }, ma: { caliber: 50, barrel: 'L', rof: 2 }, mg: { cmg: 5 } });
-    expect(COUNTERS['br.cromiv']).toMatchObject({ mp: 18, af: { hull: { front: 6 } } });
     const map = staticsForS20(LMA_4, { los: 'grid' }).map;
     // The card's south edge, where the reinforcements enter, is board u's hexrow GG.
     expect(map.edge('S')).toEqual(expect.arrayContaining(['uGG5']));
@@ -2472,7 +2478,7 @@ describe('LMA4 Frères d’arme 4: Nuenen (Laurent Martin)', () => {
     f.setup('ge', {});
     const d = f.decision;
     const a = engine.legalActions(f.state, 'am')[0]! as unknown as { placements: Record<string, string> };
-    const tanks = Object.keys(a.placements).filter((id) => f.state.pieces[id]!.defId === 'br.cromiv');
+    const tanks = Object.keys(a.placements).filter((id) => f.state.pieces[id]!.defId.startsWith('br.'));
     const squad = Object.keys(a.placements).find((id) => f.state.pieces[id]!.defId === 'am.747')!;
     for (const id of Object.keys(a.placements).filter((x) => !tanks.includes(x))) {
       expect(tanks.some((t) => map.distance(a.placements[t]!, a.placements[id]!) === 1), id).toBe(true);
@@ -2480,6 +2486,8 @@ describe('LMA4 Frères d’arme 4: Nuenen (Laurent Martin)', () => {
     const tried = (hex: string) => engine.validate(f.state, { ...a, placements: { ...a.placements, [squad]: hex }, side: 'am', decisionId: d.id } as never);
     expect(tried('uR5')).toMatch(/adjacent to a friendly vehicle/);
     expect(tried('uR8')).toBeNull();
+    // "One hex from the tanks": not in a tank's own hex, though the next tank along the road is adjacent to it.
+    for (const t of tanks) expect(tried(a.placements[t]!), a.placements[t]).toMatch(/adjacent to a friendly vehicle/);
   });
 
   it('SSR 4: the German reinforcements wait for the first German fire attack, then enter the next turn from the south', () => {

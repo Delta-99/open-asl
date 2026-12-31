@@ -89,6 +89,7 @@ export function hobExempt(env: QueryEnv, p: Piece): string | null {
   if (isHeroLike(env, p)) return 'a hero (ASLRB A15.1)';
   if (isBerserk(p)) return 'already berserk (ASLRB A15.1)';
   if (isHwActive(p)) return 'part of a Human Wave (ASLRB A15.1, A25.23)';
+  if (env.query('morale.exempt', { unit: p.id, kind: 'hob' }, false)) return 'Cavalry (ASLRB A15.1, A13.52)';
   return null;
 }
 

@@ -16,6 +16,10 @@ export const action = (label: string, onSelect: () => void, extra: Partial<Omit<
   onSelect,
   ...extra,
 });
+/** Whether a label holds a word too long to sit whole beside an icon on the tile ("FLAMETHROWER"): ten letters is the
+ *  most that fits there in the tile's capitals. Text with no spaces between words (Japanese) is not matched. */
+export const longWord = (label: string): boolean => (label.match(/[\p{Script=Latin}\d'’-]+/gu) ?? []).some((w) => w.length > 10);
+
 export const group = (label: string, children: WheelItem[], extra: { icon?: string; hint?: string } = {}): WheelItem => ({ kind: 'group', label, children, ...extra });
 
 interface Props {
@@ -163,15 +167,19 @@ function EmptyWheel({ at, title, onClose, emptyHint }: Props) {
     const fit = (c: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(Math.max(c, lo), hi));
     setPos({ x: fit(at.x, left + w, right - w), y: fit(at.y, top + h, bottom - h) });
   }, [at.x, at.y]);
+  // Timed from when the note opened: the screen under it hands it a new `onClose` on every render (a clock ticking), and
+  // restarting the timer on each would keep the note, and its click shield, up for good.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const t = setTimeout(onClose, EMPTY_MS);
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const t = setTimeout(() => close.current(), EMPTY_MS);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', key);
     return () => {
       clearTimeout(t);
       window.removeEventListener('keydown', key);
     };
-  }, [onClose]);
+  }, []);
   return (
     <div ref={backdrop} className="aw-backdrop">
       <div ref={note} className="aw-empty" style={{ left: pos.x, top: pos.y }} role="status">
@@ -314,7 +322,7 @@ function Wheel({ at, title, items, onClose }: Props) {
           return (
             <button
               key={`${level.crumbs.join('/')}/${i}/${it.label}`}
-              className={`aw-item ${it.kind} ${disabled ? 'disabled' : ''} ${it.kind === 'action' && it.active ? 'active' : ''}`}
+              className={`aw-item ${it.kind} ${disabled ? 'disabled' : ''} ${it.kind === 'action' && it.active ? 'active' : ''}${longWord(it.label) ? ` long-word${it.icon ? ' icon-above' : ''}` : ''}`}
               data-x={x}
               data-y={y}
               style={{ transform: `translate(${x}px, ${y}px)`, animationDelay: `${i * 22}ms` }}

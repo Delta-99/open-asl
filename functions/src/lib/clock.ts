@@ -1,8 +1,8 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { Timestamp } from 'firebase-admin/firestore';
 import type { Decision, Engine, GameState } from '@asl/engine';
-import type { PresentationTiming, ScenarioDef } from '@asl/rules';
-import { DEFAULT_PACE, PACES, WINDOW_CLOSE_GRACE_MS, WINDOW_LATENCY_MS, allowanceMs, availablePace, type Deadline, type MatchDoc, type Pace } from '@asl/platform';
+import type { PresentationTiming, ScenarioDef, Statics } from '@asl/rules';
+import { DEFAULT_PACE, PACES, WINDOW_CLOSE_GRACE_MS, WINDOW_LATENCY_MS, allowanceMs, availablePace, type ClockProfile, type Deadline, type MatchDoc, type Pace } from '@asl/platform';
 import { newSk1Game } from '@asl/content';
 
 export function requirePace(pace: unknown): Pace {
@@ -18,15 +18,16 @@ export function requirePace(pace: unknown): Pace {
  * fixed wait begins at `shownAt` when later (once the screens have shown it, `presentationClock`), with the screens'
  * delivery allowance (`WINDOW_LATENCY_MS`) after it: the same for every window, so it tells neither side anything.
  */
-export function deadlineFor(match: Pick<MatchDoc, 'pace' | 'clockFrom'>, decision: Decision, seq: number, at = Date.now(), shownAt = at): Deadline {
+export function deadlineFor(match: Pick<MatchDoc, 'pace' | 'clockFrom'>, decision: Decision, seq: number, at = Date.now(), shownAt = at, profile?: ClockProfile): Deadline {
   const from = Math.max(decision.deadlineClass === 'window' ? Math.max(at, shownAt) + WINDOW_LATENCY_MS : at, match.clockFrom ? (match.clockFrom as Timestamp).toMillis() : 0);
-  return { at: Timestamp.fromMillis(from + allowanceMs(match.pace, decision.deadlineClass)), class: decision.deadlineClass, side: decision.owner, seq };
+  return { at: Timestamp.fromMillis(from + allowanceMs(match.pace, decision.deadlineClass, profile)), class: decision.deadlineClass, side: decision.owner, seq };
 }
 
 /** The clock on a position: null once the game is over. `shownAt`: see `deadlineFor`. */
 export function deadlineAfter(match: Pick<MatchDoc, 'pace' | 'clockFrom'>, engine: Engine, state: GameState, seq: number, shownAt?: number, at = Date.now()): Deadline | null {
   const d = state.result ? null : engine.currentDecision(state);
-  return d ? deadlineFor(match, d, seq, at, shownAt ?? at) : null;
+  // The scenario's clock scale (a campaign date's long setup), from the rules' own copy of the scenario.
+  return d ? deadlineFor(match, d, seq, at, shownAt ?? at, (engine.statics as Statics | undefined)?.scenario?.clock) : null;
 }
 
 /**

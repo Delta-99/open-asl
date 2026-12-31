@@ -1,6 +1,7 @@
 import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { askPhaseOwner, PHASE_DECISION } from '../common/turn';
 import { byId, defOf, isPersonnelDef, isVehicleDef, statics } from '../common/pieces';
+import type { VehicleDef } from '../common/statics';
 import { sideToward } from '../common/hexCorners';
 import { hexOfLoc, isGroundLoc, locOf, type LocId } from '../common/location';
 import type { IftResult } from '../common/statics';
@@ -16,13 +17,18 @@ import { connectedTrenches } from './entrenchments';
 import { fortifiedEntryBarred } from './fortified';
 import { minefieldAt, removeFortification, shownCounter, type FortRecord, type MineFactors } from './fortifications';
 import { isRubbled, trailBreaksAt } from './rubble';
-import { applyVehicleEffect, crewTakesResult } from '../sk3/vehicleStatus';
-import { isCe, isWreck, vehicle } from '../sk3/status';
+import { applyVehicleEffect } from '../sk3/vehicleStatus';
+import { prcCollateral } from './prc';
+import { PRC_DISEMBARKED, type PrcDisembarkedFn } from './passengers';
+import { isWreck, vehicle } from '../sk3/status';
+import { vehicleLineHit, vehicleLineKill } from './trucks';
 import { clearanceTasks, defaultTbHexsides, tbSidesIllegal, type ClearanceTask } from './clearance';
 import { PARTIAL_EXT, mineClearable, minefieldKnownTo, mineTbThrough, onBoard, partialTbs, partialTbsAt, setPartialTbs, sideOf as sideOfHex, type PartialTb } from './mineTb';
+import { cycleRiders, isMotorcycle } from './cycles';
 import { mmc, smc, fireMarker } from '../sk1/status';
 import type { MineEntry } from '../sk1/movement';
 import { drNeeded, noteOriginalDr } from '../common/dice';
+import { deepSnowAtFactors, deepSnowMineColumn, deepSnowMineDrm } from './winterGround';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
@@ -172,13 +178,16 @@ export function ffeMines(ctx: Ctx, hex: HexId, original: 'KIA' | 'K') {
 export function mineAttack(ctx: Ctx, opts: { hex: HexId; units: PieceId[]; way: MineWay; by: MineBy }): IftResult | null {
   const c = minefieldAt(ctx, opts.hex);
   const ap = apOf(c);
-  const units = opts.units.filter((u) => ctx.state.pieces[u]?.loc.kind === 'hex' && isInfantry(ctx, ctx.state.pieces[u]!)).sort();
+  // A motorcycle stands for its Riders, attacked as Infantry (B28.5, D15.5: `asl/cycles.ts` directs the result at them).
+  const units = opts.units.filter((u) => (ctx.state.pieces[u]?.loc.kind === 'hex' && isInfantry(ctx, ctx.state.pieces[u]!)) || (isMotorcycle(ctx, u) && cycleRiders(ctx, u).length > 0)).sort();
   if (!c || !ap || !units.length) return null;
   const roll = ctx.roll(`Minefield attack in ${opts.hex} (ASLRB B28.41)`);
   // The minefield's owner makes its attack (B28.41, A14.1).
   noteOriginalDr(ctx, roll, 'IFT', c.side);
   const dr = roll.dice as [number, number];
-  const result = statics(ctx).tables.ift(ap, roll.total);
+  // Deep Snow (E3.732): half FP, +1 DRM.
+  const col = deepSnowMineColumn(ctx, ap);
+  const result = statics(ctx).tables.ift(col, roll.total + deepSnowMineDrm(ctx));
   const shown = result.kind !== 'none';
   revealMines(ctx, c, shown);
   ctx.emit('asl.mines.attack', { counter: c.id, hex: opts.hex, way: opts.way, by: opts.by, units, dr, result, ...(shown ? { factors: ap } : {}) } satisfies MineAttackEvent);
@@ -186,7 +195,7 @@ export function mineAttack(ctx: Ctx, opts: { hex: HexId; units: PieceId[]; way: 
   const ms = opts.by === 'move' ? moveState(ctx) : undefined;
   if (ms) ctx.emit('asl.mines.last', { last: [...(lastMines(ctx) ?? []).filter((x) => x.step === ms.hexesEntered + (opts.way === 'exit' ? 1 : 0)), { hex: opts.hex, way: opts.way, units, result, step: ms.hexesEntered + (opts.way === 'exit' ? 1 : 0) }] });
   const attack: FireAttackCtx = { mode: 'first', side: c.side, target: opts.hex, parts: [], targets: units, hindrance: 0, mine: true };
-  ctx.proc<ApplyResultFn>(FP.applyResult)(ctx, attack, ap, roll.total, {});
+  ctx.proc<ApplyResultFn>(FP.applyResult)(ctx, attack, col, roll.total + deepSnowMineDrm(ctx), {});
   ctx.proc<FlushFn>(MP.flushLeaderLoss)(ctx);
   return result;
 }
@@ -286,6 +295,24 @@ export const aslMinesModule: RuleModule = {
       },
     });
 
+    // ---------------------------------------------------------------- PRC leaving their vehicle (B28.43)
+    // "PRC which disembark or Bail Out into an A-P Minefield hex must undergo minefield attack as if they were entering that
+    // hex for the first time": unloading, Bailing Out (after its NMC), routing beneath, a crew Abandoning. Not a crew or
+    // Passenger Surviving its vehicle's destruction (Q&A to B28.41 & D5.6).
+    r.procedure<PrcDisembarkedFn>(PRC_DISEMBARKED, (next) => (ctx, vid, units) => {
+      next?.(ctx, vid, units);
+      const v = ctx.state.pieces[vid];
+      if (!v || v.loc.kind !== 'hex' || v.loc.level) return;
+      const hex = v.loc.hex;
+      const here = units.filter((u) => {
+        const p = ctx.state.pieces[u];
+        return !!p && p.loc.kind === 'hex' && p.loc.hex === hex;
+      });
+      if (!here.length) return;
+      findDummy(ctx, hex);
+      if (minefieldAt(ctx, hex)) mineAttack(ctx, { hex, units: here, way: 'enter', by: 'move' });
+    });
+
     // ---------------------------------------------------------------- MPh: the exit attack, then the step
     // The stack turned back by hidden units in the hex it tried to enter re-enters the minefield it left (A12.15).
     let reentry: { hex: HexId; exempt: boolean } | null = null;
@@ -338,7 +365,8 @@ export const aslMinesModule: RuleModule = {
       }
       next?.(ctx, moveState(ctx) ?? ms);
       // A vehicle is attacked after the hex's own entry costs and checks (B28.42, B28.51), before any Defensive First Fire.
-      if (hex && ms.vehicle && minefieldAt(ctx, hex)) vehicleEntry(ctx, moveState(ctx) ?? ms);
+      // An AFV moving by Impulses is attacked at the Impulse's end (Q&A [K33] to A12.33, D14.3 & E1.16; `heldVehicleMineEntry`).
+      if (hex && ms.vehicle && minefieldAt(ctx, hex) && !ctx.query('mines.entryHeld', { ms }, false)) vehicleEntry(ctx, moveState(ctx) ?? ms);
       else if (hex && ms.vehicle) findDummy(ctx, hex);
     });
 
@@ -696,20 +724,34 @@ export interface MineVehicleEvent {
   noDr?: true;
 }
 
+/** Whether a vehicle counts as unarmored against minefield attacks (B28.42). */
+export const minesUnarmored = (d: Pick<VehicleDef, 'unarmored' | 'af' | 'partiallyArmored'>): boolean =>
+  !!d.unarmored || Math.min(d.af.hull.front, d.af.hull.side, d.af.hull.rear) === 0 || d.partiallyArmored === 'sideRear';
+
 /**
  * A vehicle entering or leaving a minefield hex (B28.42, B28.51, B28.52): the A-P attack first (an AFV is affected only by a
  * KIA, which immobilizes it; its CE crew is attacked Collaterally with the same DR, D.8, with the CE DRM), then, unless
  * immobilized, the A-T dr (≤ the A-T factors makes an attack on the 36+ column, +the Aerial AF of the lowest hull AF for
  * KIA purposes: a 4 KIA or better is a Burning Wreck, any KIA a wreck, any other result Immobilization). An unarmored
- * vehicle is eliminated by any A-T attack; its A-P attack on the IFT's Vehicle line waits for that line. Returns whether
+ * vehicle is eliminated by any A-T attack; its A-P attack is on the IFT's ★ Vehicle line (A7.308). Returns whether
  * the vehicle can still move.
  */
 export function mineVehicle(ctx: Ctx, vid: PieceId, hex: HexId, way: MineWay): boolean {
   const c = minefieldAt(ctx, hex);
   if (!c || c.mines?.dummy) return true;
+  // B28.5 "Only a wagon or a vehicle [EXC: motorcycles] may trigger an A-T Mine attack": a motorcycle's Riders take the
+  // A-P attack as Infantry (D15.5); the machine is not attacked.
+  if (isMotorcycle(ctx, vid)) {
+    mineAttack(ctx, { hex, units: [vid], way, by: 'move' });
+    return true;
+  }
   const v = pieceOf(ctx, vid);
-  const d = vehicle(ctx, v);
-  if (!d || isWreck(v)) return true;
+  const vd = vehicle(ctx, v);
+  if (!vd || isWreck(v)) return true;
+  // "any AFV whose lowest hull AF is 0 or whose side and rear are unarmored is treated as an unarmored vehicle for purposes of
+  // any type of minefield attack" (B28.42): a Partially Armored AFV open at its side and rear (D1.22), not one open only at
+  // its rear (★) or rear upper Aspect (★T).
+  const d = minesUnarmored(vd) && !vd.unarmored ? { ...vd, unarmored: true as const } : vd;
   const m = c.mines ?? {};
   let stopped = false;
   const ev = (e: Omit<MineVehicleEvent, 'counter' | 'hex' | 'way' | 'vehicle'>) => ctx.emit('asl.mines.vehicle', { counter: c.id, hex, way, vehicle: vid, ...e } satisfies MineVehicleEvent);
@@ -722,24 +764,31 @@ export function mineVehicle(ctx: Ctx, vid: PieceId, hex: HexId, way: MineWay): b
   } else if (m.ap && !d.unarmored) {
     const roll = ctx.roll(`Minefield attack on ${vid} in ${hex} (ASLRB B28.42)`);
     noteOriginalDr(ctx, roll, 'IFT', c.side);
-    const res = statics(ctx).tables.ift(m.ap, roll.total);
+    const res = statics(ctx).tables.ift(deepSnowMineColumn(ctx, m.ap), roll.total + deepSnowMineDrm(ctx));
     const kia = res.kind === 'KIA';
     revealMines(ctx, c, kia);
     ev({ kind: 'ap', dr: roll.dice, effect: kia ? 'immobilized' : 'none', ...(kia ? { factors: m.ap } : {}) });
     if (kia) {
       applyVehicleEffect(ctx, vid, 'immobilized', `a minefield KIA (ASLRB B28.42)`);
       stopped = true;
-      // B28.43, D.8: the Vulnerable (CE) crew of the immobilized AFV, Collaterally with the same Original DR, the CE DRM added.
-      if (isCe(pieceOf(ctx, vid))) {
-        const crew = statics(ctx).tables.ift(m.ap, roll.total + d.ceDrm);
-        ctx.emit('sk3.collateral', { weapon: c.id, target: vid, column: m.ap, dr: roll.dice as [number, number], drm: d.ceDrm, result: crew });
-        crewTakesResult(ctx, vid, crew, 'Collateral Attack (minefield, ASLRB B28.43)');
-      }
+      // B28.43, D.8 table note 9: the Vulnerable PRC of the immobilized AFV, Collaterally with the same Original DR (a CE DRM
+      // added); "crew (only) is not Vulnerable if vehicle is AFV with all hull AF > 0" (every AFV here: one with a hull AF of
+      // 0 is attacked as unarmored above).
+      prcCollateral(ctx, { vehicle: vid, column: m.ap, originalDr: roll.total, kind: 'specific', reason: 'Collateral Attack (minefield, ASLRB B28.43)' });
     }
-  } else if (m.ap) revealMines(ctx, c, false);
+  } else if (m.ap) {
+    // "Unarmored vehicles use the ★ Vehicle line of the IFT normally" (B28.42, A7.308), no armor modifier; its PRC are
+    // attacked Collaterally, all Vulnerable, only if it is immobilized (B28.43), and survive normally if it is eliminated.
+    const roll = ctx.roll(`Minefield attack on ${vid} in ${hex} (ASLRB B28.42)`);
+    noteOriginalDr(ctx, roll, 'IFT', c.side);
+    const effect = vehicleLineHit(ctx, c.id, vid, m.ap, vehicleLineKill(m.ap), roll.total, {}, { collateralOnlyIfImmobilized: true });
+    revealMines(ctx, c, effect !== 'none');
+    ev({ kind: 'ap', dr: roll.dice, effect: effect === 'burning' ? 'burningWreck' : effect, ...(effect !== 'none' ? { factors: m.ap } : {}) });
+    stopped = effect !== 'none';
+  }
   if (!stopped && m.at) {
     const dr = ctx.roll(`A-T mine dr for ${vid} in ${hex} (ASLRB B28.51)`, 1).total;
-    const attack = dr <= m.at;
+    const attack = dr <= deepSnowAtFactors(ctx, m.at);
     revealMines(ctx, c, attack);
     ev({ kind: 'atDr', dr: [dr], effect: attack ? 'attack' : 'none', ...(attack ? { factors: m.at } : {}) });
     if (attack) {
@@ -754,7 +803,23 @@ export function mineVehicle(ctx: Ctx, vid: PieceId, hex: HexId, way: MineWay): b
         const effect: MineVehicleEvent['effect'] = res.kind === 'KIA' ? ((res.n ?? 1) >= 4 ? 'burningWreck' : 'wreck') : 'immobilized';
         ev({ kind: 'at', dr: roll.dice, drm, effect });
         // A 4KIA's Burning Wreck (the `burning` tag, its Blaze B25.14) is `asl/vehicleKills.ts`, from this event.
-        applyVehicleEffect(ctx, vid, effect === 'immobilized' ? 'immobilized' : 'wreck', `A-T mines (ASLRB B28.52)`);
+        applyVehicleEffect(ctx, vid, effect === 'immobilized' ? 'immobilized' : 'wreck', `A-T mines (ASLRB B28.52)`, {
+          // U.S. Vehicle Note 51 SURVIVAL: "repeat the original attack, using its original DR but now vs the AFV and adding an
+          // extra +2 ... (or IFT for non-ordnance) DRM as well as all other DRM applicable to that AFV": the same 36-column DR,
+          // that AFV's own aerial AF DRM, +2. A KIA wrecks it, a 4 KIA burns it; any other result leaves it (Bogged by Note 51).
+          repeat: (rc, afv, extra) => {
+            const a = vehicle(rc, pieceOf(rc, afv));
+            if (!a || a.unarmored) return;
+            const adrm = aerialAf(Math.min(a.af.hull.front, a.af.hull.side, a.af.hull.rear)) + extra;
+            const r2 = statics(rc).tables.ift(36, roll.total + adrm);
+            const e2: MineVehicleEvent['effect'] = r2.kind === 'KIA' ? ((r2.n ?? 1) >= 4 ? 'burningWreck' : 'wreck') : 'none';
+            rc.emit('asl.mines.vehicle', { counter: c.id, hex, way, vehicle: afv, kind: 'at', dr: roll.dice, drm: adrm, effect: e2 } satisfies MineVehicleEvent);
+            if (e2 !== 'none') applyVehicleEffect(rc, afv, 'wreck', `A-T mines, repeated on the AFV aboard the LVT4 (U.S. Vehicle Note 51)`);
+          },
+        });
+        // B28.52, D.8 table note 10: "Passengers/Riders ... attacked Collaterally with halved FP (i.e., 16)", the same DR; NA vs
+        // the crew of an AFV whose hull AF are all > 0.
+        if (effect === 'immobilized') prcCollateral(ctx, { vehicle: vid, column: 16, originalDr: roll.total, kind: 'specific', reason: 'Collateral Attack (A-T mines, ASLRB B28.52)' });
       }
       stopped = true;
     }
@@ -797,6 +862,9 @@ function vehicleExit(ctx: Ctx, ms: MoveState, to: LocId, cost: number, go: () =>
 }
 
 /** A vehicle has entered a minefield hex: a Dummy is found, the attacks unless along a TB; a fully-tracked AFV that goes on makes a partial TB (B28.61). */
+/** A vehicle's minefield entry attack held for the end of its Impulse (Q&A [K33] to A12.33, D14.3 & E1.16): `ms` its move. */
+export const heldVehicleMineEntry = (ctx: Ctx, ms: MoveState) => vehicleEntry(ctx, ms);
+
 function vehicleEntry(ctx: Ctx, ms: MoveState) {
   const hex = ms.hex!;
   const vid = ms.units[0]!;
@@ -962,7 +1030,7 @@ export function tbVehicleIllegal(env: QueryEnv, hex: HexId, tb: [number, number]
 }
 
 /** A vehicle moves along the TB coming from hexside `from`: the first sets the direction, one against it closes the TB. */
-function useTb(ctx: Ctx, hex: HexId, tb: [number, number], from: number) {
+export function useTb(ctx: Ctx, hex: HexId, tb: [number, number], from: number) {
   const key = tbKey(hex, tb);
   const now = tbDirs(ctx)[key];
   if (!now) ctx.emit('asl.tb.dir', { key, dir: { from } });

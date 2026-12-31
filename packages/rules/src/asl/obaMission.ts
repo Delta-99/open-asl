@@ -1,6 +1,6 @@
 import type { Action, Ctx, Decision, HexId, Piece, QueryEnv, RuleBuilder, SideId } from '@asl/engine';
 import { locId, locOf, locationsOf, type LocId } from '../common/location';
-import { byId, defOf, isVehicleDef, otherSide, statics } from '../common/pieces';
+import { byId, defOf, hexOf, isVehicleDef, otherSide, statics } from '../common/pieces';
 import { PHASE_DECISION } from '../common/turn';
 import { declFirers } from '../sk1/fire';
 import { phaseOwner } from '../sk1/firePhases';
@@ -16,7 +16,7 @@ import { resolveFfe } from './obaFfe';
 import { rubbledHeights } from './rubble';
 import { alongGrain } from './sniperTarget';
 import { hexsideForDr, windOf } from './wind';
-import { accuracyOf, batteryState, currentObserver, obaBatteries, obaBattery, obaDraw, obaNationality, obaStamp, obaStartOpen, type BatteryState, type ObaBatteryDef, OBA_STATE_EVENT } from './oba';
+import { accuracyOf, batteryState, currentObserver, opTankAccuracyDrm, obaBatteries, obaBattery, obaDraw, obaNationality, obaStamp, obaStartOpen, type BatteryState, type ObaBatteryDef, OBA_STATE_EVENT } from './oba';
 import { PRE_REG_ACCURACY, barrageHexes, preRegCount, preRegDirectIllegal, preRegUsable, revealPreReg } from './obaPreReg';
 import { barrageFp, harassFp } from './obaTables';
 import { endIrMission } from './ir';
@@ -436,7 +436,8 @@ export function obaFfeDue(ctx: Ctx, id: string) {
 function exemptAt(env: QueryEnv, def: ObaBatteryDef, at: ObaPos, accurate: boolean, type: BlastShape, grain?: BarrageGrain): string | undefined {
   if (!accurate) return undefined;
   const obs = currentObserver(env, def);
-  const hex = obs?.loc.kind === 'hex' ? obs.loc.hex : undefined;
+  // A Passenger Observer or an OP tank's is in his vehicle's hex (C1.6, H1.461).
+  const hex = obs ? (hexOf(env.state, obs) ?? undefined) : undefined;
   return obs && hex && blastArea(env, at, type, grain).includes(hex) ? obs.id : undefined;
 }
 
@@ -709,19 +710,21 @@ function accuracy(ctx: Ctx, def: ObaBatteryDef, hex: HexId, o: { convertDrm?: nu
   const need = o.preReg ? PRE_REG_ACCURACY : accuracyOf(ctx, def);
   const hind = o.preReg ? 0 : (accuracyHindrance(ctx, def, hex) ?? 0);
   const convertDrm = o.preReg ? 0 : (o.convertDrm ?? 0);
-  const drm = hind + convertDrm;
+  // H1.463, H1.464: +1 for an Observer BU in a Sherman/Cromwell OP tank (no drm of any kind on a Pre-Registered hex, C1.732).
+  const opTankDrm = o.preReg ? 0 : opTankAccuracyDrm(ctx, def);
+  const drm = hind + convertDrm + opTankDrm;
   // C1.7: a direct FFE:1's Fire Mission, announced before its Accuracy dr (C1.731), named on each event of its request.
   const pre = { ...(o.preReg ? { preReg: true } : {}), ...(o.direct ? { direct: o.direct } : {}) };
   // A25.2: Russian OBA is never Accurate; C1.4: none when it must be Corrected; C1.4 EX: none that cannot succeed.
   // C1.9: "Rocketry is inaccurate and consequently never gets the benefit of an Accuracy dr; Error is automatic".
   const why = o.rocket ? 'rocket' : need <= 0 ? 'never' : o.must ? 'must' : 1 + drm > need ? 'drm' : null;
   if (why) {
-    ctx.emit(OBA_ACCURACY_EVENT, { battery: def.id, side: def.side, hex, dr: null, need, drm, hindrance: hind, convertDrm, ok: false, impossible: why, ...pre });
+    ctx.emit(OBA_ACCURACY_EVENT, { battery: def.id, side: def.side, hex, dr: null, need, drm, hindrance: hind, convertDrm, ...(opTankDrm ? { opTankDrm } : {}), ok: false, impossible: why, ...pre });
     return false;
   }
   const dr = ctx.roll(`Accuracy dr (${def.id})`, 1).total;
   const ok = dr + drm <= need;
-  ctx.emit(OBA_ACCURACY_EVENT, { battery: def.id, side: def.side, hex, dr, need, drm, hindrance: hind, convertDrm, ok, ...pre });
+  ctx.emit(OBA_ACCURACY_EVENT, { battery: def.id, side: def.side, hex, dr, need, drm, hindrance: hind, convertDrm, ...(opTankDrm ? { opTankDrm } : {}), ok, ...pre });
   return ok;
 }
 

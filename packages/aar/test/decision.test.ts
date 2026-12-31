@@ -41,7 +41,21 @@ describe('what decided a game, for the report and the game-over screen', () => {
     };
     const d = gameDecision(envOf(scenario, null), scenario, { winner: 'ge', reason: 'scenario end', turn: 5, phase: 'RPh' });
     expect(d.decidedBy).toEqual([]);
-    expect(d.how).toBe(`The Free French never controlled ${hexes.length} of ${hexes.length} hexes (0 at the end)`);
+    expect(d.how).toBe(`The Free French did not control all of ${hexes.length} hexes at game end (0 of ${hexes.length} held)`);
+  });
+
+  it('control of every named hex reads "all of", one hex is named alone, and a part names how many (VC at game end)', () => {
+    const hexes = (LMA6.victory[0] as { hexes: string[] }).hexes;
+    const sc = (vc: Partial<{ hexes: string[]; atLeast: number; immediate: boolean; hexesLabel: string }>): ScenarioDef => ({
+      ...LMA6,
+      victory: [{ kind: 'controlHexes', side: 'br', hexes: vc.hexes ?? hexes.slice(0, 3), atLeast: vc.atLeast ?? (vc.hexes ?? hexes.slice(0, 3)).length, ...(vc.immediate ? { immediate: true } : {}), ...(vc.hexesLabel ? { hexesLabel: vc.hexesLabel } : {}) }],
+    });
+    const how = (s: ScenarioDef) => gameDecision(envOf(s, null), s, { winner: 'ge', reason: 'scenario end', turn: 5, phase: 'RPh' }).how;
+    expect(how(sc({}))).toMatch(/^The Free French did not control all of \S+, \S+ and \S+ at game end \(0 of 3 held\)$/);
+    expect(how(sc({ hexes: hexes.slice(0, 1) }))).toMatch(/^The Free French did not control \S+ at game end$/);
+    expect(how(sc({ atLeast: 2 }))).toMatch(/^The Free French did not control 2 of \S+, \S+ and \S+ at game end \(0 of 3 held\)$/);
+    expect(how(sc({ hexesLabel: 'bridge hexes' }))).toBe('The Free French did not control all of the 3 bridge hexes at game end (0 of 3 held)');
+    expect(how(sc({ immediate: true }))).toMatch(/^The Free French never controlled all of \S+, \S+ and \S+ \(0 of 3 held\)$/);
   });
 
   it('result decided: the CVP proviso broken is the account, and when the game stopped', () => {

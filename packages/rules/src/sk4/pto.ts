@@ -334,7 +334,7 @@ export const ptoModule: RuleModule = {
       query: 'vehicle.bogDrm',
       ref: 'SK4 8.2.1',
       label: '+2 Dense jungle / bamboo',
-      when: ({ hex, vehicle: id }, env) => (terrainOf(env, hex).id === 'jungle' || isBamboo(env, hex)) && vehicle(env, pieceOf(env, id))!.tracked,
+      when: ({ hex, vehicle: id, crossing }, env) => !crossing && (terrainOf(env, hex).id === 'jungle' || isBamboo(env, hex)) && vehicle(env, pieceOf(env, id))!.tracked,
       apply: (v) => v + 2,
     });
   },

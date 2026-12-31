@@ -70,6 +70,34 @@ describe('Field Promotion on a self-rally: SK1/SK4 5.3 literally, ASLRB A18.11 i
     expect(promotions(run(aslCoreModules))).toBe(1);
   });
 
+  it('an original 2 under DM: ASL rallies the first MMC self-rally whatever the DRM; SK still needs the final DR, and either makes a leader', () => {
+    const run = (extra: typeof aslCoreModules, first?: [number, number]) => {
+      const { engine, state } = makeEngine({
+        startPhase: 'RPh',
+        extra,
+        pieces: [
+          // A 6-6-6's broken side is Morale 6: 2 +4 (DM) +1 (self-rally) = 7 fails.
+          { id: 'a1', def: 'am.666', side: 'am', hex: 'yN5', tags: { broken: true, dm: true } },
+          { id: 'a2', def: 'am.747', side: 'am', hex: 'yN7', tags: { broken: true, dm: true } },
+          { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yP9' },
+        ],
+        dice: [...wind(extra), ...(first ?? []), 1, 1, 1],
+        tables: makesLeaders,
+      });
+      return act(engine, state, { type: 'rally.selfRally', unit: 'a1' });
+    };
+    const sk = run([]);
+    expect(sk.state.pieces['a1']!.tags['broken']).toBe(true);
+    expect(promotions(sk)).toBe(1);
+    const asl = run(aslCoreModules);
+    expect(asl.state.pieces['a1']!.tags['broken']).toBeUndefined();
+    expect(asl.state.pieces['a1']!.tags['dm']).toBeUndefined();
+    expect(ev(asl, 'sk1.check')[0]).toMatchObject({ dr: 2, final: 7, outcome: 'rallied' });
+    expect(promotions(asl)).toBe(1);
+    // Any other DR is an ordinary attempt.
+    expect(run(aslCoreModules, [1, 2]).state.pieces['a1']!.tags['broken']).toBe(true);
+  });
+
   it('SK: the DEFENDER\'s first self-rally may promote too; ASL: only the ATTACKER\'s (A18.11)', () => {
     const run = (extra: typeof aslCoreModules) => {
       const { engine, state } = makeEngine({

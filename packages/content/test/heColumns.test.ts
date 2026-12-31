@@ -32,14 +32,17 @@ describe('C.6: the IFT column of a Gun\'s HE', () => {
 /*
  * C6.5: Case N's ½" Acquired counter is for a Gun "of ≥ 20mm other than a mortar" (a mortar fires only on the Area Target
  * Type, so it only ever acquires a Location: `ordnance.illegal` "A Mortar must use the Area Target Type"). No Gun or
- * vehicle MA in the counter set is below 20mm, so the caliber limit never removes a ½" counter.
+ * vehicle MA in the counter set is below 20mm but the Carrier B's 14mm BATR (British Vehicle Note Q), an ATR, which as a
+ * LATW never acquires (C6.5 "[EXC: not FT or LATW]"; `packages/rules/test/asl/carrierBatr.test.ts`). So the caliber limit
+ * never removes a ½" counter the ATR exception has not already removed.
  */
 describe('C6.5: the Guns that may place a ½" Acquired counter', () => {
-  it('every Gun and vehicle MA is of 20mm or more', () => {
+  it('every Gun and vehicle MA but an ATR is of 20mm or more', () => {
     const base = sk3Counters();
     const all: Record<string, CounterDef> = { ...sk4Counters(), ...withCanister({ ...base, ...aslExtraCounters(base) }) };
     const ord = Object.values(all).flatMap((d) => (d.kind === 'gun' ? [d as GunDef] : d.kind === 'vehicle' && d.ma ? [{ ...d.ma, id: d.id } as GunDef] : []));
     expect(ord.length).toBeGreaterThan(40);
-    expect(ord.filter((g) => !(g.caliber >= 20)).map((g) => `${g.id} ${g.caliber}`)).toEqual([]);
+    expect(ord.filter((g) => !(g.caliber >= 20) && g.type !== 'ATR').map((g) => `${g.id} ${g.caliber}`)).toEqual([]);
+    expect(ord.filter((g) => !(g.caliber >= 20)).map((g) => `${g.id} ${g.type} ${g.caliber}`)).toEqual(['br.carrb ATR 14']);
   });
 });

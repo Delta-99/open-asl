@@ -129,6 +129,9 @@ const call = (fn, data) => fetch(`http://127.0.0.1:5001/demo-asl-web/us-central1
 // All administrative writes below are confined to the local demo emulator.
 const rollout = process.env.RUNTIME_ROLLOUT === '1';
 const manifest = JSON.parse(readFileSync(new URL('../../../runtime-archive/manifest.json', import.meta.url)));
+// A deployment's private runtimes set the current one (runtime-archive/commercial, as mergeRuntimeManifests does).
+const privateManifest = new URL('../../../runtime-archive/commercial/manifest.json', import.meta.url);
+if (existsSync(privateManifest)) manifest.currentId = JSON.parse(readFileSync(privateManifest)).currentId;
 const releaseUrl = 'http://127.0.0.1:8080/v1/projects/demo-asl-web/databases/(default)/documents/releases/rules';
 const admin = async (url, method = 'GET', fields) => {
   const response = await fetch(url, { method, headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, ...(fields ? { body: JSON.stringify({ fields }) } : {}) });

@@ -8,10 +8,21 @@ import { ammoColumn } from '../sk2/ammo';
 import { OP, type HitInfo, type ResolveHitFn, type ShotCtx } from '../sk2/ordnance';
 import { facingBySameHexDie, facingOf, hitLocation, type Facing } from './facing';
 import { T3, isCe, tcaOf, vcaOf, vehicle } from './status';
-import { applyVehicleEffect, crewTakesResult, possibleShock, stunOutcome } from './vehicleStatus';
+import { applyVehicleEffect, ceDrmOf, crewTakesResult, possibleShock, prcCollateralOf, stunOutcome } from './vehicleStatus';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /**
+     * The Target Facing a hit on `vehicle`'s hull or turret from `from` (a hex) strikes; the default is the hexside the LOS
+     * crosses (`facingOf`, by the colored die from within the hex). Full ASL: a vehicle in Bypass by the firer's hex
+     * (ASLRB D2.32).
+     */
+    'vehicle.hitFacing': { ctx: { vehicle: PieceId; from: string; location: 'hull' | 'turret' }; value: Facing };
+    /**
+     * Whether a Dud To Kill DR (an Original 12) still makes the Collateral Attack on the CE crew: yes in the Starter Kit (SK4
+     * 7.12 names only a hit that "does not destroy, Shock, or Stun"); no in full ASL (ASLRB D.8 table note 4, C7.35).
+     */
+    'vehicle.dudCollateral': { ctx: { vehicle: PieceId; weapon: PieceId }; value: boolean };
     /**
      * The aspect an ordnance hit on a vehicle strikes: the turret/upper superstructure when the colored dr of the
      * Original To Hit DR is less than the white dr, else the hull (ASLRB C3.9), unless a rule says otherwise (a CH vs a
@@ -24,6 +35,12 @@ declare module '@asl/engine' {
      * (ASLRB C7.11, C7.24). Null when there is none.
      */
     'ordnance.tkNumber': { ctx: { def: GunDef; ammo: TkAmmo; range: number }; value: number | null };
+    /**
+     * The two dice a To Kill DR against `vehicle` counts, from the dice rolled (`dice`): unchanged in the Starter Kit. Full
+     * ASL: a HEAT hit on a Target Facing protected by Schuerzen doubles the lower dr (ASLRB D11.23). A Dud is judged on the
+     * dice rolled.
+     */
+    'vehicle.tkDice': { ctx: { vehicle: PieceId; weapon: PieceId; ammo: TkAmmo; location: 'hull' | 'turret'; facing: Facing; dice: [number, number] }; value: [number, number] };
   }
 }
 
@@ -57,6 +74,8 @@ export interface ToKillOutcome {
   modifiedTk: number;
   finalTk: number;
   dr: [number, number];
+  /** The dice rolled, when a rule changed what the DR counts (`vehicle.tkDice`; full ASL Schuerzen, ASLRB D11.23). */
+  rolled?: [number, number];
   result: TkResult;
   shocked?: boolean;
   /** A stun result: what it does to this vehicle (a second stun, or one on a One Man Turret, is a STUN). */
@@ -70,7 +89,7 @@ export type TkAmmo = 'AP' | 'APCR' | 'APDS' | 'HEAT' | 'HE';
 export type TkWeaponAmmo = TkAmmo | 'FT' | 'DC' | 'MOL';
 
 /** Which aspect and facing a shot at `target` from `firerHex` (the firing Location `from`, when known) strikes, and the Armor Factor there. */
-export function aspectHit(env: QueryEnv, target: PieceId, firerHex: string, dice: [number, number], ch = false, from?: LocId, place?: Pick<HitInfo, 'location' | 'locDice'>): { location: 'hull' | 'turret'; facing: Facing; af: number } {
+export function aspectHit(env: QueryEnv, target: PieceId, firerHex: string, dice: [number, number], ch = false, from?: LocId, place?: Pick<HitInfo, 'location' | 'locDice' | 'af'>): { location: 'hull' | 'turret'; facing: Facing; af: number } {
   const map = statics(env).map;
   const p = pieceOf(env, target);
   const d = vehicle(env, p)!;
@@ -80,8 +99,8 @@ export function aspectHit(env: QueryEnv, target: PieceId, firerHex: string, dice
   const at = hexOf(env.state, p)!;
   const spine = location === 'turret' ? tcaOf(env, p) : vcaOf(p);
   const afs = location === 'turret' ? d.af.turret : d.af.hull;
-  const facing = firerHex === at ? facingBySameHexDie(colored) : facingOf(map.hex(at)!.cube, spine, map.hex(firerHex)!.cube, afs);
-  return { location, facing, af: afs[facing] };
+  const facing = env.query('vehicle.hitFacing', { vehicle: target, from: firerHex, location }, firerHex === at ? facingBySameHexDie(colored) : facingOf(map.hex(at)!.cube, spine, map.hex(firerHex)!.cube, afs));
+  return { location, facing, af: place?.af ?? afs[facing] };
 }
 
 /** The To Kill numbers of a shot against `target` for every aspect, for previews (null when the ammunition has no TK#). */
@@ -115,15 +134,18 @@ function resolveToKill(ctx: Ctx, sc: ShotCtx, h: HitInfo, results: Record<PieceI
   const finalTk = modifiedTk - af;
   // A Multiple Hit's chosen To Kill DR was rolled already (full ASL, ASLRB C3.8).
   const roll = h.effectsDice ? { label: 'To Kill', dice: [...h.effectsDice], total: h.effectsDice[0] + h.effectsDice[1] } : ctx.roll(`To Kill ${target} (${location} ${facing}, Final TK ${finalTk})`);
-  const dr = roll.total;
+  const rolled = roll.dice as [number, number];
+  const dice = ctx.query('vehicle.tkDice', { vehicle: target, weapon: sc.weapon, ammo, location, facing, dice: rolled }, rolled);
+  const changed = dice[0] !== rolled[0] || dice[1] !== rolled[1];
+  const dr = dice[0] + dice[1];
   const mg = sc.def.type === 'MG';
   let result: TkResult;
-  if (dr === 12) result = 'dud';
+  if (roll.total === 12) result = 'dud';
   else if (dr < finalTk) result = 'kill';
   else if (dr === finalTk) result = mg ? 'stun' : location === 'hull' ? 'immobilized' : 'shock';
   else if (dr === finalTk + 1 && !mg) result = ammo === 'HE' ? (location === 'hull' ? 'immobilized' : 'shock') : 'possibleShock';
   else result = 'none';
-  const out: ToKillOutcome = { location, facing, af, tk, modifiedTk, finalTk, dr: roll.dice as [number, number], result };
+  const out: ToKillOutcome = { location, facing, af, tk, modifiedTk, finalTk, dr: dice, ...(changed ? { rolled } : {}), result };
   const by = `${ammo} hit (${location} ${facing}, TK ${finalTk}, DR ${dr})`;
   // A Possible Shock is settled by the crew's NTC before the result is reported.
   if (result === 'possibleShock') out.shocked = possibleShock(ctx, target, by);
@@ -132,7 +154,7 @@ function resolveToKill(ctx: Ctx, sc: ShotCtx, h: HitInfo, results: Record<PieceI
   ctx.emit('sk3.toKill', { weapon: sc.weapon, target, ammo, ch: h.ch, ...out });
   switch (result) {
     case 'kill':
-      applyVehicleEffect(ctx, target, 'wreck', by);
+      applyVehicleEffect(ctx, target, 'wreck', by, { ordnanceHit: { sc, hit: h } });
       break;
     case 'immobilized':
       applyVehicleEffect(ctx, target, 'immobilized', by);
@@ -144,17 +166,32 @@ function resolveToKill(ctx: Ctx, sc: ShotCtx, h: HitInfo, results: Record<PieceI
       applyVehicleEffect(ctx, target, 'stun', by);
       break;
   }
-  // Collateral Attack (7.12): a hit that did not destroy, Shock or Stun the AFV attacks its CE crew with the same DR.
-  if ((result === 'none' || result === 'dud' || result === 'immobilized' || (result === 'possibleShock' && !out.shocked)) && isCe(pieceOf(ctx, target))) {
-    // "using the IFT firepower of the attacking weapon and ammo type" (SK4 7.12; ASLRB D.8): a MG or ATR, a SW with its own
-    // printed FP, attacks on that FP's column; ordnance on its ammunition's column.
+  // "using the IFT firepower of the attacking weapon and ammo type" (SK4 7.12; ASLRB D.8): a MG or ATR, a SW with its own
+  // printed FP, attacks on that FP's column; ordnance on its ammunition's column.
+  const collateralCol = (): number | null => {
     const swFp = sc.def.type === 'MG' || sc.def.type === 'ATR' ? swIftFp(ctx, sc.weapon) : null;
     const column = swFp ?? ammoColumn(ctx, sc.def, ammo as Exclude<AmmoKind, 'SMOKE' | 'WP'>, 'ITT', false);
-    const col = column === null ? null : iftColumn(ctx, column);
+    return column === null ? null : iftColumn(ctx, column);
+  };
+  // Full ASL: the Specific Collateral Attack on its Vulnerable Passengers and Riders (ASLRB D.8A), unless the hit destroyed it
+  // or was a Dud (D.8 table notes 1, 4); only its Riders if the hit Shocked or Stunned it (`asl/prc.ts`). None in the Starter
+  // Kit. Before the crew's own Collateral result: they take the same attack, and the crew's Stun or Recall from it spares
+  // no Passenger (D.8A EX: "The CE Crew immediately undergo a Specific Collateral Attack ... (as would any CE Passengers)").
+  if (result !== 'kill' && result !== 'dud') {
+    const col = collateralCol();
+    if (col !== null) prcCollateralOf(ctx, { vehicle: target, column: col, originalDr: dr, kind: 'specific', reason: `Specific Collateral Attack (${ammo} hit, ASLRB D.8A)`, out: results });
+  }
+  // Collateral Attack (7.12): a hit that did not destroy, Shock or Stun the AFV attacks its CE crew with the same DR. SK4
+  // 7.12 makes no exception for a Dud; full ASL does (`vehicle.dudCollateral`).
+  const collateralHit = result === 'none' || result === 'immobilized' || (result === 'possibleShock' && !out.shocked) || (result === 'dud' && ctx.query('vehicle.dudCollateral', { vehicle: target, weapon: sc.weapon }, true));
+  if (collateralHit && isCe(pieceOf(ctx, target))) {
+    const col = collateralCol();
     if (col !== null) {
-      const final = dr + d.ceDrm;
+      // The CE DRM of the Target Facing the hit came through (full ASL, ASLRB D5.31; the counter's in the Starter Kit).
+      const ceDrm = ceDrmOf(ctx, target, { facing });
+      const final = dr + ceDrm;
       const res = statics(ctx).tables.ift(col, final);
-      ctx.emit('sk3.collateral', { weapon: sc.weapon, target, column: col, dr: roll.dice as [number, number], drm: d.ceDrm, result: res });
+      ctx.emit('sk3.collateral', { weapon: sc.weapon, target, column: col, dr: roll.dice as [number, number], drm: ceDrm, result: res });
       results[target] = res;
       crewTakesResult(ctx, target, res, 'Collateral Attack');
     }
@@ -173,7 +210,7 @@ export const toKillModule: RuleModule = {
   summary: 'The To Kill process: hit location and facing, Armor Factors, the AFV Destruction Table, Collateral Attacks.',
   requires: ['sk2.ordnance', 'sk3.vehicleStatus'],
   install(r) {
-    r.event<{ weapon: PieceId; target: PieceId; ammo: TkWeaponAmmo; ch: boolean; location: 'hull' | 'turret'; facing: Facing; af: number; tk: number | null; modifiedTk: number | null; finalTk: number | null; dr: [number, number] | null; result: TkResult; shocked?: boolean; stunned?: 'stun' | 'STUN'; explain?: { id: string; label: string }[]; /** DRM to a FT To Kill DR (full ASL, ASLRB C7.344): the DR's Final value is `dr` + `drm`. */ drm?: number; drmExplain?: { id: string; label: string }[] }>({ type: 'sk3.toKill', apply() {} });
+    r.event<{ weapon: PieceId; target: PieceId; ammo: TkWeaponAmmo; ch: boolean; location: 'hull' | 'turret'; facing: Facing; af: number; tk: number | null; modifiedTk: number | null; finalTk: number | null; dr: [number, number] | null; rolled?: [number, number]; result: TkResult; shocked?: boolean; stunned?: 'stun' | 'STUN'; explain?: { id: string; label: string }[]; /** DRM to a FT To Kill DR (full ASL, ASLRB C7.344): the DR's Final value is `dr` + `drm`. */ drm?: number; drmExplain?: { id: string; label: string }[] }>({ type: 'sk3.toKill', apply() {} });
     r.event<{ weapon: PieceId; target: PieceId; column: number; dr: [number, number]; drm: number; result: IftResult }>({ type: 'sk3.collateral', apply() {} });
     r.procedure<ResolveHitFn>(OP.resolveHit, (next) => (ctx, sc, hit, targets, results) => {
       if (sc.shot.targetType !== 'VTT') return next!(ctx, sc, hit, targets, results);

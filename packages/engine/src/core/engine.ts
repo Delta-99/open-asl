@@ -84,22 +84,32 @@ function viewRoll(p: BuiltinPayloads['dice.rolled'], hidden: Set<string>): Built
   const { rng: _rng, ...rest } = p;
   void _rng;
   const re = idPattern(hidden, 'g');
-  return re && re.test(rest.label) ? { ...rest, label: rest.label.replace(re, '?') } : rest;
+  return re && re.test(rest.label) ? { ...rest, label: rest.label.replace(re, '$1?') } : rest;
 }
 
 /**
  * Whether a view between the first and the last of a transition's `views` shows a piece the last one does not, somewhere
  * the first one did not (absent from it, or elsewhere): what the viewer would glimpse only in passing, such as a unit
- * placed and then hidden by one action. A piece seen where it stood before, then hidden, shows nothing new.
+ * placed and then hidden by one action. A piece seen where it stood before, then hidden, shows nothing new. Nor does a
+ * stand-in only the view has (no piece of the real states, `fulls`: a "?" or an uninspected stack, A12.1, A12.16) where
+ * the first view already showed a piece of its side: a stack seen there whose look changes in passing, as when it gains
+ * concealment at the end of a Player Turn.
  */
-function glimpsed(views: GameState[]): boolean {
+function glimpsed(views: GameState[], fulls: GameState[]): boolean {
   const first = views[0]!;
   const last = views[views.length - 1]!;
+  const hexOf = (loc: unknown) => (loc && typeof loc === 'object' && 'hex' in loc ? (loc as { hex: unknown }).hex : undefined);
+  const seenAt = (side: string, loc: unknown) => {
+    const hex = hexOf(loc);
+    return hex !== undefined && Object.values(first.pieces).some((q) => q.side === side && hexOf(q.loc) === hex);
+  };
   for (let k = 1; k < views.length - 1; k++) {
     for (const [id, p] of Object.entries(views[k]!.pieces)) {
       if (id in last.pieces) continue;
       const was = first.pieces[id];
-      if (!was || !deepEqual(was.loc, p.loc)) return true;
+      if (was && deepEqual(was.loc, p.loc)) continue;
+      if (!was && !fulls.some((f) => id in f.pieces) && seenAt(p.side, p.loc)) continue;
+      return true;
     }
   }
   return false;
@@ -324,50 +334,82 @@ export class Engine {
    *
    * Except where a step in between would show the viewer a piece the transition ends by hiding from him (`glimpsed`):
    * a unit set up and then marked hidden or concealed by the same action, whose placement would otherwise name it and
-   * its hex. Then the viewer sees only the outcome: the transition's dice (as above) and one `view.patch` from the
-   * view before it to the view after it, on its last event (none when they are the same). Only the whole transition
-   * then folds to `redact(after)`.
+   * its hex. Then the viewer sees only the outcome of a run of events: its dice (as above) and one `view.patch` from the
+   * view before the run to the view after it, on its last event (none when they are the same). The run is the shortest one
+   * that holds every such step, widened over each neighbouring event that would not pass through as itself, so that the
+   * events before and after it, reaching him one by one as above, are all ones he would see as they are. A patch beside
+   * the run would tell its piece-by-piece order: Dummies set up one at a time grow a "?" stack 1, 2, 3 where a real
+   * concealed stack appears whole (A12.1, A26.15). Only the whole run then folds to the view after it.
    */
   redactTransition(viewer: SideId | null, redact: (state: GameState) => GameState, before: GameState, events: LoggedEvent[]): LoggedEvent[] {
     const fulls: GameState[] = [before];
     for (const ev of events) fulls.push(this.applyOne(fulls[fulls.length - 1]!, ev));
     const views = fulls.map(redact);
-    if (glimpsed(views)) return this.outcomeOnly(viewer, fulls, views, events);
-    const byEvent = new Map<string, (typeof this.ruleset.redactors)[number]>();
-    for (const r of this.ruleset.redactors) for (const t of r.events ?? []) byEvent.set(t, r);
+    if (glimpsed(views, fulls)) {
+      // Only the part of the transition that shows something in passing goes as its outcome; the longest runs of events
+      // before and after it whose views, checked with the transition's first and last, show nothing new still go one by
+      // one (a public Wind Change after a stack's end-of-turn concealment gain, B25.651).
+      const n = events.length;
+      const last = views[n]!;
+      let i = 0;
+      while (i + 1 < n && !glimpsed([...views.slice(0, i + 2), last], fulls)) i++;
+      let j = n;
+      while (j - 1 > i && !glimpsed([views[0]!, ...views.slice(j - 1)], fulls)) j--;
+      // Widen it over the neighbours the viewer would get only as a patch (or not at all): what is left outside goes as
+      // itself, the same whatever the hidden pieces are.
+      while (i > 0 && !this.passed(viewer, fulls, views, events, i - 1)) i--;
+      while (j < n && !this.passed(viewer, fulls, views, events, j)) j++;
+      return [
+        ...this.eventwise(viewer, fulls, views, events, 0, i),
+        ...this.outcomeOnly(viewer, fulls.slice(i, j + 1), views.slice(i, j + 1), events.slice(i, j)),
+        ...this.eventwise(viewer, fulls, views, events, j, n),
+      ];
+    }
+    return this.eventwise(viewer, fulls, views, events, 0, events.length);
+  }
+
+  /** `redactTransition`'s events `from` to `to` (exclusive), one by one: each passed through, or a patch, or nothing. */
+  private eventwise(viewer: SideId | null, fulls: GameState[], views: GameState[], events: LoggedEvent[], from: number, to: number): LoggedEvent[] {
     const out: LoggedEvent[] = [];
-    let full = before;
-    let view = views[0]!;
-    for (const [k, ev] of events.entries()) {
-      const nextFull = fulls[k + 1]!;
-      const nextView = views[k + 1]!;
-      const hidden = new Set<string>();
-      for (const id of Object.keys(full.pieces)) if (!(id in view.pieces)) hidden.add(id);
-      for (const id of Object.keys(nextFull.pieces)) if (!(id in nextView.pieces)) hidden.add(id);
-      const secretRoll = ev.type === 'dice.rolled' && (ev.payload as BuiltinPayloads['dice.rolled']).secret;
-      let candidate: GameEvent | null = ev.type !== 'dice.rolled' ? ev : secretRoll && secretRoll !== viewer ? null : { ...ev, payload: viewRoll(ev.payload as BuiltinPayloads['dice.rolled'], hidden) };
-      const redactor = byEvent.get(ev.type);
-      if (candidate && redactor?.redactEvent) candidate = redactor.redactEvent(candidate, viewer, this.env(nextFull));
-      if (candidate && redactor?.quietWhenUnchanged?.(this.env(nextFull)) && deepEqual({ ...view, seq: 0 }, { ...nextView, seq: 0 })) candidate = null;
-      let accepted: GameEvent | null = null;
-      if (candidate && !mentionsAny(candidate.payload, hidden)) {
-        try {
-          if (deepEqual(this.applyOne(view, candidate), nextView)) accepted = candidate;
-        } catch {
-          accepted = null;
-        }
-      }
+    for (let k = from; k < to; k++) {
+      const ev = events[k]!;
+      const accepted = this.passed(viewer, fulls, views, events, k);
       const { seq: _seq, ...rest } = ev;
       void _seq;
       if (accepted) out.push({ ...rest, ...accepted, seq: ev.seq });
       else {
-        const patch = diffStates(view, nextView);
+        const patch = diffStates(views[k]!, views[k + 1]!);
         if (!emptyPatch(patch)) out.push({ type: 'view.patch', payload: patch, seq: ev.seq });
       }
-      full = nextFull;
-      view = nextView;
     }
     return out;
+  }
+
+  /**
+   * Event `k` of a transition as the viewer may receive it as itself (a roll without its `rng`, or as a module's redactor
+   * rewrites it), or null when it names a piece he cannot see, or folding it over his view before it does not give his
+   * view after it: then he gets a patch or nothing.
+   */
+  private passed(viewer: SideId | null, fulls: GameState[], views: GameState[], events: LoggedEvent[], k: number): GameEvent | null {
+    const ev = events[k]!;
+    const full = fulls[k]!;
+    const view = views[k]!;
+    const nextFull = fulls[k + 1]!;
+    const nextView = views[k + 1]!;
+    const redactor = this.ruleset.redactors.findLast((r) => r.events?.includes(ev.type));
+    const hidden = new Set<string>();
+    for (const id of Object.keys(full.pieces)) if (!(id in view.pieces)) hidden.add(id);
+    for (const id of Object.keys(nextFull.pieces)) if (!(id in nextView.pieces)) hidden.add(id);
+    const secretRoll = ev.type === 'dice.rolled' && (ev.payload as BuiltinPayloads['dice.rolled']).secret;
+    let candidate: GameEvent | null = ev.type !== 'dice.rolled' ? ev : secretRoll && secretRoll !== viewer ? null : { ...ev, payload: viewRoll(ev.payload as BuiltinPayloads['dice.rolled'], hidden) };
+    if (candidate && redactor?.redactEvent) candidate = redactor.redactEvent(candidate, viewer, this.env(nextFull));
+    if (candidate && redactor?.quietWhenUnchanged?.(this.env(nextFull)) && deepEqual({ ...view, seq: 0 }, { ...nextView, seq: 0 })) candidate = null;
+    if (!candidate || mentionsAny(candidate.payload, hidden)) return null;
+    try {
+      return deepEqual(this.applyOne(view, candidate), nextView) ? candidate : null;
+    } catch {
+      return null;
+    }
   }
 
   /** `redactTransition` for a transition the viewer may see only the outcome of: its dice, then one patch. */

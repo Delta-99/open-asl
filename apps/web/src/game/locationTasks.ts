@@ -7,6 +7,7 @@ import {
   clearanceUnitIllegal,
   clearers,
   defaultTbHexsides,
+  driftsAt,
   defOf,
   fireAt,
   hexNamer,
@@ -142,6 +143,8 @@ function clearanceTasks(env: QueryEnv, loc: LocId, owner: SideId, o: TaskOpts): 
             ? t('game.locationTasks.clearMines')
             : target.kind === 'setDc'
               ? t('game.locationTasks.clearSetDc', { where: o.where })
+              : target.kind === 'drift'
+                ? t('game.locationTasks.clearDrift', { hexsides: driftsAt(env, hexOfLoc(loc)).filter((d) => d.id === target.counter.id).map((d) => `${hexLabel(d.a)}–${hexLabel(d.b)}`).join('') })
               : t('game.locationTasks.removeRoadblock', {
                   hexsides: roadblockObstacles(env)
                     .filter((x) => x.id === target.counter.id)
@@ -156,7 +159,7 @@ function clearanceTasks(env: QueryEnv, loc: LocId, owner: SideId, o: TaskOpts): 
           ? t('game.locationTasks.minesHint')
           : target.kind === 'rubble'
             ? t('game.locationTasks.rubbleHint')
-            : t(target.kind === 'roadblock' ? 'game.locationTasks.roadblockHint' : 'game.locationTasks.clearanceHint', { rule: CLEARANCE_RULE[target.kind] }));
+            : t(target.kind === 'roadblock' || target.kind === 'drift' ? 'game.locationTasks.roadblockHint' : 'game.locationTasks.clearanceHint', { rule: CLEARANCE_RULE[target.kind] }));
     out.push({ task: 'clearance', kind: target.kind, counter: target.counter.id, label, loc, picks, ...(hexsides ? { hexsides } : {}), why, hint });
   }
   return out;

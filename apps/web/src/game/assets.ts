@@ -1,4 +1,5 @@
 import { ASSETS } from '@asl/content';
+import { privateBoardArt } from './privateBoards';
 
 const BASE = (import.meta.env.VITE_ASSET_BASE as string | undefined) ?? '';
 
@@ -31,11 +32,15 @@ export const markerImage = (name: string) => {
 /** Markers built by tools/counter-art beyond the VASL set (markers/extra.json): per-nationality CX. */
 let extraMarkers: Record<string, string> = {};
 
+/** The counter a unit charging under the Banzai rules wears: Banzai for the Japanese, Human Wave for any other army. */
+export const banzaiMarker = (nationality: string | undefined): 'Banzai' | 'HumanWave' => (nationality && nationality !== 'ja' ? 'HumanWave' : 'Banzai');
 /** The CX marker of a unit's own army when the HD set has one, else the plain one (after `loadTurrets`). */
 export const cxMarker = (nationality: string | undefined) => (nationality && extraMarkers[`cx-${nationality}`] ? `cx-${nationality}` : 'cx');
-export const boardImage = (board: string) => (ASSETS.boards[board] ? assetUrl(ASSETS.boards[board]!.image) : null);
+export const boardImage = (board: string) => (ASSETS.boards[board] ? assetUrl(ASSETS.boards[board]!.image) : (privateBoardArt(board) ?? null));
 /** The URLs of a placed board's art layers, bottom first: its scenario's choice (`art`), else the board's base art. */
-export const boardLayers = (p: { board: string; art?: string[] }): string[] => (p.art ? p.art.map(assetUrl) : boardImage(p.board) ? [boardImage(p.board)!] : []);
+export const boardLayers = (p: { board: string; art?: string[] }): string[] =>
+  // A private board (a printed module's own map) has no layers in the app's assets: its one sheet is held in memory.
+  p.art?.length ? p.art.map(assetUrl) : boardImage(p.board) ? [boardImage(p.board)!] : [];
 
 /**
  * A vehicle whose HD art splits into hull and turret (tools/counter-art): the hull counter, the

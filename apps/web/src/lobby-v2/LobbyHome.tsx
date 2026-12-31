@@ -29,7 +29,7 @@ export function LobbyHome() {
 
   // Games waiting on this player come first, then other online matches, open seats, and finally solo games.
   const yourMove = (m: MatchDoc) => m.mode === 'online' && m.status === 'active' && !!m.summary.toMove && m.seats[m.summary.toMove]?.uid === user.uid;
-  const priority = (m: MatchDoc) => (yourMove(m) ? 0 : m.mode === 'online' && m.status === 'active' ? 1 : m.status === 'open' ? 2 : 3);
+  const priority = (m: MatchDoc) => (yourMove(m) ? 0 : m.mode === 'online' && m.status === 'active' ? 1 : m.status === 'open' ? 2 : m.status === 'postponed' ? 3 : 4);
   const games = useMemo(() => [...mine.rows].sort((a, b) => priority(a.match) - priority(b.match)), [mine.rows]);
   const waiting = games.filter((r) => yourMove(r.match)).length;
   const others = live.rows.filter((r) => !r.match.playerIds.includes(user.uid));

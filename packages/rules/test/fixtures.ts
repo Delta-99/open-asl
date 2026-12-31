@@ -2,6 +2,7 @@ import {
   Engine,
   buildRuleset,
   type Action,
+  type Decision,
   type GameState,
   type Piece,
   type RuleModule,
@@ -144,6 +145,9 @@ export const COUNTERS: Record<string, CounterDef> = {
   'ge.pzvie': { id: 'ge.pzvie', nationality: 'ge', name: 'PzKw VIE', kind: 'vehicle', tracked: true, mp: 12, redMp: true, groundPressure: 'normal', af: { hull: { front: 11, side: 8, rear: 8 }, turret: { front: 14, side: 8, rear: 8 } }, turret: 'ST', targetSize: 'large', ma: { type: 'AT', caliber: 88, barrel: 'L', rof: 1, ammo: { he: true, ap: true }, specialAmmo: [{ kind: 'APCR', steps: [{ n: 6, from: { year: 1942 } }, { n: 5, from: { year: 1943 } }, { n: 4, from: { year: 1944 } }] }] }, mg: { bmg: 3, cmg: 5 }, smoke: [{ kind: 'sD', n: 7 }], cs: 6, ceDrm: 2, crewMorale: 8, cvp: 0 },
   'ru.T34M43.bmg': { id: 'ru.T34M43.bmg', nationality: 'ru', kind: 'sw', type: 'BMG', fp: 2, range: 8, pp: 0, fixed: true, b: 12, repair: 1 },
   'ru.T34M43.cmg': { id: 'ru.T34M43.cmg', nationality: 'ru', kind: 'sw', type: 'CMG', fp: 4, range: 12, pp: 0, fixed: true, b: 12, repair: 1 },
+  // Full ASL Chapter D: an armored Open-Topped halftrack and a truck (ASLRB D1.14, D1.15; the VASL counters' values).
+  'ge.spw2511': { id: 'ge.spw2511', nationality: 'ge', name: 'SPW 251/1', kind: 'vehicle', tracked: false, movementType: 'halftrack', pp: 15, tow: 7, mp: 16, groundPressure: 'normal', af: { hull: { front: 1, side: 1, rear: 1 }, turret: { front: 1, side: 1, rear: 1 } }, turret: 'NT', targetSize: 'small', mg: { aamg: 3 }, maMg: { mg: 'aamg', rof: 1 }, cs: 5, openTopped: true, ceDrm: 2, crewMorale: 8, cvp: 0, esbDrm: 2 },
+  'ge.opel': { id: 'ge.opel', nationality: 'ge', name: 'Opel 6700', kind: 'vehicle', tracked: false, movementType: 'truck', unarmored: true, pp: 21, tow: 7, mp: 28, groundPressure: 'normal', af: { hull: { front: 0, side: 0, rear: 0 }, turret: { front: 0, side: 0, rear: 0 } }, turret: 'NT', targetSize: 'normal', mg: {}, cs: 6, csPassengersOnly: true, ceDrm: 2, crewMorale: 8, cvp: 0 },
   'ge.psw2341': { id: 'ge.psw2341', nationality: 'ge', name: 'PSW 234/1', kind: 'vehicle', tracked: false, mp: 33, groundPressure: 'normal', af: { hull: { front: 3, side: 1, rear: 1 }, turret: { front: 3, side: 1, rear: 1 } }, turret: 'ST', targetSize: 'small', ma: { type: 'AA', caliber: 20, barrel: 'L', rof: 2, ife: 6, ammo: { he: true, ap: true } }, mg: { cmg: 5 }, cs: 5, ceDrm: 2, crewMorale: 8, cvp: 0 },
   'ge.psw2341.cmg': { id: 'ge.psw2341.cmg', nationality: 'ge', kind: 'sw', type: 'CMG', fp: 5, range: 12, pp: 0, fixed: true, b: 12, repair: 1 },
   'ge.pzivf2.bmg': { id: 'ge.pzivf2.bmg', nationality: 'ge', kind: 'sw', type: 'BMG', fp: 3, range: 8, pp: 0, fixed: true, b: 12, repair: 1 },
@@ -238,11 +242,12 @@ export function scenario(overrides: Partial<ScenarioDef> = {}): ScenarioDef {
   };
 }
 
-export function testMap(terrain: Record<string, HexTerrainSpec> = {}, board = 'y', roadHexsides: [string, string][] = [], pathHexsides: [string, string][] = []) {
+export function testMap(terrain: Record<string, HexTerrainSpec> = {}, board = 'y', roadHexsides: [string, string][] = [], pathHexsides: [string, string][] = [], hexsideTerrain: { a: string; b: string; kind: 'wall' | 'hedge' | 'bocage' }[] = []) {
   return new HexGridMap({
     boards: [{ board, x: 0, y: 0 }],
     terrain,
     roadHexsides,
+    ...(hexsideTerrain.length ? { hexsideTerrain } : {}),
     losEffect: (t) => SK4_TERRAIN[t]?.los ?? 'none',
     inherent: (t) => !!SK4_TERRAIN[t]?.inherent,
     ...(pathHexsides.length ? { pathHexsides } : {}),
@@ -306,6 +311,8 @@ export function makeEngine(opts: {
   board?: string;
   roadHexsides?: [string, string][];
   pathHexsides?: [string, string][];
+  /** Printed walls, hedges and bocage on hexsides (full ASL, ASLRB B9): a synthetic map, no board t–z has any. */
+  hexsideTerrain?: { a: string; b: string; kind: 'wall' | 'hedge' | 'bocage' }[];
   /** Override parts of the stub tables (e.g. a Leader Creation table that makes leaders). */
   tables?: Partial<Tables>;
   /** Hex markers in place at the start (e.g. `{ zQ3: { smoke: true } }`). */
@@ -314,12 +321,14 @@ export function makeEngine(opts: {
   seed?: string;
   /** More counters, or real values for fixture ones (e.g. the A25 counters a test needs). */
   counters?: Record<string, CounterDef>;
+  /** More terrain types, for a synthetic map with terrain no board t–z has (marsh, crag, graveyard). */
+  terrainDefs?: Statics['terrain'];
 }) {
   const statics: Statics = {
-    map: testMap(opts.terrain, opts.board, opts.roadHexsides, opts.pathHexsides),
+    map: testMap(opts.terrain, opts.board, opts.roadHexsides, opts.pathHexsides, opts.hexsideTerrain),
     counters: opts.counters ? { ...COUNTERS, ...opts.counters } : COUNTERS,
     // Every Starter Kit terrain (the PTO's included), so a fixture may lay out jungle or huts.
-    terrain: SK4_TERRAIN,
+    terrain: opts.terrainDefs ? { ...SK4_TERRAIN, ...opts.terrainDefs } : SK4_TERRAIN,
     tables: { ...TABLES, ...opts.tables },
     scenario: scenario(opts.scenario),
   };
@@ -356,3 +365,28 @@ export const RU_VS_GE: Partial<ScenarioDef> = {
     { side: 'ge', name: 'German', nationality: 'ge', elr: 3 },
   ],
 };
+
+/**
+ * Play on, passing every First Fire chance and ending every phase, until `attacker`'s `phase` begins (the next one after
+ * `state`'s). For tests that follow a feature into the next Player Turn; a decision `answer` may pick an action instead.
+ */
+export function playTo(engine: Engine, state: GameState, attacker: string, phase: string, answer?: (s: GameState, d: Decision) => (Omit<Action, 'decisionId' | 'side'> & { side?: string }) | null): GameState {
+  let s = state;
+  let left = s.phase !== phase || s.attacker !== attacker;
+  for (let i = 0; i < 400; i++) {
+    if (!left && (s.phase !== phase || s.attacker !== attacker)) left = true;
+    if (left && s.phase === phase && s.attacker === attacker) return s;
+    const d = engine.currentDecision(s);
+    if (!d) return s;
+    const own = answer?.(s, d);
+    if (own) {
+      s = engine.submit(s, { side: d.owner, decisionId: d.id, ...own } as Action).state;
+      continue;
+    }
+    const legal = engine.legalActions(s, d.owner);
+    const pick = legal.find((a) => a.type === 'defPass') ?? legal.find((a) => a.type === 'endPhase') ?? legal[0];
+    if (!pick) return s;
+    s = engine.submit(s, { ...pick, side: d.owner, decisionId: d.id } as Action).state;
+  }
+  return s;
+}

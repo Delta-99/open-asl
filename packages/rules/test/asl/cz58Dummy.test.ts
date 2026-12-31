@@ -45,7 +45,7 @@ const tank = (hex = 'zK5', tags: PieceSpec['tags'] = {}): PieceSpec[] => [
 ];
 const OTHER: PieceSpec = { id: 'pz2', def: 'ge.pzivf2', side: 'ge', hex: 'zA1', tags: { vca: 0, ca: 0 } };
 const ru = (id: string, hex: string, tags: PieceSpec['tags'] = {}): PieceSpec => ({ id, def: 'ru.447', side: 'ru', hex, tags });
-const bed = (pieces: PieceSpec[], opts: { phase?: string; terrain?: Record<string, HexTerrainSpec>; dice?: number[]; first?: string } = {}) =>
+const bed = (pieces: PieceSpec[], opts: { phase?: string; terrain?: Record<string, HexTerrainSpec>; dice?: number[]; first?: string; roads?: [string, string][] } = {}) =>
   makeEngine({
     board: 'z',
     scenario: { ...sides, firstSide: opts.first ?? 'ge' } as never,
@@ -55,6 +55,7 @@ const bed = (pieces: PieceSpec[], opts: { phase?: string; terrain?: Record<strin
     terrain: opts.terrain ?? { zK5: { terrain: 'brush' } },
     counters: { [CZ_DEF_ID]: CZ_DEF, [CZ5_DEF_ID]: CZ5_DEF },
     ...(opts.dice ? { dice: opts.dice } : {}),
+    ...(opts.roads ? { roadHexsides: opts.roads } : {}),
     seed: 'cz58d',
   });
 /** The force-out windows a step may open (A12.34 with A12.14, A12.2) answered "no", as either side's standing order would. */
@@ -131,6 +132,26 @@ describe('A12.11: "Moves as …", a 5/8" Dummy stack driven as the vehicle it cl
     expect(JSON.stringify(redactState(engine, t.state, 'ru').ext['sk1.move'])).not.toMatch(/czAs|pzivf2|d1/);
   });
 
+  it('it may start in Reverse as the type it moves as: into its rear hexes at four times the cost, then Reverse Motion (ASLRB D2.2, D2.24)', () => {
+    const { engine, state } = bed([...dummy(), OTHER, ru('r1', 'zK9', { broken: true })]);
+    expect(engine.legalActions(state, 'ge').some((a) => a.type === 'cz.movesAs' && a['reverse'] === true)).toBe(true);
+    let t = run(engine, state, { ...movesAs, reverse: true });
+    expect((t.state.ext['sk1.move'] as { vehicle: { reverse?: boolean } }).vehicle.reverse).toBe(true);
+    // VCA 0: the rear hexes are behind it, zK6 among them; ahead (zK4) is refused.
+    expect(why(engine, t.state, { type: 'move.step', to: 'zK4' })).toMatch(/Vehicle Covered Arc/);
+    t = run(engine, t.state, { type: 'move.step', to: 'zK6' });
+    expect((t.state.ext['sk1.move'] as { spent: Record<string, number> }).spent).toEqual({ d1: 5 });
+    // On in Reverse until the next rear hex costs more than is left (D2.4), then the end in Reverse Motion.
+    for (let i = 0; i < 3; i++) {
+      const step = engine.legalActions(t.state, 'ge').find((a) => a.type === 'move.step' && a['to'] !== 'zK9');
+      if (!step) break;
+      t = run(engine, t.state, { type: 'move.step', to: step['to'] });
+    }
+    t = run(engine, t.state, { type: 'vmove.end' });
+    const at = Object.values(t.state.pieces).find((p) => p.id === 'd1')!.loc as { hex: string };
+    expect(czAt(engine.env(t.state), at.hex, 'ge')[0]!.tags['reverseMotion']).toBe(true);
+  });
+
   it('ending its move without stopping it is in Motion; a Good Order LOS later, at any range, removes it (Case B "is in Motion")', () => {
     const { engine, state } = bed([...dummy(), OTHER, ru('r1', 'zCC5', { broken: true })], { terrain: { zK5: { terrain: 'woods' }, zK4: { terrain: 'woods' } } });
     let t = run(engine, state, movesAs, { type: 'move.step', to: 'zK4', declared: 13 });
@@ -139,6 +160,34 @@ describe('A12.11: "Moves as …", a 5/8" Dummy stack driven as the vehicle it cl
     const r = run(engine, t.state, rally());
     expect(removed(r.events)).toEqual(['motion']);
     expect(czAt(engine.env(r.state), 'zK4', 'ge')).toHaveLength(0);
+  });
+});
+
+describe('A12.11, B13.421: no Bog Check for a Dummy stack leaving a Woods-Road hex off the road', () => {
+  /**
+   * A real vehicle that came into a Woods-Road hex along the road checks for Bog leaving it across a non-road hexside
+   * (B13.421). A 5/8" Dummy stack driven as a vehicle has no vehicle to bog (A12.11): it leaves with no Bog DR, keeps its
+   * "?" and moves on; next Player Turn the Russians move as usual and nothing of the move is left over.
+   */
+  it('in along the road, out across a non-road hexside: no Bog DR, the stack moves on and stops; the next Player Turn is clean', () => {
+    const terrain = { zK5: { terrain: 'open' }, zK4: { terrain: 'woods', features: ['woods-road'] }, zK3: { terrain: 'open' } } as Record<string, HexTerrainSpec>;
+    const { engine, state } = bed([...dummy(), OTHER, ru('r1', 'zK9', { broken: true })], { terrain, roads: [['zK5', 'zK4']] });
+    let t = run(engine, state, movesAs, { type: 'move.step', to: 'zK4' });
+    expect(czAt(engine.env(t.state), 'zK4', 'ge').map((p) => p.id)).toEqual(DUMMY);
+    const out = run(engine, t.state, { type: 'move.step', to: 'zK3' });
+    expect(out.events.some((e) => e.type === 'sk3.vehicle.bog' || e.type === 'asl.woodsTb.exitBog')).toBe(false);
+    expect(czAt(engine.env(out.state), 'zK3', 'ge').map((p) => p.id)).toEqual(DUMMY);
+    t = run(engine, out.state, { type: 'vmove.stop' }, { type: 'vmove.end' });
+    expect(czAt(engine.env(t.state), 'zK3', 'ge').map((p) => p.id)).toEqual(DUMMY);
+    // The Russian squad rallied, the turn played out to the Russian MPh: it may move, and no move record is left.
+    let s = run(engine, t.state, rally()).state;
+    for (let i = 0; i < 60 && !(s.attacker === 'ru' && s.phase === 'MPh'); i++) {
+      const d = engine.currentDecision(s)!;
+      s = act(engine, s, { type: d.kind === 'firstFire' ? 'defPass' : d.kind === 'volBreak' ? 'rout.volBreakDone' : 'endPhase' } as never).state;
+    }
+    expect([s.attacker, s.phase]).toEqual(['ru', 'MPh']);
+    expect(s.ext['asl.woodsTb.roadIn'] ?? {}).toEqual({});
+    expect(engine.validate(s, { type: 'move.start', units: ['r1'], side: 'ru', decisionId: engine.currentDecision(s)!.id } as never)).toBeNull();
   });
 });
 

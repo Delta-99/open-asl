@@ -124,9 +124,11 @@ describe('C13.54-C13.58 what a hit does', () => {
     const imm = fire([2, 3, 4, 5]);
     expect(evs(imm, 'asl.truck.vehicleLine')[0]).toMatchObject({ vehicle: 't', kill: 9, dr: 9, effect: 'immobilized', weapon: 'm' });
     expect(evs(imm, 'sk3.toKill')).toHaveLength(0);
-    expect(imm.state.pieces['t']!.tags['wreck']).toBeUndefined();
-    // Not eliminated: its crew takes the 4 FP Specific Collateral Attack on the same DR (D.8A).
+    // Not eliminated: its crew takes the 4 FP Specific Collateral Attack on the same DR (D.8A). Then, Immobilized, unarmed
+    // and unarmored with nothing aboard, it flips to its wreck (D8.1).
     expect(evs(imm, 'asl.truck.collateral')[0]).toMatchObject({ kind: 'specific', column: 4, dr: 9 });
+    expect(imm.state.pieces['t']!.tags['immob']).toBeTruthy();
+    expect(imm.state.pieces['t']!.tags['wreck']).toBe(true);
     expect(fire([2, 3, 4, 4]).state.pieces['t']!.tags['wreck']).toBe(true);
     expect(evs(fire([2, 3, 2, 2]), 'asl.truck.vehicleLine')[0]).toMatchObject({ effect: 'burning' });
     // An Original 2 To Hit DR is a CH: Kill 18, a DR of 11 eliminates it.

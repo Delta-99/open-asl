@@ -4,7 +4,7 @@ import { hexOfLoc, isGroundLoc, locOf, type LocId } from '../common/location';
 import { statics } from '../common/pieces';
 import { PHASE_DECISION } from '../common/turn';
 import { firerLos, partLoc, type FireAttackCtx, type FirePart } from '../sk1/fire';
-import { knownEnemyAt } from '../sk1/known';
+import { knownEnemyOccupantsAt } from '../sk1/known';
 import { MOVE_BYPASS, MOVE_ENTERED, moveInternals, moveState, type MoveBypassFn, type MoveEnteredFn, type MoveState } from '../sk1/movement';
 import { mmc, pieceOf, smc } from '../sk1/status';
 import { inPlay, isRoadHex } from '../sk1/terrain';
@@ -13,6 +13,7 @@ import { cornerHexes } from '../common/hexCorners';
 import { bypassable, plan as bypassPlan } from './bypass';
 import { shownCounter, wireAt } from './fortifications';
 import { triedWireExit } from './wire';
+import { isCavalry } from './cavalry';
 
 /*
  * Dash (ASLRB A4.63, A10.531, A8.15 EX, A8.2; the To Hit chart's Case J). Full ASL only: no Dash anywhere in SK1–SK4.
@@ -66,7 +67,8 @@ import { triedWireExit } from './wire';
  *   on it is not halved; a stack whose units cannot pay for the end Location may end its move in the road, without the
  *   benefits; one forced back by a hidden unit in the end Location (A12.15) ends its MPh in the road without them.
  *   A member whose leader fell may Double Time to go on (EX 2; `asl/doubleTime.ts`).
- * A Fire Lane is never halved against a Dashing unit (A4.63, `asl/fireLanes.ts`). Not here: Armored Assault (D9.31), Human
+ * A Fire Lane is never halved against a Dashing unit (A4.63, `asl/fireLanes.ts`). Armored Assault "is NA": Infantry moving with an
+ * AFV are not the moving stack and are never offered Dash (`asl/armoredAssault.ts`). Not here: Human
  * Wave, Column and Narrow Street (A25.232, E11.52, B6). The Rout Phase of a turn in which a unit Dashed is not Dash: B26.46
  * reads on the MPh, as for Double Time.
  */
@@ -128,12 +130,19 @@ const knownWireIn = (env: QueryEnv, hex: HexId) => {
   return !!w && !!shownCounter(w, env.state.attacker);
 };
 
+/** Why `units` may not start a move that Dashes (A4.63: Infantry only; Cavalry is not Infantry until it dismounts, A13.1), or null. */
+export function dashStartIllegal(env: QueryEnv, units: PieceId[]): string | null {
+  return units.some((u) => isCavalry(env, u)) ? 'Only Infantry Dash: Cavalry Gallops instead (ASLRB A4.63, A13.1, A13.36)' : null;
+}
+
 /** Why the moving stack may not Dash across `road` to `to` now (A4.63), or null; `bypass` names the hexsides of a Dash in Bypass (Q&A [J1]). */
 export function dashIllegal(env: QueryEnv, road: HexId, to: HexId, bypass?: HexId[]): string | null {
   const ms = moveState(env);
   if (env.state.phase !== 'MPh' || !ms) return 'No stack is moving';
   if (!ms.hex || ms.off) return 'A Dash starts on the map';
   if (ms.vehicle) return 'Only Infantry Dash (ASLRB A4.63)';
+  const cav = dashStartIllegal(env, ms.units);
+  if (cav) return cav;
   if (ms.dash) return 'The stack has declared its Dash';
   if (ms.halted || ms.ending) return 'The stack has ended its movement';
   if (ms.assault) return 'Assault Movement is a move of one hex: no Dash (ASLRB A4.61, A4.63)';
@@ -148,7 +157,7 @@ export function dashIllegal(env: QueryEnv, road: HexId, to: HexId, bypass?: HexI
   if (!inPlay(env, road) || !inPlay(env, to)) return 'That hex is not in play';
   const geo = dashGeometryIllegal(env, ms.hex, road, to);
   if (geo) return geo;
-  const enemy = knownEnemyAt(env, to, env.state.attacker);
+  const enemy = knownEnemyOccupantsAt(env, to, env.state.attacker);
   if (enemy.length) {
     // A berserk stack may, its charge permitting (Q&A to A4.63 & A15.43); never by OVR (Q&A [K33] to A4.15 & A4.63).
     if (!env.query('move.enemyEntryAllowed', { ms, to }, false)) return 'No Dash into an enemy Location (ASLRB A4.15, A4.63)';

@@ -54,12 +54,6 @@ export const panels = {
   'panels.uninspectedCard.seenInspected': 'Dernière observation, lors d’une inspection, {when} :',
   'panels.uninspectedCard.neverSeen': 'Dernière observation : jamais montrée',
   'panels.setupWeaponAssignments.nth': '{name} n° {n}',
-  'panels.setupWeaponAssignments.title': 'Attribution des armes',
-  'panels.setupWeaponAssignments.hint':
-    'Choisissez un porteur pour chaque arme, ou remettez-la dans le bandeau. Placez d’abord le porteur ; l’arme se déplace avec lui.',
-  'panels.setupWeaponAssignments.carrierFor': 'Porteur de {weapon}',
-  'panels.setupWeaponAssignments.inTray': 'Dans le bandeau',
-  'panels.setupWeaponAssignments.placeFirst': 'Placez d’abord cette unité',
   'panels.shortcuts.title': 'Commandes',
   'panels.shortcuts.kicker': 'Raccourcis',
   'panels.shortcuts.keyboard': 'Clavier',
@@ -660,6 +654,17 @@ export const panels = {
   'panels.briefing.vcNoAreaFire': 'ni Area Fire ni tir à longue portée',
   'panels.briefing.vcPbf': 'tir adjacent doublé',
   'panels.briefing.vcTpbf': 'tir dans le même hex triplé',
+  'panels.briefing.vcLosFirepowerVersus':
+    'leurs {units} en Good Order ayant une LOS sur l’un des {n} {label} peuvent appliquer contre eux au moins {margin} {fp} de plus que les unités {enemy} comptées de la même façon',
+  'panels.briefing.vcUnitsInfantryMmc': 'MMC d’infanterie',
+  'panels.briefing.vcUnitsAll': 'unités',
+  'panels.briefing.vcInherentFp': 'FP inhérente',
+  'panels.briefing.vcFp': 'FP',
+  'panels.briefing.vcNormalRange': 'à portée normale seulement',
+  'panels.briefing.vcHindranceReduces':
+    'chaque DRM de Hindrance autre que la Smoke retire 1 FP à cette unité',
+  'panels.briefing.vcPerControlledHex':
+    'le total {enemy} moins {fp} FP pour chacun de ces hex qu’ils contrôlent, sans descendre sous 0',
   'panels.briefing.vcVpTallyAtEnd': 'ils ont au moins {vp} VP en fin de partie ({sources})',
   'panels.briefing.vcVpTallyAnyTime': 'ils ont au moins {vp} VP à tout moment ({sources})',
   'panels.briefing.vcVpForEach': '{vp} VP pour chaque {label}',

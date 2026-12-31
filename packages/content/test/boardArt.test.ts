@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PTO_TERRAIN_MODULE, type ScenarioDef } from '@asl/rules';
-import { ALL_SCENARIOS, BOARD_ART_LAYERS, boardArtLayers, scenarioById } from '../src';
+import { ALL_SCENARIOS, BOARD_ART_LAYERS, boardArtLayers, scenarioById, staticsFor } from '../src';
 
 type Sc = Pick<ScenarioDef, 'ssr' | 'month' | 'weather'>;
 const sc = (month: number, ssr: Sc['ssr'] = [], weather?: Sc['weather']): Sc => ({ month, ssr, ...(weather ? { weather } : {}) });
@@ -25,8 +25,24 @@ describe('board art layers', () => {
 
   it('grain an SSR makes plowed or open ground is drawn bare; grain it makes another terrain keeps its art', () => {
     expect(layers(sc(5, [{ module: 'terrain-override', params: { terrain: { grain: 'plowed' } } }]))).toEqual(['boards/y.webp', 'boards/y/grain-oos.webp']);
-    expect(layers(sc(7, [{ module: 'redraw-terrain', params: { terrain: { grain: 'open' }, elevation: 1 } }]))).toEqual(['boards/y.webp', 'boards/y/grain-oos.webp']);
+    expect(layers(sc(7, [{ module: 'redraw-terrain', params: { terrain: { grain: 'open' } } }]))).toEqual(['boards/y.webp', 'boards/y/grain-oos.webp']);
     expect(layers(sc(5, [{ module: 'terrain-override', params: { terrain: { grain: 'flooded' } } }]))).toEqual(['boards/y.webp']);
+  });
+
+  it('grain an SSR makes a hill keeps its art in any month: the LOS is traced over the field drawing (SK4 1.1.1, 3.2.1)', () => {
+    const hills = [{ module: 'redraw-terrain', params: { terrain: { grain: 'open' }, elevation: 1 } }];
+    expect(layers(sc(7, hills))).toEqual(['boards/y.webp']);
+    expect(layers(sc(11, hills))).toEqual(['boards/y.webp', 'boards/y/orchard-oos.webp']);
+    for (const b of scenarioById('lma-7')!.boards) expect(boardArtLayers(scenarioById('lma-7')!, b)).toEqual([`boards/${b.board}.webp`]);
+  });
+
+  it('LMA7: a level 1 field-hill hex whose field art stops short of the next hex sees past it over the open ground', () => {
+    // AA5 sits at the tip of board t's field: the thread to X4 leaves the field (the Crest Line) inside AA5 and crosses
+    // only open ground in Z4 (SK4 3.2.1). From AA4, deep in the field, the thread crosses a second Crest Line.
+    const map = staticsFor(scenarioById('lma-7')!).map;
+    expect(map.hex('tZ4')?.elevation).toBe(1);
+    expect(map.los('tAA5', 'tX4').clear).toBe(true);
+    expect(map.los('tAA4', 'tX4').clear).toBe(false);
   });
 
   it('snow on the ground draws the winter board, with no season overlays (its grain and orchards are already bare)', () => {

@@ -20,11 +20,17 @@ import { availableParallelism } from 'node:os';
 export const SLOW = [
   '**/test/randomPlay/**',
   '**/test/commercial/scenarios.test.ts',
-  'packages/content/test/scenarios.test.ts',
+  '**/test/commercial/ptwCampaignPlay.test.ts',
+  '**/test/commercial/ptwCampaign.test.ts',
+  'packages/content/test/scenarios.part*.test.ts',
   'packages/content/test/fixtures.test.ts',
+  'packages/content/test/fixtures.part*.test.ts',
   'packages/content/test/sniperFixtures.test.ts',
   'packages/content/test/encirclementFixtures.test.ts',
   'packages/content/test/sprayingFireFixtures.test.ts',
+  'packages/content/test/overrunFixtures.test.ts',
+  'packages/content/test/platoonFixtures.test.ts',
+  'packages/content/test/redactOvr.test.ts',
   'functions/test/windowModes.test.ts',
 ];
 
@@ -36,7 +42,20 @@ if (full) {
   checkAssertions();
 }
 const workers = process.env.ASL_TEST_WORKERS ?? String(Math.max(2, Math.floor(availableParallelism() / 4)));
-const vitest = ['vitest', 'run', `--maxWorkers=${workers}`, ...(full ? [] : SLOW.flatMap((g) => ['--exclude', g])), ...args];
+/**
+ * Vitest matches `--exclude` against each project's files relative to that project's root (`test/scenarios.test.ts` in
+ * packages/content), so a repo-relative path never matches and the file would run in the fast tier. Each path is given
+ * relative to the project that holds it; a `**` glob already matches in every project.
+ */
+const PROJECTS = ['packages/', 'apps/', 'tools/'];
+function projectRelative(glob) {
+  if (glob.startsWith('**/')) return glob;
+  const parts = glob.split('/');
+  const depth = PROJECTS.some((p) => glob.startsWith(p)) ? 2 : 1;
+  return parts.slice(depth).join('/');
+}
+const excludes = full ? [] : SLOW.map(projectRelative).flatMap((g) => ['--exclude', g]);
+const vitest = ['vitest', 'run', `--maxWorkers=${workers}`, ...excludes, ...args];
 const cmd = process.platform === 'win32' ? ['pnpm', ['exec', ...vitest]] : ['nice', ['-n', '10', 'pnpm', 'exec', ...vitest]];
 const r = spawnSync(cmd[0], cmd[1], { stdio: 'inherit' });
 process.exit(r.status ?? 1);

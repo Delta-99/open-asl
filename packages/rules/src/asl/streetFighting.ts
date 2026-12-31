@@ -16,6 +16,7 @@ import { isBuildingLoc } from './rubble';
 import { wireArrive } from './wire';
 import { hiddenSpotAmong } from './concealment';
 import { isHidden } from '../sk2/status';
+import { vbmOf } from './vbm';
 
 /**
  * Street Fighting (ASLRB A11.8, D7.211).
@@ -35,7 +36,10 @@ import { isHidden } from '../sk2/status';
  *   Fire (SK4 3.3.4) with the -1, not by a unit or SW already marked with a fire marker; PAATC first (A11.6); mines attack
  *   it entering the road hex and on its return; on top of Wire there it stays.
  * - A FFE attacks the Street Fighter entering the road hex and returning (C1.51), through `asl.ffe.enter` (`asl/ffeEnter.ts`).
- * Not here: a vehicle in stationary Bypass or VBM (no vehicle Bypass yet).
+ * - "Any vehicle in stationary Bypass or using VBM is also subject to Street Fighting rules from any Infantry in the
+ *   Bypassed obstacle of their hex" (D2.34; Q&A to A11.8 & D2.34: "stationary Bypass" is outside the MPh, "using VBM"
+ *   during it): Infantry on the ground level of its own hex have the -1/+1 in CC vs it, and during its MPh may attack it by
+ *   CC Reaction Fire with the -1 where they are (no road Location to go into, so no mines, FFE or return).
  */
 
 export const STREET_FROM = 'streetFrom';
@@ -72,7 +76,19 @@ export const streetFromOf = (p: Piece | undefined): LocId | null => (p?.tags[STR
 
 const enemyVehicles = (env: QueryEnv, loc: LocId, side: SideId) => vehiclesAt(env, loc, otherSide(env.state, side), true).filter((v) => !isWreck(v));
 
-/** Why `unit` may not Street Fight the moving vehicle by CC Reaction Fire now (A11.8, D7.211), or null. */
+/** Whether Infantry `unit` is in the Bypassed obstacle of vehicle `v`'s hex (its ground level, D2.34). */
+function inBypassedObstacle(env: QueryEnv, v: Piece, unit: Piece): boolean {
+  const pos = vbmOf(env.state, v);
+  const loc = locOf(env.state, unit);
+  return !!pos && !!loc && isGroundLoc(loc) && hexOfLoc(loc) === pos.hex && (!!mmc(env, unit) || !!smc(env, unit));
+}
+/** Whether a CC attack of `attackers` on vehicle `target` is Street Fighting from the obstacle it Bypasses (D2.34). */
+const bypassStreet = (env: QueryEnv, attackers: PieceId[], target: PieceId): boolean => {
+  const v = env.state.pieces[target];
+  return !!v && !!vehicle(env, v) && attackers.some((u) => !!env.state.pieces[u] && inBypassedObstacle(env, v, env.state.pieces[u]!));
+};
+
+/** Why `unit` may not Street Fight the moving vehicle by CC Reaction Fire now (A11.8, D7.211, D2.34), or null. */
 export function streetReactionIllegal(env: QueryEnv, unit: PieceId, side: SideId): string | null {
   const ms = moveState(env);
   if (!ms?.vehicle || !ms.hex) return 'No vehicle is moving';
@@ -83,7 +99,8 @@ export function streetReactionIllegal(env: QueryEnv, unit: PieceId, side: SideId
   if (!mmc(env, p) && !smc(env, p)) return 'Only Infantry Street Fight (ASLRB A11.8)';
   const loc = locOf(env.state, p);
   const road = hexOfLoc(ms.hex);
-  if (!loc || !isGroundLoc(loc) || !streetBuildings(env, road).includes(loc as HexId)) return `Only Infantry on the ground level of a building ADJACENT to ${hexName(env, road)} on both sides of its road may Street Fight there (ASLRB A11.8)`;
+  const own = inBypassedObstacle(env, v, p);
+  if (!own && (!loc || !isGroundLoc(loc) || !streetBuildings(env, road).includes(loc as HexId))) return `Only Infantry on the ground level of a building ADJACENT to ${hexName(env, road)} on both sides of its road may Street Fight there (ASLRB A11.8), or Infantry in the obstacle a vehicle in Bypass straddles (D2.34)`;
   if (isBroken(p) || isPinned(p)) return 'The unit must be Good Order and unpinned';
   if (fireMarker(p) || p.tags[T.firedSw] || swHeldBy(env.state, unit).some((w) => fireMarker(w))) return 'Not by a unit (or its SW) already marked as having fired (ASLRB D7.211)';
   return null;
@@ -93,8 +110,9 @@ export function streetReactionIllegal(env: QueryEnv, unit: PieceId, side: SideId
 export function streetReactors(env: QueryEnv, side: SideId): PieceId[] {
   const ms = moveState(env);
   if (!ms?.vehicle || !ms.hex) return [];
-  return streetBuildings(env, hexOfLoc(ms.hex))
-    .flatMap((h) => personnelAt(env, h, side))
+  const v = env.state.pieces[ms.units[0]!];
+  const own = v && vbmOf(env.state, v) ? personnelAt(env, vbmOf(env.state, v)!.hex, side) : [];
+  return [...streetBuildings(env, hexOfLoc(ms.hex)).flatMap((h) => personnelAt(env, h, side)), ...own]
     .filter((p) => !streetReactionIllegal(env, p.id, side))
     .sort(byId)
     .map((p) => p.id);
@@ -129,6 +147,25 @@ export const aslStreetFightingModule: RuleModule = {
       label: '-1 Street Fighting Ambush',
       when: ({ attackers, targets }, env) => targets.length === 1 && !!env.state.pieces[targets[0]!] && !!vehicle(env, pieceOf(env, targets[0]!)) && attackers.some((u) => !!streetFromOf(env.state.pieces[u])),
       apply: (v) => v - 1,
+    });
+    // D2.34: in the CCPh, vs a vehicle in stationary Bypass from the obstacle (its Reaction Fire takes the -1 itself).
+    r.contribute({
+      id: 'asl.street.bypass',
+      query: 'cc.drm',
+      ref: 'ASLRB A11.8, D2.34',
+      label: '-1 Street Fighting Ambush (vehicle in Bypass)',
+      when: ({ attackers, targets }, env) =>
+        env.state.phase === 'CCPh' && targets.length === 1 && !attackers.some((u) => !!streetFromOf(env.state.pieces[u])) && bypassStreet(env, attackers, targets[0]!),
+      apply: (v) => v - 1,
+    });
+    r.contribute({
+      id: 'asl.street.bypassVsFighter',
+      query: 'cc.targetDrm',
+      ref: 'ASLRB A11.8, D2.34',
+      label: '+1 Street Fighting Ambush (vehicle in Bypass)',
+      when: ({ attackers, target }, env) =>
+        env.state.phase === 'CCPh' && !streetFromOf(env.state.pieces[target]) && attackers.some((u) => !!env.state.pieces[u] && !!vehicle(env, env.state.pieces[u]!) && !!env.state.pieces[target] && inBypassedObstacle(env, env.state.pieces[u]!, env.state.pieces[target]!)),
+      apply: (v) => v + 1,
     });
     r.contribute({
       id: 'asl.street.vsFighter',
@@ -176,6 +213,11 @@ export const aslStreetFightingModule: RuleModule = {
         };
         // A MMC first passes its PAATC (A11.6); a failure pins it and ends the attempt.
         if (mmc(ctx, pieceOf(ctx, a.unit)) && !paatc(ctx, a.unit, vehicleId, 'reactionFire')) return done();
+        // From the obstacle the vehicle Bypasses it attacks where it is (D2.34).
+        if (inBypassedObstacle(ctx, pieceOf(ctx, vehicleId), pieceOf(ctx, a.unit))) {
+          resolveVsVehicle(ctx, a.side, [a.unit], vehicleId, { reaction: true, extraDrm: { value: -1, label: '-1 Street Fighting Ambush (ASLRB A11.8, D2.34)' } });
+          return done();
+        }
         // Mines attack it as it goes into the road Location (D7.211); broken or pinned there, it attacks no more.
         if (minefieldAt(ctx, roadHex)) {
           mineAttack(ctx, { hex: roadHex, units: [a.unit], way: 'enter', by: 'advance' });

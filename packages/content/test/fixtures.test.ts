@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { ASL_TESTBED_SCENARIO, BPV, COUNTERS, DEV_FIXTURES, SK1_COUNTER_IDS, SK2_COUNTER_IDS, SK3_COUNTER_IDS, TESTBED_FORTIFIED, TESTBED_HILL_HEXES, TESTBED_VC_BUILDINGS, buildingAt, fixtureActions, fixturesFor, newGame, scenarioById, staticsFor } from '../src';
 import type { Action } from '@asl/engine';
 import { hasWa, hullDownToFirer, breachIllegal, ccHexes, controlState, fortificationView, mineTbThrough, redactState, routRequirement, shotContext, trailBreaksAt, fortifiableBuildings, fortifiableLocations, fortifiedKnownTo, fortifiedState, fortifyIllegal, moveState, ordnanceWeaponIllegal, taskDrm, ordnanceLos } from '@asl/rules';
-import { slow } from '../../../testing/slow';
 import { withoutSnipers } from './snipers';
 
 /** A fresh test bed game with a fixture's actions applied, as the dev UI does. */
@@ -281,10 +280,7 @@ describe('dev fixtures on other scenarios', () => {
     for (const a of fixtureActions(g.engine, g.state, id)) state = g.engine.submit(state, a).state;
     return { engine: g.engine, state };
   };
-  // One test per fixture, so each has its own time budget.
-  it.each(DEV_FIXTURES.filter((f) => f.scenarioId !== ASL_TESTBED_SCENARIO.id).map((f) => f.id))('builds the %s fixture', (id) => {
-    expect(() => loadOn(id)).not.toThrow();
-  }, slow(60_000));
+  // Every fixture of these scenarios is built in fixtures.part1..3.test.ts (fixtureBuild.ts).
   it('mg-vs-afv: the German MMG may fire at the Sherman as ordnance, on the Vehicle Target Type only (SK4 4.1)', () => {
     const { engine, state } = loadOn('mg-vs-afv');
     expect([state.phase, state.attacker]).toEqual(['PFPh', 'ge']);

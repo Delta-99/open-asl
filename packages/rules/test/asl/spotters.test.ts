@@ -345,3 +345,20 @@ describe('C9.3 hidden information (Q&A [K33] to C9.3)', () => {
     expect(stream).not.toContain('"spotter"');
   });
 });
+
+describe('C9.3 Spotters aboard a vehicle (D6.61, D6.62)', () => {
+  const aboard = (ce: boolean): PieceSpec[] => [
+    ...PIECES.filter((p) => p.id !== 's'),
+    { id: 'ht', def: 'ge.spw2511', side: 'ge', hex: 'uK6', tags: ce ? { ce: true } : {} },
+    { id: 's', def: 'ge.247', side: 'ge', aboard: 'ht' },
+  ];
+  it('a CE armored halftrack\'s Passenger may Spot from its vehicle; a BU one\'s may not', () => {
+    const ce = game({ pieces: aboard(true) });
+    expect(ce.engine.legalActions(ce.state, 'ge').some((a) => a.type === 'spotter.designate' && a['spotter'] === 's')).toBe(true);
+    const s = designate(ce.engine, ce.state);
+    expect(spotters(s).records.some((r) => r.spotter === 's')).toBe(true);
+    const bu = game({ pieces: aboard(false) });
+    expect(bu.engine.legalActions(bu.state, 'ge').some((a) => a.type === 'spotter.designate' && a['spotter'] === 's')).toBe(false);
+    expect(check(bu.engine, bu.state, { type: 'spotter.designate', mortar: 'mtr', spotter: 's' })).toMatch(/CE/);
+  });
+});

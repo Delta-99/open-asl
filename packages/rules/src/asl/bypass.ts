@@ -24,6 +24,10 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** Full ASL: MF more for a Bypass that passes through corner `corner` of `hex` (B29.4 EX: a roadblock vertex); 0 by default. */
     'bypass.cornerCost': { ctx: { hex: HexId; corner: number }; value: number };
+    /** Full ASL: the moving stack may end its MPh in Bypass (D.2: Cavalry and horses are left straddling a hexside); false by default. */
+    'bypass.mayEndIn': { ctx: { ms: MoveState }; value: boolean };
+    /** Full ASL: units in `target` left in Bypass after their MPh (D.2), each with the hexsides it went along; none by default. */
+    'bypass.stationary': { ctx: { target: LocId }; value: [PieceId, number[]][] };
   }
 }
 
@@ -311,7 +315,7 @@ function bypassIllegal(env: QueryEnv, ms: MoveState, to: LocId, via?: HexId[]): 
   const left = mfLeft(ms);
   if (p.cost > left) return `${left} MF left: the Bypass costs ${p.cost}`;
   if (ms.assault && left - p.cost < 1) return 'Assault Movement may not use all MF';
-  if (!canFinish(env, ms, p.pos, left - p.cost)) return 'With the MF left it could not end its move outside Bypass: Infantry may not end its move in Bypass (ASLRB A4.32)';
+  if (!env.query('bypass.mayEndIn', { ms }, false) && !canFinish(env, ms, p.pos, left - p.cost)) return 'With the MF left it could not end its move outside Bypass: Infantry may not end its move in Bypass (ASLRB A4.32)';
   return null;
 }
 
@@ -350,7 +354,7 @@ function bypassSteps(env: QueryEnv, ms: MoveState): { type: 'move.step'; to: Loc
 
 /** The units of the moving stack in the target Location that are in Bypass there, with the hexsides each went along. */
 export function bypassTargets(env: QueryEnv, target: LocId): Map<PieceId, number[]> {
-  const out = new Map<PieceId, number[]>();
+  const out = stationaryBypass(env, target);
   const ms = moveState(env);
   if (!ms || !isGroundLoc(target)) return out;
   if (ms.hex !== target) return out;
@@ -359,9 +363,16 @@ export function bypassTargets(env: QueryEnv, target: LocId): Map<PieceId, number
   return out;
 }
 
-/** Every Defensive First Fire target in the Location is in Bypass (no part of the stack is in the obstacle). */
+/** Units left in Bypass in `target` after their MPh (D.2: Cavalry and horses straddling a hexside). */
+const stationaryBypass = (env: QueryEnv, target: LocId): Map<PieceId, number[]> => new Map(env.query('bypass.stationary', { target }, [] as [PieceId, number[]][]));
+
+/** Every Defensive First Fire target in the Location is in Bypass (no part of the stack is in the obstacle); out of a
+ * move, every target is one left in Bypass (D.2). */
 function allInBypass(env: QueryEnv, attack: Pick<FireAttackCtx, 'target' | 'targets' | 'moving'>): boolean {
-  if (!attack.moving) return false;
+  if (!attack.moving) {
+    const st = stationaryBypass(env, attack.target);
+    return st.size > 0 && attack.targets.length > 0 && attack.targets.every((u) => st.has(u));
+  }
   const b = bypassTargets(env, attack.target);
   return attack.targets.length > 0 && attack.targets.every((u) => b.has(u));
 }
@@ -417,7 +428,7 @@ export function heightAdvantageInBypass(env: QueryEnv, attack: FireAttackCtx): b
 export const heightAdvantageInBypassFor = (env: QueryEnv, attack: FireAttackCtx, unit: PieceId): boolean => heightAdvantageInBypass(env, attack) && !ceDrmApplies(env, attack, unit, true);
 /** FFMO in the open portion of the hex (ASLRB A4.34): Defensive First Fire at a stack in Bypass with no Hindrance. */
 const ffmoInBypass = (env: QueryEnv, attack: FireAttackCtx) =>
-  !!attack.moving && !attack.residual && !attack.moving.vehicle && !attack.moving.pinned && attack.hindrance === 0 && !attack.ordnance?.indirect && !heightAdvantageInBypass(env, attack);
+  !!attack.moving && !attack.residual && !attack.moving.vehicle && !attack.moving.armoredAssault && !attack.moving.pinned && attack.hindrance === 0 && !attack.ordnance?.indirect && !heightAdvantageInBypass(env, attack);
 
 const directFire = (attack: FireAttackCtx) => !attack.residual && !attack.ordnance?.indirect;
 
@@ -434,7 +445,7 @@ export const aslBypassModule: RuleModule = {
       id: 'asl.bypass.must-leave',
       query: 'move.bypassMustLeave',
       ref: 'ASLRB A4.32',
-      apply: (_v, { ms }, env) => !!ms.bypass && canFinish(env, ms, ms.bypass, mfLeft(ms)),
+      apply: (_v, { ms }, env) => !!ms.bypass && !env.query('bypass.mayEndIn', { ms }, false) && canFinish(env, ms, ms.bypass, mfLeft(ms)),
     });
     // A MF spent within the Location may use a unit's last MF; Assault Movement is then over (`spendInPlace`).
     r.contribute({ id: 'asl.move.assault-in-place', query: 'move.assaultInPlaceAllMf', ref: 'ASLRB A4.61 EXC', apply: () => true });
@@ -533,8 +544,11 @@ export const aslBypassModule: RuleModule = {
           return env.query('los.trace', { from, to: decl.target, toAt: { vertex: k } }, v);
         }
         // To the hex centre the LOS must cross a hexside the stack bypassed (A4.34), when every target is in Bypass.
-        const ms = moveState(env)!;
-        const everyone = ms.hex === hex ? [...ms.units, ...(ms.stopped ?? [])].filter((u) => env.state.pieces[u]?.loc.kind === 'hex') : [...targets.keys()];
+        const ms = moveState(env);
+        // Units left in Bypass after their MPh (D.2) share the Location with whatever else of their side is there.
+        const still = [...stationaryBypass(env, decl.target).keys()];
+        const side = still.length ? pieceOf(env, still[0]!).side : null;
+        const everyone = ms?.hex === hex ? [...ms.units, ...(ms.stopped ?? [])].filter((u) => env.state.pieces[u]?.loc.kind === 'hex') : side ? personnelAt(env, decl.target, side).map((p) => p.id) : [...targets.keys()];
         if (!v.clear || !everyone.every((u) => targets.has(u))) return v;
         const bypassed = new Set([...targets.values()].flat());
         if (sidesCrossed(env, fromHex, hex).some((k) => bypassed.has(k))) return v;
@@ -593,7 +607,7 @@ export const aslBypassModule: RuleModule = {
       query: 'fire.unitDrm',
       ref: 'ASLRB A4.32, A4.34, B23.31',
       label: 'in Bypass: no obstacle TEM, FFMO',
-      when: ({ attack, unit }, env) => directFire(attack) && !!attack.moving && !allInBypass(env, attack) && bypassTargets(env, attack.target).has(unit),
+      when: ({ attack, unit }, env) => directFire(attack) && (!!attack.moving || stationaryBypass(env, attack.target).has(unit)) && !allInBypass(env, attack) && bypassTargets(env, attack.target).has(unit),
       apply: (v, { attack, unit }, env) => v - env.query('hex.tem', { hex: attack.target }, 0) - (ffmoInBypass(env, attack) && !(isPinned(pieceOf(env, unit)) && !isBroken(pieceOf(env, unit))) ? 1 : 0),
     });
     // A target pinned in Bypass is not subject to FFMO while pinned (A7.83), as `sk1.drm.pinned-mover` gives back the rest.
@@ -617,6 +631,20 @@ export const BYPASS_CZ = 'asl.bypass.concealment';
 export type BypassCzFn = (ctx: Ctx, ms: MoveState, hex: HexId, mode: 'end' | 'enter') => boolean;
 
 /** The `MOVE_BYPASS` procedure: into Bypass, further round, or into the obstacle of the hex bypassed. */
+/**
+ * D6.5, A12.151: PRC of a vehicle in Bypass that unload, Abandon, Survive or Bail Out there go into the obstacle once the
+ * First Fire at the CAFP is resolved. Unlike Infantry using Bypass they "actually attempt to occupy the concealed unit's
+ * obstacle and Location", and D6.5 places them there with "a CC counter to show they are not held in Melee" rather than
+ * forcing them back (they have no Bypass to go back to): every concealed enemy unit in the obstacle's ground Location loses
+ * its "?" (A12.151 "all concealment in that Location is lost", Dummies removed) and the hidden ones there are revealed.
+ */
+export function prcIntoObstacle(ctx: Ctx, hex: HexId) {
+  // As Infantry ending in the Location (the stand-in has no vehicle: no PAATC, A12.42 is the vehicle's own).
+  const { vehicle: _v, bypass: _b, ...infantry } = moveState(ctx) ?? ({ units: [], allowance: {}, spent: {} } as unknown as MoveState);
+  ctx.proc<BypassCzFn>(BYPASS_CZ)(ctx, infantry, hex, 'end');
+  revealGround(ctx, hex, 'entered');
+}
+
 /**
  * A12.151: "all concealment in that Location is lost": the hidden units and Guns at the ground Location of a hex a unit
  * ends its MPh in Bypass of (not those on a level above, nor in a pillbox there).

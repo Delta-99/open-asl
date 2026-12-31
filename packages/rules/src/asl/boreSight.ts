@@ -110,6 +110,8 @@ export function boreSightRange(env: QueryEnv, weapon: PieceId): number | null {
   if (!p) return null;
   const d = defOf(env, p);
   if (d.kind === 'vehicle') return d.ma ? 16 : null;
+  // A vehicle's ordnance Secondary Armament (C6.41 "MA, and SA"; ASLRB D1.34).
+  if (d.kind === 'sw' && d.vehicleSa) return 16;
   const g = gun(env, p);
   if (g) return Math.min(16, g.maxRange ?? 16);
   if (d.kind !== 'sw' || ('fixed' in d && d.fixed)) return null;
@@ -159,11 +161,17 @@ function recordBroken(env: QueryEnv, r: BoreSightRecord): string | null {
   if (!p || p.loc.kind === 'eliminated' || p.loc.kind === 'offboard') return 'the weapon is gone';
   if (locOf(env.state, p) !== r.setupLoc) return 'the weapon left its setup Location';
   if (p.tags[T.dismantled] === true) return 'the weapon was dismantled';
-  if (r.vca !== undefined && vcaOf(p) !== r.vca) return 'the vehicle changed its VCA';
+  if (r.vca !== undefined && vcaOf(vehicleOfWeapon(env, p)) !== r.vca) return 'the vehicle changed its VCA';
   if (p.loc.kind === 'aboard') return 'the Gun was hooked up or loaded en portee';
   if (isLimbered(p) !== !!r.limbered) return r.limbered ? 'the Gun was unlimbered' : 'the Gun was limbered';
   if (entrenchedHere(env, p) !== !!r.ent) return 'the weapon changed its Entrenched position';
   return null;
+}
+
+/** The vehicle whose VCA a Bore Sighting weapon keeps: the vehicle itself (its MA) or the one holding its SA (D1.34). */
+function vehicleOfWeapon(env: QueryEnv, p: Piece): Piece {
+  const d = defOf(env, p);
+  return d.kind === 'sw' && d.vehicleSa && p.loc.kind === 'held' ? (env.state.pieces[p.loc.by] ?? p) : p;
 }
 
 /** Whether a weapon is in an entrenchment: it, or the unit possessing it (C6.43 "Entrenched position"). */
@@ -241,14 +249,14 @@ export const boreSightModule: RuleModule = {
       validate: (env, a, d) => boreSightIllegal(env, d.owner, a.weapon, a.loc),
       resolve(ctx, a, d: Decision) {
         const p = ctx.state.pieces[a.weapon]!;
-        const vehicleWeapon = defOf(ctx, p).kind === 'vehicle';
+        const vehicleWeapon = defOf(ctx, p).kind === 'vehicle' || vehicleOfWeapon(ctx, p) !== p;
         const record: BoreSightRecord = {
           weapon: a.weapon,
           side: d.owner,
           loc: a.loc,
           possessor: possessorOf(ctx, a.weapon)!,
           setupLoc: locOf(ctx.state, p)!,
-          ...(vehicleWeapon ? { vca: vcaOf(p) } : {}),
+          ...(vehicleWeapon ? { vca: vcaOf(vehicleOfWeapon(ctx, p)) } : {}),
           ...(entrenchedHere(ctx, p) ? { ent: true as const } : {}),
           ...(isLimbered(p) ? { limbered: true as const } : {}),
         };

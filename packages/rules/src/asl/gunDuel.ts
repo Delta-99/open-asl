@@ -1,20 +1,28 @@
 import type { Action, Ctx, Decision, DiceRoll, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { hexOfLoc, locOf, type LocId } from '../common/location';
-import { otherSide, swHeldBy } from '../common/pieces';
+import { otherSide, personnelAt, swHeldBy } from '../common/pieces';
 import { capturedUseExempt } from '../sk1/forceRules';
 import { FP, buildAttack, directorsOf, simpleDeclarations, type FireDeclaration, type FireMode, type ResolveFireFn } from '../sk1/fire';
 import { DEF_FIRE_PAUSE, finishDefensiveFire, firstFireIllegal, firstFireMode, firstFireView, moveInternals, moveState, movingInfo, noteDefensiveFirers, recordRofChoice, resolveDefFire, weaponShotIds, type DefFireAction, type DefFirePauseFn } from '../sk1/movement';
 import { firstFireTargets, moveLoc } from '../sk1/moveState';
-import { fireMarker, isBroken, isCaptured, isPinned, pieceOf, sw } from '../sk1/status';
+import { fpfCheck, fpfLeaderLends } from '../sk1/fire';
+import { T, fireMarker, inMelee, isBroken, isCaptured, isPinned, mmc, pieceOf, setTags, smc, sw } from '../sk1/status';
 import { OP, backblastFrom, enemyVehicleAt, gunFirstFireMode, ifeDeclaration, shotContext, simpleShots, woodsBuildingOrRubble, type OrdnanceAction, type OrdnanceFireFn, type OrdnanceFireOpts, type OrdnancePauseFn, type OrdnanceResumeFn, type OrdnanceShot, type ShotCtx } from '../sk2/ordnance';
+import { ammoKinds, ammoStatus, defaultAmmo } from '../sk2/ammo';
 import { coveredArc, isHidden, ordnanceOf } from '../sk2/status';
 import { pfCheck, pfIllegal, pfShotKey, firePf, simplePfShots, type PfShot } from '../sk3/panzerfaust';
+import { paatc } from '../sk3/paatc';
 import { T3, inMotion, vehicle as vehicleDef } from '../sk3/status';
-import { fireBffMg, vehicleMgOf } from '../sk3/vehicleMg';
+import { reactionFireIllegal, reactionPairIllegal, resolveVsVehicle } from '../sk3/vehicleCc';
+import { fireBffMg, turnToFire, vehicleMgOf } from '../sk3/vehicleMg';
 import { mpInLosOf } from '../sk3/vehicleFire';
 import { isConcealed } from '../sk4/status';
 import { HD_CHOICE_EXT, type HdChoiceState } from './hullDown';
 import { askHdChoice, hdQuestion } from './hullDownChoice';
+import { installMaintainCa } from './maintainCa';
+import { saPieceOf } from './secondaryArmament';
+import { prcBffDeclarations, prcVehicleOf } from './prcFire';
+import { pendingOvr } from './vehicleOvr';
 
 /*
  * Gun Duels (ASLRB C2.2401, C5.33).
@@ -28,7 +36,8 @@ import { askHdChoice, hdQuestion } from './hullDownChoice';
  *   firers none of which is concealed or hidden, the attack waits (`gunDuel` decision) while the vehicle's owner answers with
  *   one of the vehicle's Bounding First Fire attacks at a firing Location that needs no CA change: its MA (or its IFE), or its
  *   MGs; or declines (the answer when time runs out). There is no vehicle Overrun or Reaction Fire through these attacks.
- *   Passenger FP waits with Passenger fire (ASLRB D6.72).
+ *   The vehicle's "other-FP" includes its Passengers'/Riders' FP and SW, alone or in a Fire Group with its MGs (D6.64): their
+ *   Gun Duel DRM is that of an attack on the IFT, with Case C as NT fire from the vehicle (below).
  * - Which side fires first: the lower total Gun Duel DRM. A declaration whose DRM is the higher is still a Bounding First Fire
  *   declaration: the DEFENDER fires first, then the vehicle, with no other Defensive First Fire between (Q&A [K33] to
  *   C2.2401). Equal: both DR are made (the DEFENDER's first); "the lower Final TH (or non-ordnance IFT) DR fires first—and
@@ -39,7 +48,8 @@ import { askHdChoice, hdQuestion } from './hullDownChoice';
  * - Gun Duel DRM: every To Hit DRM of an ordnance shot whose lettered Case is A–I (C5, firer-based) or N (Acquisition, C6.5),
  *   and the other firer-based DRM C5 lists (CX, overstacking, leadership — Q&A [VFTT 27 Feb 1999] to C5 —, Encircled, a hero's,
  *   a firer on Wire). Never the doubling of the lower dr of Case C4 (it is no DRM here) nor a Gyrostabilizer's +1 (Q&A to
- *   C2.2401: both excluded; no vehicle in the set is Gyrostabilized).
+ *   C2.2401: both excluded): a Stabilized Gun's Gun Duel DRM is that of the same Gun without its Gyrostabilizer (plain Case
+ *   C when stopped; Case C/C1/C2 alone when not), while its To Hit DR uses the Gyrostabilizer (`asl/gyro.ts`).
  * - "The order of fire for non-ordnance/SW is determined as if it were ordnance [EXC: TH Case A can apply to non-ordnance/SW
  *   only if mounted-on/aboard a vehicle that is changing CA; all such non-turret-mounted fire is considered NT for purposes of
  *   TH Case C, and A.5 applies to any type of FG]": an attack on the IFT counts the firer-based DRM it takes on the IFT
@@ -70,14 +80,34 @@ import { askHdChoice, hdQuestion } from './hullDownChoice';
  *   declare a Defensive First Fire attack at the vehicle by units in the Location it aims at (Q&A [K33] to C2.2401 & C5.33:
  *   "Third parties cannot intervene") whose Gun Duel DRM is ≤ the vehicle's (one "he might win"); the duel is then resolved
  *   as above, the vehicle's declared attack its side's.
- * Not here: Passenger FP (D6.72); OVR (D7); CC Reaction Fire as the DEFENDER's C5.33 attack (D7.21); a DEFENDER vehicle's MG
- * attack turning its turret before an equal-DRM roll-off (it turns as its attack is resolved).
+ *   A DEFENDER vehicle's MG/IFE attack that turns its turret, or a bow MG's that turns its hull, does the same: the turret or
+ *   hull turns before the DR (the hull with its Bog Checks in woods or a building, a bog stopping it short voiding the
+ *   DEFENDER's attack, the vehicle firing alone), and the IFT DR keeps that turn's Case A (as the attack's CA change, so the
+ *   D3.51 turn record follows from it).
+ * - C5.33 against its PRC's Bounding First Fire too (`prc.bff`): "A vehicle (including its Passengers)" fires Bounding Fire
+ *   (C5.3), and C2.2401 counts "Passenger FP/SW" as the vehicle's own attack.
+ * - C5.33 with D7.21 (Q&A [K33] to C2.2401, C5.33 & D7.21: a vehicle in Bypass of an Infantry unit's woods hex declares
+ *   Bounding First Fire before any MP; the Infantry may declare a Gun Duel and, winning, "use CC Reaction Fire (D7.21) as its
+ *   attack ... if not held in Melee (e.g., vehicle was in Motion)"): the DEFENDER's options also hold a CC Reaction Fire
+ *   attack at the vehicle by each unit in the vehicle's Location that may make one (an MMC alone or with a SMC, as D7.21's
+ *   A11.5 allows), not concealed or hidden (C2.2401: a non-concealed DEFENDER) and not in Melee. Its Gun Duel DRM is that of
+ *   an attack on the IFT by those units (C2.2401 EXC: leadership, CX, Case E for a firer in the target hex). "To attempt CC
+ *   Reaction Fire vs an AFV, the DEFENDER must first pass a PAATC" (D7.21): the PAATC is taken as the duel is declared,
+ *   before either DR; a failure pins the unit, there is no duel, and the vehicle's Bounding First Fire is resolved. In a
+ *   DR-off its Final DR is the CC DR with the CC DRM, the same DR then resolving the CC attack. A win voids the vehicle's
+ *   shot only by C2.2401's list (eliminated, broken, stunned, shocked; a captured vehicle no longer fires for its owner): an
+ *   Immobilized vehicle still fires. A unit the vehicle pins first makes no CC Reaction Fire (D7.213).
+ * - "provided the vehicle ... is not conducting an OVR (D7.1), ... and the DEFENDER's attack is not Reaction Fire (D7.2)"
+ *   (C2.2401; Q&A [VFTT 18 Sep 1998]: "an Overrun can never be a Gun Duel"): no duel is asked while an Overrun is pending,
+ *   before it is resolved or in its Reaction Fire window; CC Reaction Fire and Street Fighting Reaction Fire are actions of
+ *   their own that never wait for a duel.
  */
 
 export const GUN_DUEL_DECISION = 'gunDuel';
 export const GUN_DUEL_EVENT = 'asl.gunDuel';
 export const GUN_DUEL_VOIDED_EVENT = 'asl.gunDuel.voided';
-const PENDING_EXT = 'asl.gunDuel.pending';
+export const GUN_DUEL_PENDING_EXT = 'asl.gunDuel.pending';
+const PENDING_EXT = GUN_DUEL_PENDING_EXT;
 const RESOLVING_EXT = 'asl.gunDuel.resolving';
 /** Whether the shots of a declared Gun Duel are being resolved now (C2.2401). */
 export const gunDuelResolving = (env: QueryEnv): boolean => !!env.state.ext[RESOLVING_EXT];
@@ -86,13 +116,25 @@ export const PAIRS_EXT = 'asl.gunDuel.pairs';
 const RESUME = 'gunDuel.resume';
 
 /** One side's attack in a Gun Duel: an ordnance shot (or IFE), a PF, or an attack on the IFT. */
-export type DuelAttack = { shot: OrdnanceShot; pf?: undefined; decl?: undefined } | { pf: PfShot; shot?: undefined; decl?: undefined } | { decl: FireDeclaration; shot?: undefined; pf?: undefined };
-export type GunDuelAction = Action & ({ type: 'gunDuel.declare'; shot?: OrdnanceShot; decl?: FireDeclaration; pf?: PfShot } | { type: 'gunDuel.decline' });
+/** C5.33 with D7.21: a CC Reaction Fire attack at the vehicle by `unit` (with a SMC `with`) in its Location `target`. */
+export interface CcRfAttack {
+  unit: PieceId;
+  with?: PieceId;
+  target: LocId;
+}
+export type DuelAttack =
+  | { shot: OrdnanceShot; pf?: undefined; decl?: undefined; ccrf?: undefined }
+  | { pf: PfShot; shot?: undefined; decl?: undefined; ccrf?: undefined }
+  | { decl: FireDeclaration; shot?: undefined; pf?: undefined; ccrf?: undefined }
+  | { ccrf: CcRfAttack; shot?: undefined; pf?: undefined; decl?: undefined };
+export type GunDuelAction = Action & ({ type: 'gunDuel.declare'; shot?: OrdnanceShot; decl?: FireDeclaration; pf?: PfShot; ccrf?: CcRfAttack } | { type: 'gunDuel.decline' });
 export interface GunDuelOption {
   /** The attack: the vehicle's MA shot or MGs, or (C5.33) the DEFENDER's ordnance shot, PF or IFT attack. */
   shot?: OrdnanceShot;
   decl?: FireDeclaration;
   pf?: PfShot;
+  /** C5.33 with D7.21: the DEFENDER's CC Reaction Fire attack. */
+  ccrf?: CcRfAttack;
   /** This attack's total Gun Duel DRM. */
   drm: number;
   /** Who fires first with it: the vehicle, the DEFENDER, or a DR-off. */
@@ -113,6 +155,8 @@ export interface GunDuelQuestion {
    */
   vsBff?: true;
   vDrm?: number;
+  /** C5.33: what the vehicle fires (its weapon, or the units and SW of its own or its PRC's attack) and at which Location. */
+  bff?: { firers: PieceId[]; directors?: PieceId[]; target: LocId };
 }
 export interface GunDuelEvent {
   vehicle: PieceId;
@@ -125,6 +169,8 @@ export interface GunDuelEvent {
   vsBff?: true;
   /** The DEFENDER attack's key for "the same two" when it is not `weapon` (an attack on the IFT by several). */
   key?: string;
+  /** Which side's attack named its Armor Leader (D3.44): his modifier is in that side's DRM. */
+  armorLeader?: { vehicle?: true; defender?: true };
 }
 /** The second shot of a Gun Duel that was not made: its firer could no longer fire (C2.2401 "voids"). */
 export interface GunDuelVoidedEvent {
@@ -143,9 +189,10 @@ interface Pending {
 }
 
 const FIRER_CASES = new Set(['A', 'B', 'C', 'C1', 'C2', 'C3', 'C4', 'D', 'E', 'F', 'G', 'H', 'I', 'N']);
-const FIRER_OTHER = new Set(['sk2.th.leadership', 'sk2.th.cx', 'asl.encircle.toHit', 'asl.overstack.firer.th', 'asl.wire.firer.th', 'asl.hero.swThDrm', 'asl.hero.twoManTh', 'ssr.cross-nationality.tohit']);
+// An Armor Leader's (or an Inexperienced Crew's quasi one's) leadership DRM is Firer-Based (D3.44, D3.45; Q&A to C5).
+const FIRER_OTHER = new Set(['asl.al.th', 'sk2.th.leadership', 'sk2.th.cx', 'asl.encircle.toHit', 'asl.overstack.firer.th', 'asl.wire.firer.th', 'asl.hero.swThDrm', 'asl.hero.twoManTh', 'ssr.cross-nationality.tohit']);
 /** The firer-based DRM of an attack on the IFT (C5 "Other", leadership, hero) that count as if it were ordnance. */
-const FIRER_IFT = new Set(['sk1.drm.leadership', 'sk1.drm.cx', 'asl.encircle.firer', 'asl.overstack.firer', 'asl.wire.firer', 'asl.hero.fireDrm', 'asl.hero.mgPlusOne', 'ssr.considered-cx.fire', 'ssr.cross-nationality.fire', 'sk2.drm.ife-non-qualified']);
+const FIRER_IFT = new Set(['asl.al.ift', 'sk1.drm.leadership', 'sk1.drm.cx', 'asl.encircle.firer', 'asl.overstack.firer', 'asl.wire.firer', 'asl.hero.fireDrm', 'asl.hero.mgPlusOne', 'ssr.considered-cx.fire', 'ssr.cross-nationality.fire', 'sk2.drm.ife-non-qualified']);
 /** A vehicle weapon's CA change on the IFT: Case A of a weapon "mounted-on/aboard a vehicle that is changing CA". */
 const CA_IFT = new Set(['sk3.drm.turret-turn', 'sk3.drm.hull-turn', 'sk3.drm.maintain-ca', 'sk3.drm.maintain-vca']);
 
@@ -154,7 +201,8 @@ export function gunDuelDrm(env: QueryEnv, sc: ShotCtx): number {
   const ife = sc.shot.targetType === 'IFE';
   const vehicular = !!sc.def.vehicle || !!sc.firerVehicle;
   let sum = 0;
-  for (const t of env.explain('ordnance.thDrm', sc, 0).trace) {
+  // A Stabilized Gun counts as one without: neither its Case C as Case B +1 nor its Motion +1 (Q&A to C2.2401; D11.11).
+  for (const t of env.explain('ordnance.thDrm', { ...sc, asUnstabilized: true }, 0).trace) {
     if (t.suppressedBy || t.before === t.after) continue;
     const c = env.query('ordnance.thCase', { id: t.id, sc }, null);
     if (ife && (c === 'N' || (c === 'A' && !vehicular))) continue;
@@ -163,17 +211,27 @@ export function gunDuelDrm(env: QueryEnv, sc: ShotCtx): number {
   return sum;
 }
 
-/** Case C of a vehicle's MG fired as if ordnance: T +4 or NT +5, +1 from woods/building/rubble, C1 +1, C2 +2 (C5.3, C5.31, C5.32). */
-function mgCaseC(env: QueryEnv, mg: PieceId, mode: FireMode, targetHex: string): number {
-  const m = vehicleMgOf(env, mg);
-  const v = m && env.state.pieces[m.vehicle];
-  if (!m || !v || v.loc.kind !== 'hex') return 0;
+/** Case C of fire from vehicle `v` as if ordnance: T +4 or NT +5, +1 from woods/building/rubble, C1 +1, C2 +2 (C5.3, C5.31, C5.32). */
+function vehicleCaseC(env: QueryEnv, v: Piece | undefined, turret: boolean, mode: FireMode, targetHex: string): number {
+  if (!v || v.loc.kind !== 'hex') return 0;
   if (mode !== 'bounding' && !inMotion(v)) return 0;
-  const d = vehicleDef(env, v);
-  const turret = (m.kind === 'cmg' || m.kind === 'aamg') && !!d && d.turret !== 'NT';
   const mp = mode === 'bounding' ? mpInLosOf(env, v, targetHex) : 99;
   return (mp > 3 ? 4 : mp >= 2.5 ? 5 : 6) + (turret ? 0 : 1) + (woodsBuildingOrRubble(env, v.loc.hex) ? 1 : 0);
 }
+
+/** Case C of a vehicle's MG fired as if ordnance: T for a turret-mounted CMG/AAMG of a turreted vehicle, else NT. */
+function mgCaseC(env: QueryEnv, mg: PieceId, mode: FireMode, targetHex: string): number {
+  const m = vehicleMgOf(env, mg);
+  const v = m ? env.state.pieces[m.vehicle] : undefined;
+  if (!m || !v) return 0;
+  const d = vehicleDef(env, v);
+  const turret = (m.kind === 'cmg' || m.kind === 'aamg') && !!d && d.turret !== 'NT';
+  return vehicleCaseC(env, v, turret, mode, targetHex);
+}
+
+/** Case C of a Passenger's/Rider's fire from its vehicle as if ordnance: always NT ("all such non-turret-mounted fire", C2.2401). */
+const prcCaseC = (env: QueryEnv, firer: PieceId, mode: FireMode, targetHex: string): number =>
+  vehicleCaseC(env, prcVehicleOf(env, env.state.pieces[firer]) ?? undefined, false, mode, targetHex);
 
 /** The Gun Duel DRM of an attack on the IFT, as if it were ordnance (C2.2401 EXC, A.5); `latw`: a PF's (no Case E or H). */
 export function iftDuelDrm(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side: SideId, moving?: PieceId[], info?: ReturnType<typeof movingInfo>, latw = false): number {
@@ -192,7 +250,7 @@ export function iftDuelDrm(env: QueryEnv, decl: FireDeclaration, mode: FireMode,
     if (within.length) sum += within.some((p) => woodsBuildingOrRubble(env, p.hex)) ? 4 : 2;
     if (attack.parts.some((p) => p.kind === 'sw' && isCaptured(env, pieceOf(env, p.piece)) && !capturedUseExempt(env, p.piece, p.firer))) sum += 2;
   }
-  sum += Math.max(0, ...attack.parts.map((p) => mgCaseC(env, p.piece, mode, targetHex)));
+  sum += Math.max(0, ...attack.parts.map((p) => Math.max(mgCaseC(env, p.piece, mode, targetHex), prcCaseC(env, p.firer, mode, targetHex))));
   return sum;
 }
 
@@ -200,7 +258,7 @@ export function iftDuelDrm(env: QueryEnv, decl: FireDeclaration, mode: FireMode,
 function pfDuelDrm(env: QueryEnv, pf: PfShot, side: SideId, moving?: PieceId[], info?: ReturnType<typeof movingInfo>): number {
   const decl: FireDeclaration = { units: [pf.unit], sw: [], target: pf.target, ...(pf.director !== undefined ? { director: pf.director } : {}) };
   const at = locOf(env.state, pieceOf(env, pf.unit));
-  const c3 = !pf.backblast && !!at && backblastFrom(env, at) === 'choice' ? 2 : 0;
+  const c3 = !pf.backblast && !!at && backblastFrom(env, at, pf.unit) === 'choice' ? 2 : 0;
   return iftDuelDrm(env, decl, 'first', side, moving, info, true) + c3;
 }
 
@@ -212,18 +270,19 @@ const firerOf = (env: QueryEnv, weapon: PieceId): PieceId => {
 function attackFirers(env: QueryEnv, att: DuelAttack): PieceId[] {
   if (att.shot) return [firerOf(env, att.shot.weapon)];
   if (att.pf) return [att.pf.unit];
+  if (att.ccrf) return ccRfUnits(att.ccrf);
   return [...new Set([...att.decl.units, ...att.decl.sw.filter((id) => env.state.pieces[id]).map((id) => firerOf(env, id))])];
 }
 /** The id the duel names the attack by: its weapon, its PF unit, or the lead weapon/unit of an attack on the IFT. */
-const attackName = (att: DuelAttack): PieceId => att.shot?.weapon ?? att.pf?.unit ?? att.decl!.sw[0] ?? att.decl!.units[0]!;
+const attackName = (att: DuelAttack): PieceId => att.shot?.weapon ?? att.pf?.unit ?? att.ccrf?.unit ?? att.decl!.sw[0] ?? att.decl!.units[0]!;
 /** The DEFENDER attack's key for "the same two" (C2.2401): its weapon, its PF unit, or the firing units and SW. */
-const attackKey = (att: DuelAttack): string => att.shot?.weapon ?? att.pf?.unit ?? [...att.decl!.units, ...att.decl!.sw].sort().join('+');
+const attackKey = (att: DuelAttack): string => att.shot?.weapon ?? att.pf?.unit ?? (att.ccrf ? `cc:${ccRfUnits(att.ccrf).join('+')}` : [...att.decl!.units, ...att.decl!.sw].sort().join('+'));
 const pairKey = (vehicle: PieceId, key: string) => `${vehicle}|${key}`;
 const fought = (env: QueryEnv, vehicle: PieceId, key: string) => ((env.state.ext[PAIRS_EXT] as string[] | undefined) ?? []).includes(pairKey(vehicle, key));
 /** The printed ROF of one firing weapon of the attack (the highest): C2.2401's negative DRM in a later duel. */
 function printedRof(env: QueryEnv, att: DuelAttack): number {
   if (att.shot) return ordnanceOf(env, env.state.pieces[att.shot.weapon]!)?.rof ?? 0;
-  if (att.pf) return 0;
+  if (att.pf || att.ccrf) return 0;
   return Math.max(0, ...att.decl.sw.map((id) => env.state.pieces[id]).filter((p): p is Piece => !!p).map((p) => sw(env, p)?.rof ?? ordnanceOf(env, p)?.rof ?? 0));
 }
 
@@ -233,7 +292,18 @@ function defenderView(env: QueryEnv, target: LocId) {
   const view = firstFireView(env, ms, target) ?? ms;
   return { moving: firstFireTargets(env, view), movingInfo: movingInfo(env, view) };
 }
-const defenderTarget = (att: DuelAttack): LocId => att.shot?.target ?? att.pf?.target ?? att.decl!.target;
+const defenderTarget = (att: DuelAttack): LocId => att.shot?.target ?? att.pf?.target ?? att.ccrf?.target ?? att.decl!.target;
+/** The units of a CC Reaction Fire attack: the MMC (or lone unit) first. */
+const ccRfUnits = (c: CcRfAttack): PieceId[] => (c.with !== undefined ? [c.unit, c.with] : [c.unit]);
+/**
+ * A CC Reaction Fire attack as the attack on the IFT whose firer-based DRM give its Gun Duel DRM (C2.2401 EXC): the MMC, with
+ * its SMC partner directing when he is a leader (his leadership) or attacking beside it when not.
+ */
+function ccRfDeclaration(env: QueryEnv, c: CcRfAttack): FireDeclaration {
+  const partner = c.with !== undefined ? env.state.pieces[c.with] : undefined;
+  const leads = !!partner && (smc(env, partner)?.leadership ?? 0) !== 0;
+  return { units: partner && !leads ? [c.unit, partner.id] : [c.unit], sw: [], target: c.target, ...(partner && leads ? { directors: [partner.id] } : {}) };
+}
 /** The DEFENDER's shot as Defensive First Fire resolves it, with any options. */
 function defenderContext(env: QueryEnv, shot: OrdnanceShot, side: SideId, opts: OrdnanceFireOpts = {}): ShotCtx {
   return shotContext(env, shot, gunFirstFireMode(env, shot), side, { ...defenderView(env, shot.target), ...opts });
@@ -246,21 +316,64 @@ function attackDrm(env: QueryEnv, att: DuelAttack, side: SideId, defender: boole
   const view = defenderView(env, defenderTarget(att));
   if (att.shot) return gunDuelDrm(env, defenderContext(env, att.shot, side)) - rof;
   if (att.pf) return pfDuelDrm(env, att.pf, side, view.moving, view.movingInfo) - rof;
+  if (att.ccrf) {
+    const decl = ccRfDeclaration(env, att.ccrf);
+    return iftDuelDrm(env, decl, firstFireMode(env, decl), side, view.moving, view.movingInfo);
+  }
   return iftDuelDrm(env, att.decl!, firstFireMode(env, att.decl!), side, view.moving, view.movingInfo) - rof;
 }
 
-/** The moving vehicle's Bounding First Fire attacks at `at` that need no CA change (C2.2401): MA shots, IFE, and its MGs. */
+/**
+ * A Gun's shots as Gun Duel answers (C2.2401: the attack names its ammunition): one per ammunition it fires. The shot lists
+ * give a Vehicle Target Type shot with no ammunition named, which fires AP, beside the one naming AP, and leave HE (the
+ * Gun's default for the other Target Types) out at a vehicle: here the unnamed one reads as what it fires, a duplicate
+ * goes, and HE at the vehicle is added where the Gun has it.
+ */
+function duelShots(env: QueryEnv, shots: OrdnanceShot[], legal: (s: OrdnanceShot) => boolean): OrdnanceShot[] {
+  const out: OrdnanceShot[] = [];
+  const seen = new Set<string>();
+  const add = (s: OrdnanceShot) => {
+    const g = env.state.pieces[s.weapon];
+    const def = g ? ordnanceOf(env, g) : null;
+    const fires = def && s.targetType !== 'IFE' ? (s.ammo ?? (s.targetType === 'VTT' && def.ammo.ap && !def.latw ? 'AP' : defaultAmmo(env, g!, def))) : s.ammo;
+    const key = JSON.stringify({ ...s, ammo: fires });
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(s);
+  };
+  for (const s of shots) add(s);
+  for (const s of shots) {
+    if (s.targetType !== 'VTT' || s.ammo !== undefined) continue;
+    const g = env.state.pieces[s.weapon];
+    const def = g ? ordnanceOf(env, g) : null;
+    if (!def || def.latw || !ammoKinds(def).includes('HE') || !ammoStatus(env, g!, def, 'HE').available) continue;
+    const he: OrdnanceShot = { ...s, ammo: 'HE' };
+    if (legal(he)) add(he);
+  }
+  return out;
+}
+
+/**
+ * The moving vehicle's Bounding First Fire attacks at `at` that need no CA change (C2.2401): MA (and ordnance SA) shots, IFE, its MGs, and its
+ * Passengers'/Riders' FP/SW ("its MA (/other-FP, including Passenger FP/SW)"): each of their declarations, and the largest
+ * with its MGs where they may form one Fire Group (D6.64).
+ */
 function vehicleAnswers(env: QueryEnv, v: Piece, at: LocId): DuelAttack[] {
   if (locOf(env.state, v) === undefined) return [];
-  const shots: DuelAttack[] = simpleShots(env, v.side, [hexOfLoc(at)], 'bounding')
-    .filter((s) => s.weapon === v.id && s.targetType !== 'ATT' && s.ca === undefined && !env.query('ordnance.illegal', { shot: s, mode: 'bounding', side: v.side }, null))
-    .map((shot) => ({ shot }));
+  const legal = (s: OrdnanceShot) => !env.query('ordnance.illegal', { shot: s, mode: 'bounding', side: v.side }, null);
+  // Its ordnance SA too (D1.34: "a Gun of its own" the vehicle fires; C2.2401's "MA (/other-FP ...)").
+  const sa = saPieceOf(env, v.id)?.id;
+  const shots: DuelAttack[] = duelShots(env, simpleShots(env, v.side, [hexOfLoc(at)], 'bounding').filter((s) => (s.weapon === v.id || s.weapon === sa) && s.targetType !== 'ATT' && s.ca === undefined && legal(s)), legal).map((shot) => ({ shot }));
   const mgs = swHeldBy(env.state, v.id).filter((w) => vehicleMgOf(env, w.id) && !fireMarker(w)).map((w) => w.id);
   const ok = (ids: PieceId[]) => !env.query('fire.illegal', { decl: { units: [], sw: ids, target: at }, mode: 'bounding', side: v.side }, null);
   // Every MG that may fire together, and each alone (a lone CMG keeps Case C's T value: C2.2401 EX).
   const mg = ok(mgs) ? mgs : mgs.filter((id) => ok([id]));
   const sets = mg.length && ok(mg) ? [mg, ...(mg.length > 1 ? mg.map((id) => [id]) : [])] : [];
-  return [...shots, ...sets.map((sw) => ({ decl: { units: [], sw, target: at } }))];
+  const prc = prcBffDeclarations(env).filter((d) => d.target === at && !directorsOf(d).length);
+  const most = [...prc].sort((a, b) => b.units.length + b.sw.length - (a.units.length + a.sw.length))[0];
+  const withMgs: FireDeclaration | null = most && sets[0] ? { units: most.units, sw: [...most.sw, ...sets[0]], target: at } : null;
+  const prcAnswers = [...prc, ...(withMgs && !env.query('fire.illegal', { decl: withMgs, mode: 'bounding', side: v.side }, null) ? [withMgs] : [])];
+  return [...shots, ...sets.map((sw) => ({ decl: { units: [], sw, target: at } })), ...prcAnswers.map((decl) => ({ decl }))];
 }
 
 /** The DEFENDER's attack a declared Defensive First Fire action makes, if it is one a Gun Duel may answer (C2.2401). */
@@ -279,7 +392,7 @@ function declaredAttack(a: Action): DuelAttack | null {
 
 /** The Gun Duel the moving vehicle may declare against a declared Defensive First Fire attack, or null (C2.2401). */
 export function gunDuelQuestion(env: QueryEnv, a: Action): GunDuelQuestion | null {
-  if (env.state.ext[RESOLVING_EXT]) return null;
+  if (env.state.ext[RESOLVING_EXT] || ovrPending(env)) return null;
   const att = declaredAttack(a);
   const side = (a as { side?: SideId }).side;
   if (!att || !side) return null;
@@ -297,7 +410,7 @@ export function gunDuelQuestion(env: QueryEnv, a: Action): GunDuelQuestion | nul
   const firers = attackFirers(env, att);
   // A hidden firer (a Gun keeps HIP as it fires in full ASL, A12.34 EXC) is more than concealed: no Gun Duel either.
   const hiddenOrConcealed = (id: PieceId) => !!env.state.pieces[id] && (isConcealed(env.state.pieces[id]!) || isHidden(env.state.pieces[id]!));
-  const weapons = att.shot ? [att.shot.weapon] : att.decl ? [...att.decl.sw, ...directorsOf(att.decl)] : att.pf.director !== undefined ? [att.pf.director] : [];
+  const weapons = att.shot ? [att.shot.weapon] : att.decl ? [...att.decl.sw, ...directorsOf(att.decl)] : att.pf?.director !== undefined ? [att.pf.director] : [];
   if ([...firers, ...weapons].some(hiddenOrConcealed)) return null;
   const locs = [...new Set(firers.map((f) => locOf(env.state, pieceOf(env, f))).filter((l): l is LocId => !!l))];
   const key = attackKey(att);
@@ -313,16 +426,22 @@ export function gunDuelQuestion(env: QueryEnv, a: Action): GunDuelQuestion | nul
   return { vehicle: v.id, weapon: attackName(att), firer: firers[0]!, defDrm, again, options };
 }
 
+/**
+ * Whether a vehicular Overrun is pending: declared and not yet resolved, or in its Reaction Fire window (D7.1, D7.2). No Gun
+ * Duel then: the vehicle is "conducting an OVR", and an attack made in the window is Reaction Fire (C2.2401).
+ */
+const ovrPending = (env: QueryEnv): boolean => !!pendingOvr(env);
+
 /** Whether the moving vehicle has spent no MP yet in its MPh (C5.33). */
 function beforeAnyMp(env: QueryEnv, v: PieceId): boolean {
   const ms = moveState(env);
   return !!ms?.vehicle && ms.units[0] === v && (ms.spent[v] ?? 0) === 0 && !(ms.trail?.length);
 }
 
-/** The vehicle's Bounding First Fire attack a declared action makes (`vmove.bff`, `vmove.bffMg`). */
+/** The vehicle's Bounding First Fire attack a declared action makes (`vmove.bff`, `vmove.bffMg`, its PRC's `prc.bff`). */
 function bffAttack(a: Action): DuelAttack | null {
   if (a.type === 'vmove.bff') return { shot: (a as OrdnanceAction).shot };
-  if (a.type === 'vmove.bffMg') return { decl: (a as Action & { decl: FireDeclaration }).decl };
+  if (a.type === 'vmove.bffMg' || a.type === 'prc.bff') return { decl: (a as Action & { decl: FireDeclaration }).decl };
   return null;
 }
 
@@ -333,21 +452,45 @@ function defenderAttacksFrom(env: QueryEnv, v: Piece, at: LocId, side: SideId): 
   if (!vLoc) return [];
   const moving = [v.id];
   const inAt = (id: PieceId) => !!env.state.pieces[id] && locOf(env.state, pieceOf(env, id)) === at;
-  const shots: DuelAttack[] = simpleShots(env, side, [hexOfLoc(vLoc)], 'first', moving)
-    .filter((s) => (s.targetType === 'VTT' || s.targetType === 'IFE') && inAt(firerOf(env, s.weapon)) && !env.query('ordnance.illegal', { shot: s, mode: gunFirstFireMode(env, s), side, moving }, null))
-    .map((shot) => ({ shot }));
+  const legal = (s: OrdnanceShot) => !env.query('ordnance.illegal', { shot: s, mode: gunFirstFireMode(env, s), side, moving }, null);
+  const shots: DuelAttack[] = duelShots(env, simpleShots(env, side, [hexOfLoc(vLoc)], 'first', moving).filter((s) => (s.targetType === 'VTT' || s.targetType === 'IFE') && inAt(firerOf(env, s.weapon)) && legal(s)), legal).map((shot) => ({ shot }));
   const pfs: DuelAttack[] = simplePfShots(env, side, 'first', [hexOfLoc(vLoc)], moving)
     .filter((pf) => pf.targetType === 'VTT' && inAt(pf.unit) && !pfIllegal(env, side, pf, 'first', moving))
     .map((pf) => ({ pf }));
   const ifts: DuelAttack[] = simpleDeclarations(env, side, [vLoc], 'first', moving)
     .filter((d) => d.mol === undefined && [...d.units, ...d.sw.map((id) => firerOf(env, id))].every(inAt) && !firstFireIllegal(env, ms, d, side))
     .map((decl) => ({ decl }));
-  return [...shots, ...pfs, ...ifts];
+  return [...shots, ...pfs, ...ifts, ...ccRfAttacks(env, v, at, side)];
+}
+
+/**
+ * Why `unit` may not make CC Reaction Fire at the moving vehicle `v` as its C5.33 Gun Duel attack, or null: the CC Reaction
+ * Fire conditions (D7.21), not concealed or hidden (C2.2401: a "non-concealed" DEFENDER), not held in Melee (Q&A [K33] to
+ * C2.2401, C5.33 & D7.21).
+ */
+export function ccRfDuelRefusal(env: QueryEnv, unit: PieceId, side: SideId): string | null {
+  const p = env.state.pieces[unit];
+  if (!p) return 'Not your unit';
+  if (isConcealed(p) || isHidden(p)) return 'A concealed unit may not declare a Gun Duel (ASLRB C2.2401)';
+  const why = reactionFireIllegal(env, unit, side);
+  if (why) return why;
+  // (`reactionFireIllegal` asks `vehicle.reactionFireRefusal` too: full ASL's other D7.21 refusals.)
+  return inMelee(env, locOf(env.state, p) ?? null) ? 'Held in Melee: no CC Reaction Fire (ASLRB D7.21)' : null;
+}
+
+/** The DEFENDER's CC Reaction Fire attacks at the vehicle in its own Location `at` (C5.33, D7.21): each unit alone, each MMC with each SMC. */
+function ccRfAttacks(env: QueryEnv, v: Piece, at: LocId, side: SideId): DuelAttack[] {
+  if (locOf(env.state, v) !== at) return [];
+  const able = personnelAt(env, at, side)
+    .filter((p) => !ccRfDuelRefusal(env, p.id, side))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const pairs = able.flatMap((m) => (mmc(env, m) ? able.filter((l) => smc(env, l) && !reactionPairIllegal(env, m.id, l.id, side)).map((l) => ({ unit: m.id, with: l.id, target: at })) : []));
+  return [...able.map((p) => ({ unit: p.id, target: at })), ...pairs].map((ccrf) => ({ ccrf }));
 }
 
 /** The Gun Duel the DEFENDER may declare against a Bounding First Fire declared before any MP, or null (C5.33). */
 export function bffDuelQuestion(env: QueryEnv, a: Action): GunDuelQuestion | null {
-  if (env.state.ext[RESOLVING_EXT]) return null;
+  if (env.state.ext[RESOLVING_EXT] || ovrPending(env)) return null;
   const att = bffAttack(a);
   if (!att) return null;
   const ms = moveState(env);
@@ -368,8 +511,28 @@ export function bffDuelQuestion(env: QueryEnv, a: Action): GunDuelQuestion | nul
     if (drm <= vDrm) options.push({ ...d, drm, order: drm < vDrm ? 'defender' : 'drOff' });
   }
   if (!options.length) return null;
-  return { vehicle: v.id, weapon: attackName(att), firer: v.id, defDrm: 0, again: false, options, vsBff: true, vDrm: vDrm0 ?? 0 };
+  // A vehicle MG fired by a Passenger (U.S. Vehicle Note E) or a hero Rider (A15.23) names that unit with it.
+  const by = att.decl ? Object.values(att.decl.vehicleMgBy ?? {}).filter((u) => !att.decl!.units.includes(u)).sort() : [];
+  const firers = att.shot ? [att.shot.weapon] : att.pf ? [att.pf.unit] : [...att.decl!.units, ...by, ...att.decl!.sw];
+  const directors = att.decl ? directorsOf(att.decl) : [];
+  return { vehicle: v.id, weapon: attackName(att), firer: v.id, defDrm: 0, again: false, options, vsBff: true, vDrm: vDrm0 ?? 0, bff: { firers, ...(directors.length ? { directors } : {}), target: at } };
 }
+
+/** `ctx` whose next two-dice roll is `roll` (already made and logged): a Gun Duel's DR-off DR becomes the attack's own DR. */
+function withRoll(ctx: Ctx, roll: DiceRoll | undefined): Ctx {
+  if (!roll) return ctx;
+  let used = false;
+  const c = Object.create(ctx) as Ctx;
+  c.roll = (label, count = 2, opts) => {
+    if (used || count !== 2) return ctx.roll(label, count, opts);
+    used = true;
+    return { ...roll, label };
+  };
+  return c;
+}
+
+/** The moving vehicle (the duel's vehicle is always the one moving). */
+const pendingVehicle = (env: QueryEnv): PieceId | undefined => moveState(env)?.units[0];
 
 /** Whether a firer can no longer fire: eliminated, broken, stunned, shocked or wrecked (C2.2401 "voids"). */
 function cannotFire(env: QueryEnv, id: PieceId): boolean {
@@ -381,6 +544,13 @@ function cannotFire(env: QueryEnv, id: PieceId): boolean {
 function stillAble(env: QueryEnv, att: DuelAttack): DuelAttack | null {
   if (att.shot) return cannotFire(env, firerOf(env, att.shot.weapon)) || cannotFire(env, att.shot.weapon) ? null : att;
   if (att.pf) return cannotFire(env, att.pf.unit) ? null : att;
+  // "no pinned unit ... may make a CC Reaction Fire attack" (D7.213); a SMC partner that cannot goes without the MMC.
+  if (att.ccrf) {
+    const c = att.ccrf;
+    if (cannotFire(env, c.unit) || isPinned(pieceOf(env, c.unit))) return null;
+    const keep = c.with !== undefined && !cannotFire(env, c.with) && !isPinned(pieceOf(env, c.with));
+    return { ccrf: { unit: c.unit, ...(keep ? { with: c.with } : {}), target: c.target } };
+  }
   const d = att.decl;
   const units = d.units.filter((u) => !cannotFire(env, u));
   // A SW fires only in the hands of a firer still able (one dropped as its possessor was eliminated does not).
@@ -407,6 +577,8 @@ export const gunDuelModule: RuleModule = {
   summary: 'Gun Duels: a moving vehicle answers a Defensive First Fire attack with its own Bounding First Fire, or a DEFENDER answers a Bounding First Fire made before any MP; the lower Firer-Based and Acquisition DRM fires first.',
   requires: ['asl.hullDownChoice'],
   install(r) {
+    // D3.51: no further turret or hull turn after a shot at no Known enemy unit (`asl/maintainCa.ts`).
+    installMaintainCa(r);
     r.event<{ pending: Pending | null }>({
       type: 'asl.gunDuel.pending',
       apply(d, p) {
@@ -472,8 +644,8 @@ export const gunDuelModule: RuleModule = {
     r.procedure<DefFirePauseFn>(DEF_FIRE_PAUSE, (next) => (ctx, a, d) => !!next?.(ctx, a, d) || ask(ctx, a, d));
 
     const optionOf = (o: GunDuelOption | GunDuelAction): DuelAttack | null => {
-      const x = o as { shot?: OrdnanceShot; decl?: FireDeclaration; pf?: PfShot };
-      return x.shot ? { shot: x.shot } : x.decl ? { decl: x.decl } : x.pf ? { pf: x.pf } : null;
+      const x = o as { shot?: OrdnanceShot; decl?: FireDeclaration; pf?: PfShot; ccrf?: CcRfAttack };
+      return x.shot ? { shot: x.shot } : x.decl ? { decl: x.decl } : x.pf ? { pf: x.pf } : x.ccrf ? { ccrf: x.ccrf } : null;
     };
     r.action<GunDuelAction>({
       type: 'gunDuel.declare',
@@ -525,6 +697,15 @@ export const gunDuelModule: RuleModule = {
         return;
       }
       const chosen = optionOf(a)!;
+      // D7.21: the PAATC comes first, before either duel DR; failed, the unit is pinned, there is no duel, and the
+      // vehicle's Bounding First Fire is resolved (a pass stands for every later attack on that AFV this Player Turn).
+      if (chosen.ccrf && mmc(ctx, pieceOf(ctx, chosen.ccrf.unit)) && !paatc(ctx, chosen.ccrf.unit, q.vehicle, 'reactionFire')) {
+        ctx.emit('asl.gunDuel.pending', { pending: null });
+        ctx.emit('asl.gunDuel.resolving', { on: true });
+        resumeHeld(ctx, pending);
+        ctx.emit('asl.gunDuel.resolving', { on: false });
+        return;
+      }
       const held = q.vsBff ? bffAttack(pending.action)! : declaredAttack(pending.action)!;
       const duel = q.vsBff ? { def: chosen, veh: held, q } : { def: held, veh: chosen, q };
       ctx.emit('asl.gunDuel.pending', { pending: { ...pending, duel } });
@@ -574,7 +755,9 @@ export const gunDuelModule: RuleModule = {
       };
       const name = attackName(def0);
       const key = attackKey(def0);
-      const evBase = { vehicle, weapon: name, ...(key !== name ? { key } : {}), ...(q.vsBff ? { vsBff: true as const } : {}) };
+      const named = (att: DuelAttack) => !!(att.shot?.armorLeader || att.decl?.armorLeader);
+      const al = { ...(named(veh) ? { vehicle: true as const } : {}), ...(named(def0) ? { defender: true as const } : {}) };
+      const evBase = { vehicle, weapon: name, ...(key !== name ? { key } : {}), ...(q.vsBff ? { vsBff: true as const } : {}), ...(al.vehicle || al.defender ? { armorLeader: al } : {}) };
       let def: DuelAttack | null = def0;
       let defOpts: OrdnanceFireOpts = {};
       let defRoll: DiceRoll | undefined;
@@ -626,6 +809,21 @@ export const gunDuelModule: RuleModule = {
             defOpts = { caFrom: from };
           }
         }
+        // A DEFENDER vehicle's MG/IFE attack that turns its turret or (a bow weapon) its hull turns now too, the hull with its
+        // Bog Checks in woods or a building; its IFT DR keeps that turn's Case A (the turns become the attack's `caChange`,
+        // recorded for D3.51 as the attack is resolved). A hull stopped short by bogging makes no attack: the vehicle fires.
+        if (def0.decl && (def0.decl.tca !== undefined || def0.decl.vca !== undefined)) {
+          const pre = turnToFire(ctx, def0.decl);
+          if (pre.stoppedShort) {
+            ctx.emit(GUN_DUEL_EVENT, { ...evBase, drm: { vehicle: vDrm, defender: dDrm }, order: 'vehicle' } satisfies GunDuelEvent);
+            ctx.emit(GUN_DUEL_VOIDED_EVENT, { vehicle, weapon: name, voided: 'defender' } satisfies GunDuelVoidedEvent);
+            setHd(veh, false);
+            fireVehicle(ctx, veh);
+            finish();
+            return;
+          }
+          def = { ...def0, decl: pre.decl };
+        }
         if (!checkPf()) {
           // No PF: the DEFENDER has no shot; the vehicle fires.
           ctx.emit(GUN_DUEL_EVENT, { ...evBase, drm: { vehicle: vDrm, defender: dDrm }, order: 'vehicle' } satisfies GunDuelEvent);
@@ -635,10 +833,10 @@ export const gunDuelModule: RuleModule = {
           finish();
           return;
         }
-        defRoll = ctx.roll(`Gun Duel: ${def0.decl ? 'IFT' : 'To Hit'} ${defenderTarget(def0)}`);
+        defRoll = ctx.roll(`Gun Duel: ${def0.ccrf ? 'CC' : def0.decl ? 'IFT' : 'To Hit'} ${defenderTarget(def0)}`);
         vehRoll = ctx.roll(`Gun Duel: ${veh.decl ? 'IFT' : 'To Hit'} ${veh.shot?.target ?? veh.decl!.target}`);
         setHd(def0, true);
-        const dFinal = finalDr(ctx, st.pf ? { shot: st.pf } : def0, defSide, true, defRoll, defOpts);
+        const dFinal = finalDr(ctx, st.pf ? { shot: st.pf } : def, defSide, true, defRoll, defOpts);
         setHd(veh, false);
         const vFinal = finalDr(ctx, veh, ctx.state.attacker, false, vehRoll, {});
         finals = { defender: dFinal, vehicle: vFinal };
@@ -648,6 +846,12 @@ export const gunDuelModule: RuleModule = {
       let voided: GunDuelVoidedEvent['voided'] | undefined;
       const fireDefender = () => {
         setHd(def!, true);
+        if (def!.ccrf) {
+          st.firers = ccRfUnits(def!.ccrf);
+          fireCcRf(ctx, defSide, def!.ccrf, vehicle, defRoll);
+          st.fired = true;
+          return;
+        }
         if (def!.pf) {
           if (!checkPf()) return;
           firePf(ctx, def!.pf, st.pf!, 'first', { ...defenderView(ctx, def!.pf.target), ...(defRoll ? { roll: defRoll } : {}) });
@@ -669,12 +873,13 @@ export const gunDuelModule: RuleModule = {
       if (order === 'vehicle') {
         setHd(veh, false);
         fireVehicle(ctx, veh, vehRoll);
-        def = stillAble(ctx, def0);
+        def = stillAble(ctx, def ?? def0);
         if (!def) voided = 'defender';
         else fireDefender();
       } else {
         fireDefender();
-        if (order === 'defender' && cannotFire(ctx, vehicle)) voided = 'vehicle';
+        // A vehicle captured by the DEFENDER's CC no longer fires for its owner (A21.2).
+        if (order === 'defender' && (cannotFire(ctx, vehicle) || ctx.state.pieces[vehicle]!.side !== ctx.state.attacker)) voided = 'vehicle';
         else if (ctx.state.pieces[vehicle]) {
           setHd(veh, false);
           fireVehicle(ctx, veh, vehRoll);
@@ -687,11 +892,44 @@ export const gunDuelModule: RuleModule = {
     /** The vehicle's attack of the duel: its MA's shot, or its MGs (C2.2401). */
     function fireVehicle(ctx: Ctx, veh: DuelAttack, roll?: DiceRoll) {
       if (veh.shot) ctx.proc<OrdnanceFireFn>(OP.fire)(ctx, veh.shot, 'bounding', roll ? { roll } : {});
-      else fireBffMg(ctx, veh.decl!, roll ? { roll } : {});
+      // Its MGs (with any PRC) forfeit its AFPh as Bounding First Fire; PRC alone fire as `prc.bff` does (D3.3).
+      else if (veh.decl!.sw.some((id) => vehicleMgOf(ctx, id))) fireBffMg(ctx, veh.decl!, roll ? { roll } : {});
+      else ctx.proc<ResolveFireFn>(FP.resolve)(ctx, veh.decl!, 'bounding', roll ? { roll } : {});
+    }
+
+    /**
+     * The DEFENDER's CC Reaction Fire at the vehicle (D7.21), as the `reactionFire` action makes it, its PAATC already taken:
+     * CCV -1 for a unit already marked with a First/Final Fire counter (or whose SW is), a First Fire counter after it (Final
+     * for one already marked), and a Final-Fire-marked unit's FPF NMC on the Original DR (A8.31: a combining leader checks
+     * first and lends his DRM only if unharmed). `roll`: the DR-off's DR, which is the CC DR.
+     */
+    function fireCcRf(ctx: Ctx, side: SideId, c: CcRfAttack, vehicle: PieceId, roll?: DiceRoll) {
+      const ids = ccRfUnits(c);
+      const markers = new Map(ids.map((id) => [id, fireMarker(pieceOf(ctx, id))]));
+      const fired = (id: PieceId) => !!markers.get(id) || !!pieceOf(ctx, id).tags[T.firedSw] || swHeldBy(ctx.state, id).some((w) => fireMarker(w));
+      const { dr } = resolveVsVehicle(withRoll(ctx, roll), side, ids, vehicle, { reaction: true, alreadyFired: ids.some(fired) });
+      for (const id of ids) if (ctx.state.pieces[id]?.loc.kind === 'hex') setTags(ctx, id, { [T.fire]: markers.get(id) ? 'final' : 'first' });
+      const fpfUsers = ids.filter((id) => markers.get(id) === 'final');
+      if (!fpfUsers.length) return;
+      let drm = 0;
+      if (c.with !== undefined) {
+        const before = ctx.state.pieces[c.with];
+        if (before && before.loc.kind === 'hex') {
+          const outcome = fpfCheck(ctx, c.with, dr);
+          if (fpfLeaderLends(ctx, c.with, before, outcome)) drm = smc(ctx, pieceOf(ctx, c.with))?.leadership ?? 0;
+        }
+      }
+      if (fpfUsers.includes(c.unit) && ctx.state.pieces[c.unit]?.loc.kind === 'hex') fpfCheck(ctx, c.unit, dr, drm);
     }
 
     /** An attack's Final DR on `roll`: To Hit for an ordnance shot, IFT for IFE and the rest ("Final TH (or non-ordnance IFT) DR"). */
     function finalDr(ctx: Ctx, att: DuelAttack, side: SideId, defender: boolean, roll: DiceRoll, opts: OrdnanceFireOpts): number {
+      // CC Reaction Fire: the CC DR with its DRM (D7.21; A11.5), lower being better as on the IFT.
+      if (att.ccrf) {
+        const v = ctx.state.pieces[pendingVehicle(ctx) ?? ''];
+        const hex = v && v.loc.kind === 'hex' ? v.loc.hex : hexOfLoc(att.ccrf.target);
+        return roll.total + ctx.query('cc.drm', { hex, attackers: ccRfUnits(att.ccrf), targets: v ? [v.id] : [], side }, 0);
+      }
       const view: Partial<ReturnType<typeof defenderView>> = defender ? defenderView(ctx, defenderTarget(att)) : {};
       if (att.shot) {
         const mode = defender ? gunFirstFireMode(ctx, att.shot) : 'bounding';

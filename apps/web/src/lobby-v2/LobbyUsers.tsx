@@ -50,7 +50,8 @@ export function useLobbyUsers(): { players: PublicProfileDoc[]; ready: boolean; 
     setPlayers([]);
     const stops = stableUids.map((uid) => onSnapshot(doc(db, COL.publicProfiles, uid), (snapshot) => {
       const profile = snapshot.data() as PublicProfileDoc | undefined;
-      if (profile) records.set(uid, profile); else records.delete(uid);
+      // Keyed by the uid it was read at: a record without its own `uid` field still lists (and keys its row) right.
+      if (profile) records.set(uid, { ...profile, uid }); else records.delete(uid);
       publish();
     }));
     return () => stops.forEach((stop) => stop());

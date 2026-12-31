@@ -243,6 +243,19 @@ describe('Spreading Fire (B25.6–B25.62)', () => {
     expect(flamesAt(engine.env(t.state), 'uK5')[0]!.kindledBy).toBeNull();
   });
 
+  it('in snow a Blaze spreads only across a building/woods/brush symbol, brush not in Deep Snow; in Mud grain counts too (E3.6, E3.721)', () => {
+    const into = (ground: string | undefined, kind: string) => {
+      const terrain = { ...TERRAIN, uM4: { terrain: kind }, uM5: { terrain: kind } };
+      const weather = { wind: { from: 'W' as const, force: 'calm' as const }, ...(ground ? { ground } : {}) };
+      const { engine, state } = game(RU_HOUSE, { scenario: { firstSide: 'ru', weather }, terrain, startPhase: 'AFPh', dice: Array(20).fill(6) });
+      let t = act(engine, state, { type: 'test.blaze', loc: 'uM4' });
+      t = act(engine, t.state, { type: 'endPhase' });
+      return events(t, 'asl.fire.spread').map((e) => e['to']).includes('uM5');
+    };
+    expect([into(undefined, 'brush'), into('snow', 'brush'), into('deepSnow', 'brush')]).toEqual([true, true, false]);
+    expect([into(undefined, 'grain'), into('mud', 'grain'), into('snow', 'grain')]).toEqual([true, true, false]);
+  });
+
   it('a Blaze above ground spreads to the Location at its height in every adjacent hex: another building, or woods on a hill (B25.6)', () => {
     // K4 level 1 (height 1): K5 level 1 (same house), L4 level 1 (another house), K3 woods on a level 1 hill; not the
     // ground of J4 (lower: no diagonal spread), nor K4's own ground beyond the vertical spread.

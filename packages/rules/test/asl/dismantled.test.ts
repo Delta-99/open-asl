@@ -157,6 +157,23 @@ describe('Dismantled weapons (ASLRB A9.8)', () => {
   });
 });
 
+describe('Q&A to A9.8 & D6.1: no (dis)assembly aboard a vehicle', () => {
+  it('a Passenger squad\'s MMG is neither dismantled nor reassembled aboard; out of the truck the next Player Turn it is', () => {
+    const { engine, state } = game([
+      { id: 'tr', def: 'ge.opel', side: 'ge', hex: 'uK5', tags: { vca: 0 } },
+      { id: 'g', def: 'ge.467', side: 'ge', aboard: 'tr' },
+      { id: 'mmg', def: 'ge.MMG', side: 'ge', heldBy: 'g' },
+      { id: 'hmg', def: 'ge.HMG', side: 'ge', heldBy: 'g', tags: { dismantled: true } },
+      { id: 'r', def: 'ru.447', side: 'ru', hex: 'uK9' },
+    ]);
+    expect(check(engine, state, { type: 'dm.dismantle', sw: 'mmg' })).toMatch(/Not aboard a vehicle.*A9\.8 & D6\.1/);
+    expect(check(engine, state, { type: 'dm.assemble', sw: 'hmg' })).toMatch(/Not aboard a vehicle/);
+    expect(engine.legalActions(state, 'ge').filter((a) => a.type === 'dm.dismantle' || a.type === 'dm.assemble')).toEqual([]);
+    const out = { ...state, pieces: { ...state.pieces, g: { ...state.pieces['g']!, loc: { kind: 'hex' as const, hex: 'uK5' } } } };
+    expect(check(engine, until(engine, out, 'PFPh', 'ge'), { type: 'dm.dismantle', sw: 'mmg' })).toBeNull();
+  });
+});
+
 describe('The 76-82mm mortar dm and the foxhole (ASLRB A9.8, C9.2, B27.1)', () => {
   it('dismantled beneath a foxhole the 81mm mortar leaves it with its crew; reassembled, it may not', () => {
     const { engine, state } = game([{ id: 'c', def: 'ge.228c', side: 'ge', hex: 'uK5' }, { id: 'm81', def: 'ge.MTR81s', side: 'ge', heldBy: 'c' }, { id: 'r', def: 'ru.447', side: 'ru', hex: 'uA1' }], 'PFPh');

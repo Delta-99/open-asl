@@ -12,7 +12,7 @@ describe('trucks and unarmored tractors (ASLRB D1.5, D1.14, D1.15, D1.21, D1.7)'
     // A white upper ★ is a Small Target (D1.74).
     expect(v('br.cwt15')).toMatchObject({ movementType: 'truck', unarmored: true, pp: 14, tow: 9, targetSize: 'small' });
     // The SdKfz 7 prints its T# as "T-4".
-    expect(v('ge.sdkfz7')).toMatchObject({ movementType: 'halftrack', unarmored: true, pp: 19, tow: 4, mp: 17 });
+    expect(v('ge.sdkfz7')).toMatchObject({ movementType: 'halftrack', unarmored: true, pp: 19, tow: -4, mp: 17 });
     expect(v('ge.sdkfz11')).toMatchObject({ movementType: 'halftrack', unarmored: true, pp: 16, tow: 6 });
   });
 

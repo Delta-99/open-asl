@@ -4,6 +4,7 @@ import type { DocumentReference } from 'firebase-admin/firestore';
 import { COL, RANDOM_SIDE, inviteId, type Competition, type InviteDoc, type MatchDoc, type MatchVisibility } from '@asl/platform';
 import { REPLAYS, db, now } from './lib/app';
 import { requireMember, requireString } from './lib/auth';
+import { requireOwnership } from './lib/entitlements';
 import { drawSide, otherSide, prepareScenario, requireRuleset, requireSideChoice } from './lib/scenarios';
 import { readUser, requireAvailable, requireFree } from './lib/users';
 import { baseMatch, forViews, matchRef } from './matches';
@@ -20,6 +21,7 @@ export const sendInvite = onCall(async (req) => {
   if (toUid === uid) throw new HttpsError('invalid-argument', 'You cannot invite yourself.');
   const { scenario, balance } = prepareScenario(req.data?.scenarioId, req.data?.balance);
   requireRuleset(auth, scenario, req.data?.rulesetId);
+  await requireOwnership(scenario, uid, [toUid]);
   const fromSide = requireSideChoice(scenario, req.data?.side);
   const pace = requirePace(req.data?.pace);
   // A training scenario is only ever played friendly (`isTraining`).
@@ -85,6 +87,7 @@ export const respondToInvite = onCall(REPLAYS, async (req) => {
     requireFree(from.data, 'they');
     const { scenario, balance, versionHash } = prepareScenario(invite.scenarioId, invite.balance);
     requireRuleset(auth, scenario);
+    await requireOwnership(scenario, uid, [invite.fromUid]);
     const mref = matchRef(db.collection(COL.matches).doc().id);
     const random = invite.fromSide === RANDOM_SIDE;
     const fromSide = random ? drawSide(scenario) : invite.fromSide;

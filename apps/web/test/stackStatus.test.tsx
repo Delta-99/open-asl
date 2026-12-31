@@ -191,3 +191,28 @@ describe('Gun movement in the stack views (ASLRB C10.1, C10.2, C10.5)', () => {
     expect(card).toContain('en portee: its CA turns with the vehicle');
   });
 });
+
+describe('a vehicle that fired Bounding First Fire with its MA and its MGs', () => {
+  it('names each weapon that fired, and wears one Bounding Fire counter (no two marker images of one kind)', () => {
+    const { engine, state } = makeEngine({
+      scenario: RU_VS_GE,
+      extra: [...sk2CoreModules, ...sk3CoreModules],
+      pieces: [{ id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'yK5', tags: { vca: 0, ca: 0, bff: true } }],
+    });
+    const s: GameState = { ...state, pieces: Object.fromEntries(Object.entries(state.pieces).map(([id, p]) => [id, id.startsWith('pz.') ? { ...p, tags: { ...p.tags, fire: 'bff' } } : p])) };
+    expect(Object.keys(s.pieces).filter((id) => id.startsWith('pz.')).length).toBeGreaterThanOrEqual(2);
+    const errors: unknown[] = [];
+    const was = console.error;
+    console.error = (...a: unknown[]) => void errors.push(a);
+    try {
+      const host = renderHost(createElement(StackPeek, { env: engine.env(s), hex: 'yK5', at: { x: 10, y: 10 }, bounds: { w: 800, h: 600 } }));
+      const srcs = [...host.querySelectorAll('.peek-markers img')].map((i) => i.getAttribute('src'));
+      expect(srcs.length).toBeGreaterThan(0);
+      expect(new Set(srcs).size).toBe(srcs.length);
+      expect(host.textContent).toContain('BMG');
+    } finally {
+      console.error = was;
+    }
+    expect(errors.map(String).join('\n')).not.toMatch(/same key/);
+  });
+});

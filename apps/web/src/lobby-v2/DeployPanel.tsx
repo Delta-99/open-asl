@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { fixturesFor, isTraining, optionOff, optionalRulesOf } from '@asl/content';
+import { fixturesFor, isTraining, optionOff, optionalRulesOf, ownershipProduct } from '@asl/content';
 import { scenarioRuleset, type ScenarioDef } from '@asl/rules';
 import { COMPUTER_AVAILABLE, COMPUTER_OPPONENTS, RANDOM_SIDE, rankFor, type Competition, type MatchMode, type MatchVisibility, type Pace } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
-import { api, errorOf } from '../firebase';
+import { api } from '../firebase';
+import { callError, OwnershipNotice } from './ownership';
+import { useEntitlement } from './useEntitlement';
 import { UserPicker } from '../lobby/UserPicker';
 import { Avatar } from '../profile/Avatar';
 import { usePublicProfile } from '../profile/usePublicProfile';
@@ -42,13 +44,17 @@ export function DeployPanel({ scenario, challengeUid, initialSide, vsComputer = 
   const [side, setSide] = useState<string>(askedSide && !vsComputer ? askedSide : RANDOM_SIDE);
   const [picking, setPicking] = useState(false);
   const [scheduling, setScheduling] = useState(false);
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   // Correspondence isn't ready: every online match is Live until the Clock picker returns.
   const pace: Pace = 'live';
   const taken = !!profile.activeMatchId;
   const target = usePublicProfile(challengeUid).profile;
+  // A printed module the account has not shown it owns: no way to start a game, only the way to verify (the server
+  // refuses every seat without the proof).
+  const product = ownershipProduct(scenario);
+  const owned = useEntitlement(product);
 
   const rulesetId = scenarioRuleset(scenario);
   // The computer plays only the Starter Kit until Chapter A is done: the Full ASL lobby does not offer it.
@@ -75,7 +81,7 @@ export function DeployPanel({ scenario, challengeUid, initialSide, vsComputer = 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
-    try { await fn(); } catch (e) { setError(errorOf(e).message); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(callError(e)); } finally { setBusy(false); }
   };
   const start = (as: MatchMode, openSeat = false, asSide = side, asVisibility: MatchVisibility = effectiveVisibility, fixture?: string) => run(async () => {
     const { matchId } = await api('createMatch', { mode: as, scenarioId: scenario.id, rulesetId, balance, openSeat, side: asSide, pace, competition, visibility: asVisibility });
@@ -101,6 +107,14 @@ export function DeployPanel({ scenario, challengeUid, initialSide, vsComputer = 
         {competition === 'ranked' && hints('human', side === RANDOM_SIDE ? scenario.sides.map((s) => s.side) : [side])}
       </div>
   );
+
+  if (product && !owned)
+    return <div className="deploy-panel">
+      <section className="command-card ownership-lock">
+        <h3>{t('lobby.ownership.locked')}</h3>
+        {owned === false && <p className="deploy-note"><OwnershipNotice product={product} missing="you" /></p>}
+      </section>
+    </div>;
 
   return <div className="deploy-panel">
     {!!scenario.balance?.length && <div className="deploy-balance">

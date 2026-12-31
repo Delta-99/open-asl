@@ -1,16 +1,15 @@
 import type { Ctx, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { DR_ORIGINAL, type DrOriginalFn } from '../common/dice';
-import { otherSide, statics } from '../common/pieces';
+import { statics } from '../common/pieces';
 import type { AmmoKind, GunDef, IftResult, VehicleDef } from '../common/statics';
 import { P as MP, type RandomSelectFn } from '../sk1/morale';
-import { FP, applyIftResult, ffmoApplies, ffnamApplies, iftColumn, type ApplyResultFn, type FireAttackCtx } from '../sk1/fire';
-import { locOf } from '../common/location';
+import { FP, ffmoApplies, ffnamApplies, iftColumn, type ApplyResultFn, type FireAttackCtx } from '../sk1/fire';
 import { pieceOf } from '../sk1/status';
 import { ammoColumn } from '../sk2/ammo';
 import { OP, type ResolveHitFn } from '../sk2/ordnance';
 import { isWreck, vehicle } from '../sk3/status';
-import { applyVehicleEffect, crewTakesResult } from '../sk3/vehicleStatus';
-import { passengersOf } from './passengers';
+import { applyVehicleEffect, ceDrmOf, crewTakesResult } from '../sk3/vehicleStatus';
+import { prcCollateral } from './prc';
 import { markBurning } from './vehicleKills';
 
 /*
@@ -43,15 +42,17 @@ import { markBurning } from './vehicleKills';
  *   40+ 9, 50+ 10, 70+ 12, 80+ 14, 100+ 16, 120+ 18, 150+ 20; doubled for a Critical Hit. Range, barrel and AF play no part.
  *   A Final TK DR ≤ half the Final TK# is a burning wreck (C7.6): its PRC are eliminated.
  * - D6.7 sends a mortar's attack to the ★ Vehicle line too, and C1.55 a HE FFE's and a HE Area Target Type hit's.
- * - D5.311: an Open-Topped AFV taking Air Bursts is resolved the same way (`airBurstOt`). Not here: its crew "is not susceptible
- *   to Stun/Recall ... If it breaks it must rout from the vehicle": an inherent crew is no unit of its own yet, so it takes
- *   the result as a CE crew does (as a truck's).
+ * - D5.311: an Open-Topped AFV taking Air Bursts is resolved the same way (`airBurstOt`, through `vehicle.resolveAsUnarmored`).
+ *   Its crew, and the crew of every vehicle attacked here, is Unprotected: "not susceptible to Stun/Recall ... it is instead
+ *   subject to PTC/MC/K/KIA results" (`asl/unprotectedCrew.ts`).
  * - A7.308 EXC: "nor can more vehicle/horse counters be affected by a DR than the highest KIA# of that column as randomly
  *   determined (e.g., a 6, 8 or 12 FP attack vs the ★ Vehicle Line could affect no more than three vehicles; a 2 or 4 FP
  *   attack could affect only two vehicles; a 1 FP attack could affect only one vehicle)": when more unarmored vehicles
  *   are attacked on the ★ Vehicle line than the column's highest KIA#, Random Selection (A.9) picks those affected; the
  *   rest, and their PRC, are untouched by that DR. A FFE caps every vehicle it attacks the same way (C1.55, `obaFfe.ts`).
- * Not here: Infantry-only TEM (shellholes, entrenchments) withheld from the truck (its DRM is the attack's fire.drm).
+ * - Infantry-only TEM (A7.308 EX "the TEM of a shellhole applies only to Infantry"; D6.7): `asl/shellholes.ts` gives back the
+ *   shellhole TEM for a vehicle and for a unit aboard one, so neither the ★ Vehicle line DR nor the Passengers' Collateral DR
+ *   takes it; an entrenchment's TEM is its occupants' only, and no vehicle or Passenger is ever in one (B27.12: its capacity is counted in squads).
  */
 
 export const VEHICLE_LINE_EVENT = 'asl.truck.vehicleLine';
@@ -85,6 +86,20 @@ export const isUnarmored = (env: QueryEnv, id: PieceId): boolean => {
  * so "that AFV is instead treated as unarmored and the attack vs it—but not vs its PRC—is resolved (with no Air Burst TEM)
  * ... as per A7.308 (for non-ordnance/Indirect-Fire-HE)".
  */
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /**
+     * Whether an attack on this (armored) vehicle is resolved as on an unarmored one, "but not vs its PRC" (ASLRB D5.311): an
+     * Open-Topped AFV whose crew's CE DRM the attack reduces below normal, by an Air Burst (`airBurstOt`, the default) or
+     * an elevation advantage greater than the range.
+     */
+    'vehicle.resolveAsUnarmored': { ctx: { vehicle: PieceId; attack: FireAttackCtx }; value: boolean };
+  }
+}
+
+/** `vehicle.resolveAsUnarmored` (D5.311). */
+export const resolvesAsUnarmored = (env: QueryEnv, attack: FireAttackCtx, id: PieceId): boolean => env.query('vehicle.resolveAsUnarmored', { vehicle: id, attack }, airBurstOt(env, attack, id));
+
 export function airBurstOt(env: QueryEnv, attack: FireAttackCtx, id: PieceId): boolean {
   const o = attack.ordnance;
   if (!o?.indirect || !o.airBurst || (o.ammo ?? 'HE') !== 'HE') return false;
@@ -119,16 +134,15 @@ const lastIft = new WeakMap<object, number>();
 function collateral(ctx: Ctx, attack: FireAttackCtx, vid: PieceId, column: number, final: number, crewDr: number, out: Record<PieceId, IftResult>, kind: 'general' | 'specific') {
   const res = statics(ctx).tables.ift(column, crewDr);
   ctx.emit(COLLATERAL_EVENT, { vehicle: vid, kind, column, dr: crewDr, result: res });
-  if (!isWreck(pieceOf(ctx, vid))) crewTakesResult(ctx, vid, res, kind === 'general' ? 'General Collateral Attack' : 'Specific Collateral Attack', true);
-  const ps = passengersOf(ctx, vid).map((p) => p.id);
-  if (!ps.length) return;
-  ctx.proc<ApplyResultFn>(FP.applyResult)(ctx, { ...attack, targets: ps, collateralOf: vid } as FireAttackCtx, column, final, out);
+  if (!isWreck(pieceOf(ctx, vid))) crewTakesResult(ctx, vid, res, kind === 'general' ? 'General Collateral Attack' : 'Specific Collateral Attack', 'unprotected');
+  // Its Passengers (and an AFV's Riders, resolved here as unarmored, D5.311) as the attack's other targets (D.8B).
+  prcCollateral(ctx, { vehicle: vid, column, originalDr: final, finalDr: final, kind, reason: kind === 'general' ? 'General Collateral Attack (ASLRB D.8B)' : 'Specific Collateral Attack (ASLRB D.8A)', attack, out });
 }
 
 export const aslTrucksModule: RuleModule = {
   id: 'asl.trucks',
-  ref: 'ASLRB A7.308, A7.309, D6.7, D6.71, D.8',
-  summary: 'Unarmored vehicles: the ★ Vehicle line of the IFT, Unlikely Kill, the Unarmored To Kill line, and Collateral Attacks on their Passengers and crew.',
+  ref: 'ASLRB A7.308, A7.309, A11.51, D6.7, D6.71, D.8',
+  summary: 'Unarmored vehicles: the -3 CC DRM, the ★ Vehicle line of the IFT, Unlikely Kill, the Unarmored To Kill line, and Collateral Attacks on their Passengers and crew.',
   requires: ['sk1.fire', 'asl.vehicleKills', 'asl.passengers'],
   install(r) {
     r.event({ type: VEHICLE_LINE_EVENT, apply() {} });
@@ -137,6 +151,16 @@ export const aslTrucksModule: RuleModule = {
     r.procedure<DrOriginalFn>(DR_ORIGINAL, (next) => (ctx, dr) => {
       if (dr.kind === 'IFT') lastIft.set(ctx, dr.total);
       next?.(ctx, dr);
+    });
+
+    // "CC attacks vs unarmored vehicles are eligible for a -3 DRM" (A11.51), with the vehicle's other CC DRM (no MG, Motion).
+    r.contribute({
+      id: 'asl.cc.vsUnarmored',
+      query: 'cc.drm',
+      ref: 'ASLRB A11.51',
+      label: '-3 vs unarmored vehicle',
+      when: ({ targets }, env) => targets.length === 1 && isUnarmored(env, targets[0]!),
+      apply: (v) => v - 3,
     });
 
     // Infantry-only DRM (FFNAM, FFMO) are no DRM of an unarmored vehicle nor of the PRC aboard it (A7.308 EX, D.6).
@@ -170,7 +194,7 @@ export const aslTrucksModule: RuleModule = {
     // none of C1.55's AFV DRM (it is resolved as a truck's); its crew keeps the Air Burst -1 and has no CE DRM.
     // An unarmored vehicle has none of them either: the ★ Vehicle line takes the attack's DRM alone (C1.55, A7.308).
     for (const target of ['sk3.drm.att-armor', 'sk3.ot.att', 'sk3.drm.ce'])
-      r.suppress<'fire.unitDrm'>({ id: `asl.truck.airBurstOt.${target}`, query: 'fire.unitDrm', target, ref: 'ASLRB D5.311, C1.55', when: ({ attack, unit }, env) => airBurstOt(env, attack, unit) || isUnarmored(env, unit) });
+      r.suppress<'fire.unitDrm'>({ id: `asl.truck.airBurstOt.${target}`, query: 'fire.unitDrm', target, ref: 'ASLRB D5.311, C1.55', when: ({ attack, unit }, env) => resolvesAsUnarmored(env, attack, unit) || isUnarmored(env, unit) });
 
     r.procedure<ApplyResultFn>(FP.applyResult, (next) => (ctx, attack, column, baseFinal, out) => {
       // Non-ordnance fire, a mortar's (D6.7 "A non-ordnance or mortar attack"), a HE FFE's and a HE Area Target Type hit's
@@ -178,7 +202,8 @@ export const aslTrucksModule: RuleModule = {
       // using the Area Target Type; 3.33)"). Other ordnance keeps its To Kill rules (D6.71).
       const vehicleLine = !attack.ordnance || !!attack.ordnance.indirect || attack.ordnance.targetType === 'ATT';
       if (!vehicleLine || (attack as { collateralOf?: PieceId }).collateralOf) return next!(ctx, attack, column, baseFinal, out);
-      let trucks = attack.targets.filter((u) => (isUnarmored(ctx, u) || airBurstOt(ctx, attack, u)) && !isWreck(pieceOf(ctx, u))).sort();
+      // A Partially Armored AFV fired on through its unarmored Target Facing/Aspect is attacked as unarmored (D1.22, A7.308).
+      let trucks = attack.targets.filter((u) => (isUnarmored(ctx, u) || resolvesAsUnarmored(ctx, attack, u) || ctx.query('vehicle.unarmoredAspect', { attack, vehicle: u }, false)) && !isWreck(pieceOf(ctx, u))).sort();
       if (!trucks.length) return next!(ctx, attack, column, baseFinal, out);
       // A7.308 EXC: no more vehicles affected by one DR than the column's highest KIA#, chosen by Random Selection.
       const most = maxKia(ctx, column);
@@ -196,8 +221,9 @@ export const aslTrucksModule: RuleModule = {
         if (isWreck(v)) continue;
         const d = vehicle(ctx, v) as VehicleDef;
         // D5.311 "(with no Air Burst TEM)" for the AFV; its PRC keep it.
-        const ot = airBurstOt(ctx, attack, vid);
-        const final = baseFinal + ctx.query('fire.unitDrm', { attack, unit: vid }, 0) + (ot ? 1 : 0);
+        const ot = resolvesAsUnarmored(ctx, attack, vid);
+        const burst = ot && airBurstOt(ctx, attack, vid);
+        const final = baseFinal + ctx.query('fire.unitDrm', { attack, unit: vid }, 0) + (burst ? 1 : 0);
         const red = !!d.csRed;
         let effect: 'burning' | 'wreck' | 'immobilized' | 'none' = burns(final, kill, red) ? 'burning' : final < kill ? 'wreck' : final === kill ? 'immobilized' : 'none';
         let unlikely: number | undefined;
@@ -218,52 +244,61 @@ export const aslTrucksModule: RuleModule = {
         }
         if (effect === 'immobilized') applyVehicleEffect(ctx, vid, 'immobilized', `★ Vehicle line (Kill ${kill}, Final DR ${final})`);
         // General Collateral (D.8B): the same attack on the PRC, with their own DRM (D5.311: the Open-Topped AFV's Vulnerable
-        // crew with the Air Burst -1 and no CE DRM).
-        collateral(ctx, attack, vid, column, baseFinal, ot ? baseFinal : final, out, 'general');
+        // crew with the Air Burst -1 and no CE DRM; under an elevation advantage > the range, its CE DRM reduced, D6.61).
+        collateral(ctx, attack, vid, column, baseFinal, ot ? baseFinal + (burst ? 0 : ceDrmOf(ctx, vid, { attack })) : final, out, 'general');
       }
     });
 
     // D6.71: an ordnance hit on an unarmored vehicle, on the Unarmored line of its To Kill Table.
     r.procedure<ResolveHitFn>(OP.resolveHit, (next) => (ctx, sc, hit, targets, results) => {
       if (sc.shot.targetType !== 'VTT' || !hit.hit || !sc.targetVehicle || !isUnarmored(ctx, sc.targetVehicle)) return next!(ctx, sc, hit, targets, results);
-      const vid = sc.targetVehicle;
-      const v = pieceOf(ctx, vid);
-      const d = vehicle(ctx, v)!;
-      const ammo = String(sc.ammo ?? 'AP');
-      const base = unarmoredTk(sc.def, ammo);
-      const column = ammoColumn(ctx, sc.def, (ammo === 'HE' || ammo === 'HEAT' ? ammo : 'AP') as Exclude<AmmoKind, 'SMOKE' | 'WP'>, 'ITT', false);
-      const col = column === null ? null : iftColumn(ctx, column);
-      const roll = hit.effectsDice ? { dice: [...hit.effectsDice], total: hit.effectsDice[0] + hit.effectsDice[1] } : ctx.roll(`To Kill ${vid} (unarmored)`);
-      const dr = roll.total;
-      if (base === null) {
-        // An IFE/MG-15mm hit: the ★ Vehicle line on the IFT with the weapon's FP, the same DR.
-        if (col === null) return [];
-        vehicleLineHit(ctx, sc.weapon, vid, col, vehicleLineKill(col), dr, results);
-        return [];
-      }
-      const finalTk = base * (hit.ch ? 2 : 1);
-      const result = dr === 12 ? 'dud' : dr < finalTk ? 'kill' : dr === finalTk ? 'immobilized' : 'none';
-      ctx.emit(UNARMORED_TK_EVENT, { weapon: sc.weapon, target: vid, ammo, ch: !!hit.ch, finalTk, dr: roll.dice, result });
-      if (result === 'kill') {
-        if (burns(dr, finalTk, !!d.csRed)) markBurning(ctx, { vehicle: vid, rule: 'tk', dr, limit: finalTk, ...(d.csRed ? { redCs: true } : {}) });
-        applyVehicleEffect(ctx, vid, 'wreck', `${ammo} hit (unarmored, TK ${finalTk}, DR ${dr})`);
-      } else {
-        if (result === 'immobilized') applyVehicleEffect(ctx, vid, 'immobilized', `${ammo} hit (unarmored, TK ${finalTk}, DR ${dr})`);
-        if (col !== null) specific(ctx, sc.weapon, vid, col, dr, results);
-      }
-      // Residual FP (C7.6 note for HE/HEAT as the Starter Kit's 3.3.5): the weapon's IFT column.
-      return (ammo === 'HE' || ammo === 'HEAT') && column !== null ? [column] : [];
+      return unarmoredOrdnanceHit(ctx, sc, hit, results);
     });
 
   },
 };
 
 /**
+ * A Vehicle Target Type ordnance hit on `sc.targetVehicle` resolved as on an unarmored vehicle (D6.71; C7.31 for an AFV hit
+ * in an unarmored Target Facing/Aspect): the Unarmored line of the To Kill Table, an IFE/MG hit on the ★ Vehicle line.
+ * Returns the Residual FP columns.
+ */
+export function unarmoredOrdnanceHit(ctx: Ctx, sc: Parameters<ResolveHitFn>[1], hit: Parameters<ResolveHitFn>[2], results: Record<PieceId, IftResult>): number[] {
+  const vid = sc.targetVehicle!;
+  const v = pieceOf(ctx, vid);
+  const d = vehicle(ctx, v)!;
+  const ammo = String(sc.ammo ?? 'AP');
+  const base = unarmoredTk(sc.def, ammo);
+  const column = ammoColumn(ctx, sc.def, (ammo === 'HE' || ammo === 'HEAT' ? ammo : 'AP') as Exclude<AmmoKind, 'SMOKE' | 'WP'>, 'ITT', false);
+  const col = column === null ? null : iftColumn(ctx, column);
+  const roll = hit.effectsDice ? { dice: [...hit.effectsDice], total: hit.effectsDice[0] + hit.effectsDice[1] } : ctx.roll(`To Kill ${vid} (unarmored)`);
+  const dr = roll.total;
+  if (base === null) {
+    // An IFE/MG-15mm hit: the ★ Vehicle line on the IFT with the weapon's FP, the same DR.
+    if (col === null) return [];
+    vehicleLineHit(ctx, sc.weapon, vid, col, vehicleLineKill(col), dr, results);
+    return [];
+  }
+  const finalTk = base * (hit.ch ? 2 : 1);
+  const result = dr === 12 ? 'dud' : dr < finalTk ? 'kill' : dr === finalTk ? 'immobilized' : 'none';
+  ctx.emit(UNARMORED_TK_EVENT, { weapon: sc.weapon, target: vid, ammo, ch: !!hit.ch, finalTk, dr: roll.dice, result });
+  if (result === 'kill') {
+    if (burns(dr, finalTk, !!d.csRed)) markBurning(ctx, { vehicle: vid, rule: 'tk', dr, limit: finalTk, ...(d.csRed ? { redCs: true } : {}) });
+    applyVehicleEffect(ctx, vid, 'wreck', `${ammo} hit (unarmored, TK ${finalTk}, DR ${dr})`);
+  } else {
+    if (result === 'immobilized') applyVehicleEffect(ctx, vid, 'immobilized', `${ammo} hit (unarmored, TK ${finalTk}, DR ${dr})`);
+    if (col !== null) specific(ctx, sc.weapon, vid, col, dr, results);
+  }
+  // Residual FP (C7.6 note for HE/HEAT as the Starter Kit's 3.3.5): the weapon's IFT column.
+  return (ammo === 'HE' || ammo === 'HEAT') && column !== null ? [column] : [];
+}
+
+/**
  * A hit resolved on the ★ Vehicle line with Kill Number `kill` and IFT DR `dr` (A7.308): ≤ half a burning wreck, below it
  * eliminated, equal immobilized; a vehicle not eliminated has its Vulnerable PRC take a Specific Collateral Attack (D.8A) on
  * IFT column `column` with the same DR.
  */
-export function vehicleLineHit(ctx: Ctx, weapon: PieceId, vid: PieceId, column: number, kill: number, dr: number, results: Record<PieceId, IftResult>): 'burning' | 'wreck' | 'immobilized' | 'none' {
+export function vehicleLineHit(ctx: Ctx, weapon: PieceId, vid: PieceId, column: number, kill: number, dr: number, results: Record<PieceId, IftResult>, opts: { collateralOnlyIfImmobilized?: boolean } = {}): 'burning' | 'wreck' | 'immobilized' | 'none' {
   const d = vehicle(ctx, pieceOf(ctx, vid))!;
   const effect = burns(dr, kill, !!d.csRed) ? 'burning' : dr < kill ? 'wreck' : dr === kill ? 'immobilized' : 'none';
   ctx.emit(VEHICLE_LINE_EVENT, { vehicle: vid, column, kill, dr, effect, weapon });
@@ -271,7 +306,8 @@ export function vehicleLineHit(ctx: Ctx, weapon: PieceId, vid: PieceId, column: 
   if (effect === 'burning' || effect === 'wreck') applyVehicleEffect(ctx, vid, 'wreck', `★ Vehicle line (Kill ${kill}, DR ${dr})`);
   else {
     if (effect === 'immobilized') applyVehicleEffect(ctx, vid, 'immobilized', `★ Vehicle line (Kill ${kill}, DR ${dr})`);
-    specific(ctx, weapon, vid, column, dr, results);
+    // A minefield attack reaches the PRC only of a vehicle it immobilizes (B28.43).
+    if (effect === 'immobilized' || !opts.collateralOnlyIfImmobilized) specific(ctx, weapon, vid, column, dr, results);
   }
   return effect;
 }
@@ -282,12 +318,7 @@ function specific(ctx: Ctx, weapon: PieceId, vid: PieceId, column: number, dr: n
   const v = pieceOf(ctx, vid);
   const res = statics(ctx).tables.ift(column, dr);
   ctx.emit(COLLATERAL_EVENT, { vehicle: vid, kind: 'specific', column, dr, result: res, weapon });
-  crewTakesResult(ctx, vid, res, 'Specific Collateral Attack', true);
-  const ps = passengersOf(ctx, vid).map((p) => p.id);
-  if (!ps.length) return;
-  const loc = locOf(ctx.state, v);
-  if (!loc) return;
-  // Only a CE DRM applies (none to a truck's Passengers): the base IFT application, no other rule's DRM.
-  const attack: FireAttackCtx = { mode: 'final', side: otherSide(ctx.state, v.side), target: loc, parts: [], targets: ps, hindrance: 0 };
-  applyIftResult(ctx, attack, column, dr, results);
+  crewTakesResult(ctx, vid, res, 'Specific Collateral Attack', 'unprotected');
+  // Only a CE DRM applies (none to a truck's Passengers): the base IFT application, no other rule's DRM (`asl/prc.ts`).
+  if (v.loc.kind === 'hex') prcCollateral(ctx, { vehicle: vid, column, originalDr: dr, kind: 'specific', reason: 'Specific Collateral Attack (ASLRB D.8A)', out: results });
 }

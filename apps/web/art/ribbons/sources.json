@@ -466,5 +466,23 @@
     "licence": "Open ASL (see LICENSE)",
     "author": "Open ASL",
     "notes": "The Beta Service Ribbon, drawn for Open ASL: its stripes mirrored about the centre, with the ribbing of the Commons ribbons."
+  },
+  {
+    "id": "cn-victory-of-resistance",
+    "file": "cn-victory-of-resistance.svg",
+    "commons": "File:Medal of Victory of Resistance against Aggression ribbon.png",
+    "url": "https://commons.wikimedia.org/wiki/File:Medal_of_Victory_of_Resistance_against_Aggression_ribbon.png",
+    "licence": "Public domain",
+    "author": "Miborovsky",
+    "notes": "Redrawn as SVG from the Commons ribbon's stripe widths, its pure colours toned to ribbon silk, with the ribbing of the Commons ribbons."
+  },
+  {
+    "id": "cn-cloud-and-banner",
+    "file": "cn-cloud-and-banner.svg",
+    "commons": "File:Order of the Cloud and Banner 9th.gif",
+    "url": "https://commons.wikimedia.org/wiki/File:Order_of_the_Cloud_and_Banner_9th.gif",
+    "licence": "Public domain",
+    "author": "Sg647112c",
+    "notes": "The ribbon grade; redrawn as SVG from the Commons ribbon's stripes and colours, with the ribbing of the Commons ribbons."
   }
 ]

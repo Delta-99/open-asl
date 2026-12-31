@@ -3,7 +3,8 @@ import { Timestamp, collection, getDocs, limit, onSnapshot, orderBy, query, star
 import { Link, useNavigate } from 'react-router';
 import { SCENARIO_CATALOG, scenarioById, type ScenarioCatalogEntry } from '@asl/content';
 import { COL, RANDOM_SIDE, bookableStarts, defaultScenarioDuration, hasBookableStart, formatLeft, rankFor, type Competition, type GameListingDoc, type MatchVisibility, type PublicProfileDoc, type RulesetId } from '@asl/platform';
-import { api, db, errorOf } from '../firebase';
+import { api, db } from '../firebase';
+import { callError } from './ownership';
 import { optionalRulesNote } from '../match/scenarios';
 import { useMember } from '../auth/AuthProvider';
 import { toDate, useNow } from '../ui/time';
@@ -60,7 +61,7 @@ function useListingPages(filters: BoardFilters, ruleset: RulesetId) {
   const [page, setPage] = useState(0);
   const [canNext, setCanNext] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const key = JSON.stringify(filters);
   const load = useCallback(async (index: number) => {
     setLoading(true); setError(null);
@@ -85,7 +86,7 @@ function useListingPages(filters: BoardFilters, ruleset: RulesetId) {
       setRows(visible.map((d) => ({ id: d.id, data: d.data() as GameListingDoc })));
       setCanNext(snap.docs.length > PAGE);
       setPage(index);
-    } catch (e) { setError(errorOf(e).message); } finally { setLoading(false); }
+    } catch (e) { setError(callError(e)); } finally { setLoading(false); }
     // The filters are read through their serialised key so a new object with the same values does not refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, ruleset]);
@@ -103,7 +104,7 @@ export function ListingBoard() {
   const bookings = useBookings([user.uid, ...board.rows.map((r) => r.data.hostUid)]);
   const hosts = usePublicProfiles(board.rows.map((r) => r.data.hostUid));
   const [mine, setMine] = useState<Array<{ id: string; data: GameListingDoc }>>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const now = useNow(60_000);
   const rows = board.rows.filter((r) => stillOpen(r.data, now));
   const schedule = mine.filter((r) => stillOpen(r.data, now));
@@ -111,7 +112,7 @@ export function ListingBoard() {
   const set = (patch: Partial<BoardFilters>) => setFilters((f) => ({ ...f, ...patch }));
   const scenarioMatches = useMemo(() => matchScenarios(filters.scenario, ruleset), [filters.scenario, ruleset]);
   const filtering = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
-  const run = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); board.reload(); } catch (e) { setError(errorOf(e).message); } };
+  const run = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); board.reload(); } catch (e) { setError(callError(e)); } };
   return <div className="listing-layout">
     <section className="command-card listing-board">
       <header><h2>{t('lobby.gameListings.boardTitle')}</h2><span className="card-tools">{board.loading ? t('lobby.lobbyHome.loading') : board.canNext ? t('lobby.gameListings.pageMore', { page: board.page + 1 }) : t('lobby.gameListings.page', { page: board.page + 1 })}</span></header>
@@ -184,10 +185,13 @@ function MyListing({ id: _id, listing, onOpen, onWithdraw }: { id: string; listi
     else if (now <= scheduled + CLOSES_AFTER_MS) table = <button className="btn primary" onClick={onOpen}>{t('lobby.gameListings.openTable')}</button>;
     else table = <span className="my-listing__closed">{t('lobby.gameListings.tableClosed')}</span>;
   }
+  // The match exists from the post (`staged`): either player may set up and review the setups before the table opens.
+  const early = listing.matchId && (listing.status === 'open' || (scheduled && now < scheduled - OPENS_BEFORE_MS));
+  const setUp = early ? <Link className="btn primary" to={`/app/match/${listing.matchId}`}>{t('lobby.gameListings.setUpNow')}</Link> : null;
   return <article className="my-listing">
     <b><ScenarioLink scenarioId={listing.scenarioId} balance={listing.balance}>{listing.scenarioTitle}</ScenarioLink></b>
     <small>{scheduled ? t('lobby.gameListings.scheduledWith', { date: new Date(scheduled).toLocaleString(dateLocale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), name: other ?? '' }) : t('lobby.gameListings.posted')}</small>
-    <div>{table}<button className="btn" onClick={() => (scheduled && !played ? setAsk(true) : onWithdraw())}>{played ? t('lobby.gameListings.remove') : scheduled ? t('lobby.matchList.cancel') : t('lobby.matchList.withdraw')}</button></div>
+    <div>{setUp}{table}<button className="btn" onClick={() => (scheduled && !played ? setAsk(true) : onWithdraw())}>{played ? t('lobby.gameListings.remove') : scheduled ? t('lobby.matchList.cancel') : t('lobby.matchList.withdraw')}</button></div>
     {ask && scheduled && <Modal kicker={listing.scenarioTitle} title={t('lobby.gameListings.cancelTitle')} onClose={() => setAsk(false)}>
       <p>{t('lobby.gameListings.expecting', { name: other ?? '', date: new Date(scheduled).toLocaleString(dateLocale, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })} {listing.hostUid === user.uid ? t('lobby.gameListings.cancelHost') : t('lobby.gameListings.cancelGuest', { name: other ?? '' })}</p>
       <div className="buttons">
@@ -216,7 +220,7 @@ export function ListingComposer({ scenarioId, competition, visibility, side, bal
   const [duration, setDuration] = useState(durationDefault);
   const [availability, setAvailability] = useState(() => [{ start: localValue(tomorrow), end: localValue(new Date(tomorrow.getTime() + 6 * 60 * 60_000)) }]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   useEffect(() => setDuration(durationDefault), [durationDefault]);
   if (!scenario) return null;
   const submit = async (event: FormEvent) => {
@@ -225,7 +229,7 @@ export function ListingComposer({ scenarioId, competition, visibility, side, bal
     try {
       await api('createGameListing', { scenarioId: scenario.id, rulesetId: meta?.rulesetId, competition, visibility, durationMinutes: duration, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, availability: availability.map((block) => ({ start: new Date(block.start).toISOString(), end: new Date(block.end).toISOString() })), side, balance });
       onPosted();
-    } catch (e) { setError(errorOf(e).message); } finally { setBusy(false); }
+    } catch (e) { setError(callError(e)); } finally { setBusy(false); }
   };
   const updateBlock = (index: number, key: 'start' | 'end', value: string) => setAvailability((blocks) => blocks.map((block, i) => i === index ? { ...block, [key]: value } : block));
   const addBlock = () => setAvailability((blocks) => {

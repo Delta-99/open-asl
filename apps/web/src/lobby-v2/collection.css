@@ -1,0 +1,146 @@
+/* Products a player shows they own: the abridged card, the Campaign Game card, the atlas's marks and the collection. */
+
+.product-cover { display: block; aspect-ratio: 1178 / 1500; border-radius: 3px; overflow: hidden; background: var(--panel-3); box-shadow: 0 8px 18px rgba(0, 0, 0, .55); }
+.product-cover img { display: block; width: 100%; height: 100%; object-fit: cover; transition: filter .3s ease; }
+.product-cover__plain { display: grid; place-items: center; height: 100%; padding: 10px; text-align: center; font: 400 16px/1.1 var(--font-display); color: #f1e7c8; background: linear-gradient(160deg, #5b3b25, #2a2117); }
+
+.ownership-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ownership-actions.compact { display: grid; gap: 6px; }
+.ownership-actions.compact .btn { min-height: 40px; font-size: 14px; padding: 0 10px; justify-content: center; }
+.ownership-actions .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+/* The abridged card: two columns, the picture and introduction beside the facts. */
+.abridged { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 26px; }
+.abridged > section { min-width: 0; }
+.abridged-title { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
+.abridged-title .product-cover { flex: none; width: 70px; }
+.abridged-title h2 { margin: 0; font: 400 clamp(26px, 3vw, 38px)/1.05 var(--font-display); letter-spacing: .01em; }
+.abridged-title p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.abridged-id { font: 700 15px var(--font-head); color: var(--brass); letter-spacing: .1em; }
+.abridged-photo { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 4px; filter: sepia(.25) contrast(1.05); }
+.abridged-intro { font-size: 16px; line-height: 1.6; color: #d9d3be; max-width: 68ch; }
+.unowned-flag { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: #d8d0b4; background: #2a2d27; border: 1px solid #55574d; border-radius: 3px; padding: 4px 9px; }
+.unowned-flag { white-space: nowrap; }
+.atlas-brief-actions .ownership-actions { flex-wrap: nowrap; }
+.atlas-brief-actions .ownership-actions .btn { white-space: nowrap; }
+@media (max-width: 860px) {
+  /* A tablet held upright: the flag says it all, so the label above it goes. */
+  .atlas-brief-heading:has(.unowned-flag) .eyebrow { display: none; }
+  .atlas-brief-actions .ownership-actions .btn { padding-inline: 12px; font-size: 13px; }
+}
+.abridged-cover { display: block; width: min(100%, 340px); margin: 18px auto 0; border-radius: 4px; box-shadow: 0 10px 30px #000a; }
+.unowned-flag svg, .lock-mark svg { width: 12px; height: 12px; fill: currentColor; }
+
+.facts-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.facts-side { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .16); }
+.facts-flag { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--font-head); color: #10140f; }
+.facts-side div span { display: block; font: 600 12px var(--font-head); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.facts-side b { font: 600 18px var(--font-head); }
+.facts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.facts-grid > div { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .16); }
+.facts-grid span { display: block; font: 600 12px var(--font-head); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.facts-grid b { font: 600 22px var(--font-head); }
+.facts-grid b.no { color: var(--muted); }
+.facts-head { margin: 18px 0 8px; font: 600 14px var(--font-head); letter-spacing: .1em; text-transform: uppercase; color: var(--brass); }
+.facts-head.first { margin-top: 0; }
+.facts-ob { width: 100%; border-collapse: collapse; font-size: 15px; }
+.facts-ob th, .facts-ob td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+.facts-ob th:first-child, .facts-ob td:first-child { text-align: left; }
+.facts-ob thead th { font: 600 13px var(--font-head); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.facts-ob td b { font: 600 18px var(--font-head); }
+.facts-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.facts-vc { display: flex; flex-wrap: wrap; gap: 6px; }
+.facts-vc span { padding: 5px 10px; border-radius: 3px; border: 1px solid var(--line); font: 600 14px var(--font-head); color: #6d7260; letter-spacing: .03em; }
+.facts-vc span.on { color: var(--brass-ink); background: var(--brass); border-color: var(--brass); }
+.facts-rules { display: flex; flex-wrap: wrap; gap: 6px; }
+.facts-rules span { padding: 5px 10px; border-radius: 3px; background: var(--panel-3); border: 1px solid var(--line); font-size: 14px; }
+.facts-rules i { font-style: normal; color: var(--brass); font-weight: 600; margin-right: 4px; }
+.facts-rules em { font-style: normal; color: var(--muted); margin-left: 4px; }
+.facts-map { display: block; width: 100%; border-radius: 4px; border: 1px solid var(--line); }
+.facts-balbar { display: flex; height: 26px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); font: 600 13px var(--font-head); }
+.facts-balbar div { display: flex; align-items: center; padding: 0 8px; color: #10140f; white-space: nowrap; overflow: hidden; }
+.facts-balance p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+
+/* The Campaign Game card: the box art behind the title, a bar of its CG Dates. */
+.cg-card { margin: -24px -28px 0; }
+.cg-hero { position: relative; padding: 24px 28px 18px; margin-bottom: 22px; background: linear-gradient(100deg, rgba(13, 16, 14, .97) 40%, rgba(13, 16, 14, .55)), var(--cover, none) right 20% center / cover no-repeat, var(--panel); border-bottom: 2px solid var(--brass); }
+.cg-kind { display: inline-flex; gap: 8px; align-items: center; padding: 4px 10px; font: 700 13px var(--font-head); letter-spacing: .14em; text-transform: uppercase; color: var(--brass-hi); border: 1px solid var(--brass); background: rgba(122, 29, 24, .65); }
+.cg-kind svg { width: 14px; height: 14px; fill: var(--brass-hi); }
+.cg-hero h2 { margin: 12px 0 4px; font: 400 clamp(32px, 4.5vw, 52px)/1.05 var(--font-display); }
+.cg-hero p { margin: 0; color: #d9d3be; max-width: 62ch; }
+.cg-hero .cg-lede { margin-top: 8px; }
+.cg-card .abridged { padding: 0 28px 8px; }
+.cg-dates { list-style: none; display: grid; gap: 0; margin: 16px 0 6px; padding: 0; position: relative; }
+.cg-dates::before { content: ''; position: absolute; left: 12%; right: 12%; top: 21px; height: 2px; background: linear-gradient(90deg, #d7b86a, #c98a3a, #8a4a5a, #2d3f66); }
+.cg-dates li { position: relative; display: grid; justify-items: center; gap: 3px; text-align: center; }
+.cg-dates i { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font: 700 14px var(--font-head); font-style: normal; border: 2px solid var(--brass); background: var(--panel); }
+.cg-dates b { font: 600 16px var(--font-head); }
+.cg-dates small { color: var(--muted); font-size: 13px; }
+.cg-victory { font-size: 15px; }
+.cg-victory p { margin: 0 0 8px; line-height: 1.45; }
+.cg-map canvas { max-width: 100%; height: auto; border-radius: 4px; }
+
+/* The atlas: rows of products the account does not own, and the Campaign Game row. */
+.atlas-results button.unowned { opacity: .58; filter: grayscale(.7); transition: opacity .2s, filter .2s; }
+.atlas-results button.unowned:hover, .atlas-results button.unowned.on { opacity: .9; filter: none; }
+.atlas-results button.campaign { border-left: 3px solid var(--brass); background: linear-gradient(90deg, rgba(201, 162, 74, .16), transparent 70%), linear-gradient(180deg, var(--panel-3), var(--panel-2)); }
+.lock-mark { display: inline-flex; align-items: center; gap: 4px; color: #b9b39c; }
+.campaign-tag { padding: 1px 6px; border-radius: 2px; font: 700 11px var(--font-head); letter-spacing: .1em; text-transform: uppercase; color: var(--brass-ink); background: var(--brass); }
+.atlas-hidden-count { color: var(--muted); font-size: 12px; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line); text-transform: none; letter-spacing: 0; }
+
+/* The collection: series of box covers, or rows. */
+.collection-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.collection-controls input[type='search'] { flex: 1 1 220px; min-height: 44px; padding: 0 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--text); font-size: 16px; }
+.collection-controls select { min-height: 44px; padding: 0 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--text); font-size: 16px; }
+.collection-seg { display: inline-flex; border: 1px solid var(--line-hi); border-radius: 4px; overflow: hidden; }
+.collection-seg button { min-height: 44px; padding: 0 12px; border: 0; background: var(--panel-2); color: var(--muted); cursor: pointer; font: 600 14px var(--font-head); letter-spacing: .04em; }
+.collection-seg button.on { background: var(--brass); color: var(--brass-ink); }
+.collection-stat { display: flex; gap: 18px; align-items: baseline; }
+.collection-stat b { font: 600 32px var(--font-head); color: var(--brass-hi); }
+.collection-stat span { color: var(--muted); font-size: 14px; }
+.collection-series { margin-bottom: 22px; }
+.collection-series > header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 6px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.collection-series > header h3 { margin: 0; font-size: 19px; }
+.collection-series > header span { color: var(--muted); font-size: 14px; }
+.collection-series > header button { min-height: 44px; background: none; border: 0; color: var(--brass-hi); cursor: pointer; font: 600 14px var(--font-head); }
+.collection-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 16px; }
+.collection-shelf.public { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+.collection-box { display: flex; flex-direction: column; gap: 8px; animation: collection-in .3s ease-out both; }
+/* The actions sit at the foot of the box, level along a row whatever the title's length. */
+.collection-box > .ownership-actions, .collection-box > :last-child:not(.cover-wrap):not(h4) { margin-top: auto; }
+.collection-box .cover-wrap { position: relative; }
+.collection-box.unowned .product-cover img { filter: grayscale(1) brightness(.55); }
+.collection-box h4 { margin: 0; font: 600 16px/1.2 var(--font-head); letter-spacing: .02em; }
+.collection-box p { margin: 0; color: var(--muted); font-size: 13px; }
+.collection-stamp { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 2px; font: 700 12px var(--font-head); letter-spacing: .08em; text-transform: uppercase; }
+.collection-stamp.owned { background: var(--green); color: #0d1a08; }
+.collection-stamp.soon { background: #7a1d18; color: var(--brass-hi); border: 1px solid var(--brass); }
+.collection-lock { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.collection-lock svg { width: 38px; height: 38px; fill: #d8d0b4; opacity: .85; }
+.collection-list { display: grid; gap: 4px; }
+.collection-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.collection-row .product-cover { width: 40px; box-shadow: none; }
+.collection-row b { font: 600 15px var(--font-head); }
+.collection-row small { display: block; color: var(--muted); font-size: 13px; }
+.collection-empty { padding: 22px; border: 1px dashed var(--line-hi); border-radius: 8px; color: var(--muted); text-align: center; }
+@keyframes collection-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 900px) {
+  .abridged { grid-template-columns: 1fr; }
+  .cg-card { margin: -18px -15px 0; }
+  .cg-hero { padding: 20px 15px 16px; }
+  .cg-card .abridged { padding: 0 15px 8px; }
+}
+@media (max-width: 600px) {
+  .facts-grid { grid-template-columns: 1fr 1fr; }
+  .cg-dates { grid-template-columns: 1fr 1fr !important; row-gap: 14px; }
+  .cg-dates::before { display: none; }
+  .collection-row { grid-template-columns: 40px minmax(0, 1fr); }
+  .collection-row > :last-child { grid-column: 2; }
+}
+@media (pointer: coarse) {
+  .atlas-results button { min-height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .collection-box, .product-cover img { animation: none; transition: none; }
+}

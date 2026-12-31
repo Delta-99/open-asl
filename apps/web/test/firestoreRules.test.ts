@@ -59,6 +59,25 @@ describe.skipIf(!up)('firestore.rules', () => {
     expect(await write('u2', { interfaceLanguage: { stringValue: 'fr' } })).toBe(403);
   });
 
+  it("lets a player keep the atlas switch for unowned modules on their record, as a true or false only", async () => {
+    const project = 'demo-rules-atlas-owned';
+    await fetch(`${HOST}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: RULES }] } }) });
+    const root = `projects/${project}/databases/(default)/documents`;
+    for (const uid of ['u1', 'u2']) {
+      await fetch(`${HOST}/v1/${root}/users/${uid}`, { method: 'PATCH', headers: { authorization: 'Bearer owner' }, body: JSON.stringify({ fields: { displayName: { stringValue: uid }, xp: { integerValue: '0' } } }) });
+    }
+    const write = async (uid: string, fields: Record<string, unknown>) => {
+      const mask = Object.keys(fields).map((f) => `updateMask.fieldPaths=${f}`).join('&');
+      const res = await fetch(`${HOST}/v1/${root}/users/${uid}?${mask}&currentDocument.exists=true`, { method: 'PATCH', headers: { authorization: `Bearer ${token(project, { member: true })}` }, body: JSON.stringify({ fields }) });
+      return res.status;
+    };
+    expect(await write('u1', { atlasHideUnowned: { booleanValue: true } })).toBe(200);
+    expect(await write('u1', { atlasHideUnowned: { booleanValue: false } })).toBe(200);
+    expect(await write('u1', { atlasHideUnowned: { stringValue: 'yes' } })).toBe(403);
+    expect(await write('u1', { atlasHideUnowned: { booleanValue: true }, xp: { integerValue: '9999' } })).toBe(403);
+    expect(await write('u2', { atlasHideUnowned: { booleanValue: true } })).toBe(403);
+  });
+
   it('lets the client re-send a hotseat action it already stored (a lost acknowledgement), but never change one', async () => {
     const project = 'demo-rules-resend';
     await fetch(`${HOST}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: RULES }] } }) });
@@ -194,6 +213,23 @@ describe.skipIf(!up)('firestore.rules', () => {
     expect(await write(`${match}/ssMembers/x1`, 'x1', false, { uid: { stringValue: 'x1' }, name: { stringValue: 'x' }, color: { integerValue: '0' } })).toBe(false);
     // A commentator cannot write the room in another's name.
     expect(await write(`${match}/ssRoom/state`, 'c1', true, { ...room, by: { stringValue: 'c2' } })).toBe(false);
+  });
+
+  it('keeps the recording and seed closed to the table while a match is staged or postponed, and opens it once over', async () => {
+    const project = 'rules-test-live-statuses';
+    await fetch(`${HOST}/emulator/v1/projects/${project}:securityRules`, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: RULES }] } }) });
+    const docs = `${HOST}/v1/projects/${project}/databases/(default)/documents`;
+    const run = Date.now().toString(36);
+    const owner = { authorization: 'Bearer owner' };
+    const as = (uid: string) => ({ authorization: `Bearer ${token(project, { member: true, sub: uid, user_id: uid })}` });
+    for (const status of ['staged', 'postponed', 'complete']) {
+      const match = `matches/${status}-${run}`;
+      const fields = { mode: { stringValue: 'online' }, model: { stringValue: 'views' }, status: { stringValue: status }, visibility: { stringValue: 'public' }, playerIds: { arrayValue: { values: [{ stringValue: 'p1' }, { stringValue: 'p2' }] } } };
+      await fetch(`${docs}/${match}`, { method: 'PATCH', headers: owner, body: JSON.stringify({ fields }) });
+      await fetch(`${docs}/${match}/actions/000001`, { method: 'PATCH', headers: owner, body: JSON.stringify({ fields: { seq: { integerValue: '1' }, json: { stringValue: '{}' } } }) });
+      const open = (await fetch(`${docs}/${match}/actions/000001`, { headers: as('p1') })).status === 200;
+      expect(open, status).toBe(status === 'complete');
+    }
   });
 
   it('holds the full view back from commentators where a "?" or a hidden unit can be in play, and keeps every seat to its own view (A12.1 footnote 18)', async () => {

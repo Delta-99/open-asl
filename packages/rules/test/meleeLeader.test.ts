@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Engine, GameState } from '@asl/engine';
 import { buildAttack, shotOdds, type CounterDef, type FireDeclaration } from '../src';
 import { declarationOptions } from '../src/sk1/closeCombat';
-import { COUNTERS, act, makeEngine, type PieceSpec } from './fixtures';
+import { COUNTERS, RU_VS_GE, act, makeEngine, type PieceSpec } from './fixtures';
 
 /** Submits `endPhase` where it is offered, else the first legal action, until `done` holds. */
 function playUntil(engine: Engine, s0: GameState, done: (s: GameState) => boolean, guard = 80): GameState {
@@ -151,5 +151,50 @@ describe('the odds preview lends a leader’s DRM as the engine does (SK1 3.2.1,
     const g1 = (l: PieceSpec) => odds(l, false, true)['g1']!;
     expect(g1(l91).elim + g1(l91).reduced).toBeLessThan(g1(pinned).elim + g1(pinned).reduced);
     expect(odds(l91, false, true)['aM']).toEqual(odds(l90, false, true)['aM']);
+  });
+});
+
+describe('units in Melee "may not conduct any activity other than CC" (SK1 3.8; ASLRB A11.15)', () => {
+  // The broken German squad and 8-0 in O5 are held by an unbroken Russian 9-1.
+  const held: PieceSpec[] = [
+    { id: 'gL', def: 'ge.L80', side: 'ge', hex: 'yO5', tags: { broken: true, stackedOn: 'g1' } },
+    { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yO5', tags: { broken: true } },
+    { id: 'rL', def: 'ru.L91', side: 'ru', hex: 'yO5' },
+  ];
+  const rally = (melee: boolean, pieces: PieceSpec[]) => {
+    const { engine, state } = makeEngine({ startPhase: 'RPh', scenario: RU_VS_GE, dice: [1, 2, 1, 2], ...(melee ? { hexMarkers: { yO5: { melee: true } } } : {}), pieces });
+    const s = playUntil(engine, state, (x) => x.phase !== 'RPh' || engine.currentDecision(x)?.owner === 'ge');
+    expect(s.phase).toBe('RPh');
+    const offered = engine.legalActions(s, 'ge').filter((a) => a.type === 'rally.selfRally').map((a) => a['unit']);
+    return { engine, s, offered };
+  };
+
+  it('a broken unit in Melee is offered no self-rally, and is told why', () => {
+    const { engine, s, offered } = rally(true, held);
+    expect(offered).toEqual([]);
+    expect(() => act(engine, s, { type: 'rally.selfRally', unit: 'gL' })).toThrow(/in Melee/);
+  });
+
+  it('once the Melee is over he may self-rally again', () => {
+    const { engine, s, offered } = rally(false, held.filter((p) => p.id !== 'rL').concat({ id: 'r1', def: 'ru.447', side: 'ru', hex: 'yJ5' }));
+    expect(offered).toContain('gL');
+    expect(act(engine, s, { type: 'rally.selfRally', unit: 'gL' }).state.pieces['gL']!.tags['broken']).toBeUndefined();
+  });
+
+  it.each(['MPh', 'APh'] as const)('an unbroken unit in Melee may not drop its weapon in the %s, one outside it may', (startPhase) => {
+    const drop = (melee: boolean) => {
+      const { engine, state } = makeEngine({
+        startPhase,
+        ...(melee ? { hexMarkers: { yO5: { melee: true } } } : {}),
+        pieces: [
+          { id: 'a1', def: 'am.747', side: 'am', hex: 'yO5' },
+          { id: 'mg', def: 'am.MMG', side: 'am', heldBy: 'a1' },
+          { id: 'g1', def: 'ge.467', side: 'ge', hex: melee ? 'yO5' : 'yJ5', tags: { broken: melee } },
+        ],
+      });
+      return act(engine, state, { type: 'move.drop', sw: 'mg' }).state.pieces['mg']!.loc;
+    };
+    expect(() => drop(true)).toThrow(/in Melee/);
+    expect(drop(false)).toMatchObject({ kind: 'hex', hex: 'yO5' });
   });
 });

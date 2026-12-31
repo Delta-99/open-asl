@@ -1,4 +1,5 @@
 import type { Ctx, Piece, PieceId, RuleModule, SideId } from '@asl/engine';
+import { breakCrew, pinCrew } from './unprotectedCrew';
 import { byId, defOf, isMmcDef, isSmcDef, isVehicleDef, otherSide } from '../common/pieces';
 import { isAt, type LocId } from '../common/location';
 import { P as MP, eliminate, type CasualtyFn, type FlushFn, type UnitFn } from '../sk1/morale';
@@ -10,7 +11,8 @@ import { T3 } from '../sk3/status';
 import { dropConcealment } from '../sk4/concealment';
 import { isConcealed } from '../sk4/status';
 import { MIN_SAN, SNIPER_DONE, SNIPER_ELIMINATED_EVENT, SNIPER_PINNED_EVENT, currentSan, sniperPinned, type SniperDoneFn, type SniperEliminatedEvent, type SniperPinnedEvent } from './sniper';
-import { SNIPER_RESOLVE, sniperSees, type SniperHit, type SniperResolveFn, type SniperToken } from './sniperTarget';
+import { SNIPER_RESOLVE, isPartiallyArmoredDef, sniperSees, type SniperHit, type SniperResolveFn, type SniperToken } from './sniperTarget';
+import { opObserverTakesCeStun } from './opObserver';
 
 /*
  * The resolution of a Sniper attack (ASLRB A14.3, A14.31, A14.32; A10.62, A10.2, A12.121, A17.1).
@@ -30,9 +32,9 @@ import { SNIPER_RESOLVE, sniperSees, type SniperHit, type SniperResolveFn, type 
  *   (A14.23). A14.3, A14.33 vs an unarmored vehicle: "dr 1: ... breaks Inherent crew of unarmored-vehicle ...; immobilizes
  *   unarmored vehicle", "dr 2: ... pins ... Inherent crew of unarmored-vehicle"; "A Sniper attack vs an unarmored vehicle
  *   itself can only immobilize it, and only if the Sniper dr were a '1'. There is no further effect vs an
- *   already-immobilized unarmored vehicle if it is immobilized again." The Inherent crew is no unit of its own in this engine
- *   (D5.311's crew counter is not built): its break and its pin are the effects a failed MC and a pin have on it under any
- *   other attack (`crewTakesResult`, as the Collateral Attacks of D.8 give them). No Partially Armored AFV is in the set.
+ *   already-immobilized unarmored vehicle if it is immobilized again." The crew breaks inside the vehicle and routs out
+ *   beneath it at its next RtPh, or is pinned, as D5.311 has an unprotected crew do (`asl/unprotectedCrew.ts`); D5.311's
+ *   "[EXC: Sniper attack]" leaves these dr lines in force.
  * - "always inflicts DM on all broken enemy units in the attack Location" (A10.62: "An effective Sniper attack causes DM
  *   to all broken enemy units in the same Location as the unit attacked — not just the attacked unit"), whatever the dr
  *   did to its target (Q&A [Tactiques #6] to A14.3: a dr 2 vs an already broken MMC makes it DM).
@@ -60,7 +62,7 @@ import { SNIPER_RESOLVE, sniperSees, type SniperHit, type SniperResolveFn, type 
  */
 
 /** A14.3: what a Sniper attack did to its target, as it is told. `unseen`: a concealed (or unseen) target kept hidden. */
-export type SniperEffect = 'eliminated' | 'wounded' | 'broken' | 'reduced' | 'pinned' | 'stun' | 'STUN' | 'immobilized' | 'crewBroken' | 'crewPinned' | 'none' | 'dummy' | 'dummies' | 'unseen';
+export type SniperEffect = 'eliminated' | 'wounded' | 'broken' | 'reduced' | 'pinned' | 'stun' | 'STUN' | 'observerStun' | 'immobilized' | 'crewBroken' | 'crewPinned' | 'none' | 'dummy' | 'dummies' | 'unseen';
 /** A14.3: the result of a Sniper attack on one target. */
 export const SNIPER_RESULT_EVENT = 'asl.sniper.result';
 export interface SniperResultEvent {
@@ -89,7 +91,7 @@ function onUnit(ctx: Ctx, hit: SniperHit, id: PieceId): { effect: SniperEffect; 
   const p = ctx.state.pieces[id]!;
   const d = defOf(ctx, p);
   const seen = sniperSees(ctx, p.loc.kind === 'aboard' ? (ctx.state.pieces[p.loc.by] ?? p) : p, hit.side);
-  const effect = hit.kind === 'vehicle' ? onUnarmored(ctx, hit, id) : hit.kind === 'crew' && (d as { unarmored?: boolean }).unarmored ? onUnarmoredCrew(ctx, hit, id) : applyTo(ctx, hit, p, d);
+  const effect = hit.kind === 'vehicle' ? onUnarmored(ctx, hit, id) : hit.kind === 'crew' && ((d as { unarmored?: boolean }).unarmored || isPartiallyArmoredDef(d)) ? onUnarmoredCrew(ctx, hit, id) : applyTo(ctx, hit, p, d);
   return { effect, seen };
 }
 
@@ -101,9 +103,10 @@ function onUnarmored(ctx: Ctx, hit: SniperHit, id: PieceId): SniperEffect {
   return 'immobilized';
 }
 
-/** A14.3: the Inherent crew of an unarmored vehicle: a 1 breaks it, a 2 pins it (the effects of a failed MC and a pin on it). */
+/** A14.3: the Inherent crew of an unarmored vehicle or Partially Armored AFV: a 1 breaks it, a 2 pins it (the effects of a failed MC and a pin on it). */
 function onUnarmoredCrew(ctx: Ctx, hit: SniperHit, id: PieceId): SniperEffect {
-  applyVehicleEffect(ctx, id, hit.dr === 1 ? 'stun' : 'bu', SNIPER_REASON);
+  if (hit.dr === 1) breakCrew(ctx, id, SNIPER_REASON);
+  else pinCrew(ctx, id, SNIPER_REASON);
   return hit.dr === 1 ? 'crewBroken' : 'crewPinned';
 }
 
@@ -112,6 +115,8 @@ function applyTo(ctx: Ctx, hit: SniperHit, p: Piece, d: ReturnType<typeof defOf>
   const id = p.id;
   const before = { def: p.defId, broken: isBroken(p), pinned: isPinned(p), wounds: wounds(p) };
   if (isVehicleDef(d)) {
+    // An OP tank's CE hit falls on its Observer (H1.461).
+    if (opObserverTakesCeStun(ctx, id, SNIPER_REASON)) return 'observerStun';
     // "Stuns and Recalls CE crew" / "Stuns CE crew" (a Stun on a Stunned AFV is a STUN, D5.34).
     const effect = hit.dr === 1 ? 'STUN' : stunOutcome(ctx, p);
     applyVehicleEffect(ctx, id, hit.dr === 1 ? 'STUN' : 'stun', SNIPER_REASON);

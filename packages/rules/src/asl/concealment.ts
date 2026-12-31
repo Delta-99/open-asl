@@ -1,3 +1,4 @@
+import { VEHICLE_SMOKE_FIRED, type VehicleSmokeFiredFn } from '../sk3/vehicleMove';
 import { sha256Hex, type Action, type Ctx, type Decision, type HexId, type Piece, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
 import { byId, defOf, hexOf, isVehicleDef, otherSide, statics, swHeldBy } from '../common/pieces';
 import { hexOfLoc, locKey, locOf, locationsOf, parseLoc, type LocId } from '../common/location';
@@ -11,6 +12,7 @@ import { ROUT_ENDING, ROUT_ENTER, ROUT_START_SIDE, type RoutEndingFn, type RoutE
 import { CCP, ccStateOf, type CcFn, type CcRunFn } from '../sk1/closeCombat';
 import { isOrchardRoad, isWoodsRoad } from '../sk1/terrain';
 import { BYPASS_CZ, type BypassCzFn } from './bypass';
+import { VBM, vbmTag } from './vbm';
 import { WA_CONTEST, forfeitWa, hasWa, waUnseenAcross, type WaContestFn } from './wallAdvantage';
 import { gun, inMelee, isBroken, isGoodOrder, mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { VOL_BREAK_REFUSED_EVENT, volBreakEnabler, volBreakStepPending, type VolBreakRefusedEvent } from './volBreak';
@@ -18,7 +20,9 @@ import { blazeAt } from './fire';
 import { adjacent } from './disruption';
 import { T2, isEmplaced, isHidden } from '../sk2/status';
 import { T3, inMotion, isAbandoned, vehicle as vehicleDef } from '../sk3/status';
-import { passengersOf } from './passengers';
+import { PAATC_PASSED } from '../sk3/paatc';
+import { isDugInAfv } from './dugIn';
+import { afvRidersOf, passengersOf } from './passengers';
 import { T4, isConcealed, standInDoneTags } from '../sk4/status';
 import { CZ_CASE_G, CZ_UNSEEN_LOSS, concealmentActive, type CaseGFn, dropConcealment, gainConcealment, type UnseenLossFn } from '../sk4/concealment';
 import { hiddenUnitsParams } from '../sk2/hiddenUnits';
@@ -30,7 +34,10 @@ import { concealmentTerrainAt, isPillboxLoc, minefieldAt } from './fortification
 import { usNumber } from './prisoners';
 import { isLax, isStealthy } from './stealth';
 import { noteOriginalDr } from '../common/dice';
+import { winterCamoActive } from './winterCamouflage';
+import { CAV_HORSE } from './cavalry';
 
+import { ARMORED_ASSAULT_EVENT } from './armoredAssault';
 /*
  * Full ASL concealment, "?" counters and Dummies (ASLRB A12.1-A12.16 with A.9; the Concealment Loss/Gain Table, A12.121,
  * for Infantry). The Starter Kit's module (`sk4/concealment.ts`) keeps the `concealed` tag on each concealed unit and
@@ -102,8 +109,14 @@ export const isCz = (p: Piece | undefined): boolean => p?.defId === CZ_DEF_ID ||
 export const isCz5 = (p: Piece | undefined): boolean => p?.defId === CZ5_DEF_ID;
 const isInfantry = (env: QueryEnv, p: Piece) => !!mmc(env, p) || !!smc(env, p);
 const isVehicle = (env: QueryEnv, p: Piece) => isVehicleDef(defOf(env, p));
-/** A real unit that may hold a "?" (A12.2): Infantry, or a vehicle that is not a wreck. */
-const isCzUnit = (env: QueryEnv, p: Piece) => isInfantry(env, p) || (isVehicle(env, p) && p.tags[T3.wreck] !== true);
+/**
+ * A unit riding a bicycle (the `bicycle` tag of asl/bicycles, ASLRB D15.8) or a Horse (Cavalry, the `cav.horse` tag of
+ * asl/cavalry, A13.1): A12.2 "The rules of concealment apply equally to vehicles (and their PRC), Cavalry, horses, bicycles
+ * ... except" for 5/8" counters: its stack's "?" is 5/8" and judged on the vehicle row.
+ */
+const ridingBicycle = (p: Piece): boolean => typeof p.tags['bicycle'] === 'string' || typeof p.tags[CAV_HORSE] === 'string';
+/** A real unit that may hold a "?" (A12.2): Infantry, or a vehicle that is not a wreck nor Dug-In (D9.52 "never eligible for concealment", D9.54). */
+const isCzUnit = (env: QueryEnv, p: Piece) => isInfantry(env, p) || (isVehicle(env, p) && p.tags[T3.wreck] !== true && !isDugInAfv(env, p));
 
 /**
  * The row of the Concealment Table a unit's "?" is judged on (A12.121): 'vehicle' for a vehicle and for Infantry manning an
@@ -112,6 +125,9 @@ const isCzUnit = (env: QueryEnv, p: Piece) => isInfantry(env, p) || (isVehicle(e
  */
 export function czRow(env: QueryEnv, p: Piece): 'infantry' | 'gun' | 'vehicle' {
   if (isVehicle(env, p)) return 'vehicle';
+  // A12.2: "The rules of concealment apply equally to vehicles (and their PRC), Cavalry, horses, bicycles ... except": a
+  // mounted bicyclist or Cavalry is judged on the vehicle row (Case H at any range out of Concealment Terrain; any move costs it).
+  if (ridingBicycle(p)) return 'vehicle';
   // A 5/8" Dummy stack's "?" is judged on the row of what it claims to be (A12.11): a vehicle's, or an Emplaced Gun's.
   if (isCz(p) && typeof p.tags[CZ_CLAIM] === 'string') return p.tags[CZ_CLAIM] === 'gun' ? 'gun' : 'vehicle';
   const g = isInfantry(env, p) ? swHeldBy(env.state, p.id).find((w) => !!gun(env, w)) : undefined;
@@ -161,7 +177,7 @@ export function czHoldsBig(env: QueryEnv, loc: LocId, side: SideId): boolean {
   return Object.values(env.state.pieces).some((p) => {
     if (p.side !== side || p.loc.kind !== 'hex' || locKey(p.loc) !== loc || !isConcealed(p) || isHidden(p)) return false;
     if (isVehicleDef(defOf(env, p))) return p.tags['wreck'] !== true;
-    return isInfantry(env, p) && swHeldBy(env.state, p.id).some((w) => !!gun(env, w));
+    return isInfantry(env, p) && (ridingBicycle(p) || swHeldBy(env.state, p.id).some((w) => !!gun(env, w)));
   });
 }
 
@@ -210,10 +226,13 @@ function realLook(env: QueryEnv, loc: LocId, side: SideId): number | undefined {
  */
 function movedAsVehicle(env: QueryEnv, loc: LocId, side: SideId): Record<string, unknown> {
   const members = [...czAt(env, loc, side), ...Object.values(env.state.pieces).filter((q) => q.side === side && q.loc.kind === 'hex' && locKey(q.loc) === loc && isConcealed(q) && !isHidden(q) && isVehicle(env, q))];
+  // In Bypass it straddles a hexside of its hex for all to see (ASLRB D2.32, D2.34), as the vehicle or the Dummy stack.
+  const bypass = members.map((q) => vbmTag(q)).find((b) => !!b && b.hex === hexOfLoc(loc));
+  const pos = bypass ? { [VBM]: `${bypass.hex}:${bypass.side}:${bypass.cafp}` } : {};
   const moving = members.find((q) => q.tags[T3.movingTarget] === true);
-  if (!moving) return {};
+  if (!moving) return pos;
   const trail = members.find((q) => typeof q.tags[T3.mpTrail] === 'string')?.tags[T3.mpTrail];
-  return { [T3.movingTarget]: true, ...(trail !== undefined ? { [T3.mpTrail]: trail } : {}) };
+  return { ...pos, [T3.movingTarget]: true, ...(trail !== undefined ? { [T3.mpTrail]: trail } : {}) };
 }
 
 /** What a 5/8" Dummy stack of `side` in a Location claims to be (A12.11), or null when it is no 5/8" Dummy stack. */
@@ -244,8 +263,15 @@ export function movingDummyVehicle(env: QueryEnv): Piece | null {
   return p && isCz(p) ? p : null;
 }
 
-/** The counters a real unit stands for in a stack: itself and the weapons it holds; a vehicle's MGs are part of its counter. */
-const counterCount = (env: QueryEnv, p: Piece): number => 1 + (isVehicle(env, p) ? 0 : swHeldBy(env.state, p.id).filter((w) => !isHidden(w)).length);
+/**
+ * The counters a real unit stands for in a stack: itself and the weapons it holds; a vehicle's MGs are part of its counter,
+ * and its Passengers and Riders (with their weapons) are counters stacked on it (D6.1, D6.2), so a concealed stack's height
+ * counts them, on the map and offboard alike (A12.11).
+ */
+const counterCount = (env: QueryEnv, p: Piece): number =>
+  isVehicle(env, p)
+    ? 1 + [...passengersOf(env, p.id), ...afvRidersOf(env, p.id)].filter((u) => !isHidden(u)).reduce((n, u) => n + counterCount(env, u), 0)
+    : 1 + swHeldBy(env.state, p.id).filter((w) => !isHidden(w)).length;
 
 /** The height of a concealed stack as the other side sees it: its "?" and its real counters (units, weapons held). */
 export function czHeight(env: QueryEnv, loc: LocId, side: SideId): number {
@@ -287,6 +313,28 @@ export function settle(ctx: Ctx, loc: LocId, side: SideId) {
     removeCz(ctx, [cz[0]!.id], 'lone');
     ctx.emit('asl.cz.dummyRemoved', { loc, side, reason: 'lone' });
   }
+}
+
+/**
+ * Concealed units moved from hex `from` to hex `to` by a move that is not their own stack's (Infantry entering a hex with an
+ * AFV in Armored Assault, D9.31), their ground Locations: the "?" of their stack goes with them when none of its concealed
+ * units stays behind, the arriving stack losing its top "?" if it joins another concealed stack (A12.11); a part of the stack
+ * that goes on alone gets a "?" of its own (A12.11), the rest keeping theirs.
+ */
+export function carryCz(ctx: Ctx, units: PieceId[], from: HexId, to: HexId) {
+  const movers = units.map((u) => ctx.state.pieces[u]).filter((p): p is Piece => !!p && p.loc.kind === 'hex' && p.loc.hex === to && isConcealed(p) && !isCz(p));
+  if (!movers.length || from === to) return;
+  const side = movers[0]!.side;
+  const fromLoc = locKey({ kind: 'hex', hex: from } as never);
+  const toLoc = locKey({ kind: 'hex', hex: to } as never);
+  const cz = czAt(ctx, fromLoc, side);
+  if (cz.length && !realConcealedAt(ctx, fromLoc, side).length) {
+    const joins = czAt(ctx, toLoc, side).length > 0 || realConcealedAt(ctx, toLoc, side).some((p) => !units.includes(p.id));
+    if (joins) removeCz(ctx, [cz[0]!.id], 'combined');
+    for (const q of joins ? cz.slice(1) : cz) ctx.emit('piece.moved', { id: q.id, loc: { kind: 'hex', hex: to } });
+  }
+  settle(ctx, toLoc, side);
+  settle(ctx, fromLoc, side);
 }
 
 /** The Dummy stack of `side` in a Location is removed (A12.11, A12.14, A12.15, and Searching and Mopping Up: A12.152, A12.153). */
@@ -423,6 +471,13 @@ function hiddenPossibleLocs(env: QueryEnv, side: SideId): LocId[] | 'anywhere' {
   return out;
 }
 
+/** Procedure: whether a vehicle's A12.41 entry of `to` waits for the end of its Impulse (recorded by the module that holds it). */
+export const CZ_ENTRY_HELD = 'asl.cz.entryHeld';
+export type CzEntryHeldFn = (ctx: Ctx, ms: MoveState, to: LocId) => boolean;
+
+/** The force-out check made at the end of an Impulse, for the pairs its movers made (Q&A [K33] to A12.33, D14.3 & E1.16). */
+export const impulseForceOutCheck = (ctx: Ctx) => forceOutCheck(ctx, false, true);
+
 /**
  * The Locations where `side` could hold a hidden Gun with its crew (SK4 6.4, ASLRB A12.34: an Emplaced Gun may set up
  * hidden): the setup hexes of its forces that hold a Gun, as the other side can know them from the card. Public.
@@ -458,6 +513,15 @@ export function hiddenOfferPublic(env: QueryEnv, side: SideId, hex: LocId): bool
   const target = hexOfLoc(hex);
   for (const list of spots as LocId[][]) for (const loc of list) if (hexOfLoc(loc) !== target && hasLos(env, loc, hex)) return true;
   return false;
+}
+
+/**
+ * Whether one of `locs` is a Location where the card could let `side` hold a hidden Gun with its crew (public: the card and
+ * the map), whether one is there or not: the offers only a Gun could take open on it (OVR Prevention, C5.64).
+ */
+export function hiddenGunSpotAmong(env: QueryEnv, side: SideId, locs: LocId[]): boolean {
+  const spots = hiddenGunLocs(env, side);
+  return spots === 'anywhere' || spots.some((l) => locs.includes(l));
 }
 
 /**
@@ -548,13 +612,20 @@ function unseenLoss(ctx: Ctx, units: PieceId[], reason: string, hexes: LocId[]) 
 function moverStrip(env: QueryEnv): { units: PieceId[]; reason: string; at: LocId; dummy?: true } | null {
   const ms = moveState(env);
   if (!ms?.hex || env.state.phase !== 'MPh') return null;
-  const real = ms.units.filter((u) => isConcealed(pieceOf(env, u)) && isCzUnit(env, pieceOf(env, u)));
+  // Infantry in Armored Assault move with the AFV (D9.31) and lose "?" as they move, unless they declared Assault Movement:
+  // with the AFV's +1 they keep it even entering Open Ground (Q&A to A12.14, A12.141 & D9.31: "No").
+  const aa = ms.armoredAssault;
+  const withAfv = aa?.exposed && aa.hex === ms.hex && !aa.assault ? aa.units.filter((u) => env.state.pieces[u]?.loc.kind === 'hex') : [];
+  const real = [...ms.units, ...withAfv].filter((u) => isConcealed(pieceOf(env, u)) && isCzUnit(env, pieceOf(env, u)));
   const cz = czMoving(env, ms).filter((u) => env.state.pieces[u]?.loc.kind === 'hex');
   const dummy = !real.length && cz.length > 0 && !ms.units.some((u) => env.state.pieces[u] && isCzUnit(env, pieceOf(env, u)));
   if (!real.length && !dummy) return null;
   const open = env.query('hex.openGround', { hex: hexOfLoc(ms.hex) }, false);
   if (ms.assault && !open) return null;
-  return { units: dummy ? cz : real, reason: ms.assault ? 'open' : 'moved', at: ms.hex, ...(dummy ? { dummy: true as const } : {}) };
+  // E3.712: Winter Camouflaged units Assault Move into Open Ground keeping their "?" (a Dummy has no camouflage).
+  const losers = ms.assault && !dummy ? real.filter((u) => !env.query('concealment.openExempt', { unit: u }, false)) : real;
+  if (!dummy && !losers.length) return null;
+  return { units: dummy ? cz : losers, reason: ms.assault ? 'open' : 'moved', at: ms.hex, ...(dummy ? { dummy: true as const } : {}) };
 }
 
 // ---------------------------------------------------------------- Dummies under fire (A12.14)
@@ -721,6 +792,8 @@ function gainDrm(env: QueryEnv, p: Piece, loc: LocId): number {
   drm -= Math.max(0, env.query('hex.tem', { hex: hexOfLoc(loc) }, 0));
   drm -= locationHindrance(env, loc);
   if (isStealthy(env, p)) drm -= 1;
+  // E3.712: -1 with Winter Camouflage in any type of snow.
+  if (winterCamoActive(env, p.id)) drm -= 1;
   return drm;
 }
 
@@ -1218,7 +1291,9 @@ export const aslConcealmentModule: RuleModule = {
         if (off && p.loc.kind === 'offboard') {
           const hex = p.loc.hex!;
           const real = Object.values(env.state.pieces).filter((q) => q.side === p.side && offKey(q) === off && !isCz(q) && isConcealed(q) && isCzUnit(env, q) && !isHidden(q));
-          const counters = czOffboard(env, hex, p.side).length + real.reduce((n, q) => n + counterCount(env, q), 0);
+          // Its "?" counted as on the map (A12.11): a stack entering concealed with no "?" counter of its own yet stands
+          // beneath one.
+          const counters = Math.max(1, czOffboard(env, hex, p.side).length) + real.reduce((n, q) => n + counterCount(env, q), 0);
           // 5/8" when one of its "?" is, or a vehicle or Gun waits beneath it (A12.2).
           const big = czOffboard(env, hex, p.side).some(isCz5) || real.some((q) => isVehicle(env, q) || swHeldBy(env.state, q.id).some((w) => !!gun(env, w)));
           return { id: `?:${p.side}:${hex}`, defId: UNKNOWN_DEF_ID, side: p.side, loc: p.loc, tags: { [T4.concealed]: true, counters, ...(big ? { big: true } : {}) } };
@@ -1345,14 +1420,19 @@ export const aslConcealmentModule: RuleModule = {
     // A12.4: "The presence of any concealed unit(s) in a Location does not itself prevent an enemy vehicle from entering that
     // Location", and A12.3 makes hidden units concealed ones: a vehicle entering hidden units' Location neither reveals them nor
     // is turned back; A12.41 (below) decides what they do.
+    r.procedure<CzEntryHeldFn>(CZ_ENTRY_HELD, (next) => (ctx, ms, to) => next?.(ctx, ms, to) ?? false);
     r.contribute({ id: 'asl.cz.vehicleEntry', query: 'hip.vehicleEntryReveals', ref: 'ASLRB A12.4, A12.41, A12.3', apply: (v, _c, env) => v && !concealmentActive(env) });
     // A12.41: a vehicle entering a "?" Location, or one where hidden units may be (not by Bypass or along a woods-road).
     // Along a woods-road: this step crosses a road hexside into a Woods-Road hex (a vehicle is then on the road, B13.31); the
     // move's `viaRoad` still tells of the step before.
     r.procedure<MoveEnterFn>(MOVE_ENTER, (next) => (ctx, ms, to, cost, woods, extra) => {
-      if (concealmentActive(ctx) && ms.vehicle && !ms.bypass && !(isWoodsRoad(ctx, hexOfLoc(to)) && moveInternals.roadSideTo(ctx, ms, to))) {
+      // A vehicle entering in Bypass (D2.3) calls for no PAATC as it enters: only when its MPh ends there (A12.42).
+      const vbm = ms.vehicle ? vbmTag(ctx.state.pieces[ms.units[0]!]) : null;
+      if (concealmentActive(ctx) && ms.vehicle && !ms.bypass && vbm?.hex !== hexOfLoc(to) && !(isWoodsRoad(ctx, hexOfLoc(to)) && moveInternals.roadSideTo(ctx, ms, to))) {
         if (concealedVehicleDemand(ctx, ms, to) === 'gone') return moveInternals.reAskMover(ctx);
-        vehicleEntersCz(ctx, ms, to);
+        // A platoon member's entry is answered at the end of its Impulse: the reveal or PAATC is the DEFENDER's action, held there
+        // by D14.32 (as the Q&A [K33] to A12.33, D14.3 & E1.16 holds HIP reveals; `asl/platoonMove.ts`).
+        if (!ctx.proc<CzEntryHeldFn>(CZ_ENTRY_HELD)(ctx, ms, to)) vehicleEntersCz(ctx, ms, to);
       }
       return next?.(ctx, moveState(ctx) ?? ms, to, cost, woods, extra);
     });
@@ -1460,7 +1540,7 @@ export const aslConcealmentModule: RuleModule = {
       return stands;
     });
     r.event<{ unit: PieceId; loc: LocId }>({ type: 'asl.cz.repulsed', apply() {} });
-    r.event<{ loc: LocId; side: SideId; vehicle: PieceId; passed: boolean }>({ type: 'asl.cz.paatc', apply() {} });
+    r.event<{ loc: LocId; side: SideId; vehicle: PieceId; passed: boolean; dr?: number[] }>({ type: 'asl.cz.paatc', apply() {} });
     // A11.19: CC vs a concealed unit is halved; Dummies go before designation; hidden units beneath a "?"; the Strength
     // Factor shown (so the counter is drawn in the CC Location, still concealed); "?" lost only by attacking or CR.
     r.contribute({
@@ -1642,10 +1722,30 @@ export const aslConcealmentModule: RuleModule = {
         else if (mp > 0 && kind !== 'end' && kind !== 'motion') activity(ctx, [vehicle], 'moved');
       },
     });
+    // Infantry entering a hex with the AFV in Armored Assault move as any Infantry (Case A) unless they declared Assault
+    // Movement: then they keep "?" even in Open Ground, the AFV's +1 with them (Q&A to A12.14, A12.141 & D9.31: "No").
+    r.on<{ kind: string; units: PieceId[]; hex?: HexId }>({
+      id: 'asl.cz.armoredAssault',
+      event: ARMORED_ASSAULT_EVENT,
+      handler(ctx, ev) {
+        if (ev.payload.kind !== 'enter') return;
+        const aa = moveState(ctx)?.armoredAssault;
+        // Their "?" goes with them (the record still names the hex they came from).
+        if (aa && ev.payload.hex && concealmentActive(ctx)) carryCz(ctx, ev.payload.units, aa.hex, ev.payload.hex);
+        if (aa?.assault) return;
+        activity(ctx, ev.payload.units.filter((u) => isConcealed(pieceOf(ctx, u))), 'moved');
+      },
+    });
     // A vehicle in Motion turning in the DFPh (it is in Motion already: Case B); its turret, Case D.
     r.on<{ vehicle: PieceId }>({ id: 'asl.cz.motionTurn', event: 'sk3.vehicle.motionTurn', handler: (ctx, ev) => activity(ctx, [ev.payload.vehicle], 'ca') });
     // "Only successfully firing a Smoke Dispenser—not just an attempt to do so—causes loss of that AFV's '?'" (A12.2; Case B).
-    r.on<{ vehicle: PieceId; placed: boolean }>({ id: 'asl.cz.smokeDispenser', event: 'sk3.vehicle.smoke', handler: (ctx, ev) => ev.payload.placed && activity(ctx, [ev.payload.vehicle], 'smokeDispenser') });
+    // The "?" goes before the result is told, so the result reaches the side that now sees the AFV.
+    r.procedure<VehicleSmokeFiredFn>(VEHICLE_SMOKE_FIRED, (next) => (ctx, vehicle) => {
+      activity(ctx, [vehicle], 'smokeDispenser');
+      next?.(ctx, vehicle);
+    });
+    // A vehicle's crew placing smoke grenades (Case C "place SMOKE grenades"; ASLRB D13.35): the attempt, not only a success.
+    r.on<{ vehicle: PieceId }>({ id: 'asl.cz.vehicleGrenades', event: 'asl.vehicle.grenades', handler: (ctx, ev) => activity(ctx, [ev.payload.vehicle], 'smoke') });
     // Case A "is a vehicle hit by ordnance": a hit on any To Hit Table, the Target Type whatever it is (Q&A [K33] to A12.2), in
     // a Good Order LOS at any range. A concealed unit missed by Case K's number (A12.13) was not hit.
     r.on<{ outcome?: string; targets?: PieceId[]; targetUnit?: PieceId; caseK?: { hit: boolean } }>({
@@ -2375,8 +2475,10 @@ function forceOpenAtRph(env: QueryEnv, watcher: SideId): boolean {
 const forcing = new WeakSet<object>();
 /** The transition that ends the setup and starts the first RPh: its force-out windows wait until it is done (`startForceOut`). */
 const beginning = new WeakSet<object>();
-function forceOutCheck(ctx: Ctx, atRph: boolean) {
+function forceOutCheck(ctx: Ctx, atRph: boolean, force = false) {
   if (ctx.state.phase === 'setup' || !concealmentActive(ctx) || forcing.has(ctx) || beginning.has(ctx)) return;
+  // An Impulse's movers force hidden units out "at the end of the impulse" (Q&A [K33] to A12.33, D14.3 & E1.16).
+  if (!atRph && !force && ctx.query('impulse.revealsHeld', {}, false)) return;
   const attacker = ctx.state.attacker;
   for (const watcher of [attacker, otherSide(ctx.state, attacker)!]) {
     if (!watcher) continue;
@@ -2706,7 +2808,11 @@ export function vehicleEntersCz(ctx: Ctx, ms: MoveState, loc: LocId) {
   const roll = ctx.roll(`Combined PAATC vs ${vehicle}`);
   noteOriginalDr(ctx, roll, 'TC', enemy);
   const passed = roll.total + drm <= morale;
-  ctx.emit('asl.cz.paatc', { loc, side: enemy, vehicle, passed });
+  // The dice and the outcome are public (both seats' logs tell them); the Morale and any leader's DRM are not.
+  ctx.emit('asl.cz.paatc', { loc, side: enemy, vehicle, passed, dr: roll.dice });
+  // A passed combined PAATC is each taker's PAATC against that vehicle: no second one for its CC Reaction Fire in that MPh
+  // (D7.21 "or took one when the AFV entered its Location earlier in the MPh (A12.41)"). A hidden taker's tag goes with it.
+  if (passed) for (const p of takers) setTags(ctx, p.id, { [PAATC_PASSED + vehicle]: true });
   if (passed || (vehiclesOnly && !hidden.length)) return;
   for (const p of takers) ctx.proc<(c: Ctx, id: PieceId) => void>(MP.pin)(ctx, p.id);
   if (real.length) dropConcealment(ctx, real.map((p) => p.id), 'paatc');

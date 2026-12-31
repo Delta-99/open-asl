@@ -3,7 +3,7 @@ import type { Action, Engine, GameState, Piece, PieceId } from '@asl/engine';
 import { ALL_SCENARIOS, DEMO_VEHICLES_SCENARIO, newGame, newSk1Game } from '@asl/content';
 import { CZ5_DEF_ID, CZ_DEF_ID, defOf } from '@asl/rules';
 import { act, makeEngine } from '../../../packages/rules/test/fixtures';
-import { aimsAt, beyondRange, fireLeaders, fireSelectable, firstFireLeftOut, leaderSwBarred, rofRepeat, swCarriers, withinRange } from '../src/game/fireSelection';
+import { aimsAt, needsVehicleShot, beyondRange, fireLeaders, fireSelectable, firstFireLeftOut, leaderSwBarred, rofRepeat, swCarriers, withinRange } from '../src/game/fireSelection';
 import { slow } from '../../../testing/slow';
 
 /** The click selection the game screen makes on `side`'s stack in `hex` (GameScreen selectableAt, fire phases). */
@@ -284,7 +284,7 @@ describe('fire selection (what a click on an own stack picks up)', () => {
       ...alone,
       pieces: Object.fromEntries([
         ...Object.entries(alone.pieces).filter(([id]) => !id.startsWith('tank')),
-        P('psw', 'ge.psw2341', 'am', { kind: 'hex', hex: 'yP5' }, { vca: 0, ca: 0 }),
+        P('psw', 'ge.psw2341', 'am', { kind: 'hex', hex: 'yP5' }, { vca: 0, ca: 0, ce: true }),
         P('psw.cmg', 'ge.psw2341.cmg', 'am', { kind: 'held', by: 'psw' }),
       ]),
     };
@@ -292,6 +292,9 @@ describe('fire selection (what a click on an own stack picks up)', () => {
     // Its MA malfunctioned: only the MG.
     const malf = { ...psw, pieces: { ...psw.pieces, psw: { ...psw.pieces['psw']!, tags: { ...psw.pieces['psw']!.tags, malf: true } } } };
     expect(selection(engine, malf, 'am', 'yP5')).toEqual(['psw.cmg']);
+    // Buttoned Up, the open-topped PSW fires only a bow MG (SK4 7.8): its CMG is not picked up, so the Fire is the IFE alone.
+    const bu = { ...psw, pieces: { ...psw.pieces, psw: { ...psw.pieces['psw']!, tags: { vca: 0, ca: 0 } } } };
+    expect(selection(engine, bu, 'am', 'yP5')).toEqual(['psw']);
   });
 });
 
@@ -320,6 +323,16 @@ describe('what a click aims the declared fire at (aimsAt)', () => {
     expect(aimsAt(env, 'yN5', 'am', { targetType: 'ITT' })).toBe(false);
     expect(aimsAt(env, 'yM5', 'am', null)).toBe(false);
     expect(aimsAt(env, 'yO5', 'am', null)).toBe(false);
+  });
+
+  it('an Infantry shot clicked at a lone AFV says it takes the Vehicle shot; nothing to say at a wreck, an empty hex or with the right shot', () => {
+    const { engine, state } = game(false);
+    const env = engine.env(state);
+    expect(needsVehicleShot(env, 'yN5', 'am', { targetType: 'ITT' })).toBe(true);
+    expect(needsVehicleShot(env, 'yN5', 'am', { targetType: 'VTT' })).toBe(false);
+    expect(needsVehicleShot(env, 'yN5', 'am', null)).toBe(false);
+    expect(needsVehicleShot(env, 'yM5', 'am', { targetType: 'ITT' })).toBe(false);
+    expect(needsVehicleShot(env, 'yO5', 'am', { targetType: 'ITT' })).toBe(false);
   });
 });
 

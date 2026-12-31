@@ -10,7 +10,7 @@
  * [0,gridW), y in [0,gridH) (column-major): int8 elevation, uint8 terrain code.
  */
 import { gunzipSync } from 'node:zlib';
-import { GEO, columnLabel } from '@asl/rules';
+import { GEO, columnLabel, lastPrintedRow, sheetBounds, type BoardShape } from '@asl/rules';
 
 export interface LosGrid {
   widthHexes: number;
@@ -115,10 +115,11 @@ export function terrainIdFor(code: number): string | null {
   }
 }
 
-/** Pixel center of a hex on a single GEO board (VASL Map.java geometry). */
-export function hexCenter(col: number, n: number): { x: number; y: number } {
-  const { hexWidth, hexHeight, width } = GEO.px;
-  const x = Math.min(hexWidth * col, width - 1);
+/** Pixel center of a hex on the printed sheet (VASL Map.java geometry). */
+export function hexCenter(col: number, n: number, shape: BoardShape = GEO): { x: number; y: number } {
+  const { hexWidth, hexHeight } = GEO.px;
+  const { x0, x1 } = sheetBounds(shape);
+  const x = Math.min(hexWidth * col - x0, Math.round(x1 - x0) - 1);
   const y = col % 2 === 0 ? hexHeight * n - hexHeight / 2 : hexHeight * n;
   return { x, y };
 }
@@ -218,16 +219,16 @@ function areaKind(code: number, inGrain: boolean): AreaKind {
   return inGrain ? 'grain' : 'open';
 }
 
-export function deriveBoard(board: string, g: LosGrid): BoardData {
+export function deriveBoard(board: string, g: LosGrid, shape: BoardShape = GEO): BoardData {
   const warnings: string[] = [];
   const review: string[] = [];
   const hexes: Record<string, BoardHex> = {};
   const centers: { id: string; col: number; n: number; x: number; y: number }[] = [];
   const byPos = new Map<string, number>();
-  for (let col = 0; col < GEO.columns; col++) {
+  for (let col = 0; col < shape.columns; col++) {
     const first = col % 2 === 0 ? 1 : 0;
-    for (let n = first; n <= GEO.rows; n++) {
-      const { x, y } = hexCenter(col, n);
+    for (let n = first; n <= lastPrintedRow(shape, col); n++) {
+      const { x, y } = hexCenter(col, n, shape);
       byPos.set(`${col},${n}`, centers.length);
       centers.push({ id: `${board}${columnLabel(col)}${n}`, col, n, x, y });
     }
@@ -270,7 +271,7 @@ export function deriveBoard(board: string, g: LosGrid): BoardData {
     for (let x = 0; x < g.w; x++) {
       let best = -1;
       let bestD = Infinity;
-      const col0 = Math.round(x / hexWidth);
+      const col0 = Math.round((x - (shape.margin ?? 0)) / hexWidth);
       for (let col = col0 - 1; col <= col0 + 1; col++) {
         const n0 = Math.round(col % 2 === 0 ? (y + hexHeight / 2) / hexHeight : y / hexHeight);
         for (let n = n0 - 1; n <= n0 + 1; n++) {

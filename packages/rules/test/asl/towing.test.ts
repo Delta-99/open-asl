@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule } from '@asl/engine';
 import {
+  CZ_DEF,
+  CZ_DEF_ID,
+  czAt,
+  aslConcealmentModules,
   aslCoreModules,
   applyVehicleEffect,
   GUN_DIRECT_HIT_EVENT,
@@ -26,7 +30,7 @@ import { act, makeEngine, type PieceSpec } from '../fixtures';
 /*
  * Limbering, towing, En Portee and voluntary Abandonment (ASLRB C10.1-C10.13, C10.2-C10.26, C10.31, C10.5-C10.54, D5.41,
  * D5.42): a German crew with a 7.5cm INF Gun (non-QSU, M10), the 10.5cm ART (circled M6) and a 3.7cm PaK (QSU, portee by
- * the Opel truck 1941-8/43) beside an Opel truck (T7, 28 MP, 21 PP) and an SdKfz 7 (T4, 17 MP, 19 PP) on board u's Open
+ * the Opel truck 1941-8/43) beside an Opel truck (T7, 28 MP, 21 PP) and an SdKfz 7 (T-4, 17 MP, 19 PP) on board u's Open
  * Ground, a Russian squad far off.
  */
 
@@ -55,7 +59,9 @@ const truck = (id: string, name: string, mp: number, pp: number, tow: number, mo
   ({ id, nationality: 'ge', name, kind: 'vehicle', tracked: false, movementType, mp, groundPressure: 'normal', unarmored: true, af: { hull: { front: 0, side: 0, rear: 0 }, turret: { front: 0, side: 0, rear: 0 } }, turret: 'NT', targetSize: 'normal', mg: {}, cs: 6, csPassengersOnly: true, ceDrm: 2, crewMorale: 8, cvp: 0, pp, tow }) as CounterDef;
 const COUNTERS: Record<string, CounterDef> = {
   'ge.opel': truck('ge.opel', 'Opel 6700', 28, 21, 7, 'truck'),
-  'ge.sdkfz7': truck('ge.sdkfz7', 'SdKfz 7', 17, 19, 4, 'halftrack'),
+  'ge.sdkfz7': truck('ge.sdkfz7', 'SdKfz 7', 17, 19, -4, 'halftrack'),
+  // An armed halftrack (an Inherent crew, ASLRB D5.1): the unarmed Opel above has only a Driver, who never leaves it.
+  'ge.spw251': { ...truck('ge.spw251', 'SPW 251/1', 12, 13, 3, 'halftrack'), mg: { bmg: 3, aamg: 3 } } as CounterDef,
   'ge.INF75': { id: 'ge.INF75', nationality: 'ge', kind: 'gun', type: 'INF', caliber: 75, barrel: '*', rof: 2, m: 10, targetSize: 'small', mount: 'NT', qsu: false, gunshield: true, ammo: { he: true, ap: false }, repair: 1, removeOnRepair6: true } as CounterDef,
   'ge.AR105': { id: 'ge.AR105', nationality: 'ge', kind: 'gun', type: 'ART', caliber: 105, rof: 1, m: 6, targetSize: 'normal', mount: 'NT', qsu: false, gunshield: false, ammo: { he: true, ap: true }, repair: 1, removeOnRepair6: true, mCircled: true } as CounterDef,
   'ge.AT37L': { id: 'ge.AT37L', nationality: 'ge', kind: 'gun', type: 'AT', caliber: 37, barrel: 'L', rof: 3, m: 12, targetSize: 'small', mount: 'NT', qsu: true, gunshield: true, ammo: { he: true, ap: true }, repair: 1, removeOnRepair6: true, portee: { vehicles: ['ge.opel'], from: { year: 1941 }, to: { year: 1943, month: 8 }, fire: true } } as CounterDef,
@@ -200,7 +206,12 @@ describe('C10.1, C10.11, C10.12, C10.13: towing', () => {
   it('a Stopped truck hooks up a limbered Gun for half its MP; all are TI; the next Player Turn it tows it and pays +1 MP a hex', () => {
     const { engine, state } = bed([...gunBed('ge.INF75', { limbered: true }), opel]);
     let s = pass(engine, play(engine, state, { type: 'vmove.begin', vehicle: 'tr' }));
-    expect(legalTypes(engine, s)).toContain('tow.hook');
+    // Offered both ways: the crew stays on foot, or loads into the truck as it hooks up (C10.11).
+    expect(engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook')).toEqual([
+      expect.objectContaining({ vehicle: 'tr', gun: 'gun' }),
+      expect.objectContaining({ vehicle: 'tr', gun: 'gun', load: true }),
+    ]);
+    expect(engine.legalActions(s, 'ge').filter((a) => a.type === 'tow.hook')[0]).not.toHaveProperty('load');
     s = hook(engine, state, { load: true });
     if (moveState(engine.env(s))) s = pass(engine, play(engine, s, { type: 'vmove.end' }));
     expect(s.pieces['gun']!.loc).toEqual({ kind: 'aboard', by: 'tr' });
@@ -412,8 +423,15 @@ describe('C10.52-C10.54: Portee Fire and unloading', () => {
 });
 
 describe('D5.41, D5.42: voluntary Abandonment and a new crew', () => {
-  it('the crew abandons the truck (a crew counter beneath it); it may not get back in that Player Turn; next MPh it does, and the truck drives', () => {
+  const spw: PieceSpec = { id: 'tr', def: 'ge.spw251', side: 'ge', hex: 'uQ5', tags: { vca: 0 } };
+  it('D5.1: an unarmed truck\'s Inherent Driver never leaves it: no Abandonment is offered, and one asked for is refused', () => {
     const { engine, state } = bed([opel]);
+    expect(legalTypes(engine, state)).not.toContain('vehicle.abandon');
+    expect(check(engine, state, { type: 'vehicle.abandon', vehicle: 'tr' })).toMatch(/Inherent Driver never leaves it \(ASLRB D5\.1\)/);
+  });
+
+  it('the crew abandons the halftrack (a crew counter beneath it); it may not get back in that Player Turn; next MPh it does, and the halftrack drives', () => {
+    const { engine, state } = bed([spw]);
     expect(legalTypes(engine, state)).toContain('vehicle.abandon');
     let s = pass(engine, play(engine, state, { type: 'vehicle.abandon', vehicle: 'tr' }));
     if (moveState(engine.env(s))) s = pass(engine, play(engine, s, { type: 'move.end' }));
@@ -433,8 +451,8 @@ describe('D5.41, D5.42: voluntary Abandonment and a new crew', () => {
     expect(legalTypes(engine, s)).toContain('vmove.start');
   });
 
-  it('abandoning, the crew may unhook the Gun it towed, which it then possesses beneath the truck (D5.41)', () => {
-    const { engine, state } = bed([{ id: 'gun', def: 'ge.INF75', side: 'ge', aboard: 'tr', tags: { ca: 0, limbered: true, inTow: true } }, opel]);
+  it('abandoning, the crew may unhook the Gun it towed, which it then possesses beneath the halftrack (D5.41)', () => {
+    const { engine, state } = bed([{ id: 'gun', def: 'ge.INF75', side: 'ge', aboard: 'tr', tags: { ca: 0, limbered: true, inTow: true } }, spw]);
     let s = pass(engine, play(engine, state, { type: 'vehicle.abandon', vehicle: 'tr', unhook: true }));
     if (moveState(engine.env(s))) s = pass(engine, play(engine, s, { type: 'move.end' }));
     const crew = Object.values(s.pieces).find((p) => p.defId === 'ge.128c')!;
@@ -442,5 +460,39 @@ describe('D5.41, D5.42: voluntary Abandonment and a new crew', () => {
     expect(s.pieces['tr']!.tags['abandoned']).toBe(true);
     s = advanceTo(engine, s, 'MPh', 'ge', 2);
     expect(s.pieces['gun']!.tags['unhooked']).toBeUndefined();
+  });
+});
+
+describe('C10.1, D2.2: no Reverse Movement while towing', () => {
+  it('a truck towing a Gun may not start in Reverse; one towing a 5/8" 81mm MTR may (C10.1 EXC); one towing nothing may', () => {
+    const towing = bed([{ id: 'gun', def: 'ge.INF75', side: 'ge', aboard: 'tr', tags: { ca: 0, limbered: true, inTow: true } }, opel]);
+    expect(legalTypes(towing.engine, towing.state)).not.toContain('vmove.reverse');
+    expect(towing.engine.validate(towing.state, { type: 'vmove.reverse', vehicle: 'tr', side: 'ge', decisionId: towing.engine.currentDecision(towing.state)!.id } as never)).toMatch(/towing a Gun may not use Reverse/);
+    const mtr = bed([{ id: 'gun', def: 'am.MTR81s', side: 'ge', aboard: 'tr', tags: { ca: 0, limbered: true, inTow: true } }, opel]);
+    expect(legalTypes(mtr.engine, mtr.state)).toContain('vmove.reverse');
+    const free = bed([opel]);
+    expect(legalTypes(free.engine, free.state)).toContain('vmove.reverse');
+  });
+});
+
+describe('A12.2: a crew loading as its Gun is hooked up shares the truck\'s concealment', () => {
+  // A broken enemy strips no "?" (A12.14).
+  const czBed = (pieces: PieceSpec[]) => makeEngine({ board: 'u', scenario: GE_RU, modules: [...ASL, ...aslConcealmentModules], counters: { ...COUNTERS, [CZ_DEF_ID]: CZ_DEF }, startPhase: 'MPh', seed: 'pass', pieces: [...pieces, { id: 'q1', def: CZ_DEF_ID, side: 'ge', hex: 'uQ5' }, { id: 'r', def: 'ru.447', side: 'ru', hex: 'uQ9', tags: { broken: true } }] });
+  const hookLoad = (engine: Engine, s: GameState) => pass(engine, play(engine, pass(engine, play(engine, s, { type: 'vmove.begin', vehicle: 'tr' })), { type: 'tow.hook', vehicle: 'tr', gun: 'gun', load: true }));
+  it('a concealed crew loading into an unconcealed truck loses its "?" (Q&A [K33] to A12., A12.2 & D6.)', () => {
+    const { engine, state } = czBed([{ id: 'crew', def: 'ge.228c', side: 'ge', hex: 'uQ5', tags: { concealed: true } }, { id: 'gun', def: 'ge.INF75', side: 'ge', heldBy: 'crew', tags: { ca: 0, limbered: true } }, opel]);
+    expect(state.pieces['crew']!.tags['concealed']).toBe(true);
+    const s = hookLoad(engine, state);
+    expect(s.pieces['crew']!.loc).toEqual({ kind: 'aboard', by: 'tr' });
+    expect(s.pieces['crew']!.tags['concealed']).toBeUndefined();
+    expect(czAt(engine.env(s), 'uQ5', 'ge')).toEqual([]);
+  });
+  it('both concealed, both keep it', () => {
+    const { engine, state } = czBed([{ id: 'crew', def: 'ge.228c', side: 'ge', hex: 'uQ5', tags: { concealed: true } }, { id: 'gun', def: 'ge.INF75', side: 'ge', heldBy: 'crew', tags: { ca: 0, limbered: true } }, { ...opel, tags: { vca: 0, concealed: true } }]);
+    expect([state.pieces['crew']!.tags['concealed'], state.pieces['tr']!.tags['concealed']]).toEqual([true, true]);
+    const s = hookLoad(engine, state);
+    expect(s.pieces['crew']!.loc).toEqual({ kind: 'aboard', by: 'tr' });
+    expect(czAt(engine.env(s), 'uQ5', 'ge')).toHaveLength(1);
+    expect([s.pieces['crew']!.tags['concealed'], s.pieces['tr']!.tags['concealed']]).toEqual([true, true]);
   });
 });

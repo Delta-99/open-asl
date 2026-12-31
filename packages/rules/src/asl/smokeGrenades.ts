@@ -10,6 +10,8 @@ import { groundSmokeOn, threadHeight } from './fire';
 import { interiorBuildingHex } from './levels';
 import { inBuilding, sideTo, smokeInsideBuilding, windAt, windOf, windOffset } from './wind';
 import { wpRefusal } from './wp';
+import { smokelessGround } from './winterGround';
+import { weatherOf } from '../sk1/weather';
 
 /*
  * SMOKE grenades by Location, and the height of every SMOKE counter (ASLRB A24.1, A24.11, A24.2, A24.4, A24.6, A24.7,
@@ -132,6 +134,9 @@ export function smokeEntryIllegal(env: QueryEnv, ms: MoveState, opts: { wp?: boo
   if (!own) return 'No stack is moving on the map';
   const fresh = ms.units.filter((u) => !ms.smokeTriedBy?.includes(u));
   if (windOf(env).force === 'heavy' && !inBuilding(env, own)) return 'No SMOKE grenades in Heavy Winds outside a building (ASLRB A24.6, A24.11)';
+  // E3.734: in Mud or Deep Snow SMOKE exists only placed inside a building (from that building's Location or the next one
+  // of it), so a stack outside a building has no Location to put any in.
+  if (smokelessGround(env) && !inBuilding(env, own)) return `No SMOKE in ${weatherOf(env).ground === 'mud' ? 'Mud' : 'Deep Snow'} outside a building (ASLRB E3.734)`;
   if (!fresh.some((u) => env.query('unit.smoke', { unit: u }, 0) > 0)) return ms.units.some((u) => env.query('unit.smoke', { unit: u }, 0) > 0) ? 'Every unit with a Smoke exponent has attempted Smoke this MPh' : 'No unit in the stack has a Smoke exponent';
   if (opts.wp && !fresh.some((u) => env.query('unit.wpExponent', { unit: u }, 0) > 0)) {
     if (ms.units.some((u) => env.query('unit.wpExponent', { unit: u }, 0) > 0)) return 'Every unit that may place WP has attempted SMOKE this MPh (ASLRB A24.1)';

@@ -3,7 +3,7 @@ import { DR_ORIGINAL, type DrOriginalFn } from '../common/dice';
 import { hexOfLoc, locKey } from '../common/location';
 import { byId, defOf, hexOf, otherSide, statics, swHeldBy } from '../common/pieces';
 import type { SwDef } from '../common/statics';
-import { PHASE_DECISION } from '../common/turn';
+import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { declFirers } from '../sk1/fire';
 import { phaseOwner } from '../sk1/firePhases';
 import { hiddenFrom } from '../sk1/known';
@@ -13,11 +13,14 @@ import { T2, isHidden } from '../sk2/status';
 import { hidesByOwnRight } from '../sk2/hiddenUnits';
 import { SETUP_PLACED, type SetupAction, type SetupPlacedFn } from '../sk1/scenario';
 import { friendlyEdges } from '../sk3/recall';
+import { T3, inMotion, isCe, isRecalled, isShocked, isStunned, isWreck, vehicle } from '../sk3/status';
+import { halftrackOf, passengerCe } from './halftracks';
 import { isConcealed } from '../sk4/status';
 import { prisonersOf, usNumber } from './prisoners';
 import { drawPileOf, obaAccessRow, obaFp, type ObaAmmo } from './obaTables';
 import { MANDATORY_STEPS, OBA_AR_EVENT, OBA_NO_LOS_EVENT, clearMission, installObaMission, lapseObaSteps, obaStep, seesFfeC, seesMissionHeight, type BarrageGrain, type ObaFfe, type ObaPos, type ObaStepKind } from './obaMission';
 import { installObaFfe, resolveDueFfes, resolveFfe } from './obaFfe';
+import { installOpObserver } from './opObserver';
 import { installObaPreReg, viewPreReg } from './obaPreReg';
 import { installCreepingBarrage } from './barrage';
 import { irDeclareIllegal, type IrMission } from './ir';
@@ -105,6 +108,10 @@ export const MORTAR_MAINTENANCE_DRM = -2;
 export const PHONE_CONTACT = 11;
 /** C1.22: an Original 12 breaks a radio down. */
 export const RADIO_BREAKDOWN = 12;
+/** H1.461: the inherent Observer's Repair of his OP tank's broken-down radio (A9.72, C1.22). */
+export const OBA_OP_REPAIR_ACTION = 'asl.oba.opRepair';
+export const OBA_OP_REPAIR_EVENT = 'asl.oba.opRepair';
+export type ObaOpRepairAction = Action & { type: typeof OBA_OP_REPAIR_ACTION; vehicle: PieceId };
 /** C1.24: the Repair Number of radios and field phones under the optional rule. */
 export const C124_REPAIR = 2;
 
@@ -132,6 +139,12 @@ export interface ObaBatteryDef {
   wp?: boolean;
   /** The radio or Field Phone counter (a def id) in the side's OB that represents the battery (C1.1). */
   radio?: string;
+  /**
+   * H1.461: the battery's Observer is the inherent Observer of an OP tank, "who uses that tank's radio as if it were a radio
+   * SW counter, although it cannot be removed from the OP tank". The scenario sets the `radio` counter up possessed by the
+   * OP tank (`opTankOf`); that tank is the Observer for every OBA purpose.
+   */
+  opTank?: true;
   /** C1.63: an Offboard Observer at this hex and level, instead of a radio. */
   offboard?: { hex: HexId; level: number };
   /** A Field Phone's Friendly Board Edge (C1.23); the side's first by default. */
@@ -286,12 +299,28 @@ export const batteryFp = (def: ObaBatteryDef) => obaFp(def.caliber);
  * batteries naming that def in scenario order.
  */
 export function radioOf(env: QueryEnv, def: ObaBatteryDef): Piece | null {
+  const radio = scenarioRadioOf(env, def);
+  // H1.464: an OP tank's Observer out of it with its extra radio uses that one; the tank's own stays in the tank.
+  const tank = def.opTank && radio?.loc.kind === 'held' ? env.state.pieces[radio.loc.by] : undefined;
+  return (tank && tank.tags[OP_OBS_OUT] !== undefined && opExtraRadioOf(env, tank.id)) || radio;
+}
+/** The battery's radio among the scenario's own pieces (H1.464's extra radios left out). */
+function scenarioRadioOf(env: QueryEnv, def: ObaBatteryDef): Piece | null {
   if (!def.radio) return null;
   const same = obaBatteries(env, def.side).filter((b) => b.radio === def.radio);
   const pieces = Object.values(env.state.pieces)
-    .filter((p) => p.side === def.side && p.defId === def.radio)
+    .filter((p) => p.side === def.side && p.defId === def.radio && p.tags[OP_EXTRA_RADIO] === undefined)
     .sort(byId);
   return pieces[same.indexOf(def)] ?? null;
+}
+/**
+ * H1.464 (and H1.4641): the Sherman (U.K.)/Cromwell OP "carries an extra radio that can take counter form (i.e., can be
+ * used) only if its inherent Observer leaves the tank with it; moreover, only that Observer can use that extra radio". The
+ * piece, tagged with its tank's id (`OP_EXTRA_RADIO`), while it is out of the tank (in counter form), or null.
+ */
+export const OP_EXTRA_RADIO = 'opExtraRadio';
+export function opExtraRadioOf(env: QueryEnv, tankId: PieceId): Piece | null {
+  return Object.values(env.state.pieces).find((p) => p.tags[OP_EXTRA_RADIO] === tankId && p.loc.kind !== 'eliminated') ?? null;
 }
 export const isPhoneDef = (env: QueryEnv, def: ObaBatteryDef): boolean => !!def.radio && (statics(env).counters[def.radio] as SwDef | undefined)?.type === 'Phone';
 /** The battery a radio or Field Phone piece represents, if any. */
@@ -363,12 +392,115 @@ export function seesBlastHeight(env: QueryEnv, id: string): boolean {
 
 // ---------------------------------------------------------------- the Observer
 
-/** Why `leader` may not act as the Observer of a radio battery now (C1.2, C1.6), or null. */
-export function observerIllegal(env: QueryEnv, def: ObaBatteryDef, leader: Piece): string | null {
+/**
+ * H1.461's inherent Observer of an OP tank, as tags on the tank (`asl/opObserver.ts`):
+ * - `OP_OBS_OUT`: the leader counter he took when he left it (the tank "cannot be used for Observation purposes until that same
+ *   Observer re-enters it"); lasting, off when he re-enters.
+ * - `OP_OBS_STUN`: Stunned this Player Turn by a hit on the CE tank, which falls on him instead of the crew ("Whenever an OP
+ *   tank is CE it is the Observer who is Vulnerable"): no OBA action while Stunned (Q&A to H1.461); off at the CCPh end.
+ * - `OP_OBS_WOUNDED`: he was Stunned while CE: "if he leaves the OP tank he is treated as a wounded leader"; lasting.
+ */
+export const OP_OBS_OUT = 'opObsOut';
+export const OP_OBS_STUN = 'opObsStun';
+export const OP_OBS_WOUNDED = 'opObsWounded';
+/** The OP tank's Observer is inside it (H1.461): he has not left it as a leader counter. */
+export const opObserverInside = (tank: Piece): boolean => tank.tags[OP_OBS_OUT] === undefined;
+
+/** The OP tank possessing the battery's radio (H1.461), or null (not an OP tank battery, or its radio gone). */
+export function opTankOf(env: QueryEnv, def: ObaBatteryDef): Piece | null {
+  if (!def.opTank) return null;
+  const radio = scenarioRadioOf(env, def);
+  const v = radio?.loc.kind === 'held' ? env.state.pieces[radio.loc.by] : undefined;
+  return v && vehicle(env, v) ? v : null;
+}
+/** Whether vehicle `v` is an OP tank of one of its side's batteries (H1.461). */
+export const isOpTank = (env: QueryEnv, v: Piece): boolean => obaBatteries(env, v.side).some((b) => opTankOf(env, b)?.id === v.id);
+/** The battery whose radio OP tank `v` carries (H1.461), or null. */
+export const opTankBattery = (env: QueryEnv, v: Piece): ObaBatteryDef | null => obaBatteries(env, v.side).find((b) => opTankOf(env, b)?.id === v.id) ?? null;
+
+/**
+ * The smallest OBA an OP tank may Observe for (H1.462-.465): the PzKpfw IV OP a German "150+" (not rocket), the PzKpfw III
+ * OP a German "100+", the Sherman (U.S.) OP a U.S. "100+" or "150+", the Sherman (U.K.), Cromwell and Ram OP a
+ * British/Commonwealth "80+". Read from the counter the scenario uses for it (H1.46: "a normal tank counter ... is used").
+ */
+function opTankBatteryIllegal(env: QueryEnv, def: ObaBatteryDef, tank: Piece): string | null {
+  const nat = vehicle(env, tank)!.nationality;
+  const id = tank.defId.toLowerCase();
+  const min = nat === 'ge' ? (/pziii/.test(id) ? 100 : /pziv/.test(id) ? 150 : 0) : nat === 'am' ? 100 : 80;
+  if (nat === 'ge' && /pziv/.test(id) && def.rocket) return 'The PzKpfw IV OP Observes only for German "150+" OBA, not rocket OBA (ASLRB H1.462)';
+  return def.caliber < min ? `This OP tank Observes only for "${min}+" OBA (ASLRB H1.462-.465)` : null;
+}
+
+/**
+ * Why OP tank `tank` may not act as its battery's Observer now (C1.6, H1.461), or null. `lasting`: only what ends his use of
+ * the radio for good (C1.22's involuntary loss of Contact), not what bars it for a phase.
+ */
+function opTankObserverIllegal(env: QueryEnv, def: ObaBatteryDef, tank: Piece, lasting: boolean): string | null {
+  const radio = scenarioRadioOf(env, def);
+  if (!radio || radio.loc.kind !== 'held' || radio.loc.by !== tank.id || !vehicle(env, tank)) return 'Only the OP tank\'s inherent Observer uses its radio (ASLRB H1.461)';
+  if (tank.loc.kind !== 'hex') return 'The OP tank must be on the map';
+  if (isWreck(tank)) return 'The OP tank is wrecked (ASLRB H1.461)';
+  if (radio.tags[T.malf] === true) return 'The radio has broken down (ASLRB C1.22)';
+  // Q&A to H1.461: no Radio Contact or other OBA action while Recalled, or while stunned/shocked.
+  if (isRecalled(tank)) return 'A Recalled OP tank may not call OBA (ASLRB H1.461; Q&A to H1.461)';
+  if (!opObserverInside(tank)) return 'The OP tank\'s Observer has left it: it cannot Observe until he re-enters (ASLRB H1.461)';
+  const why = opTankBatteryIllegal(env, def, tank);
+  if (why) return why;
+  if (lasting) return null;
+  if (tank.tags[OP_OBS_STUN] !== undefined) return 'The OP tank\'s Observer is Stunned (ASLRB H1.461; Q&A to H1.461)';
+  if (isStunned(tank) || isShocked(tank)) return 'A Stunned or Shocked OP tank may not call OBA (ASLRB H1.461; Q&A to H1.461)';
+  // Q&A to H1.461: an OP tank in Motion may call OBA, but not during the PFPh.
+  if (inMotion(tank) && env.state.phase === 'PFPh') return 'An OP tank in Motion may not call OBA in the PFPh (ASLRB H1.461; Q&A to H1.461)';
+  return null;
+}
+
+/**
+ * H1.463-.4641: "A +1 drm is added to the OBA Accuracy dr of a battery whose Observer is BU in this OP tank" (the Sherman
+ * (U.S.), Sherman (U.K.) and Cromwell OP); H1.462: the German OP tanks "impose no penalty for Observing while BU". (H1.465's
+ * Ram OP, +1 only outside its VCA, uses a Sherman II counter, which the set has none of.)
+ */
+export function opTankAccuracyDrm(env: QueryEnv, def: ObaBatteryDef): number {
+  const tank = opTankOf(env, def);
+  if (!tank) return 0;
+  return vehicle(env, tank)!.nationality === 'ge' || isCe(tank) ? 0 : 1;
+}
+
+/**
+ * Why Passenger leader `leader` may not observe from his vehicle now (C1.6), or null: "an Observer in an AFV [EXC: OP tank]
+ * must be CE to spot" (an armored halftrack's Passengers by D6.62, any other AFV's with its crew, D5.33). A non-armored
+ * vehicle's Passenger has no such limit.
+ */
+function aboardObserverIllegal(env: QueryEnv, leader: Piece, lasting: boolean): string | null {
+  if (leader.loc.kind !== 'aboard' || leader.loc.as !== undefined) return 'The Observer must be on the map or a Passenger (ASLRB C1.2, C1.6)';
+  const v = env.state.pieces[leader.loc.by];
+  const d = v ? vehicle(env, v) : null;
+  if (!v || !d || v.loc.kind !== 'hex') return 'The Observer must be on the map';
+  if (d.unarmored || lasting) return null;
+  const ce = halftrackOf(env, leader.id) ? passengerCe(env, leader.id) : isCe(v) && !isStunned(v) && !isShocked(v);
+  return ce ? null : 'An Observer in an AFV must be CE to spot (ASLRB C1.6)';
+}
+
+/**
+ * Why `leader` may not act as the Observer of a radio battery now (C1.2, C1.6, H1.461), or null. `lasting`: only what ends
+ * his use of the radio (an involuntary loss of Contact, C1.22), not what bars it for the phase (a BU AFV, C1.6).
+ */
+export function observerIllegal(env: QueryEnv, def: ObaBatteryDef, leader: Piece, lasting = false): string | null {
+  if (def.opTank && vehicle(env, leader)) return opTankObserverIllegal(env, def, leader, lasting);
   const radio = radioOf(env, def);
+  // H1.464: the OP tank's extra radio, used only by the Observer who left the tank with it.
+  if (def.opTank) {
+    const tank = opTankOf(env, def);
+    if (!tank || radio?.tags[OP_EXTRA_RADIO] !== tank.id) return 'Only the OP tank\'s inherent Observer uses its radio (ASLRB H1.461)';
+    if (tank.tags[OP_OBS_OUT] !== leader.id) return 'Only the Observer who left the OP tank with it uses its extra radio (ASLRB H1.464)';
+  }
   const l = smc(env, leader);
   if (!l || l.hero) return 'Only a leader may use a radio (ASLRB C1.22)';
-  if (leader.loc.kind !== 'hex') return 'The Observer must be on the map';
+  // C1.2 "[EXC: not if he is a Rider ...]": the check names a Rider before the map test, aboard being off the hex.
+  if (leader.loc.kind === 'aboard' && leader.loc.as === 'rider') return 'A Rider may not attempt Radio Contact (ASLRB C1.2)';
+  if (leader.loc.kind === 'aboard') {
+    const why = aboardObserverIllegal(env, leader, lasting);
+    if (why) return why;
+  } else if (leader.loc.kind !== 'hex') return 'The Observer must be on the map';
   if (!radio || radio.loc.kind !== 'held' || radio.loc.by !== leader.id) return 'The Observer must possess the radio (ASLRB C1.2)';
   if (radio.tags[T.malf] === true) return 'The radio has broken down (ASLRB C1.22)';
   if (!isGoodOrder(env, leader)) return 'Only a Good Order leader may be an Observer (ASLRB C1.2, C1.61)';
@@ -767,6 +899,7 @@ export const aslObaModule: RuleModule = {
     installObaMission(r);
     // C1.5-C1.57: the FFE's attacks, its flips, units entering it, friendly Morale and its LOS Hindrance.
     installObaFfe(r);
+    installOpObserver(r);
     // C1.71: SMOKE and WP FFE counters, the offboard ones and their drift.
     installObaSmoke(r);
     // C1.73: Pre-Registered hexes, recorded before setup.
@@ -949,11 +1082,20 @@ export const aslObaModule: RuleModule = {
             if (phone && phone.loc.kind !== 'eliminated') ctx.emit('piece.eliminated', { id: phone.id, reason: 'Field Phone line cut (ASLRB C1.23)' });
             st = batteryState(ctx, def.id);
           }
+          // H1.461: "it is Recalled immediately if its Observer cannot theoretically call in any further Fire Missions for the
+          // remainder of the scenario (e.g., radio disabled, Battery Access permanently lost, etc.)". The radio's own loss is
+          // its Repair's (`opRepair`).
+          const tank = opTankOf(ctx, def);
+          // So too once the Observer who left it can never re-enter it (eliminated or captured): no other may Observe from it.
+          const out = tank?.tags[OP_OBS_OUT];
+          const gone = typeof out === 'string' && !['hex', 'aboard', 'held'].includes(ctx.state.pieces[out]?.loc.kind ?? 'eliminated');
+          if (tank && (st.lost || gone) && !isRecalled(tank) && !isWreck(tank)) setTags(ctx, tank.id, { [T3.recall]: true });
           if (!st.contact || def.offboard || def.plane) continue;
           const obs = st.observer ? ctx.state.pieces[st.observer] : undefined;
-          if (!obs || obs.loc.kind !== 'hex') loseContact(ctx, def.id, false, 'observerGone');
-          else if (!isGoodOrder(ctx, obs)) loseContact(ctx, def.id, false, 'notGoodOrder');
-          else if (observerIllegal(ctx, def, obs)) loseContact(ctx, def.id, false, 'radioLost');
+          // A Passenger Observer stays in his vehicle (C1.6).
+          if (!obs || (obs.loc.kind !== 'hex' && obs.loc.kind !== 'aboard')) loseContact(ctx, def.id, false, 'observerGone');
+          else if (!vehicle(ctx, obs) && !isGoodOrder(ctx, obs)) loseContact(ctx, def.id, false, 'notGoodOrder');
+          else if (observerIllegal(ctx, def, obs, true)) loseContact(ctx, def.id, false, 'radioLost');
         }
       },
     });
@@ -994,6 +1136,57 @@ export const aslObaModule: RuleModule = {
         const pfph = `${env.state.turn}:${env.state.attacker}:PFPh`;
         const who = units.find((u) => env.state.pieces[u]?.tags[OBA_USED] === pfph);
         return who ? `${who} used a radio in the PFPh and may not move in this MPh (ASLRB C1.6)` : null;
+      },
+    });
+    // Q&A to C1.6: an Observer who used a radio in the PFPh may not be moved by the vehicle he occupies in the MPh, nor may
+    // an OP tank whose inherent Observer did.
+    r.contribute({
+      id: 'asl.oba.observerVehicleNoMove',
+      query: 'vehicle.cannotStart',
+      ref: 'ASLRB C1.6',
+      apply(v, { vehicle: id }, env) {
+        if (v || env.state.phase !== 'MPh') return v;
+        const pfph = `${env.state.turn}:${env.state.attacker}:PFPh`;
+        if (env.state.pieces[id]?.tags[OBA_USED] === pfph) return 'Its inherent Observer used the radio in the PFPh: the OP tank may not move in this MPh (ASLRB C1.6, H1.461)';
+        const who = Object.values(env.state.pieces).find((p) => p.loc.kind === 'aboard' && p.loc.by === id && p.tags[OBA_USED] === pfph);
+        return who ? `${who.id} used a radio in the PFPh: the vehicle may not move him in this MPh (ASLRB C1.6)` : null;
+      },
+    });
+    // H1.461: "An OP tank is not Recalled if its weapons become disabled (D3.7)".
+    r.contribute({ id: 'asl.oba.opTankNoRecall', query: 'vehicle.recallOnDisabled', ref: 'ASLRB H1.461', apply: (v, { vehicle: id }, env) => v && !(env.state.pieces[id] && isOpTank(env, env.state.pieces[id]!)) });
+    // H1.461: the OP tank's radio is used "as if it were a radio SW counter": its breakdown is Repaired as a SW's (C1.22,
+    // A9.72), by the inherent Observer in the RPh (not by the crew, whose vehicle repair is the MA's and MGs').
+    r.event<{ vehicle: PieceId; radio: PieceId; dr: number; result: 'repaired' | 'eliminated' | 'none' }>({ type: OBA_OP_REPAIR_EVENT, apply() {} });
+    r.action<ObaOpRepairAction>({
+      type: OBA_OP_REPAIR_ACTION,
+      decisionKinds: [PHASE_DECISION],
+      legal(env, d) {
+        if (env.state.phase !== 'RPh') return [];
+        return obaBatteries(env, d.owner)
+          .map((b) => opTankOf(env, b))
+          .filter((v): v is Piece => !!v && !opRepairIllegal(env, d.owner, v.id))
+          .map((v) => ({ type: OBA_OP_REPAIR_ACTION, vehicle: v.id }) as ObaOpRepairAction);
+      },
+      validate: (env, a) => opRepairIllegal(env, a.side, a.vehicle),
+      resolve(ctx, a) {
+        const radio = opRadioOf(ctx, a.vehicle)!;
+        const d = sw(ctx, radio)!;
+        const repair = ctx.query('sw.repairNumber', { sw: radio.id }, d.repair ?? null) ?? 1;
+        const dr = ctx.roll(`Repair ${radio.id} in ${a.vehicle}`, 1).total;
+        setTags(ctx, radio.id, { [T.repairTried]: true });
+        let result: 'repaired' | 'eliminated' | 'none' = 'none';
+        if (dr === 6 && ctx.query('sw.repairSixRemoves', { sw: radio.id }, true)) {
+          result = 'eliminated';
+          ctx.emit('piece.eliminated', { id: radio.id, reason: 'repair dr of 6' });
+          // H1.461: the radio disabled, its Observer can call no further Fire Missions: the OP tank is Recalled.
+          setTags(ctx, a.vehicle, { [T3.recall]: true });
+        } else if (dr <= repair) {
+          result = 'repaired';
+          setTags(ctx, radio.id, { [T.malf]: null });
+        }
+        ctx.emit(OBA_OP_REPAIR_EVENT, { vehicle: a.vehicle, radio: radio.id, dr, result });
+        ctx.popDecision();
+        askPhaseOwner(ctx, a.side, { side: a.side });
       },
     });
     // C1.24 (optional): radios and field phones repair on R2, a repair dr of 6 is no change, and a phone has a B#.
@@ -1051,6 +1244,26 @@ export const aslObaModule: RuleModule = {
     });
   },
 };
+
+/** The radio an OP tank possesses for its battery (H1.461), or null. */
+export function opRadioOf(env: QueryEnv, vehicleId: PieceId): Piece | null {
+  const v = env.state.pieces[vehicleId];
+  const def = v ? opTankBattery(env, v) : null;
+  return def ? scenarioRadioOf(env, def) : null;
+}
+
+/** Why `side`'s OP tank `vehicleId` may not try to Repair its broken-down radio now (H1.461, C1.22, A9.72), or null. */
+export function opRepairIllegal(env: QueryEnv, side: SideId, vehicleId: PieceId): string | null {
+  const v = env.state.pieces[vehicleId];
+  if (!v || v.side !== side) return 'Not your vehicle';
+  if (env.state.phase !== 'RPh') return 'Not the Rally Phase';
+  const radio = opRadioOf(env, vehicleId);
+  if (!radio) return 'Not an OP tank (ASLRB H1.461)';
+  if (v.loc.kind !== 'hex' || isWreck(v)) return 'The OP tank is not on the map';
+  if (radio.tags[T.malf] !== true) return 'The radio has not broken down';
+  if (radio.tags[T.repairTried]) return 'A repair was already attempted on this radio this turn (ASLRB A9.72)';
+  return null;
+}
 
 function phonesHeldBy(env: QueryEnv, holder: PieceId): Piece[] {
   return Object.values(env.state.pieces)

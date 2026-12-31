@@ -38,7 +38,20 @@ describe('scenario catalogue', () => {
     expect(ids({ text: 'stalingrad' }).length).toBeGreaterThan(1);
     expect(free({ text: 'stalingrad', playableOnly: true })).toEqual(['sk-s18', 'sk-s35']);
     expect(ids({ text: 'german' })).toEqual(ALL_SCENARIOS.filter((s) => s.sides.some((x) => x.name === 'German')).map((s) => s.id));
-    expect(ids({ text: 'german', product: 'demo' })).toEqual(['demo-crossroads', 'demo-gun-line', 'demo-armor', 'asl-testbed', 'asl-testbed-fire', 'asl-testbed-mines', 'asl-testbed-pillbox', 'asl-testbed-vehicles', 'asl-testbed-deploy', 'asl-testbed-movement', 'asl-testbed-shellholes', 'asl-testbed-stacking', 'asl-testbed-british', 'asl-testbed-morale', 'asl-testbed-cc', 'asl-testbed-prisoners', 'asl-testbed-hob', 'asl-testbed-integrity', 'asl-testbed-concealment', 'asl-testbed-search', 'asl-testbed-concealment-vehicles', 'asl-testbed-flame', 'asl-testbed-demolition', 'asl-testbed-smoke', 'asl-testbed-russians', 'asl-testbed-late-war', 'asl-testbed-victory', 'asl-testbed-ordnance', 'asl-testbed-artillery', 'asl-testbed-bombardment', 'asl-testbed-barrage', 'asl-testbed-night', 'asl-testbed-towing']);
+    expect(ids({ text: 'german', product: 'demo' })).toEqual(['demo-crossroads', 'demo-gun-line', 'demo-armor', 'asl-testbed', 'asl-testbed-fire', 'asl-testbed-mines', 'asl-testbed-pillbox', 'asl-testbed-vehicles', 'asl-testbed-deploy', 'asl-testbed-movement', 'asl-testbed-shellholes', 'asl-testbed-stacking', 'asl-testbed-british', 'asl-testbed-morale', 'asl-testbed-cc', 'asl-testbed-prisoners', 'asl-testbed-hob', 'asl-testbed-integrity', 'asl-testbed-concealment', 'asl-testbed-search', 'asl-testbed-concealment-vehicles', 'asl-testbed-flame', 'asl-testbed-demolition', 'asl-testbed-demolition-wreck', 'asl-testbed-smoke', 'asl-testbed-russians', 'asl-testbed-radioless', 'asl-testbed-late-war', 'asl-testbed-victory', 'asl-testbed-ordnance', 'asl-testbed-artillery', 'asl-testbed-bombardment', 'asl-testbed-barrage', 'asl-testbed-night', 'asl-testbed-op-tank', 'asl-testbed-towing', 'asl-testbed-motion', 'asl-testbed-motion-dug-in', 'asl-testbed-motion-overrun', 'asl-testbed-transports', 'asl-testbed-transports-1943', 'asl-testbed-transports-1943-pax', 'asl-testbed-cycles', 'asl-testbed-transports-trailer', 'asl-testbed-cavalry', 'asl-testbed-cavalry-charge', 'asl-testbed-cavalry-german', 'asl-testbed-water', 'asl-testbed-water-cargo', 'asl-testbed-water-cargo-afv', 'asl-testbed-snow', 'asl-testbed-deep-snow', 'asl-testbed-deep-snow-cavalry', 'asl-testbed-deep-snow-wa', 'asl-testbed-mud', 'asl-testbed-extreme-winter']);
     expect(ids({ text: 'nothing matches this' })).toEqual([]);
+  });
+});
+
+describe('scenarioFacts', () => {
+  it('reads a card: sides by the VC, VC type and each side\'s special rules', async () => {
+    const { scenarioById: byId, scenarioFacts: factsOf } = await import('../src/index');
+    const f = factsOf(byId('sk-s35')!);
+    expect(f.attacker.side).not.toBe(f.defender.side);
+    expect(f.attacker.squads).toBeGreaterThan(0);
+    expect(f.vcTypes).toEqual(['building']);
+    expect(f.rules.find((r) => r.key === 'commissar')?.role).toBe('defender');
+    expect(f.rules.find((r) => r.key === 'airSupport')?.role).toBe('attacker');
+    expect([f.oba, f.night]).toEqual([false, false]);
   });
 });

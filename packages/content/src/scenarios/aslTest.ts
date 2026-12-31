@@ -1178,6 +1178,7 @@ export const ASL_TESTBED_VICTORY_SCENARIO: ScenarioDef = {
   notes: [
     'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
     'Victory Points (A26.21-A26.213): a squad or crew two, a HS one, a leader one plus one per negative leadership modifier, a non-vehicular Gun two (even dismantled), a vehicle one plus one for a MA not malfunctioned or disabled, plus one per multiple of five of its strongest AF (FRU), plus two for its inherent crew. Capture (A26.222): a Gun Recovered by the enemy is captured, its CVP to the captor at once, lost if its owner Recovers it back, double at the end of the scenario; destroyed while captured, the captor keeps its normal CVP. A captured crew is two CVP by side record (A20.5).',
+    'Vehicles (A21.2-A21.22, A26.222): each side\'s AFV may be Abandoned and captured by the enemy, its CVP counting as a captured weapon\'s.',
     'Exit with prisoners (A26.23, A20.53): prisoners leaving the map with their Guard through the exit area are Exit VP of the captor, normal during play and double at the end. A Guard with prisoners on a hex of its Friendly Board Edge may escort them off the map in its MPh or APh: it is not eliminated, and its prisoners stay captured (their CVP double at the end).',
   ],
   forces: ASL_TESTBED_SCENARIO.forces.map((f) =>
@@ -1334,7 +1335,13 @@ export const ASL_TESTBED_ORDNANCE_SCENARIO: ScenarioDef = {
       ],
     },
   ],
-  ssr: [],
+  ssr: [
+    {
+      module: 'heroic',
+      params: { side: 'ge', hexes: ['uP1'], rule: 'SSR 1' },
+      text: 'A German leader set up in P1 is heroic (A15.21), marked with a Hero counter: as a Rider he may fire his AFV\'s AAMG (A15.23).',
+    },
+  ],
 };
 
 /**
@@ -1361,7 +1368,7 @@ export const ASL_TESTBED_TOWING_SCENARIO: ScenarioDef = {
   ],
   notes: [
     'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
-    'Gun movement (C10): a Gun is limbered or unlimbered by its crew (a crew, a HS or five SMC, C10.111) in a fire phase (C10.2), pushed with the Manhandling DRM of C10.3, hooked up and unhooked by a Stopped truck or tractor for half (two-thirds for a circled M#) of its MP (C10.11, C10.12), towed at +1 MP a hex (C10.1), and the 3.7cm PaK carried en portee on an Opel truck (C10.5). A vehicle may also be abandoned by its crew and retaken (D5.41, D5.42).',
+    'Gun movement (C10): a Gun is limbered or unlimbered by its crew (a crew, a HS or five SMC, C10.111) in a fire phase (C10.2), pushed with the Manhandling DRM of C10.3, hooked up and unhooked by a Stopped truck or tractor for half (two-thirds for a circled M#) of its MP (C10.11, C10.12), towed at +1 MP a hex (C10.1), and the 3.7cm PaK carried en portee on an Opel truck (C10.5). The SPW 251/1 may also be abandoned by its crew and retaken (D5.41, D5.42); the unarmed trucks have only a Driver, who never leaves them (D5.1).',
   ],
   forces: [
     {
@@ -1389,6 +1396,8 @@ export const ASL_TESTBED_TOWING_SCENARIO: ScenarioDef = {
         { def: 'ge.opel', count: 2 },
         { def: 'ge.sdkfz7', count: 1 },
         { def: 'ge.sdkfz11', count: 1 },
+        // An armed halftrack: its Inherent crew may abandon it and retake it (D5.41, D5.42); the unarmed trucks' Drivers never leave them (D5.1).
+        { def: 'ge.spw2511', count: 1 },
         // With the 9-1, five SMC: a crew for a Gun's movement (C10.111).
         { def: 'ge.L80', count: 4 },
       ],
@@ -1397,6 +1406,605 @@ export const ASL_TESTBED_TOWING_SCENARIO: ScenarioDef = {
   ],
   victoryText: 'The Germans win at game end if they Control at least two Level 1 hill hexes.',
   victory: [{ kind: 'controlHexes', side: 'ge', hexes: TESTBED_HILL_HEXES, atLeast: 2, hexesLabel: 'Level 1 hill hexes' }],
+  ssr: [],
+};
+
+/**
+ * The test bed for vehicles in motion (full ASL D1, D2, D3, D4, D7, D8, D10, D14): board v north of board u, June 1944. A
+ * German panzer company (three PzKpfw IVH as a platoon, one with its optional AAMG, a StuG IIIG, a PzKpfw IIIN, a Marder
+ * III(t)H and a PzKpfw III(Fl), with grenadiers) sets up on board v's hexrows numbered 1-4 and moves first; the Russians
+ * hold board u's village and hill with T-34s (one with an Inexperienced Crew), a KV-1, a T-34/85, a Lend-Lease M3
+ * Medium and Sherman III (both Stabilized, in secret), a 45mm AT Gun with a ZIS-5 truck to tow it, and infantry; the
+ * Germans also field a SPW 251/1. Infantry beneath their AFV may Armored Assault with it (D9.31). Each side has a 9-1 Armor Leader; the
+ * PzKpfw IVH, PzKpfw IIIN and StuG IIIG have Schuerzen. The level-1 hills of both boards (Hull Down), u's buildings and
+ * orchards (Bypass, Bog) and the roads (road rate, Reverse) are what the Chapter D movement rules are tried on; boards u
+ * and v have no walls, gullies or two-level drops, so Abrupt Elevation and Underbelly hits (D4.3) are tried in unit tests
+ * only. Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_MOTION_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-motion',
+  number: 'T29',
+  title: 'T29 Full ASL Test Bed: Vehicles in Motion',
+  place: 'Training ground, Eastern Front',
+  date: '15 June 1944',
+  boards: [
+    { board: 'v', position: '0,0' },
+    { board: 'u', position: '0,1' },
+  ],
+  month: 6,
+  turns: 6,
+  firstSide: 'ge',
+  sides: [
+    // The Russians' Lend-Lease M3 Medium is the U.S. counter: not a captured vehicle.
+    { side: 'ru', name: 'Russian', nationality: 'ru', nationalities: ['ru', 'am'], elr: 3, san: 3, setupFirst: true },
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Vehicles in Motion (D2-D10, D14): the tank platoons, hills, buildings, orchards and roads of boards u and v for Reverse movement, Vehicular Bypass, Excessive Speed Breakdown, Overrun, Hull Down, Bog and wrecks as those rules land.',
+  ],
+  forces: [
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L91', count: 1 },
+        { def: 'ru.L80', count: 1 },
+        { def: 'ru.447', count: 1, withSw: ['ru.MMG'] },
+        { def: 'ru.447', count: 1, withSw: ['ru.LMG'] },
+        { def: 'ru.447', count: 2 },
+        { def: 'ru.228c', count: 1, withSw: ['ru.AT45L'] },
+        { def: 'ru.T34M41', count: 2 },
+        { def: 'ru.KV1M41', count: 1 },
+        { def: 'ru.T3485', count: 1 },
+        // A Lend-Lease M3 Medium (Russian Vehicle Note 49) on its U.S. counter: the 37LL MA and the bow 75 SA (ASLRB D1.34).
+        { def: 'am.M3MT', count: 1 },
+        // A Lend-Lease M4A2 Sherman, its "G" Gyrostabilizer in use (Russian Vehicle Note; ASLRB D11.1).
+        { def: 'ru.ShermanIII', count: 1 },
+        // An unarmed ZIS-5 truck to tow the 45mm AT Gun (ASLRB C10.1); its Driver never leaves it (D5.1).
+        { def: 'ru.ZIS5', count: 1 },
+      ],
+      // A 9-1 Armor Leader (ASLRB D3.4), assigned to one of the Russian AFV after setup.
+      armorLeaders: ['ru.al91'],
+      setup: { kind: 'area', description: 'set up on board u', hexes: hexesWhere('u', { numbered: [1, 10] }) },
+    },
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L91', count: 1 },
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.467', count: 3 },
+        { def: 'ge.pzivh', count: 2 },
+        // One PzKpfw IVH with its optional AAMG (ASLRB D1.84; German Vehicle Listing "Opt2", 1944-45).
+        { def: 'ge.pzivh', count: 1, withSw: ['ge.pzivh.aamg'] },
+        { def: 'ge.stgiiig', count: 1 },
+        { def: 'ge.pziiin', count: 1 },
+        // A partially armored Marder III(t)H (ASLRB D1.22, ★T) and a PzKpfw III(Fl) whose MA is a turret FT (D1.3, D1.8).
+        { def: 'ge.mardiiih', count: 1 },
+        { def: 'ge.pziiifl', count: 1 },
+        // An armed halftrack (ASLRB D1.1): its crew may Abandon it (D5.41), and Infantry may Armored Assault only with an AFV (D9.31).
+        { def: 'ge.spw2511', count: 1 },
+      ],
+      armorLeaders: ['ge.al91'],
+      setup: { kind: 'area', description: 'set up on board v hexes numbered 1-4', hexes: hexesWhere('v', { numbered: [1, 4] }) },
+    },
+  ],
+  victoryText: 'The Germans win at game end if they Control at least three of the seven multi-hex stone buildings of board u on/between hexrows I and P.',
+  victory: [{ kind: 'controlBuildings', side: 'ge', buildings: TESTBED_VC_BUILDINGS, atLeast: 3 }],
+  ssr: [
+    {
+      module: 'gyrostabilizers',
+      params: { side: 'ru', defs: ['am.M3MT', 'ru.ShermanIII'], secret: true, rule: 'SSR 1' },
+      text: 'The Russian M3 Medium and Sherman III have functioning Gyrostabilizers (D11.1), secretly recorded and revealed when first used.',
+    },
+    {
+      module: 'inexperienced-crews',
+      params: { side: 'ru', defs: ['ru.T34M41'], count: 1, rule: 'SSR 2' },
+      text: 'One Russian T-34 M41 has an Inexperienced Crew (D3.45).',
+    },
+    {
+      module: 'schuerzen',
+      params: { side: 'ge', defs: ['ge.pzivh', 'ge.pziiin', 'ge.stgiiig'], rule: 'SSR 3' },
+      text: 'The German PzKpfw IVH, PzKpfw IIIN and StuG IIIG have Schuerzen (D11.2).',
+    },
+    // Start states the dice would otherwise have to give, for play tests: each applies only to what is set up in its hexes.
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ge', hexes: ['vB2'], state: 'crew-broken', rule: 'SSR 4' },
+      text: 'A German vehicle set up in vB2 begins play with its Inherent crew broken inside it (D5.311).',
+    },
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ge', hexes: ['vD3'], state: 'recalled-bogged', rule: 'SSR 5' },
+      text: 'A German AFV set up in vD3 begins play bogged and Recalled (D8.2, D5.34): it is Abandoned at once (D5.341).',
+    },
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ru', hexes: ['uY1'], state: 'burning-wreck', rule: 'SSR 6' },
+      text: 'A Russian vehicle set up in uY1 begins play a burning wreck (C7.6, B25.14).',
+    },
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ge', hexes: ['vF2'], state: 'wreck', rule: 'SSR 7' },
+      text: 'A German vehicle set up in vF2 begins play a wreck (D10.1).',
+    },
+    {
+      module: 'set-up-prisoners',
+      params: { side: 'ge', hexes: ['vF1'], abandoned: true, rule: 'SSR 8' },
+      text: 'German units set up in vF1 begin play as Unarmed units abandoned by the Russians (A20.53).',
+    },
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ru', hexes: ['uC3'], state: 'bogged', rule: 'SSR 9' },
+      text: 'A Russian vehicle set up in uC3 begins play bogged (D8.2).',
+    },
+    {
+      module: 'set-up-immobilized',
+      params: { side: 'ru', hexes: ['uI2'] },
+      text: 'A Russian vehicle set up in uI2 begins play Immobilized (D8.5).',
+    },
+  ],
+};
+
+/**
+ * T29D: T29 with entrenched armor (full ASL D9.3-D9.54, B27.52). The Germans may elect to dig in a PzKpfw IVH at setup
+ * (Dug-In, D9.5: it never moves and its hull is below ground), and the Russians receive a trench that a T-34 may set up
+ * beneath (B27.52, D9.3: an entrenched AFV creates no Hindrance, D9.4). The Germans also have an Armored Cupola (D9.5-D9.53):
+ * a PzKpfw IVH turret (75L, CMG) with AF 8 all round, manned by an Infantry crew, set up as a pillbox would be. Dev fixtures are in
+ * `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_MOTION_DUG_IN_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_MOTION_SCENARIO,
+  id: 'asl-testbed-motion-dug-in',
+  number: 'T29D',
+  title: 'T29D Full ASL Test Bed: Entrenched Armor',
+  notes: [
+    ...(ASL_TESTBED_MOTION_SCENARIO.notes ?? []),
+    'Entrenched armor (D9.3-D9.54): a Dug-In PzKpfw IVH and a T-34 beneath a trench, for their To Hit, TEM, Hindrance and wreck rules.',
+    'Armored Cupola (D9.5-D9.53): an Immobile, always BU turret with a small Target Size, not HD, manned by an Infantry crew; it leaves no wreck.',
+  ],
+  forces: ASL_TESTBED_MOTION_SCENARIO.forces.map((f) => (f.side === 'ge' ? { ...f, units: [...f.units, { def: 'ge.cupola.pzivh', count: 1 }] } : f)),
+  ssr: [
+    ...(ASL_TESTBED_MOTION_SCENARIO.ssr ?? []),
+    {
+      module: 'dig-in',
+      params: { side: 'ge', thDrm: 1, rule: 'SSR 11' },
+      text: 'The German player may elect at setup to dig in a PzKpfw IVH (D9.5): it may never move from its setup hex or change its VCA.',
+    },
+    {
+      module: 'fortifications',
+      params: { side: 'ru', trenches: 1, within: 'setup', rule: 'SSR 12' },
+      text: 'The Russians receive one trench, set up in the Russian setup area; a T-34 may set up beneath it (B27.52).',
+    },
+    {
+      module: 'armored-cupola',
+      params: { side: 'ge', count: 1, turretOf: 'ge.pzivh', af: { front: 8, side: 8, rear: 8 }, crew: 'ge.228c', rule: 'SSR 13' },
+      text: 'The German Armored Cupola (D9.5) has the turret armament and turret type of a PzKpfw IVH (75L MA, CMG), AF 8 on every aspect, and an inherent German Infantry crew.',
+    },
+  ],
+};
+
+/**
+ * T21R: T21 for Radioless AFV and Platoon Movement (full ASL D14). 20 September 1942: Russian Note C leaves the T-34 M41
+ * without a radio "in scenarios set prior to 1943" (D14.1). The Russians have three T-34 M41 onboard (two or three may set up
+ * as a platoon, D14.2; one left alone takes a NTC to move, D14.23) and two more entering on Turn 2 along the east edge (an
+ * offboard radioless AFV uses Platoon Movement if possible, D14.212; radioless AFV may enter on different turns, Q&A to
+ * D14.2), with no Early War Doctrine, so a Human Wave may move with a T-34 by Armored Assault (A25.212, D14.332). The Germans
+ * add a 50L AT Gun with a 2-2-8 crew, the Gun of the D14.22 EX 2. Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_RADIOLESS_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_RUSSIANS_SCENARIO,
+  id: 'asl-testbed-radioless',
+  number: 'T21R',
+  title: 'T21R Full ASL Test Bed: Radioless Armor',
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Radioless armor (D14): the T-34 M41 has no radio before 1943 (Russian Note C). Two or three Russian AFV may form a platoon at setup or at the start of their MPh and then move by Impulses (D14.2, D14.21, D14.3); a radioless AFV alone (or breaking off) at the start of its MPh must pass a NTC to move (D14.23). The Russians may use Human Waves (A25.23) with a T-34 in Armored Assault (D14.332); Early War Doctrine is not in effect.',
+  ],
+  forces: ASL_TESTBED_RUSSIANS_SCENARIO.forces.flatMap((f) =>
+    f.id === 'ge'
+      ? [{ ...f, units: [...f.units, { def: 'ge.228c', count: 1, withSw: ['ge.AT50L'] }] }]
+      : [
+          { ...f, units: [...f.units.filter((u) => u.def !== 'ru.T34M41'), { def: 'ru.T34M41', count: 3 }] },
+          {
+            id: 'ru-tanks',
+            side: 'ru',
+            units: [{ def: 'ru.T34M41', count: 2 }],
+            setup: { kind: 'enter', turn: 2, edge: 'E', description: 'enter on Turn 2 along the east edge' },
+          },
+        ],
+  ),
+  ssr: (ASL_TESTBED_RUSSIANS_SCENARIO.ssr ?? []).filter((r) => r.module !== 'early-war-doctrine'),
+};
+
+/**
+ * T29O: T29 for vehicular Overrun (full ASL D7, A9.74, A12.41, B27.3, C5.64). The Russians also receive three foxholes in
+ * their setup area (a foxhole is +4 TEM against an Overrun, B27.3) and may set up one squad (or its equivalent) HIP (an
+ * Overrun of a Location with no Known enemy waits for the combined PAATC, A12.41). The PzKpfw IVH platoon (base FP 4), the
+ * SPW 251/1 (2) and the PzKpfw III(Fl) (FT only) overrun; the 45mm AT Gun has OVR Prevention. Dev fixtures are in
+ * `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_MOTION_OVERRUN_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_MOTION_SCENARIO,
+  id: 'asl-testbed-motion-overrun',
+  number: 'T29O',
+  title: 'T29O Full ASL Test Bed: Overrun',
+  notes: [
+    ...(ASL_TESTBED_MOTION_SCENARIO.notes ?? []),
+    'Overrun (D7): the German armor overruns Russian infantry in the open, in foxholes and hidden; the Russians answer with OVR Prevention (C5.64) and Reaction Fire (D7.2).',
+  ],
+  ssr: [
+    ...(ASL_TESTBED_MOTION_SCENARIO.ssr ?? []),
+    {
+      module: 'fortifications',
+      params: { side: 'ru', foxholes: 3, within: 'setup', rule: 'SSR 11' },
+      text: 'The Russians receive three 1-squad foxholes, set up in the Russian setup area (B27.1).',
+    },
+    {
+      module: 'hidden-units',
+      params: { side: 'ru', quota: 1, notOpenGround: true, rule: 'SSR 12' },
+      text: 'One Russian squad (or its equivalent) may set up using HIP (A12.3) in a hex that is not Open Ground.',
+    },
+  ],
+};
+
+/**
+ * The test bed for transporting personnel (full ASL D6, D15, and PRC in A7, A8, A11): board w north of board x, June
+ * 1944. The Germans set up on board w with armored halftracks (two SPW 251/1, a SPW 251/sMG with its 2-4-7 HS Passenger
+ * by German Vehicle Note 58, a SPW 250/1, a SPW 251/10), an Opel truck and a PzKpfw IVH to carry Riders (a 4-6-7 and an
+ * 8-1 may set up on it, D6.2); the British hold board x with Universal Carriers (two Carrier A, a Carrier B, a Carrier
+ * C, a Carrier MMG A, a Carrier 3-in MTR), a Churchill VII Crocodile with its fuel trailer, a 15-cwt truck, a 2pdr AT
+ * Gun and infantry. The British move first. A start-state SSR puts a halftrack's Passengers under a BU counter. Dev
+ * fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_TRANSPORTS_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-transports',
+  number: 'T30',
+  title: 'T30 Full ASL Test Bed: Transports',
+  place: 'Training ground, Normandy',
+  date: '20 June 1944',
+  boards: [
+    { board: 'w', position: '0,0' },
+    { board: 'x', position: '0,1' },
+  ],
+  month: 6,
+  turns: 6,
+  firstSide: 'br',
+  sides: [
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 3, setupFirst: true },
+    { side: 'br', name: 'British', nationality: 'br', elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Transports (D6): Passengers in armored halftracks and Carriers, Riders on tanks and trucks, and the fire at and from them (PRC) as those rules land.',
+  ],
+  forces: [
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L91', count: 1 },
+        { def: 'ge.L80', count: 1 },
+        { def: 'ge.467', count: 2, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 3 },
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.spw2511', count: 2 },
+        // German Vehicle Note 58: it starts play with a 2-4-7 HS Passenger (set up aboard it, ASLRB D6.1).
+        { def: 'ge.spw251mg', count: 1 },
+        { def: 'ge.247h', count: 1 },
+        { def: 'ge.spw2501', count: 1 },
+        // A 37L-armed halftrack with a removable AAMG (German Vehicle Note 65; ASLRB D6.631).
+        { def: 'ge.spw25110', count: 1 },
+        { def: 'ge.opel', count: 1 },
+        { def: 'ge.pzivh', count: 1 },
+        // A captured British 15-cwt truck, for a SMC Temporary Driver (ASLRB A21.21, SSR 3).
+        { def: 'br.cwt15', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on board w', hexes: hexesWhere('w', { numbered: [1, 10] }) },
+    },
+    {
+      id: 'br',
+      side: 'br',
+      units: [
+        { def: 'br.L91', count: 1 },
+        { def: 'br.L80', count: 1 },
+        { def: 'br.458', count: 2, withSw: ['br.LMG'] },
+        { def: 'br.458', count: 1, withSw: ['br.PIAT'] },
+        { def: 'br.458', count: 1 },
+        { def: 'br.228c', count: 1, withSw: ['br.AT40L'] },
+        { def: 'br.carra', count: 2 },
+        // Carrier B (an ATR MA, British Vehicle Note Q) and Carrier C (a PIAT from 7/43, British Vehicle Note 64).
+        { def: 'br.carrb', count: 1 },
+        { def: 'br.carrc', count: 1 },
+        { def: 'br.carrmmga', count: 1 },
+        // Its armored fuel trailer for the FT (British Vehicle Note 39; ASLRB C10.4, C10.41).
+        { def: 'br.churcroc', count: 1 },
+        { def: 'br.carr3in', count: 1 },
+        { def: 'br.cwt15', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on board x', hexes: hexesWhere('x', { numbered: [1, 10] }) },
+    },
+  ],
+  victoryText: 'The British win at game end if they Control at least ten hexes of board w numbered 1-5.',
+  victory: [{ kind: 'controlHexes', side: 'br', hexes: hexesWhere('w', { numbered: [1, 5] }), atLeast: 10, hexesLabel: 'board w hexes numbered 1-5' }],
+  ssr: [
+    // Start states the dice would otherwise have to give, for play tests: each applies only to what is set up in its hexes.
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ge', hexes: ['wA2'], state: 'passengers-bu', rule: 'SSR 1' },
+      text: 'A German armored halftrack set up in wA2 begins play with its Passengers beneath a BU counter (D6.62).',
+    },
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ge', hexes: ['wC2'], state: 'crew-abandoned-removed', rule: 'SSR 2' },
+      text: 'A German vehicle set up in wC2 begins play Abandoned, its crew beneath it holding the armament it Removed (D5.4, D6.631).',
+    },
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ge', hexes: ['wE2'], state: 'smc-crew', rule: 'SSR 3' },
+      text: 'A German vehicle set up in wE2 with a German SMC begins play manned by that SMC as its Temporary crew or Driver (A21.21, A21.22).',
+    },
+  ],
+};
+
+/**
+ * T30TR: T30 with a German 75mm PaK 40 and its crew added, for shots at the Churchill Crocodile's armored fuel trailer
+ * (ASLRB C10.41; British Vehicle Notes 38, 39): a trailer is a separate To Hit target at +3, but only through a side Target
+ * Facing of the towing vehicle; a rear hull hit, or a miss by one followed by a dr of 1, strikes it too. Dev fixtures are in
+ * `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_TRANSPORTS_TRAILER_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_TRANSPORTS_SCENARIO,
+  id: 'asl-testbed-transports-trailer',
+  number: 'T30TR',
+  title: 'T30TR Full ASL Test Bed: Shots at a Trailer',
+  notes: [
+    ...(ASL_TESTBED_TRANSPORTS_SCENARIO.notes ?? []),
+    'A German 75mm PaK 40 may fire at the Churchill Crocodile\'s fuel trailer as its own target (+3 To Hit) when it sees the Churchill\'s side (C10.41); a rear hull hit or a miss by one (then a dr of 1) strikes the trailer as well.',
+  ],
+  forces: [
+    { ...ASL_TESTBED_TRANSPORTS_SCENARIO.forces[0]!, units: [...ASL_TESTBED_TRANSPORTS_SCENARIO.forces[0]!.units, { def: 'ge.228c', count: 1, withSw: ['ge.AT75L'] }] },
+    ASL_TESTBED_TRANSPORTS_SCENARIO.forces[1]!,
+  ],
+};
+
+/**
+ * T30D: Riders and Lend-Lease transports in 1943 (full ASL D6.2, D6.22, D6.64; U.S. Multi-Applicable Vehicle Notes E and
+ * Z): board w north of board x, July 1943. The Russians set up on board x with two T-34 M43 to carry Riders (any
+ * nationality may use AFV Riders from 1943, D6.2) and a Lend-Lease M3A1 halftrack, whose Passengers may fire its secondary
+ * AAMG (U.S. Note E) and whose crew carries an inherent Bazooka (U.S. Note Z); the Germans hold board w with a SPW 251/1
+ * and infantry; a third T-34 and a squad enter on Turn 1 along the south edge, the squad as its Riders if the Russian player
+ * wishes. The Russians move first. Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_TRANSPORTS_1943_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_TRANSPORTS_SCENARIO,
+  id: 'asl-testbed-transports-1943',
+  number: 'T30D',
+  title: 'T30D Full ASL Test Bed: Riders and Lend-Lease Transports',
+  place: 'Training ground, Eastern Front',
+  date: '12 July 1943',
+  month: 7,
+  turns: 6,
+  firstSide: 'ru',
+  sides: [
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 3, setupFirst: true },
+    // The Lend-Lease M3A1 is the U.S. counter: not a captured vehicle.
+    { side: 'ru', name: 'Russian', nationality: 'ru', nationalities: ['ru', 'am'], elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Riders (D6.2-D6.24) on T-34s in 1943, and a Lend-Lease M3A1 halftrack (U.S. Vehicle Notes E and Z) with its Passengers.',
+  ],
+  forces: [
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 2 },
+        { def: 'ge.spw2511', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on board w', hexes: hexesWhere('w', { numbered: [1, 10] }) },
+    },
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L91', count: 1 },
+        { def: 'ru.L81', count: 1 },
+        { def: 'ru.447', count: 1, withSw: ['ru.LMG'] },
+        { def: 'ru.447', count: 3 },
+        { def: 'ru.T34M43', count: 2 },
+        { def: 'am.M3A1ht', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on board x', hexes: hexesWhere('x', { numbered: [1, 10] }) },
+    },
+    // An entering force whose squad may come on as Riders of its T-34 (D6.2, D6.3).
+    {
+      id: 'ru-entry',
+      side: 'ru',
+      units: [
+        { def: 'ru.447', count: 1 },
+        { def: 'ru.T34M43', count: 1 },
+      ],
+      setup: { kind: 'enter', turn: 1, edge: 'S', description: 'enter on Turn 1 along the south edge, the squad aboard the T-34 if you wish' },
+    },
+  ],
+  victoryText: 'The Russians win at game end if they Control at least six hexes of board w numbered 1-5.',
+  victory: [{ kind: 'controlHexes', side: 'ru', hexes: hexesWhere('w', { numbered: [1, 5] }), atLeast: 6, hexesLabel: 'board w hexes numbered 1-5' }],
+  ssr: [],
+};
+
+/**
+ * The test bed for horse-drawn transport and Cavalry (full ASL D12, A13): board x north of board t, flat open grain and
+ * roads, August 1941. The Russians set up on board t with two horse-drawn wagons (one to tow the 45mm AT Gun) and
+ * infantry, the Germans on board x with a PzKpfw 35(t), MGs and infantry; the Germans move first. The Horse counters (A13)
+ * join with the Cavalry rules. Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_CAVALRY_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-cavalry',
+  number: 'T31',
+  title: 'T31 Full ASL Test Bed: Horse and Cavalry',
+  place: 'Training ground, Eastern Front',
+  date: '10 August 1941',
+  boards: [
+    { board: 'x', position: '0,0' },
+    { board: 't', position: '0,1' },
+  ],
+  month: 8,
+  turns: 6,
+  firstSide: 'ge',
+  sides: [
+    { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3, san: 3, setupFirst: true },
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Horse-drawn transport (D12) and Cavalry (A13): the wagons spend MF by the Horse Drawn column, may Gallop, and two may combine to tow one Gun (D12.1-D12.4); the Horse counters join with the Cavalry rules.',
+  ],
+  forces: [
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L91', count: 1 },
+        { def: 'ru.L81', count: 1 },
+        { def: 'ru.447', count: 1, withSw: ['ru.MMG'] },
+        { def: 'ru.447', count: 3 },
+        { def: 'ru.228c', count: 1, withSw: ['ru.AT45L'] },
+        { def: 'x.wagon', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up on board t', hexes: hexesWhere('t', { numbered: [1, 10] }) },
+    },
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 2, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 1 },
+        { def: 'ge.pz35t', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on board x hexes numbered 1-4', hexes: hexesWhere('x', { numbered: [1, 4] }) },
+    },
+  ],
+  victoryText: 'The Germans win at game end if they Control at least ten hexes of board t.',
+  victory: [{ kind: 'controlHexes', side: 'ge', hexes: hexesWhere('t', { numbered: [1, 10] }), atLeast: 10, hexesLabel: 'board t hexes' }],
+  ssr: [],
+};
+
+/**
+ * The test bed for Cavalry (full ASL A13): board x north of board t, flat open grain and roads, August 1941. The Russians set
+ * up on board t with squads, a HS and leaders beside their Horse counters (a squad Horse per squad, a HS Horse, a SMC Horse per
+ * leader), the Germans on board x hexes numbered 1-8 with MGs; the Russians move first. A unit mounts in its MPh (A13.31).
+ */
+export const ASL_TESTBED_CAVALRY_CHARGE_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_CAVALRY_SCENARIO,
+  id: 'asl-testbed-cavalry-charge',
+  number: 'T31C',
+  title: 'T31C Full ASL Test Bed: Cavalry',
+  firstSide: 'ru',
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Cavalry (A13): a unit mounts its Horse in the MPh (A13.31) and then moves on 12 MF by the Cavalry column, may Gallop (A13.36) and Charge a Known enemy Location three hexes or more away (A13.6). Mounted, it fires at half FP and is attacked with -2; its Horse is attacked on the ★ Vehicle line (A13.4-A13.511).',
+  ],
+  forces: [
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L91', count: 1 },
+        { def: 'ru.L81', count: 1 },
+        { def: 'ru.447', count: 4 },
+        { def: 'ru.237h', count: 1 },
+        { def: 'x.horse3', count: 4 },
+        { def: 'x.horse2', count: 1 },
+        { def: 'x.horse1', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up on board t, each unit with its Horse counter', hexes: hexesWhere('t', { numbered: [1, 10] }) },
+    },
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up on board x hexes numbered 1-8', hexes: hexesWhere('x', { numbered: [1, 8] }) },
+    },
+  ],
+  victoryText: 'The Russians win at game end if they Control at least six hexes of board x numbered 1-4.',
+  victory: [{ kind: 'controlHexes', side: 'ru', hexes: hexesWhere('x', { numbered: [1, 4] }), atLeast: 6, hexesLabel: 'board x hexes numbered 1-4' }],
+  ssr: [],
+};
+
+/**
+ * The test bed for motorcycles and bicycles (full ASL D15): board x north of board t, flat open ground, grain and roads,
+ * August 1941. The Germans set up on board t hexes numbered 3-10 with two squad cycles and a squad sidecar beside their
+ * motorcycle troops and a squad on foot; the Russians on board t hexes numbered 1-2 with a squad holding a squad bicycle, its
+ * leader beside it, and two squads in the open. The Germans move first. Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_CYCLES_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-cycles',
+  number: 'T30M',
+  title: 'T30M Full ASL Test Bed: Motorcycles and Bicycles',
+  place: 'Training ground, Eastern Front',
+  date: '10 August 1941',
+  boards: [
+    { board: 'x', position: '0,0' },
+    { board: 't', position: '0,1' },
+  ],
+  month: 8,
+  turns: 6,
+  firstSide: 'ge',
+  sides: [
+    { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3, san: 3, setupFirst: true },
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Motorcycles (D15-D15.7): a unit mounts in its MPh for one MF and ¼ of the machine\'s MP (D15.41), rides by the Motorcycle column, may be Pushed off the road (D15.4); a sidecar may Overrun, a cycle only ride through (D15.43); Riders take the fire, not the machine (D15.5). Bicycles (D15.8-D15.85): mounted at no cost, ridden only across road hexsides at half MF; a bicyclist is not locked in Melee (A11.15, A11.71).',
+  ],
+  forces: [
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L81', count: 1 },
+        { def: 'ru.447', count: 1, withSw: ['x.bicycle3'] },
+        { def: 'ru.447', count: 1 },
+        { def: 'ru.447', count: 1, withSw: ['ru.LMG'] },
+      ],
+      setup: { kind: 'area', description: 'set up on board t hexes numbered 1-2', hexes: hexesWhere('t', { numbered: [1, 2] }) },
+    },
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L91', count: 1 },
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.467', count: 1 },
+        // A sidecar carries three PP of SW if squad size; a cycle none (D15.2).
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 2 },
+        { def: 'x.cycle3', count: 2 },
+        { def: 'x.sidecar3', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on board t hexes numbered 3-10', hexes: hexesWhere('t', { numbered: [3, 10] }) },
+    },
+  ],
+  victoryText: 'The Germans win at game end if they Control at least six hexes of board t numbered 1-2.',
+  victory: [{ kind: 'controlHexes', side: 'ge', hexes: hexesWhere('t', { numbered: [1, 2] }), atLeast: 6, hexesLabel: 'board t hexes numbered 1-2' }],
   ssr: [],
 };
 
@@ -1609,4 +2217,506 @@ export const ASL_TESTBED_NIGHT_SCENARIO: ScenarioDef = {
   ],
 };
 
-export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_SHELLHOLES_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO, ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO, ASL_TESTBED_FLAME_SCENARIO, ASL_TESTBED_DEMOLITION_SCENARIO, ASL_TESTBED_SMOKE_SCENARIO, ASL_TESTBED_RUSSIANS_SCENARIO, ASL_TESTBED_COMMONWEALTH_SCENARIO, ASL_TESTBED_LATE_WAR_SCENARIO, ASL_TESTBED_VICTORY_SCENARIO, ASL_TESTBED_ORDNANCE_SCENARIO, ASL_TESTBED_ARTILLERY_SCENARIO, ASL_TESTBED_BOMBARDMENT_SCENARIO, ASL_TESTBED_BARRAGE_SCENARIO, ASL_TESTBED_NIGHT_SCENARIO, ASL_TESTBED_TOWING_SCENARIO];
+export const ASL_SCENARIOS: ScenarioDef[] = [ASL_TESTBED_SCENARIO, ASL_TESTBED_FIRE_SCENARIO, ASL_TESTBED_MINES_SCENARIO, ASL_TESTBED_PILLBOX_SCENARIO, ASL_TESTBED_VEHICLES_SCENARIO, ASL_TESTBED_DEPLOY_SCENARIO, ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_SHELLHOLES_SCENARIO, ASL_TESTBED_STACKING_SCENARIO, ASL_TESTBED_BRITISH_SCENARIO, ASL_TESTBED_MORALE_SCENARIO, ASL_TESTBED_CC_SCENARIO, ASL_TESTBED_PRISONERS_SCENARIO, ASL_TESTBED_HOB_SCENARIO, ASL_TESTBED_INTEGRITY_SCENARIO, ASL_TESTBED_CONCEALMENT_SCENARIO, ASL_TESTBED_SEARCH_SCENARIO, ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO, ASL_TESTBED_FLAME_SCENARIO, ASL_TESTBED_DEMOLITION_SCENARIO, ASL_TESTBED_SMOKE_SCENARIO, ASL_TESTBED_RUSSIANS_SCENARIO, ASL_TESTBED_RADIOLESS_SCENARIO, ASL_TESTBED_COMMONWEALTH_SCENARIO, ASL_TESTBED_LATE_WAR_SCENARIO, ASL_TESTBED_VICTORY_SCENARIO, ASL_TESTBED_ORDNANCE_SCENARIO, ASL_TESTBED_ARTILLERY_SCENARIO, ASL_TESTBED_BOMBARDMENT_SCENARIO, ASL_TESTBED_BARRAGE_SCENARIO, ASL_TESTBED_NIGHT_SCENARIO, ASL_TESTBED_TOWING_SCENARIO, ASL_TESTBED_MOTION_SCENARIO, ASL_TESTBED_MOTION_DUG_IN_SCENARIO, ASL_TESTBED_MOTION_OVERRUN_SCENARIO, ASL_TESTBED_TRANSPORTS_SCENARIO, ASL_TESTBED_TRANSPORTS_1943_SCENARIO, ASL_TESTBED_TRANSPORTS_TRAILER_SCENARIO, ASL_TESTBED_CYCLES_SCENARIO, ASL_TESTBED_CAVALRY_SCENARIO, ASL_TESTBED_CAVALRY_CHARGE_SCENARIO];
+
+/**
+ * The test bed for Water Obstacles (full ASL B21, D16): board y, March 1945, with every grain hex a pond one level beneath
+ * the ground (B21.2; SSR redraw at Level -1, drawn with board y's water art). The Germans set up east of hexrow P along
+ * the ponds' banks; the Americans set up west of hexrow M and move first, their amphibians entering along the west edge on
+ * Turn 1 (D16.8). Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_WATER_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-water',
+  number: 'T32',
+  title: 'T32 Full ASL Test Bed: Amphibious',
+  place: 'Training ground, Rhineland',
+  date: '20 March 1945',
+  boards: [{ board: 'y', position: '0,0', art: { overlays: ['grain-water'] } }],
+  month: 3,
+  turns: 6,
+  firstSide: 'am',
+  sides: [
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 3, setupFirst: true },
+    { side: 'am', name: 'American', nationality: 'am', elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Water Obstacles (B21): every grain hex is a pond, one level beneath the surrounding ground (B21.2): a Crest Line where it meets the bank, so a unit IN the water sees only the first hex of each level above it, and a unit on the bank sees INTO the pond only across no other hexside of its level. Only an amphibian enters a pond (B21.4); no Bypass along a pond hexside (A4.3); no rout into it (A10.51); no SMOKE (A24.1) and no Fortification (B21.5) in it.',
+  ],
+  forces: [
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L80', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 2 },
+        { def: 'ge.228c', count: 1, withSw: ['ge.AT75L'] },
+        { def: 'ge.kfz120', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on/east of hexrow Q', hexes: hexesWhere('y', { rows: ['Q', 'GG'] }) },
+    },
+    {
+      id: 'am',
+      side: 'am',
+      units: [
+        { def: 'am.L81', count: 1 },
+        { def: 'am.666', count: 3 },
+        { def: 'am.666', count: 1, withSw: ['am.BAZ45'] },
+        { def: 'am.LVT4', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on/west of hexrow L', hexes: hexesWhere('y', { rows: ['A', 'L'] }) },
+    },
+    {
+      id: 'am-swim',
+      side: 'am',
+      units: [
+        { def: 'am.M4dd', count: 2 },
+        { def: 'am.DUKW', count: 2 },
+      ],
+      setup: { kind: 'enter', turn: 1, edge: 'W', description: 'enter on Turn 1 along the west edge (D16.8)' },
+    },
+  ],
+  victoryText: 'The Americans win at game end if they Control at least six hexes on/east of hexrow X.',
+  victory: [{ kind: 'controlHexes', side: 'am', hexes: hexesWhere('y', { rows: ['X', 'GG'] }), atLeast: 6, hexesLabel: 'hexes on/east of hexrow X' }],
+  ssr: [
+    { module: 'redraw-terrain', params: { terrain: { grain: 'pond' }, elevation: -1 }, text: 'Every grain hex is a pond (B21.13), one level beneath the surrounding terrain (B21.2).' },
+    { module: 'water', params: {}, text: 'The ponds are not fordable (B21.13): a vehicle eliminated in one leaves no wreck.' },
+  ],
+};
+
+/** Board t's road from C3 to N3, along the north edge of the board: plowed in the Deep Snow variant (E3.733). */
+export const T33_PLOWED_ROAD = ['tC3', 'tD2', 'tE2', 'tF1', 'tG2', 'tH1', 'tI1', 'tJ1', 'tK2', 'tL2', 'tM3', 'tN3'];
+
+/**
+ * The test bed for snow and Aerosans (full ASL E3.72, D17, D12.5): board x north of board t (T31's geometry), January 1943,
+ * Ground Snow under an overcast sky (drawn with the winter art). The Germans hold board x with a foxhole, a trench and a
+ * Wire counter; the Russians set up on board t and move first. Variants: T33D Deep Snow with a plowed road and two Drifts,
+ * T33M Mud, T33X Extreme Winter. Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_SNOW_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SCENARIO,
+  id: 'asl-testbed-snow',
+  number: 'T33',
+  title: 'T33 Full ASL Test Bed: Winter Aerosans',
+  place: 'Training ground, Eastern Front',
+  date: '20 January 1943',
+  boards: [
+    { board: 'x', position: '0,0' },
+    { board: 't', position: '0,1' },
+  ],
+  month: 1,
+  turns: 6,
+  firstSide: 'ru',
+  weather: { sky: 'overcast', ground: 'snow', wind: { from: 'NW', force: 'breeze' } },
+  sides: [
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 3, setupFirst: true },
+    { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Ground Snow (E3.72): EC are Wet; Infantry pay one more MF per level changed and have no road bonus; vehicles pay at least one MP per road hex, and every non-tracked vehicle one more MP per hexside; Blazes spread only across building and woods symbols; Entrenching +2; Water Obstacles freeze (B21.6).',
+  ],
+  forces: [
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L80', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 3 },
+        { def: 'ge.228c', count: 1, withSw: ['ge.AT37L'] },
+        { def: 'ge.pziiin', count: 1 },
+        { def: 'ge.opel', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on board x', hexes: hexesWhere('x', { numbered: [1, 10] }) },
+    },
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L81', count: 1 },
+        { def: 'ru.447', count: 4 },
+        { def: 'ru.NKL26', count: 2 },
+        { def: 'ru.RF8GAZ98', count: 1 },
+        { def: 'x.sledge', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up on board t', hexes: hexesWhere('t', { numbered: [1, 10] }) },
+    },
+  ],
+  victoryText: 'The Russians win at game end if they Control at least six hexes of board x.',
+  victory: [{ kind: 'controlHexes', side: 'ru', hexes: hexesWhere('x', { numbered: [1, 10] }), atLeast: 6, hexesLabel: 'board x hexes' }],
+  ssr: [
+    {
+      module: 'fortifications',
+      params: { side: 'ge', foxholes: 2, trenches: 1, wire: 1, within: 'setup', rule: 'SSR 1' },
+      text: 'The Germans receive two squads of foxhole capacity, one trench and one Wire counter, set up in the German setup area, hidden or open per A12.33.',
+    },
+  ],
+};
+
+/** T33D: T33 in Deep Snow (E3.73), with board t's north road plowed and two Drifts on board x (E3.75). */
+export const ASL_TESTBED_DEEP_SNOW_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SNOW_SCENARIO,
+  id: 'asl-testbed-deep-snow',
+  number: 'T33D',
+  title: 'T33D Full ASL Test Bed: Deep Snow and Drifts',
+  weather: { sky: 'overcast', ground: 'deepSnow', wind: { from: 'NW', force: 'breeze' } },
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Deep Snow (E3.73): EC are Snow; Infantry pay ½ MF more per hexside (not into woods, buildings or rubble, nor across a plowed road hexside) besides Ground Snow\'s level-change MF; the road bonus only along plowed roads; brush is Open Ground; HE attacks in Open Ground +1 TEM, their Residual FP one column lower; minefields +1, A-P at half FP, A-T one factor less; tracked vehicles pay one MP more per hexside, non-tracked two (one along a plowed road), at least one MP per road hex; no SMOKE outside buildings (E3.734); a vehicle entering a hex off a plowed road chances the secret Bog DR (D8.23).',
+    'Drifts (E3.75): crossing a Drift hexside takes all a unit\'s MF/MP, and a vehicle a Bog Check with the Deep Snow DRM (bogged, it stays in the hex with the Drift counter); a Drift is a hedge hexside and is never Bypassed.',
+  ],
+  ssr: [
+    ...ASL_TESTBED_SNOW_SCENARIO.ssr,
+    { module: 'plowed-roads', params: { hexes: T33_PLOWED_ROAD }, text: 'The road of board t from C3 to N3 is plowed (E3.733).' },
+    { module: 'drifts', params: { hexsides: [['xCC4', 'xCC5'], ['xFF5', 'xFF6']] }, text: 'Drifts lie on the CC4-CC5 and FF5-FF6 hexsides of board x (E3.75).' },
+  ],
+};
+
+/**
+ * T33DW: T33D with a third Drift on the CC4-DD4 hexside, beside board x's wooden building in DD4. A Drift is a hedge for
+ * Wall Advantage (E3.752, B9.32), and a unit in a building (TEM +2, more than the hedge's +1) claims WA over it by choice
+ * rather than by force (B9.323): T33D's Drift hexes are all Open Ground, where WA is mandatory.
+ */
+export const ASL_TESTBED_DEEP_SNOW_WA_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_DEEP_SNOW_SCENARIO,
+  id: 'asl-testbed-deep-snow-wa',
+  number: 'T33DW',
+  title: 'T33DW Full ASL Test Bed: Wall Advantage at a Drift',
+  notes: [
+    ...(ASL_TESTBED_DEEP_SNOW_SCENARIO.notes ?? []),
+    'A third Drift lies on the CC4-DD4 hexside, beside the wooden building of DD4: a unit there may claim Wall Advantage over the Drift (a hedge, E3.752) in its RPh, but need not (B9.32, B9.323).',
+  ],
+  ssr: [
+    ...ASL_TESTBED_SNOW_SCENARIO.ssr,
+    { module: 'plowed-roads', params: { hexes: T33_PLOWED_ROAD }, text: 'The road of board t from C3 to N3 is plowed (E3.733).' },
+    { module: 'drifts', params: { hexsides: [['xCC4', 'xCC5'], ['xFF5', 'xFF6'], ['xCC4', 'xDD4']] }, text: 'Drifts lie on the CC4-CC5, FF5-FF6 and CC4-DD4 hexsides of board x (E3.75).' },
+  ],
+};
+
+/** T33M: T33 in Mud (E3.6), March 1943. Aerosans move only on snow (D17.2). */
+export const ASL_TESTBED_MUD_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SNOW_SCENARIO,
+  id: 'asl-testbed-mud',
+  number: 'T33M',
+  title: 'T33M Full ASL Test Bed: Mud',
+  date: '20 March 1943',
+  month: 3,
+  weather: { sky: 'overcast', ground: 'mud', wind: { from: 'NW', force: 'breeze' } },
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Mud (E3.6): EC are Mud; ½ MF (one MP) more per Open Ground hexside; no road bonus on unpaved roads, which are Open Ground; HE attacks in Open Ground +1 TEM, their Residual FP one column lower; Entrenching +1; Manhandling +3; no SMOKE outside buildings (E3.734); Blazes spread only across building, woods, brush, grain or in-season orchard symbols; a vehicle entering a hex chances the secret Bog DR (D8.23).',
+  ],
+};
+
+/**
+ * T33X: T33 in Extreme Winter (E3.74) with Ground Snow, January 1942, without the Aerosans. The German weapons' B#/X# are
+ * two less (E3.741), German Personnel outside a building suffer Casualty Reduction on an Original Rally DR of 11 (12 already does)
+ * (E3.742), no foxholes are dug (E3.743), and each German vehicle set up onboard not in Motion is Immobilized on a dr of 6
+ * before its first Start (E3.744). The German ELR is one less (E3.741's note).
+ */
+export const ASL_TESTBED_EXTREME_WINTER_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_SNOW_SCENARIO,
+  id: 'asl-testbed-extreme-winter',
+  number: 'T33X',
+  title: 'T33X Full ASL Test Bed: Extreme Winter',
+  date: '20 January 1942',
+  month: 1,
+  sides: [
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 2, san: 3, setupFirst: true },
+    { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'Extreme Winter (E3.74) with Ground Snow: EC are Snow. Before April 1942 the Axis weapons\' B#/X# are two less (Russians before April 1941: one less) [EXC: DC]; Axis Personnel (Russians before April 1941) outside a building or pillbox suffer Casualty Reduction on an Original Rally DR of 11 (12 already does); no foxholes may be dug; the Axis Scenario Defender makes a dr for each motorized vehicle set up onboard and not in Motion before its first Start MP: on a 6 it is Immobilized.',
+  ],
+  forces: [
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L80', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 2 },
+        { def: 'ge.228c', count: 1, withSw: ['ge.AT37L'] },
+        { def: 'ge.pz35t', count: 1 },
+        { def: 'ge.opel', count: 1 },
+      ],
+      setup: { kind: 'area', description: 'set up on board x', hexes: hexesWhere('x', { numbered: [1, 10] }) },
+    },
+    {
+      id: 'ru',
+      side: 'ru',
+      units: [
+        { def: 'ru.L81', count: 1 },
+        { def: 'ru.447', count: 1, withSw: ['ru.LMG'] },
+        { def: 'ru.447', count: 4 },
+        { def: 'x.sledge', count: 2 },
+      ],
+      // Entering from offboard makes the Germans the Scenario Defender (Index), whom E3.744 names.
+      setup: { kind: 'enter', turn: 1, edge: 'S', description: 'enter on Turn 1 along the south edge of board t' },
+    },
+  ],
+  ssr: [
+    {
+      module: 'fortifications',
+      params: { side: 'ge', trenches: 1, wire: 1, within: 'setup', rule: 'SSR 1' },
+      text: 'The Germans receive one trench and one Wire counter, set up in the German setup area, hidden or open per A12.33.',
+    },
+    { module: 'extreme-winter', params: {}, text: 'Extreme Winter (E3.74) is in effect.' },
+  ],
+};
+
+/**
+ * T31G: T31C with German Cavalry and a German Gun. The Germans hold board x with two squads and a leader beside their squad
+ * Horses (A13.1: they may set up mounted, and a mounted squad Deploys in their RPh, A13.32) and a 37mm AT Gun with its
+ * crew, whose Infantry must use OVR Prevention against Cavalry entering its hex (A13.351, C5.64).
+ */
+export const ASL_TESTBED_CAVALRY_GERMAN_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_CAVALRY_CHARGE_SCENARIO,
+  id: 'asl-testbed-cavalry-german',
+  number: 'T31G',
+  title: 'T31G Full ASL Test Bed: German Cavalry and Gun',
+  notes: [
+    ...(ASL_TESTBED_CAVALRY_CHARGE_SCENARIO.notes ?? []),
+    'The Germans have Cavalry too: a mounted squad may Deploy in the RPh, the new HS taking a HS Horse of its own (A1.31, A13.32). A Gun\'s crew uses OVR Prevention against Cavalry entering its Location (A13.351, C5.64).',
+  ],
+  forces: [
+    ASL_TESTBED_CAVALRY_CHARGE_SCENARIO.forces[0]!,
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.L81', count: 1 },
+        { def: 'ge.L91', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 4 },
+        { def: 'ge.228c', count: 1, withSw: ['ge.AT37L'] },
+        { def: 'x.horse3', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up on board x hexes numbered 1-8, each Cavalry unit with its Horse counter', hexes: hexesWhere('x', { numbered: [1, 8] }) },
+    },
+  ],
+};
+
+/**
+ * T32L: T32 with cargo for the amphibians. The Americans add a 57mm AT Gun with its crew and a Jeep to load on the LVT4 (U.S.
+ * Vehicle Note 51), and a squad entering with the swimming force to ride a DUKW in as its Passenger (D16.8, D6.1).
+ */
+export const ASL_TESTBED_WATER_CARGO_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_WATER_SCENARIO,
+  id: 'asl-testbed-water-cargo',
+  number: 'T32L',
+  title: 'T32L Full ASL Test Bed: Amphibious Cargo',
+  notes: [
+    ...(ASL_TESTBED_WATER_SCENARIO.notes ?? []),
+    'Cargo: the LVT4 carries a Gun or a Jeep as well as Personnel (U.S. Vehicle Note 51), and a DUKW swims in with a squad aboard as its Passenger.',
+  ],
+  forces: [
+    ASL_TESTBED_WATER_SCENARIO.forces[0]!,
+    { ...ASL_TESTBED_WATER_SCENARIO.forces[1]!, units: [...ASL_TESTBED_WATER_SCENARIO.forces[1]!.units, { def: 'am.228c', count: 1, withSw: ['am.AT57L'] }, { def: 'am.Jeep', count: 1 }] },
+    { ...ASL_TESTBED_WATER_SCENARIO.forces[2]!, units: [...ASL_TESTBED_WATER_SCENARIO.forces[2]!.units, { def: 'am.666', count: 1 }] },
+  ],
+};
+
+/**
+ * T27T: T27's boards in late 1944 with an OP tank on each side (ASLRB H1.46, C1.6 EXC). The German PzKpfw IV OP (a PzKpfw IVJ,
+ * H1.462) carries the radio of a 150mm battery and Observes Buttoned Up with no penalty; the British Cromwell OP (H1.4641) the
+ * radio of an 88mm (25-pounder) battery, +1 to its Accuracy dr while BU, its MA a 4 FP CMG with ROF 1 and no 75mm Gun, plus
+ * its BMG and a 4 FP AAMG (H1.464). Each tank's inherent Observer may leave it as an 8-0 leader and re-enter it (H1.461).
+ */
+export const ASL_TESTBED_OP_TANK_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_ARTILLERY_SCENARIO,
+  id: 'asl-testbed-op-tank',
+  number: 'T27T',
+  title: 'T27T Full ASL Test Bed: OP Tanks',
+  place: 'Training ground, North-West Europe',
+  date: '20 September 1944',
+  month: 9,
+  sides: [
+    { side: 'br', name: 'British', nationality: 'br', elr: 3, san: 3, setupFirst: true },
+    { side: 'ge', name: 'German', nationality: 'ge', elr: 3, san: 3 },
+  ],
+  notes: [
+    'Development test bed for the Full ASL rules: not a historical scenario, and not balanced.',
+    'OP tanks (H1.46): each side\'s battery is called by the inherent Observer of its OP tank, using the tank\'s radio as a radio SW that cannot be removed from it. The OP tank Observes Buttoned Up (C1.6 EXC); a non-German OP tank adds +1 to the Accuracy dr while BU. No Radio Contact while it is Stunned, Shocked or Recalled, nor in Motion in the PFPh; after a PFPh call it may not move in the MPh. Its Observer may leave it in its MPh as an 8-0 leader and re-enter it later; while he is out it cannot Observe. A hit on the CE OP tank falls on its Observer instead of the crew.',
+  ],
+  forces: [
+    {
+      id: 'br',
+      side: 'br',
+      units: [
+        { def: 'br.cromivop', count: 1, withSw: ['br.Radio'] },
+        { def: 'br.L91', count: 1 },
+        { def: 'br.457', count: 1, withSw: ['br.LMG'] },
+        { def: 'br.457', count: 2 },
+        { def: 'br.447', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up on board u', hexes: hexesWhere('u', { numbered: [1, 10] }) },
+    },
+    {
+      id: 'ge',
+      side: 'ge',
+      units: [
+        { def: 'ge.pzivj', count: 1, withSw: ['ge.Radio'] },
+        { def: 'ge.L91', count: 1 },
+        { def: 'ge.467', count: 1, withSw: ['ge.MMG'] },
+        { def: 'ge.467', count: 1, withSw: ['ge.LMG'] },
+        { def: 'ge.467', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up on board v hexes numbered 1-8', hexes: hexesWhere('v', { numbered: [1, 8] }) },
+    },
+  ],
+  victoryText: 'The British win at game end if they Control at least three of the seven multi-hex stone buildings of board u on/between hexrows I and P.',
+  victory: [{ kind: 'controlBuildings', side: 'br', buildings: TESTBED_VC_BUILDINGS, atLeast: 3 }],
+  ssr: [
+    {
+      module: 'oba',
+      params: {
+        rule: 'SSR 1',
+        batteries: [
+          { id: 'ge-150', side: 'ge', caliber: 150, ammo: 'normal', radio: 'ge.Radio', opTank: true },
+          { id: 'br-88', side: 'br', caliber: 88, ammo: 'normal', radio: 'br.Radio', opTank: true },
+        ],
+      },
+      text: 'German OBA: one 150+mm battery (Normal ammunition) Observed by the PzKpfw IV OP (H1.462). British OBA: one 80+mm battery (Normal ammunition) Observed by the Cromwell OP (H1.4641).',
+    },
+  ],
+};
+
+ASL_SCENARIOS.push(ASL_TESTBED_WATER_SCENARIO, ASL_TESTBED_SNOW_SCENARIO, ASL_TESTBED_DEEP_SNOW_SCENARIO, ASL_TESTBED_DEEP_SNOW_WA_SCENARIO, ASL_TESTBED_MUD_SCENARIO, ASL_TESTBED_EXTREME_WINTER_SCENARIO, ASL_TESTBED_CAVALRY_GERMAN_SCENARIO, ASL_TESTBED_WATER_CARGO_SCENARIO, ASL_TESTBED_OP_TANK_SCENARIO);
+
+/**
+ * T19W: T19 with a German wreck to attack and Russian flame (ASLRB D10.1, A22, A22.6, A23.6, C7.346). A German vehicle set
+ * up in uS5 begins play a wreck (not burning); the Russians have MOL capability and add a 4-4-7 with a FT, beside T19's DC
+ * holders. A wreck may be attacked as a vehicle: by a Thrown DC (A23.6) even with enemy units in its Location, by a FT and
+ * by a MOL. Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_DEMOLITION_WRECK_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_DEMOLITION_SCENARIO,
+  id: 'asl-testbed-demolition-wreck',
+  number: 'T19W',
+  title: 'T19W Full ASL Test Bed: Flame and Demolition at a Wreck',
+  forces: [
+    ...ASL_TESTBED_DEMOLITION_SCENARIO.forces,
+    { ...ASL_TESTBED_DEMOLITION_SCENARIO.forces.find((f) => f.side === 'ru')!, id: 'ru-ft', units: [{ def: 'ru.447', count: 1, withSw: ['ru.FT'] }] },
+  ],
+  notes: [
+    ...ASL_TESTBED_DEMOLITION_SCENARIO.notes!,
+    'A wreck (D10.1) in uS5, not burning, attacked as a vehicle: by a Thrown DC (A23.6, C7.346), a FT (A22) or a MOL (A22.6). The Russians add a 4-4-7 with a FT and have MOL capability.',
+  ],
+  ssr: [
+    ...ASL_TESTBED_DEMOLITION_SCENARIO.ssr,
+    { module: 'molotov', params: { side: 'ru', rule: 'SSR 5' }, text: 'The Russians have MOL capability (A22.6).' },
+    {
+      module: 'set-up-vehicle-state',
+      params: { side: 'ge', hexes: ['uS5'], state: 'wreck', rule: 'SSR 6' },
+      text: 'A German vehicle set up in uS5 begins play a wreck (D10.1).',
+    },
+  ],
+};
+
+/**
+ * T30DP: T30D with Passengers at work (ASLRB A23.6, C1.6, D6.62; U.S. Vehicle Note Z). The Germans add a 4-6-7 with a DC,
+ * to throw from the SPW 251/1 as its Passenger, and a 9-1 with a radio for a 100+mm battery, to observe from it while it is
+ * CE (C1.6). The Russians add a 2-3-7 half-squad, which with a 4-4-7 fills the M3A1 halftrack's 15 PP (D6.1): no room is
+ * left for its inherent BAZ to take counter form. Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_TRANSPORTS_PASSENGERS_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_TRANSPORTS_1943_SCENARIO,
+  id: 'asl-testbed-transports-1943-pax',
+  number: 'T30DP',
+  title: 'T30DP Full ASL Test Bed: Passengers at Work',
+  notes: [
+    ...(ASL_TESTBED_TRANSPORTS_1943_SCENARIO.notes ?? []),
+    'Passengers at work: a German 4-6-7 may Throw its DC from the SPW 251/1 (A23.6), and a German 9-1 with a radio may call his battery from it while its Passengers are CE (C1.6, D6.62). A Russian 4-4-7 and a 2-3-7 fill the M3A1\'s 15 PP, leaving no room for its inherent BAZ in counter form (U.S. Vehicle Note Z).',
+  ],
+  forces: [
+    ...ASL_TESTBED_TRANSPORTS_1943_SCENARIO.forces,
+    {
+      ...ASL_TESTBED_TRANSPORTS_1943_SCENARIO.forces.find((f) => f.side === 'ge')!,
+      id: 'ge-pax',
+      units: [
+        { def: 'ge.467', count: 1, withSw: ['ge.DC'] },
+        { def: 'ge.L91', count: 1, withSw: ['ge.Radio'] },
+      ],
+    },
+    { ...ASL_TESTBED_TRANSPORTS_1943_SCENARIO.forces.find((f) => f.side === 'ru')!, id: 'ru-pax', units: [{ def: 'ru.237h', count: 1 }] },
+  ],
+  ssr: [
+    ...ASL_TESTBED_TRANSPORTS_1943_SCENARIO.ssr,
+    {
+      module: 'oba',
+      params: { rule: 'SSR 1', batteries: [{ id: 'ge-105', side: 'ge', caliber: 105, ammo: 'normal', radio: 'ge.Radio' }] },
+      text: 'German OBA: one 100+mm battery (Normal ammunition) on the radio.',
+    },
+  ],
+};
+
+/**
+ * T32LA: T32L with AFV cargo (U.S. Vehicle Note 51; British Vehicle Note I). The Americans add a Carrier A (4 tons: an LVT4
+ * carries a vehicle of ≤ 4 tons, for 30 PP) and two M5(a) halftracks (8.5 tons, too heavy for it), one set up with its
+ * optional MA, a U.S. .30-cal MMG as its AAMG, the other without: armed, it has an Inherent crew; bare, only a Driver
+ * (D1.84, D5.1). Dev fixtures are in `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_WATER_CARGO_AFV_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_WATER_CARGO_SCENARIO,
+  id: 'asl-testbed-water-cargo-afv',
+  number: 'T32LA',
+  title: 'T32LA Full ASL Test Bed: AFV Cargo',
+  // The Carrier and the M5(a) are British counters in the American force: not captured vehicles.
+  sides: ASL_TESTBED_WATER_CARGO_SCENARIO.sides.map((s) => (s.side === 'am' ? { ...s, nationalities: ['am', 'br'] } : s)),
+  notes: [
+    ...(ASL_TESTBED_WATER_CARGO_SCENARIO.notes ?? []),
+    'AFV cargo: the LVT4 carries the 4-ton Carrier A (30 PP), but not an M5(a) (8.5 tons; U.S. Vehicle Note 51). One M5(a) has its optional MA, an AAMG with an Inherent crew; the other has none and only a Driver (British Vehicle Note I, D5.1).',
+  ],
+  forces: [
+    ...ASL_TESTBED_WATER_CARGO_SCENARIO.forces,
+    {
+      ...ASL_TESTBED_WATER_CARGO_SCENARIO.forces.find((f) => f.id === 'am')!,
+      id: 'am-afv',
+      units: [
+        { def: 'br.carra', count: 1 },
+        // British Vehicle Note I: the OB gives this one its optional MA (D1.84).
+        { def: 'br.m5a', count: 1, withSw: ['br.m5a.aamg'] },
+        { def: 'br.m5a', count: 1 },
+      ],
+    },
+  ],
+};
+
+/**
+ * T33DC: T33D with Russian Cavalry (ASLRB A13, B26.42, E3.752, A23.6). Two Russian 4-4-7 (one with a DC) set up mounted on
+ * squad Horses on board x, among the Germans: a Drift crossing takes all of a Horse's MF, so no Gallop may follow it (D2.7,
+ * E3.752); Cavalry may not enter a Wire Location (B26.42); a mounted squad may Throw its DC (A23.6). Dev fixtures are in
+ * `packages/content/src/fixtures.ts`.
+ */
+export const ASL_TESTBED_DEEP_SNOW_CAVALRY_SCENARIO: ScenarioDef = {
+  ...ASL_TESTBED_DEEP_SNOW_SCENARIO,
+  id: 'asl-testbed-deep-snow-cavalry',
+  number: 'T33DC',
+  title: 'T33DC Full ASL Test Bed: Cavalry in Deep Snow',
+  notes: [
+    ...(ASL_TESTBED_DEEP_SNOW_SCENARIO.notes ?? []),
+    'Cavalry (A13): two Russian 4-4-7, one with a DC, set up mounted on squad Horses on board x hexes numbered 5-10. A Drift crossing takes all their MF (no Gallop after it, D2.7); they may not enter a Wire Location (B26.42); a mounted squad may Throw its DC (A23.6).',
+  ],
+  forces: [
+    ...ASL_TESTBED_DEEP_SNOW_SCENARIO.forces,
+    {
+      id: 'ru-cavalry',
+      side: 'ru',
+      units: [
+        { def: 'ru.447', count: 1, withSw: ['ru.DC'] },
+        { def: 'ru.447', count: 1 },
+        { def: 'x.horse3', count: 2 },
+      ],
+      setup: { kind: 'area', description: 'set up mounted on board x hexes numbered 5-10', hexes: hexesWhere('x', { numbered: [5, 10] }) },
+    },
+  ],
+};
+
+ASL_SCENARIOS.push(ASL_TESTBED_DEMOLITION_WRECK_SCENARIO, ASL_TESTBED_TRANSPORTS_PASSENGERS_SCENARIO, ASL_TESTBED_WATER_CARGO_AFV_SCENARIO, ASL_TESTBED_DEEP_SNOW_CAVALRY_SCENARIO);

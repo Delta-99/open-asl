@@ -206,6 +206,21 @@ describe('Emplacement (SK4 6.3)', () => {
     });
     expect(mustRout(engine.env(state), state.pieces['b1']!)).toBe(true);
   });
+  it('so does one marked with Intensive Fire: every fire option used up is no bar (SK4 3.6)', () => {
+    // Three hexes off: past the crew's own two-hex range, so only the Gun interdicts.
+    const { engine, state } = makeEngine({
+      scenario: GE_VS_BR,
+      extra,
+      startPhase: 'RtPh',
+      pieces: [
+        { id: 'gc', def: 'ge.228c', side: 'ge', hex: 'yK5', tags: { ownFpForfeit: true } },
+        { id: 'gg', def: 'ge.AT75L', side: 'ge', heldBy: 'gc', tags: { ca: 1, fire: 'final', intensive: true } },
+        { id: 'b1', def: 'br.458', side: 'br', hex: 'yN5', tags: { broken: true } },
+      ],
+    });
+    expect(engine.env(state).query('rout.canInterdict', { interdictor: 'gc', hex: 'yN5' }, false)).toBe(true);
+    expect(mustRout(engine.env(state), state.pieces['b1']!)).toBe(true);
+  });
 });
 
 describe('Gun victory conditions (S13)', () => {

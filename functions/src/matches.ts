@@ -8,6 +8,7 @@ import { COL, COMPUTER_NAME, COMPUTER_OPPONENTS, COMPUTER_UID, RANDOM_SIDE, XP, 
 import { firstDeadline, requirePace } from './lib/clock';
 import { REPLAYS, db, FieldValue, now, stamp } from './lib/app';
 import { requireMember, requireString } from './lib/auth';
+import { requireOwnership } from './lib/entitlements';
 import { drawSide, otherSide, prepareMatchScenario, prepareScenario, replay, requireRuleset, requireSideChoice, rulesetOf, summaryOf } from './lib/scenarios';
 import { balanceSidesOf, hiddenPossible, decodeRecordedAction, isTraining } from '@asl/content';
 import { readUser, requireFree } from './lib/users';
@@ -19,6 +20,9 @@ import { publicResultOf } from './lib/publicResult';
 import { abandonedPatch } from './lib/abandon';
 import { serviceAfter } from './lib/service';
 import { seasonBattleConceded, seasonBattleEnded, seasonBattleVoided, seasonScoreOf } from './season/hooks';
+
+/** A Campaign Game's key for the campaign decorations (absent for a scenario). */
+const campaignOf = (scenario: ScenarioDef) => (scenario.service?.campaignGame ? { campaign: scenario.service.campaignGame } : {});
 
 export const matchRef = (id: string) => db.collection(COL.matches).doc(id) as DocumentReference<MatchDoc>;
 
@@ -82,6 +86,8 @@ export const createMatch = onCall(REPLAYS, async (req) => {
   const mode = req.data?.mode;
   const { scenario, balance, versionHash } = prepareScenario(req.data?.scenarioId, req.data?.balance);
   const ruleset = requireRuleset(auth, scenario, req.data?.rulesetId);
+  // A hotseat game is its owner's: the one account seated proves ownership for the table.
+  await requireOwnership(scenario, uid);
   if (mode !== 'hotseat' && mode !== 'online' && mode !== 'computer') throw new HttpsError('invalid-argument', 'Unknown game mode.');
   const competition: Competition = req.data?.competition === 'friendly' || mode !== 'online' || isTraining(scenario) ? 'friendly' : 'ranked';
   const visibility = matchVisibility(mode, competition, req.data?.visibility);
@@ -140,6 +146,7 @@ export const joinOpenMatch = onCall(REPLAYS, async (req) => {
     if (match.createdBy === uid) throw new HttpsError('failed-precondition', 'You cannot join your own match.');
     const { scenario } = prepareMatchScenario(match);
     requireRuleset(auth, scenario);
+    await requireOwnership(scenario, uid, match.playerIds);
     const me = await readUser(tx, uid);
     requireFree(me.data, 'you');
     const empty = Object.entries(match.seats).find(([, s]) => s === null)?.[0];
@@ -224,7 +231,7 @@ export const leaveMatch = onCall(REPLAYS, async (req) => {
     throw new HttpsError('failed-precondition', `A campaign battle can be conceded once half its Player Turns have been played: from ${from.second ? 'the second Player Turn of ' : ''}Game Turn ${from.turn}.`, { code: 'concede-too-early' });
   }
   // A live online match's seed comes back onto the document when it ends, whatever the ending.
-  const seedBack = usesViews(before) && before.status === 'active' ? { seed: await seedOf(ref, before) } : {};
+  const seedBack = usesViews(before) && (before.status === 'active' || before.status === 'postponed') ? { seed: await seedOf(ref, before) } : {};
   // Set inside the transaction (a closure), so it is a holder rather than a narrowed `let`.
   const scored: { value: ReturnType<typeof applyMatchResult> | null } = { value: null };
   const status = await db.runTransaction(async (tx) => {
@@ -262,7 +269,9 @@ export const leaveMatch = onCall(REPLAYS, async (req) => {
       tx.update(me.ref, { activeMatchId: null, updatedAt: now() });
       return 'cancelled' as const;
     }
-    if (match.status !== 'active') throw new HttpsError('failed-precondition', 'That match is already over.');
+    if (match.status === 'staged') throw new HttpsError('failed-precondition', 'This game has not started: withdraw it from your scheduled games instead.');
+    // A postponed match may be conceded like one under way: it is not over.
+    if (match.status !== 'active' && match.status !== 'postponed') throw new HttpsError('failed-precondition', 'That match is already over.');
     if (outdated) {
       // Void: the recording cannot be continued by anyone, so nobody wins, loses or is penalised.
       // Every player is read before the first write: a transaction may not read after writing.
@@ -337,7 +346,7 @@ export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB'
       // A win over the computer counts toward its decorations; nothing else does (no experience, rating or record). A
       // training scenario counts toward none (`isTraining`).
       const service = mySide && !isTraining(scenario)
-        ? serviceAfter(me.data, { pool: 'bot', scenarioId: match.scenarioId, side: mySide, outcome, reason: result.reason, opponentBalance: !!match.computer && match.balance.includes(match.computer.side) }, stamp())
+        ? serviceAfter(me.data, { pool: 'bot', scenarioId: match.scenarioId, side: mySide, outcome, reason: result.reason, opponentBalance: !!match.computer && match.balance.includes(match.computer.side), ...campaignOf(scenario) }, stamp())
         : null;
       // The campaign reads the decorations as the result left them, and writes them after it.
       const campaign = season ? await seasonBattleEnded(tx, ref.id, match, { ref: me.ref, data: service ? { ...me.data, service: service.service, medals: service.medals } : me.data }, outcome, season) : null;
@@ -452,7 +461,7 @@ export function applyMatchResult(
     // Decorations count ranked matches only. A concession or timeout reaches here only after half the turns.
     const mySide = Object.entries(match.seats).find(([, s]) => s?.uid === uid)![0];
     const service = ranked
-      ? serviceAfter(after, { pool: 'human', scenarioId: match.scenarioId, side: mySide, outcome: won ? 'win' : lost ? 'loss' : 'draw', reason: outcome.reason, opponentBalance: balanceSidesOf(match.balance).some((s) => s !== mySide) }, stamp())
+      ? serviceAfter(after, { pool: 'human', scenarioId: match.scenarioId, side: mySide, outcome: won ? 'win' : lost ? 'loss' : 'draw', reason: outcome.reason, opponentBalance: balanceSidesOf(match.balance).some((s) => s !== mySide), ...campaignOf(scenario) }, stamp())
       : null;
     if (service) awards[uid] = service.awards;
     const { email: _e, gravatarHash: _g, displayName: _d, photoURL: _p, createdAt: _c, lastSeenAt: _l, medals, service: _s, ...stats } = after;

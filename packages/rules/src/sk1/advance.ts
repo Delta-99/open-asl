@@ -9,6 +9,11 @@ declare module '@asl/engine' {
      * normal MPh/APh capabilities"; SK4 3.3: only Good Order units exiting as part of the VC). The scenario rules answer.
      */
     'advance.exitIllegal': { ctx: { units: PieceId[]; to: HexId; side: SideId }; value: string | null };
+    /**
+     * Whether an offboard unit due to enter this Player Turn may stay off and enter later: the card's "on or after" entry.
+     * Full ASL: a DD tank or unarmored amphibian always may (ASLRB D16.8).
+     */
+    'entry.mayEnterLater': { ctx: { unit: PieceId }; value: boolean };
     /** Why a unit may not advance in the APh (SK2: manhandlers, Gun possessors), or null. */
     'unit.cannotAdvance': { ctx: { unit: PieceId }; value: string | null };
     /**
@@ -135,10 +140,17 @@ function advanceIllegal(env: QueryEnv, a: { units: PieceId[]; to: LocId; side: s
   return actionIllegal(env, a.units) ?? env.query('advance.illegal', { units: a.units, to: a.to, side: a.side, ...(a.beneath !== undefined ? { beneath: a.beneath } : {}) }, null);
 }
 
+/**
+ * (ctx, unit) => void — a unit due to enter this Player Turn has not: eliminated (SK1 3.3; ASLRB A2.5). A Campaign Game
+ * keeps it off-map, Retained.
+ */
+export const ENTRY_MISSED = 'sk1.entry.missed';
+export type EntryMissedFn = (ctx: Ctx, unit: PieceId) => void;
+
 /** Whether an entering unit the card lets enter "on/after" its turn may still enter on a later Player Turn (ASLRB A2.5). */
 export function mayEnterLater(env: QueryEnv, p: Piece): boolean {
   const setup = statics(env).scenario.forces[p.tags['force'] as number]?.setup;
-  return setup?.kind === 'enter' && !!setup.orLater;
+  return env.query('entry.mayEnterLater', { unit: p.id }, setup?.kind === 'enter' && !!setup.orLater);
 }
 
 export const advanceModule: RuleModule = {
@@ -148,6 +160,7 @@ export const advanceModule: RuleModule = {
   requires: ['sk1.movement', 'common.turn'],
   install(r) {
     r.procedure<PaatcFn>(AP.paatc, () => () => true);
+    r.procedure<EntryMissedFn>(ENTRY_MISSED, () => (ctx, unit) => ctx.emit('piece.eliminated', { id: unit, reason: 'failed to enter' }));
     r.procedure<AdvanceEnterFn>(AP.enter, () => (ctx, a) => advanceEnter(ctx, a));
     r.procedure<AdvanceExitFn>(AP.exit, () => () => {});
     r.on<{ phase: string }>({
@@ -171,7 +184,7 @@ export const advanceModule: RuleModule = {
           .filter((x) => x.side === ctx.state.attacker && x.loc.kind === 'offboard' && x.tags['entryTurn'] === ctx.state.turn)
           .sort(byId)) {
           if (mayEnterLater(ctx, p)) setTags(ctx, p.id, { entryTurn: ctx.state.turn + 1 });
-          else ctx.emit('piece.eliminated', { id: p.id, reason: 'failed to enter' });
+          else ctx.proc<EntryMissedFn>(ENTRY_MISSED)(ctx, p.id);
         }
       },
     });
@@ -269,7 +282,8 @@ function advanceEnter(ctx: Ctx, a: AdvanceAction) {
     return;
   }
   const enemy = otherSide(ctx.state, a.side);
-  const afv = vehiclesAt(ctx, a.to, enemy, true)[0];
+  // Only a *manned* AFV calls for a PAATC (A11.6): an Abandoned one (full ASL D5.41) has no crew.
+  const afv = vehiclesAt(ctx, a.to, enemy, true).filter((v) => v.tags['abandoned'] !== true)[0];
   // Each MMC rolls in turn and, passing, must enter; a failure pins it where it stands (the leader may still advance).
   const units = a.units.filter((id) => !(afv && mmc(ctx, pieceOf(ctx, id))) || ctx.proc<PaatcFn>(AP.paatc)(ctx, id, afv.id, 'advance'));
   if (units.length === 0) {

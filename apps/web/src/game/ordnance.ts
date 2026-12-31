@@ -1,5 +1,9 @@
 import type { HexId, PieceId, QueryEnv, SideId } from '@asl/engine';
 import {
+  underbellyCrossing,
+  hasTrailer,
+  trailerState,
+  isVisibleTo,
   caAimHex,
   AMMO_NAME,
   canisterFp,
@@ -25,9 +29,10 @@ import {
   spottedDirectorIllegal,
   personnelAt,
   pieceLabel,
-  inCoveredArc,
   latwBackblast,
   nearestSpine,
+  pieceCovers,
+  pieceNearestSpine,
   shotOutlook,
   shotWeaponOf,
   statics,
@@ -81,6 +86,16 @@ export function shotAmmo(env: QueryEnv, gunId: PieceId, targetType: TargetType, 
   return ammo ?? (targetType === 'VTT' && d.ammo.ap && !d.latw ? 'AP' : defaultAmmo(env, g, d));
 }
 
+/**
+ * The ammunition named on a Gun Duel answer (ASLRB C2.2401): the shot's own, else what the unannounced shot fires as the
+ * engine reads it (`shotAmmo`), IFE for Infantry Fire Equivalent; none for an attack on the IFT or a PF.
+ */
+export function gunDuelAmmo(env: QueryEnv, shot: { weapon: PieceId; targetType: TargetType; ammo?: AmmoKind } | undefined): string {
+  if (!shot) return '';
+  if (shot.targetType === 'IFE') return 'IFE';
+  return shotAmmo(env, shot.weapon, shot.targetType, shot.ammo) ?? shot.ammo ?? '';
+}
+
 /** The hex a Gun stands in (its manning unit's when held). */
 export function gunHexOf(env: QueryEnv, gunId: PieceId): HexId | null {
   const g = env.state.pieces[gunId];
@@ -113,13 +128,17 @@ export function caChangeFor(env: QueryEnv, gunId: PieceId, target: HexId, helper
   const g = env.state.pieces[gunId];
   // A target named by its Location (a cave, ASLRB G11; an upper level) is turned to as its hex.
   const from = at ? map.hex(hexOfLoc(at)) : undefined;
-  // Its own hex during the enemy MPh: turned to the hexside the mover came in through (SK4 3.2.4, `caAimHex`).
-  const to = at && g ? map.hex(caAimHex(env, hexOfLoc(at), target, g.side)) : undefined;
-  if (!from || !g || !to) return null;
+  // Its own hex: where a rule aims it (`ordnance.ownHexAim`), else during the enemy MPh the hexside the mover came in
+  // through (SK4 3.2.4, `caAimHex`); judged with the piece's own arcs (full ASL: a vehicle in Bypass, ASLRB D2.32), as the
+  // engine judges the shot.
+  const own = at && g && hexOfLoc(at) === hexOfLoc(target) ? env.query('ordnance.ownHexAim', { weapon: gunId, side: g.side }, null) : null;
+  const aimHex = at && g ? (own && map.hex(own) ? own : caAimHex(env, hexOfLoc(at), target, g.side)) : undefined;
+  const to = aimHex ? map.hex(aimHex) : undefined;
+  if (!from || !g || !to || !aimHex) return null;
   // A Light Mortar or other SW has no Covered Arc to turn (SK4 4.5); nor a mortar a lone SMC fires as a light mortar (C9.2).
   if (shotWeaponOf(env, g)?.light || env.query('ordnance.asLightMortar', { weapon: gunId, ...(helper !== undefined ? { helper } : {}) }, false)) return null;
-  if (inCoveredArc(from.cube, coveredArc(g), to.cube)) return null;
-  return nearestSpine(from.cube, coveredArc(g), to.cube);
+  if (pieceCovers(env, gunId, from.cube, coveredArc(g), to.cube, aimHex)) return null;
+  return pieceNearestSpine(env, gunId, from.cube, coveredArc(g), to.cube, aimHex);
 }
 
 /** "N5 / O5": the two hexes a Gun's hexspine points between, for naming a Covered Arc. */
@@ -166,6 +185,61 @@ export interface ShotOption {
   spotter?: PieceId;
   /** Full ASL: the shot credited one MP of the moving vehicle's Location, for a series at a worse Case J (ASLRB C6.17). */
   mpSplit?: true;
+  /** Full ASL: the firing vehicle's Armor Leader directs the shot (ASLRB D3.44; `armorLeaderShotOptions`). */
+  armorLeader?: true;
+  /** Full ASL: an Underbelly Hit attempt at an AFV crossing a wall or bocage hexside (ASLRB D4.3; `underbellyShotOptions`). */
+  underbelly?: true;
+  /** Full ASL: the shot aims at the trailer the target vehicle tows (ASLRB C10.41; `trailerShotOptions`). */
+  trailer?: true;
+}
+
+/**
+ * Defensive First Fire at an AFV crossing a wall or bocage hexside (full ASL, ASLRB D4.3): each Vehicle Target Type shot
+ * (and its Deliberate Immobilization twin, D4.31) again as an Underbelly Hit attempt, greyed with the engine's reason when
+ * the Gun may not make one (beyond six hexes of the hex entered, higher than it, outside the AFV's VCA). Listed only while
+ * an AFV is crossing such a hexside.
+ */
+export function underbellyShotOptions(env: QueryEnv, gunId: PieceId, mode: FireMode, options: ShotOption[]): ShotOption[] {
+  const g = env.state.pieces[gunId];
+  const ms = moveState(env);
+  if (!g || !ms?.hex || (mode !== 'first' && mode !== 'subsequentFirst') || !underbellyCrossing(env)) return options;
+  const ca = caChangeFor(env, gunId, ms.hex);
+  const out: ShotOption[] = [];
+  for (const o of options) {
+    out.push(o);
+    if (o.type !== 'VTT' || o.mpSplit) continue;
+    const shot = { weapon: gunId, target: ms.hex, targetType: 'VTT' as const, ...(o.ammo ? { ammo: o.ammo } : {}), ...(ca !== null ? { ca } : {}), ...(o.deliberateImmobilization ? { deliberateImmobilization: true as const } : {}), underbelly: true as const };
+    const why = o.available ? env.query('ordnance.illegal', { shot, mode, side: g.side, moving: ms.units }, null) : null;
+    out.push({
+      ...o,
+      underbelly: true,
+      label: t('game.ordnance.underbelly', { shot: o.label }),
+      hint: !o.available ? o.hint : why ? humanize(env, why) : t('game.ordnance.underbellyHint'),
+      available: o.available && !why,
+    });
+  }
+  return out;
+}
+
+/**
+ * Full ASL (ASLRB C10.41): each Vehicle Target Type shot again aimed at the trailer an enemy vehicle tows (+3, through a side
+ * Target Facing only), listed while the firer's side sees such a vehicle with a trailer that can still be hit, and only for
+ * Direct Fire ordnance (no mortar, no MG). Whether the target allows it (its side Target Facing, Hull Down, a destroyed trailer)
+ * is told when it is aimed at, or at once against a moving vehicle (`caseJShotLimits`).
+ */
+export function trailerShotOptions(env: QueryEnv, gunId: PieceId, options: ShotOption[]): ShotOption[] {
+  const g = env.state.pieces[gunId];
+  const d = g ? shotWeaponOf(env, g) : null;
+  if (!g || !d || statics(env).scenario.ruleset !== 'full-asl' || d.type === 'MTR' || d.type === 'MG') return options;
+  const towing = Object.values(env.state.pieces).some((p) => p.side !== g.side && p.loc.kind === 'hex' && hasTrailer(env, p) && p.tags['wreck'] !== true && trailerState(p) !== 'destroyed' && isVisibleTo(env, p, g.side));
+  if (!towing) return options;
+  const out: ShotOption[] = [];
+  for (const o of options) {
+    out.push(o);
+    if (o.type !== 'VTT' || o.deliberateImmobilization || o.underbelly || o.mpSplit) continue;
+    out.push({ ...o, trailer: true, label: t('game.ordnance.trailer', { shot: o.label }), hint: o.available ? t('game.ordnance.trailerHint') : o.hint });
+  }
+  return out;
 }
 
 /**
@@ -181,7 +255,8 @@ export function splitShotOptions(env: QueryEnv, gunId: PieceId, mode: FireMode, 
   for (const o of options) {
     out.push(o);
     if (o.type !== 'VTT' || o.deliberateImmobilization || !o.available) continue;
-    const shot = { weapon: gunId, target: ms.hex, targetType: 'VTT' as const, ...(o.ammo ? { ammo: o.ammo } : {}), mpSplit: true as const };
+    const ca = caChangeFor(env, gunId, ms.hex);
+    const shot = { weapon: gunId, target: ms.hex, targetType: 'VTT' as const, ...(o.ammo ? { ammo: o.ammo } : {}), ...(ca !== null ? { ca } : {}), mpSplit: true as const };
     if (env.query('ordnance.mpSplitIllegal', { shot, mode, side: g.side, moving: ms.units }, 'no')) continue;
     out.push({ ...o, mpSplit: true, label: t('game.ordnance.mpSplit', { shot: o.label }), hint: t('game.ordnance.mpSplitHint') });
   }
@@ -189,26 +264,37 @@ export function splitShotOptions(env: QueryEnv, gunId: PieceId, mode: FireMode, 
 }
 
 /**
- * Defensive First Fire at a moving vehicle: each Vehicle Target Type shot (its "· one MP" twin and its Deliberate
- * Immobilization one too) greyed with the engine's reason when the shot would be refused. The target is the moving
- * vehicle's Location, so the refusal is known before it is picked: in full ASL C6.17 once the weapon's earlier shots there
- * have used the MP the vehicle spent in that Location ("all MF/MP thusly expended ... may be applied in increments to a
- * series of shots"), or a Deliberate Immobilization beyond six hexes (C5.71). `intensive`: the entries declare Intensive Fire.
+ * Defensive First Fire at a moving vehicle: each Vehicle or Infantry Target Type shot (a Vehicle one's "· one MP" twin and its
+ * Deliberate Immobilization one too) greyed with the engine's reason when it would be refused. The target is the moving
+ * vehicle's Location, so the refusal is known before it is picked: the Infantry Target Type at a hex holding only vehicles
+ * (SK4 3.2.4), a PIAT at an adjacent vehicle one level lower whichever way it is aimed (SK4 4.4.5), in full ASL C6.17 once the
+ * weapon's earlier shots there have used the MP the vehicle spent in that Location ("all MF/MP thusly expended ... may be
+ * applied in increments to a series of shots"), or a Deliberate Immobilization beyond six hexes (C5.71). A vehicle outside the
+ * Covered Arc is asked about with the turn the click declares (`caChangeFor`): a Gun may change its CA as it fires (SK4 3.2.4;
+ * ASLRB C5.1), so being outside the arc greys nothing by itself. `intensive`: the entries declare Intensive Fire.
  */
 export function caseJShotLimits(env: QueryEnv, gunId: PieceId, mode: FireMode, options: ShotOption[], intensive: boolean): ShotOption[] {
   const g = env.state.pieces[gunId];
   const ms = moveState(env);
   if (!g || !ms?.vehicle || !ms.hex || (mode !== 'first' && mode !== 'subsequentFirst' && mode !== 'fpf')) return options;
+  // A target outside the Covered Arc is fired at by turning the weapon first (SK4 3.2.4; ASLRB C3.22, C5.1), as the entry
+  // declares it: the shot judged here turns it too.
+  const ca = caChangeFor(env, gunId, ms.hex);
   return options.map((o) => {
-    if (o.type !== 'VTT' || !o.available) return o;
+    // The Area Target Type may yet be Spotted, Canister names its vertex and IFE is a MG's fire: judged where they are aimed.
+    if ((o.type !== 'VTT' && o.type !== 'ITT') || !o.available) return o;
     const shot = {
       weapon: gunId,
       target: ms.hex!,
-      targetType: 'VTT' as const,
+      targetType: o.type,
+      ...(ca !== null ? { ca } : {}),
       ...(o.ammo ? { ammo: o.ammo } : {}),
+      ...(o.backblast !== undefined ? { backblast: o.backblast } : {}),
       ...(intensive ? { intensive: true } : {}),
       ...(o.mpSplit ? { mpSplit: true as const } : {}),
       ...(o.deliberateImmobilization ? { deliberateImmobilization: true as const } : {}),
+      ...(o.underbelly ? { underbelly: true as const } : {}),
+      ...(o.trailer ? { trailer: true as const } : {}),
     };
     const why = env.query('ordnance.illegal', { shot, mode, side: g.side, moving: ms.units }, null);
     return why ? { ...o, available: false, hint: humanize(env, why) } : o;
@@ -288,20 +374,23 @@ export function shotOptions(env: QueryEnv, gunId: PieceId, mode: FireMode): Shot
     // A Bazooka: HEAT on its own To Hit Table, only at Infantry in a building or a Gun (SK4 4.4). From inside a building it
     // takes the Backblast or the +2 To Hit DRM; a PIAT has no Backblast, nor does a PTO hut (SK4 4.4.3, 8.2.1).
     const inBuilding = latwBackblast(env, gunId);
+    // The hint of a shot that takes the Backblast: from a building, or as Desperation (a vehicle, pillbox, cave; C13.81).
+    const backblastKey = inBuilding === 'desperation' ? 'game.ordnance.desperationBackblast' : 'game.ordnance.buildingBackblast';
     const why = ammoUseIllegal(env, g, d, 'HEAT', 'ITT', mode);
     const effect = t('game.ordnance.latwEffect', { toHit: latwToHit(d.latw.th), fp: d.latw.fp, critical: d.latw.fp * 2, removal: latwRemoval(d) });
     if (!inBuilding) out.push({ type: 'ITT', label: t('game.ordnance.heatTable', { type: d.type }), hint: why ?? effect, available: !why });
     else {
-      out.push({ type: 'ITT', backblast: false, label: t('game.ordnance.heatNoBackblast'), hint: why ?? t('game.ordnance.buildingDrm', { effect }), available: !why });
-      out.push({ type: 'ITT', backblast: true, label: t('game.ordnance.heatBackblast'), hint: why ?? t('game.ordnance.buildingBackblast', { effect }), available: !why });
+      // Full ASL Desperation (a pillbox, cave or vehicle: ASLRB C13.8, C13.81): the Backblast attack is the only way.
+      if (inBuilding === 'choice') out.push({ type: 'ITT', backblast: false, label: t('game.ordnance.heatNoBackblast'), hint: why ?? t('game.ordnance.buildingDrm', { effect }), available: !why });
+      out.push({ type: 'ITT', backblast: true, label: t('game.ordnance.heatBackblast'), hint: why ?? t(backblastKey, { effect }), available: !why });
     }
     // At a vehicle: the same To Hit Table, then HEAT To Kill against the Armor Factor struck (SK4 4.4).
     const vWhy = ammoUseIllegal(env, g, d, 'HEAT', 'VTT', mode) ?? noVehicle;
     const vEffect = t('game.ordnance.latwVehicleEffect', { toHit: latwToHit(d.latw.th), tk: tables.toKill(d, 'HEAT', 1) ?? '—' });
     if (!inBuilding) out.push({ type: 'VTT', label: t('game.ordnance.vehicleHeat'), hint: vWhy ?? vEffect, available: !vWhy });
     else {
-      out.push({ type: 'VTT', backblast: false, label: t('game.ordnance.vehicleHeatNoBackblast'), hint: vWhy ?? t('game.ordnance.buildingDrm', { effect: vEffect }), available: !vWhy });
-      out.push({ type: 'VTT', backblast: true, label: t('game.ordnance.vehicleHeatBackblast'), hint: vWhy ?? t('game.ordnance.buildingBackblast', { effect: vEffect }), available: !vWhy });
+      if (inBuilding === 'choice') out.push({ type: 'VTT', backblast: false, label: t('game.ordnance.vehicleHeatNoBackblast'), hint: vWhy ?? t('game.ordnance.buildingDrm', { effect: vEffect }), available: !vWhy });
+      out.push({ type: 'VTT', backblast: true, label: t('game.ordnance.vehicleHeatBackblast'), hint: vWhy ?? t(backblastKey, { effect: vEffect }), available: !vWhy });
     }
     // Full ASL: the BAZ 45's WP, an Area Target Type shot on the same To Hit Table (ASLRB C13.46).
     if (statics(env).scenario.ruleset === 'full-asl' && ammoKinds(d).includes('WP')) {
@@ -313,7 +402,7 @@ export function shotOptions(env: QueryEnv, gunId: PieceId, mode: FireMode): Shot
         ammo: 'WP',
         ...(backblast !== undefined ? { backblast } : {}),
         label: backblast === undefined ? shotLabel(TYPE_NAME.ATT, AMMO_NAME.WP, st.depletion) : t(backblast ? 'game.ordnance.wpBackblast' : 'game.ordnance.wpNoBackblast', { depletion: st.depletion ?? '—' }),
-        hint: wWhy ?? (backblast === undefined ? wEffect : backblast ? t('game.ordnance.buildingBackblast', { effect: wEffect }) : t('game.ordnance.buildingDrm', { effect: wEffect })),
+        hint: wWhy ?? (backblast === undefined ? wEffect : backblast ? t(backblastKey, { effect: wEffect }) : t('game.ordnance.buildingDrm', { effect: wEffect })),
         available: !wWhy,
       });
       if (!inBuilding) out.push(wp());

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTERS, scenarioById } from '@asl/content';
 import { counterNotes } from '../src/game/counterNotes';
-import { describeVictory, monthConditions, setupRule } from '../src/panels/Briefing';
+import { describeVictory, monthConditions, setupRule, setupRuleNow } from '../src/panels/Briefing';
 
 describe('victory conditions in words', () => {
   it('names buildings by the hexes the card uses, never by engine ids', () => {
@@ -30,6 +30,12 @@ describe('setup in words', () => {
     const am = s29.forces.find((f) => f.id === 'am')!;
     expect(setupRule(am, s29)).toBe('enter on Turn 1 along the north edge');
     expect(setupRule({ ...am, setup: { kind: 'enter', turn: 1, edge: 'N,E,S,W' } }, s29)).toBe('Enter on Turn 1 along any edge');
+  });
+  it('a force due on Turn 1 still offboard on Turn 2 (kept offboard, D16.8) is told to enter in this or a later MPh, not "on Turn 1"', () => {
+    const swim = { id: 'swim', side: 'am', units: [], setup: { kind: 'enter' as const, turn: 1, edge: 'W', description: 'enter on Turn 1 along the west edge (D16.8)' } };
+    const sc = { boards: [{ board: 'y', position: '0,0' }] } as never;
+    expect(setupRuleNow(swim as never, sc, 1)).toBe('enter on Turn 1 along the west edge (D16.8)');
+    expect(setupRuleNow(swim as never, sc, 2)).toBe('Due on Turn 1, still offboard: enter along the west edge in this or a later friendly MPh');
   });
 });
 

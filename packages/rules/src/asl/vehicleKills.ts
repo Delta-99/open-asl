@@ -1,18 +1,22 @@
 import type { Ctx, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { markCcWhereShared } from './tpbf';
+import { isCarrier } from './carriers';
 import { byId, defOf, statics } from '../common/pieces';
 import type { MmcDef } from '../common/statics';
 import { DR_ORIGINAL, noteOriginalDr, type DrOriginalFn } from '../common/dice';
 import { FP, type ApplyResultFn } from '../sk1/fire';
 import { P as MP, type UnitFn } from '../sk1/morale';
-import { T, pieceOf, setTags } from '../sk1/status';
+import { T, mmc, pieceOf, setTags, sideSetup, smc } from '../sk1/status';
 import { OP, type ResolveHitFn } from '../sk2/ordnance';
 import { mgAsOrdnance } from '../sk2/status';
 import { hitLocation } from '../sk3/facing';
-import { T3, hasStunPlus1, isAbandoned, isImmobile, isShocked, isStunned, isWreck, vehicle } from '../sk3/status';
-import { VS, type EffectAppliedFn } from '../sk3/vehicleStatus';
+import { isDugInAfv } from './dugIn';
+import { T3, hasStunPlus1, isAbandoned, isImmobile, isShocked, isStunned, isWreck, vehicle, vehicleHasCrew } from '../sk3/status';
+import { VS, crewMoraleOf, type EffectAppliedFn } from '../sk3/vehicleStatus';
 import { freshId } from './freshId';
 import { WRECK_BURNING_EVENT, WRECK_BURNING_TAG } from './mgVehicles';
+import { eliminateSmcCrew, releaseSmcCrew, smcCrewOf } from './smcCrew';
+import { hasOptionalMa } from './inherentDriver';
 
 /*
  * What becomes of a destroyed or Immobilized vehicle in full ASL (ASLRB C7.4-C7.7, D5.5-D5.8, A9.61, A11.501, A22.612, C1.55,
@@ -58,7 +62,7 @@ export const IMMOB_TC_EVENT = 'asl.vehicle.immobilizationTc';
 export const CREW_SURVIVAL_EVENT = 'asl.vehicle.crewSurvival';
 
 /** How a burning wreck came about, for the log. */
-export type BurnRule = 'tk' | 'ft' | 'ftOriginal2' | 'mol' | 'area' | 'cc' | 'ccUnlikely' | 'mines' | 'vehicleLine' | 'vehicleLineUnlikely';
+export type BurnRule = 'tk' | 'ft' | 'ftOriginal2' | 'mol' | 'area' | 'cc' | 'ccUnlikely' | 'mines' | 'vehicleLine' | 'vehicleLineUnlikely' | 'bombardment' | 'ssr';
 export interface WreckBurningEvent {
   vehicle: PieceId;
   rule: BurnRule;
@@ -71,7 +75,7 @@ export interface WreckBurningEvent {
   finalTk?: number;
 }
 
-/** The phase a unit placed out of its vehicle is in Hazardous Movement for. */
+/** The current phase as a tag value: `turn:attacker:phase` (a unit placed out of its vehicle is in Hazardous Movement for it; once-a-phase limits). */
 export const phaseKey = (env: QueryEnv) => `${env.state.turn}:${env.state.attacker}:${env.state.phase}`;
 
 /** Whether the vehicle has a red CS# (D5.7). */
@@ -106,13 +110,41 @@ function kDrOf(env: QueryEnv, column: number): number | null {
   return best;
 }
 /**
- * The nationality's vehicular crew counter (A1.123: FP 1, distinct from the 2-FP Infantry crew and a Gun crew's reduced side),
- * its morale nearest the vehicle's crew morale.
+ * The nationality of a vehicle's own Inherent crew: the counter's when the side fields Infantry of that nationality (a
+ * mixed force's own AFV), else the side's (a Lend-Lease "(a)" AFV in a Russian OB, an American AFV of a Free French
+ * force: their crews are the side's). A vehicle captured in play keeps its counter's: a captor's crew in it is a
+ * Temporary crew (A21.22, `tempCrew`), which leaves as it entered.
+ */
+export function crewNationality(env: QueryEnv, v: Piece): string {
+  const d = vehicle(env, v)!;
+  if (v.tags['capturedFrom'] !== undefined) return d.nationality;
+  const own = sideSetup(env, v.side).nationality;
+  if (d.nationality === own) return d.nationality;
+  const fielded = Object.values(env.state.pieces).some((p) => p.side === v.side && (!!mmc(env, p) || !!smc(env, p)) && defOf(env, p).nationality === d.nationality);
+  return fielded ? d.nationality : own;
+}
+
+/**
+ * The vehicular crew counter of the vehicle's crew nationality (`crewNationality`; A1.123: FP 1, distinct from the 2-FP
+ * Infantry crew and a Gun crew's reduced side), its morale nearest the vehicle's crew morale.
  */
 export function vehicleCrewDef(env: QueryEnv, v: Piece): string | null {
   const d = vehicle(env, v);
   if (!d) return null;
-  const crews = Object.values(statics(env).counters).filter((c): c is MmcDef => c.kind === 'crew' && c.nationality === d.nationality && (c as MmcDef).fp === 1 && !(c as MmcDef).fullOf);
+  // A Temporary crew leaves as it entered (Q&A A21.22, D5.4 & D5.6; `asl/vehicleCapture.ts` `tempCrew` "<kind>:<counter>").
+  const temp = typeof v.tags['tempCrew'] === 'string' ? (v.tags['tempCrew'] as string).split(':')[1] : undefined;
+  if (temp && statics(env).counters[temp]) return temp;
+  const nat = crewNationality(env, v);
+  // D6.82: a Carrier's inherent crew is really a 2-4-7 HS [EXC: a FT or 76mm mortar Carrier, or one towing ordnance, has an
+  // inherent crew]; British Note H: the 3-in. mortar Carrier's is an Infantry (2-2-8) crew ("Inf Crew").
+  const counters = statics(env).counters;
+  if (d.infantryCrew) {
+    const inf = Object.values(counters).filter((c): c is MmcDef => c.kind === 'crew' && c.nationality === nat && (c as MmcDef).fp === 2 && !(c as MmcDef).fullOf);
+    inf.sort((a, b) => b.morale - a.morale || (a.id < b.id ? -1 : 1));
+    if (inf.length) return inf[0]!.id;
+  }
+  if (isCarrier(d) && !d.ft && !d.infantryCrew && !Object.values(env.state.pieces).some((g) => g.loc.kind === 'aboard' && g.loc.by === v.id && g.tags['inTow'] !== undefined) && counters[`${nat}.247h`]) return `${nat}.247h`;
+  const crews = Object.values(counters).filter((c): c is MmcDef => c.kind === 'crew' && c.nationality === nat && (c as MmcDef).fp === 1 && !(c as MmcDef).fullOf);
   if (!crews.length) return null;
   crews.sort((a, b) => Math.abs(a.morale - d.crewMorale) - Math.abs(b.morale - d.crewMorale) || b.morale - a.morale || (a.id < b.id ? -1 : 1));
   return crews[0]!.id;
@@ -124,12 +156,22 @@ export function vehicleCrewDef(env: QueryEnv, v: Piece): string | null {
  */
 function placeCrew(ctx: Ctx, v: Piece, before: Piece): PieceId | null {
   const defId = vehicleCrewDef(ctx, v);
-  if (!defId || v.loc.kind !== 'hex') return null;
-  const id = freshId(ctx, `${v.side}.crew`);
+  const smcCrew = smcCrewOf(ctx, v.id).length > 0;
+  if ((!defId && !smcCrew) || v.loc.kind !== 'hex') return null;
   const fired = before.tags[T.fire] !== undefined || before.tags[T3.movingTarget] === true || before.tags[T3.bff] !== undefined || before.tags[T.rofFired] !== undefined;
   const tags: Record<string, unknown> = { [BAILED_OUT]: phaseKey(ctx) };
   if (fired) tags[T.fire] = v.side === ctx.state.attacker ? 'prep' : 'final';
+  // A crew broken inside its vehicle (D5.311) comes out broken.
+  if (before.tags[T3.crewBroken] === true) tags[T.broken] = true;
   if (ctx.state.phase === 'MPh' && v.side === ctx.state.attacker) tags[T.moved] = true;
+  // A SMC crew comes out himself, as he entered (Q&A to A21.22, D5.4 & D5.6).
+  if (smcCrew) {
+    const out = releaseSmcCrew(ctx, v, tags);
+    markCcWhereShared(ctx, out);
+    return out[0] ?? null;
+  }
+  if (!defId) return null;
+  const id = freshId(ctx, `${v.side}.crew`);
   const loc = { kind: 'hex' as const, hex: v.loc.hex, ...('level' in v.loc && v.loc.level !== undefined ? { level: v.loc.level } : {}) };
   ctx.emit('piece.created', { piece: { id, defId, side: v.side, loc, tags } });
   // Bailing Out into an enemy-occupied Location: a CC counter, the crew not held in Melee (D6.5).
@@ -142,11 +184,15 @@ function crewSurvival(ctx: Ctx, id: PieceId, before: Piece) {
   const v = pieceOf(ctx, id);
   const d = vehicle(ctx, v);
   if (!d || d.cs === undefined || v.loc.kind !== 'hex') return;
-  if (d.csPassengersOnly) {
+  // A lower-case cs#, or an unarmed vehicle's Inherent Driver, who "never leaves the vehicle" (D5.1).
+  // A SMC Temporary Driver (A21.21) is a crew that came in: he takes the DR as he would have as the crew (Q&A to A21.22, D5.6).
+  // British Vehicle Note I: armed with its optional MA, "has an Inherent crew and thus has a CS# instead of a cs#".
+  if ((d.csPassengersOnly && !hasOptionalMa(ctx, v, d)) || (!vehicleHasCrew(ctx, id) && !smcCrewOf(ctx, id).length)) {
     ctx.emit(CREW_SURVIVAL_EVENT, { vehicle: id, cs: d.cs, noChance: true });
     return;
   }
-  const drm = isShocked(before) || isStunned(before) || hasStunPlus1(before) ? 1 : 0;
+  // D5.6: "+1 if the vehicle is ... Shocked/Stunned" or its crew broken (full ASL, D5.311).
+  const drm = isShocked(before) || isStunned(before) || hasStunPlus1(before) || before.tags[T3.crewBroken] === true ? 1 : 0;
   const roll = ctx.roll(`Crew Survival for ${id} (CS ${d.cs})`);
   const survived = roll.total + drm <= d.cs;
   const crew = survived ? placeCrew(ctx, v, before) : null;
@@ -164,17 +210,20 @@ export function runImmobilizationTcs(ctx: Ctx) {
     const mod = hasStunPlus1(p) ? 1 : 0;
     const roll = ctx.roll(`Immobilization TC for ${p.id}`);
     noteOriginalDr(ctx, roll, 'TC', p.side, p.id);
-    const passed = roll.total + mod <= d.crewMorale;
+    const morale = crewMoraleOf(ctx, p.id);
+    const passed = roll.total + mod <= morale;
     const crew = passed ? null : placeCrew(ctx, p, p);
     if (!passed) setTags(ctx, p.id, { [T3.abandoned]: true, [T3.ce]: null });
-    ctx.emit(IMMOB_TC_EVENT, { vehicle: p.id, why, dr: roll.dice as [number, number], mod, morale: d.crewMorale, passed, ...(crew ? { crew } : {}) });
+    ctx.emit(IMMOB_TC_EVENT, { vehicle: p.id, why, dr: roll.dice as [number, number], mod, morale, passed, ...(crew ? { crew } : {}) });
   }
 }
 
 /** Mark a vehicle's Immobilization TC due, unless it has no crew to take one. */
 function tcDue(ctx: Ctx, id: PieceId, why: 'immobilized' | 'wouldHave') {
   const p = ctx.state.pieces[id];
-  if (!p || isWreck(p) || isAbandoned(p) || p.tags[IMMOB_TC_DUE] !== undefined) return;
+  // D9.51, D9.54: a Dug-In AFV never takes an Immobilization TC.
+  // D5.1: an unarmed vehicle's Inherent Driver "is never treated as a crew": no TC.
+  if (!p || isWreck(p) || isAbandoned(p) || isDugInAfv(ctx, p) || p.tags[IMMOB_TC_DUE] !== undefined || !vehicleHasCrew(ctx, id)) return;
   setTags(ctx, id, { [IMMOB_TC_DUE]: why });
 }
 
@@ -234,11 +283,12 @@ export const aslVehicleKillsModule: RuleModule = {
       },
     });
     // A-T mines: "an Original 4KIA turns it into a Burning Wreck" (B28.52).
-    r.on<{ vehicle: PieceId; effect: string; dr: number[] }>({
+    r.on<{ vehicle: PieceId; kind: string; effect: string; dr: number[] }>({
       id: 'asl.vehicleKills.mines',
       event: 'asl.mines.vehicle',
       handler(ctx, ev) {
-        if (ev.payload.effect === 'burningWreck') markBurning(ctx, { vehicle: ev.payload.vehicle, rule: 'mines' });
+        // The A-T attack's 4KIA; an A-P ★ Vehicle line Burning Wreck is marked by `vehicleLineHit` (A7.308).
+        if (ev.payload.effect === 'burningWreck' && ev.payload.kind === 'at') markBurning(ctx, { vehicle: ev.payload.vehicle, rule: 'mines' });
       },
     });
     // The Area Target Type and Indirect Fire vs an AFV (C1.55, C3.332): the IFT DR is the attack's.
@@ -297,10 +347,14 @@ export const aslVehicleKillsModule: RuleModule = {
       }
       // A wreck: no TC is due any more; a burning one loses its crew outright (C7.6); else Crew Survival unless CC or UK.
       if (ctx.state.pieces[id]?.tags[IMMOB_TC_DUE] !== undefined) setTags(ctx, id, { [IMMOB_TC_DUE]: null });
-      if (ctx.state.pieces[id]?.tags[WRECK_BURNING_TAG] === true) return;
+      if (ctx.state.pieces[id]?.tags[WRECK_BURNING_TAG] === true) {
+        eliminateSmcCrew(ctx, id, 'lost with the burning vehicle he crewed (ASLRB C7.6, A21.22)');
+        return;
+      }
       // An Abandoned vehicle has no crew inside to survive.
-      if (opts.cc || opts.noSurvival || isAbandoned(before)) return;
-      crewSurvival(ctx, id, before);
+      if (!(opts.cc || opts.noSurvival || isAbandoned(before))) crewSurvival(ctx, id, before);
+      // A SMC crew still inside is lost with it (a burning wreck, CC, no Crew Survival DR or a failed one: D5.6, C7.6).
+      eliminateSmcCrew(ctx, id, 'lost with the vehicle he crewed (ASLRB D5.6, A21.22)');
     });
     // The TC comes once the attack that Immobilized the vehicle has resolved, its Collateral Attack included.
     r.procedure<ResolveHitFn>(OP.resolveHit, (next) => (ctx, sc, hit, targets, results) => {

@@ -11,7 +11,7 @@ import { forcePieceIds } from './sk1/scenario';
 
 const SUPERSCRIPT: Record<number, string> = { 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵' };
 
-export const NATION: Record<string, string> = { ge: 'German', ru: 'Russian', am: 'American', br: 'British', al: 'Allied Minor', it: 'Italian', ax: 'Axis Minor', ja: 'Japanese' };
+export const NATION: Record<string, string> = { ge: 'German', ru: 'Russian', am: 'American', br: 'British', al: 'Allied Minor', it: 'Italian', ax: 'Axis Minor', ja: 'Japanese', ch: 'Chinese', fr: 'French', fi: 'Finnish' };
 const NAT_RE = Object.keys(NATION).join('|');
 
 /** The name of a counter nationality the way the scenario card uses it (its Allied Minor counters may be "Greek"). */
@@ -52,11 +52,16 @@ export function defLabel(d: CounterDef): string {
       return `${d.morale}${d.leadership > 0 ? '+' : '-'}${Math.abs(d.leadership)} ${d.commissar ? 'Commissar' : 'leader'}`;
     case 'sw':
       // A Light Mortar by its caliber, as the chart names it: "50* MTR".
+      // A vehicle's Secondary Armament by its mount and caliber, as the counter prints it: "SA B75" (ASLRB D1.34).
+      if (d.vehicleSa && d.ordnance) return `SA ${d.vehicleSa.mount}${d.ordnance.caliber}${d.ordnance.barrel ?? ''}`;
       return d.type === 'MTR' && d.ordnance ? `${d.ordnance.caliber}${d.ordnance.barrel ?? ''} MTR` : d.type;
     case 'gun':
       return `${d.caliber}${d.barrel ?? ''} ${d.type} Gun`;
     case 'vehicle':
       return d.name;
+    case 'horse':
+      // The Horse counters (ASLRB A13.32): a squad, HS/crew or SMC Horse.
+      return d.size === 3 ? 'squad Horse' : d.size === 2 ? 'HS Horse' : 'SMC Horse';
     case 'unknown':
       return d.big ? 'concealed stack (5/8")' : 'concealed stack';
   }
@@ -81,6 +86,7 @@ const LEADER_NAMES = [
   ['am.L91', 'Stewart'],
   ['am.L92', 'Hagan'],
   ['br.L80', 'Ambrose'],
+  ['br.L91', 'Sgt Reddell'],
   ['ge.L70', 'Wily'],
   ['ge.L81', 'Xavier'],
   ['ge.L91', 'Marell'],
@@ -126,7 +132,7 @@ export function hexName(env: { statics: unknown }, hex: string): string {
 /** `hexName` for a scenario not yet in play (the briefing): by the card's boards. */
 export function scenarioHexName(scenario: Pick<ScenarioDef, 'boards'> | undefined, hex: string): string {
   const keep = (scenario?.boards.length ?? 1) > 1;
-  const name = (h: string) => (keep ? h : h.replace(/^[a-z]/, ''));
+  const name = (h: string) => (keep ? h : h.replace(/^[a-z]+(?=[A-Z])/, ''));
   const i = hex.indexOf(':');
   if (i < 0) return name(hex);
   const rest = hex.slice(i + 1);
@@ -149,15 +155,15 @@ function whereIs(env: { statics: unknown; state: GameState }, p: Piece): string 
   return null;
 }
 
-/** Any dotted token that might be a piece id, e.g. "ge.1.0.ge.467.1" or "ge.1.0.ge.467.1.sw1". */
-const ID_RE = /\b[a-z]{2}\.[A-Za-z0-9.]+/g;
-/** A hex id ("yN5"), or a full ASL Location id ("uK4:1", "uK4:pb"). */
-const HEX_RE = /\b[a-z][A-Z]{1,2}\d{1,2}(?::(?:\d+|pb|cave|roof|bridge)\b)?(?!\w)/g;
+/** Any dotted token that might be a piece id, e.g. "ge.1.0.ge.467.1", "ge.1.0.ge.467.1.sw1" or a campaign group's "ch.cg.ch-RG2-2.0.1". */
+const ID_RE = /\b[a-z]{2}\.[A-Za-z0-9.-]+/g;
+/** A hex id ("yN5"; a historical sheet's board id may be longer), or a full ASL Location id ("uK4:1", "uK4:pb"). */
+const HEX_RE = /\b[a-z]{1,3}[A-Z]{1,2}\d{1,2}(?::(?:\d+|pb|cave|roof|bridge)\b)?(?!\w)/g;
 /**
  * A scenario piece's id spells its counter ("am.0.2.am.747.1": side, force, unit, counter, number). One the view in hand
  * does not hold is a piece out of the reader's sight: it is named "?", never by its id (ASLRB A12.1 footnote 18).
  */
-const SCENARIO_ID_RE = /^[a-z]{2}\.\d+\.\d+\.[a-z]{2}\./;
+const SCENARIO_ID_RE = /^[a-z]{2}\.(?:\d+\.\d+\.[a-z]{2}|cg)\./;
 const unseen = (tok: string) => (SCENARIO_ID_RE.test(tok) ? '?' : tok);
 
 /**
@@ -169,7 +175,7 @@ export function humanize(env: { statics: unknown; state: GameState }, text: stri
   return text
     .replace(ID_RE, (tok) => {
       // A sentence's own full stop may trail the id.
-      const id = tok.replace(/\.+$/, '');
+      const id = tok.replace(/[.-]+$/, '');
       const rest = tok.slice(id.length);
       const p = env.state.pieces[id];
       if (!p) return unseen(id) + rest;
@@ -185,7 +191,7 @@ export function humanize(env: { statics: unknown; state: GameState }, text: stri
 /** Replace every piece id in a text with the counter's name (no location, unlike humanize). */
 export function nameIds(env: { statics: unknown; state: GameState }, text: string): string {
   return text.replace(ID_RE, (tok) => {
-    const id = tok.replace(/\.+$/, '');
+    const id = tok.replace(/[.-]+$/, '');
     const p = env.state.pieces[id];
     return (p ? pieceLabel(env, p) : unseen(id)) + tok.slice(id.length);
   });

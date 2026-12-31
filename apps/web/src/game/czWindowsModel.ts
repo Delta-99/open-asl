@@ -69,10 +69,24 @@ const keyOf = <K extends MessageKey>(table: Readonly<Record<string, K>>, window:
 export type CzReader = 'owner' | 'waiting' | { owner: string; enemy: string };
 
 /**
- * Windows whose prompt is shown to their owner in either mode: the Sniper Check (A14.4), whose standing order makes no Check
- * (its units would become TI), so the choice is put to the player each time; left unanswered, the standing order applies.
+ * Windows whose prompt is shown to their owner in either mode; left unanswered, the standing order applies:
+ * - the Sniper Check (A14.4), whose standing order makes no Check (its units would become TI);
+ * - the A12.41 choice of a "?" stack or hidden units an enemy vehicle has entered: reveal, or take the combined PAATC and
+ *   risk being pinned and revealed. It decides the vehicle's Overrun there (D7.1), so the player is asked each time.
  */
-export const czAlwaysAsks = (d: Decision | undefined | null): boolean => !!d && d.kind === CZ_WINDOW && czWindowData(d).window === 'sniperCheck';
+const ALWAYS_ASKS: readonly string[] = ['sniperCheck', 'paatc'];
+export const czAlwaysAsks = (d: Decision | undefined | null): boolean => !!d && d.kind === CZ_WINDOW && ALWAYS_ASKS.includes(czWindowData(d).window) && !czNothingToAnswer(d);
+
+/**
+ * A window its owner has nothing to answer in: an A12.41 window opened on the public condition alone (the card lets the side
+ * hold hidden units there, A12.1 footnote 18), with no "?" stack and no hidden unit of the owner's in that Location. It still
+ * opens and waits as any other (the opponent learns nothing from it); its owner gets no prompt, only the standing wait.
+ */
+export const czNothingToAnswer = (d: Decision | undefined | null): boolean => {
+  if (!d || d.kind !== CZ_WINDOW) return false;
+  const w = czWindowData(d);
+  return w.window === 'paatc' && !(w.stacks ?? []).length && !(w.units ?? []).length;
+};
 
 /** What a window asks, in one line (the prompt's title, the log), as `reader` reads it (`true`: the side waiting on it). */
 export const czWindowTitle = (d: Decision, reader: boolean | CzReader = 'owner'): string => {
@@ -82,6 +96,9 @@ export const czWindowTitle = (d: Decision, reader: boolean | CzReader = 'owner')
     const spectator = keyOf(SPECTATOR, w);
     return spectator ? t(spectator, { owner: r.owner, enemy: r.enemy }) : t('game.czWindowsModel.spectatorChoice', { owner: r.owner });
   }
+  // An A12.41 window with nothing of the owner's there (it opens on the public condition alone, A12.1 footnote 18): the
+  // owner is told that, not asked about "?" he does not have.
+  if (r === 'owner' && czNothingToAnswer(d)) return t('game.czWindowsModel.ownerPaatcNone');
   const key = r === 'waiting' ? keyOf(WAITING, w) : keyOf(WHAT, w);
   if (key) return t(key);
   return t(r === 'waiting' ? 'game.czWindowsModel.waitingChoice' : 'game.czWindowsModel.ownerChoice');
@@ -109,11 +126,11 @@ export function czPromptChoices(env: QueryEnv, d: Decision, held: CzChoice | nul
   const w = czWindowData(d);
   const at = (w.loc ?? w.stacks?.[0]) as LocId | undefined;
   const hex = at ? hexOfLoc(at) : undefined;
-  const yesNo = (yes: string, no: string): CzPromptChoice[] =>
+  const yesNo = (yes: string, no: string, tags?: { yes: string; no: string }): CzPromptChoice[] =>
     hex
       ? [
-          { id: 'yes', hex, glyph: '✓', tag: t('game.czWindowsModel.yes'), hint: yes, choice: { yes: true } },
-          { id: 'no', hex, glyph: '✕', tag: t('game.czWindowsModel.no'), hint: no, choice: { yes: false } },
+          { id: 'yes', hex, glyph: '✓', tag: tags?.yes ?? t('game.czWindowsModel.yes'), hint: yes, choice: { yes: true } },
+          { id: 'no', hex, glyph: '✕', tag: tags?.no ?? t('game.czWindowsModel.no'), hint: no, choice: { yes: false } },
         ]
       : [];
   switch (w.window) {
@@ -131,7 +148,7 @@ export function czPromptChoices(env: QueryEnv, d: Decision, held: CzChoice | nul
     case 'strip':
       return yesNo(t('game.czWindowsModel.stripYes'), t('game.czWindowsModel.stripNo'));
     case 'paatc':
-      return yesNo(t('game.czWindowsModel.paatcYes'), t('game.czWindowsModel.paatcNo'));
+      return yesNo(t('game.czWindowsModel.paatcYes'), t('game.czWindowsModel.paatcNo'), { yes: t('game.czWindowsModel.paatcYesTag'), no: t('game.czWindowsModel.paatcNoTag') });
     case 'wa':
       return yesNo(t('game.czWindowsModel.waYes'), t('game.czWindowsModel.waNo'));
     case 'forceOut':

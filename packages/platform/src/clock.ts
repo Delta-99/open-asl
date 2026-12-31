@@ -5,7 +5,12 @@
  * the defender's behalf. Friendly games may ignore the clock entirely.
  */
 export type Pace = 'live' | 'daily';
-export type DeadlineClass = 'turn' | 'interrupt' | 'window';
+export type DeadlineClass = 'turn' | 'interrupt' | 'window' | 'setup' | 'refit';
+/**
+ * A scenario's or campaign's scale on its classes' allowances (1 = the pace's own): a campaign date that sets up a
+ * whole battalion gets longer for its setup, its refit steps their own.
+ */
+export type ClockProfile = Partial<Record<Exclude<DeadlineClass, 'window'>, number>>;
 /**
  * A fixed window: how long an owner's choice about a "?" or hidden unit stays open, the same whether the owner is asked
  * or a standing order answers, so the wait tells the opponent nothing (ASLRB A12.1 footnote 18). Charged to no clock.
@@ -42,12 +47,12 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 export const PACES: PaceDef[] = [
-  { id: 'live', name: 'Live', blurb: '10 minutes per move, 2 for a first-fire call', limits: { turn: 10 * MIN, interrupt: 2 * MIN, window: WINDOW_SECONDS } },
+  { id: 'live', name: 'Live', blurb: '10 minutes per move, 2 for a first-fire call', limits: { turn: 10 * MIN, interrupt: 2 * MIN, window: WINDOW_SECONDS, setup: 20 * MIN, refit: 10 * MIN } },
   {
     id: 'daily',
     name: 'Correspondence',
     blurb: '3 days per move, 1 for a first-fire call',
-    limits: { turn: 3 * DAY, interrupt: 1 * DAY, window: WINDOW_SECONDS },
+    limits: { turn: 3 * DAY, interrupt: 1 * DAY, window: WINDOW_SECONDS, setup: 3 * DAY, refit: 1 * DAY },
     // Correspondence play needs the play-ahead model (the mover plays on past first-fire
     // windows; the defender reviews step by step) before it is playable at this pace.
     soon: 'Play-ahead for correspondence games is still being built',
@@ -61,8 +66,12 @@ export const availablePace = (pace: Pace) => !paceDef(pace).soon;
 
 export const paceDef = (pace: Pace | undefined): PaceDef => PACES.find((p) => p.id === pace) ?? PACES.find((p) => p.id === DEFAULT_PACE)!;
 
-/** Milliseconds allowed for a decision of the given class at this pace. */
-export const allowanceMs = (pace: Pace | undefined, cls: DeadlineClass) => paceDef(pace).limits[cls] * 1000;
+/**
+ * Milliseconds allowed for a decision of the given class at this pace, scaled by the match's profile. A window's fixed
+ * wait is never scaled: it must be the same for every window (A12.1 footnote 18).
+ */
+export const allowanceMs = (pace: Pace | undefined, cls: DeadlineClass, profile?: ClockProfile | null) =>
+  paceDef(pace).limits[cls] * 1000 * (cls === 'window' ? 1 : (profile?.[cls] ?? 1));
 
 /** "9:41", "2 d 3 h", "17 h", or "0:00" once passed. */
 export function formatLeft(ms: number): string {

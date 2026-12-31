@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameState } from '@asl/engine';
-import { redactState, type FireDeclaration, type SetDcPlacement } from '@asl/rules';
-import { act, type PieceSpec } from '../../../packages/rules/test/fixtures';
+import { CAV_HORSE, aslCoreModules, piecesModule, redactState, sk1CoreModules, sk2CoreModules, sk3CoreModules, turnModule, type CounterDef, type FireDeclaration, type SetDcPlacement } from '@asl/rules';
+import { RU_VS_GE, act, makeEngine, type PieceSpec } from '../../../packages/rules/test/fixtures';
+import { describeEvents } from '../src/game/describe';
 import { dc, game, ge, ru } from '../../../packages/rules/test/asl/dcSetBed';
 import { dcThrowEntries, dcThrowHandles, dcThrowPositionDrm, detonateEntries, setDcCardLine, setDcEntry, setDcLeaderHandles, setDcSetterHandles } from '../src/game/demolition';
 import { deployEntries } from '../src/game/deployEntries';
@@ -85,6 +86,26 @@ describe('"Throw DC" on the target hex\'s wheel (ASLRB A23.6)', () => {
     expect(afv.hint).toMatch(/Position DR \+\d/);
     expect(afv.hint).toMatch(/\+2 Thrown DC/);
     expect(afv.hint).toMatch(/TK 16/);
+  });
+});
+
+describe('"Throw DC at the wreck of <vehicle>" where enemy units share the wreck\'s Location (ASLRB D10.1, A23.6, C7.346)', () => {
+  it('an entry for the wreck beside the plain Throw DC at the units; it predesignates the wreck, which the engine accepts', () => {
+    const v: PieceSpec = { id: 'v', def: 'ge.pzivf2', side: 'ge', hex: 'uM5', tags: { wreck: true } };
+    const { engine, state } = game({ pieces: [ru('r1', 'uM6'), dc('d1', 'r1'), v, ge('g1', 'uM5', 'ge.228c')], phase: 'PFPh' });
+    const es = throws(engine, state, 'uM5');
+    expect(es.map((e) => e.label)).toEqual(['Throw DC', 'Throw DC at the wreck of v']);
+    const wreck = es[1]!;
+    expect(wreck.vsVehicle).toBe('v');
+    expect(wreck.disabled).toBe(false);
+    expect(wreck.live[0]!.decl).toEqual({ units: [], sw: ['d1'], target: 'uM5', dcThrow: 'r1', vsVehicle: 'v' });
+    expect(refusal(engine, state)(wreck.live[0]!.decl)).toBeNull();
+  });
+
+  it('a wreck alone in its Location: the plain Throw DC is the attack on it, no second entry', () => {
+    const v: PieceSpec = { id: 'v', def: 'ge.pzivf2', side: 'ge', hex: 'uM5', tags: { wreck: true } };
+    const { engine, state } = game({ pieces: [ru('r1', 'uM6'), dc('d1', 'r1'), v], phase: 'PFPh' });
+    expect(throws(engine, state, 'uM5').map((e) => e.label)).not.toContain('Throw DC at the wreck of v');
   });
 });
 
@@ -228,5 +249,34 @@ describe('greyed reasons name units, never piece ids', () => {
     const e = setDcEntry(engine.env(state), 'uK5', 'ru', name)!;
     expect(e.disabled).toBe(true);
     expect(e.hint).not.toMatch(/ru\.\d/);
+  });
+});
+
+describe('"Throw DC" by mounted Cavalry or a Passenger of a moving vehicle: +3 at the target, +4 its own Location (ASLRB A23.6)', () => {
+  it('the hint and the log line read +3/+4', () => {
+    const counters = { 'x.horse3': { id: 'x.horse3', nationality: 'x', kind: 'horse', size: 3, mf: 12 } as CounterDef };
+    const { engine, state } = makeEngine({
+      board: 'u',
+      scenario: { ...RU_VS_GE, firstSide: 'ge' },
+      modules: [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules],
+      counters,
+      startPhase: 'PFPh',
+      pieces: [
+        { id: 'hz', def: 'x.horse3', side: 'ge', hex: 'uM5' },
+        { id: 'g', def: 'ge.467', side: 'ge', hex: 'uM5', tags: { [CAV_HORSE]: 'hz' } },
+        { id: 'dc', def: 'ge.DC', side: 'ge', heldBy: 'g' },
+        { id: 'r', def: 'ru.447', side: 'ru', hex: 'uM6' },
+      ],
+      dice: Array(40).fill(4),
+    });
+    const [t] = throws(engine, state, 'uM6', 'prep', 'ge');
+    expect(t!.disabled).toBe(false);
+    expect(t!.hint).toMatch(/\+3 \(Thrown from a non-stopped\/Motion vehicle or by Cavalry\)/);
+    // Cavalry rides no AFV: its own Location's +4 says so, and spares nothing (A23.6).
+    expect(t!.hint).toMatch(/\+4 \(Thrown by Cavalry\), every unit there \(ASLRB A23\.6\)/);
+    expect(t!.hint).not.toMatch(/, \+2 and its TEM/);
+    const r = act(engine, state, { type: 'fire', decl: t!.live[0]!.decl });
+    const line = describeEvents(engine.env(r.state), r.events as never).map((l) => l.text).find((l) => /Throws a DC/.test(l));
+    expect(line).toMatch(/: \+3; then its own Location .*, \+4 \(ASLRB A23.6\)/);
   });
 });

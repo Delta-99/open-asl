@@ -89,6 +89,18 @@ export const board = {
   'board.stackPeek.burningWreck': 'burning wreck: +2 smoke, +1 MF/MP to enter',
   /** Full ASL: the crew left the vehicle (ASLRB D5.5, D5.41). */
   'board.stackPeek.abandoned': 'Abandoned: no crew aboard, may not move or fire',
+  'board.stackPeek.crewBroken': 'Crew broken inside: may not move or fire; it routs out beneath the vehicle at its RtPh (D5.311)',
+  'board.stackPeek.stunPlus1': 'Carries a Stun +1 counter to any vehicle it re-crews (D5.34)',
+  'board.stackPeek.tempDriver': 'Temporary Driver (A21.21)',
+  'board.stackPeek.tempCrew': 'Temporary crew: MP halved, start dr, captured weapon penalties (A21.22)',
+  /** A captured vehicle manned by a vehicular crew of another nationality (ASLRB A21.22). */
+  'board.stackPeek.tempCrewVehicular': 'Temporary crew: captured weapon and red MP penalties (A21.22)',
+  /** A captured vehicle manned by one SMC alone (ASLRB A21.22). */
+  'board.stackPeek.tempCrewSmc': 'SMC crew: CE in an AFV, Immobile and AAMG only; else moves or fires its BMG/CMG, never both (A21.22)',
+  'board.stackPeek.capturedVehicle': 'Captured: its CVP double for the captor at the end (A26.222)',
+  'board.stackPeek.scrounged': 'Scrounged: may not be scrounged again (D10.5)',
+  'board.stackPeek.wpnDisabled': 'Disabled: {weapons}',
+  'board.stackPeek.noRecrew': 'May not re-crew the Recalled vehicle it Abandoned (D5.341)',
   /** Full ASL: a vehicle's crew placed beneath it this phase (ASLRB D5.5, D5.6). */
   'board.stackPeek.bailedOut': 'out of its vehicle: Hazardous Movement (-2) this phase',
   'board.stackPeek.broken': 'broken',
@@ -124,7 +136,12 @@ export const board = {
   'board.stackPeek.halted': 'Halted ({why}): no action this Game Turn but routing or Close Combat',
   'board.stackPeek.moved': 'moved',
   'board.stackPeek.advanced': 'advanced',
+  'board.stackPeek.galloping': 'Galloping: CX, no Bypass, no woods off a road (A13.36)',
+  'board.stackPeek.charged': 'Charged: no attack in the AFPh (A13.61)',
   'board.stackPeek.intensiveFire': 'Intensive Fire',
+  'board.stackPeek.ovrUsed': 'Overran this MPh: its weapons and PRC fire only in another Overrun (ASLRB D7.13)',
+  'board.stackPeek.noFire': 'No Fire: no more fire this Player Turn (OVR Prevention, ASLRB C5.64)',
+  'board.stackPeek.ccRf': 'CC (Reaction Fire): no Non-CC Reaction Fire this Player Turn (ASLRB D7.21)',
   'board.stackPeek.acquired': 'has acquired {hex} (-{level})',
   'board.stackPeek.emplaced': 'emplaced',
   /** {ammo}: the ammunition types, joined by ", ". */
@@ -133,6 +150,9 @@ export const board = {
   'board.stackPeek.concealed': 'concealed',
   'board.stackPeek.banzaiCharge': 'Banzai Charge',
   'board.stackPeek.banzaiCharged': 'Banzai (charged)',
+  /** The same for another army charging under the Banzai rules: a Human Wave. */
+  'board.stackPeek.humanWaveCharge': 'Human Wave',
+  'board.stackPeek.humanWaveCharged': 'Human Wave (charged)',
   'board.stackPeek.lax':
     'Lax: +1 to its Ambush dr, Concealment Growth and Search drs (ASLRB A11.18)',
   'board.stackPeek.caLocked': 'turned (cannot move)',
@@ -153,7 +173,10 @@ export const board = {
   'board.stackPeek.unconfirmedKill': 'Unconfirmed Kill',
   'board.stackPeek.recalled': 'Recalled',
   'board.stackPeek.lowAmmo': 'Low Ammo',
+  'board.stackPeek.aamgRemounted': 'AA: its BMG MA is a 2 FP AAMG, no ROF',
   'board.stackPeek.weaponDisabled': '{weapon} disabled',
+  /** As weaponDisabled, with the rule its Disabled counter comes from (`rule`: "D6.631", "British Vehicle Note 38"). */
+  'board.stackPeek.weaponDisabledCite': '{weapon} disabled ({rule})',
   'board.stackPeek.weaponMalfunctioned': '{weapon} malfunctioned',
   'board.stackPeek.stalled': 'stalled',
   'board.stackPeek.ceTitle': 'Crew Exposed: the crew is out of its hatches',
@@ -180,9 +203,21 @@ export const board = {
   'board.stackPeek.rowMove': 'Move',
   'board.stackPeek.mp': '{mp} MP',
   'board.stackPeek.mpRed': '{mp} MP (red: Mech. Reliability)',
+  /** Full ASL: a Temporary HS or Infantry crew halves the MP allotment (ASLRB A21.22); `printed` is the counter's. */
+  'board.stackPeek.mpTempCrew': '{mp} MP (printed {printed}, halved by its Temporary crew, A21.22)',
+  /** Full ASL: an Armored Cupola's Move row (ASLRB D9.52). */
+  'board.stackPeek.cupolaNoMove': 'never moves: an Armored Cupola (D9.52)',
   'board.stackPeek.fullyTracked': 'Fully Tracked',
   'board.stackPeek.armoredCar': 'Armored Car',
   'board.stackPeek.truck': 'Truck',
+  'board.stackPeek.horseDrawn': 'Horse Drawn',
+  'board.stackPeek.sledge': 'Horse-drawn sledge (D12.5)',
+  'board.stackPeek.motorcycle': 'Motorcycle',
+  'board.stackPeek.aerosan': 'Aerosan',
+  /** A wagon's allotment, in MF (ASLRB D12.1). */
+  'board.stackPeek.mf': '{mf} MF',
+  /** Combined wagons (ASLRB D12.2): `other` names the other counter. */
+  'board.stackPeek.wagonsCombined': 'combined with {other}: one wagon, T2, Large Target (D12.2)',
   'board.stackPeek.halftrack': 'Halftrack',
   /** Passenger capacity in Portage Points (ASLRB D6.1). */
   'board.stackPeek.pp': 'carries {pp} PP',
@@ -200,6 +235,11 @@ export const board = {
   'board.stackPeek.none': 'none',
   /** The vehicle's Main Armament is its MG, e.g. "its BMG". */
   'board.stackPeek.maIsMg': 'its {mg}',
+  /** The vehicle's Main Armament is its Flamethrower (ASLRB D1.3, D1.8): FP, Normal Range in hexes and X#. */
+  'board.stackPeek.maIsFt': '{mount} FT · {fp} FP · range {range} · X{x}',
+  'board.stackPeek.ftTurret': 'turret',
+  'board.stackPeek.ftBow': 'bow',
+  'board.stackPeek.ftSide': 'side-hull',
   /** Rate of Fire. */
   'board.stackPeek.rof': 'ROF {rof}',
   'board.stackPeek.depletion': '{ammo} (depletion {numbers})',
@@ -218,6 +258,8 @@ export const board = {
   'board.stackPeek.cmg': 'CMG {fp}',
   /** Anti-Aircraft MG. */
   'board.stackPeek.aamg': 'AAMG {fp}',
+  'board.stackPeek.aamgSecondary': 'secondary AAMG {fp} (fired by a Passenger, U.S. Vehicle Note E)',
+  'board.stackPeek.secondaryAamgName': 'secondary AAMG',
   /** Rear MG. */
   'board.stackPeek.rmg': 'RMG {fp}',
   'board.stackPeek.rmgClock': 'RMG {fp} ({clock}:00 from MA)',
@@ -226,6 +268,10 @@ export const board = {
   'board.stackPeek.rowCrew': 'Crew',
   'board.stackPeek.crewMorale': 'morale {morale}',
   'board.stackPeek.ceDrm': 'CE +{drm} DRM',
+  /** Full ASL: an Abandoned vehicle's Crew row (ASLRB D5.41). */
+  'board.stackPeek.crewNone': 'none: Abandoned (D5.41)',
+  'board.stackPeek.crewNoneWagon': 'none: Horse-Drawn transport has no crew (A26.222)',
+  'board.stackPeek.crewNoneCycle': 'none: no Inherent Driver, it is mounted or Pushed (D15.4)',
   /** {dispensers}: the smoke dispensers, joined by ", ". */
   'board.stackPeek.smokeDispensers': '{dispensers} smoke',
   'board.stackPeek.dirtRoad': 'dirt road',
@@ -236,6 +282,8 @@ export const board = {
   'board.stackPeek.path': 'path (1 MF into jungle)',
   /** {tem} is signed, e.g. "+1". */
   'board.stackPeek.tem': '{tem} TEM',
+  /** The hex's units are in Bypass of its obstacle: its TEM is not theirs (A4.3). */
+  'board.stackPeek.temBypass': '{tem} TEM, not for the units in Bypass (A4.3)',
   'board.stackPeek.level': 'level {level}',
   'board.stackPeek.rubbleGround': '3 MF · ½-level obstacle (rubble, ASLRB B24)',
   'board.stackPeek.rubbleLevel': 'level {level} rubble (ASLRB B24.2)',

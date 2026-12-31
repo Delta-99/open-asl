@@ -260,8 +260,9 @@ export function shotOdds(env: QueryEnv, attack: FireAttackCtx): ShotOdds {
           for (const k of STATES) {
             const w = own[k];
             if (w <= 0) continue;
-            // He checked and came through unharmed (a wounded leader picked by a K does not check).
-            const passed = r.kind !== 'none' && !(r.kind === 'KIA') && !(r.kind === 'K' && picked.has(l.id)) && usable && k === 'none';
+            // He came through unharmed: he passed his check, or his own result asked none of him (SK1 1.2.1, 3.2.1). A
+            // wounded leader picked by a K does not check.
+            const passed = !(r.kind === 'KIA') && !(r.kind === 'K' && picked.has(l.id)) && usable && k === 'none';
             // Broken by this attack (one broken already causes nothing new), or eliminated.
             const loss = k === 'elim' ? lossOf(l, 'LLMC') : !isBroken(l) && (k === 'broken' || k === 'reducedBroken') ? lossOf(l, 'LLTC') : null;
             next.push({ p: br.p * w, lenders: passed ? [...br.lenders, l] : br.lenders, losses: loss ? [...br.losses, loss] : br.losses, fate: new Map(br.fate).set(l.id, k) });

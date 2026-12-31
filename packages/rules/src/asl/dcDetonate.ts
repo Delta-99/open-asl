@@ -87,7 +87,7 @@ import { removeWire } from './wire';
  * column for it: KIA or K eliminates it (it has an X#). The dr of a hidden one is its owner's secret.
  *
  * Not here: a Set DC vs a bridge (A23.71, B6.33: no bridge in play); the A-T Set DC (G1.6121); a KIA on a Gun as a Direct
- * Hit (C11.4: built for no DC yet); an OVR's destruction of an unpossessed weapon (A9.74: no vehicle OVR).
+ * Hit (C11.4: built for no DC yet).
  */
 
 /** A detonation declared and its NTC (A23.7). The detonator, its Location and its Morale are shown to a seat that sees it. */
@@ -398,14 +398,17 @@ export function resolveDetonation(ctx: Ctx, dc: PieceId, mode: FireMode) {
   void results;
 }
 
-/** The Set DC destroyed by Random SW Destruction (A9.74, A23.72): an Indirect Fire attack's Final KIA in its Location. */
-function randomDestruction(ctx: Ctx, loc: LocId, column: number) {
+/**
+ * The Set DC destroyed by Random SW Destruction (A9.74, A23.72): an Indirect Fire or OVR attack's Final KIA in its Location
+ * (`drm` -1 for a fully-tracked AFV's OVR, A9.74; `asl/vehicleOvr.ts`).
+ */
+export function setDcRandomDestruction(ctx: Ctx, loc: LocId, column: number, drm = 0) {
   for (const r of setDcRecords(ctx).filter((x) => x.loc === loc)) {
     if (ctx.state.pieces[r.dc]?.loc.kind !== 'hex') continue;
     const enemy = otherSide(ctx.state, r.side);
     const hidden = !shownRecord(r, enemy);
     const dr = ctx.roll(`Random SW Destruction dr for the Set DC in ${loc} (ASLRB A9.74)`, 1, hidden ? { secret: r.side } : undefined).total;
-    const result = statics(ctx).tables.ift(column, dr).kind;
+    const result = statics(ctx).tables.ift(column, dr + drm).kind;
     // A KIA eliminates it; so does a K, "eliminated if ... it has an X#" (A9.74).
     const destroyed = result === 'KIA' || result === 'K';
     ctx.emit(DC_SET_DESTRUCTION_EVENT, { dc: r.dc, loc, side: r.side, dr, column, result, destroyed, ...(hidden ? { hidden: true as const } : {}) } satisfies DcSetDestructionEvent);
@@ -490,7 +493,7 @@ export const aslDcDetonateModule: RuleModule = {
     r.procedure<AttackResolvedFn>(FP.attackResolved, (next) => (ctx, info) => {
       next?.(ctx, info);
       if (!info.indirect || info.result !== 'KIA' || info.rubbled || info.malfunctioned) return;
-      randomDestruction(ctx, info.target, info.indirect.column);
+      setDcRandomDestruction(ctx, info.target, info.indirect.column);
     });
 
     // What each side sees: the detonator only where that side sees it; a hidden Set DC's destruction dr its owner's alone.

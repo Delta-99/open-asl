@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SEARCH_HEXES_DECISION, accessibleHexes, czAt, isConcealed, leaveOutChoices, searchDrm, searchIllegal, storedControl, type SearchHexesData } from '../../src';
+import { SEARCH_HEXES_DECISION, accessibleHexes, moveState, czAt, isConcealed, leaveOutChoices, searchDrm, searchIllegal, storedControl, type SearchHexesData } from '../../src';
+import { MOVE } from '../../src/sk1/moveState';
 import { bed, cz, of, play, settle, why } from './searchBed';
 
 /*
@@ -27,6 +28,16 @@ describe('A12.152 Searching: who may Search', () => {
     const p2 = play(engine, pinned, { type: 'move.start', units: ['g2'] }).state;
     const pinnedNow = { ...p2, pieces: { ...p2.pieces, g2: { ...p2.pieces['g2']!, tags: { ...p2.pieces['g2']!.tags, pinned: true } } } };
     expect(searchIllegal(engine.env(pinnedNow))).toMatch(/g2 is pinned: no Search/);
+  });
+
+  it('a stack in Bypass does not Search (Sequence of Play 3.41A "Non-Bypassing ... Infantry/Cavalry"): the reason holds for Cavalry, which may end its move in Bypass (A13.3)', () => {
+    const { engine, state } = bed([G, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'uA1' }]);
+    const s = play(engine, state, { type: 'move.start', units: ['g1'] }).state;
+    const ms = moveState(engine.env(s))!;
+    const inBypass = { ...s, ext: { ...s.ext, [MOVE]: { ...ms, bypass: { hex: 'uQ4', vertex: 0 } } } };
+    const reason = searchIllegal(engine.env(inBypass));
+    expect(reason).toMatch(/only a non-Bypassing one may \(ASLRB A12\.152\)/);
+    expect(reason).not.toMatch(/may not end its move in Bypass/);
   });
 
   it('one additional MF: refused with no MF left; it is spent in place and ends the move (A12.152 "ends its move")', () => {

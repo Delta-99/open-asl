@@ -1,21 +1,23 @@
 import type { Action, Ctx, Cube, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { CAV_HORSE } from './cavalry';
 import { adjacentLocs, hexOfLoc, locId, locOf, parseLoc, type LocId } from '../common/location';
 import { hexPixel } from '../common/map';
 import { byId, defOf, hexOf, isVehicleDef, otherSide, personnelAt, statics, swHeldBy } from '../common/pieces';
 import { UNKNOWN_DEF_ID } from '../common/statics';
 import { PHASE_DECISION } from '../common/turn';
-import { impulseEnd, impulseEnter, impulseReAsk, impulseSwitchWindow, impulseUnitMove, impulseWindowAsked, impulseWindowsPending, type ImpulseDriver, type ImpulseState } from '../common/impulse';
+import { impulseEnd, impulseEnter, impulseReAsk, impulseRecordWindow, impulseSwitchWindow, impulseUnitMove, impulseWindowAsked, impulseWindowsPending, type ImpulseDriver, type ImpulseState } from '../common/impulse';
 import { firerLos } from '../sk1/fire';
-import { isVisibleTo, knownEnemyAt } from '../sk1/known';
+import { isVisibleTo, knownEnemyAt, redactUnseenMembers } from '../sk1/known';
 import { P as MP, type CheckUnitFn, type UnitFn } from '../sk1/morale';
-import { FIRST_FIRE, MOVE_BEFORE_FIRST_FIRE, moveInternals, ppCarried, type MoveHoldFn, type MoveState } from '../sk1/movement';
+import { FIRST_FIRE, MOVE_BEFORE_FIRST_FIRE, MOVE_BEFORE_RESUME, moveInternals, ppCarried, type MoveHoldFn, type MoveState } from '../sk1/movement';
 import { moveLoc, moveState } from '../sk1/moveState';
 import { T, actionIllegal, inMelee, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc, wounds } from '../sk1/status';
 import { concealmentActive, dropConcealment } from '../sk4/concealment';
 import { isWreck } from '../sk3/status';
 import { isHidden } from '../sk2/status';
 import { hiddenGunsAt, hiddenUnitsAt, revealHex } from '../sk2/hip';
-import { isCz } from './concealment';
+import { impulseForceOutCheck, isCz } from './concealment';
+import { fortRevealSweep } from './fortifications';
 import { isDisrupted } from './disruption';
 import { fireLaneAttackAt } from './fireLanes';
 import { entrenchmentKnownTo, entrenchmentMf, entrenchmentMove, isEntrenched } from './entrenchments';
@@ -24,6 +26,10 @@ import { ovrTarget } from './infantryOvr';
 import { mandatoryTpbfDue } from './tpbf';
 import { isTi } from './labor';
 import { heldMineEntry } from './mines';
+import { ARMORED_ASSAULTED } from './armoredAssault';
+import { EWD_ARMORED_ASSAULT, earlyWarDoctrine } from './nationality';
+import { platoonOf } from './platoons';
+import { WAVE_AFV_DONE, WAVE_AFV_NEXT, dropFromPlatoon, platoonMoveState, startWaveAfv, waveAfvEndImpulse, waveAfvNextImpulse, waveAfvPending, waveAfvRelease, waveAfvState, waveAfvWindows, waveAfvYield, type WaveAfvDoneFn, type WaveAfvNextFn } from './platoonMove';
 import { guardOf, isUnarmedDef } from './prisoners';
 import { onWire, wireExit, wireKnownTo } from './wire';
 
@@ -90,8 +96,21 @@ import { onWire, wireExit, wireKnownTo } from './wire';
  *   SMC]: a PTC is not taken, and no LLTC (A10.2 EXC; the EX: "They need not take a LLTC"). For the rest of the Player Turn
  *   +1 Morale unless broken (with a Commissar's +1 too, never above 10, A.18) and Lax (A11.18).
  * - A leader using Impulse Movement affects only participants in his current Location (D14.3): leadership is per Location.
- * Not here: Panji, Crest status and collapsing huts (no such terrain), entering a pillbox (B30.4), Armored Assault (D9.31,
- * D14.33), a Banzai or Cavalry Wave on this rule (G1.5, A13.62), Chinese Human Wave (G18.5).
+ * - Armored Assault (D14.332): "Units participating in a Human Wave may use Armored Assault to move with one single AFV, or
+ *   with some or all AFV of one platoon" (`hw.declare { afv }`). Each such AFV is a unit using the HW's Impulse Movement: one
+ *   MP expenditure an Impulse (`platoon.act` and the vehicle's own actions; `asl/platoonMove.ts`, its `wave`), the Impulse
+ *   ending once the HW Units and the AFV have all acted, its cost the most MF/MP any of them spent, charged to all (D14.31).
+ *   Its held Bog/MR DR come first at the Impulse's end, then the HW Locations' windows, then the AFV's. "Only the HW Units
+ *   that began their MPh beneath an AFV and have moved in a combined stack with it receive the Armored Assault benefits": a
+ *   HW Unit beneath an AFV at the declaration is with it while it stands in the AFV's Location at each Impulse's end; once
+ *   apart they are "no longer moving together" for good (Q&A [K33] to A12.15 & D9.31), so a Stopped AFV spending its Start MP
+ *   while the HW Units must move forward (A25.232) parts from them in the first Impulse. A HW Location all of whose HW Units
+ *   are with the AFV standing there is fired at as Armored Assault Infantry (D9.31: FFNAM, no FFMO), and at the HW's end they
+ *   keep its +1 in the DFPh (`armoredAssaulted`). When only some AFV of a platoon move with the HW, the members left out
+ *   leave their platoon (D14.2; Q&A [K33-ARE] to D14.2 & D14.23: left behind, no NTC now). Early War Doctrine forbids it to
+ *   Russians (A25.212). When the HW ends the AFV go on as they would without it.
+ * Not here: Panji, Crest status and collapsing huts (no such terrain), entering a pillbox (B30.4), a Banzai or Cavalry Wave
+ * on this rule (G1.5, A13.62), Chinese Human Wave (G18.5).
  */
 
 export const HUMAN_WAVE = 'asl.humanWave';
@@ -135,14 +154,18 @@ export interface HumanWaveState extends ImpulseState {
   entered: Record<PieceId, HexId>;
   /** Units that had no option at their last Impulse (told once). */
   stays: PieceId[];
+  /** D14.332: the AFV moving with the HW, and each HW Unit still in a combined stack with one: unit → AFV. */
+  afv?: { vehicles: PieceId[]; with: Record<PieceId, PieceId> };
 }
 
 export type HumanWaveAction =
-  | (Action & { type: 'hw.declare'; leader: PieceId; units: PieceId[]; target: LocId; grain: string })
+  | (Action & { type: 'hw.declare'; leader: PieceId; units: PieceId[]; target: LocId; grain: string; afv?: PieceId[] })
   | (Action & { type: 'hw.step'; unit: PieceId; to: LocId; kind: HwOptionKind })
   | (Action & { type: 'hw.drop'; unit: PieceId; sw: PieceId })
   | (Action & { type: 'hw.window'; loc: LocId });
 
+/** The `platoon` of a lone AFV moving with a Human Wave (D14.332): no platoon of its own. */
+export const HW_AFV_GROUP = 'hw';
 export const humanWaveState = (env: QueryEnv) => env.state.ext[HUMAN_WAVE] as HumanWaveState | undefined;
 const map = (env: QueryEnv) => statics(env).map;
 const setState = (ctx: Ctx, st: HumanWaveState | null) => ctx.emit('asl.humanWave.state', { state: st });
@@ -267,7 +290,7 @@ const armed = (env: QueryEnv, p: Piece) => !isUnarmedDef(env, p);
  * The enemy counters of `side`'s opponent in a Location that `side` sees: units and "?" stacks, real or Dummy (A25.23). In
  * a seat's own view a "?" stack, or a stack it may not inspect (A12.16), is one stand-in counter: it counts as the stack does.
  */
-function enemySeenAt(env: QueryEnv, loc: LocId, side: SideId): Piece[] {
+export function enemySeenAt(env: QueryEnv, loc: LocId, side: SideId): Piece[] {
   const enemy = otherSide(env.state, side);
   return Object.values(env.state.pieces).filter(
     // A "?" counter is on the map for both sides (its identity is not, A12.1); a hidden one is not (A12.3).
@@ -280,7 +303,7 @@ function enemySeenAt(env: QueryEnv, loc: LocId, side: SideId): Piece[] {
 }
 const enemySeenInHex = (env: QueryEnv, hex: HexId, side: SideId) => Object.values(env.state.pieces).some((p) => p.loc.kind === 'hex' && p.loc.hex === hex && enemySeenAt(env, locOf(env.state, p)!, side).length > 0);
 /** Every Location an enemy counter is seen in. */
-function enemyLocations(env: QueryEnv, side: SideId): LocId[] {
+export function enemyLocations(env: QueryEnv, side: SideId): LocId[] {
   const enemy = otherSide(env.state, side);
   const out = new Set<LocId>();
   for (const p of Object.values(env.state.pieces)) if (p.side === enemy && p.loc.kind === 'hex') {
@@ -303,6 +326,8 @@ export function hwUnitIllegal(env: QueryEnv, side: SideId, unit: PieceId): strin
   if (!isRussian(env, p)) return `${p.id} is not Russian: only Russians make a Human Wave (ASLRB A25.23)`;
   if (!mmc(env, p) && !isLeaderPiece(env, p)) return `${p.id} is neither a MMC nor a leader (ASLRB A25.23)`;
   if (p.loc.kind !== 'hex') return `${p.id} is not on the map (a PRC may not take part, ASLRB A25.23)`;
+  // A13.62: "Cavalry and Infantry cannot make a combined Human Wave attack"; mounted units make a Cavalry Wave.
+  if (typeof p.tags[CAV_HORSE] === 'string') return `${p.id} is mounted: Cavalry makes a Cavalry Wave, not a Human Wave (ASLRB A13.62)`;
   if (!isGoodOrder(env, p)) return `${p.id} is not in Good Order (ASLRB A25.23)`;
   if (isPinned(p) || isTi(p) || inMelee(env, locOf(env.state, p))) return `${p.id} is not free to move (ASLRB A25.23)`;
   if (p.tags[T.moved] !== undefined || isHwUnit(p)) return `${p.id} has already started its MPh (ASLRB A25.23)`;
@@ -318,7 +343,7 @@ export function hwUnitIllegal(env: QueryEnv, side: SideId, unit: PieceId): strin
 }
 
 /** Whether the Locations of `units` form one contiguous chain of ADJACENT Locations (A25.23). */
-function chainedLocs(env: QueryEnv, locs: LocId[]): boolean {
+export function chainedLocs(env: QueryEnv, locs: LocId[]): boolean {
   if (locs.length <= 1) return true;
   const seen = new Set<LocId>([locs[0]!]);
   const queue = [locs[0]!];
@@ -340,10 +365,13 @@ function sighting(env: QueryEnv, units: Piece[], target: LocId): Piece[] {
  * range (both ways for one level with the target across the grain).
  */
 export function hwGrains(env: QueryEnv, units: PieceId[], target: LocId): string[] {
+  return hwGrainsFrom(env, sighting(env, units.map((u) => env.state.pieces[u]).filter((p): p is Piece => !!p && p.loc.kind === 'hex'), target), target);
+}
+
+/** The grains of least range to `seers` through the target, oriented toward and beyond it (A25.231; A13.62 for Cavalry). */
+export function hwGrainsFrom(env: QueryEnv, seers: Piece[], target: LocId): string[] {
   const t = cubeOf(env, hexOfLoc(target));
-  if (!t) return [];
-  const seers = sighting(env, units.map((u) => env.state.pieces[u]).filter((p): p is Piece => !!p && p.loc.kind === 'hex'), target);
-  if (!seers.length) return [];
+  if (!t || !seers.length) return [];
   const cubes = seers.map((p) => cubeOf(env, (p.loc as { hex: HexId }).hex)!);
   const ranges = ALL_GRAINS.map((g) => Math.min(...cubes.map((c) => grainRangeCube(t, g, c))));
   const best = Math.min(...ranges);
@@ -368,6 +396,8 @@ export interface HwDeclaration {
   units: PieceId[];
   target: LocId;
   grain: string;
+  /** Full ASL D14.332: the AFV the HW moves with in Armored Assault (one, or some or all of one platoon). */
+  afv?: PieceId[];
 }
 
 /**
@@ -378,7 +408,7 @@ export function hwDeclareIllegal(env: QueryEnv, side: SideId, a: HwDeclaration, 
   if (env.state.phase !== 'MPh') return 'A Human Wave is declared in the Movement Phase (ASLRB A25.23)';
   if (env.state.attacker !== side) return 'Only the ATTACKER declares a Human Wave (ASLRB A25.23)';
   if (humanWaveState(env)) return 'A Human Wave is already under way';
-  if (moveState(env)) return 'Finish moving the current stack first';
+  if (moveState(env) || platoonMoveState(env)) return 'Finish moving the current stack first';
   const ps = a.units.map((u) => env.state.pieces[u]);
   if (ps.some((p) => !p) || new Set(a.units).size !== a.units.length) return 'Unknown or repeated units';
   for (const p of ps) {
@@ -400,9 +430,40 @@ export function hwDeclareIllegal(env: QueryEnv, side: SideId, a: HwDeclaration, 
   if (!near.length) return `No unit of the chain is within ${HW_TARGET_RANGE} hexes of the target (ASLRB A25.23)`;
   if (opts.skipLos) return a.grain && !parseGrain(a.grain) ? 'No such Hex Grain' : null;
   if (!sighting(env, near, a.target).length) return `No unit of the chain has a LOS to the target within ${HW_TARGET_RANGE} hexes (ASLRB A25.23)`;
+  if (a.afv?.length) {
+    const why = hwAfvIllegal(env, side, a.units, a.afv);
+    if (why) return why;
+  }
   if (!a.grain) return null;
   if (!hwGrains(env, a.units, a.target).includes(a.grain))
     return 'That is not a Hex Grain (or alternate Hex Grain) through the target as close as possible to a unit of the chain that sees it, oriented toward and beyond the target (ASLRB A25.231)';
+  return null;
+}
+
+/** The HW Units of `units` beneath AFV `vehicle` (D9.31: Infantry at ground level in its hex). */
+export function hwBeneath(env: QueryEnv, units: readonly PieceId[], vehicle: PieceId): PieceId[] {
+  const v = env.state.pieces[vehicle];
+  if (!v || v.loc.kind !== 'hex') return [];
+  const hex = v.loc.hex;
+  return units.filter((u) => { const p = env.state.pieces[u]; return !!p && p.loc.kind === 'hex' && p.loc.hex === hex && !p.loc.level && !p.loc.sub; }).sort();
+}
+
+/** Why the HW of `units` may not move with the AFV `afv` in Armored Assault (D14.332, D9.31, A25.212), or null. */
+export function hwAfvIllegal(env: QueryEnv, side: SideId, units: readonly PieceId[], afv: readonly PieceId[]): string | null {
+  if (new Set(afv).size !== afv.length) return 'Unknown or repeated AFV';
+  if (earlyWarDoctrine(env, side)) return EWD_ARMORED_ASSAULT;
+  for (const id of afv) {
+    const v = env.state.pieces[id];
+    const d = v ? defOf(env, v) : null;
+    if (!v || !d || v.side !== side || v.loc.kind !== 'hex' || !isVehicleDef(d) || isWreck(v) || (d as { unarmored?: boolean }).unarmored) return 'Only an AFV of yours on the map shelters Infantry in Armored Assault (ASLRB D9.31)';
+    const cannot = env.query('vehicle.cannotStart', { vehicle: id, withPlatoon: true }, null);
+    if (cannot) return cannot;
+    if (!hwBeneath(env, units, id).length) return `No HW Unit begins its MPh beneath ${id} (ASLRB D9.31, D14.332)`;
+  }
+  if (afv.length > 1) {
+    const pl = platoonOf(env, afv[0]!);
+    if (!pl || afv.some((id) => platoonOf(env, id)?.id !== pl.id)) return 'A Human Wave moves with one single AFV, or with some or all AFV of one platoon (ASLRB D14.332)';
+  }
   return null;
 }
 
@@ -627,6 +688,8 @@ export function hwWindowState(env: QueryEnv, loc: LocId): MoveState | null {
   const hex = hexOfLoc(loc);
   const entrants = units.filter((u) => st.entered[u] !== undefined);
   const lone = entrants.some((u) => !!mmc(env, pieceOf(env, u))) ? ovrTarget(env, loc) : null;
+  // D14.332: HW Units with the AFV standing in their Location are fired at as Armored Assault Infantry (D9.31).
+  const afv = combinedAfvAt(env, st, loc, units);
   const ms = impulseUnitMove(st, units[0]!, hex);
   const { level, sub } = parseLoc(loc);
   return {
@@ -644,6 +707,7 @@ export function hwWindowState(env: QueryEnv, loc: LocId): MoveState | null {
     ending: true,
     ...(entrants.length ? { trail: [{ hex, mp: mf }] } : {}),
     ...(lone ? { ovr: { loc, smc: lone.id, units: [...entrants].sort(), phase: 'evade' as const } } : {}),
+    ...(afv ? { armoredAssault: { afv, units, hex, allowance: {}, spent: {}, leaderBonus: [], doubleTime: false, capUnit: units[0]!, cap: 0, capSpent: 0, exposed: true as const } } : {}),
     stack: `hw${st.wave}.${st.impulse}.${loc}`,
   };
 }
@@ -663,6 +727,8 @@ export function hwWindowFrom(env: QueryEnv, units: PieceId[], hex: HexId): HexId
 
 /** The Human Wave on the shared Impulse machinery (`common/impulse.ts`): its windows are per Location. */
 const DRIVER: ImpulseDriver<HumanWaveState> = {
+  // D14.32: the Impulse's HW Units are one stack: a DEFENDER unit's attacks count against all its Locations together.
+  oneStack: true,
   get: (env) => humanWaveState(env),
   set: (ctx, st) => setState(ctx, st),
   where: (env, unit) => locOfUnit(env, unit),
@@ -673,12 +739,14 @@ const DRIVER: ImpulseDriver<HumanWaveState> = {
     const st = humanWaveState(ctx)!;
     const ms = moveState(ctx)!;
     const loc = moveLoc(ms)!;
+    // A window the DEFENDER left for another (`hw.window`) has had its entry's effects (B28.41: one entry, one attack).
+    const again = !!st.dffFired?.[loc];
     // What hid in the Location entered is revealed now (A12.15; Q&A [K33] to A12.33, D14.3 & E1.16).
-    if (ms.units.some((u) => st.entered[u] !== undefined)) {
+    if (!again && ms.units.some((u) => st.entered[u] !== undefined)) {
       const hidden = [...hiddenGunsAt(ctx, hexOfLoc(loc), st.side), ...hiddenUnitsAt(ctx, hexOfLoc(loc), st.side)].filter((p) => locOf(ctx.state, p) === loc);
       if (hidden.length) revealHex(ctx, hexOfLoc(loc), st.side, 'entered', loc);
     }
-    if (loc === hexOfLoc(loc)) heldMineEntry(ctx, hexOfLoc(loc), ms.units.filter((u) => st.entered[u] !== undefined).map((u) => ({ unit: u, from: st.entered[u]! })));
+    if (!again && loc === hexOfLoc(loc)) heldMineEntry(ctx, hexOfLoc(loc), ms.units.filter((u) => st.entered[u] !== undefined).map((u) => ({ unit: u, from: st.entered[u]! })));
     if (!moveState(ctx)) {
       moveInternals.reAskMover(ctx);
       return;
@@ -686,13 +754,20 @@ const DRIVER: ImpulseDriver<HumanWaveState> = {
     moveInternals.afterMfExpenditure(ctx);
   },
   impulseEnded: (ctx, st, mf) => ctx.emit('asl.humanWave.impulseEnded', { impulse: st.impulse, mf, units: st.units }),
-  next: (ctx) => startImpulse(ctx),
+  // The AFV moving with it get their windows after the HW Locations' (D14.332), then the next Impulse (`WAVE_AFV_NEXT`).
+  // D14.32: the Impulse's movers are one stack: what fired at the HW Locations counts at the AFV too.
+  next(ctx, fired) {
+    const st = humanWaveState(ctx);
+    const cost = st ? Math.max(0, ...st.units.map((u) => (st.spent[u] ?? 0) - (st.startSpent[u] ?? 0))) : 0;
+    if (!st || !waveAfvWindows(ctx, cost, fired)) startImpulse(ctx);
+  },
 };
 
 /** Prune the HW (A25.234), then open the next Impulse, or end the HW. */
 function startImpulse(ctx: Ctx) {
   const st = humanWaveState(ctx);
   if (!st) return;
+  if (st.impulse > 0 && waveAfvState(ctx, st.wave)) waveAfvNextImpulse(ctx);
   const allowance = { ...st.allowance };
   const spent = { ...st.spent };
   for (const u of st.units) {
@@ -757,27 +832,61 @@ function afterUnitAction(ctx: Ctx) {
   const st = humanWaveState(ctx);
   if (!st) return;
   const pending = st.units.filter((u) => !st.moved.includes(u) && hwOptions(ctx, u).length > 0);
-  if (pending.length) {
+  // D14.332: the AFV moving with it act in the same Impulse.
+  if (pending.length || waveAfvPending(ctx, st.wave)) {
     impulseReAsk(ctx);
     return;
   }
   // Units whose options went with the others' moves spend this Impulse where they are.
   const late = st.units.filter((u) => !st.moved.includes(u));
   if (late.length) setState(ctx, { ...st, moved: [...st.moved, ...late] });
+  // The AFV moving with it (D14.332): their Impulse's cost, the HW Units' most MF or their most MP, and their held DR first.
+  const hwMf = Math.max(0, ...st.units.filter((u) => ctx.state.pieces[u]?.loc.kind === 'hex').map((u) => (st.spent[u] ?? 0) - (st.startSpent[u] ?? 0)));
+  const afvMp = waveAfvState(ctx, st.wave) ? waveAfvEndImpulse(ctx, hwMf) : 0;
+  keepCombined(ctx);
   const places = [...new Set(st.units.map((u) => locOfUnit(ctx, u)).filter((l): l is LocId => !!l))].sort();
   // A mandatory TPBF comes "immediately", before any attack at the Impulse's units in another Location (A8.312; Q&A
   // [An93b; An96]): those Locations' windows open first. The rest follow in any order the DEFENDER picks (D14.32).
   // Whether a TPBF is due rests on what the "?" hides (A12.1), so every Location where one could be due by what the
   // ATTACKER sees comes before the others: a Dummy's Location opens where a real unit's would, and only the TPBF shows
   // which it was.
+  // What the Impulse's entries and LOS reveal, "at the end of the impulse" (Q&A [K33] to A12.33, D14.3 & E1.16).
+  fortRevealSweep(ctx);
+  impulseForceOutCheck(ctx);
   const rank = (l: LocId) => (hwTpbfDue(ctx, l) ? 0 : hwTpbfPossible(ctx, l) ? 1 : 2);
   const ranks = new Map(places.map((l) => [l, rank(l)] as const));
-  impulseEnd(ctx, DRIVER, [0, 1, 2].flatMap((r) => places.filter((l) => ranks.get(l) === r)));
+  impulseEnd(ctx, DRIVER, [0, 1, 2].flatMap((r) => places.filter((l) => ranks.get(l) === r)), afvMp);
+}
+
+/** D14.332: a HW Unit stays with its AFV while it stands in the AFV's Location at an Impulse's end. */
+function keepCombined(ctx: Ctx) {
+  const st = humanWaveState(ctx);
+  if (!st?.afv) return;
+  const keep = Object.fromEntries(
+    Object.entries(st.afv.with).filter(([u, v]) => {
+      const p = ctx.state.pieces[u];
+      const a = ctx.state.pieces[v];
+      return !!p && !!a && p.loc.kind === 'hex' && a.loc.kind === 'hex' && !isWreck(a) && st.units.includes(u) && locOf(ctx.state, p) === locOf(ctx.state, a);
+    }),
+  );
+  if (Object.keys(keep).length !== Object.keys(st.afv.with).length) setState(ctx, { ...st, afv: { ...st.afv, with: keep } });
+}
+
+/** The AFV a HW Location's units are all with, standing there (D14.332), or null. */
+function combinedAfvAt(env: QueryEnv, st: HumanWaveState, loc: LocId, units: PieceId[]): PieceId | null {
+  const v = st.afv && units.length ? st.afv.with[units[0]!] : undefined;
+  if (!v || !units.every((u) => st.afv!.with[u] === v)) return null;
+  const a = env.state.pieces[v];
+  return a && a.loc.kind === 'hex' && locOf(env.state, a) === loc && !isWreck(a) ? v : null;
 }
 
 function endWave(ctx: Ctx, why: string) {
   const st = humanWaveState(ctx);
   if (!st) return;
+  waveAfvYield(ctx);
+  // D9.31: those still with their AFV keep its +1 in the DFPh, as the Armored Assault Infantry whose move is over do.
+  keepCombined(ctx);
+  for (const [u, v] of Object.entries(humanWaveState(ctx)!.afv?.with ?? {}).sort()) if (ctx.state.pieces[u]?.loc.kind === 'hex') setTags(ctx, u, { [ARMORED_ASSAULTED]: v });
   for (const u of st.units) {
     const p = ctx.state.pieces[u];
     if (p && p.loc.kind === 'hex') setTags(ctx, u, { [HW_TAG]: 'ended', [T.moved]: true });
@@ -785,11 +894,15 @@ function endWave(ctx: Ctx, why: string) {
   ctx.emit('asl.humanWave.ended', { side: st.side, why });
   setState(ctx, null);
   if (moveState(ctx)) ctx.emit('sk1.move.state', { state: null });
+  // The AFV that moved with it go on without it (D14.332).
+  if (waveAfvState(ctx, st.wave)) waveAfvRelease(ctx);
   impulseReAsk(ctx);
 }
 
 /** One unit's action of the Impulse. */
 function act(ctx: Ctx, a: { unit: PieceId; to: LocId; kind: HwOptionKind }) {
+  // An AFV moving with the HW taken up but not yet moved is put back first (D14.332).
+  waveAfvYield(ctx);
   const st = humanWaveState(ctx)!;
   const c = hwChoice(ctx, a.unit);
   const opt = c.options.find((o) => o.to === a.to && o.kind === a.kind)!;
@@ -833,7 +946,7 @@ function laneLateLocations(env: QueryEnv, locs: LocId[]): LocId[] {
   const ms = moveState(env);
   if (!st?.dff || !ms) return [];
   const here = moveLoc(ms);
-  return locs.filter((l) => l !== here && !st.dff!.includes(l) && st.units.some((u) => locOfUnit(env, u) === l));
+  return locs.filter((l) => l !== here && (!st.dff!.includes(l) || !!st.dffFired?.[l]) && st.units.some((u) => locOfUnit(env, u) === l));
 }
 
 export const aslHumanWaveModule: RuleModule = {
@@ -858,6 +971,10 @@ export const aslHumanWaveModule: RuleModule = {
     r.event<{ unit: PieceId }>({ type: 'asl.humanWave.minimumMove', apply() {} });
     r.event<{ unit: PieceId; reason: string }>({ type: 'asl.humanWave.ptcExempt', apply() {} });
     r.event<{ side: SideId; why: string }>({ type: 'asl.humanWave.ended', apply() {} });
+    // A25.23: the HW Units "lose any concealment"; taking an action, they are verified as they act (A12.16) from the
+    // declaration to the HW's end. The declaration and the Impulses are public; a unit still unseen is left out of a list.
+    r.contribute({ id: 'asl.humanWave.acting', query: 'view.acting', ref: 'ASLRB A25.23, A12.16', apply: (v, _c, env) => [...v, ...(humanWaveState(env)?.units ?? [])] });
+    r.redact({ id: 'asl.humanWave.redact', events: ['asl.humanWave.declared', 'asl.humanWave.impulse', 'asl.humanWave.impulseEnded', 'asl.humanWave.armoredAssault'], redactEvent: redactUnseenMembers });
 
     // ---------------------------------------------------------------- while a Human Wave is under way
     r.contribute({ id: 'asl.humanWave.no-other-move', query: 'move.cannotStart', ref: 'ASLRB A25.232', apply: (v, _c, env) => v ?? (humanWaveState(env) ? 'A Human Wave is under way: its units move by Impulse; finish it first (ASLRB A25.232)' : null) });
@@ -866,7 +983,17 @@ export const aslHumanWaveModule: RuleModule = {
     // After every other contribution, those at the Clamp layer included: a "?" stack's or a Set DC's public offer
     // (A12.1 footnote 18) is held to the Impulse's end too.
     r.contribute({ id: 'asl.humanWave.hold-dff', query: 'move.firstFireAvailable', layer: 1000, when: (_c, env) => !!humanWaveState(env)?.stepping, apply: () => false });
-    r.contribute({ id: 'asl.humanWave.hold-residual', query: 'move.residualHeld', ref: 'ASLRB D14.32', apply: (v, _c, env) => v || !!humanWaveState(env)?.stepping });
+    // A window come back to: no Residual FP or Fire Lane attacks its expenditure again (A8.2, A9.222; `asl/platoonMove.ts`).
+    r.contribute({
+      id: 'asl.humanWave.hold-residual',
+      query: 'move.residualHeld',
+      ref: 'ASLRB D14.32, A8.2, A9.222',
+      apply: (v, { ms }, env) => {
+        const st = humanWaveState(env);
+        const loc = moveLoc(ms);
+        return v || !!st?.stepping || (!!st?.dff && !!ms.halted && !!loc && !!st.dffFired?.[loc]);
+      },
+    });
     r.contribute({ id: 'asl.humanWave.hold-mines', query: 'mines.entryHeld', ref: 'ASLRB D14.32', apply: (v, _c, env) => v || !!humanWaveState(env)?.stepping });
     // A12.15 EXC: a HW Unit enters a Location holding hidden enemy units; they are revealed at the Impulse's end.
     r.contribute({ id: 'asl.humanWave.hold-hip', query: 'hip.entryHeld', ref: 'ASLRB A12.15, D14.32', apply: (v, { ms }, env) => v || (!!humanWaveState(env)?.stepping && !ms.vehicle && hwStack(env, ms)) });
@@ -939,6 +1066,7 @@ export const aslHumanWaveModule: RuleModule = {
     });
 
     // ---------------------------------------------------------------- actions
+    r.event<{ vehicles: PieceId[]; units: PieceId[] }>({ type: 'asl.humanWave.armoredAssault', apply() {} });
     r.action<HumanWaveAction & { type: 'hw.declare' }>({
       type: 'hw.declare',
       decisionKinds: [PHASE_DECISION],
@@ -954,7 +1082,7 @@ export const aslHumanWaveModule: RuleModule = {
         }
         // HW Units lose any concealment (A25.23).
         if (concealmentActive(ctx)) dropConcealment(ctx, units, 'humanWave');
-        ctx.emit('asl.humanWave.declared', { side: a.side, leader: a.leader, units, target: a.target, grain: a.grain, hexes: [...new Set(units.map((u) => hexOf(ctx.state, pieceOf(ctx, u))!))].sort() });
+        const hexes = [...new Set(units.map((u) => hexOf(ctx.state, pieceOf(ctx, u))!))].sort();
         setState(ctx, {
           side: a.side,
           leader: a.leader,
@@ -971,6 +1099,24 @@ export const aslHumanWaveModule: RuleModule = {
           entered: {},
           stays: [],
         });
+        // After the state: the HW Units are acting, so shown to the other side as the declaration is told (A12.16).
+        ctx.emit('asl.humanWave.declared', { side: a.side, leader: a.leader, units, target: a.target, grain: a.grain, hexes });
+        // D14.332: the AFV move with it, by its Impulses; the HW Units beneath each are with it.
+        if (a.afv?.length) {
+          const vehicles = [...a.afv].sort();
+          // D14.332 "with some or all AFV of one platoon": the members left out cease Platoon Movement (D14.2), left behind as a
+          // platoon member that cannot move with it is (Q&A [K33-ARE] to D14.2 & D14.23): out of the platoon, no NTC now; one
+          // that moves alone later this MPh takes D14.23's NTC. A single AFV of a platoon leaves it with no partner: alone.
+          const pl = platoonOf(ctx, vehicles[0]!);
+          const behind = pl ? pl.members.filter((m) => !vehicles.includes(m)).sort() : [];
+          if (pl && behind.length) dropFromPlatoon(ctx, pl.id, behind, 'behind');
+          const withAfv: Record<PieceId, PieceId> = {};
+          for (const v of vehicles) for (const u of hwBeneath(ctx, units, v)) withAfv[u] = v;
+          const st = humanWaveState(ctx)!;
+          setState(ctx, { ...st, afv: { vehicles, with: withAfv } });
+          ctx.emit('asl.humanWave.armoredAssault', { vehicles, units: Object.keys(withAfv).sort() });
+          startWaveAfv(ctx, a.side, vehicles.length > 1 ? platoonOf(ctx, vehicles[0]!)!.id : HW_AFV_GROUP, vehicles, st.wave);
+        }
         startImpulse(ctx);
       },
     });
@@ -1029,13 +1175,33 @@ export const aslHumanWaveModule: RuleModule = {
       validate: (env, a) => windowIllegal(env, a.loc),
       resolve: (ctx, a) => impulseSwitchWindow(ctx, DRIVER, a.loc, moveLoc(moveState(ctx)!)!),
     });
+    // D14.32: what fired in a window counts in the Impulse's others (`oneStack`), recorded before the window's stack ends.
+    // Q&A [K33] to A12.33, D14.3 & E1.16: a HIP Fortification or hidden unit the Impulse's movers would reveal is revealed at
+    // its end (`afterUnitAction`).
+    r.contribute({ id: 'asl.humanWave.revealsHeld', query: 'impulse.revealsHeld', ref: 'Q&A [K33] to A12.33, D14.3 & E1.16', apply: (v, _c, env) => v || (!!humanWaveState(env) && !humanWaveState(env)!.dff) });
+    // D14.332: the AFV moving with a HW have acted: the Impulse ends once its HW Units have too; their windows over, the next.
+    r.procedure<WaveAfvDoneFn>(WAVE_AFV_DONE, (next) => (ctx) => {
+      const st = humanWaveState(ctx);
+      if (!st || st.dff) return next?.(ctx);
+      afterUnitAction(ctx);
+    });
+    r.procedure<WaveAfvNextFn>(WAVE_AFV_NEXT, (next) => (ctx) => {
+      const st = humanWaveState(ctx);
+      if (!st || platoonMoveState(ctx)?.wave !== st.wave) return next?.(ctx);
+      startImpulse(ctx);
+    });
+    r.procedure<MoveHoldFn>(MOVE_BEFORE_RESUME, (next) => (ctx) => {
+      impulseRecordWindow(ctx, DRIVER);
+      return next ? next(ctx) : false;
+    });
     r.on<{ decision: { kind: string; id: string } }>({
       id: 'asl.humanWave.next-window',
       event: 'decision.pushed',
       handler: (ctx, ev) => void impulseWindowAsked(ctx, DRIVER, ev.payload.decision),
     });
-    // A9.222: a Fire Lane laid at a HW Location attacks the Impulse's other elements in its Locations, those whose window
-    // has passed included (the ones still to come are attacked as their window opens), a DR each.
+    // A9.222: a Fire Lane laid at a HW Location attacks the Impulse's other elements in its Locations at once ("immediately
+    // attacks all other elements"), those whose window has opened (passed, or left to come back to); the ones whose window
+    // has not opened yet are attacked as it opens, after that Location's other Residual FP. A DR each.
     r.on<{ lane: { id: string; locs: { loc: LocId }[] } }>({
       id: 'asl.humanWave.lane',
       event: 'asl.fireLane.placed',

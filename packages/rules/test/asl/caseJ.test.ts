@@ -4,6 +4,7 @@ import { CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, piecesModule,
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
+import { facingOf } from '../../src/sk3/facing';
 import { act, makeEngine, type PieceSpec } from '../fixtures';
 
 /*
@@ -128,5 +129,62 @@ describe('C6.17: "or ... may be applied in increments to a series of shots at it
     expect(split(engine, { ...s, ext: { ...s.ext, 'asl.gunDuel.resolving': true } }, 'g1').illegal).toMatch(/Gun Duel/);
     const sk = drive(SK);
     expect(split(sk.engine, sk.s, 'g1').illegal).toMatch(/full ASL/);
+  });
+});
+
+describe('C6.17: the MP "expended by that target (in its current Target Facing, if an AFV) in that Location"', () => {
+  // The tank in L4 spent 2 MP there, then turned (1 MP): the trail keeps the VCA after each expenditure.
+  const turned = (s: GameState, from: number, to: number): GameState => {
+    const ms = s.ext['sk1.move'] as { trail: { hex: string; mp: number; vca?: number }[]; mfHere: number };
+    const trail = [{ hex: 'uK5', mp: 1, vca: from }, { hex: 'uL4', mp: 2, vca: from }, { hex: 'uL4', mp: 1, vca: to }];
+    return { ...s, ext: { ...s.ext, 'sk1.move': { ...ms, trail, mfHere: 3 } }, pieces: { ...s.pieces, t34: { ...s.pieces['t34']!, tags: { ...s.pieces['t34']!.tags, vca: to, ca: to } } } };
+  };
+  /** Two VCA changes of one hexspine from `from`: one keeping the hull Target Facing toward the Guns in K3, one changing it. */
+  function turns(engine: Engine, s: GameState) {
+    const map = (engine.env(s).statics as { map: { hex(id: string): { cube: { q: number; r: number; s: number } } | undefined } }).map;
+    const af = { front: 9, side: 6, rear: 4 };
+    const f = (vca: number) => facingOf(map.hex('uL4')!.cube, vca, map.hex('uK3')!.cube, af);
+    for (let a = 0; a < 6; a++) {
+      const same = [1, 5].map((d) => (a + d) % 6).find((b) => f(b) === f(a));
+      const other = [1, 5].map((d) => (a + d) % 6).find((b) => f(b) !== f(a));
+      if (same !== undefined && other !== undefined) return { from: a, same, other };
+    }
+    throw new Error('no such VCA');
+  }
+  const fire = (engine: Engine, s: GameState) => {
+    const r = act(engine, s, { type: 'defFire.ordnance', shot: { weapon: 'g1', target: 'uL4', targetType: 'VTT' } });
+    // A tank facing the Gun may answer with a Gun Duel (C2.2401): it declines.
+    return engine.currentDecision(r.state)?.kind === 'gunDuel' ? act(engine, r.state, { type: 'gunDuel.decline' }) : r;
+  };
+
+  it('a turn that changes the Target Facing toward the Gun leaves only the MP since it: one shot; the same facing keeps all three', () => {
+    const { engine, s } = drive(ASL);
+    const t = turns(engine, s);
+    // Facing changed: one MP in this Target Facing. The first shot is credited it, and a second is refused.
+    const changed = turned(s, t.from, t.other);
+    const r1 = fire(engine, changed);
+    expect((r1.state.ext['asl.caseJ'] as { used: Record<string, number> }).used).toEqual({ g1: 1 });
+    expect(caseJ(engine, { ...changed, ext: { ...changed.ext, 'asl.caseJ': r1.state.ext['asl.caseJ'] } }, 'g1').illegal).toMatch(/C6\.17/);
+    // Facing kept: the three MP of L4 count; the first shot takes 1½ (Case J1), and another shot is still allowed.
+    const kept = turned(s, t.from, t.same);
+    const r2 = fire(engine, kept);
+    expect((r2.state.ext['asl.caseJ'] as { used: Record<string, number> }).used).toEqual({ g1: 1.5 });
+    expect(caseJ(engine, { ...kept, ext: { ...kept.ext, 'asl.caseJ': r2.state.ext['asl.caseJ'] } }, 'g1').illegal).toBeNull();
+  });
+
+  it('the MP spent before the turn still count for Restricted/Limited Aim (C6.11, C6.12: continuous LOS): Case J1, not J2', () => {
+    const { engine, s } = drive(ASL);
+    const t = turns(engine, s);
+    const r = fire(engine, turned(s, t.from, t.other));
+    const shot = r.events.find((e) => e.type === 'sk2.ordnance.shot')!.payload as { explain: { label: string }[] };
+    expect(shot.explain.map((e) => e.label).find((l) => l.startsWith('Case J'))).toMatch(/^Case J: \+3 /);
+  });
+
+  it('a real move records the VCA in full ASL only; the Starter Kit trail is unchanged', () => {
+    const { s } = drive(ASL);
+    const trail = (s.ext['sk1.move'] as { trail: { vca?: number }[] }).trail;
+    expect(trail.every((e) => e.vca === 0)).toBe(true);
+    const sk = drive(SK);
+    expect((sk.s.ext['sk1.move'] as { trail: object[] }).trail.every((e) => !('vca' in e))).toBe(true);
   });
 });

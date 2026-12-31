@@ -16,9 +16,11 @@ import { rubbleClearable, trailBreaksAt } from './rubble';
 import { isHeroDef, isHeroLike } from './heatOfBattle';
 import { removeSetDc, setDcRecordOf, setDcRecords, shownRecord } from './dcSet';
 import { sapperDrm } from './specialStatus';
+import { clearDrift, drifts, driftId, driftsAt } from './drifts';
 
 /*
- * Clearance Tasks (ASLRB B24.7, B24.71, B24.73, B24.76, B24.8; full ASL only) for Wire, roadblocks and rubble. Flames keep their own
+ * Clearance Tasks (ASLRB B24.7, B24.71, B24.73, B24.76, B24.8; full ASL only) for Wire, roadblocks (and Drifts, E3.751: "a
+ * Drift can be removed through the normal Roadblock Clearance rules; B24.76") and rubble. Flames keep their own
  * at-once DR (B24.72, `asl/fire.ts`), on the same DRM (`clearanceDrm`).
  * - Declared (B24.73, B24.76) by the ATTACKER in his MPh before any stack moves, or by the DEFENDER in the DFPh: unpinned,
  *   Good Order Infantry MMC (a leader only directs, B24.7 +y) that have not moved or fired (or directed fire) this Player
@@ -59,7 +61,7 @@ import { sapperDrm } from './specialStatus';
  */
 
 export const CLEARANCE_EXT = 'asl.clearance';
-export type ClearanceKind = 'wire' | 'roadblock' | 'rubble' | 'mines' | 'setDc';
+export type ClearanceKind = 'wire' | 'roadblock' | 'rubble' | 'mines' | 'setDc' | 'drift';
 export interface ClearanceTask {
   key: string;
   kind: ClearanceKind;
@@ -75,8 +77,10 @@ export interface ClearanceTask {
 /** `counter`: the Fortification's id; for rubble (B24.71) the rubble hex itself; for a Set DC (B24.75) the DC's. */
 export type ClearanceDeclare = Action & { type: 'clearance.declare'; kind: ClearanceKind; counter: string; loc: LocId; units: PieceId[]; director?: PieceId; hexsides?: [number, number] };
 /** The rule each kind of Task is declared under. */
-export const CLEARANCE_RULE: Record<ClearanceKind, string> = { wire: 'B24.73', roadblock: 'B24.76', rubble: 'B24.71', mines: 'B24.74', setDc: 'B24.75' };
-const KIND_NAME: Record<ClearanceKind, string> = { wire: 'Wire', roadblock: 'roadblock', rubble: 'rubble', mines: 'minefield', setDc: 'Set DC' };
+export const CLEARANCE_RULE: Record<ClearanceKind, string> = { wire: 'B24.73', roadblock: 'B24.76', rubble: 'B24.71', mines: 'B24.74', setDc: 'B24.75', drift: 'E3.751, B24.76' };
+const KIND_NAME: Record<ClearanceKind, string> = { wire: 'Wire', roadblock: 'roadblock', rubble: 'rubble', mines: 'minefield', setDc: 'Set DC', drift: 'Drift' };
+/** A roadblock, or a Drift cleared as one (E3.751): either hex of the hexside, Hazardous Movement (B24.76). */
+const asRoadblock = (kind: ClearanceKind) => kind === 'roadblock' || kind === 'drift';
 
 export const clearanceTasks = (env: QueryEnv): ClearanceTask[] => ((env.state.ext[CLEARANCE_EXT] as { tasks: ClearanceTask[] } | undefined)?.tasks ?? []);
 /** The Labor key of a Task (B24.8): the kind and its Location. */
@@ -119,6 +123,8 @@ export function clearanceTargets(env: QueryEnv, loc: LocId, side: SideId): { kin
     const c = roadblocks(env).find((x) => x.id === o.id);
     if (c && shownCounter(c, side)) out.push({ kind: 'roadblock', counter: c });
   }
+  // E3.751: a Drift (placed openly by SSR) from either hex of its hexside.
+  for (const d of driftsAt(env, hex)) out.push({ kind: 'drift', counter: { id: d.id } });
   return out;
 }
 
@@ -281,6 +287,10 @@ function rollTasks(ctx: Ctx) {
             ? setDcRecordOf(ctx, t.counter)?.loc === t.loc
               ? { id: t.counter }
               : undefined
+          : t.kind === 'drift'
+            ? drifts(ctx).some(([a, b]) => driftId(a, b) === t.counter)
+              ? { id: t.counter }
+              : undefined
           : [...roadblocks(ctx), ...(wireAt(ctx, hexOfLoc(t.loc)) ? [wireAt(ctx, hexOfLoc(t.loc))!] : [])].find((c) => c.id === t.counter);
     if (!counter || !units.some((u) => mmc(ctx, pieceOf(ctx, u)))) {
       ctx.emit('asl.clearance.dr', { task: t, units, abandoned: true });
@@ -323,6 +333,7 @@ function rollTasks(ctx: Ctx) {
       const all = new Set(tbs.flat()).size === 6;
       ctx.emit('asl.tb', { hex, tbs: all ? [] : tbs, ...(all ? { cleared: true as const } : {}) });
     } else if (success && t.kind === 'setDc') removeSetDc(ctx, counter.id, 'cleared (ASLRB B24.75)');
+    else if (success && t.kind === 'drift') clearDrift(ctx, counter.id, 'cleared (ASLRB E3.751, B24.76)');
     else if (success) removeFortification(ctx, counter.id, `cleared (ASLRB ${CLEARANCE_RULE[t.kind]})`);
   }
   setTasks(ctx, []);
@@ -383,7 +394,7 @@ export const aslClearanceModule: RuleModule = {
         setTasks(ctx, [...tasks.filter((t) => t.key !== key), task]);
         const all = [...a.units, ...(a.director ? [a.director] : [])].sort();
         // TI at once (A4.8); a roadblock's clearers are under Hazardous Movement as well (B24.76, A4.62).
-        const hazardous = a.kind === 'roadblock' || a.kind === 'rubble';
+        const hazardous = asRoadblock(a.kind) || a.kind === 'rubble';
         for (const id of all) setTags(ctx, id, { ti: true, ...(hazardous ? { [T2.hazardous]: true } : {}) });
         ctx.emit('asl.clearance.declared', { task, ...(old ? { joined: true as const } : {}) });
         const ms = moveState(ctx);
@@ -425,7 +436,7 @@ export const aslClearanceModule: RuleModule = {
         const id = ev.payload.id;
         if (!tasks.some((t) => t.units.includes(id) || t.director === id)) return;
         const p = ctx.state.pieces[id];
-        if (p && p.tags[T2.hazardous] && tasks.some((t) => (t.kind === 'roadblock' || t.kind === 'rubble') && (t.units.includes(id) || t.director === id))) setTags(ctx, id, { [T2.hazardous]: null });
+        if (p && p.tags[T2.hazardous] && tasks.some((t) => (asRoadblock(t.kind) || t.kind === 'rubble') && (t.units.includes(id) || t.director === id))) setTags(ctx, id, { [T2.hazardous]: null });
         setTasks(
           ctx,
           tasks.map((t) => {
@@ -436,13 +447,16 @@ export const aslClearanceModule: RuleModule = {
       },
     });
     // A4.62's -2 against roadblock clearers, named for what they are doing (the SK4 6.5 contribution says manhandling).
-    const roadblockClearer = (env: QueryEnv, unit: PieceId) => clearanceTasks(env).some((t) => (t.kind === 'roadblock' || t.kind === 'rubble') && (t.units.includes(unit) || t.director === unit));
+    const roadblockClearer = (env: QueryEnv, unit: PieceId) => clearanceTasks(env).some((t) => (asRoadblock(t.kind) || t.kind === 'rubble') && (t.units.includes(unit) || t.director === unit));
     r.suppress({ id: 'asl.clearance.not-sk-hazardous', query: 'fire.unitDrm', target: 'sk2.drm.hazardous', ref: 'ASLRB B24.76', when: ({ unit }, env) => roadblockClearer(env, unit) });
     r.contribute({
       id: 'asl.clearance.hazardous',
       query: 'fire.unitDrm',
       ref: 'ASLRB B24.76, A4.62',
-      label: ({ unit }, env) => `-2 Hazardous Movement (clearing ${clearanceTasks(env).some((t) => t.kind === 'rubble' && (t.units.includes(unit) || t.director === unit)) ? 'rubble, ASLRB B24.71' : 'a roadblock, ASLRB B24.76'})`,
+      label: ({ unit }, env) => {
+        const kinds = clearanceTasks(env).filter((t) => t.units.includes(unit) || t.director === unit).map((t) => t.kind);
+        return `-2 Hazardous Movement (clearing ${kinds.includes('rubble') ? 'rubble, ASLRB B24.71' : kinds.includes('drift') ? 'a Drift, ASLRB E3.751, B24.76' : 'a roadblock, ASLRB B24.76'})`;
+      },
       when: ({ unit }, env) => roadblockClearer(env, unit) && pieceOf(env, unit).tags[T2.hazardous] === true,
       apply: (v) => v - 2,
     });
@@ -460,13 +474,13 @@ export const aslClearanceModule: RuleModule = {
       ext: CLEARANCE_EXT,
       redactExt(slice, viewer, env) {
         const st = slice as { tasks: ClearanceTask[] };
-        const tasks = st.tasks.filter((t) => t.side === viewer || t.kind === 'rubble' || setDcShown(env, t, viewer) || [...roadblocks(env), wireAt(env, hexOfLoc(t.loc)), minefieldAt(env, hexOfLoc(t.loc))].some((c) => c && c.id === t.counter && shownCounter(c, viewer)));
+        const tasks = st.tasks.filter((t) => t.side === viewer || t.kind === 'rubble' || t.kind === 'drift' || setDcShown(env, t, viewer) || [...roadblocks(env), wireAt(env, hexOfLoc(t.loc)), minefieldAt(env, hexOfLoc(t.loc))].some((c) => c && c.id === t.counter && shownCounter(c, viewer)));
         return tasks.length ? { tasks } : undefined;
       },
       events: ['asl.clearance.declared', 'asl.clearance.dr'],
       redactEvent(ev, viewer, env) {
         const t = (ev.payload as { task: ClearanceTask }).task;
-        if (t.side === viewer || t.kind === 'rubble' || setDcShown(env, t, viewer)) return ev;
+        if (t.side === viewer || t.kind === 'rubble' || t.kind === 'drift' || setDcShown(env, t, viewer)) return ev;
         const c = [...roadblocks(env), wireAt(env, hexOfLoc(t.loc)), minefieldAt(env, hexOfLoc(t.loc))].find((x) => x && x.id === t.counter);
         return !c || shownCounter(c, viewer) ? ev : null;
       },

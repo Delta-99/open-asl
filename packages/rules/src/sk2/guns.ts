@@ -178,6 +178,15 @@ function checkImmediateGunVictory(ctx: Ctx) {
 }
 
 /**
+ * Why `holder` may not set up possessing the Gun `g` in `loc`: only a MMC may possess a Gun at setup (SK4 1.2.6), and
+ * the Gun must be allowed in that Location. The setup check and the setup screen's carrier choices share it.
+ */
+export function gunSetupHolderIllegal(env: QueryEnv, g: Piece, holder: Piece, loc?: LocId): string | null {
+  if (!mmc(env, holder)) return `${g.id}: only a MMC may possess a Gun`;
+  return loc ? gunBuildingIllegal(env, g, loc) : null;
+}
+
+/**
  * Why a Gun may not set up in `loc` (a hex, or a Location in full ASL): only small target Guns and (not large) AT/INF
  * Guns may set up in a building hex (SK4 1.2.6; ASLRB C2.7), never at an upper level (B23.423). The full ASL rules
  * except Fortified Building Locations (B23.93) through the query.
@@ -277,9 +286,8 @@ export const gunsModule: RuleModule = {
           for (const g of gunsOf(env)) {
             const by = a.sw?.[g.id] ?? (g.loc.kind === 'held' ? g.loc.by : null);
             if (by !== id) continue;
-            if (!mmc(env, holder)) return `${g.id}: only a MMC may possess a Gun`;
-            const inBuilding = gunBuildingIllegal(env, g, hex);
-            if (inBuilding) return inBuilding;
+            const refused = gunSetupHolderIllegal(env, g, holder, hex);
+            if (refused) return refused;
             const spec = a.guns?.[g.id];
             if (!spec || !Number.isInteger(spec.ca) || spec.ca < 0 || spec.ca >= SPINES) return `${g.id} needs a Covered Arc (hexspine 0-5)`;
             const refusal = spec.hip && gunCrewRefusal(env, g.id, id);
@@ -336,7 +344,8 @@ export const gunsModule: RuleModule = {
     });
     // A Gun interdicts (SK4 3.6) when its crew could hit the hex through the To Hit process at under 17
     // hexes (or by IFE within 16) without a positive DRM: in its Covered Arc, manned by a crew, unpinned. Having
-    // fired this Player Turn does not stop it (SK1/SK4 3.6, "even if they have exhausted all other fire options").
+    // fired this Player Turn, by Intensive Fire too, does not stop it (SK1/SK4 3.6, "even if they have exhausted all
+    // other fire options").
     r.contribute({
       id: 'sk2.rout.gun-interdicts',
       query: 'rout.canInterdict',
@@ -346,7 +355,7 @@ export const gunsModule: RuleModule = {
         const eh = hexOf(env.state, e);
         if (!eh || mmc(env, e)?.kind !== 'crew' || isPinned(e) || !isGoodOrder(env, e) || e.tags[T.cx]) return false;
         const g = gunHeldBy(env, interdictor);
-        if (!g || g.tags[T.malf] || g.tags[T2.intensive]) return false;
+        if (!g || g.tags[T.malf]) return false;
         const map = statics(env).map;
         if (map.distance(eh, hex) > 16) return false;
         return inCoveredArc(map.hex(eh)!.cube, coveredArc(g), map.hex(hex)!.cube);

@@ -2,7 +2,7 @@ import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule
 import { hasLeftMap, byId, defOf, isGunDef, isMmcDef, isPersonnelDef, isVehicleDef, isWeaponDef, otherSide, personnelAt, statics, swHeldBy, unitsAt, unitsInHex } from '../common/pieces';
 import { hexOfLoc, isGroundLoc, locExists, locKey, locationAt, type LocId } from '../common/location';
 import { GAME_BEGIN, GAME_SETTLE_END, advancePhase, type GameBeginFn, type GameSettleEndFn } from '../common/turn';
-import { losFirepower } from './losFirepower';
+import { losFirepower, losFirepowerVersus } from './losFirepower';
 import { areaVp } from './areaVp';
 import { vpTally } from './vpTally';
 import { clearAreasTally, squadEquivalentsLost } from './clearAreas';
@@ -17,6 +17,8 @@ import { isVisibleTo } from './known';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /** Why `unit` may not leave the map from `hex` by the terrain there (a module's ban), or null. Default: null. */
+    'exit.fromIllegal': { ctx: { unit: PieceId; hex: HexId }; value: string | null };
     /**
      * Control as the units' positions give it, for rules that amend it (full ASL: Control forfeited by a Kindled Fire,
      * ASLRB A26.16; a building reduced to rubble is no building, B24.1). The default returns `next` unchanged.
@@ -55,6 +57,8 @@ declare module '@asl/engine' {
      */
     'setup.variants': { ctx: { side: SideId; todo: PieceId[]; action: SetupAction }; value: SetupAction[] };
     /** Why a setup action's extra fields are illegal (after placements and SW assignments passed), or null. */
+    /** The hexes a unit waiting to set up may be placed in, over its force's setup hexes (a Campaign Game's Setup Area). */
+    'setup.placementHexes': { ctx: { piece: PieceId }; value: HexId[] };
     'setup.illegal': { ctx: { side: SideId; todo: PieceId[]; action: SetupAction }; value: string | null };
     /**
      * Why `unit` (with what it holds) may not set up in `hex` by a rule of another rule pack (a large Gun in a building),
@@ -492,7 +496,7 @@ export type SetupAction = Action & {
     }
   >;
   /** Vehicles being set up: the Vehicle Covered Arc, a turret's own arc when it differs, and whether the crew starts Crew Exposed (SK3). */
-  vehicles?: Record<PieceId, { vca: number; tca?: number; ce?: boolean; dugIn?: boolean }>;
+  vehicles?: Record<PieceId, { vca: number; tca?: number; ce?: boolean; dugIn?: boolean; /** Full ASL: set up in Bypass along hexside `side` of its hex, its CAFP corner `cafp` (Q&A to A2.9 & D2.34). */ bypass?: { side: number; cafp: number } }>;
   /** Personnel set up hidden with their weapons, where a special rule allows it (S23 SSR 1, `hidden-units`). */
   hidden?: PieceId[];
   /** Personnel set up under an OB concealment counter (SK4 8.3): in Concealment Terrain, one counter per stack. */
@@ -586,8 +590,10 @@ export const isPlacementHex = (env: QueryEnv, p: Piece, hex: HexId): boolean => 
 function placementHexesOf(env: QueryEnv, p: Piece): HexId[] {
   const map = statics(env).map;
   if (p.loc.kind === 'offboard' && p.loc.edge === 'setup') {
-    // Not where no unit may enter (S19's flooded grain), whatever area the card names.
-    return (setupHexes(forceOf(env, p)) ?? [...map.hexes()].map((h) => h.id)).filter((h) => terrainOf(env, h).mf !== Infinity);
+    // Not where no unit may enter (S19's flooded grain), whatever area the card names. A rule may set the hexes of a unit
+    // of its own (a Campaign Game's Retained unit sets up in its Setup Area).
+    const base = setupHexes(forceOf(env, p)) ?? [...map.hexes()].map((h) => h.id);
+    return env.query('setup.placementHexes', { piece: p.id }, base).filter((h) => terrainOf(env, h).mf !== Infinity);
   }
   // A force the card has appear on map hexes is set up on them, where a unit may enter (ASLRB A2.51).
   const appear = p.tags['appearHexes'] as string | undefined;
@@ -711,6 +717,7 @@ const defName = (env: QueryEnv, def: string) => {
   if (d.kind === 'sw') return d.type;
   if (d.kind === 'vehicle') return d.name;
   if (d.kind === 'unknown') return '?';
+  if (d.kind === 'horse') return 'Horse';
   return `${d.fp}-${d.range}-${d.morale}${d.kind === 'hs' ? ' HS' : d.kind === 'crew' ? ' crew' : ''}`;
 };
 
@@ -797,6 +804,32 @@ export function constraintViolation(env: QueryEnv, side: SideId, placements: Rec
           }
           break;
         }
+        case 'maxSquadEquivalentsPerHex': {
+          // The force's MMC in each hex, in squad-equivalents (a squad 1, a half-squad or crew ½).
+          const byHex = new Map<HexId, number>();
+          for (const p of pieces.filter((x) => x.tags['force'] === fi && mmc(env, x))) {
+            const hex = at(p);
+            if (!hex) continue;
+            byHex.set(hex, (byHex.get(hex) ?? 0) + (mmc(env, p)!.kind === 'squad' ? 1 : 0.5));
+          }
+          for (const [hex, se] of byHex) if (se > c.atMost + 1e-9) return `No more than ${c.atMost} squad-equivalents may set up in one hex (${hex})`;
+          break;
+        }
+        case 'notAdjacentMmc': {
+          // No two of the side's MMC in adjacent hexes, one of them of this force, unless both hexes are among the
+          // exception's (a card's one building).
+          const except = new Set((c.exceptHexes ?? []).map((h) => map.hex(h)?.id ?? h));
+          const mine = pieces.filter((x) => mmc(env, x)).map((p) => ({ p, hex: at(p) })).filter((x): x is { p: Piece; hex: HexId } => !!x.hex);
+          for (const a of mine) {
+            if (a.p.tags['force'] !== fi) continue;
+            for (const b of mine) {
+              if (b.p.id === a.p.id || map.distance(a.hex, b.hex) !== 1) continue;
+              if (except.has(map.hex(a.hex)?.id ?? a.hex) && except.has(map.hex(b.hex)?.id ?? b.hex)) continue;
+              return `${defName(env, a.p.defId)} may not set up adjacent to another MMC (${a.hex}, ${b.hex})${c.exceptLabel ? ` unless both are ${c.exceptLabel}` : ''}`;
+            }
+          }
+          break;
+        }
         case 'onTerrain': {
           for (const p of pieces.filter((x) => x.tags['force'] === fi && c.defs.includes(x.defId))) {
             const hex = at(p);
@@ -829,7 +862,9 @@ export function constraintViolation(env: QueryEnv, side: SideId, placements: Rec
           for (const p of pieces.filter((x) => x.tags['force'] === fi && isPersonnelDef(defOf(env, x)))) {
             const hex = at(p);
             if (!hex || !map.hex(hex)) continue;
-            if (!spots.some((v) => map.distance(v, hex) <= c.atMost && map.distance(v, hex) >= lo)) {
+            // "One hex from the tanks": near one of them, and no nearer than that to any (not in the hex of the next one).
+            const near = Math.min(...spots.map((v) => map.distance(v, hex)));
+            if (near > c.atMost || near < lo) {
               const where = c.atMost === 1 && lo === 1 ? 'adjacent to' : lo > 0 ? `${lo}-${c.atMost} hexes from` : `within ${c.atMost} hex${c.atMost === 1 ? '' : 'es'} of`;
               return `${defName(env, p.defId)} must set up ${where} a friendly vehicle (${hex})`;
             }
@@ -1307,6 +1342,8 @@ export const scenarioModule: RuleModule = {
       run(ctx) {
         const sc = statics(ctx).scenario;
         sc.forces.forEach((force, fi) => {
+          // A Campaign Game force comes with its own CG Date (or a purchase), not with the game's creation.
+          if (force.cg && force.cg.date !== 1) return;
           // Fixed setup: one hex per piece of the force, assigned in order.
           const total = force.units.reduce((a, u) => a + u.count, 0);
           const fixedHexes = force.setup.kind === 'hexes' && force.setup.hexes.length === total ? [...force.setup.hexes] : null;
@@ -1359,19 +1396,7 @@ export const scenarioModule: RuleModule = {
           for (const c of sc.initialControl) for (const h of c.hexes) hexes[map.hex(h)?.id ?? h] = c.side;
           ctx.emit('sk1.control', { state: { ...prev, hexes } });
         }
-        // Players with units still to place get setup decisions (setupFirst side first); a side's
-        // "set up last" forces wait in a decision of their own below every side's first.
-        const order = [...sc.sides].sort((a, b) => Number(!!b.setupFirst) - Number(!!a.setupFirst)).map((s) => s.side);
-        for (const side of [...order].reverse()) {
-          if (unplaced(ctx, side, 'last').length > 0) {
-            ctx.pushDecision({ kind: SETUP_DECISION, owner: side, deadlineClass: 'turn', data: { phase: 'setup', stage: 'last' } });
-          }
-        }
-        for (const side of [...order].reverse()) {
-          if (unplaced(ctx, side, 'first').length > 0) {
-            ctx.pushDecision({ kind: SETUP_DECISION, owner: side, deadlineClass: 'turn', data: { phase: 'setup', stage: 'first' } });
-          }
-        }
+        pushSetupDecisions(ctx);
       },
     });
 
@@ -1458,7 +1483,7 @@ export const scenarioModule: RuleModule = {
         for (const p of blocked) setTags(ctx, p.id, { entryTurn: ctx.state.turn + 1 });
         if (blocked.length) ctx.emit('sk1.appearDelayed', { side: ctx.state.attacker, units: blocked.map((p) => p.id), turn: ctx.state.turn + 1 } satisfies AppearDelayedEvent);
         if (dueOffboard(ctx, ctx.state.attacker).length === 0) return;
-        ctx.pushDecision({ kind: OFFBOARD_SETUP_DECISION, owner: ctx.state.attacker, deadlineClass: 'turn', data: {} });
+        ctx.pushDecision({ kind: OFFBOARD_SETUP_DECISION, owner: ctx.state.attacker, deadlineClass: 'setup', data: {} });
       },
     });
     r.action<SetupAction>({
@@ -1589,6 +1614,8 @@ export const scenarioModule: RuleModule = {
           if (allowed === null) return 'This scenario does not allow exiting';
           if (allowed.size === 0) return 'Exiting is not allowed yet this turn';
           if (!allowed.has(p.loc.hex)) return `Units exit from ${describeExits(env, side)}`;
+  const banned = env.query('exit.fromIllegal', { unit, hex: p.loc.hex }, null);
+  if (banned) return banned;
         }
         return null;
       },
@@ -1731,6 +1758,25 @@ export const scenarioModule: RuleModule = {
     });
   },
 };
+
+/**
+ * Players with units still to place get setup decisions (setupFirst side first); a side's "set up last" forces wait in a
+ * decision of their own below every side's first. Run as the game is created, and as each later CG Date's setup begins.
+ */
+export function pushSetupDecisions(ctx: Ctx) {
+  const sc = statics(ctx).scenario;
+  const order = [...sc.sides].sort((a, b) => Number(!!b.setupFirst) - Number(!!a.setupFirst)).map((s) => s.side);
+  for (const side of [...order].reverse()) {
+    if (unplaced(ctx, side, 'last').length > 0) {
+      ctx.pushDecision({ kind: SETUP_DECISION, owner: side, deadlineClass: 'setup', data: { phase: 'setup', stage: 'last' } });
+    }
+  }
+  for (const side of [...order].reverse()) {
+    if (unplaced(ctx, side, 'first').length > 0) {
+      ctx.pushDecision({ kind: SETUP_DECISION, owner: side, deadlineClass: 'setup', data: { phase: 'setup', stage: 'first' } });
+    }
+  }
+}
 
 /** A side's units still to set up: all of them, or only those of its first-stage or "set up last" forces. */
 function unplaced(env: QueryEnv, side: SideId, stage?: 'first' | 'last') {
@@ -2160,8 +2206,12 @@ export function achieved(env: QueryEnv, vc: VictoryCondition): boolean {
       return clearAreasTally(env, vc).clear >= vc.atLeast;
     case 'fewerLosses':
       return squadEquivalentsLost(env, vc.side) < squadEquivalentsLost(env, otherSide(env.state, vc.side));
-    case 'losFirepower':
-      return losFirepower(env, vc).total >= vc.fp;
+    case 'losFirepower': {
+      if (!vc.versus) return losFirepower(env, vc).total >= vc.fp;
+      const map = statics(env).map;
+      const controlled = [...new Set(vc.hexes.map((h) => map.hex(h)?.id ?? h))].filter((h) => ctl.hexes[h] === vc.side).length;
+      return losFirepowerVersus(env, vc, otherSide(env.state, vc.side), controlled).met;
+    }
     case 'goodOrderVp': {
       const t = areaVp(env, vc);
       return t.total >= vc.vp && t.units.filter((u) => !!smc(env, pieceOf(env, u.unit))).length >= (vc.leaders ?? 0);

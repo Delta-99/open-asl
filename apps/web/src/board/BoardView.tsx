@@ -1,3 +1,4 @@
+import { GAME_EXTENSION as ext } from '../commercial';
 import { leaderNamePlacement } from '../game/leaderNameArt';
 import { handleLook } from './handleLook';
 import { useEffect, useRef, useState } from 'react';
@@ -5,12 +6,13 @@ import { berserkMarker, heroicMarker, woundMarker, woundedHeroFace } from '../ga
 import { gurkhaHthMarkers } from '../game/gurkha';
 import { Application, Assets, Color, Container, Graphics, Rectangle, Sprite, Text, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import { cubeDistance, cubeNeighbors, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
-import { GEO, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, isOrdnance, ordnanceOf, SMOKE12, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey, smoke12Counters } from '@asl/rules';
-import { SHELLHOLE_EXT } from '@asl/rules';
+import { GEO, sheetBounds, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, isOrdnance, ordnanceOf, SMOKE12, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey, smoke12Counters, hullRmg } from '@asl/rules';
+import { SHELLHOLE_EXT, vbmOf } from '@asl/rules';
+import { hdChits } from '../game/hdUi';
 import { redrawnShellholeMarkersOf } from './shellholeMarkers';
 import { CAVE_GONE, CZ5_DEF_ID, CZ_CA, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
 import { clipPolygonToRect, mapClipRect, playableBounds, playableRect, printedRect, segmentInRect, type CropPlacement } from './crop';
-import { assetUrl, boardLayers, counterFace, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
+import { assetUrl, banzaiMarker, boardLayers, counterFace, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
 import { qmarkArt } from '../game/cz58Entries';
 import { identColor } from './ident';
 import { useTurretArtwork } from '../settings/turretArtwork';
@@ -28,10 +30,12 @@ import { blanksBeneath, isUninspectedStandIn } from '../game/lastSeen';
 import { drawInk, drawStroke, type InkStroke } from './ink';
 import { ART_ATTEMPT_MS, loadArt } from './boardArt';
 import { drawLaneRibbon, laneChips, laneCounterMarker, laneGeometry, type LaneDrawing } from './fireLaneArt';
-import { badgeSpot, clearTip, type PlaceBox, type TipDot } from './tipPlacement';
+import { badgeSpot, clampSpan, clearTip, type PlaceBox, type TipDot } from './tipPlacement';
 import { mgFieldsOfFire } from '../game/mgRules';
 import { recordError } from '../diagnostics/errorLog';
 import { t, type MessageKey } from '../i18n';
+import { cornerTagOffset } from './cornerHandles';
+import { driftArt } from '../game/driftArt';
 
 const NO_INK: InkStroke[] = [];
 /** A LOS being checked: clear, and blocked from where it is blocked. */
@@ -154,6 +158,10 @@ export interface BoardOverlay {
   ghost?: Set<string>;
   /** Moving units out on the road in a Woods-Road hex (SK1 1.1.1): they wear a ROAD tag. */
   onRoad?: Set<string>;
+  /** Marker art a module's rules add to a unit the counter does not print (a Berserk or Fanatic counter). */
+  extraMarkers?: Map<string, string[]>;
+  /** Text badges a module's rules add to a unit (their words and colours come with the module). */
+  extraBadges?: Map<string, string[]>;
   /** Moving units that have attempted Smoke grenades this MPh (once per unit, SK1 3.3): they wear a SMK tag. */
   smokeTried?: Set<string>;
   /** Moving units using Assault Movement (SK1 3.3; no FFNAM against them, 3.3.1): they wear an AM tag, so the defender sees it before firing. */
@@ -223,6 +231,11 @@ export interface HexControl {
    * pixels) drawn as the way it would go.
    */
   corner?: number;
+  /**
+   * A corner handle drawn this share of the way in from the corner toward its hex's centre (default 0, on the corner),
+   * so handles of two hexes that meet at one corner each sit on their own side of it.
+   */
+  inset?: number;
   tag?: string;
   /**
    * The side of the handle its `tag` stands on, level with it, whatever the handle's angle (by default the tag goes on out
@@ -279,6 +292,10 @@ interface Props {
   fires?: FireHex[];
   /** Hexes rubbled in play (full ASL B24): a grey ring on the hex and the rubble chit. */
   rubble?: RubbleHex[];
+  /** Woods Trail Breaks made by fully-tracked AFV (full ASL B13.421): tracks through the hex, a partial one to the centre dot. */
+  trailBreaks?: TrailBreakHex[];
+  /** Full ASL platoons (ASLRB D14.2): a link drawn between each two members in adjacent hexes. */
+  platoonLinks?: { a: HexId; b: HexId }[];
   /** Fortification counters the viewer may see (full ASL A12.33, B26–B30), with the draft ones while setting up. */
   fortifications?: FortHex[];
   /** Map hexes out of play (S36: the boards a secret game length leaves out, once revealed): drawn dark. */
@@ -440,6 +457,8 @@ const STACK_DX = 4;
 const STACK_DY = -4;
 /** The pile key suffix of the units of a hex that are in Bypass (drawn on a corner, full ASL). */
 const BYPASS_PILE = '#bypass';
+/** The pile key suffix of a vehicle in Bypass, followed by the hexside it straddles (ASLRB D2.32). */
+const VBM_PILE = '#vbm';
 /** The pile key suffix of the units drawn on the hexside they crossed, for a Snap Shot (full ASL). */
 const SNAP_PILE = '#snap';
 /** How far the piles of a hex with an upper building level move apart: the upper one up-right, the ground one down-left (full ASL). */
@@ -811,10 +830,10 @@ function drawCoveredArcs(g: Graphics, s: GameState, statics: Statics, hexOf: (id
         const tca = tcaOf(env as never, p);
         wedge(h, vca, nat, false);
         if (veh.turret !== 'NT' && tca !== vca) wedge(h, tca, nat, true);
-        // A selected turret Rear MG: its own arc, dashed (the rear of the turret, or where the counter puts it: ASLRB D1.82,
-        // SK4 Japanese Vehicle Notes "4:00 from MA").
+        // A selected Rear MG of a turreted AFV: its own arc, dashed (the rear of the turret, or where the counter puts it: ASLRB
+        // D1.82, SK4 Japanese Vehicle Notes "4:00 from MA"; a hull RMG the rear of the hull, D1.81).
         const rmg = veh.turret !== 'NT' ? swHeldBy(s, p.id).find((w) => (defOf(env as never, w) as { type?: string }).type === 'RMG') : undefined;
-        if (rmg && picked(rmg.id)) wedge(h, rmgSpine(veh, tca), nat, true);
+        if (rmg && picked(rmg.id)) wedge(h, hullRmg(env as never, p) ? (vca + 3) % 6 : rmgSpine(veh, tca), nat, true);
       } else wedge(h, coveredArc(p), nat, false);
     }
   }
@@ -906,7 +925,7 @@ function drawObjectives(g: Graphics, objectives: ObjectiveArea[], placements: Pl
 }
 
 /** Counter base colour of each nationality, for the control chits (sampled from the counter art). */
-const NATION_COLOR: Record<string, number> = { ge: 0x5f87a1, am: 0x727b23, ru: 0x7c510d, br: 0xb8975a, al: 0x6f9c5a, it: 0x6c7a82, ja: 0xe9c22a };
+const NATION_COLOR: Record<string, number> = { ge: 0x5f87a1, am: 0x727b23, ru: 0x7c510d, br: 0xb8975a, al: 0x6f9c5a, it: 0x6c7a82, ja: 0xe9c22a, ch: 0x6f95a8 };
 /** Control chit: about a third of a counter's width, as VASL players place them. */
 const CONTROL_CHIT = COUNTER / 3;
 
@@ -1006,6 +1025,13 @@ export interface RubbleHex {
   burning?: boolean;
   /** Trail Breaks through the rubble (ASLRB B24.71): each across two hexsides, drawn as a track through the centre dot. */
   tbs?: [number, number][];
+}
+
+/** A woods hex's Trail Breaks (ASLRB B13.421): full ones across two hexsides, partial ones from a hexside to the centre dot. */
+export interface TrailBreakHex {
+  hex: HexId;
+  tbs: [number, number][];
+  partial: number[];
 }
 
 /** A fortification counter as the board shows it: its marker, hidden (the owner's view: faint, tagged), a roadblock's hexside and extension, a pillbox's Covered Arc. */
@@ -1109,6 +1135,50 @@ const BLAZE_COLOR = 0xe11e14;
 const FLAME_COLOR = 0xff8c00;
 const RUBBLE_COLOR = 0xb0b0b0;
 const TB_COLOR = 0x8b5a2b;
+/** Woods Trail Breaks (B13.421): a track from the middle of each TB hexside to the centre dot; a partial one fainter, ending in a dot. */
+function drawTrailBreaks(g: Graphics, list: TrailBreakHex[], hexOf: (id: HexId) => MapHex | undefined, t: ViewTransform) {
+  for (const r of list) {
+    const h = hexOf(r.hex);
+    if (!h) continue;
+    const c = hexCenter(h, placementsUnused);
+    const mid = (k: number) => t.toView(c.x + (cornerOffset(k).x + cornerOffset(k + 1).x) / 2, c.y + (cornerOffset(k).y + cornerOffset(k + 1).y) / 2);
+    const o = t.toView(c.x, c.y);
+    for (const [k1, k2] of r.tbs) {
+      const a = mid(k1);
+      const b = mid(k2);
+      g.moveTo(a.x, a.y).lineTo(o.x, o.y).lineTo(b.x, b.y).stroke({ color: 0x000000, width: 7, alpha: 0.45 });
+      g.moveTo(a.x, a.y).lineTo(o.x, o.y).lineTo(b.x, b.y).stroke({ color: TB_COLOR, width: 4, alpha: 0.95 });
+    }
+    for (const k of r.partial) {
+      const a = mid(k);
+      g.moveTo(a.x, a.y).lineTo(o.x, o.y).stroke({ color: 0x000000, width: 7, alpha: 0.4 });
+      g.moveTo(a.x, a.y).lineTo(o.x, o.y).stroke({ color: TB_COLOR, width: 4, alpha: 0.6 });
+      g.circle(o.x, o.y, 4).fill({ color: TB_COLOR, alpha: 0.9 });
+    }
+  }
+}
+
+const PLATOON_COLOR = 0xf2c14e;
+/** A platoon's links (ASLRB D14.2): a dashed line from hex centre to hex centre between members in adjacent hexes. */
+function drawPlatoonLinks(g: Graphics, links: { a: HexId; b: HexId }[], hexOf: (id: HexId) => MapHex | undefined, t: ViewTransform) {
+  for (const l of links) {
+    const ha = hexOf(l.a);
+    const hb = hexOf(l.b);
+    if (!ha || !hb) continue;
+    const ca = hexCenter(ha, placementsUnused);
+    const cb = hexCenter(hb, placementsUnused);
+    const a = t.toView(ca.x, ca.y);
+    const b = t.toView(cb.x, cb.y);
+    const n = 6;
+    for (let i = 0; i < n; i += 2) {
+      const p = { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n };
+      const q = { x: a.x + ((b.x - a.x) * (i + 1)) / n, y: a.y + ((b.y - a.y) * (i + 1)) / n };
+      g.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ color: 0x000000, width: 7, alpha: 0.45 });
+      g.moveTo(p.x, p.y).lineTo(q.x, q.y).stroke({ color: PLATOON_COLOR, width: 4, alpha: 0.95 });
+    }
+  }
+}
+
 /** Fire and rubble rings: a tinted wash and a thick ring on the hex, so a burning or rubbled hex reads under a stack and from afar. */
 function drawFires(g: Graphics, fires: FireHex[], rubble: RubbleHex[], hexOf: (id: HexId) => MapHex | undefined, t: ViewTransform) {
   const ring = (hex: HexId, color: number, fill: number, width: number) => {
@@ -1258,8 +1328,9 @@ export function unitMarkers(p: Piece, nationality?: string, moving?: string, own
   // Full ASL: TI for the Player Turn and a Labor counter (ASLRB B24.7, B24.8).
   if (t['ti']) m.push('TI');
   if (typeof t['labor'] === 'string') m.push(String(t['labor']).endsWith('@-2') ? 'Labor2' : 'Labor1');
-  // SK4 8.1.8.6: the Banzai counter for the Player Turn.
-  if (t['banzai'] !== undefined) m.push('Banzai');
+  // SK4 8.1.8.6: the Banzai counter for the Player Turn. Another army charging under those rules makes a Human Wave
+  // and wears VASL's Human Wave counter instead.
+  if (t['banzai'] !== undefined) m.push(banzaiMarker(nationality));
   // Full ASL Human Wave (ASLRB A25.23, A25.2321): VASL's Human Wave counter while a HW Unit, its back for the rest of the
   // Player Turn, and the Range counter ("HW Range").
   if (t['humanWave'] === 'active') m.push('HumanWave');
@@ -1301,7 +1372,7 @@ const BADGE_TEXT = { IF: 'board.boardView.badgeIf', CAPT: 'board.boardView.badge
 type BadgeText = (typeof BADGE_TEXT)[keyof typeof BADGE_TEXT];
 const badgeText = (badge: string): string => {
   const key = (BADGE_TEXT as Partial<Record<string, BadgeText>>)[badge];
-  return key ? t(key) : badge;
+  return key ? t(key) : (ext.badges[badge]?.text() ?? badge);
 };
 
 /** Text badges for states without marker art (Intensive Fire, a captured Gun). */
@@ -1338,6 +1409,8 @@ export function BoardView({
   fires = [],
   fortifications = [],
   rubble = [],
+  trailBreaks = [],
+  platoonLinks = [],
   outOfPlay = [],
   hidePieces = false,
   hideMarkers = false,
@@ -1663,6 +1736,15 @@ export function BoardView({
     return hud > 0 ? (hud - w.y) / w.scale.y : -Infinity;
   }
 
+  /** The world-space centre x for a pill `pw` wide about `x`, kept `margin` inside the visible part of the pane. */
+  function pillX(x: number, pw: number, margin: number): number {
+    const w = world.current;
+    const pane = appRef.current?.screen.width;
+    if (!w || !pane) return x;
+    const s = w.scale.x;
+    return clampSpan(x, pw, -w.x / s + margin, (pane - w.x) / s - margin);
+  }
+
   /** After a pan, redraws the handles if a badge has slid under the top bar or out from under it. */
   function reflowBadges() {
     const { tops, mask } = badgeTops.current;
@@ -1701,7 +1783,8 @@ export function BoardView({
       if (!h || c.corner === undefined) continue;
       const mp = hexCenter(h, placements);
       const off = cornerOffset(c.corner);
-      dots.push({ ...xf.current.toView(mp.x + off.x, mp.y + off.y), r: 14 / scale });
+      const f = 1 - (c.inset ?? 0);
+      dots.push({ ...xf.current.toView(mp.x + off.x * f, mp.y + off.y * f), r: 14 / scale });
     }
     for (const c of controls) {
       const h = anyHex(c.hex);
@@ -1714,7 +1797,8 @@ export function BoardView({
         // area is a finger wide (22 px round it), the nearest dot winning where two overlap.
         const mp = hexCenter(h, placements);
         const off = cornerOffset(c.corner);
-        const p = xf.current.toView(mp.x + off.x, mp.y + off.y);
+        const f = 1 - (c.inset ?? 0);
+        const p = xf.current.toView(mp.x + off.x * f, mp.y + off.y * f);
         const k = 1 / scale;
         if ((hot || c.active) && c.path?.length) {
           const pts = c.path.map((q) => xf.current.toView(q.x, q.y));
@@ -1733,10 +1817,9 @@ export function BoardView({
           // step clear of it and of the dot (`handleBoxes`).
           const kb = scale >= 1 ? 1 / Math.sqrt(scale) : 1 / scale;
           const tag = new Text({ text: c.tag.toUpperCase(), resolution: textRes(), style: { fontFamily: 'Oswald, Impact, sans-serif', fontWeight: '600', fontSize: 11 * kb, letterSpacing: 0.8 * kb, fill: 0x0d120c } });
-          const ux = off.x / Math.hypot(off.x, off.y);
-          const uy = off.y / Math.hypot(off.x, off.y);
+          const to = cornerTagOffset(c, off, r, tag.width, k);
           tag.anchor.set(0.5, 0.5);
-          tag.position.set(p.x + ux * (r + 6 * k + tag.width / 2) , p.y + uy * (r + 10 * k));
+          tag.position.set(p.x + to.x, p.y + to.y);
           const box = { x0: tag.x - tag.width / 2 - 4 * k, y0: tag.y - tag.height / 2 - 1.5 * k, x1: tag.x + tag.width / 2 + 4 * k, y1: tag.y + tag.height / 2 + 1.5 * k };
           const tb = new Graphics().roundRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0, 3 * k).fill({ color: 0x46d16a, alpha: c.disabled ? 0.5 : 0.95 });
           L.controls.addChild(tb, tag);
@@ -1892,11 +1975,13 @@ export function BoardView({
       const below = o.y + (GEO.px.hexHeight / 2) * Math.max(1, 1 / scale) + ph / 2 + 3 * k;
       // A pill never covers a handle drawn about its hex, nor the handle's tag, nor another pill: it takes the other side of
       // the hex, or steps out past them.
-      const y = b.at ? o.y + (COUNTER / 2 / hexRoomRef.current) * Math.max(1, 1 / scale) + ph / 2 + 6 * k : badgeSpot(o.x, pw, ph, blocked ? [below] : b.below ? [below, above] : [above, below], o.y, [...handleBoxes, ...pillBoxes], 3 * k);
-      pillBoxes.push({ x0: o.x - pw / 2, y0: y - ph / 2, x1: o.x + pw / 2, y1: y + ph / 2 });
-      t.position.set(o.x, y);
-      const bg = new Graphics().roundRect(o.x - pw / 2, y - ph / 2, pw, ph, 3 * k).fill({ color: 0x0a0c0a, alpha: 0.92 }).stroke({ color: UI.lineHi, width: 1 * k });
-      bg.rect(o.x - pw / 2, y - ph / 2, 3 * k, ph).fill({ color: UI.brass });
+      // A long pill on a hex near the edge of the pane (a window's caption) is slid inward, so its words are not cut off.
+      const x = pillX(o.x, pw, 4 * k);
+      const y = b.at ? o.y + (COUNTER / 2 / hexRoomRef.current) * Math.max(1, 1 / scale) + ph / 2 + 6 * k : badgeSpot(x, pw, ph, blocked ? [below] : b.below ? [below, above] : [above, below], o.y, [...handleBoxes, ...pillBoxes], 3 * k);
+      pillBoxes.push({ x0: x - pw / 2, y0: y - ph / 2, x1: x + pw / 2, y1: y + ph / 2 });
+      t.position.set(x, y);
+      const bg = new Graphics().roundRect(x - pw / 2, y - ph / 2, pw, ph, 3 * k).fill({ color: 0x0a0c0a, alpha: 0.92 }).stroke({ color: UI.lineHi, width: 1 * k });
+      bg.rect(x - pw / 2, y - ph / 2, 3 * k, ph).fill({ color: UI.brass });
       L.controls.addChild(bg, t);
     }
     badgeTops.current = { tops, mask };
@@ -1949,13 +2034,15 @@ export function BoardView({
       w.addChild(art);
       const placeArt = (p: (typeof placements)[number], tex: Texture, slot: Container) => {
         // Board art may be drawn at a multiple of the VASL geometry (the high-resolution boards);
-        // crop in the art's own pixels and scale the sprite back onto the 1800×645 board.
-        const k = tex.width / GEO.px.width;
+        // crop in art pixels and scale back onto the board's hex lattice.
+        const sheet = sheetBounds(p.shape);
+        const k = tex.width / (sheet.x1 - sheet.x0);
+        const ky = tex.height / sheet.y1;
         if (k > 1) tex.source.autoGenerateMipmaps = true;
         const src = printedRect(p);
-        const crop = new Texture({ source: tex.source, frame: new Rectangle(src.x0 * k, src.y0 * k, (src.x1 - src.x0) * k, (src.y1 - src.y0) * k) });
+        const crop = new Texture({ source: tex.source, frame: new Rectangle((src.x0 - sheet.x0) * k, src.y0 * ky, (src.x1 - src.x0) * k, (src.y1 - src.y0) * ky) });
         const s = new Sprite(crop);
-        s.scale.set(1 / k);
+        s.scale.set(1 / k, 1 / ky);
         if (p.rotation === 180) {
           // Upside down: the crop's far corner is pinned where the turned board's near corner lands.
           s.anchor.set(1, 1);
@@ -1973,7 +2060,8 @@ export function BoardView({
       const arts = placements.flatMap((p) =>
         boardLayers(p).map((url) => {
           const slot = art.addChild(new Container());
-          return loadArt(url, (src) => Assets.load<Texture>(src), { onMiss: (src, n) => console.warn(`Board art stalled or failed (attempt ${n + 1}): ${src}`) }).then((tex) => {
+          // A private board's sheet is an object URL with no file extension to choose Pixi's loader by: name the texture one.
+          return loadArt(url, (src) => Assets.load<Texture>(src.startsWith('blob:') ? { src, parser: 'texture' } : src), { onMiss: (src, n) => console.warn(`Board art stalled or failed (attempt ${n + 1}): ${src}`) }).then((tex) => {
             if (!tex) return false;
             if (!destroyed) {
               placeArt(p, tex, slot);
@@ -2196,7 +2284,8 @@ export function BoardView({
             if (c.corner !== undefined) {
               const m = hexCenter(h, placements);
               const off = cornerOffset(c.corner);
-              const v = xf.current.toView(m.x + off.x, m.y + off.y);
+              const f = 1 - (c.inset ?? 0);
+              const v = xf.current.toView(m.x + off.x * f, m.y + off.y * f);
               const rect = app.canvas.getBoundingClientRect();
               return { x: rect.left + w.x + v.x * w.scale.x, y: rect.top + w.y + v.y * w.scale.y };
             }
@@ -2255,7 +2344,7 @@ export function BoardView({
   useEffect(() => {
     if (ready.current) void redraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, overlay, control, fortified, fires, rubble, fortifications, outOfPlay]);
+  }, [state, overlay, control, fortified, fires, rubble, trailBreaks, fortifications, outOfPlay]);
 
   const turretArtwork = useTurretArtwork();
   const turretArtworkRef = useRef(turretArtwork);
@@ -3558,11 +3647,14 @@ export function BoardView({
       const ms = swHeldBy(s, p.id).map((w) => w.tags['fire'] as string | undefined).filter(Boolean);
       return ms.includes('final') ? 'final' : ms[0];
     };
-    const markersOf = (p: Piece) => (bare ? [] : unitMarkers(p, natOf(p), moving, fullAslCz, mgFire(p)));
+    // Full ASL: the Vehicle Crest counter on a Dug-In AFV (ASLRB D9.54).
+    const markersOf = (p: Piece) => (bare ? [] : [...unitMarkers(p, natOf(p), moving, fullAslCz, mgFire(p)), ...(fullAslCz ? hdChits(env as QueryEnv, p).filter((c) => c.over).map((c) => c.marker) : []), ...(o.extraMarkers?.get(p.id) ?? [])]);
     drawControl(L.control, ctl, statics, anyHex, center);
     drawFortified(L.fort, L.fortLabels, fort, anyHex, xf.current);
     drawOutOfPlay(L.fort, dead, anyHex, xf.current);
     drawFires(L.fort, fires, rubble, anyHex, xf.current);
+    drawTrailBreaks(L.fort, trailBreaks, anyHex, xf.current);
+    drawPlatoonLinks(L.fort, platoonLinks, anyHex, xf.current);
     drawFortifications(L.fort, fortifications, anyHex, xf.current);
     drawArcs();
     drawLanes();
@@ -3582,9 +3674,31 @@ export function BoardView({
     for (const c of sniperCounters(s, statics.scenario.sides)) urls.push(markerImage(c.art));
     for (const lane of o.fireLanes ?? []) urls.push(markerImage(laneCounterMarker(lane) ?? `RFP${String(Math.min(12, lane.fp)).padStart(2, '0')}`));
     for (const f of fortifications) urls.push(markerImage(f.marker));
+    const driftsDrawn = statics.scenario.ruleset === 'full-asl' ? driftArt(env as unknown as QueryEnv) : [];
+    for (const d of driftsDrawn) urls.push(markerImage(d.marker));
     if (o.declaredFire) for (const m of new Set(o.declaredFire.units.values())) urls.push(markerImage(m));
     await preload(urls);
     if (token !== redrawToken.current) return;
+
+    // Drifts (ASLRB E3.751): VASL's overlay for the hexside's facing, centred on the Drift's hex, a hex wide.
+    for (const d of driftsDrawn) {
+      const h = anyHex(d.hex);
+      const tex = texture(markerImage(d.marker));
+      if (!h || !tex) continue;
+      const c = hexCenter(h, placementsUnused);
+      const a = cornerOffset(0);
+      const p0 = xf.current.toView(c.x + a.x, c.y + a.y);
+      const p1 = xf.current.toView(c.x - a.x, c.y - a.y);
+      const sp = new Sprite(tex);
+      sp.label = `drift:${d.hex}:${d.k}`;
+      sp.anchor.set(0.5);
+      const v = xf.current.toView(c.x, c.y);
+      sp.position.set(v.x, v.y);
+      sp.width = sp.height = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      sp.rotation = xf.current.angle;
+      sp.eventMode = 'none';
+      L.fortLabels.addChild(sp);
+    }
 
     // Highlights. A map hex's is drawn only on the map: a half hex at its edge is lit as the half on the board.
     L.highlights.clear();
@@ -3677,6 +3791,9 @@ export function BoardView({
       let at = p.loc.kind === 'hex' ? locKey(p.loc) : p.loc.kind === 'offboard' ? p.loc.hex : undefined;
       if (!at) continue;
       if (byp && p.loc.kind === 'hex' && at === byp.hex && byp.units.has(p.id)) at = `${at}${BYPASS_PILE}`;
+      // A vehicle (or its wreck) in Bypass straddles the hexside it went along (ASLRB D2.32): its own pile there.
+      const vbm = vbmOf(s, p);
+      if (vbm) at = `${at}${VBM_PILE}${vbm.side}`;
       if (o.snap && p.loc.kind === 'hex' && p.loc.hex === o.snap.hex && o.snap.units.has(p.id)) at = `${at}${SNAP_PILE}`;
       byHex.set(at, [...(byHex.get(at) ?? []), p]);
     }
@@ -3769,10 +3886,13 @@ export function BoardView({
       // under the counter (S70 SSR 2), units on the hill are not.
       (a, b) => { const k = (x: string) => (isCaveLoc(x) ? `${hexOfLoc(x)}\u0000` : `${x}\u0001`); return k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0; },
     );
-    for (const key of order) {
+    for (const pileKey of order) {
+      const vbmAt = pileKey.indexOf(VBM_PILE);
+      const vbmSide = vbmAt >= 0 ? Number(pileKey.slice(vbmAt + VBM_PILE.length)) : null;
+      const key = vbmAt >= 0 ? pileKey.slice(0, vbmAt) : pileKey;
       const onSide = key.endsWith(SNAP_PILE);
-      const onCorner = key.endsWith(BYPASS_PILE) || onSide;
-      const hex = onSide ? key.slice(0, -SNAP_PILE.length) : onCorner ? key.slice(0, -BYPASS_PILE.length) : key;
+      const onCorner = key.endsWith(BYPASS_PILE) || onSide || vbmSide !== null;
+      const hex = onSide ? key.slice(0, -SNAP_PILE.length) : key.endsWith(BYPASS_PILE) ? key.slice(0, -BYPASS_PILE.length) : key;
       const h = anyHex(hexOfLoc(hex));
       // A hidden hex (S70's Connection Location) is on no board: its units are listed in the side panel.
       if (!h || statics.map.isHidden?.(h.id)) continue;
@@ -3783,15 +3903,17 @@ export function BoardView({
       const caveHex = caveHexes.get(h.id) === false;
       const k = onSide && o.snap ? sideToward(statics.map, o.snap.hex, o.snap.from) : null;
       const cornerAt =
-        onSide && k !== null
+        vbmSide !== null
+          ? (() => { const m = hexCenter(h, placements); const a = cornerOffset(vbmSide); const b = cornerOffset((vbmSide + 1) % 6); return xf.current.toView(m.x + (a.x + b.x) / 2, m.y + (a.y + b.y) / 2); })()
+          : onSide && k !== null
           ? (() => { const m = hexCenter(h, placements); const a = cornerOffset(k); const b = cornerOffset((k + 1) % 6); return xf.current.toView(m.x + (a.x + b.x) / 2, m.y + (a.y + b.y) / 2); })()
-          : onCorner && byp && !onSide ? (() => { const m = hexCenter(h, placements); const off = cornerOffset(byp.at); return xf.current.toView(m.x + off.x, m.y + off.y); })() : null;
+          : onCorner && byp && !onSide && key.endsWith(BYPASS_PILE) ? (() => { const m = hexCenter(h, placements); const off = cornerOffset(byp.at); return xf.current.toView(m.x + off.x, m.y + off.y); })() : null;
       const c0 = cornerAt ?? center(h);
       const shift = onCorner || !leveledHexes.has(h.id) ? 0 : caveHex ? (inCave ? -LEVEL_SHIFT : LEVEL_SHIFT) : inPillbox ? LEVEL_SHIFT : level ? LEVEL_SHIFT * level : -LEVEL_SHIFT;
       const c = { x: c0.x + shift, y: c0.y - shift };
       // Roomier hexes: the pile is drawn as ever and then shrunk toward its hex centre (`pin`).
       const pin = (x: number, y: number) => ({ x: c0.x + (x - c0.x) * K, y: c0.y + (y - c0.y) * K });
-      const list = byHex.get(key) ?? [];
+      const list = byHex.get(pileKey) ?? [];
       const stack: Piece[] = [];
       // Possession is shown by stacking (ASLRB A4.43, SK4 1.2.4/1.2.6): a SW/Gun belongs to the
       // first unit beneath it, so an unpossessed weapon is the bottom counter of the hex and each
@@ -3887,7 +4009,7 @@ export function BoardView({
       /** A fortification counter in the pile (faint and tagged while hidden from the enemy; a roadblock turned to its hexside). */
       // A stack this seat may not inspect whose top counter is its entrenchment (A2.9): the chip goes on that counter.
       const entChip = entrenchment ? stack.map((p) => uninspected.get(p.id)).find((u) => u?.onEntrenchment) : undefined;
-      const fortCounter = (f: FortHex) => {
+      const fortCounter = (f: FortHex, shift = 0) => {
         const ft = texture(markerImage(f.marker));
         if (!ft) return;
         const off = offsets[Math.min(i, offsets.length - 1)]!;
@@ -3895,10 +4017,14 @@ export function BoardView({
         box.position.set(c.x - COUNTER / 2 + off.x, c.y - COUNTER / 2 + off.y);
         box.addChild(new Graphics().roundRect(2, 3, COUNTER, COUNTER, 4).fill({ color: 0x000000, alpha: 0.45 }));
         const sp = counterSprite(ft, COUNTER);
+        const turned = (f as { turn?: number }).turn;
+        if (turned !== undefined) sp.rotation = (turned * Math.PI) / 180 + xf.current.angle;
         if (f.kind === 'roadblock' && f.hexside !== undefined) {
           // The art's arrow points down; turn it to the hexside (hexside k's outward normal is 120° + 60k, screen degrees from up).
           sp.rotation = ((60 * f.hexside - 60) * Math.PI) / 180 + xf.current.angle;
         }
+        // Drawn part-way out from under the stack toward its turned top: an HD counter's marked hexsides (ASLRB D4.221).
+        if (shift) box.position.set(box.position.x + shift * COUNTER * Math.sin(sp.rotation), box.position.y - shift * COUNTER * Math.cos(sp.rotation));
         box.addChild(sp);
         if (f.hidden) {
           box.alpha = 0.62;
@@ -3926,6 +4052,8 @@ export function BoardView({
           fortCounter(entrenchment);
           entrenchmentDrawn = true;
         }
+        // Full ASL: the HD counter beneath the AFV, turned to its Crest Line hexsides (ASLRB D4.221).
+        if (fullAslCz) for (const chit of hdChits(env as QueryEnv, p).filter((c) => !c.over)) fortCounter({ marker: chit.marker, turn: chit.angle } as never, chit.shift);
         drawnUnits++;
         const d = defOf(env, p);
         const size = sizeOf(d, bigQmark(p, fullAslCz));
@@ -4107,12 +4235,12 @@ export function BoardView({
           const letter = gunIdents(s, env).get(p.id);
           if (letter) box.addChild(identBadge(letter, 9, 9, 8));
         }
-        const badges = d.kind === 'gun' ? unitBadges(p, isCaptured(env as never, p)) : [...(!bare && qmarkCovered(markersOf(p)) ? ['?'] : []), ...(o.onRoad?.has(p.id) ? ['ROAD'] : []), ...(o.assaultMoving?.has(p.id) ? ['AM'] : []), ...(o.inBypass?.has(p.id) ? ['BYP'] : []), ...(o.snap?.units.has(p.id) ? ['SNAP'] : []), ...(o.smokeTried?.has(p.id) ? ['SMK'] : []), ...(typeof p.tags['wa'] === 'string' ? ['WA'] : []), ...(clearingUnits(s).has(p.id) ? ['TASK'] : [])];
+        const badges = d.kind === 'gun' ? unitBadges(p, isCaptured(env as never, p)) : [...(!bare && qmarkCovered(markersOf(p)) ? ['?'] : []), ...(o.onRoad?.has(p.id) ? ['ROAD'] : []), ...(o.assaultMoving?.has(p.id) ? ['AM'] : []), ...(o.inBypass?.has(p.id) ? ['BYP'] : []), ...(o.snap?.units.has(p.id) ? ['SNAP'] : []), ...(o.smokeTried?.has(p.id) ? ['SMK'] : []), ...(typeof p.tags['wa'] === 'string' ? ['WA'] : []), ...(clearingUnits(s).has(p.id) ? ['TASK'] : []), ...(o.extraBadges?.get(p.id) ?? [])];
         // The top counter of a stack this seat may not inspect: a closed eye and the stack's height (full ASL A12.16).
         const notInspected = uninspected.get(p.id);
         if (notInspected) box.addChild(uninspectedChip(notInspected.height));
         badges.forEach((label, k) => {
-          const bg = new Graphics().roundRect(size - 26, 2 + k * 14, 24, 12, 3).fill({ color: label === 'CAPT' ? 0xc0392b : label === 'ROAD' ? 0x8a6a2c : label === 'BYP' ? 0xc77d0a : label === 'SNAP' ? 0x2f7fd6 : label === 'SMK' ? 0x5b6670 : label === 'AM' ? 0x1f8a5b : label === 'WA' ? 0x6b5b3e : label === 'TASK' ? 0x7a4bb0 : 0x2a2a2a, alpha: 0.9 });
+          const bg = new Graphics().roundRect(size - 26, 2 + k * 14, 24, 12, 3).fill({ color: label === 'CAPT' ? 0xc0392b : label === 'ROAD' ? 0x8a6a2c : label === 'BYP' ? 0xc77d0a : label === 'SNAP' ? 0x2f7fd6 : label === 'SMK' ? 0x5b6670 : label === 'AM' ? 0x1f8a5b : label === 'WA' ? 0x6b5b3e : label === 'TASK' ? 0x7a4bb0 : (ext.badges[label]?.color ?? 0x2a2a2a), alpha: 0.9 });
           const tx = new Text({ text: badgeText(label), style: { fontSize: 9, fill: 0xffffff, fontWeight: 'bold' } });
           tx.position.set(size - 24, 2 + k * 14);
           box.addChild(bg, tx);

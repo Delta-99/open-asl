@@ -32,9 +32,10 @@ export type Location =
   /**
    * Full ASL: a Passenger, inside the vehicle `by` (ASLRB D6.1, D6.3), or a SW lying in that vehicle (D6.31). It is where
    * its vehicle is (`locOf`), moves with it, and is in no rule's "units in a Location" (`isAt`) until a rule asks for the
-   * vehicle's Passengers. The Starter Kit never creates one.
+   * vehicle's Passengers. The Starter Kit never creates one. `as`: none for a Passenger or a SW lying aboard; `'rider'` for a
+   * Rider on the outside of an AFV (D6.2); `'crew'` for a SMC acting as its Temporary crew (A21.21, A21.22).
    */
-  | { kind: 'aboard'; by: PieceId }
+  | { kind: 'aboard'; by: PieceId; as?: 'rider' | 'crew' }
   | { kind: 'eliminated' };
 
 /**
@@ -59,7 +60,7 @@ export interface Decision {
    * Drives async time controls: main turns forfeit on timeout, interrupts fall back to a default. A `window` is a fixed
    * wait the same for every answer (full ASL concealment, A12.1 footnote 18): it closes on time and is charged to no clock.
    */
-  deadlineClass: 'turn' | 'interrupt' | 'window';
+  deadlineClass: 'turn' | 'interrupt' | 'window' | 'setup' | 'refit';
   data?: Record<string, unknown>;
 }
 

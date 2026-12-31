@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameState, RuleModule, Scalar } from '@asl/engine';
-import { GUN_DUEL_DECISION, GUN_DUEL_EVENT, GUN_DUEL_PAIRS_EXT, GUN_DUEL_VOIDED_EVENT, aslConcealmentModules, aslCoreModules, piecesModule, turnModule, type GunDuelQuestion, type OrdnanceShot } from '../../src';
+import { GUN_DUEL_DECISION, GUN_DUEL_EVENT, GUN_DUEL_PAIRS_EXT, GUN_DUEL_VOIDED_EVENT, aslConcealmentModules, aslCoreModules, piecesModule, redactState, turnModule, type GunDuelQuestion, type OrdnanceShot } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -168,6 +168,63 @@ describe('a second Gun Duel of the same two, and the next Player Turn', () => {
     if (st.pieces['c']?.loc.kind === 'hex' && !st.pieces['g']!.tags['malf']) {
       expect(st.pieces['g']!.tags['fire']).toBeUndefined();
       expect(engine.legalActions(st, 'ge').some((a) => a.type === 'fire.ordnance' && (a['shot'] as OrdnanceShot).weapon === 'g')).toBe(true);
+    }
+  });
+});
+
+describe('the Gun Duel answers and a secret Armor Leader (C2.2401, D3.41, D3.44)', () => {
+  const AL91 = { id: 'ge.al91', nationality: 'ge', kind: 'leader', morale: 9, brokenMorale: 9, leadership: -1, selfRally: true, noBrokenSide: true, armorLeader: true } as unknown as never;
+  const PZ: PieceSpec = { id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'uN9', tags: { vca: 0, ca: 0 } };
+  /** The T-34 enters N4; the German PzKpfw IVF2 in N9, with a secret 9-1 Armor Leader, declares a shot naming him. */
+  function alDuel() {
+    const { engine, state } = makeEngine({ board: 'u', scenario: SCENARIO, modules: ASL, counters: { 'ge.al91': AL91 }, startPhase: 'MPh', dice: Array(80).fill(5), pieces: [T34, PZ, ...far] });
+    let s: GameState = { ...state, ext: { ...state.ext, 'asl.armorLeaders': { records: [{ id: '0:1', side: 'ge', def: 'ge.al91', force: 0, vehicle: 'pz' }] } } };
+    s = passFirstFire(engine, act(engine, s, { type: 'vmove.start', vehicle: 't' }).state);
+    s = act(engine, s, { type: 'move.step', to: 'uN4' }).state;
+    const before = s;
+    const r = act(engine, s, { type: 'defFire.ordnance', shot: { weapon: 'pz', target: 'uN4', targetType: 'VTT', ammo: 'AP', armorLeader: true } });
+    return { engine, before, r, s: r.state };
+  }
+
+  it('each answer fires a different ammunition: the unnamed Vehicle Target Type shot is AP, not a second AP; HE at the tank is offered', () => {
+    const { engine, s } = alDuel();
+    expect(engine.currentDecision(s)?.kind).toBe(GUN_DUEL_DECISION);
+    const shotsOffered = question(engine, s).options.filter((o) => o.shot).map((o) => o.shot!);
+    const fires = shotsOffered.map((o) => JSON.stringify({ ...o, ammo: o.ammo ?? (o.targetType === 'VTT' ? 'AP' : 'HE') }));
+    expect(new Set(fires).size).toBe(fires.length);
+    const he = shotsOffered.find((o) => o.targetType === 'VTT' && o.ammo === 'HE' && !o.deliberateImmobilization && !o.intensive);
+    expect(he).toBeDefined();
+    // The HE answer is accepted and fought.
+    const r = act(engine, s, { type: 'gunDuel.declare', shot: he! });
+    expect(evs(r, GUN_DUEL_EVENT)).toHaveLength(1);
+  });
+
+  it('redaction twin: the moving side sees the DEFENDER\'s DRM and the order without his secret Armor Leader; his owner sees all', () => {
+    const { engine, before, r, s } = alDuel();
+    const q = question(engine, s);
+    const ruView = redactState(engine, s, 'ru');
+    const ruQ = engine.currentDecision(ruView)!.data as unknown as GunDuelQuestion;
+    expect(ruQ.defDrm).toBe(q.defDrm + 1);
+    for (const o of ruQ.options) expect(o.order).toBe(o.drm < ruQ.defDrm ? 'vehicle' : o.drm > ruQ.defDrm ? 'defender' : 'drOff');
+    expect(JSON.stringify(ruView.ext['asl.gunDuel.pending'])).not.toContain('armorLeader');
+    expect(JSON.stringify(engine.redactTransition('ru', (x) => redactState(engine, x, 'ru'), before, r.events))).not.toContain('armorLeader');
+    const geQ = engine.currentDecision(redactState(engine, s, 'ge'))!.data as unknown as GunDuelQuestion;
+    expect(geQ.defDrm).toBe(q.defDrm);
+    // The moving side's own legal answers from its view are the server's.
+    expect(engine.legalActions(ruView, 'ru')).toEqual(engine.legalActions(s, 'ru'));
+  });
+
+  it('fought: he is revealed only if his -1 decided who fires first; otherwise the moving side sees the DRM without him', () => {
+    const { engine, s } = alDuel();
+    const q = question(engine, s);
+    for (const o of q.options.filter((x) => x.shot)) {
+      const r = act(engine, s, { type: 'gunDuel.declare', shot: o.shot! });
+      const ev = evs(r, GUN_DUEL_EVENT)[0] as { drm: { vehicle: number; defender: number } };
+      const decisive = Math.sign(ev.drm.vehicle - ev.drm.defender) !== Math.sign(ev.drm.vehicle - (ev.drm.defender + 1));
+      const revealed = r.events.some((e) => e.type === 'asl.armorLeader.revealed' && (e.payload as { why: string }).why === 'Gun Duel');
+      expect(revealed, JSON.stringify(ev.drm)).toBe(decisive);
+      const ruEv = engine.redactTransition('ru', (x) => redactState(engine, x, 'ru'), s, r.events).find((e) => e.type === GUN_DUEL_EVENT)?.payload as { drm: { defender: number } } | undefined;
+      if (ruEv) expect(ruEv.drm.defender).toBe(decisive ? ev.drm.defender : ev.drm.defender + 1);
     }
   });
 });

@@ -10,6 +10,7 @@ import { vehiclesInHex } from '../common/pieces';
 import { smokeDrmAt } from '../sk1/terrain';
 import { isWreck } from '../sk3/status';
 import { standsAsTerrain } from '../sk3/wrecks';
+import { hindranceExempt } from './dugIn';
 import { isEntrenched } from './entrenchments';
 import { WRECK_BURNING_TAG } from './mgVehicles';
 
@@ -40,7 +41,7 @@ const CASE_E_HINDRANCE = 'asl.th.caseE.hindrance';
 function caseEHindrance(env: QueryEnv, sc: ShotCtx): { drm: number; what: string[] } {
   const hex = hexOfLoc(sc.loc ?? sc.hex);
   const hinder = vehiclesInHex(env, hex).filter(
-    (v) => v.id !== sc.firerVehicle && v.id !== sc.targetVehicle && v.tags[WRECK_BURNING_TAG] !== true && !isEntrenched(v) && standsAsTerrain(env, v) && env.query('vehicle.isTerrain', { vehicle: v.id }, true),
+    (v) => v.id !== sc.firerVehicle && v.id !== sc.targetVehicle && v.tags[WRECK_BURNING_TAG] !== true && !isEntrenched(v) && !hindranceExempt(env, v) && standsAsTerrain(env, v) && env.query('vehicle.isTerrain', { vehicle: v.id }, true),
   );
   const smoke = smokeDrmAt(env, sc.loc ?? sc.hex);
   const what = [...(hinder.length ? [hinder.some(isWreck) ? 'wreck' : 'AFV'] : []), ...(smoke ? ['SMOKE'] : [])];

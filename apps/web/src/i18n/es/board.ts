@@ -97,6 +97,8 @@ export const board = {
   'board.stackPeek.concealed': 'oculto',
   'board.stackPeek.banzaiCharge': 'Carga Banzai',
   'board.stackPeek.banzaiCharged': 'Banzai (ha cargado)',
+  'board.stackPeek.humanWaveCharge': 'Oleada humana',
+  'board.stackPeek.humanWaveCharged': 'Oleada humana (ha cargado)',
   'board.stackPeek.lax':
     'Descuidado: +1 a su dr de Ambush, de obtención de ocultación y de búsqueda (ASLRB A11.18)',
   'board.stackPeek.caLocked': 'girado (no puede mover)',

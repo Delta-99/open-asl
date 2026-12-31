@@ -9,6 +9,8 @@ import { pieceLabel } from '../labels';
 import { inPillbox } from './pillboxes';
 import { isLax, isStealthy } from './stealth';
 import { isNonCombatantPrisoner } from './escape';
+import { halftrackOf, passengerCe } from './halftracks';
+import { prcInCc } from './prcCc';
 
 /**
  * Full ASL Close Combat on top of the shared CC module (`sk1/closeCombat.ts`), which stays the Starter Kit's:
@@ -30,8 +32,8 @@ import { isNonCombatantPrisoner } from './escape';
  *   alone.
  * - A11.2: a withdrawing unit makes no CC attack; every attack on it is at -2, +1 per friendly unit in the Melee covering it
  *   (not withdrawing); a SMC withdrawing (or standing) without his MMC is a target of his own.
- * - A11.51: +1 to a CC attack on a vehicle per unbroken, unpinned enemy HS/crew in the Location (+2 per squad), not
- *   withdrawing.
+ * - A11.51: +1 to a CC attack on a vehicle per unbroken, unpinned enemy HS/crew in the Location (+2 per squad; its side's
+ *   Riders and Passengers too, unless BU in an armored halftrack, D6.61), not withdrawing.
  */
 
 declare module '@asl/engine' {
@@ -153,10 +155,16 @@ export function ambushLeadership(env: QueryEnv, units: PieceId[]): number {
 const forceVehicles = (env: QueryEnv, hex: LocId, side: SideId) => vehiclesAt(env, hex, side, true);
 const armored = (env: QueryEnv, v: Piece) => !(vehicle(env, v) as { unarmored?: boolean } | undefined)?.unarmored;
 
-/** The escort DRM of a CC attack on a vehicle (ASLRB A11.51): +1 per unbroken, unpinned enemy HS/crew there, +2 per squad. */
+/**
+ * The escort DRM of a CC attack on a vehicle (ASLRB A11.51): +1 per unbroken, unpinned enemy HS/crew there, +2 per squad,
+ * "unless they are BU". The Riders and Passengers of the side's vehicles there count too, but not an armored halftrack's
+ * Passengers while they are BU: those may not "even provide a Personnel Escort DRM for vehicles being attacked in CC"
+ * (D6.61, D6.62).
+ */
 export function escortDrm(env: QueryEnv, hex: LocId, vehicleId: PieceId): number {
   const v = pieceOf(env, vehicleId);
-  return personnelAt(env, hex, v.side)
+  const aboard = prcInCc(env, hex as HexId, v.side).filter((p) => !halftrackOf(env, p.id) || passengerCe(env, p.id));
+  return [...personnelAt(env, hex, v.side), ...aboard]
     .filter((p) => !!mmc(env, p) && !isBroken(p) && !isPinned(p) && !withdrawing(env, p.id))
     .reduce((n, p) => n + (mmc(env, p)!.kind === 'squad' ? 2 : 1), 0);
 }
@@ -215,7 +223,7 @@ export const aslCloseCombatModule: RuleModule = {
         const inf = (side: SideId) => personnelAt(env, hex, side).filter((p) => !isNonCombatantPrisoner(env, p));
         // "non-Abandoned, Stopped, 'unbroken' (12.1) vehicles": any vehicle that is no wreck, not in Motion or moving (a
         // Shocked or Stunned crew still holds, official Q&A to A11.7).
-        const holdingVehicle = (side: SideId) => forceVehicles(env, hex, side).some((x) => !nonStopped(env, x));
+        const holdingVehicle = (side: SideId) => forceVehicles(env, hex, side).some((x) => !nonStopped(env, x) && x.tags['abandoned'] !== true);
         return sides.some((s) => inf(s).length > 0 && (inf(otherSide(env.state, s)).length > 0 || holdingVehicle(otherSide(env.state, s))));
       },
     });

@@ -79,7 +79,7 @@ export interface SniperBeat {
 }
 
 /** The colour of a side's Sniper, by its nationality (the HUD's side colours). */
-const NATION_COLOR: Record<string, string> = { ge: '#86acd0', ru: '#d0a24e', am: '#9cbb4e', br: '#d9c38a', al: '#8fb36a', it: '#aab4ba', ja: '#e9c22a' };
+const NATION_COLOR: Record<string, string> = { ge: '#86acd0', ru: '#d0a24e', am: '#9cbb4e', br: '#d9c38a', al: '#8fb36a', it: '#aab4ba', ja: '#e9c22a', ch: '#8fb8cc' };
 const BRASS = '#c9a24a';
 const hexNum = (css: string) => parseInt(css.slice(1), 16);
 
@@ -95,6 +95,7 @@ const EFFECT_TEXT = {
   pinned: { text: 'fx.sniperBeats.effectPinned', tone: 'bad' },
   stun: { text: 'fx.sniperBeats.effectStun', tone: 'bad' },
   STUN: { text: 'fx.sniperBeats.effectStunRecall', tone: 'bad' },
+  observerStun: { text: 'fx.sniperBeats.effectObserverStun', tone: 'bad' },
   immobilized: { text: 'fx.sniperBeats.effectImmobilized', tone: 'bad' },
   crewBroken: { text: 'fx.sniperBeats.effectCrewBroken', tone: 'bad' },
   crewPinned: { text: 'fx.sniperBeats.effectCrewPinned', tone: 'bad' },

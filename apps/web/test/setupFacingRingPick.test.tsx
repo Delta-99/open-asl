@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Action } from '@asl/engine';
 import { newGame, scenarioById } from '@asl/content';
-import { defaultPlacement, defaultSwAssignment, piecesToPlace } from '@asl/rules';
+import { defaultPlacement, defaultSwAssignment, piecesToPlace, vehicle } from '@asl/rules';
 import type { Session } from '../src/game/session';
 
 /*
@@ -55,12 +55,13 @@ it('taking the next counter from the tray closes the facing ring and shows its g
   const root = createRoot(host);
   cleanup = async () => { await reactAct(() => root.unmount()); host.remove(); };
   await reactAct(() => root.render(<Game />));
-  const tanks = Object.values(state.pieces).filter((p) => p.defId === 'br.cromiv').map((p) => p.id).sort();
+  const tanks = Object.values(state.pieces).filter((p) => p.side === 'am' && vehicle(engine.env(state), p)).map((p) => p.id).sort();
+  expect(tanks).toHaveLength(6);
   for (const [i, h] of ['uS8', 'uT8', 'uU8', 'uV7', 'uW8'].entries()) await reactAct(() => board.drop!(h, tanks[i]!));
   // The fifth tank's ring is open (W8): facing handles only, no green hex.
   expect(board.overlay!.controls?.some((c) => c.id.startsWith('face-'))).toBe(true);
   expect(board.overlay!.highlights?.has('uX8') ?? false).toBe(false);
-  const next = [...host.querySelectorAll<HTMLButtonElement>('.tray-counter')].find((b) => !b.classList.contains('placed') && /Cromwell/.test(b.title))!;
+  const next = [...host.querySelectorAll<HTMLButtonElement>('.tray-counter')].find((b) => !b.classList.contains('placed') && /M4A2|Sherman/.test(b.title))!;
   await reactAct(() => next.click());
   expect(board.overlay!.controls?.some((c) => c.id.startsWith('face-')) ?? false).toBe(false);
   for (const h of ['uX8', 'uY9', 'uY10']) expect(board.overlay!.highlights?.has(h)).toBe(true);

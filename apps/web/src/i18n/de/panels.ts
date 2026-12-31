@@ -53,12 +53,6 @@ export const panels = {
   'panels.uninspectedCard.seenInspected': 'Zuletzt gesehen bei Einsicht, {when}:',
   'panels.uninspectedCard.neverSeen': 'Zuletzt gesehen: dir nie gezeigt',
   'panels.setupWeaponAssignments.nth': '{name} Nr. {n}',
-  'panels.setupWeaponAssignments.title': 'Waffenzuteilung',
-  'panels.setupWeaponAssignments.hint':
-    'Wähle für jede Waffe einen Träger oder lege sie zurück in die Ablage. Platziere zuerst den Träger; die Waffe bewegt sich mit ihm.',
-  'panels.setupWeaponAssignments.carrierFor': 'Träger für {weapon}',
-  'panels.setupWeaponAssignments.inTray': 'In der Ablage',
-  'panels.setupWeaponAssignments.placeFirst': 'Platziere zuerst diese Einheit',
   'panels.shortcuts.title': 'Steuerung',
   'panels.shortcuts.kicker': 'Tastenkürzel',
   'panels.shortcuts.keyboard': 'Tastatur',
@@ -665,6 +659,17 @@ export const panels = {
   'panels.briefing.vcNoAreaFire': 'kein Area Fire oder Long Range Fire',
   'panels.briefing.vcPbf': 'benachbartes Feuer verdoppelt',
   'panels.briefing.vcTpbf': 'Feuer im selben Hexfeld verdreifacht',
+  'panels.briefing.vcLosFirepowerVersus':
+    'ihre {units} in Good Order mit LOS zu einem der {n} {label} können mindestens {margin} {fp} mehr gegen sie aufbringen als {enemy}-Einheiten, auf dieselbe Weise gezählt',
+  'panels.briefing.vcUnitsInfantryMmc': 'Infanterie-MMC',
+  'panels.briefing.vcUnitsAll': 'Einheiten',
+  'panels.briefing.vcInherentFp': 'Inherent FP',
+  'panels.briefing.vcFp': 'FP',
+  'panels.briefing.vcNormalRange': 'nur innerhalb der Normal Range',
+  'panels.briefing.vcHindranceReduces':
+    'jeder Hindrance-DRM außer Smoke zieht dieser Einheit 1 FP ab',
+  'panels.briefing.vcPerControlledHex':
+    'die Summe von {enemy} abzüglich {fp} FP für jedes dieser Hexfelder, das sie kontrollieren, mindestens 0',
   'panels.briefing.vcVpTallyAtEnd': 'sie bei Spielende mindestens {vp} VP haben ({sources})',
   'panels.briefing.vcVpTallyAnyTime':
     'sie zu irgendeinem Zeitpunkt mindestens {vp} VP haben ({sources})',

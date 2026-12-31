@@ -98,6 +98,8 @@ export const board = {
   'board.stackPeek.concealed': 'occultato',
   'board.stackPeek.banzaiCharge': 'Carica Banzai',
   'board.stackPeek.banzaiCharged': 'Banzai (ha caricato)',
+  'board.stackPeek.humanWaveCharge': 'Ondata umana',
+  'board.stackPeek.humanWaveCharged': 'Ondata umana (ha caricato)',
   'board.stackPeek.lax':
     "Negligente: +1 al suo dr di Ambush e ai dr di guadagno dell'occultamento e di perlustrazione (ASLRB A11.18)",
   'board.stackPeek.caLocked': 'ruotato (non può muovere)',

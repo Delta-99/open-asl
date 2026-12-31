@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BETA_CAMPAIGN_GOAL,
+  CHINA_1937,
   CONDUCT_BLOCK,
   MEDALS,
   WIN_RUN,
@@ -116,7 +117,7 @@ describe('the decorations', () => {
     expect(new Set(MEDALS.map((m) => m.precedence)).size).toBe(MEDALS.length);
     expect(new Set(MEDALS.map((m) => m.id)).size).toBe(MEDALS.length);
     for (const m of MEDALS) if (!m.beta) expect(['human', 'bot']).toContain(m.pool);
-    expect(MEDALS.filter((m) => !m.beta && m.tier !== 'season')).toHaveLength(50);
+    expect(MEDALS.filter((m) => !m.beta && m.tier !== 'season')).toHaveLength(52);
   });
   it('only the supreme decorations are shown as medals', () => {
     expect(MEDALS.filter((m) => m.art && m.tier !== 'season').map((m) => m.tier)).toEqual(Array(5).fill('supreme'));
@@ -202,6 +203,27 @@ describe('the decorations', () => {
     expect(awardChanges([], ctx(undefined, ['s0'])).map((c) => c.id)).toEqual(['beta-service']);
     expect(awardChanges([], ctx(undefined, nine)).map((c) => c.id)).toEqual(['beta-service']);
     expect(awardChanges([], ctx(undefined, [...nine, 'x'])).map((c) => c.id)).toEqual(['beta-campaign', 'beta-service']);
+  });
+});
+
+describe('the campaign decorations', () => {
+  const cg = (r: Partial<ServiceResult>) => result({ scenarioId: 'cg', side: 'am', campaign: CHINA_1937, ...r });
+  it('a Campaign Game played to its end earns its pool\'s decoration, won or lost, with a star for each further one', () => {
+    for (const outcome of ['win', 'loss', 'draw'] as const) {
+      expect(level('cn-victory-of-resistance', play([cg({ outcome })]))).toBe(1);
+      expect(level('cn-cloud-and-banner', play([cg({ outcome })]))).toBe(0);
+      expect(level('cn-cloud-and-banner', play([cg({ outcome, pool: 'bot' })]))).toBe(1);
+    }
+    expect(level('cn-victory-of-resistance', play(times(3, cg({}))))).toBe(3);
+  });
+  it('a conceded or timed-out Campaign Game is not completed, and an ordinary scenario never counts', () => {
+    for (const reason of ['concession', 'timeout']) for (const pool of ['human', 'bot'] as const) expect(play([cg({ reason, pool, outcome: 'loss' })]).campaigns).toBeUndefined();
+    expect(play([result({ scenarioId: 'nw1', side: 'am' })]).campaigns).toBeUndefined();
+  });
+  it('a computer loss still counts for the campaign, though only wins enter the scenario record', () => {
+    const r = play([cg({ pool: 'bot', outcome: 'loss' })]);
+    expect(r.campaigns).toEqual({ human: {}, bot: { [CHINA_1937]: 1 } });
+    expect(r.bot).toEqual({});
   });
 });
 

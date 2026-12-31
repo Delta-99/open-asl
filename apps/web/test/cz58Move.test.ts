@@ -25,7 +25,8 @@ describe('"Moves as …" (A12.11)', () => {
     const env = engine.env(s);
     const stack = czAt(env, 'uN4', 'ru');
     const entries = movesAsEntries(env, 'ru', stack, check(engine, s));
-    expect(entries.map((e) => [e.label, e.disabled])).toEqual([['Moves as a T-34 M41 · 17 MP', false]]);
+    expect(entries.map((e) => [e.label, e.disabled])).toEqual([['Moves as a T-34 M41 · 17 MP', false], ['Moves as a T-34 M41 in Reverse · 17 MP', false]]);
+    expect(entries[1]!.hint).toMatch(/in Reverse: into the two hexes behind it/);
     expect(entries[0]!.hint).toMatch(/never the type \(ASLRB A12\.11, A12\.16\)/);
     const t = engine.submit(s, { ...entries[0]!.action, side: 'ru', decisionId: engine.currentDecision(s)!.id } as Action);
     expect((t.state.ext['sk1.move'] as { czAs?: string }).czAs).toBe('ru.T34M41');

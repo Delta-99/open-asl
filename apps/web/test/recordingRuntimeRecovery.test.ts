@@ -10,6 +10,7 @@ vi.mock('../../../runtime-archive/manifest.json', () => ({ default: {
   format: 1, currentId: test.known, baselineId: test.known,
   runtimeIds: [test.known, test.offline], migrations: [],
 } }));
+vi.mock('../../../packages/content/src/commercial/runtimes', () => ({ PRIVATE_RUNTIMES: null }));
 vi.mock('../src/firebase', () => ({ activeRuntimeId: test.active }));
 vi.mock('../src/diagnostics/gameRecovery', async (original) => {
   const recovery = await original<typeof import('../src/diagnostics/gameRecovery')>();

@@ -27,7 +27,15 @@ export const screen = {
     'Les unités de la casemate ne participent pas : elles sont couvertes par {unit}, à l’extérieur (B30.6).',
   'screen.setup.weaponNeedsUnit':
     'Une arme doit être placée avec une unité de son groupe : placez d’abord une unité dans cet hexagone',
+  'screen.setup.missingCarrier': 'Aucune unité ne peut porter {weapon} en {hex}. Rien n’a bougé.',
+  'screen.setup.pickFirst': 'Sélectionnez d’abord un pion dans le bandeau, puis cliquez sur un hexagone vert',
+  'screen.setup.waitOffboard': 'Les unités qui entrent ce tour attendent hors carte : cliquez sur un hexagone vert au-delà du bord par lequel elles entrent',
+  'screen.setupLevel.pickedHint': '{who} {where}. Seul cet hexagone change. Tous les pions sont ensuite désélectionnés.',
   'screen.setup.confirm': 'Confirmer la mise en place',
+  'screen.setup.heldForStart':
+    'Votre mise en place est figée au début de la partie ({time}). D’ici là, c’est un brouillon que votre adversaire peut consulter, et vous pouvez la modifier.',
+  'screen.setup.heldUnbooked':
+    'Votre mise en place est figée au début de la partie. D’ici là, c’est un brouillon que vous pouvez modifier.',
   'screen.setup.setDcFirst':
     'Posez d’abord les charges de démolition (« Poser la charge » dans le panneau des ordres), ou reprenez-les',
   'screen.setup.reserveHint':
@@ -60,7 +68,7 @@ export const screen = {
     'Remplacer ce groupe de combat par deux demi-groupes : le premier garde son hexagone et ses armes, le second rejoint le bandeau (SK4 8.4 ; A2.9)',
   'screen.vehicle.repairMa': 'Armement principal de {vehicle}',
   'screen.vehicle.repairHint':
-    'Un 1 au jet d’un dé répare l’arme ; un 6 la met définitivement hors service (SK4 3.1)',
+    'Un 1 au jet d’un dé répare l’arme ; un 6 la met définitivement hors service ({rule})',
   'screen.vehicle.buttonUp': 'Protéger l’équipage',
   'screen.vehicle.goCe': 'Exposer l’équipage',
   'screen.vehicle.buIcon': 'Fermé',
@@ -112,8 +120,6 @@ export const screen = {
   'screen.facing.hullMotion':
     'gratuit avec le statut « en mouvement » ; d’abord un test d’enlisement en bois ou dans un bâtiment',
   'screen.facing.turretMotion': 'gratuit avec le statut « en mouvement »',
-  'screen.motion.attemptHint':
-    'Jet d’un dé ≤ {mp} : les points ou facteurs de mouvement que l’unité en mouvement a dépensés dans la ligne de vue de ce véhicule pendant cette phase de mouvement',
   'screen.fortify.outsideSetup': 'Ce bâtiment est hors de votre zone de mise en place',
   'screen.fortify.clickBuilding': 'Cliquez sur un hexagone de bâtiment',
   'screen.fortify.confirmLocations': {
@@ -373,10 +379,10 @@ export const screen = {
   'screen.woodsEntry.noBog': 'pas de test d’enlisement (pile de leurres)',
   'screen.woodsEntry.bog': 'Test d’enlisement, {drm} aux dés',
   'screen.woodsEntry.half': 'Entrer à la moitié des points de mouvement ({mp} PM)',
-  'screen.woodsEntry.halfHint': '{bog} ; il reste ensuite {left} point(s) de mouvement (SK4 1.1.1)',
+  'screen.woodsEntry.halfHint': '{bog} ; il reste ensuite {left} point(s) de mouvement ({rule})',
   'screen.woodsEntry.all': 'Entrer avec tous les points de mouvement ({mp} PM)',
   'screen.woodsEntry.allHint':
-    '{bog} ; utilise tous les points de mouvement qui lui restent, et peut encore s’arrêter (SK4 1.1.1)',
+    '{bog} ; utilise tous les points de mouvement qui lui restent, et peut encore s’arrêter ({rule})',
   'screen.pushWheel.push': 'Pousser {where}({mf} mouv., modif. {drm})',
   'screen.pushWheel.lowAmmo':
     'Placer « munitions basses » sur {gun}, puis pousser {where}({mf} mouv., modif. {drm})',
@@ -385,18 +391,18 @@ export const screen = {
     'Un marqueur de munitions basses est placé sur le canon avant le jet : -2 à ce jet de déplacement à bras et à tous les suivants, et son facteur de panne devient un facteur d’élimination avec un nouveau facteur de panne inférieur d’un (C10.3, D3.71).',
   'screen.roadOrWoods.road': 'Par la route ({mf} mouv.)',
   'screen.roadOrWoods.orchardRoadHint':
-    'Garde le bonus de route. Contre le tir défensif initial : -1 (à découvert) de la part d’un tireur dont la ligne de vue reste sur la route dans cet hexagone (SK4 1.1.1 Verger-route)',
+    'Garde le bonus de route. Contre le tir défensif initial : -1 (à découvert) de la part d’un tireur dont la ligne de vue reste sur la route dans cet hexagone ({rule} Verger-route)',
   'screen.roadOrWoods.orchard': 'Dans le verger ({mf} mouv.)',
   'screen.roadOrWoods.orchardHint':
     'Pas de terrain dégagé : pas de modificateur de tir sur mouvement à découvert ; renonce au bonus de route (SK4 1.1.1 Routes, B3.43)',
   'screen.roadOrWoods.roadRoutHint':
-    'Interdiction possible ici, sauf si l’ennemi voit l’hexagone à travers ses arbres (SK1 1.1.1, 3.6)',
+    'Interdiction possible ici, sauf si l’ennemi voit l’hexagone à travers ses arbres ({rule})',
   'screen.roadOrWoods.roadHint':
-    'Garde le bonus de route. Contre le tir défensif initial : pas de modificateur de terrain de bois et -1 (à découvert), sauf si le tireur voit l’hexagone à travers ses arbres (SK1 1.1.1)',
+    'Garde le bonus de route. Contre le tir défensif initial : pas de modificateur de terrain de bois et -1 (à découvert), sauf si le tireur voit l’hexagone à travers ses arbres ({rule})',
   'screen.roadOrWoods.woods': 'Dans les bois ({mf} mouv.)',
-  'screen.roadOrWoods.woodsRoutHint': 'Pas d’interdiction possible ici (SK1 1.1.1)',
+  'screen.roadOrWoods.woodsRoutHint': 'Pas d’interdiction possible ici ({rule})',
   'screen.roadOrWoods.woodsHint':
-    '+1 de modificateur de terrain de bois contre le tir défensif initial ; renonce au bonus de route (SK1 1.1.1, 3.3)',
+    '+1 de modificateur de terrain de bois contre le tir défensif initial ; renonce au bonus de route ({rule})',
   'screen.firstFire.wireExit':
     'Des unités ennemies ont fait leur jet d’un dé de sortie des barbelés en {where} : {drs} (B26.4).',
   'screen.firstFire.roadblock':
@@ -552,6 +558,8 @@ export const screen = {
   'screen.setupLevel.inCave':
     'dans l’emplacement de grotte, sous le pion de grotte (+2 de modificateur de terrain ; S70, règle spéciale 2)',
   'screen.setupLevel.inPillbox': 'dans la casemate, un emplacement à part entière (B30.1, B30.111)',
+  'screen.setup.concealLevel': '{label} : niveau {level}',
+  'screen.setup.concealGround': '{label} : niveau du sol',
   'screen.setupLevel.onLevel': 'au niveau {level} du bâtiment (pion de niveau, B23.421)',
   'screen.setupHide.ssr': 'Règles spéc.',
   'screen.setupHide.fieldPhone': 'C1.23 : un téléphone de campagne et son observateur',
@@ -679,11 +687,13 @@ export const screen = {
     'Un passager démoralisé peut rester à bord, libre des obligations de déroute, ou dérouter sous son véhicule stoppé, ce qui prend toute sa déroute (D6.1, D5.311)',
   'screen.vehicleMove.stayPutHint':
     'Commencer sa phase de mouvement stoppé, là où il se trouve : attendre, pointer la tourelle, faire un tir après déplacement ou utiliser son dispositif fumigène, puis démarrer (1 point de mouvement) ou finir son mouvement (D3.3 ; SK4 3.3.2.2)',
+  'screen.vehicleMove.stayPutHintAsl':
+    'Commencer sa phase de mouvement stoppé, là où il se trouve : attendre, pointer la tourelle, faire un tir après déplacement ou utiliser son dispositif fumigène, puis démarrer (1 point de mouvement) ou finir son mouvement (D3.3)',
   'screen.vehicleMove.wreckHint':
     'Un seul véhicule par camp peut finir la phase de mouvement dans un hexagone : faites-en repartir un, ou retournez-en un côté épave (SK4 3.3.2)',
   'screen.vehicleMove.enterAll': 'Entrer avec tous les points de mouvement ({mp} PM)',
   'screen.vehicleMove.enterAllHint':
-    'Dépenser tous les points de mouvement restants pour entrer dans cet hexagone sans s’arrêter, afin que le véhicule puisse finir son mouvement avec le statut « en mouvement » (SK4 3.3.2)',
+    'Dépenser tous les points de mouvement restants pour entrer dans cet hexagone sans s’arrêter, afin que le véhicule puisse finir son mouvement avec le statut « en mouvement » ({rule})',
   'screen.vehicleMove.stop': 'S’arrêter (1 PM)',
   'screen.vehicleMove.stopHint':
     'Un véhicule stoppé peut attendre, et redémarre pour 1 point de mouvement',
@@ -830,7 +840,7 @@ export const screen = {
     'Passer d’abord à cet hexagone Banzai, puis choisir les tireurs ; {hex} revient ensuite (SK4 8.1.8.6)',
   'screen.fireWheel.blind': 'Tirer sur cet hexagone (aucun ennemi vu)',
   'screen.fireWheel.blindHint':
-    'Tir de zone sur un hexagone où vous ne voyez aucun ennemi : tout ce qui y est caché est attaqué à moitié de la puissance de feu et révélé s’il est touché (SK4 6.4) ; sinon le tir est perdu',
+    'Tir de zone sur un hexagone où vous ne voyez aucun ennemi : tout ce qui y est caché est attaqué à moitié de la puissance de feu et révélé s’il est touché ({rule}) ; sinon le tir est perdu',
   'screen.fireWheel.ftAfvHint':
     'Prédésigner le blindé : un jet pour détruire sur la table des explosifs et des flammes (facteur de destruction 8, ½ à 2 hexagones, +1 exposé, +2 découvert), blindage ignoré ; à ce facteur ou moins, il est détruit (C7.5), sinon un équipage exposé subit une attaque collatérale (SK4 4.2, 7.12)',
   'screen.fireWheel.ftHexHint':
@@ -842,9 +852,9 @@ export const screen = {
   'screen.fireWheel.rofAgain': 'Refaire tirer {weapons} (cadence de tir)',
   'screen.fireWheel.rofHint':
     'L’arme seule, grâce à la cadence de tir qu’elle a gardée ; un chef qui l’a dirigée peut la diriger à nouveau (SK4 1.2.3)',
-  'screen.fireWheel.ftPinned': 'Une unité clouée ne peut pas utiliser de lance-flammes (SK1 4.2)',
+  'screen.fireWheel.ftPinned': 'Une unité clouée ne peut pas utiliser de lance-flammes ({rule})',
   'screen.fireWheel.ftHint':
-    'Le lance-flammes tire seul, sans groupe de tir ni chef (SK1 4.2) : choisissez la cible, puissance de feu 24 à 1 hexagone ou 12 à 2',
+    'Le lance-flammes tire seul, sans groupe de tir ni chef ({rule}) : choisissez la cible, puissance de feu 24 à 1 hexagone ou 12 à 2',
   'screen.fireWheel.addToGroup': 'Ajouter au groupe de tir',
   'screen.fireWheel.noLeaderUndirected': 'Sans chef (non dirigé)',
   'screen.fireWheel.addToGroupHint':
@@ -1364,8 +1374,6 @@ export const screen = {
   'screen.gunDuel.declareMgFirst': 'Duel de canons, {mgs} ({drm}) : tirer en premier',
   'screen.gunDuel.declareMgSecond': 'Duel de canons, {mgs} ({drm}) : tirer après lui',
   'screen.gunDuel.declareMgDrOff': 'Duel de canons, {mgs} ({drm}) : départage aux dés',
-  'screen.gunDuel.hintBff':
-    '{vehicle} déclare un tir après déplacement avant de dépenser le moindre point de mouvement (modificateur de duel {drm}). Déclarer un duel de canons avec les unités qu’il vise ? Le modificateur de duel le plus bas tire en premier ; en cas d’égalité, on départage aux dés (C5.33).',
   'screen.gunDuel.attackPf': 'Panzerfaust ({unit})',
   'screen.gunDuel.bffFirst': 'Duel de canons, {attack} ({drm}) : tirer en premier',
   'screen.gunDuel.bffDrOff': 'Duel de canons, {attack} ({drm}) : départage aux dés',
@@ -1410,9 +1418,9 @@ export const screen = {
   'screen.breach.hint':
     'Le résultat d’élimination directe en {hex} fait une brèche dans l’emplacement de bâtiment fortifié : la ligne de tir longeait un sommet d’hexagone, choisissez donc lequel de ses deux côtés d’hexagone est percé (B23.9221).',
   'screen.setupTray.setupHint':
-    'Glissez chaque pion sur un hexagone vert, ou cliquez dessus puis sur un hexagone. Une arme va dans un hexagone avec une unité de son groupe, qui la porte alors (un chef seul aussi). Glissez les pions placés pour les déplacer, ou ramenez-les ici pour les retirer ; une unité emporte ses armes. Cliquez à nouveau sur une pile pour prendre son pion suivant, une arme seule.',
+    'Sélectionnez des pions dans le bandeau ou la fiche de la pile, puis cliquez sur un hexagone vert, ou glissez-les-y. Prendre une unité prend aussi ses armes. Décochez l’unité pour ne déplacer que ses armes. Cliquez plusieurs fois sur une pile pour passer d’un pion à l’autre. Ramenez ici un pion placé pour le retirer. Échap annule la sélection.',
   'screen.setupTray.setupGunHint':
-    'Glissez chaque pion sur un hexagone vert, ou cliquez dessus puis sur un hexagone. Une arme va dans un hexagone avec une unité de son groupe, qui la porte alors (un chef seul aussi). Glissez les pions placés pour les déplacer, ou ramenez-les ici pour les retirer ; une unité emporte ses armes. Cliquez à nouveau sur une pile pour prendre son pion suivant, une arme seule. Un canon va avec un équipage ; une fois posé, cliquez sur un segment de l’anneau autour de son hexagone pour fixer son arc de tir (ou faites un clic droit sur son hexagone).',
+    'Sélectionnez des pions dans le bandeau ou la fiche de la pile, puis cliquez sur un hexagone vert, ou glissez-les-y. Prendre une unité prend aussi ses armes. Décochez l’unité pour ne déplacer que ses armes. Cliquez plusieurs fois sur une pile pour passer d’un pion à l’autre. Ramenez ici un pion placé pour le retirer. Échap annule la sélection. Prendre un canon sélectionne aussi son équipage ; décochez l’un ou l’autre pour les séparer. Cliquez sur l’anneau autour d’un canon posé pour fixer son arc de tir.',
   'screen.setupTray.appearHint':
     'Mettez en place dans un hexagone vert chaque unité qui apparaît ce tour : les hexagones de la carte que nomme la fiche du scénario (elle y apparaît, sans bord d’entrée). Une arme va dans un hexagone avec une unité de son groupe, qui la porte alors.',
   'screen.setupTray.appearSome':
@@ -1456,10 +1464,6 @@ export const screen = {
     'Orientation de {unit} en {hex} : cliquez sur un segment de l’anneau autour de son hexagone pour orienter son arc de tir le long de ce sommet d’hexagone (pointez-en un pour voir l’aperçu de l’arc).',
   'screen.caFacing.turret':
     'Orientation de la tourelle de {unit} en {hex} : cliquez sur un segment de l’anneau autour de son hexagone pour orienter l’arc de tir de sa tourelle le long de ce sommet d’hexagone (pointez-en un pour voir l’aperçu de l’arc).',
-  'screen.setupVehicles.makeBu': 'passer en équipage protégé',
-  'screen.setupVehicles.makeCe': 'passer en équipage exposé',
-  'screen.setupGuns.enPortee': 'embarqué',
-  'screen.setupGuns.hip': 'placement initial caché',
   'screen.hiddenSetup.forces':
     '{rule} : {groups} se mettent en place cachés : le moteur les garde, eux et leurs armes, hors de la carte de l’ennemi jusqu’à ce qu’ils tirent ou bougent, ou qu’une unité ennemie entre ou tente d’entrer dans leur hexagone (ou les voie en terrain dégagé).',
   'screen.hiddenSetup.forcesTerrain':

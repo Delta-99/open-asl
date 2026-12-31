@@ -16,7 +16,29 @@ export const moveLoc = (ms: Pick<MoveState, 'hex' | 'level'> & { sub?: SubLoc })
  * Location by earlier Defensive First Fire (`stopped`; SK1 3.3.1, ASLRB A8.14), as long as they are still on the map. Those
  * the stack leaves behind are no longer targets: their MPh ends as soon as another unit moves (ASLRB A7.83, A8.1).
  */
-export const firstFireTargets = (env: QueryEnv, ms: MoveState): PieceId[] => [...ms.units, ...(ms.stopped ?? [])].filter((u) => env.state.pieces[u]?.loc.kind === 'hex');
+export const firstFireTargets = (env: QueryEnv, ms: MoveState): PieceId[] =>
+  [...new Set([...ms.units, ...(ms.stopped ?? []), ...armoredAssaultTargets(env, ms)])].filter((u) => env.state.pieces[u]?.loc.kind === 'hex');
+
+/**
+ * What a Defensive First Fire shot by `firers` at the moving stack attacks: its First Fire targets, less Infantry in Armored
+ * Assault those firers have already fired at as often as the MF they spent in this Location allow. Q&A to A8.3 & D9.31: the AFV
+ * spends three MP to enter a hex, the Infantry one; an enemy unit that has First Fired once may fire again, "but the second
+ * shot could only affect the AFV". Each count rounds down, with a minimum of one (A8.3). Never in the Starter Kit.
+ */
+export function firstFireShotTargets(env: QueryEnv, ms: MoveState, firers: PieceId[]): PieceId[] {
+  const all = firstFireTargets(env, ms);
+  const aa = ms.armoredAssault;
+  if (!aa?.mfHere) return all;
+  const fired = Math.max(0, ...firers.map((id) => ms.firedHere[id] ?? 0));
+  return all.filter((u) => !aa.units.includes(u) || fired < Math.max(1, Math.floor(aa.mfHere![u] ?? 0)));
+}
+
+/** Full ASL: the Infantry moving with the AFV in Armored Assault, once they have entered a hex with it (ASLRB D9.31, Q&A to A8.1 & D9.31). */
+function armoredAssaultTargets(env: QueryEnv, ms: MoveState): PieceId[] {
+  const aa = ms.armoredAssault;
+  if (!aa?.exposed || aa.hex !== ms.hex) return [];
+  return aa.units.filter((u) => { const p = env.state.pieces[u]; return p?.loc.kind === 'hex' && p.loc.hex === ms.hex; });
+}
 
 /**
  * Identity of the moving stack's current MF/MP expenditure, for the Mandatory Fire Group rule: same-hex

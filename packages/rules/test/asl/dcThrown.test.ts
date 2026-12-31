@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, LoggedEvent, RuleModule } from '@asl/engine';
-import { CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, dcThrowTargetIllegal, dcThrowerChoices, fortCounters, inPillboxCa, pillboxAt, piecesModule, turnModule, type FortPlacement, type HexTerrainSpec } from '../../src';
+import { CZ_DEF, CZ_DEF_ID, VBM, aslConcealmentModules, aslCoreModules, dcThrowTargetIllegal, dcThrowerChoices, fortCounters, inPillboxCa, pillboxAt, piecesModule, turnModule, type FortPlacement, type HexTerrainSpec } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -494,17 +494,18 @@ describe('A23.5, C7.346: a DC Thrown at an AFV', () => {
   });
 });
 
-describe('A23.61: a vehicle in Bypass in the thrower\'s own Location (no vehicle Bypass yet: `dc.bypassSameLocation`)', () => {
-  const bypass: RuleModule = { id: 'test.vehicleBypass', install: (r) => r.contribute({ id: 'test.bypass', query: 'dc.bypassSameLocation', apply: () => true }) };
-  const pieces = [{ id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'uM5', tags: { vca: 0, ca: 0 } }, ru('r', 'uM5'), dc('rdc', 'r', 'ru'), ge('gfar', 'uGG1')];
+describe('A23.61: a vehicle in Bypass (D2.3) in the thrower\'s own Location', () => {
+  // The Panzer straddles M5's south-east hexside, its CAFP the hexside's south vertex (ASLRB D2.32).
+  const at = (bypass: boolean) => [{ id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'uM5', tags: { vca: 0, ca: 0, ...(bypass ? { [VBM]: 'uM5:0:1' } : {}) } }, ru('r', 'uM5'), dc('rdc', 'r', 'ru'), ge('gfar', 'uGG1')];
+  const pieces = at(false);
 
-  it('refused while no vehicle may be in Bypass', () => {
+  it('refused at a vehicle not in Bypass', () => {
     const { engine, state } = game({ first: 'ru', pieces });
     expect(illegal(engine, state, throwDecl('r', 'rdc', 'uM5', { vsVehicle: 'pz' }), 'prep', 'ru')).toBe('A DC may not be Thrown into the Location of the unit possessing it (ASLRB A23.61)');
   });
 
   it('with one: Thrown at it, the rear facing, -2 Bypass, and the Thrower\'s Location (its own) attacked +3 as a separate attack', () => {
-    const { engine, state } = game({ first: 'ru', pieces, extra: [bypass], dice: [2, 2, 5, 6, 6, 6] });
+    const { engine, state } = game({ first: 'ru', pieces: at(true), dice: [2, 2, 5, 6, 6, 6] });
     expect(illegal(engine, state, throwDecl('r', 'rdc', 'uM5', { vsVehicle: 'pz' }), 'prep', 'ru')).toBeNull();
     const t = fire(engine, state, throwDecl('r', 'rdc', 'uM5', { vsVehicle: 'pz' }));
     expect(labels(ev(t.events, 'sk3.dcPlacement')[0]!)).toEqual(['-1 Thrown through the hull rear', '-2 AFV in Bypass in the same hex (ASLRB C7.346)', '+2 Thrown DC (ASLRB C7.346)']);
@@ -512,7 +513,7 @@ describe('A23.61: a vehicle in Bypass in the thrower\'s own Location (no vehicle
   });
 
   it('Placed at it for one MF', () => {
-    const { engine, state } = game({ first: 'ru', pieces, extra: [bypass], phase: 'MPh' });
+    const { engine, state } = game({ first: 'ru', pieces: at(true), phase: 'MPh' });
     const s = act(engine, state, { type: 'move.start', units: ['r'] }).state;
     const d = engine.currentDecision(s)!;
     expect(engine.validate(s, { side: 'ru', decisionId: d.id, type: 'move.placeDc', dc: 'rdc', target: 'uM5', vehicle: 'pz' } as never)).toBeNull();

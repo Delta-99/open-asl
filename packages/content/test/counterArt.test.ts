@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SCENARIOS, ASSETS, COUNTERS, SK1_NATIONALITY_CHART, SK2_NATIONALITY_CHART, SK4_NATIONALITY_CHART } from '../src';
+import { ALL_SCENARIOS, ASSETS, COUNTERS, SK1_NATIONALITY_CHART, aslExtraCounters, SK2_NATIONALITY_CHART, SK4_NATIONALITY_CHART } from '../src';
 import { SK1_TABLES } from '../src';
 
 // Vite's `import.meta.glob` (Vitest runs on Vite); content has no Vite or Node types of its own.
@@ -94,6 +94,19 @@ describe('the Unarmed counters (ASLRB A20.5, A20.51)', () => {
     expect(ASSETS.counters['x.unarmed']).toEqual({ front: 'counters/Pris106SE.webp', back: 'counters/Pris106S.webp' });
     expect(ASSETS.counters['x.unarmedh']).toEqual({ front: 'counters/Pris106HE.webp', back: 'counters/Pris106H.webp' });
     for (const f of ['counters/Pris106SE.webp', 'counters/Pris106S.webp', 'counters/Pris106HE.webp', 'counters/Pris106H.webp']) expect(ART.has(f), f).toBe(true);
+  });
+
+  it('every nationality\'s Armor Leader, 10-2 to 8-1, has its VASL "AL" counter front, and none a broken side (ASLRB D3.4)', () => {
+    const asl = aslExtraCounters(COUNTERS);
+    for (const nat of ['ge', 'ru', 'am', 'br', 'it', 'al'])
+      for (const g of ['102', '92', '91', '81']) {
+        const id = `${nat}.al${g}`;
+        expect(asl[id], id).toMatchObject({ kind: 'leader', armorLeader: true, noBrokenSide: true });
+        expect(ASSETS.counters[id]?.front, id).toBe(`counters/${nat}al${g}.webp`);
+        expect(ART.has(`counters/${nat}al${g}.webp`), id).toBe(true);
+      }
+    expect(asl['ru.al91']).toMatchObject({ morale: 9, leadership: -1 });
+    expect(asl['ge.al102']).toMatchObject({ morale: 10, leadership: -2 });
   });
 
   it('the POW leader and the No Quarter Declared counters with each side\'s emblem are imported (A20.3, A20.5)', () => {

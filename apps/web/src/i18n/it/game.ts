@@ -3291,11 +3291,11 @@ export const game = {
   'game.describe.vehicleBogCheckBogged': '{vehicle}, Bog Check in {hex}: DR {dr} → impantanato',
   'game.describe.vehicleBogCheckPasses': '{vehicle}, Bog Check in {hex}: DR {dr} → superato',
   'game.describe.vehicleUnbogFreed':
-    '{vehicle}, uscita da Bog: dado colorato {colored} × dado bianco {white} → liberato ({mp} MP per partire)',
+    '{vehicle}, uscita da Bog: dado colorato {colored} × dado bianco {white}{mod} → liberato ({mp} MP per partire)',
   'game.describe.vehicleUnbogMired':
-    '{vehicle}, uscita da Bog: dado colorato {colored} × dado bianco {white} → Mired',
+    '{vehicle}, uscita da Bog: dado colorato {colored} × dado bianco {white}{mod} → Mired',
   'game.describe.vehicleUnbogImmobilized':
-    '{vehicle}, uscita da Bog: dado colorato {colored} × dado bianco {white} → Immobilized',
+    '{vehicle}, uscita da Bog: dado colorato {colored} × dado bianco {white}{mod} → Immobilized',
   'game.describe.vehicleCeExposed': "{vehicle} espone l'equipaggio (CE)",
   'game.describe.vehicleCeButtonsUp': '{vehicle} chiude i portelli (BU)',
   'game.describe.gunCaToFire': {

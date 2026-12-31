@@ -1,5 +1,5 @@
 import type { HexId, PieceId, QueryEnv } from '@asl/engine';
-import { hexNamer, hexOfLoc, levelOfLoc, refusedDestinations, routDesignations, routPreview } from '@asl/rules';
+import { mpText, hexNamer, hexOfLoc, levelOfLoc, refusedDestinations, routDesignations, routPreview } from '@asl/rules';
 import { t } from '../i18n';
 
 /*
@@ -31,7 +31,7 @@ export function destinationMarks(env: QueryEnv, unit: PieceId): Map<HexId, Desti
     marks.set(hex, m);
   }
   for (const m of marks.values()) {
-    const parts = [...(m.ground ? [t('game.routDesignation.groundMf', { mf: m.ground.mf })] : []), ...m.levels.map((l) => t('game.routDesignation.levelMf', { level: l.level, mf: l.mf }))];
+    const parts = [...(m.ground ? [t('game.routDesignation.groundMf', { mf: mpText(m.ground.mf) })] : []), ...m.levels.map((l) => t('game.routDesignation.levelMf', { level: l.level, mf: mpText(l.mf) }))];
     m.text = t('game.routDesignation.badge', { parts: parts.join(' / ') });
   }
   return marks;
@@ -56,7 +56,7 @@ export function destinationEntries(env: QueryEnv, unit: PieceId, limit = 4): Des
   const name = hexNamer(env);
   const legal = routDesignations(env, unit).map((d) => ({
     to: d.to,
-    label: t('game.routDesignation.toward', { to: name(d.to), mf: d.mf }),
+    label: t('game.routDesignation.toward', { to: name(d.to), mf: mpText(d.mf) }),
     disabled: false,
     hint: t('game.routDesignation.towardHint', { to: name(d.to) }),
   }));
@@ -78,7 +78,7 @@ export function destinationPreview(env: QueryEnv, unit: PieceId, to: string): { 
   }
   const interdiction = [...new Set(p.interdiction.map((l) => hexOfLoc(l)))];
   const via = p.path.slice(1, -1).map(name);
-  const params = { to: name(to), mf: p.mf, via: via.join(', '), hexes: interdiction.map(name).join(', ') };
+  const params = { to: name(to), mf: mpText(p.mf), via: via.join(', '), hexes: interdiction.map(name).join(', ') };
   const text = via.length
     ? interdiction.length ? t('game.routDesignation.previewViaInterdiction', params) : t('game.routDesignation.previewVia', params)
     : interdiction.length ? t('game.routDesignation.previewInterdiction', params) : t('game.routDesignation.preview', params);

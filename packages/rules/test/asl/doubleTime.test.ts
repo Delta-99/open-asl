@@ -44,6 +44,20 @@ describe('A4.5 Double Time declared during the move', () => {
     expect(check(engine, s, { type: 'move.step', to: 'uQ9' })).toMatch(/lacks the MF \(0\)/);
   });
 
+  it('declared before any MF is spent and the move then cancelled: the CX comes off and the cancel names the Double Time taken back', () => {
+    const { engine, state } = game([{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uQ3' }]);
+    let s = act(engine, state, { type: 'move.start', units: ['g'] }).state;
+    s = act(engine, s, { type: 'move.doubleTime', units: ['g'] }).state;
+    expect(s.pieces['g']!.tags['cx']).toBe(true);
+    expect(check(engine, s, { type: 'move.cancel' })).toBeNull();
+    const r = act(engine, s, { type: 'move.cancel' });
+    expect(r.state.pieces['g']!.tags['cx']).toBeUndefined();
+    expect(r.events.find((e) => e.type === 'sk1.move.cancelled')?.payload).toMatchObject({ units: ['g'], tags: { g: ['cx'] }, doubleTime: ['g'] });
+    // Moved again, it may Double Time.
+    s = act(engine, r.state, { type: 'move.start', units: ['g'] }).state;
+    expect(check(engine, s, { type: 'move.doubleTime', units: ['g'] })).toBeNull();
+  });
+
   it('the CX IPC is one lower: a squad with a MMG (4 PP) gains nothing, the extra PP costing the MF it gains (A4.52)', () => {
     const { engine, state } = game([{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uQ5' }, { id: 'mmg', def: 'ge.MMG', side: 'ge', heldBy: 'g' }]);
     let s = act(engine, state, { type: 'move.start', units: ['g'] }).state;

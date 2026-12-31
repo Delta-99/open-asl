@@ -1,10 +1,12 @@
 import type { Piece, QueryEnv, RuleModule } from '@asl/engine';
+import { vbmOf } from './vbm';
 import { defOf, isVehicleDef } from '../common/pieces';
 import { locationsOf } from '../common/location';
 import type { VehicleDef } from '../common/statics';
 import { isArmedPersonnel } from './prisoners';
 import { rubbleAt } from './rubble';
 import { hasInherentCrew } from './victory';
+import { hasOptionalMa } from './inherentDriver';
 
 /**
  * Control by armed units (ASLRB A26.11-A26.14; the full ASL answers of `'control.gains'` and `'control.denies'`, which
@@ -16,8 +18,8 @@ import { hasInherentCrew } from './victory';
  *   squad gains nothing and denies nothing, a prisoner neither (A20.5), and broken and berserk units deny but never gain.
  * - A26.11: "A non-bypassing armed vehicle ... prevents the opponent from gaining Control of the Location/hex/building it
  *   occupies" (the Starter Kit says the same: `controlDenies`' default). Abandonment (D5.42) is not built, so every vehicle
- *   with an inherent crew is armed. Vehicle Bypass is Chapter D: "An armed vehicle in bypass of a building prevents the
- *   opponent from gaining Control of the Location/hex, but not ... of the building" waits for it.
+ *   with an inherent crew is armed. "An armed vehicle in bypass of a building prevents the opponent from gaining Control
+ *   of the Location/hex, but not ... of the building": a vehicle in Bypass (D2.3, `vbm`) denies no building.
  * - A26.12: an armed vehicle "temporarily gains Control of the Location it presently occupies if that Location is devoid of
  *   armed enemy units" (the SK4 Definitions say Good Order ones), and "A vehicle which Controls the only Location in a hex
  *   also Controls that hex": in a hex with upper Locations (a Two Story House, a pillbox) it Controls its ground Location
@@ -34,19 +36,25 @@ import { hasInherentCrew } from './victory';
 /** Index "Armed": a non-Abandoned vehicle with an inherent crew (no Abandonment is built, D5.42). */
 export function isArmedVehicle(env: QueryEnv, p: Piece): boolean {
   const d = defOf(env, p);
-  return isVehicleDef(d) && p.tags['wreck'] !== true && hasInherentCrew(d as VehicleDef);
+  return isVehicleDef(d) && p.tags['wreck'] !== true && (hasInherentCrew(d as VehicleDef) || hasOptionalMa(env, p, d as VehicleDef));
 }
 
 /** Whether a unit is armed for Control (A26.11, Index "Armed"). */
 export const isArmedForControl = (env: QueryEnv, p: Piece): boolean => isArmedPersonnel(env, p) || isArmedVehicle(env, p);
+
+/**
+ * Index "Armed" in full: Armed Personnel, or a vehicle with an Inherent Crew that is neither a wreck nor Abandoned (an
+ * Abandoned vehicle is not an enemy unit, Q&A A7.4 & D5.4). An unarmed truck has only an Inherent Driver (D5.1), so it is not.
+ */
+export const isArmedUnit = (env: QueryEnv, p: Piece): boolean => isArmedPersonnel(env, p) || (isArmedVehicle(env, p) && p.tags['abandoned'] !== true);
 
 /** A hex rubbled from the ground is no longer part of its building (Q&A to A26.14 & B24.1). */
 const outOfBuilding = (env: QueryEnv, p: Piece): boolean => p.loc.kind === 'hex' && rubbleAt(env, p.loc.hex)?.from === 0;
 
 export const aslControlArmedModule: RuleModule = {
   id: 'asl.controlArmed',
-  ref: 'ASLRB A26.11, A26.12, A26.13, A26.14',
-  summary: 'Control by armed units: Unarmed units and prisoners neither gain nor deny it; an armed vehicle denies Infantry Control; an AFV is blocked by any armed enemy and holds the hex only where its Location is the only one; a rubbled hex is out of its building.',
+  ref: 'ASLRB A26.11, A26.12, A26.13, A26.14, A8.3',
+  summary: 'Control by armed units: Unarmed units and prisoners neither gain nor deny it; an armed vehicle denies Infantry Control; an AFV is blocked by any armed enemy and holds the hex only where its Location is the only one; a rubbled hex is out of its building. Subsequent First Fire is limited by the closest armed Known enemy unit only.',
   requires: ['asl.prisoners', 'asl.rubble'],
   install(r) {
     r.contribute({
@@ -66,7 +74,21 @@ export const aslControlArmedModule: RuleModule = {
       apply(_v, { unit, scope }, env) {
         const p = env.state.pieces[unit];
         if (!p || p.loc.kind !== 'hex') return false;
-        return isArmedForControl(env, p) && !(scope === 'building' && outOfBuilding(env, p));
+        // A26.11: "An armed vehicle in bypass of a building prevents the opponent from gaining Control of the Location/hex,
+        // but not ... of the building" (D2.3).
+        return isArmedForControl(env, p) && !(scope === 'building' && (outOfBuilding(env, p) || !!vbmOf(env.state, p)));
+      },
+    });
+    // A8.3: "Subsequent First Fire cannot be attempted against any target at a range > that to the closest armed, Known
+    // enemy unit". An Unarmed unit (A20.54) with no functioning SW, a prisoner (A20.5), an unarmed vehicle (no Inherent Crew, D5.1) or an Abandoned vehicle (D5.41) nearer
+    // than the target does not bar it; a broken unit still does ("armed", not "Good Order").
+    r.contribute({
+      id: 'asl.sff.armedKeu',
+      query: 'fire.sffKeu',
+      ref: 'ASLRB A8.3; Index "Armed"',
+      apply: (v, { unit }, env) => {
+        const p = env.state.pieces[unit];
+        return v && !!p && isArmedUnit(env, p);
       },
     });
     r.contribute({

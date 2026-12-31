@@ -67,3 +67,28 @@ describe('ending in Motion short of the MP for the hex it wishes to enter (SK4 3
     expect(engine.legalActions(s, 'ru').some((a) => a.type === 'vmove.start' && a['vehicle'] === 't34')).toBe(true);
   });
 });
+
+describe('the stack move\'s own end refuses what the vehicle\'s end refuses (SK4 3.3.2)', () => {
+  it('a moving vehicle with MP to enter another hex may not end with move.end: not listed, not accepted', () => {
+    const { engine, s } = atM4();
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'move.end')).toBe(false);
+    expect(check(engine, s, { type: 'move.end' })).toMatch(/cannot enter another hex/);
+  });
+
+  it('a stopped vehicle with MP left ends with its own end, which spends them as Delay', () => {
+    const { engine, s: s0 } = atM4();
+    let s = play(engine, s0, { type: 'vmove.stop' });
+    while (engine.currentDecision(s)?.kind === 'firstFire') s = act(engine, s, { type: 'defPass' } as never).state;
+    expect(moveState(engine.env(s))?.vehicle?.stopped).toBe(true);
+    expect(check(engine, s, { type: 'move.end' })).toMatch(/Delay/);
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'move.end')).toBe(false);
+    expect(check(engine, s, { type: 'vmove.end' })).toBeNull();
+  });
+
+  it('with no MP left the move ends either way', () => {
+    const { engine, state } = game();
+    const s = play(engine, state, { type: 'vmove.start', vehicle: 't34' }, { type: 'move.step', to: 'yM4', declared: 15 });
+    expect(check(engine, s, { type: 'move.end' })).toBeNull();
+    expect(check(engine, s, { type: 'vmove.end' })).toBeNull();
+  });
+});

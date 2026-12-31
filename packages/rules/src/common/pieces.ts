@@ -12,8 +12,16 @@ import type {
 import type { CounterDef, GunDef, MmcDef, SmcDef, Statics, SwDef, VehicleDef } from './statics';
 import { isAt, locKey, locationAt, type LocId } from './location';
 import { installDrOriginal } from './dice';
+import { campaignStatics } from '../commercial/campaign/dated';
 
-export const statics = (env: { statics: unknown }) => env.statics as Statics;
+/**
+ * The game's statics. In a Campaign Game the scenario is the CG Date's in play (`campaign/dated.ts`): its length, first
+ * side and special rules change from one date to the next within one game.
+ */
+export const statics = (env: { statics: unknown; state?: GameState }): Statics => {
+  const s = env.statics as Statics;
+  return s.scenario?.campaign ? campaignStatics(s, env.state) : s;
+};
 
 export function defOf(env: { statics: unknown }, piece: Piece): CounterDef {
   const d = statics(env).counters[piece.defId];
@@ -124,7 +132,7 @@ export interface PieceEvents {
   'piece.tagged': { id: PieceId; tags: Record<string, Scalar> };
   /** Swap the counter (Casualty Reduction, ELR replacement, flips that change stats). `from` is the counter it was. */
   /** `reason`: 'elr' for an ELR replacement (SK1 5.1), 'cr' for Casualty Reduction. */
-  'piece.replaced': { id: PieceId; defId: string; from?: string; reason?: 'elr' | 'cr' | 'commissar' | 'commissar-sub' | 'ssr' | 'deploy' | 'step' | 'rally' | 'recombine' | 'bh' };
+  'piece.replaced': { id: PieceId; defId: string; from?: string; reason?: 'elr' | 'cr' | 'commissar' | 'commissar-sub' | 'ssr' | 'deploy' | 'step' | 'rally' | 'recombine' | 'bh' | 'bolted' | 'cycle' };
   'piece.eliminated': { id: PieceId; reason: string };
   /** null removes the marker. */
   /**
@@ -195,7 +203,17 @@ export const piecesModule: RuleModule = {
       handler(ctx, ev) {
         const aboard = ctx.state.pieces[ev.payload.id]?.tags['lastAboard'] as PieceId | undefined;
         const inVehicle = aboard && ctx.state.pieces[aboard]?.loc.kind !== 'eliminated' ? aboard : null;
+        // A vehicle's own weapons (its MA and vehicular MGs) are part of it, not SW: removed with it (a wreck pushed aside,
+        // D10.42; one lost in a Blaze, D10.41; an Armored Cupola, D9.52), they leave nothing in its Location.
+        const holder = ctx.state.pieces[ev.payload.id];
+        const ownWeapons = !!holder && isVehicleDef(defOf(ctx, holder));
         for (const sw of swHeldBy(ctx.state, ev.payload.id).sort(byId)) {
+          // A vehicular MG is part of its vehicle (SK4 7.8): it goes with it, never left in the hex for Infantry to take; so
+          // does every weapon a vehicle removed from play holds as its own.
+          if (ownWeapons || isFixedWeapon(ctx, sw)) {
+            ctx.emit('piece.moved', { id: sw.id, loc: { kind: 'eliminated' } });
+            continue;
+          }
           if (inVehicle) {
             ctx.emit('piece.moved', { id: sw.id, loc: { kind: 'aboard', by: inVehicle } });
             continue;

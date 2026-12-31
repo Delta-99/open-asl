@@ -54,9 +54,15 @@ export const hud = {
   'hud.weatherChip.weather': 'Weather: {weather}',
   /** The weather chip's label: an abbreviation of "weather". */
   'hud.weatherChip.wx': 'WX',
+  /** Leads the weather chip's label in a Night scenario (ASLRB E1). */
+  'hud.weatherChip.night': 'Night',
   'hud.weatherChip.breeze': 'Breeze',
   'hud.weatherChip.heavy': 'Heavy',
   'hud.weatherChip.gusts': 'Gusts',
+  /** The ground the scenario's weather sets (ASLRB E3.6 Mud, E3.72 Ground Snow, E3.73 Deep Snow). */
+  'hud.weatherChip.groundMud': 'Mud',
+  'hud.weatherChip.groundSnow': 'Snow',
+  'hud.weatherChip.groundDeepSnow': 'Deep Snow',
   'hud.weatherChip.ecTitle': 'Environmental Conditions: {name}',
   /** The Environmental Conditions' chip: `drm` is their DRM, signed ("EC +1"). */
   'hud.weatherChip.ec': 'EC {drm}',

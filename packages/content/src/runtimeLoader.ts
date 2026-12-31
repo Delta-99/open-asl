@@ -1,5 +1,11 @@
 import type { RecordingRuntime, VersionedRecording } from './recording';
 import { RecordingRegistry } from './recording';
+import { registeredBoards } from './maps';
+import type { BoardSource } from './maps';
+import type { BoardShape } from '@asl/rules';
+
+/** A runtime artifact's exports. Artifacts archived before boards could be delivered at run time have no `registerBoardSource`. */
+export type RuntimeModule = Omit<RecordingRuntime, 'id'> & { registerBoardSource?: (id: string, source: BoardSource, shape?: BoardShape) => void };
 
 export interface RuntimeManifest {
   format: number;
@@ -8,6 +14,33 @@ export interface RuntimeManifest {
   runtimeIds: string[];
   /** Explicitly reviewed state-compatible release pairs. No automatic identity fallback. */
   migrations: { from: string; to: string; id: string; kind: string }[];
+}
+
+/**
+ * Runtimes a deployment archives apart from the published ones, in `runtime-archive/commercial/` (left out of the public
+ * export with its manifest): the rules of material the deployment may not publish. They are added to the published
+ * manifest's, and the newest of them becomes the current runtime.
+ */
+export interface PrivateRuntimes {
+  currentId: string;
+  runtimeIds: string[];
+  migrations: RuntimeManifest['migrations'];
+}
+
+/** The published manifest with a deployment's private runtimes added. */
+export function mergeRuntimeManifests(base: RuntimeManifest, extra?: PrivateRuntimes | null): RuntimeManifest {
+  if (!extra) return base;
+  return {
+    ...base,
+    currentId: extra.currentId,
+    runtimeIds: [...base.runtimeIds, ...extra.runtimeIds.filter((id) => !base.runtimeIds.includes(id))],
+    migrations: [...base.migrations, ...extra.migrations],
+  };
+}
+
+/** A runtime's file, relative to the runtime archive: a private runtime sits in its own folder. */
+export function runtimeFileOf(extra: PrivateRuntimes | null | undefined, id: string): string {
+  return extra?.runtimeIds.includes(id) ? `commercial/${id}.mjs` : `${id}.mjs`;
 }
 
 /**
@@ -20,7 +53,7 @@ export function unreleasedRuntimeId(manifest: Pick<RuntimeManifest, 'currentId' 
   return emulators ? manifest.currentId : manifest.baselineId;
 }
 
-export function recordingLoader(manifest: RuntimeManifest, load: (id: string) => Promise<Omit<RecordingRuntime, 'id'>>) {
+export function recordingLoader(manifest: RuntimeManifest, load: (id: string) => Promise<RuntimeModule>) {
   const registry = new RecordingRegistry();
   const pending = new Map<string, Promise<void>>();
   const allowed = new Set(manifest.runtimeIds);
@@ -35,7 +68,15 @@ export function recordingLoader(manifest: RuntimeManifest, load: (id: string) =>
     if (!promise) {
       promise = load(id).then((runtime) => {
         if (typeof runtime.create !== 'function') throw new Error(`Invalid runtime artifact: ${id}`);
-        registry.addRuntime({ id, create: runtime.create });
+        // Each game is created with the boards this host holds at that moment, which may arrive after the runtime loaded.
+        const register = runtime.registerBoardSource;
+        const create: RecordingRuntime['create'] = register
+          ? (scenario, seed) => {
+              for (const b of registeredBoards()) register(b.id, b.source, b.shape);
+              return runtime.create(scenario, seed);
+            }
+          : runtime.create;
+        registry.addRuntime({ id, create });
       }).catch((error) => { pending.delete(id); throw error; });
       pending.set(id, promise);
     }

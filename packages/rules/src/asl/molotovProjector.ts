@@ -6,11 +6,12 @@ import { iftColumn } from '../sk1/fire';
 import { fireMarker, mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { smoke58Counters, smoke58Markers } from '../sk1/terrain';
 import { heightOf } from '../sk2/elevation';
-import { OP, sideFiredNonSmoke, type OrdnanceFireFn, type ResolveHitFn, type ShotCtx } from '../sk2/ordnance';
+import { OP, sideFiredNonSmoke, type HitInfo, type OrdnanceFireFn, type ResolveHitFn, type ShotCtx } from '../sk2/ordnance';
 import { ordnanceOf } from '../sk2/status';
 import { aspectHit } from '../sk3/toKill';
 import { isCe, vehicle } from '../sk3/status';
-import { applyVehicleEffect, crewTakesResult } from '../sk3/vehicleStatus';
+import { applyVehicleEffect, ceDrmOf, crewTakesResult } from '../sk3/vehicleStatus';
+import { prcCollateral } from './prc';
 import { placeFlame } from './fire';
 import { isHeroLike } from './heatOfBattle';
 import { MOL_TK } from './molotovAfv';
@@ -53,6 +54,7 @@ const molpOf = (env: QueryEnv, weapon: PieceId): GunDef | null => {
 
 export const MOLP_NO_LEADERSHIP = 'Leadership DRM do not apply to a MOL-Projector\'s To Hit DR (ASLRB C13.51)';
 export const MOLP_FIRST = 'In the PFPh and DFPh a MOL-Projector fires before any weapon other than SMOKE fires (ASLRB C13.51)';
+export const MOLP_PRC = 'A MOL-Projector may not be fired by Passengers or Riders, though they may carry it (ASLRB C13.51)';
 export const MOLP_ELEVATION = 'A MOL-Projector may not fire at a target whose elevation differs from the firer\'s by more than the range (ASLRB C13.51)';
 export const MOLP_TK_EVENT = 'asl.molp.toKill';
 
@@ -75,6 +77,9 @@ export function molpLoneSmc(env: QueryEnv, weapon: PieceId): boolean {
 export function molpShotIllegal(env: QueryEnv, sc: Pick<ShotCtx, 'weapon' | 'mode' | 'range'> & { loc: LocId; target: LocId }): string | null {
   const w = env.state.pieces[sc.weapon];
   if (!w) return null;
+  // C13.51 "nor may it be fired by PRC (though it may be carried as a Passenger/Rider)".
+  const holder = w.loc.kind === 'held' ? env.state.pieces[w.loc.by] : undefined;
+  if (w.loc.kind === 'aboard' || holder?.loc.kind === 'aboard') return MOLP_PRC;
   if (Math.abs(heightOf(env, sc.loc) - heightOf(env, sc.target)) > sc.range) return MOLP_ELEVATION;
   const phase = env.state.phase;
   if ((phase === 'PFPh' || phase === 'DFPh') && w.tags['fire'] === undefined && sideFiredNonSmoke(env, w)) return MOLP_FIRST;
@@ -99,7 +104,7 @@ function placeDispersedSmoke(ctx: Ctx, loc: LocId, side: string) {
   for (const e of smoke58Markers(hex, m, [...smoke58Counters(m), { kind: 'smoke', dispersed: true, side }])) ctx.emit('hex.marker', e);
 }
 
-function resolveVsAfv(ctx: Ctx, sc: ShotCtx, ch: boolean, dice: [number, number], results: Record<PieceId, IftResult>) {
+function resolveVsAfv(ctx: Ctx, sc: ShotCtx, ch: boolean, dice: [number, number], results: Record<PieceId, IftResult>, hit?: HitInfo) {
   const v = sc.targetVehicle!;
   const d = vehicle(ctx, pieceOf(ctx, v));
   if (!d) return;
@@ -110,15 +115,23 @@ function resolveVsAfv(ctx: Ctx, sc: ShotCtx, ch: boolean, dice: [number, number]
   const result = dr <= tk ? 'kill' : 'none';
   ctx.emit('sk3.toKill', { weapon: sc.weapon, target: v, ammo: 'MOL', ch, location, facing, af: 0, tk: MOL_TK, modifiedTk: tk, finalTk: tk, dr: roll.dice as [number, number], result, explain });
   if (result === 'kill') {
-    applyVehicleEffect(ctx, v, 'wreck', `MOL-Projector (TK ${tk}, DR ${dr}${dr === tk ? ': eliminated, ASLRB C7.5' : ': a burning wreck, ASLRB C7.6'})`);
+    applyVehicleEffect(ctx, v, 'wreck', `MOL-Projector (TK ${tk}, DR ${dr}${dr === tk ? ': eliminated, ASLRB C7.5' : ': a burning wreck, ASLRB C7.6'})`, {
+      // U.S. Vehicle Note 51 SURVIVAL: an ordnance attack, repeated against the AFV aboard the LVT4 it destroyed on its Original
+      // To Hit DR, +2 (`asl/lvt4Cargo.ts`).
+      ...(hit ? { ordnanceHit: { sc, hit } } : {}),
+    });
     return;
   }
   // The 4 FP Specific Collateral Attack on the Vulnerable PRC (a CE crew), the To Kill DR with the CE DRM (C13.54, D.8A).
-  if (!isCe(pieceOf(ctx, v))) return;
   const column = iftColumn(ctx, sc.def.latw!.fp);
   if (column === null) return;
-  const res: IftResult = statics(ctx).tables.ift(column, dr + d.ceDrm);
-  ctx.emit('sk3.collateral', { weapon: sc.weapon, target: v, column, dr: roll.dice as [number, number], drm: d.ceDrm, result: res });
+  // Its Passengers and Riders too (`asl/prc.ts`).
+  prcCollateral(ctx, { vehicle: v, column, originalDr: dr, kind: 'specific', reason: 'Specific Collateral Attack (MOL-Projector, ASLRB C13.54, D.8A)', out: results });
+  if (!isCe(pieceOf(ctx, v))) return;
+  // The CE DRM of the Target Facing the hit came through (D5.31).
+  const ceDrm = ceDrmOf(ctx, v, { facing });
+  const res: IftResult = statics(ctx).tables.ift(column, dr + ceDrm);
+  ctx.emit('sk3.collateral', { weapon: sc.weapon, target: v, column, dr: roll.dice as [number, number], drm: ceDrm, result: res });
   results[v] = res;
   crewTakesResult(ctx, v, res, 'Collateral Attack (MOL-Projector, ASLRB C13.54)');
 }
@@ -183,7 +196,7 @@ export const aslMolotovProjectorModule: RuleModule = {
       if (!hit.hit) return [];
       let columns: number[] = [];
       if (sc.shot.targetType === 'VTT' && sc.targetVehicle && isUnarmored(ctx, sc.targetVehicle)) resolveVsUnarmored(ctx, sc, hit.ch, results);
-      else if (sc.shot.targetType === 'VTT' && sc.targetVehicle) resolveVsAfv(ctx, sc, hit.ch, hit.dice, results);
+      else if (sc.shot.targetType === 'VTT' && sc.targetVehicle) resolveVsAfv(ctx, sc, hit.ch, hit.dice, results, hit);
       else columns = next!(ctx, sc, hit, targets, results);
       // C13.57: a Flame on a colored dr 1 (A22.6111) in Burnable Terrain; C13.58: white Dispersed Smoke.
       if (hit.dice[1] === 1) placeFlame(ctx, sc.shot.target, { kindledBy: sc.side, source: 'mol', from: sc.loc ?? sc.hex });

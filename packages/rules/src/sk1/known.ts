@@ -30,6 +30,11 @@ declare module '@asl/engine' {
      */
     'view.uninspected': { ctx: { viewer: SideId | null; memo?: ViewMemo }; value: ReadonlySet<PieceId> };
     /**
+     * Units taking an action over several moves of their own, beyond the moving stack and the router (full ASL: a Human
+     * Wave's units, a platoon moving by Impulses): their stacks are verified as they act (A12.16), so shown.
+     */
+    'view.acting': { ctx: Record<string, never>; value: PieceId[] };
+    /**
      * Whether a piece is a *Known* unit to `viewer` (SK4 glossary KEU: "any unconcealed enemy unit to which the friendly
      * unit has LOS"): visible, and not under a "?" (SK4 8.3). Hidden pieces are neither visible nor known; a concealed
      * stack is visible (its "?" is on the board, it may be fired at) but not known (no DM, no Interdiction, no rout
@@ -82,6 +87,13 @@ export function knownEnemyUnits(env: QueryEnv, side: SideId): Piece[] {
 
 /** Known enemy units of `side` in a Location. */
 export const knownEnemyAt = (env: QueryEnv, hex: LocId, side: SideId): Piece[] => visibleEnemyAt(env, hex, side).filter((p) => isKnownTo(env, p, side));
+
+/**
+ * Known enemy units of `side` in a Location that occupy it as enemies: an Abandoned vehicle (full ASL D5.41) is "neither
+ * friendly nor enemy" (Q&A A7.4 & D5.4; E1.91: "not an enemy unit"), so it makes no Location enemy-occupied for entry,
+ * Infantry OVR, a Dash or a rout. It is still a unit that may be fired at, so `knownEnemyAt` keeps it.
+ */
+export const knownEnemyOccupantsAt = (env: QueryEnv, hex: LocId, side: SideId): Piece[] => knownEnemyAt(env, hex, side).filter((p) => p.tags['abandoned'] !== true);
 
 /** Whether `viewer` knows of a piece (SK1 has no concealment: only SK2's HIP hides anything). */
 export const isVisibleTo = (env: QueryEnv, piece: Piece, viewer: SideId | null): boolean =>
@@ -221,6 +233,39 @@ export function redactUnitLists(event: GameEvent, viewer: SideId | null, env: Qu
   };
   const payload = walk(event.payload);
   return withheld ? null : { ...event, payload };
+}
+
+/**
+ * An event about a group's movement (a platoon's Impulses, a Human Wave) as `viewer` may read it: every unit he cannot see
+ * is left out of its lists, with no stand-in and no count (a concealed member stays a "?" he may not tell from a Dummy,
+ * A12.1), and so is a list entry or a nested record (an Armored Assault) that names one. `null` when the event's own
+ * single-unit field names one: the engine then sends a `view.patch`.
+ */
+export function redactUnseenMembers(event: GameEvent, viewer: SideId | null, env: QueryEnv): GameEvent | null {
+  const hidden = hiddenFrom(env, env.state, viewer, {});
+  if (hidden.size === 0) return event;
+  const DROP = Symbol('drop');
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return hidden.has(v) ? DROP : v;
+    if (Array.isArray(v)) return v.map(walk).filter((x) => x !== DROP);
+    if (v && typeof v === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) {
+        const y = walk(x);
+        if (y === DROP) return DROP;
+        out[k] = y;
+      }
+      return out;
+    }
+    return v;
+  };
+  const top: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(event.payload as Record<string, unknown>)) {
+    const y = walk(x);
+    if (y === DROP && typeof x === 'string') return null;
+    if (y !== DROP) top[k] = y;
+  }
+  return { ...event, payload: top };
 }
 
 /** The generator state every redacted view carries: a viewer never rolls, and must not learn the real one. */

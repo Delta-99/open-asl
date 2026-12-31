@@ -27,13 +27,13 @@ export function startWeather(env: QueryEnv): Weather {
 }
 
 export const SKY_NAME: Record<Sky, string> = { clear: 'Clear', overcast: 'Overcast', rain: 'Rain', fallingSnow: 'Falling Snow', fog: 'Fog', mist: 'Mist' };
-export const GROUND_NAME: Record<Ground, string> = { normal: 'dry ground', mud: 'Mud', snow: 'Ground Snow' };
+export const GROUND_NAME: Record<Ground, string> = { normal: 'dry ground', mud: 'Mud', snow: 'Ground Snow', deepSnow: 'Deep Snow' };
 export const WIND_FORCE_NAME: Record<WindForce, string> = { calm: 'no wind', breeze: 'mild breeze', heavy: 'heavy winds', gusts: 'gusts' };
 export const WIND_FROM_NAME: Record<WindFrom, string> = { N: 'north', NE: 'north-east', E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west' };
 
 /** "Falling Snow · Ground Snow · mild breeze from the west". */
 export function weatherLabel(w: Weather): string {
-  const parts = [SKY_NAME[w.sky]];
+  const parts = [w.intense ? `${SKY_NAME[w.sky]} (heavier)` : SKY_NAME[w.sky]];
   if (w.ground !== 'normal') parts.push(GROUND_NAME[w.ground]);
   parts.push(w.wind.force === 'calm' ? WIND_FORCE_NAME.calm : `${WIND_FORCE_NAME[w.wind.force]} from the ${WIND_FROM_NAME[w.wind.from]}`);
   return parts.join(' · ');

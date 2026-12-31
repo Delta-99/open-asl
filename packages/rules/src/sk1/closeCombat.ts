@@ -842,9 +842,11 @@ export function beginMphCc(ctx: Ctx, hex: LocId, barred: PieceId[]) {
 /** Work out one declared CC attack from the state as it stands: the units still there, strengths, odds and DRM. */
 export function planAttack(env: QueryEnv, side: SideId, at: CcAttack): CcAttackPlan | null {
   const hex = ccState(env)!.hex!;
-  const attackers = at.attackers.filter((a) => env.state.pieces[a]?.loc.kind === 'hex');
+  // Still in the Location: on the map, or (full ASL, ASLRB A11.611) aboard a vehicle there; no Starter Kit unit is aboard.
+  const there = (id: PieceId) => env.state.pieces[id]?.loc.kind === 'hex' || env.state.pieces[id]?.loc.kind === 'aboard';
+  const attackers = at.attackers.filter(there);
   if (attackers.length === 0) return null;
-  const targets = at.targets.filter((t) => env.state.pieces[t]?.loc.kind === 'hex');
+  const targets = at.targets.filter(there);
   if (targets.length === 0) return null;
   const notes = ccFpNotes(env, attackers, targets);
   const fp: CcFpBreakdown = {
@@ -947,7 +949,8 @@ function killFor(env: QueryEnv, hex: HexId, side: SideId, { attackers, targets, 
 function applyAttack(ctx: Ctx, { side, plan, roll }: { side: SideId; plan: CcAttackPlan; roll: { total: number } }, given?: { kill: number; killLabels: string[] }): number | undefined {
   const hex = ccState(ctx)!.hex!;
   const { attackers, odds, drm } = plan;
-  const targets = plan.targets.filter((t) => ctx.state.pieces[t]?.loc.kind === 'hex');
+  // Still there: on the map, or (full ASL, ASLRB A11.611) a Rider aboard a vehicle there.
+  const targets = plan.targets.filter((t) => ctx.state.pieces[t]?.loc.kind === 'hex' || ctx.state.pieces[t]?.loc.kind === 'aboard');
   if (targets.length === 0) return undefined;
   const { kill, killLabels } = given ?? killFor(ctx, hex, side, { ...plan, targets });
   const extra = { ...(plan.fp ? { fp: plan.fp } : {}), ...(plan.drmLabels ? { drmLabels: plan.drmLabels } : {}), ...(killLabels.length ? { killLabels } : {}) };
@@ -992,7 +995,7 @@ function applyPerTarget(ctx: Ctx, plan: CcAttackPlan, dr: number, kill: number, 
 export function fpForCc(ctx: QueryEnv, id: PieceId, kind: 'attack' | 'defense', attackers?: PieceId[], targets?: PieceId[]): number {
   const p = ctx.state.pieces[id]!;
   const d = defOf(ctx, p);
-  const base = d.kind === 'leader' ? 1 : d.kind === 'sw' || d.kind === 'gun' || d.kind === 'vehicle' || d.kind === 'unknown' ? 0 : d.fp;
+  const base = d.kind === 'leader' ? 1 : d.kind === 'sw' || d.kind === 'gun' || d.kind === 'vehicle' || d.kind === 'horse' || d.kind === 'unknown' ? 0 : d.fp;
   return kind === 'attack' ? ctx.query('cc.attackFp', { unit: id, ...(targets ? { targets } : {}) }, base) : ctx.query('cc.defenseFp', { unit: id, ...(attackers ? { attackers } : {}) }, base);
 }
 

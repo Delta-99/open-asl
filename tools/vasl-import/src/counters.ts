@@ -185,9 +185,11 @@ export const PORTEE_PERIOD = { from: { year: 1941 }, to: { year: 1943, month: 8 
  */
 export function parseSwMortarSvg(front: string, back: string | undefined, info: string): Omit<SwDef, 'id' | 'nationality'> | null {
   const texts = allTexts(front);
-  if (texts[0] !== 'MTR') return null;
+  // "MTR", or with the maker's letter: the Chinese 5cm leGrW 36 prints "MTR(g)", German-made.
+  const label = /^MTR(?:\([a-z]\))?$/.exec(texts[0] ?? '')?.[0];
+  if (!label) return null;
   // "<tspan>50</tspan><tspan …super>✽</tspan>" (or a bare "51"), the first text after the "MTR" label.
-  const cal = /<text[^>]*>(?:<tspan[^>]*>)?(\d+)(?:<\/tspan>)?(?:<tspan[^>]*>(&#x273D;|✽)<\/tspan>)?<\/text>/.exec(front.slice(front.indexOf('>MTR<')));
+  const cal = /<text[^>]*>(?:<tspan[^>]*>)?(\d+)(?:<\/tspan>)?(?:<tspan[^>]*>(&#x273D;|✽)<\/tspan>)?<\/text>/.exec(front.slice(front.indexOf(`>${label}<`)));
   // The Japanese 50mm MTR prints "[1-16]*" and "2*": the asterisks are the counter's own notes (SK4 Chapter H), not data.
   const star = (t: string) => t.replace(/&#x0*2[aA];/g, '*');
   const range = /^\[(\d+)-(\d+)\]\*?$/.exec(star(texts.find((t) => /^\[\d+-\d+\](?:\*|&#x0*2[aA];)?$/.test(t)) ?? ''));

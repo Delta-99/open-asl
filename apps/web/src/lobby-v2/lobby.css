@@ -209,7 +209,8 @@
 @media (max-width: 900px) {
   .command-topbar { padding: 0 14px; gap: 8px; }
   .command-brand { min-width: 0; }
-  .command-brand span, .command-profile span, .text-button, .availability-toggle .label { display: none; }
+  /* The profile link keeps its picture (itself in spans): only the name beside it goes. */
+  .command-brand span, .command-profile > span:last-child, .command-account > .text-button, .availability-toggle .label { display: none; }
   .command-nav { flex: 1; justify-content: center; }
   .command-nav a { padding: 0 10px; font-size: 10px; }
   .scenario-atlas { height: auto; min-height: 0; grid-template-columns: 1fr; overflow: visible; }
@@ -222,7 +223,11 @@
 }
 
 @media (max-width: 620px) {
-  .command-nav a { padding: 0 6px; letter-spacing: .05em; }
+  .command-nav a { padding: 0 5px; letter-spacing: .03em; }
+  /* No room for the emblem beside the profile picture: the Home tab goes to the same page. */
+  .command-brand { display: none; }
+  .command-topbar { padding: 0 6px; gap: 2px; }
+  .command-account { gap: 2px; }
   .command-brand b { font-size: 18px; }
   .ruleset-options { grid-template-columns: 1fr; }
   .ruleset-gate h1 { font-size: 38px; }
@@ -916,3 +921,10 @@ button.scenario-link:active:not(:disabled) { transform: none; box-shadow: none; 
 .wreath-option input { position: absolute; opacity: 0; pointer-events: none; }
 .wreath-preview { display: inline-grid; place-items: center; width: 30px; height: 30px; }
 .wreath-dot { display: inline-block; width: 100%; height: 100%; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line-hi); }
+
+/* A game refused for a missing proof of owning its printed module: why, how to verify, and where to buy it. */
+.ownership-notice a { color: var(--brass-hi); font-weight: 600; white-space: nowrap; transition: color 0.18s; }
+.ownership-notice a:hover { color: #fff; }
+@media (pointer: coarse) {
+  .ownership-notice a { display: inline-block; padding: 10px 4px; }
+}

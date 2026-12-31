@@ -3,6 +3,8 @@ import {
   DC_TK,
   dcSetChoices,
   dcThrowerChoices,
+  dcThrownFromMoving,
+  isCavalry,
   dcThrownAfph,
   defOf,
   drmNotes,
@@ -120,7 +122,15 @@ function throwWords(env: QueryEnv, th: DcThrower, mode: FireMode, name: string):
   const from = locOf(env.state, env.state.pieces[th.unit]!)!;
   const afph = dcThrownAfph(env, mode, th.unit, th.dc);
   const spared = throwerSpared(env, from, th.decl.target);
-  const own = spared ? t('game.demolition.ownSpared') : t(afph ? 'game.demolition.ownAttackedAfph' : 'game.demolition.ownAttacked', { location: locWords(env, from) });
+  // A23.6: +4 rather than +3 from a non-stopped/Motion vehicle or by Cavalry.
+  const moving = dcThrownFromMoving(env, th.unit);
+  // Cavalry is aboard no AFV: its own Location's attack spares nothing (A23.6).
+  const key = !moving
+    ? afph ? 'game.demolition.ownAttackedAfph' : 'game.demolition.ownAttacked'
+    : isCavalry(env, th.unit)
+      ? afph ? 'game.demolition.ownAttackedCavalryAfph' : 'game.demolition.ownAttackedCavalry'
+      : afph ? 'game.demolition.ownAttackedMovingAfph' : 'game.demolition.ownAttackedMoving';
+  const own = spared ? t('game.demolition.ownSpared') : t(key, { location: locWords(env, from) });
   return t('game.demolition.throws', { name, x: th.x, own });
 }
 
@@ -159,7 +169,10 @@ export function dcThrowEntries(
         .map((th) => (th.position ? t('game.demolition.throwerXPosition', { unit: name(th.unit), x: th.x, position: positionWords(th.position) }) : t('game.demolition.throwerX', { unit: name(th.unit), x: th.x })))
         .join('; ');
       const afph = live.some((th) => dcThrownAfph(env, mode, th.unit, th.dc));
-      hint = `${lead(null)} ${t('game.demolition.chooseThrower', { throwers: list })} ${t(afph ? 'game.demolition.thenOwnAfph' : 'game.demolition.thenOwn')}`;
+      // A23.6: +4 rather than +3 for a thrower on a non-stopped/Motion vehicle or Cavalry.
+      const moving = live.some((th) => dcThrownFromMoving(env, th.unit));
+      const then = moving ? (afph ? 'game.demolition.thenOwnMovingAfph' : 'game.demolition.thenOwnMoving') : afph ? 'game.demolition.thenOwnAfph' : 'game.demolition.thenOwn';
+      hint = `${lead(null)} ${t('game.demolition.chooseThrower', { throwers: list })} ${t(then)}`;
     }
     return { label, target, ...(vehicleId ? { vsVehicle: vehicleId } : {}), throwers, live, disabled: live.length === 0, hint };
   };
@@ -167,6 +180,11 @@ export function dcThrowEntries(
   const plain = entry(t('game.demolition.throw'), undefined, (th) => {
     const afph = th ? dcThrownAfph(env, mode, th.unit, th.dc) : false;
     const location = locWords(env, target);
+    // A23.6: +3 rather than +2 at the target when Thrown from a non-stopped/Motion vehicle or by Cavalry.
+    if (th && dcThrownFromMoving(env, th.unit)) {
+      if (mode === 'first') return t(afph ? 'game.demolition.plainLeadFromMovingAfphMoving' : 'game.demolition.plainLeadFromMovingMoving', { location });
+      return t(afph ? 'game.demolition.plainLeadFromMovingAfph' : 'game.demolition.plainLeadFromMoving', { location });
+    }
     if (mode === 'first') return t(afph ? 'game.demolition.plainLeadAfphMoving' : 'game.demolition.plainLeadMoving', { location });
     return t(afph ? 'game.demolition.plainLeadAfph' : 'game.demolition.plainLead', { location });
   });
@@ -179,6 +197,17 @@ export function dcThrowEntries(
     );
     if (e) out.push(e);
   }
+  // A non-burning wreck "may be attacked by either side" (D10.1) with a Thrown DC as an AFV (A23.6, C7.346). Alone in its
+  // Location the plain entry is the attack on it; beside enemy units, which the plain entry attacks, it is predesignated.
+  const others = Object.values(env.state.pieces).some((p) => p.side !== side && p.loc.kind === 'hex' && locOf(env.state, p) === target && !isWreck(p) && isVisibleTo(env, p, side));
+  if (others)
+    for (const w of env.query('ordnance.wreckTargets', { target, side }, [] as PieceId[])) {
+      // A wreck has no crew: a kill at ≤ half the Final TK# only sets it burning (D10.1, C7.6).
+      const e = entry(t('game.demolition.throwAtWreck', { vehicle: name(w) }), w, (th) =>
+        th?.position ? t('game.demolition.wreckLead', { position: positionWords(th.position), tk: DC_TK }) : t('game.demolition.wreckLeadEach', { tk: DC_TK }),
+      );
+      if (e) out.push(e);
+    }
   return out;
 }
 

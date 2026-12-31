@@ -44,8 +44,9 @@ import { removeFortification, revealFortification, shownCounter, wireAt, type Fo
  * - No DC Thrown from on top (B26.45, `asl.wire.dcThrow`); a Thrown DC never removes it (B26.51: "Placed").
  * - Removal: a Placed DC's Original KIA (B26.51), a Set DC's Final KIA (B26.51, `asl/dcDetonate.ts`), the vehicle's colored 1
  *   (B26.53), Clearance (B24.73, `asl/clearance.ts`), falling rubble (B24.121). With the counter gone every position in the hex goes too.
- * Bypass beside Wire is refused in `asl/bypass.ts` (B26.44). Not here: Cavalry, motorcycles and gliders (B26.42: no such
- * units), VBM (B26.44), FFE (B26.52), A12.15 (a unit forced back into a Wire Location), Sewer Movement. A Minimum Move,
+ * Bypass beside Wire is refused in `asl/bypass.ts` (B26.44); a motorcycle's entry in `asl/cycles.ts`, a wagon's in
+ * `asl/wagons.ts`, Cavalry's in `asl/cavalry.ts` (B26.42; Wire hidden from the mover found by the attempt). Not here:
+ * gliders and parachutes (B26.42: Chapter E landings), VBM (B26.44), FFE (B26.52), A12.15 (a unit forced back into a Wire Location), Sewer Movement. A Minimum Move,
  * Double Time and a Dash never take a unit beneath Wire (B26.4, B26.46: `arrive`); a Dash is not declared where it would
  * have to get beneath Wire to go on (`asl/dash.ts`), and a Dashing stack makes no Wire Exit dr.
  */
@@ -145,6 +146,18 @@ function arrive(ctx: Ctx, units: PieceId[], hex: HexId) {
 export const wireArrive = (ctx: Ctx, units: PieceId[], hex: HexId) => arrive(ctx, units, hex);
 
 /** Take a Wire counter off: every position in its hex goes with it. */
+/** Whether `vehicle`, fully tracked, passing its Bog Check in `hex` with a colored 1 would remove the Wire there (B26.53). */
+export function trackedClearsWire(env: QueryEnv, vehicleId: PieceId, hex: HexId): boolean {
+  const p = env.state.pieces[vehicleId];
+  return !!p && !!vehicle(env, p)?.tracked && !!wireAt(env, hex);
+}
+
+/** B26.53: the Wire of `hex` removed by a fully-tracked vehicle's colored 1. */
+export function wireClearedByTracked(ctx: Ctx, hex: HexId) {
+  const c = wireAt(ctx, hex);
+  if (c) removeWire(ctx, c, 'a fully-tracked vehicle passed its Bog Check with a colored dr of 1 (ASLRB B26.53)');
+}
+
 export function removeWire(ctx: Ctx, c: FortRecord, reason: string) {
   removeFortification(ctx, c.id, reason);
 }
@@ -665,17 +678,17 @@ export const aslWireModule: RuleModule = {
       query: 'vehicle.bogDrm',
       ref: 'ASLRB D8.21',
       label: '+2 Wire',
-      when: ({ vehicle: vid, hex }, env) => !!vehicleWire(env, vid, hex),
+      when: ({ vehicle: vid, hex, crossing }, env) => !crossing && !!vehicleWire(env, vid, hex),
       apply: (v) => v + 2,
     });
-    r.on<{ vehicle: PieceId; hex: HexId; dr: [number, number]; bogged: boolean }>({
+    r.on<{ vehicle: PieceId; hex: HexId; dr: [number, number]; bogged: boolean; held?: boolean }>({
       id: 'asl.wire.trackedClears',
       event: 'sk3.vehicle.bog',
       handler(ctx, ev) {
-        const { vehicle: vid, hex, dr, bogged } = ev.payload;
-        if (bogged || dr[1] !== 1 || !vehicle(ctx, pieceOf(ctx, vid))?.tracked) return;
-        const c = wireAt(ctx, hex);
-        if (c) removeWire(ctx, c, 'a fully-tracked vehicle passed its Bog Check with a colored dr of 1 (ASLRB B26.53)');
+        const { vehicle: vid, hex, dr, bogged, held } = ev.payload;
+        // A platoon's one Bog DR (D14.21) removes the Wire of one member, by Random Selection (`asl/platoonMove.ts`).
+        if (held || bogged || dr[1] !== 1) return;
+        if (trackedClearsWire(ctx, vid, hex)) wireClearedByTracked(ctx, hex);
       },
     });
   },

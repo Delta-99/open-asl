@@ -84,3 +84,12 @@ export function badgeSpot(x: number, w: number, h: number, spots: number[], cy: 
   }
   return y;
 }
+
+/**
+ * The centre of a span `w` wide about `x`, moved just enough to lie within [`lo`, `hi`]; one wider than that range is
+ * centred in it. A hex badge's pill near the edge of the pane keeps all its words in view.
+ */
+export function clampSpan(x: number, w: number, lo: number, hi: number): number {
+  if (hi - lo <= w) return (lo + hi) / 2;
+  return Math.min(Math.max(x, lo + w / 2), hi - w / 2);
+}

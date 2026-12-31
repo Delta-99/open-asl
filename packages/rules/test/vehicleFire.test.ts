@@ -283,7 +283,7 @@ describe('vehicular machine guns (SK4 7.8)', () => {
 });
 
 describe('smoke dispensers and Motion attempts (SK4 7.5, 3.3.2.1)', () => {
-  it('a Smoke Mortar is offered at every hex 1 to 3 hexes away in the TCA and LOS, as validation accepts (SK4 7.5)', () => {
+  it('a Smoke Mortar is offered at every hex 1 to 3 hexes away in its LOS, turning its TCA if need be, as validation accepts (SK4 7.5)', () => {
     // A panzer carrying a Smoke Mortar (sM8) in yM8, hull and turret toward spine 0; woods in yM6 block the LOS beyond.
     COUNTERS['test.smV'] = { ...COUNTERS['ge.pzivf2']!, id: 'test.smV', smoke: [{ kind: 'sM', n: 8 }] } as CounterDef;
     for (const mg of ['bmg', 'cmg']) COUNTERS[`test.smV.${mg}`] = { ...COUNTERS[`ge.pzivf2.${mg}`]!, id: `test.smV.${mg}` };
@@ -304,8 +304,10 @@ describe('smoke dispensers and Motion attempts (SK4 7.5, 3.3.2.1)', () => {
     for (const h of targets) {
       expect(map.distance('yM8', h)).toBeGreaterThanOrEqual(1);
       expect(map.distance('yM8', h)).toBeLessThanOrEqual(3);
-      expect(inCoveredArc(at, 0, map.hex(h)!.cube)).toBe(true);
     }
+    // In the TCA, and behind it too: "If the AFV changes its TCA to fire a sM, a DRM will apply to the usage DR" (SK4 7.5).
+    expect(targets.some((h) => inCoveredArc(at, 0, map.hex(h)!.cube))).toBe(true);
+    expect(targets).toContain('yM10');
     // Every hex validation accepts is listed, and none it refuses.
     const d = engine.currentDecision(s)!;
     const accepted = [...map.hexes()].map((h) => h.id).filter((h) => !engine.validate(s, { type: 'vmove.smoke', target: h, side: 'ge', decisionId: d.id } as never));
@@ -874,8 +876,8 @@ describe('a stopped vehicle acting in its MPh without starting (ASLRB D3.3, D2.1
     // 5+5, -1 FFNAM, no woods TEM, +1 vehicle cover (and no FFMO, as the cover negates it).
     expect(res['finalDr']).toBe(5 + 5 - 1 + 1);
   });
-  it('a Stunned or Shocked crew fires nothing this Player Turn, whatever the target: the reason the fire menus grey every weapon with (SK4 7.10)', () => {
-    for (const [tags, why] of [[{ stun: 'fresh' }, /Stunned crew cannot fire this Player Turn/], [{ shock: 'shocked' }, /Shocked crew cannot fire/]] as const) {
+  it('a Stunned or Shocked crew (or, in full ASL, one broken inside, D5.311) fires nothing this Player Turn, whatever the target: the reason the fire menus grey every weapon with (SK4 7.10)', () => {
+    for (const [tags, why] of [[{ stun: 'fresh' }, /Stunned crew cannot fire this Player Turn/], [{ shock: 'shocked' }, /Shocked crew cannot fire/], [{ crewBroken: true }, /Its crew is broken inside it and cannot fire \(ASLRB D5\.311\)/]] as const) {
       const { engine, state } = makeEngine({ pieces: [t34('yM8', tags), { id: 'g', def: 'ge.467', side: 'ge', hex: 'yM5' }], scenario: RU_VS_GE, extra, startPhase: 'PFPh' });
       const v = state.pieces['t34']!;
       expect(vehicleCrewFireRefusal(v)).toMatch(why);

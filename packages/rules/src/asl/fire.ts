@@ -66,6 +66,11 @@ import { standingHindranceOn } from '../common/losHeights';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
+    /**
+     * Whether a Blaze in `from` may spread across the hexside into the ground Location `to` (ASLRB E3.6, E3.721: in Mud or
+     * snow only across a building/woods/brush symbol); always under Clear weather.
+     */
+    'fire.spreadAcross': { ctx: { from: LocId; to: LocId }; value: boolean };
     /** A DRM to a unit's Kindling DR beyond B25.11's own: a MOL's +2 when `mol`, its MOL Check passed (ASLRB A22.613). */
     'fire.kindlingDrm': { ctx: { unit: PieceId; loc: LocId; mol?: boolean }; value: number };
     /**
@@ -146,6 +151,7 @@ export const fireLocations = (env: QueryEnv): LocId[] =>
 /** The Labor counter tag (B24.8): the Task it was earned for and its DRM, as "<task>@<drm>" (tags are scalars). */
 export { laborTag, parseLabor } from './labor';
 import { laborTag, parseLabor, tiIllegal } from './labor';
+import { isCavalry } from './cavalry';
 
 const turnKey = (env: QueryEnv): TurnKey => ({ turn: env.state.turn, attacker: env.state.attacker });
 const sameTurn = (a: TurnKey, b: TurnKey) => a.turn === b.turn && a.attacker === b.attacker;
@@ -164,6 +170,8 @@ const inRubble = (env: QueryEnv, loc: LocId) => terrainOf(env, loc).id.startsWit
 
 /** Infantry: MMC and SMC (a vehicle's crew is not). */
 const isInfantry = (env: QueryEnv, p: Piece) => !!mmc(env, p) || !!smc(env, p);
+/** Infantry for the B25.4 RtPh rule: not mounted Cavalry, which leaves in its MPh as vehicles do (`asl/vehicleBlaze.ts`). */
+const blazeInfantry = (env: QueryEnv, p: Piece) => isInfantry(env, p) && !isCavalry(env, p.id);
 
 // ---------------------------------------------------------------- placing and removing fires
 
@@ -490,6 +498,8 @@ function fireAfph(ctx: Ctx) {
     }
     if (!old) continue;
     for (const to of spreadTargets(ctx, loc)) {
+      // Mud and snow let a Blaze spread only across some hexsides (ASLRB E3.6, E3.721: `asl/winterGround.ts`).
+      if (!ctx.query('fire.spreadAcross', { from: loc, to }, true)) continue;
       const building = sameBuilding(ctx, hexOfLoc(loc), hexOfLoc(to)) || hexOfLoc(loc) === hexOfLoc(to);
       if (wind.force === 'heavy' && !building) {
         // Heavy Winds: a Flame outright in the three downwind hexes, nothing in the upwind three (B25.63).
@@ -582,7 +592,7 @@ const escapeState = (env: QueryEnv) => env.state.ext[ESCAPE_EXT] as EscapeState 
 function escapers(env: QueryEnv, side: SideId): Piece[] {
   const answered = escapeState(env)?.side === side ? (escapeState(env)?.answered ?? []) : [];
   return Object.values(env.state.pieces)
-    .filter((p) => p.side === side && p.loc.kind === 'hex' && isInfantry(env, p) && !isBroken(p) && !isPinned(p) && !answered.includes(p.id))
+    .filter((p) => p.side === side && p.loc.kind === 'hex' && blazeInfantry(env, p) && !isBroken(p) && !isPinned(p) && !answered.includes(p.id))
     .filter((p) => !!blazeAt(env, locOf(env.state, p)!) && !inMelee(env, locOf(env.state, p)!))
     .sort(byId);
 }
@@ -995,7 +1005,7 @@ export const aslFireModule: RuleModule = {
         // Infantry still in a Blaze at the end of the RtPh are eliminated (B25.4).
         const byLoc = new Map<LocId, PieceId[]>();
         for (const p of Object.values(ctx.state.pieces).sort(byId)) {
-          if (p.loc.kind !== 'hex' || !isInfantry(ctx, p)) continue;
+          if (p.loc.kind !== 'hex' || !blazeInfantry(ctx, p)) continue;
           const loc = locOf(ctx.state, p)!;
           if (blazeAt(ctx, loc)) byLoc.set(loc, [...(byLoc.get(loc) ?? []), p.id]);
         }

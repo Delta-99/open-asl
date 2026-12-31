@@ -99,6 +99,18 @@ describe('B27.43: vehicles and foxholes', () => {
     expect(tank.bog).toBe(false);
   });
 
+  it('by the Terrain Chart column (row 27): a halftrack pays the COT alone, a truck 4 + COT (ASLRB D2.1)', () => {
+    const ht = (): PieceSpec => ({ id: 'ht', def: 'ge.spw2511', side: 'ge', hex: 'uO5', tags: { vca: 3, ca: 3 } });
+    const truck = (): PieceSpec => ({ id: 'tr', def: 'ge.opel', side: 'ge', hex: 'uO5', tags: { vca: 3, ca: 3 } });
+    const htFox = step(ht(), [{ side: 'ru', c: [fox('uN5')] }]);
+    expect(htFox.at.hex).toBe('uN5');
+    expect(htFox.spent).toBe(step(ht(), []).spent);
+    const trFox = step(truck(), [{ side: 'ru', c: [fox('uN5')] }]);
+    expect(trFox.at.hex).toBe('uN5');
+    expect(trFox.spent - step(truck(), []).spent).toBe(4);
+    expect(trFox.bog).toBe(false);
+  });
+
   it('the Armored Car pays the 2 MP in its own side\'s hidden foxhole: A12.33\'s free entry is Infantry\'s (Q&A [K33] to A12.33)', () => {
     const plain = step(psw(), []);
     const own = step(psw(), [{ side: 'ge', c: [fox('uN5', true)] }]);
@@ -186,6 +198,18 @@ describe('B27.52: a vehicle beneath a trench', () => {
     const top = game([t34(), ...far], { phase: 'MPh', first: 'ru' });
     const s2 = place(top.engine, top.state, 'ru', [trench('uN5')]);
     expect(check(top.engine, s2, { type: 'vmove.start', vehicle: 't34' })).toBeNull();
+  });
+
+  it('may not leave by starting in Reverse either, nor once it begins its MPh where it is (B27.52 "never moves")', () => {
+    const mph = dug('MPh');
+    expect(check(mph.engine, mph.s, { type: 'vmove.reverse', vehicle: 't34' })).toMatch(/Beneath the trench: no Start MP \(ASLRB B27.52\)/);
+    const types = (s: GameState) => mph.engine.legalActions(s, 'ru').filter((a) => a['vehicle'] === 't34' || !('vehicle' in a)).map((a) => a.type);
+    expect(types(mph.s)).not.toContain('vmove.reverse');
+    if (check(mph.engine, mph.s, { type: 'vmove.begin', vehicle: 't34' }) === null) {
+      const s = act(mph.engine, mph.s, { type: 'vmove.begin', vehicle: 't34' }).state;
+      for (const t of ['vmove.start', 'vmove.reverse', 'vmove.turn', 'move.step', 'vmove.esb']) expect(types(s), t).not.toContain(t);
+      expect(check(mph.engine, s, { type: 'vmove.reverse', vehicle: 't34' })).toMatch(/B27.52/);
+    }
   });
 
   it('the Motion attempt is not offered to it in the enemy MPh', () => {

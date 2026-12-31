@@ -1,9 +1,9 @@
-import type { Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
-import { isVehicleDef, defOf, statics, vehiclesInHex } from '../common/pieces';
+import type { Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { isVehicleDef, defOf, otherSide, statics, vehiclesInHex } from '../common/pieces';
 import { pieceOf } from '../sk1/status';
 import { attackOnWoodsRoad, onWoodsRoad } from '../sk1/fire';
 import { woodsRoadMover, type ShotCtx } from '../sk2/ordnance';
-import { hexOfLoc } from '../common/location';
+import { hexOfLoc, locOf, type LocId } from '../common/location';
 import { inMotion, isMovingTarget, isWreck, vehicle } from './status';
 
 import { heightOf } from '../sk2/elevation';
@@ -37,6 +37,23 @@ declare module '@asl/engine' {
      * a concealed or hidden AFV's Hindrance is a secret of the attack it would change instead (ASLRB D9.4).
      */
     'vehicle.hindersOpenly': { ctx: { vehicle: PieceId }; value: boolean };
+    /**
+     * Whether a vehicle (or wreck) hinders this LOS through its hex at all: yes in the Starter Kit; full ASL, not one in
+     * Bypass when the LOS does not touch the hexside it bypasses (ASLRB D9.4).
+     */
+    'vehicle.hindersLos': { ctx: { vehicle: PieceId; los: QueryCatalog['los.trace']['ctx'] }; value: boolean };
+    /**
+     * Whether a vehicle or wreck's +1 TEM is open to Infantry of `side` in its hex (`unit` one of them, when one is named;
+     * `from` the firing Locations of the attack): a wreck or an AFV of their own side (SK4 7.4). Full ASL also an Abandoned
+     * enemy AFV, and none against fire from within that same Location (ASLRB D9.3).
+     */
+    'vehicle.coversUnit': { ctx: { vehicle: PieceId; side: SideId; unit?: PieceId; from?: LocId[] }; value: boolean };
+    /**
+     * Whether `unit` takes the +1 TEM of `vehicle` though the vehicle is a Moving Target (or a moving vehicle's wreck) that
+     * gives none yet: never in the Starter Kit (SK4 7.4); full ASL, units Abandoning, Surviving, unloading or Bailing Out from
+     * it (ASLRB D9.3 EXC).
+     */
+    'vehicle.coverDespiteMotion': { ctx: { unit: PieceId; vehicle: PieceId }; value: boolean };
   }
 }
 
@@ -53,8 +70,22 @@ export const wrecksModule: RuleModule = {
      */
     const coverAt = (env: Parameters<typeof vehiclesInHex>[0], hex: string, side?: string) =>
       vehiclesInHex(env, hex, side).filter((v) => standsAsTerrain(env, v) && env.query('vehicle.isTerrain', { vehicle: v.id }, true));
-    /** The vehicles and wrecks of `hex` that give the +1 TEM: those of `coverAt` a rule does not exclude. */
-    const tem = (env: Parameters<typeof vehiclesInHex>[0], hex: string) => coverAt(env, hex).filter((v) => env.query('vehicle.givesCover', { vehicle: v.id }, true));
+    /**
+     * Whether Infantry of `side` in `hex` (`unit`, when one is named) have the +1 TEM of a vehicle or wreck there against fire
+     * from `from`: one of `coverAt` (or a Moving Target a rule lets this unit shelter by) that a rule does not exclude, open
+     * to that side (`'vehicle.coversUnit'`: a wreck or one of its own AFV in the Starter Kit).
+     */
+    const covered = (env: QueryEnv, hex: string, side: SideId, unit?: PieceId, from?: LocId[]) =>
+      vehiclesInHex(env, hex).some(
+        (v) =>
+          env.query('vehicle.isTerrain', { vehicle: v.id }, true) &&
+          (standsAsTerrain(env, v) || (!!unit && env.query('vehicle.coverDespiteMotion', { unit, vehicle: v.id }, false))) &&
+          env.query('vehicle.givesCover', { vehicle: v.id }, true) &&
+          env.query('vehicle.coversUnit', { vehicle: v.id, side, ...(unit ? { unit } : {}), ...(from ? { from } : {}) }, isWreck(v) || v.side === side),
+      );
+    /** The firing Locations of an IFT attack. */
+    const firingLocs = (env: QueryEnv, attack: { parts: { firer: PieceId }[] }): LocId[] =>
+      [...new Set(attack.parts.map((x) => (env.state.pieces[x.firer] ? locOf(env.state, env.state.pieces[x.firer]!) : null)).filter((l): l is LocId => !!l))];
     r.contribute({
       id: 'sk3.los.vehicles',
       query: 'los.trace',
@@ -80,7 +111,7 @@ export const wrecksModule: RuleModule = {
         const seenByBoth = (hex: string) => map.los(from, hex).clear && map.los(to, hex).clear;
         const parts = [...v.parts];
         for (const step of steps) {
-          const open = (h: string) => coverAt(env, h).filter((x) => env.query('vehicle.hindersOpenly', { vehicle: x.id }, true));
+          const open = (h: string) => coverAt(env, h).filter((x) => env.query('vehicle.hindersOpenly', { vehicle: x.id }, true) && env.query('vehicle.hindersLos', { vehicle: x.id, los: ctx }, true));
           const hex = step.find((h) => vehicleHexes.has(h) && (map.hex(h)?.elevation ?? 0) === lo && open(h).length && seenByBoth(h));
           if (!hex) continue;
           parts.push({ label: `+1 ${open(hex).some(isWreck) ? 'wreck' : 'vehicle'} hindrance`, hex, drm: 1 });
@@ -100,7 +131,7 @@ export const wrecksModule: RuleModule = {
         if (!attackOnWoodsRoad(env, attack) && env.query('hex.tem', { hex: attack.target }, 0) > 0) return false;
         // On the Infantry Target Type the TEM went on the To Hit DR.
         if (attack.ordnance?.targetType === 'ITT') return false;
-        return tem(env, p.loc.hex).some((v) => isWreck(v) || v.side === p.side);
+        return covered(env, p.loc.hex, p.side, p.id, firingLocs(env, attack));
       },
       apply: (v) => v + 1,
     });
@@ -110,7 +141,7 @@ export const wrecksModule: RuleModule = {
     const ittCover = (sc: ShotCtx, env: QueryEnv) => {
       if (sc.shot.targetType !== 'ITT') return false;
       if (env.query('hex.tem', { hex: sc.target }, 0) > 0 && !onWoodsRoad(env, woodsRoadMover(env, sc), [sc.loc ?? sc.hex], sc.target, !!sc.losBlind)) return false;
-      return tem(env, hexOfLoc(sc.target)).some((v) => isWreck(v) || v.side !== sc.side);
+      return covered(env, hexOfLoc(sc.target), otherSide(env.state, sc.side), undefined, [sc.loc ?? sc.hex]);
     };
     r.contribute({ id: 'sk3.th.afv-cover', query: 'ordnance.thDrm', ref: 'SK4 7.4', label: '+1 behind a vehicle or wreck', when: ittCover, apply: (v) => v + 1 });
     r.suppress<'ordnance.thDrm'>({ id: 'sk3.suppress.th-ffmo-afv-cover', query: 'ordnance.thDrm', target: 'sk2.th.ffmo', ref: 'SK4 7.4', when: ittCover });
@@ -122,7 +153,7 @@ export const wrecksModule: RuleModule = {
       ref: 'SK4 7.4',
       when: ({ attack }, env) => attack.targets.some((u) => {
         const p = env.state.pieces[u];
-        return !!p && p.loc.kind === 'hex' && !vehicle(env, p) && tem(env, p.loc.hex).some((v) => isWreck(v) || v.side === p.side);
+        return !!p && p.loc.kind === 'hex' && !vehicle(env, p) && covered(env, p.loc.hex, p.side, p.id, firingLocs(env, attack));
       }),
     });
     // With FFMO negated the hex is not Open Ground for Interdiction either (ASLRB Index "Open Ground": a hex in which an
@@ -132,7 +163,7 @@ export const wrecksModule: RuleModule = {
       id: 'sk3.rout.afv-cover',
       query: 'rout.openGroundCovered',
       ref: 'SK4 7.4',
-      apply: (v, { side, hex }, env) => v || tem(env, hex).some((x) => isWreck(x) || x.side === side),
+      apply: (v, { side, hex }, env) => v || covered(env, hex, side),
     });
   },
 };

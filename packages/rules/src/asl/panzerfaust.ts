@@ -93,7 +93,7 @@ export const aslPanzerfaustModule: RuleModule = {
         if (v) return v;
         const p = pieceOf(env, pf.unit);
         const at = locOf(env.state, p);
-        const bb = at ? backblastFrom(env, at) : null;
+        const bb = at ? backblastFrom(env, at, pf.unit) : null;
         if (bb === 'desperation' && pf.backblast !== true) return PF_DESPERATION_ONLY;
         if (bb === 'choice' && isPinned(p) && pf.backblast !== true) return PF_PINNED_BACKBLAST;
         if (bb === null && pf.backblast !== undefined) return 'Backblast only arises firing from inside a building, rubble, pillbox or cave (ASLRB C13.8)';

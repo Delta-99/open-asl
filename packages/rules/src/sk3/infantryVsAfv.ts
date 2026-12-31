@@ -6,8 +6,9 @@ import { FP, afphMarker, attackFp, buildAttack, firerLos, iftColumn, leaveResidu
 import { FPP, type ResolveDcFn } from '../sk1/firePhases';
 import { T, drmNotes, mmc, pieceOf, setTags, sw } from '../sk1/status';
 import { facingOf, hitLocation, type Facing } from './facing';
+import { vcaOf } from './status';
 import { T3, isCe, isImmobile, inMotion, isWreck, vehicle } from './status';
-import { applyVehicleEffect, crewTakesResult } from './vehicleStatus';
+import { applyVehicleEffect, crewTakesResult, prcCollateralOf } from './vehicleStatus';
 import { noteOriginalDr } from '../common/dice';
 
 /*
@@ -25,6 +26,14 @@ import { noteOriginalDr } from '../common/dice';
 export const FT_TK = 8;
 /** A DC placed against an AFV attacks with TK 16 on the HE table (SK4 4.3). */
 export const DC_TK = 16;
+
+/**
+ * A FT/DC hit on an AFV's Aspect that is unarmored (full ASL, a Partially Armored AFV: ASLRB D1.22, A7.308): the module that
+ * knows it resolves the attack on the ★ Vehicle line with the weapon's `fp` and the DR `dr`, and returns true; false leaves the
+ * To Kill attempt as it is. No Starter Kit AFV has an unarmored Aspect.
+ */
+export const VS_UNARMORED_ASPECT = 'sk3.vsUnarmoredAspect';
+export type VsUnarmoredAspectFn = (ctx: Ctx, hit: { weapon: PieceId; vehicle: PieceId; location: 'hull' | 'turret'; facing: Facing; fp: number; dr: number }, results: Record<PieceId, IftResult>) => boolean;
 
 declare module '@asl/engine' {
   interface QueryCatalog {
@@ -130,6 +139,13 @@ export function ftVsVehicle(ctx: Ctx, decl: FireDeclaration, mode: FireMode, opt
   if (!v || !d) unseen!.none(ctx);
   else {
     const { location, facing } = ctx.query('ft.vsAfv.aspect', { vehicle: v.id, from, dice }, { location: 'hull', facing: 'side' });
+    // Full ASL: the TK DR placed the hit on an unarmored Aspect (Q&A [K33] to A22.34, A22.612, A23.5, C3.9 & D1.22).
+    if (dr !== 12 && ctx.proc<VsUnarmoredAspectFn>(VS_UNARMORED_ASPECT)(ctx, { weapon: ft.id, vehicle: v.id, location, facing, fp: (sw(ctx, ft)?.fp ?? 0) / (long ? 2 : 1), dr: dr + drm }, results)) {
+      unseen?.shown(ctx, v.id);
+      const removedNow = dr >= x;
+      const { residualFp } = leaveResidual(ctx, decl, mode, [{ attack, column: iftColumn(ctx, attackFp(ctx, attack)), drmRes: ctx.explain('fire.drm', { attack }, 0) }], removedNow ? [ft.id] : [], [], 0);
+      return ftFired(ctx, ft, holder, mode, x, dr, dice, results, residualFp);
+    }
     const tkRes = ctx.explain('ft.vsAfv.tk', { vehicle: v.id, location, facing }, tk);
     for (const t of tkRes.trace) if (t.label) explain.push({ id: t.id, label: t.label });
     const finalTk = tkRes.value;
@@ -154,12 +170,21 @@ export function ftVsVehicle(ctx: Ctx, decl: FireDeclaration, mode: FireMode, opt
     if (unseen?.kind !== 'hidden' || affected) {
       unseen?.shown(ctx, v.id);
       ctx.emit('sk3.toKill', { weapon: ft.id, target: v.id, ammo: 'FT', ch: false, location, facing, af: 0, tk: FT_TK, modifiedTk: tk, finalTk, dr: dice, result, explain, ...(drm || drmExplain.length ? { drm, drmExplain } : {}) });
-      if (result === 'kill') applyVehicleEffect(ctx, v.id, 'wreck', `Flamethrower (TK ${finalTk}, DR ${dr}${drm ? `${drm > 0 ? '+' : ''}${drm}` : ''})`);
+      if (result === 'kill')
+        applyVehicleEffect(ctx, v.id, 'wreck', `Flamethrower (TK ${finalTk}, DR ${dr}${drm ? `${drm > 0 ? '+' : ''}${drm}` : ''})`, {
+          repeat: (c, afv, extra) => ftRepeatOnAfv(c, { ft: ft.id, from: from as HexId, fromLoc, target: decl.target, long, hindrance: los.hindrance, dice }, afv, extra),
+        });
       if (collateral) {
         ctx.emit('sk3.collateral', { weapon: ft.id, target: v.id, column: collateral.column, dr: dice, drm: d.ceDrm, result: collateral.res });
         results[v.id] = collateral.res;
-        crewTakesResult(ctx, v.id, collateral.res, 'Collateral Attack');
       }
+      // Full ASL: its Vulnerable Passengers and Riders too (ASLRB D.8A, the Collateral Attack Table's FT row); none in the
+      // Starter Kit. Before the crew's result: the same attack, which the crew's Stun or Recall does not take from them (D.8).
+      if (result === 'none') {
+        const column = iftColumn(ctx, (sw(ctx, ft)?.fp ?? 0) / (long ? 2 : 1));
+        if (column !== null) prcCollateralOf(ctx, { vehicle: v.id, column, originalDr: dr, kind: 'specific', reason: 'Specific Collateral Attack (FT, ASLRB D.8A)', out: results });
+      }
+      if (collateral) crewTakesResult(ctx, v.id, collateral.res, 'Collateral Attack');
     }
   }
   // Removed on its X# after the attack (SK1 4.2).
@@ -184,11 +209,74 @@ function ftFired(ctx: Ctx, ft: Piece, holder: Piece, mode: FireMode, x: number, 
   return { column: null, dr: dice, cowered: false, results, rofKept: [], malfunctioned: [], residualFp };
 }
 
+/** The label of the extra DRM of an attack repeated against an AFV aboard the LVT4 it destroyed. */
+const LVT_REPEAT = { id: 'asl.lvt4.repeat', label: '+2 aboard a destroyed LVT4 (U.S. Vehicle Note 51)' };
+
+/**
+ * Full ASL (U.S. Vehicle Note 51 SURVIVAL): the FT To Kill attempt that destroyed an LVT4, repeated against the AFV aboard it with
+ * its Original DR (the same dice place the hit), the TK# and DRM of a FT attack on that AFV, and `extra`. No Starter Kit rule
+ * calls it.
+ */
+export function ftRepeatOnAfv(ctx: Ctx, o: { ft: PieceId; from: HexId; fromLoc: LocId; target: LocId; long: boolean; hindrance: number; dice: [number, number] }, afvId: PieceId, extra: number) {
+  const v = pieceOf(ctx, afvId);
+  const d = vehicle(ctx, v);
+  if (!d) return;
+  const tk = (o.long ? Math.floor(FT_TK / 2) : FT_TK) + (isCe(v) ? 1 : 0) + (d.openTopped ? 2 : 0);
+  const own = ctx.explain('ft.vsAfv.drm', { ft: o.ft, vehicle: afvId, target: o.target, from: o.fromLoc, hindrance: o.hindrance, moving: false, unseen: false }, 0);
+  const drm = own.value + extra;
+  const drmExplain = [...own.trace.filter((t) => t.label).map((t) => ({ id: t.id, label: t.label! })), LVT_REPEAT];
+  const { location, facing } = ctx.query('ft.vsAfv.aspect', { vehicle: afvId, from: o.from, dice: o.dice }, { location: 'hull', facing: 'side' });
+  const finalTk = ctx.query('ft.vsAfv.tk', { vehicle: afvId, location, facing }, tk);
+  const dr = o.dice[0] + o.dice[1];
+  const result = dr === 12 ? 'dud' : dr + drm <= finalTk || ctx.query('ft.vsAfv.autoKill', { dr }, false) ? 'kill' : 'none';
+  ctx.emit('sk3.toKill', { weapon: o.ft, target: afvId, ammo: 'FT', ch: false, location, facing, af: 0, tk: FT_TK, modifiedTk: tk, finalTk, dr: o.dice, result, explain: [], drm, drmExplain });
+  if (result === 'kill') applyVehicleEffect(ctx, afvId, 'wreck', `Flamethrower, repeated on the AFV aboard the LVT4 (TK ${finalTk}, DR ${dr}+${drm})`);
+}
+
+/** The DC Position DRM of the Starter Kit chart that belong to the target AFV (SK4 4.3): Motion, CE, the hull facing, immobile. */
+function dcTargetDrm(v: Piece, facing: Facing): number {
+  return (inMotion(v) ? 2 : 0) + (isCe(v) ? 1 : 0) + (facing === 'front' ? 1 : facing === 'rear' ? -1 : 0) + (isImmobile(v) ? -2 : 0);
+}
+
+/**
+ * Full ASL (U.S. Vehicle Note 51 SURVIVAL): the DC attack (Placed or Thrown) that destroyed an LVT4, repeated against the AFV
+ * aboard it with its Original Position DR and To Kill DR. The Position DRM are the placer's own (`firerDrm`: CX) and those of
+ * a DC at that AFV (its Motion, CE, facing, immobility, and `dc.position.drm` judged on it), plus `extra`. A Final Position
+ * DR ≥ 9 attacks only the crew or the other units, so the AFV itself comes through. No Starter Kit rule calls it.
+ */
+export function dcRepeatOnAfv(ctx: Ctx, o: { dc: PieceId; from: HexId; fromLoc: LocId; sameHex: boolean; posDice: [number, number]; firerDrm: number; tkDice: [number, number]; thrown?: true; afph?: boolean }, afvId: PieceId, extra: number) {
+  const v = pieceOf(ctx, afvId);
+  const d = vehicle(ctx, v);
+  const hex = hexOf(ctx.state, v);
+  if (!d || !hex) return;
+  const map = statics(ctx).map;
+  const facing: Facing = o.sameHex ? 'rear' : ctx.query('vehicle.hitFacing', { vehicle: afvId, from: o.from, location: 'hull' }, facingOf(map.hex(hex)!.cube, vcaOf(v), map.hex(o.from)!.cube, d.af.hull));
+  const sameHexBypass = o.sameHex && ctx.query('dc.bypassSameLocation', { vehicle: afvId, loc: o.fromLoc }, false);
+  const more = ctx.explain('dc.position.drm', { dc: o.dc, vehicle: afvId, from: o.fromLoc, facing, moving: false, sameHexBypass, ...(o.thrown ? { thrown: true, afph: !!o.afph } : {}) }, 0);
+  const drm = o.firerDrm + dcTargetDrm(v, facing) + more.value + extra;
+  const final = o.posDice[0] + o.posDice[1] + drm;
+  const kind = final <= 8 ? 'armor' : final <= 11 ? 'crew' : 'area';
+  const aerial = kind === 'armor' ? ctx.query('dc.position.aerialAf', { vehicle: afvId, final }, null) : null;
+  ctx.emit('sk3.dcPlacement', { dc: o.dc, vehicle: afvId, dr: o.posDice, drm, explain: [...drmNotes(more), LVT_REPEAT], final, result: kind, ...(aerial !== null ? { aerialAf: aerial } : {}), ...(o.thrown ? { thrown: true } : {}) });
+  if (kind !== 'armor') return;
+  const location = hitLocation(o.posDice[0], o.posDice[1]);
+  const af = aerial ?? (location === 'turret' ? d.af.turret[facing] : d.af.hull[facing]);
+  const modifiedTk = DC_TK + (facing === 'rear' ? 1 : 0);
+  const finalTk = modifiedTk - af;
+  const dr = o.tkDice[0] + o.tkDice[1];
+  const result = dr === 12 ? 'dud' : dr < finalTk ? 'kill' : dr === finalTk || dr === finalTk + 1 ? (location === 'hull' ? 'immobilized' : 'shock') : 'none';
+  ctx.emit('sk3.toKill', { weapon: o.dc, target: afvId, ammo: 'DC', ch: false, location, facing, af, tk: DC_TK, modifiedTk, finalTk, dr: o.tkDice, result, ...(o.thrown ? { thrown: true } : {}) });
+  const by = `${o.thrown ? 'Thrown ' : ''}DC, repeated on the AFV aboard the LVT4 (${location} ${facing}, TK ${finalTk}, DR ${dr})`;
+  if (result === 'kill') applyVehicleEffect(ctx, afvId, 'wreck', by);
+  else if (result === 'immobilized') applyVehicleEffect(ctx, afvId, 'immobilized', by);
+  else if (result === 'shock') applyVehicleEffect(ctx, afvId, 'shock', by);
+}
+
 /** The DC Placement vs AFV DR (ASLSK Combat Charts p.3) and what it leads to. */
 function dcVsVehicle(ctx: Ctx, dc: Piece, next: ResolveDcFn) {
   const v = ctx.state.pieces[dc.tags['dcVehicle'] as PieceId];
   const hex = (dc.loc as { hex: string }).hex;
-  if (!v || !vehicle(ctx, v) || isWreck(v) || v.loc.kind !== 'hex' || v.loc.hex !== hex) {
+  if (!v || !vehicle(ctx, v) || (isWreck(v) && !ctx.query('fire.wreckTarget', { piece: v.id }, false)) || v.loc.kind !== 'hex' || v.loc.hex !== hex) {
     next(ctx, dc);
     return;
   }
@@ -198,7 +286,7 @@ function dcVsVehicle(ctx: Ctx, dc: Piece, next: ResolveDcFn) {
   const vca = (dc.tags['dcVca'] as number | undefined) ?? 0;
   // Full ASL: Placed from within the same hex (a vehicle in Bypass there, A23.61), the Target Facing is the rear (A23.5, D3.2).
   const same = from === hex;
-  const facing = same ? 'rear' : facingOf(map.hex(hex)!.cube, vca, map.hex(from)!.cube, d.af.hull);
+  const facing = same ? 'rear' : ctx.query('vehicle.hitFacing', { vehicle: v.id, from, location: 'hull' }, facingOf(map.hex(hex)!.cube, vca, map.hex(from)!.cube, d.af.hull));
   const explain: { id: string; label?: string }[] = [];
   let drm = 0;
   const add = (id: string, label: string, n: number) => {
@@ -236,13 +324,31 @@ function dcVsVehicle(ctx: Ctx, dc: Piece, next: ResolveDcFn) {
     const finalTk = modifiedTk - af;
     const tkRoll = ctx.roll(`DC To Kill ${v.id} (${location} ${facing}, Final TK ${finalTk})`);
     const dr = tkRoll.total;
+    // Full ASL: the Position DR placed the hit on an unarmored Aspect (Q&A [K33] to A22.34, A22.612, A23.5, C3.9 & D1.22).
+    if (dr !== 12 && aerial === null && ctx.proc<VsUnarmoredAspectFn>(VS_UNARMORED_ASPECT)(ctx, { weapon: dc.id, vehicle: v.id, location, facing, fp: sw(ctx, dc)?.fp ?? 0, dr }, {})) {
+      ctx.emit('piece.eliminated', { id: dc.id, reason: 'DC detonated' });
+      return;
+    }
     const result = dr === 12 ? 'dud' : dr < finalTk ? 'kill' : dr === finalTk || dr === finalTk + 1 ? (location === 'hull' ? 'immobilized' : 'shock') : 'none';
     ctx.emit('sk3.toKill', { weapon: dc.id, target: v.id, ammo: 'DC', ch: false, location, facing, af, tk: DC_TK, modifiedTk, finalTk, dr: tkRoll.dice as [number, number], result });
     const by = `DC (${location} ${facing}, TK ${finalTk}, DR ${dr})`;
-    if (result === 'kill') applyVehicleEffect(ctx, v.id, 'wreck', by);
+    if (result === 'kill')
+      applyVehicleEffect(ctx, v.id, 'wreck', by, {
+        repeat: (c, afv, extra) => dcRepeatOnAfv(c, { dc: dc.id, from: from as HexId, fromLoc: from as LocId, sameHex: same, posDice: roll.dice as [number, number], firerDrm: dc.tags['dcCx'] ? 1 : 0, tkDice: tkRoll.dice as [number, number] }, afv, extra),
+      });
     else if (result === 'immobilized') applyVehicleEffect(ctx, v.id, 'immobilized', by);
     else if (result === 'shock') applyVehicleEffect(ctx, v.id, 'shock', by);
-  } else if (isCe(v)) {
+    // Full ASL: the Specific Collateral Attack on its Vulnerable PRC with the To Kill DR (ASLRB D.8A; table notes 6, 7); none
+    // in the Starter Kit.
+    const column = iftColumn(ctx, sw(ctx, dc)?.fp ?? 0);
+    if (result !== 'kill' && result !== 'dud' && column !== null) prcCollateralOf(ctx, { vehicle: v.id, column, originalDr: dr, kind: 'specific', reason: 'Specific Collateral Attack (DC, ASLRB D.8A)', out: {} });
+  } else {
+    // Full ASL: "If a Final Position DR (C7.346) was ≥ 9, a new DR is made to resolve the Collateral Attack" on its
+    // Vulnerable PRC (ASLRB D.8 table note 6): the crew's DR below if it is CE, else one of its own; none in the Starter Kit.
+    const column = iftColumn(ctx, sw(ctx, dc)?.fp ?? 0);
+    if (!isCe(v) && column !== null) prcCollateralOf(ctx, { vehicle: v.id, column, originalDr: 0, rollLabel: `DC attack on the PRC of ${v.id}`, kind: 'specific', reason: 'Specific Collateral Attack (DC, ASLRB D.8A)', out: {} });
+  }
+  if (kind === 'crew' && isCe(v)) {
     // 9-11: a full-strength attack on the CE crew alone, a new DR with only the CE DRM (SK4 4.3).
     const def = sw(ctx, dc)!;
     const column = iftColumn(ctx, def.fp);
@@ -251,6 +357,8 @@ function dcVsVehicle(ctx: Ctx, dc: Piece, next: ResolveDcFn) {
     const res: IftResult = column === null ? { kind: 'none' } : statics(ctx).tables.ift(column, crewRoll.total + d.ceDrm);
     ctx.emit('sk1.fire.attack', { attack: { mode: 'advancing', target: hex, parts: [dc.id] }, fp: def.fp, column, dr: crewRoll.dice as [number, number], drm: d.ceDrm, cowered: false, explain: [{ id: 'sk3.dc.crew', label: `DC ${def.fp} FP on the CE crew` }, { id: 'sk3.ce', label: `+${d.ceDrm} Crew Exposed` }] });
     ctx.emit('sk1.fire.result', { unit: v.id, result: res, finalDr: crewRoll.total + d.ceDrm });
+    // Its Passengers and Riders first: the same attack, which the crew's Stun or Recall does not take from them (D.8).
+    if (column !== null) prcCollateralOf(ctx, { vehicle: v.id, column, originalDr: crewRoll.total, kind: 'specific', reason: 'Specific Collateral Attack (DC, ASLRB D.8A)', out: {} });
     crewTakesResult(ctx, v.id, res, 'DC on the CE crew');
   }
   ctx.emit('piece.eliminated', { id: dc.id, reason: 'DC detonated' });
@@ -263,6 +371,7 @@ export const infantryVsAfvModule: RuleModule = {
   requires: ['sk1.fire', 'sk1.firePhases', 'sk3.toKill', 'sk3.vehicleStatus'],
   install(r) {
     r.event<{ dc: PieceId; vehicle: PieceId; dr: [number, number]; drm: number; explain: { id: string; label?: string }[]; final: number; result: 'armor' | 'crew' | 'area'; aerialAf?: number }>({ type: 'sk3.dcPlacement', apply() {} });
+    r.procedure<VsUnarmoredAspectFn>(VS_UNARMORED_ASPECT, () => () => false);
     r.procedure<ResolveFireFn>(FP.resolve, (next) => (ctx, decl, mode, opts) => {
       const ft = decl.vsVehicle && decl.sw.length === 1 ? pieceOf(ctx, decl.sw[0]!) : null;
       if (ft && sw(ctx, ft)?.type === 'FT') return ftVsVehicle(ctx, decl, mode, opts);

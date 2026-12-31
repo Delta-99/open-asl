@@ -2,6 +2,7 @@ import { scenarioRuleset, type ScenarioDef, type ScenarioRuleset } from '@asl/ru
 import { COUNTERS } from './counters';
 import { ALL_SCENARIOS, isPlayable, scenarioName, scenarioNumber } from './catalog';
 import { productById } from './products';
+import { EXTENSIONS } from './extensions';
 
 export type TheaterId = 'eto' | 'pto' | 'dto' | 'korea';
 
@@ -32,6 +33,10 @@ export interface ScenarioCatalogEntry {
   guns: string[];
   unitClasses: string[];
   unitCount: number;
+  /** A Campaign Game: the atlas gives it its own marker and opens its campaign card. */
+  campaign: boolean;
+  /** The ground the campaign's map covers, as longitude/latitude corners, outlined on the atlas. */
+  mapArea?: [number, number][];
   searchText: string;
 }
 
@@ -106,7 +111,7 @@ const ETO_PLACES: PlaceGeo[] = [
   { match: "Jay's Training Ground, Russia", region: 'Eastern Front', area: 'Russia', latitude: 54.95, longitude: 32.35 },
   /** The Full ASL test bed (board u, no real battle). */
   { match: 'Training ground, Eastern Front', region: 'Eastern Front', area: 'Russia', latitude: 54.2, longitude: 33.0 },
-  /** The Full ASL Smoke test bed, with American troops (board u, no real battle). */
+  /** The Full ASL Smoke (board u) and Amphibious (board y) test beds, with American troops (no real battle). */
   { match: 'Training ground, Rhineland', region: 'Western Europe', area: 'Rhineland', latitude: 50.93, longitude: 6.35 },
   /** The Full ASL British and Italians test bed (board u, no real battle). */
   { match: 'Training ground, Sicily', region: 'Mediterranean', area: 'Sicily', latitude: 37.45, longitude: 14.6 },
@@ -114,6 +119,8 @@ const ETO_PLACES: PlaceGeo[] = [
   { match: 'Training ground, Ardennes', region: 'Western Europe', area: 'Ardennes', latitude: 50.2, longitude: 5.9 },
   /** The Full ASL Ordnance test bed, Germans against Americans (board u, no real battle). */
   { match: 'Training ground, Lorraine', region: 'Western Europe', area: 'Lorraine', latitude: 48.95, longitude: 6.4 },
+  /** The Full ASL OP Tank test bed, British against Germans in September 1944 (board u, no real battle). */
+  { match: 'Training ground, North-West Europe', region: 'Western Europe', area: 'The Netherlands', latitude: 51.62, longitude: 5.3 },
   /** S64: Edson's Ridge, south of Henderson Field. */
   { match: 'Henderson Field, Guadalcanal', region: 'Pacific', area: 'Solomon Islands', latitude: -9.457, longitude: 160.049, theater: 'pto' },
   /** S65: the Raiders' lines west of Lunga Ridge (Edson's Ridge). */
@@ -190,7 +197,7 @@ function facets(s: ScenarioDef) {
 
 export function scenarioCatalogEntry(s: ScenarioDef): ScenarioCatalogEntry | null {
   // The longest match is the most specific: 'Red Barricades, Stalingrad' is the Barricades, not the city.
-  const geo = ETO_PLACES.filter((place) => s.place?.includes(place.match)).sort((a, b) => b.match.length - a.match.length)[0];
+  const geo = [...ETO_PLACES, ...EXTENSIONS.flatMap((e) => e.places ?? [])].filter((place) => s.place?.includes(place.match)).sort((a, b) => b.match.length - a.match.length)[0];
   if (!geo) return null;
   const f = facets(s);
   const dateISO = isoDate(s.date);
@@ -217,6 +224,8 @@ export function scenarioCatalogEntry(s: ScenarioDef): ScenarioCatalogEntry | nul
     turns: s.turns,
     halfFinalTurn: s.halfFinalTurn,
     ...f,
+    campaign: !!s.campaign,
+    ...(s.mapArea ? { mapArea: s.mapArea } : {}),
   };
   return {
     ...entry,

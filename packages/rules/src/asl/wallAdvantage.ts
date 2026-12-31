@@ -28,7 +28,7 @@ import { vehicle } from '../sk3/status';
  *   another Location, an enemy in its Location), or when its hex has no wall hexside left (the roadblock removed).
  * - Vehicles (B9.32, B9.323): a vehicle may claim WA (and must, under B9.323) unless it is eligible for an in-hex TEM of +1
  *   or more; a vehicle subject to the wall TEM is HD to Direct Fire ordnance instead (B9.36, `asl/hullDown.ts`). Its wall
- *   TEM against non-ordnance (an IFT attack on its crew) is `asl/roadblocks.ts` (B9.36); Bypass WA (B9.32) waits for VBM.
+ *   TEM against non-ordnance (an IFT attack on its crew) is `asl/roadblocks.ts` (B9.36); A vehicle in Bypass may not claim WA (B9.32, D2.37), so never denies it either.
  * Concealment (B9.324): a claim, voluntary or mandatory, over a hexside a "?" or concealed enemy may hold WA over is
  * contested (`WA_CONTEST`, built by the concealment module). Deluxe ASL per-hexside WA waits for its chapter.
  */
@@ -89,8 +89,10 @@ export function waIneligible(env: QueryEnv, p: Piece, withOthers = false): strin
   const isVehicle = isVehicleDef(defOf(env, p));
   if (isVehicle) {
     // B9.32: of vehicles only "a vehicle eligible to receive in-hex TEM of ≥ 1" is barred (Height Advantage excepted: it is
-    // no in-hex TEM here); a wreck is no unit. Column/Convoy, bridges and VBM do not exist here.
+    // no in-hex TEM here); a wreck is no unit. Column/Convoy and bridges do not exist here.
     if (p.tags['wreck'] === true) return 'A wreck is not a unit';
+    // B9.32, D2.37: a vehicle in Bypass (its `vbm` position in this hex) neither claims WA nor so denies it.
+    if (typeof p.tags['vbm'] === 'string' && p.tags['vbm'].split(':')[0] === p.loc.hex) return 'A vehicle in Bypass may not claim WA (ASLRB B9.32, D2.37)';
     if (env.query('hex.tem', { hex: locOf(env.state, p)! }, 0) >= 1) return 'In-hex TEM of +1 or more: no WA for a vehicle (ASLRB B9.32)';
   } else if (!mmc(env, p) && !smc(env, p) && !isCzPiece(p)) return 'Not an Infantry unit';
   if (p.loc.level || p.loc.sub === 'pb') return p.loc.sub === 'pb' ? 'A unit in a pillbox may not claim WA (ASLRB B9.32)' : 'Only a ground-level unit may claim WA (ASLRB B9.32)';

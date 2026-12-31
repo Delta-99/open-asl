@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState } from '@asl/engine';
 import { fireAt, humanize } from '@asl/rules';
-import { act } from '../../../packages/rules/test/fixtures';
+import { aslCoreModules, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, turnModule, type ScenarioDef } from '@asl/rules';
+import { act, makeEngine } from '../../../packages/rules/test/fixtures';
 import { dc, game, ge, ru } from '../../../packages/rules/test/asl/dcSetBed';
 import { locationTasks } from '../src/game/locationTasks';
 
@@ -40,5 +41,31 @@ describe('the Location tasks of the MPh (ASLRB B24.7)', () => {
     const p = game({ pieces: [ru('r1', 'uA8', 'ru.458'), dc('d1', 'r1'), ge('g', 'uM5')], first: 'ge', phase: 'PFPh' });
     const s = act(p.engine, p.state, { type: 'test.setDcPlace', owner: 'ru', placements: [{ dc: 'd1', loc: 'uM5', detonator: 'r1' }] }).state;
     expect(tasks(p.engine, s, 'uM5', 'ge')).toEqual([]);
+  });
+});
+
+describe('a Drift cleared as a roadblock on the Location tasks (ASLRB E3.751, B24.76)', () => {
+  it('"Clear the Drift (Q8–Q7)…" from the hex beside it: enabled, Hazardous in its hint, and the declaration it sends is accepted', () => {
+    const { engine, state } = makeEngine({
+      board: 'u',
+      terrain: { uQ7: { terrain: 'open' }, uQ8: { terrain: 'open' } },
+      scenario: {
+        firstSide: 'ru',
+        sides: [{ side: 'ru', name: 'Russian', nationality: 'ru', elr: 3 }, { side: 'ge', name: 'German', nationality: 'ge', elr: 3 }],
+        ssr: [{ module: 'drifts', params: { hexsides: [['uQ8', 'uQ7']] }, text: 'Drift' }],
+      } as unknown as Partial<ScenarioDef>,
+      modules: [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules],
+      startPhase: 'MPh',
+      pieces: [
+        { id: 'a', def: 'ru.447', side: 'ru', hex: 'uQ7' },
+        { id: 'far', def: 'ge.467', side: 'ge', hex: 'uA1' },
+      ],
+    });
+    const ts = tasks(engine, state, 'uQ7', 'ru');
+    expect(ts.map((t) => t.label)).toEqual(['Clear the Drift (Q8–Q7)…']);
+    expect(ts[0]).toMatchObject({ task: 'clearance', kind: 'drift', counter: 'drift:uQ8|uQ7', picks: ['a'], why: null });
+    expect(ts[0]!.hint).toMatch(/Hazardous Movement.*E3\.751, B24\.76/);
+    const d = engine.currentDecision(state)!;
+    expect(engine.validate(state, { type: 'clearance.declare', kind: 'drift', counter: 'drift:uQ8|uQ7', loc: 'uQ7', units: ['a'], side: 'ru', decisionId: d.id } as Action)).toBeNull();
   });
 });

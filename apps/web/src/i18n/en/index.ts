@@ -5,6 +5,7 @@
 import { aar } from './aar';
 import { app } from './app';
 import { auth } from './auth';
+import { commercial, commercialAreas } from './commercial';
 import { board } from './board';
 import { charts } from './charts';
 import { chat } from './chat';
@@ -47,6 +48,7 @@ export const areas = {
   site,
   superSpectator,
   ui,
+  ...commercialAreas,
 };
 
 export const en = {
@@ -71,4 +73,5 @@ export const en = {
   ...site,
   ...superSpectator,
   ...ui,
+  ...commercial,
 };

@@ -1,6 +1,8 @@
-import { decodeRecordedAction } from '@asl/content';
+import { decodeRecordedAction, ownershipProduct } from '@asl/content';
+import { usePrivateBoards } from '../game/privateBoards';
+import { OwnershipNotice } from '../lobby-v2/ownership';
 import { prepareRecording } from '../match/recordingRuntime';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { collection, doc, getDoc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import type { Action, Engine, GameState, HexId } from '@asl/engine';
@@ -51,6 +53,7 @@ export function SsBoardRoute() {
   const scenario = useMemo(() => (match ? scenarioForMatch(match) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [match?.scenarioId, balance, match?.recording?.scenarioJson]);
+  const boards = usePrivateBoards(scenario);
 
   if (!id || claim === null) return <Splash text={t('superSpectator.ssBoard.checkingPass')} />;
   if (!claim) return <Gate title={t('superSpectator.ssBoard.commentatorsOnly')} text={t('superSpectator.ssBoard.commentatorsOnlyText')} />;
@@ -60,6 +63,12 @@ export function SsBoardRoute() {
   if (match.playerIds?.includes(user.uid)) return <Gate title={t('superSpectator.ssBoard.youPlay')} text={t('superSpectator.ssBoard.youPlayText')} />;
   // Where a "?" or a hidden unit can be in play the server serves the room its full view, held back while one is
   // (A12.1 footnote 18); the recording and the seed open only once the match is over.
+  // A printed module's own map is loaded for its verified owners only.
+  if (boards === 'loading') return <Splash text={t('superSpectator.ssBoard.unpacking')} />;
+  if (boards === 'unavailable') {
+    const product = ownershipProduct(scenario);
+    return <Gate title={t('superSpectator.ssBoard.matchUnavailable')} text={product ? <OwnershipNotice product={product} missing="you" /> : t('superSpectator.ssBoard.matchUnavailableText')} />;
+  }
   if (servesFullView(match)) return <ServedSsBoard matchId={id} match={match} scenario={scenario} />;
   return <ReplayedSsBoard matchId={id} match={match} scenario={scenario} />;
 }
@@ -116,7 +125,7 @@ function ServedSsBoard({ matchId, match, scenario }: { matchId: string; match: M
   return <SsBoard matchId={matchId} match={match} scenario={scenario} replay={full.replay} delay={text ? { text, behind } : null} />;
 }
 
-function Gate({ title, text }: { title: string; text: string }) {
+function Gate({ title, text }: { title: string; text: ReactNode }) {
   return (
     <div className="gate">
       <div className="gate-card">

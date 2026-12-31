@@ -33,6 +33,9 @@ import { isArmedPersonnel } from './prisoners';
  *   (A4.8 "other labor tasks"). The Search is the moving stack's last act (`move.search`): the MF is spent in place and the
  *   move ends there; the stack (every unit of it, leaders included) is TI for the rest of the Player Turn "regardless of
  *   the outcome". A SMC alone never searches (the chart's "MMC only"); a leader with a MMC lends his leadership.
+ * - Q&A [K33] to A4.8, A12.152 & D9.31: Infantry in Armored Assault may Search, "but the AFV must end its MPh with the
+ *   searchers": the searchers are the Infantry with the AFV, their MF spent on its Armored Assault record, and the AFV's move
+ *   ends there (the move halts as a Search ends any move).
  * - The Final dr is "the number of Accessible hexes other than its own of the ATTACKER's choice which the unit/stack may not
  *   Search": the dr comes first, then the choice (the `searchHexes` decision, asked only when the dr leaves a choice).
  *   Any Accessible hex may be left out ("such hexes may include those which the ATTACKER knows contain no hidden units").
@@ -64,7 +67,8 @@ import { isArmedPersonnel } from './prisoners';
  *   from then on, its detonator still his record).
  *
  * Not in play (and so not built): Cavalry, the Japanese +2, cellars, rooftops, Night,
- * Gunflashes. Armored Assault (D9.31) is not built, so no AFV moves with searchers.
+ * Gunflashes. Search by Infantry in Armored Assault (Q&A to A4.8, A12.152 & D9.31: allowed, the AFV then ends its MPh with the
+ * searchers) is not offered: the combined stack's move is the AFV's (`asl/armoredAssault.ts`), with no Infantry action in it.
  */
 
 export const SEARCH_HEXES_DECISION = 'searchHexes';
@@ -90,7 +94,8 @@ const hsEquivalents = (env: QueryEnv, ps: Piece[]) => ps.reduce((n, p) => n + (m
 
 /** The searching units of a moving stack: its Infantry on the map. */
 export const searchers = (env: QueryEnv, ms: MoveState): Piece[] =>
-  ms.units
+  // In Armored Assault the Infantry with the AFV search (Q&A to A4.8, A12.152 & D9.31), not the AFV.
+  (ms.armoredAssault ? ms.armoredAssault.units : ms.units)
     .map((u) => env.state.pieces[u])
     .filter((p): p is Piece => !!p && p.loc.kind === 'hex' && isInfantry(env, p))
     .sort(byId);
@@ -118,11 +123,15 @@ export function searchIllegal(env: QueryEnv): string | null {
   if (env.state.phase !== 'MPh') return 'A Search is made by a stack ending its move in the MPh (ASLRB A12.152)';
   const ms = moveState(env);
   if (!ms || !ms.hex) return 'No stack is moving';
-  if (ms.vehicle) return 'Only Infantry MMC Search (ASLRB A12.152)';
+  // Q&A to A4.8, A12.152 & D9.31: the Infantry in Armored Assault may Search, "but the AFV must end its MPh with the searchers".
+  const aa = ms.armoredAssault;
+  if (ms.vehicle && !aa) return 'Only Infantry MMC Search (ASLRB A12.152)';
+  if (aa && (!aa.units.length || aa.hex !== hexOfLoc(ms.hex))) return 'No Infantry is with the AFV in its hex to Search (ASLRB A12.152, D9.31)';
   if (!statics(env).map.hex(hexOfLoc(ms.hex))) return 'A Search is made on the map (ASLRB A12.152)';
   if (ms.halted || ms.ending) return 'The move is over';
   if (ms.dcPending) return 'Finish the DC placement first';
-  if (ms.bypass) return 'In Bypass: Infantry may not end its move in Bypass (ASLRB A4.32)';
+  // Sequence of Play 3.41A: "Non-Bypassing Good Order Infantry/Cavalry may Search"; Cavalry may end its move in Bypass (A13.3), Infantry may not (A4.32).
+  if (ms.bypass) return 'A stack in Bypass does not Search: only a non-Bypassing one may (ASLRB A12.152)';
   if (ms.ovr || ms.charge) return 'Not during an Infantry OVR or a berserk charge (ASLRB A4.15, A15.43)';
   const units = searchers(env, ms);
   if (!units.some((p) => mmc(env, p))) return 'A SMC alone does not Search: a MMC, or a stack with one (ASLRB A12.152)';
@@ -132,9 +141,10 @@ export function searchIllegal(env: QueryEnv): string | null {
     if (isBroken(p) || !isGoodOrder(env, p)) return `${p.id} is not in Good Order: no Search (ASLRB A12.152)`;
     const ti = tiIllegal(p);
     if (ti) return ti;
-    if ((ms.allowance[p.id] ?? 0) - (ms.spent[p.id] ?? 0) < 1) return 'No MF left for the Search MF (ASLRB A12.152)';
+    const left = aa ? (aa.allowance[p.id] ?? 0) - (aa.spent[p.id] ?? 0) : (ms.allowance[p.id] ?? 0) - (ms.spent[p.id] ?? 0);
+    if (left < 1) return 'No MF left for the Search MF (ASLRB A12.152)';
   }
-  return inPlaceIllegal(env, ms, 1);
+  return aa ? null : inPlaceIllegal(env, ms, 1);
 }
 
 /** A drm and its parts, each "label value". */
@@ -508,7 +518,10 @@ export const aslSearchModule: RuleModule = {
         // A12.141 Case C: Searching costs a concealed searcher its "?" in a Good Order enemy's LOS within 16 hexes.
         if (concealmentActive(ctx)) dropConcealment(ctx, units.map((p) => p.id), 'search', [ms0.hex!]);
         // The MF, in place: the move ends here (A12.152 "ends its move"), its First Fire waiting for the Search (A8.2).
-        moveInternals.spendInPlace(ctx, moveState(ctx) ?? ms0, 1, { halted: true });
+        // In Armored Assault the MF is the Infantry's, on the AFV's record, and the AFV's move ends with theirs (Q&A to A4.8,
+        // A12.152 & D9.31).
+        if (ms0.armoredAssault) moveInternals.spendInPlaceArmoredAssault(ctx, moveState(ctx) ?? ms0, 1, { halted: true });
+        else moveInternals.spendInPlace(ctx, moveState(ctx) ?? ms0, 1, { halted: true });
         const ms = moveState(ctx)!;
         const now = searchers(ctx, ms);
         const { drm, parts } = searchDrm(ctx, now);

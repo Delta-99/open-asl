@@ -6,7 +6,8 @@ import { FP, discloseDrm, ffmoApplies, partLoc, type FireAttackCtx, type FireSec
 import { OP, shotLosFrom, type OrdnanceSecretDecidedFn, type ResolveHitFn, type ShotCtx } from '../sk2/ordnance';
 import { heightOf } from '../sk2/elevation';
 import { isHidden } from '../sk2/status';
-import { isMovingTarget, isWreck } from '../sk3/status';
+import { inMotion, isMovingTarget, isWreck } from '../sk3/status';
+import { hindranceExempt } from './dugIn';
 import { standsAsTerrain } from '../sk3/wrecks';
 import { isConcealed } from '../sk4/status';
 import { PHASE_DECISION } from '../common/turn';
@@ -24,7 +25,8 @@ import { CZ_CA, CZ_CLAIM, czAt, czLook, czOffboard, dummyClaim, dummyVehicleType
  * Moving (Q&A [K33] to A9.8 & A12.11: "Can I just call it an AFV and drive it ... ? Yes"): "Moves as …" (`cz.movesAs`) starts
  * the stack as one vehicle type of its side's OB still in play, whose MP, terrain costs, start and stop MP, Delay, VCA and
  * Motion it then follows through the vehicle movement rules (`vehicle.movesAs`, `moverDef`): its top "?" is the vehicle that
- * moves, the others go with it (`asl.cz.vehicleCarry`). The server caps the move at that type's MP; the other side reads the
+ * moves, the others go with it (`asl.cz.vehicleCarry`). It may start in Reverse (`reverse`: D2.2-D2.24, the multiplied cost
+ * by the type it moves as) and end in Reverse Motion. The server caps the move at that type's MP; the other side reads the
  * MP spent and the VCA, never the type (A12.16: "players should simply not ask for verification of MF/MP expended by concealed
  * moving units in exchange for not exceeding the MF capability of any concealed unit"). What a Dummy cannot claim: no
  * Mechanical Reliability DR (Q&A [Kiri Naiman] to D2.51), no Bog Check (it has no vehicle to bog), no turret, no CE/BU or
@@ -49,7 +51,7 @@ import { CZ_CA, CZ_CLAIM, czAt, czLook, czOffboard, dummyClaim, dummyVehicleType
  */
 
 /** A 5/8" Dummy stack's "Moves as …": its "?" (the whole stack) and the vehicle type they move as. */
-export type CzMovesAsAction = Action & { type: 'cz.movesAs'; units: PieceId[]; as: string };
+export type CzMovesAsAction = Action & { type: 'cz.movesAs'; units: PieceId[]; as: string; reverse?: true };
 
 /** The vehicle type a 5/8" "?" moves as now: the moving Dummy stack's, without what a Dummy cannot claim (see above). */
 function movesAsDef(env: QueryEnv, p: Piece): VehicleDef | null {
@@ -59,9 +61,10 @@ function movesAsDef(env: QueryEnv, p: Piece): VehicleDef | null {
 function claimedType(env: QueryEnv, defId: string): VehicleDef | null {
   const d = statics(env).counters[defId];
   if (!d || !isVehicleDef(d)) return null;
-  const { redMp: _r, stallOn11: _s, smoke: _sm, ...rest } = d;
+  const { redMp: _r, stallOn11: _s, stallOn12: _s12, smoke: _sm, ...rest } = d;
   void _r;
   void _s;
+  void _s12;
   void _sm;
   return { ...rest, turret: 'NT' } as VehicleDef;
 }
@@ -73,7 +76,7 @@ function stackOf(env: QueryEnv, p: Piece): Piece[] {
 }
 
 /** Why `units` may not start moving now as the vehicle type `as` (A12.11, A12.16), or null. */
-export function movesAsIllegal(env: QueryEnv, side: string, units: PieceId[], as: string): string | null {
+export function movesAsIllegal(env: QueryEnv, side: string, units: PieceId[], as: string, reverse = false): string | null {
   if (!concealmentActive(env)) return 'Concealment is not in play';
   if (env.state.phase !== 'MPh' || side !== env.state.attacker) return 'Only in your Movement Phase';
   if (moveState(env)) return 'Finish moving the current stack first';
@@ -97,6 +100,9 @@ export function movesAsIllegal(env: QueryEnv, side: string, units: PieceId[], as
     return 'It moves only as a vehicle type of your side still in play (A12.16: never beyond any concealed unit\'s capability)';
   }
   const top = (ps as Piece[]).slice().sort(byId)[0]!;
+  // Reverse Movement is a vehicle movement rule the stack moves by too (ASLRB D2.2, D2.23): declared on the start MP, so
+  // not by a stack in Motion, which carries on in its own direction (D2.24).
+  if (reverse && ps.some((p) => inMotion(p!))) return 'In Motion the stack carries on in its own direction: stop and start again to reverse (ASLRB D2.23)';
   return vehicleCannotStart(env, top.id, claimedType(env, as)!);
 }
 
@@ -112,7 +118,10 @@ function movesAsChoices(env: QueryEnv, side: string): CzMovesAsAction[] {
   const types = dummyVehicleTypes(env, side);
   const out: CzMovesAsAction[] = [];
   for (const units of [...stacks.values()].sort((a, b) => (a[0]! < b[0]! ? -1 : 1))) {
-    for (const as of types) if (!movesAsIllegal(env, side, units, as)) out.push({ type: 'cz.movesAs', units, as } as CzMovesAsAction);
+    for (const as of types) {
+      if (!movesAsIllegal(env, side, units, as)) out.push({ type: 'cz.movesAs', units, as } as CzMovesAsAction);
+      if (!movesAsIllegal(env, side, units, as, true)) out.push({ type: 'cz.movesAs', units, as, reverse: true } as CzMovesAsAction);
+    }
   }
   return out;
 }
@@ -154,7 +163,7 @@ export function secretHinderers(env: QueryEnv, from: LocId, to: LocId): SecretHi
   for (const p of Object.values(env.state.pieces).sort(byId)) {
     if (p.loc.kind !== 'hex' || p.loc.hex === fromHex || p.loc.hex === toHex) continue;
     const loc = locKey(p.loc);
-    if (isVehicleDef(defOf(env, p)) && !isWreck(p) && (isConcealed(p) || isHidden(p)) && standsAsTerrain(env, p) && env.query('vehicle.isTerrain', { vehicle: p.id }, true)) {
+    if (isVehicleDef(defOf(env, p)) && !isWreck(p) && !hindranceExempt(env, p) && (isConcealed(p) || isHidden(p)) && standsAsTerrain(env, p) && env.query('vehicle.isTerrain', { vehicle: p.id }, true)) {
       if (!cands.get(p.loc.hex)?.vehicle) cands.set(p.loc.hex, { loc, side: p.side, vehicle: p.id });
     } else if (isCz5(p) && !cands.has(p.loc.hex) && dummyClaim(env, loc, p.side) === 'vehicle' && !czAt(env, loc, p.side).some(isMovingTarget)) {
       cands.set(p.loc.hex, { loc, side: p.side, vehicle: null });
@@ -295,10 +304,12 @@ export const aslCz58Module: RuleModule = {
       // Every legal start, for random play; the computer opponent never moves a 5/8" Dummy stack (it leaves `cz.movesAs`
       // out of its candidates): its owner's choice, from the stack's wheel.
       legal: (env, d) => movesAsChoices(env, d.owner),
-      validate: (env, a) => movesAsIllegal(env, a.side, a.units, a.as),
+      validate: (env, a) => movesAsIllegal(env, a.side, a.units, a.as, !!a.reverse),
       resolve(ctx: Ctx, a) {
         const top = a.units.map((u) => ctx.state.pieces[u]!).sort(byId)[0]!;
         startVehicle(ctx, top.id, { def: claimedType(ctx, a.as)!, czAs: a.as });
+        const ms = moveState(ctx);
+        if (a.reverse && ms?.vehicle?.started) ctx.emit('sk1.move.state', { state: { ...ms, vehicle: { ...ms.vehicle, reverse: true } } });
       },
     });
   },

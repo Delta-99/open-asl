@@ -1,3 +1,5 @@
+import type { CampaignDef } from '../commercial/campaign/types';
+import type { BoardShape } from './map';
 import type { Cube, HexId, SideId } from '@asl/engine';
 
 /** Counter definitions (static numbers printed on counters). */
@@ -47,6 +49,11 @@ export interface MmcDef extends CounterBase {
   /** U.S.M.C. Raider MMC (SK4 8.4.2): -1 ambush drm when in Good Order. */
   raider?: true;
   /**
+   * Volunteer MMC, a class a module's counters may carry (the circled "E", red CC FP): Elite but for FT/DC usage, ELR 5,
+   * a squad may self-rally in any RPh, CC FP doubled, Hand-to-Hand at their owner's option.
+   */
+  volunteer?: true;
+  /**
    * Full ASL: a white Unarmed counter (ASLRB A20.5, A20.51): FP "(1)" usable only in CC vs Personnel, range 0, never
    * broken (a failed MC is Casualty Reduction, A20.54), no nationality of its own. Never in a Starter Kit counter set.
    */
@@ -86,13 +93,18 @@ export interface SmcDef extends CounterBase {
    * `asl/commissar.ts`; never in a Starter Kit counter set (a card's Commissar is a SSR on a plain leader).
    */
   commissar?: true;
+  /**
+   * Full ASL: an Armor Leader (ASLRB D3.4, D3.41), the VASL "AL" counter of 8-1 to 10-2. Never a piece in play: the counter
+   * stays out of play, his presence in the AFV he is assigned to noted on a side record (`asl/armorLeaders`).
+   */
+  armorLeader?: true;
 }
 
 /**
  * Machine guns, flamethrowers and demolition charges (SK1), light mortars and light anti-tank weapons (SK2 ordnance SW); full
  * ASL's U.S. recoilless rifles, SW that fire on the C3 To Hit Table (ASLRB C12.1).
  */
-export type SwType = 'LMG' | 'MMG' | 'HMG' | 'FT' | 'DC' | 'MTR' | 'BAZ' | 'PSK' | 'PIAT' | 'ATR' | 'PF' | 'BMG' | 'CMG' | 'AAMG' | 'RMG' | 'Radio' | 'Phone' | 'RCL' | 'MOLP';
+export type SwType = 'LMG' | 'MMG' | 'HMG' | 'FT' | 'DC' | 'MTR' | 'BAZ' | 'PSK' | 'PIAT' | 'ATR' | 'PF' | 'BMG' | 'CMG' | 'AAMG' | 'RMG' | 'Radio' | 'Phone' | 'RCL' | 'MOLP' | 'SA' | 'Bicycle';
 
 export interface SwDef extends CounterBase {
   kind: 'sw';
@@ -108,6 +120,11 @@ export interface SwDef extends CounterBase {
   /** A vehicular MG (SK4 7.8): part of its vehicle, never dropped, transferred or recovered; `fixedMount` is a white-dotted BMG (+1 vs moving targets). */
   fixed?: boolean;
   fixedMount?: boolean;
+  /**
+   * Full ASL: a secondary AAMG (printed in red beside the MA AAMG, "4MA&2"): its own MG, fired by the crew only while the MA
+   * AAMG is malfunctioned or disabled, otherwise by a Good Order Passenger (ASLRB U.S. Multi-Applicable Vehicle Notes E, H, I).
+   */
+  secondaryAamg?: true;
   rof?: number;
   /** Breakdown number (repairable). MGs without one have an inherent B# of 12. */
   b?: number;
@@ -115,6 +132,8 @@ export interface SwDef extends CounterBase {
   x?: number;
   /** Repair dr (≤ repairs); undefined if not repairable. */
   repair?: number;
+  /** A bicycle counter (ASLRB D15.8): the number of bicycles (1-3: a squad, a HS or crew, SMC). */
+  bicycle?: { size: 1 | 2 | 3 };
   /** "6" in the lower right of the malfunctioned side: removed on an original repair dr of 6. */
   removeOnRepair6?: boolean;
   /**
@@ -134,6 +153,16 @@ export interface SwDef extends CounterBase {
    * prints X12 (`x`), read as a B# under the optional C1.24.
    */
   contact?: { steps: { n: number; from?: { year: number; month?: number } }[] };
+  /**
+   * Full ASL: a vehicle's ordnance Secondary Armament (ASLRB D1.34), a `fixed` weapon piece its vehicle holds (`type: 'SA'`),
+   * fired as a Gun of its own through the vehicle's VCA (bow) or TCA (turret); `ordnance` holds its caliber.
+   */
+  vehicleSa?: { mount: 'T' | 'B'; type: GunType; ammo: { he: boolean; ap: boolean }; /** The Multiple ROF it shares with the MA (U.S. Vehicle Note 7, British Vehicle Note 11). */ rof?: number };
+  /**
+   * Full ASL: a vehicle's Inherent FT (ASLRB D1.8, D3.6), a `fixed` weapon piece its vehicle holds (`type: 'FT'`) that fires
+   * on the IFT through the VCA (B, bow) or the TCA (T, turret); S is side-hull (its Vehicle Note). `ma` when it is the MA.
+   */
+  vehicleFt?: { mount: 'B' | 'T' | 'S'; ma?: true };
 }
 
 /**
@@ -204,6 +233,8 @@ export interface GunDef extends CounterBase {
   latw?: { th: number[]; fp: number; x?: number; tk?: number };
   /** The Main Armament of a vehicle seen as a Gun (`ordnanceOf`): the vehicle piece is the weapon (SK4 7.2). */
   vehicle?: boolean;
+  /** Full ASL: a vehicle's ordnance Secondary Armament (ASLRB D1.34), `vehicle` too: its own piece is the weapon, held by the vehicle. */
+  sa?: boolean;
   /**
    * A vehicular MG that is its vehicle's MA, seen as ordnance for a To Kill shot at an AFV (SK4 4.1 "or vehicular MA MG";
    * ASLRB D3.54): the MG piece is the weapon, its vehicle the firer.
@@ -262,10 +293,29 @@ export interface VehicleDef extends CounterBase {
   tracked: boolean;
   /**
    * Full ASL: the movement type when it is neither Fully Tracked nor an Armored Car (ASLRB D1.14 the circle-oval of a
-   * Halftrack, D1.15 the figure eight of a Truck). Absent on every Starter Kit vehicle. Until the Chapter B vehicle terrain
-   * costs exist, both move at the non-tracked rates.
+   * Halftrack, D1.15 the figure eight of a Truck). Absent on every Starter Kit vehicle. In full ASL each pays its own Terrain
+   * Chart MP column (`asl/vehicleColumns.ts`); the Starter Kit moves it as an Armored Car.
    */
-  movementType?: 'halftrack' | 'truck';
+  movementType?: 'halftrack' | 'truck' | 'horseDrawn' | 'motorcycle' | 'aerosan';
+  /** A horse-drawn Sledge (ASLRB D12.5): a wagon for use in Snow scenarios. */
+  sledge?: true;
+  /** The Target Size DRM it has while IN a Water Obstacle (German Vehicle Note 95: +3 for the Kfz 1/20). */
+  waterTargetDrm?: number;
+  /** It may carry Guns and vehicles as Passengers by its rear ramp (U.S. Vehicle Note 51, the LVT4). */
+  rampPassengers?: true;
+  /**
+   * An Aerosan's AAMG arc (Russian Vehicle Notes 47.2, 47.3): `notRearVca` it may not fire within the "rear" VCA ("RVCA &
+   * Aerial NA"), `sideCenterlines` only between the centerlines of the port and starboard Target Facings ("R/S VCA & Aerial
+   * NA"). A split AAMG ("6MA&4&4") is `mg.aamgSecondary`.
+   */
+  aamgArc?: 'notRearVca' | 'sideCenterlines';
+  /** Stun is treated as Recall (Russian Multi-Applicable Vehicle Note Q). */
+  stunRecall?: true;
+  /**
+   * Its BMG MA may be repositioned as a normal MA AAMG, and back, at the end of a friendly fire phase (British Vehicle Note
+   * 64, the Carrier A: "-/-/2 with a zero Multiple ROF" while the AA counter is on; `asl/carrierAa.ts`).
+   */
+  bmgAsAamg?: true;
   /** Full ASL: the "#PP" on the counter, its Passenger capacity (ASLRB D1.5, D6.1). Absent on a vehicle that carries none. */
   pp?: number;
   /** Full ASL: the "T#" on the counter, its Towing Number (ASLRB D1.5, C10.1): it may tow a Gun whose M# is ≥ it. */
@@ -301,6 +351,8 @@ export interface VehicleDef extends CounterBase {
     ammo: { he: boolean; ap: boolean };
     specialAmmo?: SpecialAmmoDef[];
     noIntensive?: boolean;
+    /** Full ASL: the most hexes it may fire to (an ATR MA's "[12]TH", ASLRB British Vehicle Note Q). */
+    maxRange?: number;
   };
   /**
    * The MA uses the red To Hit numbers only in scenarios dated before this year, the black ones from it on, whatever
@@ -313,11 +365,15 @@ export interface VehicleDef extends CounterBase {
    * HA-GO, "8:00 from MA" on the Type 89B CHI-RO: SK4 Japanese Vehicle Notes); otherwise it fires through the rear of the
    * turret, 6:00 (ASLRB D1.82).
    */
-  mg: { bmg?: number; bmgFixed?: boolean; cmg?: number; aamg?: number; rmg?: number; rmgClock?: number };
+  /**
+   * `aamgSecondary`: the FP of each secondary AAMG beside the MA AAMG (`aamg`), each a MG of its own that malfunctions and is
+   * repaired, disabled and Removed on its own ("4MA&2" on the counter; ASLRB U.S. Multi-Applicable Vehicle Notes H, I).
+   */
+  mg: { bmg?: number; bmgFixed?: boolean; cmg?: number; aamg?: number; rmg?: number; rmgClock?: number; aamgSecondary?: number[] };
   /** "CMG: VCA Only" (or "MG: VCA only") on the counter back: that CMG may not attack in CC (ASLRB D1.82, A11.62). */
   cmgVcaOnly?: true;
   /** The MA is one of the vehicle's MGs (the Light Tank Mk VIB prints "*CMG" with a ROF box): that MG fires with the MA's ROF. */
-  maMg?: { mg: 'bmg' | 'cmg'; rof?: number };
+  maMg?: { mg: 'bmg' | 'cmg' | 'aamg'; rof?: number };
   /** Open-Topped (SK4 7.13): the depiction on a white background. */
   openTopped?: boolean;
   /**
@@ -340,9 +396,174 @@ export interface VehicleDef extends CounterBase {
   csRed?: boolean;
   /** The CS# is printed in lower case (ASLRB D5.6): the vehicle has no Crew Survival; the number is for its Passengers/Riders. */
   csPassengersOnly?: boolean;
-  /** The Vehicle Note number in the kit's notes booklet. */
-  note?: number;
+  /**
+   * Full ASL: an Armored Cupola (ASLRB D9.5): a BU TCA counter whose armament, turret and AF a SSR defines, manned by the
+   * inherent Infantry crew `crew` (D9.51); built at load by the content's `armored-cupola` SSR.
+   */
+  armoredCupola?: { crew: string };
+  /**
+   * The Vehicle Note number in the kit's notes booklet; a lettered or decimal note ("58b", "47.2": several vehicles share
+   * the note's number, ASLRB Chapter H) is kept as printed.
+   */
+  note?: number | string;
+
+  // ---- Full ASL Chapter D vehicle data (ASLRB Chapter H). Read by no Starter Kit rule: each is used by the Chapter D rule
+  // ---- it cites once that rule is built. The counter's own values come from the VASL counter back (`info`); the rest from
+  // ---- the Vehicle Listing and Vehicle Notes (`content/src/chapterH.ts`, each value with its citation).
+  /**
+   * The Vehicle Listing's Type (ASLRB Chapter H, Listings Key): Tt tankette, LT/MT/HT light/medium/heavy tank, AG assault
+   * gun, TD tank destroyer, ht halftrack, SC scout car, AC armored car, SPA self-propelled artillery, SP self-propelled, AA
+   * anti-aircraft, tr truck, APC armored personnel carrier, MC motorcycle; `wagon` horse-drawn transport (D12.1), `aerosan`
+   * an Aerosan (D17). Rider capacity follows it (D6.2).
+   */
+  vehicleClass?: VehicleClass;
+  /**
+   * Its Vehicle Note makes the MA "not functioning" for an Overrun's base FP (ASLRB D7.11 fn 9: a weapon that may not attack in
+   * OVR, e.g. U.S. Multi-Applicable Vehicle Note V): the base is 2, not 4.
+   */
+  ovrMaNotFunctioning?: true;
+  /** The Listing's "v": a variant of the vehicle class (Chapter H Listings Key). */
+  variant?: true;
+  /** Combat weight in metric tons, rounded to the nearest half ton (the Listing's WGT). */
+  weight?: number;
+  /**
+   * Amphibious (the Listing's "a" prefix, ASLRB D16): `amphibian` swims on its own (D16.2-D16.4), `DD` is a Duplex Drive
+   * tank with its flotation screen (D16.1).
+   */
+  amphibious?: 'amphibian' | 'DD';
+  /** The superscript beside the MP: the amphibious MP allotment, used in a Water Obstacle (ASLRB D1.1, D16.2). */
+  waterMp?: number;
+  /**
+   * The vehicle's Secondary Armament as the Listing's SA column gives it (ASLRB D1.34: a weapon is SA only when that
+   * column lists it), with what its Vehicle Note says of it (an optional bow FT, a Carrier's PIAT or mortar).
+   */
+  sa?: string;
+  /**
+   * The ordnance Secondary Armament printed above the MA (ASLRB D1.34: "T" turret-mounted, "B" bow-mounted), read from the
+   * counter only where the Listing's SA column also lists it (the M3 Medium's "B75"). It fires as a Gun of its own, a held
+   * weapon piece of the vehicle (`asl/secondaryArmament.ts`); `b` its Breakdown number where its Vehicle Note gives it.
+   */
+  saGun?: { mount: 'T' | 'B'; type: GunType; caliber: number; barrel?: 'L' | 'LL' | '*'; b?: number; ammo: { he: boolean; ap: boolean } };
+  /**
+   * An Inherent vehicular FT (ASLRB D1.8: its mounting B bow NT, T turret or S side-hull, FP and X# printed in red; an
+   * underscored FP is a Normal Range of two hexes, A22.1). `ma` where the FT is the MA itself (D1.3: "the appropriate
+   * acronym for its MA ... FT").
+   */
+  ft?: { mount: 'B' | 'T' | 'S'; fp: number; range: 1 | 2; x: number; ma?: true };
+  /**
+   * Optional armament (ASLRB D1.84): the weapon the Listing's "Opt" entry and its Vehicle Note allow, with its FP, dates
+   * and Rarity Factor as printed; `bySSR` where the note makes it available only by SSR. `ma` where the optional weapon is
+   * the vehicle's MA, with the MA's printed ROF (British Vehicle Note I: the M5(a)'s AAMG): the vehicle is armed, with an
+   * Inherent crew and a CS#, only while it has it (`asl/inherentDriver.ts`).
+   */
+  optionalArmament?: { weapon: string; fp?: number; range?: number; x?: number; from?: string; to?: string; rf?: number; bySSR?: boolean; always?: boolean; ma?: true; rof?: number }[];
+  /** What its Vehicle Note lets the crew or Passengers remove and use as a SW (ASLRB D6.631), in short. */
+  removableArmament?: string;
+  /**
+   * The armament that may be Removed as a SW (ASLRB D6.631, D6.83 and its Vehicle Notes): the vehicle weapon (`carried`: an
+   * inherent SW its counter says it carries, `carriedSw`), the SW type it becomes (of the vehicle's nationality; a MG
+   * "counter with the same or less FP"), dismantled (`dm`, "in dm form if possible"), and whether a Passenger may Remove
+   * it as part of the normal unloading cost (`passenger`; otherwise only an abandoning crew).
+   */
+  removable?: { weapon: 'MA' | 'BMG' | 'CMG' | 'AAMG' | 'AAMG2' | 'RMG' | 'carried'; sw: string; dm?: boolean; passenger?: boolean }[];
+  /** The Multi-Applicable Vehicle Note letters the Listing names for it (their meaning differs per nationality). */
+  noteLetters?: string[];
+  /** The counter back's "MA: Rmvl NA": the MA may not be removed (ASLRB D6.631). */
+  maNotRemovable?: true;
+  /** The counter back's "dm" before the MA: the MA is a dismantled SW the vehicle carries (a Carrier's mortar, D6.631). */
+  maDismantled?: true;
+  /**
+   * Rider capacity (ASLRB D6.2): `class` a Rider class (tanks, AG, TD, SPA: up to 14 PP within the time frames), `smcOnly`
+   * one SMC (any other vehicle), `carrier` up to eight PP (D6.81), `aerosan` up to seven PP whatever the date (D17.3),
+   * `crewOrHs` a crew or HS whatever the date (its Vehicle Note: the Kettenkrad), `motorcycle` its own Riders (D15).
+   */
+  riders?: 'class' | 'smcOnly' | 'carrier' | 'aerosan' | 'crewOrHs' | 'motorcycle';
+  /** An OP tank (ASLRB H1.46, C1.2, D14.1): its Vehicle Note makes it an Observation Post tank with a radio. */
+  opTank?: true;
+  /** H1.464, H1.4641: the Sherman (U.K.)/Cromwell OP's extra radio, in counter form only when its Observer leaves with it. */
+  opExtraRadio?: true;
+  /** "G" on the counter back: it may be equipped with a Gyrostabilizer (ASLRB D11.1), in use only where an SSR grants it. */
+  gyro?: true;
+  /** "Sz" on the counter back: it may have Schuerzen (ASLRB D11.21), in use only where an SSR grants them. */
+  schuerzen?: true;
+  /** "R" on the counter back: a Radioless AFV (ASLRB D14.1); `radiolessNote` when its Vehicle Note qualifies it (the "*"). */
+  radioless?: true;
+  radiolessNote?: true;
+  /**
+   * Where its Vehicle Note dates the radio: radio-equipped from this date, radioless before it (Russian Multi-Applicable
+   * Vehicle Note C "no radio in scenarios set prior to 1943", ASLRB D14.1). Absent: the ® applies whatever the date.
+   */
+  radioFrom?: { year: number; month?: number };
+  /**
+   * Partially armored (ASLRB D1.22): the ★ beneath the Side/Rear AF (`rear`), or ★T (`turretRear`: only the turret/upper
+   * superstructure rear); `sideRear` where a ★ stands for the Side/Rear AF itself, the front alone armored (the NKL-26's
+   * "0/★" in the Russian Listing).
+   */
+  partiallyArmored?: 'rear' | 'turretRear' | 'sideRear';
+  /** Mine dischargers, the counter back's "M7*" (German Vehicle Note 30): usable in CC only, as a sN but with 12 FP. */
+  mineDischargers?: number;
+  /** The counter back's "ML:9": its crew's Morale Level when it differs from the rule's (German Vehicle Note K). */
+  crewMoralePrinted?: number;
+  /** "12:Stall" on the counter back: an Original 12 on its Mechanical Reliability/start DR stalls it (German Vehicle Note H, ASLRB D2.51). */
+  stallOn12?: true;
+  /** "REVx4" on the counter back: each hex it enters in Reverse costs four times the normal MP, not twice (ASLRB D2.2; U.S. Note W). */
+  reverseCost?: number;
+  /** ESB DRM by nationality of manufacture (ASLRB D2.5): 0, +1, +2 or +3, or as its Vehicle Note changes it. */
+  esbDrm?: number;
+  /** "AAMG: NA VCA" / "MG: NA VCA" on the counter back: that MG may not fire within the VCA (ASLRB D1.83). */
+  aamgNotVca?: true;
+  /**
+   * "MG:VCA only" on the counter back of an AFV whose only MG is its AAMG (German Multi-Applicable Vehicle Note P, the StuG
+   * IIIG): the AAMG may not fire outside the VCA, an AAMG with a restricted CA (ASLRB D1.83).
+   */
+  aamgVcaOnly?: true;
+  /**
+   * Where the "R#" Rear MG sits (ASLRB D1.81, D1.82): after the BMG FP a hull RMG, after the CMG FP a turret RMG. Absent on a
+   * vehicle with no RMG; the Starter Kit reads every RMG of an NT vehicle as a hull RMG.
+   */
+  rmgMount?: 'hull' | 'turret';
+  /** "Pays NT TCA DRM" on the counter back (KV-2): its turret change pays the NT Case A DRM (Russian Vehicle Note 24). */
+  paysNtTcaDrm?: true;
+  /** "2 TK DR" on the counter back (Light Tank Mk VIB): its MA and CMG each make a To Kill DR (British Vehicle Note 1). */
+  twoTkDr?: true;
+  /** "CE: +3F" on the counter back: a gunshield makes its CE DRM +3 against an attack through its front (U.S. Vehicle Notes). */
+  ceFrontDrm?: number;
+  /** "Always CE" on the counter back: it may never be BU (ASLRB D6.8 Carriers). */
+  alwaysCe?: true;
+  /** "Trailer AF:6" on the counter back: the AF of the trailer it tows (ASLRB C10.4, C10.41; British Vehicle Note 38). */
+  trailerAf?: number;
+  /**
+   * The vehicle counter it becomes once it disconnects its trailer (British Vehicle Note 38: "replace the Crocodile counter
+   * with a Churchill VII counter marked with a BMG Disabled counter"), and the weapons then Disabled.
+   */
+  trailerOff?: { defId: string; disabled: ('MA' | 'BMG' | 'CMG' | 'AAMG')[] };
+  /** "Inf Crew" on the counter back: its inherent crew is Infantry when it leaves the vehicle (British Vehicle Note H). */
+  infantryCrew?: true;
+  /** The SW its counter back says it carries ("ATR; PSK 9/43+", "BAZ", "PIAT^J3+"), from the date given. */
+  carriedSw?: { kind: string; from?: { year: number; month?: number } }[];
+  /** "(un)load x2" on the counter back: loading and unloading Passengers costs twice the normal MP (ASLRB D6.4; U.S. DUKW note). */
+  loadCostX2?: true;
+  /** "Wrk Chk dr6=Elim": a Wreck Check dr of 6 eliminates it (ASLRB D12.4 Gallop, D17.22 Aerosans). */
+  wreckCheck?: number;
+  /**
+   * Motorcycle counters (ASLRB D15.1): how many machines (1-3: a squad, a HS or crew, SMC), whether sidecars, the M# it is
+   * Pushed with (D15.4), and the printed To Hit/IFT DRM against a mounted motorcyclist (D15.5: -1).
+   */
+  motorcycle?: { size: 1 | 2 | 3; sidecar: boolean; m: number; targetDrm: number };
+  /**
+   * Counter-back notes the importer recognises that no field models yet (an AAMG's split FP "4MA&2", an Aerosan's arcs):
+   * the Chapter D rule that reads one moves it to a field of its own.
+   */
+  counterNotes?: string[];
 }
+
+/** The Vehicle Listing's Type codes (ASLRB Chapter H Listings Key), plus horse-drawn transport (D12) and Aerosans (D17). */
+export type VehicleClass = 'Tt' | 'LT' | 'MT' | 'HT' | 'AG' | 'TD' | 'ht' | 'SC' | 'AC' | 'SPA' | 'SP' | 'AA' | 'tr' | 'APC' | 'SPDC' | 'MC' | 'wagon' | 'aerosan';
+
+/**
+ * A vehicle's US# (ASLRB A1.6): 4 for a 5/8" counter, 5 for one classified as large or very large (red H, AF or M#).
+ */
+export const vehicleUsNumber = (d: Pick<VehicleDef, 'targetSize'>): number => (d.targetSize === 'large' || d.targetSize === 'veryLarge' ? 5 : 4);
 
 /**
  * A stand-in for pieces a viewer may not inspect: a redacted view (`redactState`) replaces an enemy's concealed
@@ -355,7 +576,17 @@ export interface UnknownDef extends CounterBase {
   big?: boolean;
 }
 
-export type CounterDef = MmcDef | SmcDef | SwDef | GunDef | VehicleDef | UnknownDef;
+/**
+ * A Horse counter (ASLRB A13.1, A13.7): carries Personnel as Cavalry, 12 MF (16/20 when Galloping, A13.36). `size` is the
+ * capacity it carries: 3 a squad, 2 a HS or crew, 1 a SMC (A13.32).
+ */
+export interface HorseDef extends CounterBase {
+  kind: 'horse';
+  size: 1 | 2 | 3;
+  mf: number;
+}
+
+export type CounterDef = MmcDef | SmcDef | SwDef | GunDef | VehicleDef | HorseDef | UnknownDef;
 
 /** The def id of the "?" stand-in (registered in every counter set). */
 export const UNKNOWN_DEF_ID = '?';
@@ -411,6 +642,11 @@ export interface TerrainDef {
   noMultiHexFg?: true;
   /** Recovery drm in the hex (jungle, kunai, bamboo +2, 8.2). */
   recoveryDrm?: number;
+  /**
+   * A Water Obstacle (ASLRB B21.1): a pond, river, canal or lake. Entry only by bridge, boat or amphibian (B21.4), fording a
+   * river (B21.41), or over ice (B21.6). Read only by the full ASL water rules (`asl/water.ts`).
+   */
+  waterObstacle?: 'pond' | 'river' | 'canal' | 'lake';
   /** Ambush drm the ATTACKER (the side that advanced in) adds in the hex (jungle, kunai, bamboo +1, 8.2). */
   ambushAttackerDrm?: number;
   /** An obstacle to a LOS between two hexes at different levels (palm trees), a Hindrance to one on a level. */
@@ -456,6 +692,8 @@ export interface MapHex {
   partialBuilding?: true;
   /** Hexsides (0–5) its obstacle depiction touches (test maps; boards measure it from their art: `GameMap.bypassSides`). */
   bypassBlocked?: number[];
+  /** Hexsides (0–5) closed to Vehicular Bypass (test maps; boards measure it: `GameMap.vbmSides`); `bypassBlocked` when absent. */
+  vbmBlocked?: number[];
   /** Half hexes along the board edge. */
   halfHex?: boolean;
   /** Full-level elevation of the hex (SK4 1.1.1 Hills); ground level when absent. */
@@ -599,10 +837,20 @@ export interface GameMap {
   offboardHex(id: HexId): MapHex | undefined;
   /** Neighbours of an offboard hex: map hexes it can enter, and offboard hexes along the same edge. */
   offboardNeighbors(id: HexId): { onboard: HexId[]; offboard: HexId[] };
-  /** Hexside terrain between two adjacent hexes (walls, hedges, rowhouse walls, cliffs); a placeholder until boards have any. */
-  hexside?(a: HexId, b: HexId): { kind: 'wall' | 'hedge' | 'rowhouse' | 'cliff' }[] | undefined;
+  /** Hexside terrain between two adjacent hexes (walls, hedges, bocage, rowhouse walls, cliffs); none on boards t–z. */
+  hexside?(a: HexId, b: HexId): { kind: 'wall' | 'hedge' | 'bocage' | 'rowhouse' | 'cliff' }[] | undefined;
+  /** Every printed wall, hedge and bocage hexside of the map (ASLRB B9.1, B9.51); none on boards t–z. */
+  hexsideFeatures?(): readonly { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' }[];
   /** The hexsides of a woods/building hex open to Bypass (ASLRB A4.3): bit k for hexside k (`hexCorners.ts`); 0 otherwise. */
   bypassSides?(hex: HexId): number;
+  /** The hexsides of a woods/building hex open to Vehicular Bypass (ASLRB D2.3): bit k for hexside k; 0 otherwise. */
+  vbmSides?(hex: HexId): number;
+  /**
+   * The lower-level Crest Line hexsides of a hill hex (ASLRB D4.22: "contiguous, completely-lower-level Crest Line
+   * hexsides"): bit k for hexside k (`hexCorners.ts`) when the ground all along it, just beyond the hex, is lower than the
+   * hex's level. 0 for a hex below level 1 or with no lower hexside.
+   */
+  crestSides?(hex: HexId): number;
   /**
    * LOS between two ends at given heights (full ASL: ASLRB A6.2, A6.4–A6.43, B10.2–B10.23, B14.2). Obstacles have
    * heights, a higher end may see over them (subject to Blind Hexes) and Hindrances count only between same-level
@@ -682,8 +930,8 @@ export interface Statics {
 
 /** What falls or hangs in the air (ASL E3): clear skies, overcast, rain, falling snow, fog or mist. */
 export type Sky = 'clear' | 'overcast' | 'rain' | 'fallingSnow' | 'fog' | 'mist';
-/** The ground's condition (ASL E3): as printed, mud, or snow on the ground. */
-export type Ground = 'normal' | 'mud' | 'snow';
+/** The ground's condition (ASL E3): as printed, mud, Ground Snow (E3.72) or Deep Snow (E3.73). */
+export type Ground = 'normal' | 'mud' | 'snow' | 'deepSnow';
 /** Scenario (card compass) direction the wind blows from. */
 export type WindFrom = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
 /** How hard the wind blows (ASL E3.5): none, a mild breeze, heavy winds, or gusts. */
@@ -701,6 +949,11 @@ export interface Weather {
    * hexside holding the grid coordinate, clockwise from there), where a card fixes it. Read by the full ASL wind rules.
    */
   wind: { from: WindFrom; force: WindForce; dir?: number };
+  /**
+   * Full ASL: the precipitation has grown heavier (a second Wind Change DR ≥ 10 while it falls, ASLRB E3.51, E3.71): the
+   * Mist DRM is +1 at six hexes or less too, and one more beyond. Off when it stops.
+   */
+  intense?: true;
 }
 
 /**
@@ -729,7 +982,7 @@ export type Battle = 'stalingrad' | 'market-garden';
 
 /** The army a side fields. Several share a counter nationality: the Free French and Canadians use the British counters. */
 export type Army =
-  | 'american' | 'german' | 'russian' | 'british' | 'canadian' | 'free-french' | 'italian' | 'greek' | 'dutch' | 'japanese';
+  | 'american' | 'german' | 'russian' | 'british' | 'canadian' | 'free-french' | 'italian' | 'greek' | 'dutch' | 'japanese' | 'chinese';
 
 /**
  * Where a scenario stands in the war, for the service decorations: its theatre, the US campaign its date and place
@@ -740,6 +993,8 @@ export interface ScenarioService {
   campaign?: Campaign;
   battle?: Battle;
   armies?: Record<SideId, Army>;
+  /** A Campaign Game: its campaign key, which the campaign decorations count when it is played to its end. */
+  campaignGame?: string;
 }
 
 /** Scenario data (the card's content encoded as data; never the card image). */
@@ -768,13 +1023,18 @@ export interface ScenarioDef {
    * whole other drawing of the board (a scenario map with a river drawn in); `overlays`, transparent layers laid on it in
    * order (woods drawn as rubble). Each names one of the board's art layers.
    */
-  boards: { board: string; position: string; rotation?: 0 | 180; columns?: [string, string]; rows?: [number, number]; art?: { base?: string; overlays?: string[] } }[];
+  boards: { board: string; position: string; shape?: BoardShape; rotation?: 0 | 180; columns?: [string, string]; rows?: [number, number]; art?: { base?: string; overlays?: string[] } }[];
   /**
    * Which board-relative side (row 1 = N, column A = W) each scenario direction names, when the
    * card's north arrow is not the boards' own north. Edges in forces / VC use scenario directions.
    */
   compass?: Record<'N' | 'E' | 'S' | 'W', 'N' | 'E' | 'S' | 'W'>;
   turns: number;
+  /**
+   * Online clock scale per decision class (1 = the pace's own; @asl/platform `ClockProfile`): a scenario or campaign
+   * date that sets up a great many units gets more time for its setup.
+   */
+  clock?: Partial<Record<'turn' | 'interrupt' | 'setup' | 'refit', number>>;
   /** True when the final turn is half (only the first mover plays). */
   halfFinalTurn: boolean;
   /** Month number (for grain season etc.). */
@@ -826,6 +1086,8 @@ export interface ScenarioDef {
   /** Where and when the action takes place, as the card's dateline gives them, e.g. "Vierville, France" and "7 June 1944". */
   place?: string;
   date?: string;
+  /** The ground the map covers, as longitude/latitude corners (approximate), for the atlas to outline. */
+  mapArea?: [number, number][];
   /** Theatre, campaign, battle and armies, for the service decorations. Every scenario players can play has one. */
   service?: ScenarioService;
   /** The card's historical introduction and aftermath. Paragraphs are separated by blank lines. */
@@ -838,6 +1100,11 @@ export interface ScenarioDef {
   photo?: { src: string; caption?: string; credit?: string };
   /** Other notes from the card that are not rules: board configuration remarks and the like. */
   notes?: string[];
+  /**
+   * A Campaign Game played as one game (`campaign/`): its CG Dates, Refit Phase and purchases. The scenario's own turns,
+   * sides and first side are the first date's; each later date's are `statics(env).scenario` once it begins.
+   */
+  campaign?: CampaignDef;
 }
 
 export interface ScenarioBalance {
@@ -873,7 +1140,8 @@ export interface ScenarioBalance {
     | { op: 'removeSsr'; index: number }
     /** Move an entering force's entry turn ("The Turn 4 reinforcements enter on Turn 3"). */
     /** `noRoll`: the force no longer rolls to enter (LMA7 balance: "the reinforcements arrive from the first turn"). */
-    | { op: 'setEntryTurn'; force: string; turn: number; noRoll?: boolean }
+    /** `orLater`: the force may now enter "on/after" that turn (a balance moving reinforcements earlier, on/after). */
+    | { op: 'setEntryTurn'; force: string; turn: number; noRoll?: boolean; orLater?: true }
     /** Change the entry dr a provisional force needs on one turn ("Change the entry DR to 3 on Turn 2"). */
     | { op: 'setEntryDr'; force: string; turn: number; dr: number }
     /** Change the playable hexrows of a board ("Reduce the playing area to A-Y"). */
@@ -904,6 +1172,16 @@ export interface ScenarioForce {
   setupStage?: 'last';
   /** Counter def id → count. */
   units: { def: string; count: number; withSw?: string[] }[];
+  /**
+   * A Campaign Game force: the CG Date whose start brings it (0: brought only by a rule, a purchased group's template),
+   * the Reinforcement Group it is the template of, and how its units may come in (`campaign/types.ts`).
+   */
+  cg?: { date: number; rg?: string; arrive?: 'areas' | 'enter' | 'areasOrEnter' };
+  /**
+   * Full ASL: the force's Armor Leaders (ASLRB D3.4, D3.41), by counter def id. Never placed: each is assigned to one of the
+   * force's AFV on a side record, after its setup (or as the force is placed or due to enter, for a reinforcement).
+   */
+  armorLeaders?: string[];
   /** Concealment counters the card gives this force (SK4 8.3: "a concealment counter provided in its OB"): one per stack set up in Concealment Terrain. */
   concealment?: number;
   /** The setup instruction mandates concealment, regardless of terrain or enemy LOS (e.g. S68). */
@@ -997,7 +1275,14 @@ export type SetupConstraint =
    */
   | { kind: 'nearVehicle'; atMost: number; atLeast?: number }
   /** These counters (a Gun where its possessor is) not on a paved road: a Gun set up hidden by SSR (SK4 6.4, LMA4 SSR 2). */
-  | { kind: 'notOnPavedRoad'; defs: string[] };
+  | { kind: 'notOnPavedRoad'; defs: string[] }
+  /** At most `atMost` squad-equivalents of the force's MMC in any one hex (a squad 1, a half-squad or crew ½). */
+  | { kind: 'maxSquadEquivalentsPerHex'; atMost: number }
+  /**
+   * No MMC of the force in a hex adjacent to another MMC of its side, unless both hexes are among `exceptHexes` (a card's
+   * exception for one building: `exceptLabel` names them, "within building X").
+   */
+  | { kind: 'notAdjacentMmc'; exceptHexes?: HexId[]; exceptLabel?: string };
 
 export interface ExitRule {
   side: SideId;
@@ -1143,6 +1428,22 @@ export type VictoryCondition =
       noAreaFire?: boolean;
       pbf?: boolean;
       tpbf?: boolean;
+      /**
+       * A card may count only Good Order Infantry MMC within Normal Range of the hexes, by their Inherent FP, less one
+       * factor for each Hindrance DRM (Smoke aside) on the LOS. `mmcOnly`: MMC alone count (no leader); `inherentOnly`:
+       * the unit's own FP, no SW; `normalRange`: only within its Normal Range (no Long Range Fire; a pinned unit still
+       * fires, halved); `hindranceReduces`: each Hindrance DRM other than Smoke on the LOS takes 1 FP off that unit (to 0).
+       */
+      mmcOnly?: boolean;
+      inherentOnly?: boolean;
+      normalRange?: boolean;
+      hindranceReduces?: boolean;
+      /**
+       * Judged against the enemy rather than a fixed `fp`: `side`'s total must be at least `margin` more than what the
+       * enemy's units, counted the same way, can apply, that total less `perControlledHex` for each of `hexes`
+       * Controlled by `side` (never below 0). `fp` is then the margin.
+       */
+      versus?: { margin: number; perControlledHex?: number };
     }
   /**
    * `side` wins at game end with at least `vp` victory points of Good Order Infantry in `hexes` (S17: "≥ 9 VP of
@@ -1150,5 +1451,6 @@ export type VictoryCondition =
    * of its leadership modifier. `hexesLabel` names the area the way the card does.
    */
   /** `leaders`: at least that many of the counted units are leaders (S66: "including ≥ 1 leader"). */
-  | { kind: 'goodOrderVp'; side: SideId; hexes: HexId[]; vp: number; hexesLabel?: string; leaders?: number }
+  /** `immediate`: the card says the side wins immediately on having the VP there (judged throughout, not only at game end). */
+  | { kind: 'goodOrderVp'; side: SideId; hexes: HexId[]; vp: number; hexesLabel?: string; leaders?: number; immediate?: boolean }
   | { kind: 'custom'; side: SideId; module: string; params?: Record<string, unknown> };

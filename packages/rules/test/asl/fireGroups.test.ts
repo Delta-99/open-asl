@@ -30,7 +30,7 @@ function caToward(): number {
 }
 
 describe('A7.51: ordnance, IFE and vehicles in a Fire Group', () => {
-  it('a vehicle\'s MG never joins Infantry; its MGs may combine with each other (D3.5, D6.64)', () => {
+  it('a tank\'s MG never joins Infantry (only a Carrier\'s or armored halftrack\'s may); its MGs may combine with each other (D3.5, D6.64)', () => {
     const ca = caToward();
     const pieces: PieceSpec[] = [
       { id: 'pz', def: 'ge.pzivf2', side: 'ge', hex: 'uG4', tags: { vca: ca, ca } },
@@ -38,7 +38,7 @@ describe('A7.51: ordnance, IFE and vehicles in a Fire Group', () => {
       { id: 'pz.bmg', def: 'ge.pzivf2.bmg', side: 'ge', heldBy: 'pz' },
       { id: 'g', def: 'ge.467', side: 'ge', hex: 'uG4' },
     ];
-    expect(check(pieces, { units: ['g'], sw: ['pz.cmg'] })).toMatch(/form a Fire Group only with each other/);
+    expect(check(pieces, { units: ['g'], sw: ['pz.cmg'] })).toMatch(/Only a Carrier or armored halftrack may join its MGs/);
     expect(check(pieces, { sw: ['pz.cmg', 'pz.bmg'] })).toBeNull();
   });
 

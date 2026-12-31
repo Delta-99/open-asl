@@ -7,6 +7,8 @@ import { sk3CoreModules } from '../../src/sk3';
 import { moveState } from '../../src/sk1/movement';
 import { placeBlaze } from '../../src/asl/fire';
 import { driftSources } from '../../src/asl/smokeDrift';
+import { acrossSide } from '../../src/common/hexCorners';
+import { statics } from '../../src/common/pieces';
 import { act, makeEngine, type PieceSpec } from '../fixtures';
 
 /*
@@ -120,6 +122,24 @@ describe('Spreading Fire from a burning wreck (B25.6, B25.63)', () => {
     expect(evs(endPhase(open.engine, open.state), 'asl.wreck.spread')).toHaveLength(0);
   });
 
+  it('in Bypass it may spread to Burnable Terrain in both hexes it straddles: a DR for each; the next Player Turn it still burns there', () => {
+    // The wreck Bypasses uM4 (brush) along its hexside 1; the hex across it is made brush too.
+    const probe = game([...SQUADS], { startPhase: 'AFPh' });
+    const across = acrossSide(statics(probe.engine.env(probe.state)).map, 'uM4', 1)!;
+    const bypass = { ...wreck('w', 'uM4', true), tags: { ...wreck('w', 'uM4', true).tags, vbm: { hex: 'uM4', side: 1, cafp: 1 } } } as unknown as PieceSpec;
+    const { engine, state } = makeEngine({ board: 'u', terrain: { ...TERRAIN, [across]: { terrain: 'brush' } }, scenario: scenario(), modules: ASL, extra: [testBlaze], pieces: [...SQUADS, bypass], dice: [6, 5, 2, 2], startPhase: 'AFPh' });
+    const r = endPhase(engine, state);
+    const spread = evs(r, 'asl.wreck.spread');
+    expect(spread.map((e) => e['to'])).toEqual(['uM4', across]);
+    expect(spread[0]).toMatchObject({ dr: [6, 5], flame: true });
+    expect(spread[1]).toMatchObject({ dr: [2, 2], flame: false });
+    // Not in Bypass: its own Location only.
+    const plain = makeEngine({ board: 'u', terrain: { ...TERRAIN, [across]: { terrain: 'brush' } }, scenario: scenario(), modules: ASL, extra: [testBlaze], pieces: [...SQUADS, wreck('w', 'uM4', true)], dice: [2, 2, 2, 2], startPhase: 'AFPh' });
+    expect(evs(endPhase(plain.engine, plain.state), 'asl.wreck.spread').map((e) => e['to'])).toEqual(['uM4']);
+    const s = until(engine, r.state, 'PFPh', 'ru');
+    expect(s.pieces['w']!.tags).toMatchObject({ wreck: true, burning: true, vbm: { hex: 'uM4', side: 1 } });
+  });
+
   it('Heavy Winds spread it to its Location automatically', () => {
     const { engine, state } = game([...SQUADS, wreck('w', 'uM4', true)], { startPhase: 'AFPh', wind: { from: 'W', force: 'heavy', dir: 0 } });
     expect(evs(endPhase(engine, state), 'asl.wreck.spread')[0]).toMatchObject({ to: 'uM4', auto: 'heavy', flame: true });
@@ -133,6 +153,8 @@ describe('Spreading Fire from a burning wreck (B25.6, B25.63)', () => {
     const r = act(engine, s, { type: 'test.blaze', loc: 'uM4' });
     expect(evs(r, 'asl.wreck.blazeGone')[0]).toMatchObject({ wreck: 'w', loc: 'uM4' });
     expect(r.state.pieces['w']!.loc.kind).toBe('eliminated');
+    // Its vehicular weapons go with it (D10.41): none is left in the Blaze as a SW.
+    for (const p of Object.values(s.pieces).filter((q) => q.loc.kind === 'held' && q.loc.by === 'w')) expect(r.state.pieces[p.id]!.loc.kind).toBe('eliminated');
     // No casualty is booked for the wreck's removal.
     expect(evs(r, 'sk1.casualty')).toHaveLength(0);
   });

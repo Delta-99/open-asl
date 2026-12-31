@@ -46,11 +46,11 @@ describe('Orchard-Road LOS on board u (SK4 1.1.1, ASLRB B14.6)', () => {
 });
 
 describe('reported board v shot (#327)', () => {
-  it('Z2–P7 leaves the curved road depiction in U5 and V4 only, in either direction and either LOS tracer', () => {
+  it('Z2–P7 leaves the curved road depiction in V4 only, in either direction and either LOS tracer', () => {
     const v = buildMap([{ board: 'v', x: 0, y: 0 }]);
     for (const [a, b] of [['vZ2', 'vP7'], ['vP7', 'vZ2']]) {
-      expect(crossed(v.los(a!, b!)).sort()).toEqual(['vU5', 'vV4']);
-      expect(crossed(v.losAt(at(a!, 0), at(b!, 0), AUGUST)).sort()).toEqual(['vU5', 'vV4']);
+      expect(crossed(v.los(a!, b!)).sort()).toEqual(['vV4']);
+      expect(crossed(v.losAt(at(a!, 0), at(b!, 0), AUGUST)).sort()).toEqual(['vV4']);
     }
   });
 });

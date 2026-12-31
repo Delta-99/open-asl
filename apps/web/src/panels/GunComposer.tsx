@@ -121,7 +121,7 @@ export function GunComposer({ gunLabel, mannedBy, targetType, ammo, depletion, i
           {preview.tk && !preview.deliberateImmobilization && (
             <div className="tk">
               <div>
-                <b>{preview.tk.target}</b> · {preview.tk.tk !== null ? t('panels.gunComposer.toKill', { tk: preview.tk.tk }) : t('panels.gunComposer.toKillNone')}
+                <b>{preview.tk.wreck ? t('panels.gunComposer.wreckTarget', { name: preview.tk.target }) : preview.tk.target}</b> · {preview.tk.tk !== null ? t('panels.gunComposer.toKill', { tk: preview.tk.tk }) : t('panels.gunComposer.toKillNone')}
               </div>
               <div className="muted">
                 {preview.tk.turretType !== 'NT'
@@ -130,7 +130,11 @@ export function GunComposer({ gunLabel, mannedBy, targetType, ammo, depletion, i
               </div>
               {preview.tk.tk !== null && (
                 <div className="muted">
-                  {preview.tk.turretType !== 'NT'
+                  {preview.tk.wreck
+                    ? preview.tk.turretType !== 'NT'
+                      ? t('panels.gunComposer.finalTkWreckTurret', { front: preview.tk.tk - preview.tk.hull.front, side: preview.tk.tk - preview.tk.hull.side, turretFront: preview.tk.tk - preview.tk.turret.front, turretSide: preview.tk.tk - preview.tk.turret.side })
+                      : t('panels.gunComposer.finalTkWreck', { front: preview.tk.tk - preview.tk.hull.front, side: preview.tk.tk - preview.tk.hull.side })
+                    : preview.tk.turretType !== 'NT'
                     ? t('panels.gunComposer.finalTkTurret', { front: preview.tk.tk - preview.tk.hull.front, side: preview.tk.tk - preview.tk.hull.side, turretFront: preview.tk.tk - preview.tk.turret.front, turretSide: preview.tk.tk - preview.tk.turret.side })
                     : t('panels.gunComposer.finalTk', { front: preview.tk.tk - preview.tk.hull.front, side: preview.tk.tk - preview.tk.hull.side })}
                 </div>
@@ -146,7 +150,7 @@ export function GunComposer({ gunLabel, mannedBy, targetType, ammo, depletion, i
           <div className="big">
             {ife.fp} FP → <b>{ife.column ?? '—'}</b> col · DRM {drmHeadline(ife.drmRange)}
           </div>
-          <div className="muted">{[...ife.parts, 'LOS and hindrances are checked when you fire'].join(' · ')}</div>
+          <div className="muted">{[...ife.parts, t('panels.gunComposer.losChecked')].join(' · ')}</div>
         </div>
       )}
       {targetType === 'IFE' && (ife?.illegal ?? preview?.illegal) && <div className="error">{ife?.illegal ?? preview?.illegal}</div>}

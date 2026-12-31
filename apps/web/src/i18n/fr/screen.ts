@@ -69,12 +69,21 @@ export const screen = {
   'screen.cc.pillboxScreened':
     'Les unités de la casemate ne participent pas : elles sont couvertes par {unit}, à l’extérieur (ASLRB B30.6).',
   'screen.setup.group': 'Groupe {n}',
+  'screen.setup.enterBy': 'Entre au tour {turn} : {where}',
   'screen.setup.weaponNeedsUnit':
     'Une arme doit être placée avec une unité de son groupe : placez d’abord une unité dans cet hex',
+  'screen.setup.missingCarrier': 'Aucune unité ne peut porter {weapon} en {hex}. Rien n’a bougé.',
+  'screen.setup.pickFirst': 'Sélectionnez d’abord un pion dans le bandeau, puis cliquez sur un hex vert',
+  'screen.setup.waitOffboard': 'Les unités qui entrent ce tour attendent hors carte : cliquez sur un hex vert au-delà du bord par lequel elles entrent',
+  'screen.setup.noOtherCarrier': 'Aucune autre unité ici ne peut porter cette arme. Elle doit se déplacer avec son porteur.',
   'screen.setup.autoPlaceRefused': 'Impossible de placer le reste automatiquement : {why}',
   'screen.setup.autoPlaceNoFit':
     'Impossible de caser les unités restantes autour de celles déjà placées',
   'screen.setup.confirm': 'Confirmer le setup',
+  'screen.setup.heldForStart':
+    'Votre setup est figé au début de la partie ({time}). D’ici là, c’est un brouillon que votre adversaire peut consulter, et vous pouvez le modifier.',
+  'screen.setup.heldUnbooked':
+    'Votre setup est figé au début de la partie. D’ici là, c’est un brouillon que vous pouvez modifier.',
   'screen.setup.setDcFirst':
     'Posez d’abord les DC (« Poser la DC » dans le panneau des ordres), ou reprenez-les',
   'screen.setup.unitsLeft': '{n} unité(s) encore à placer',
@@ -130,7 +139,7 @@ export const screen = {
     'Remplacer ce squad par deux demi-squads : le premier garde son hex et ses armes, le second rejoint le bandeau (SK4 8.4 ; ASLRB A2.9)',
   'screen.vehicle.repairMa': 'MA de {vehicle}',
   'screen.vehicle.repairHint':
-    'Un dr de 1 répare l’arme ; un 6 la met définitivement hors service (SK4 3.1)',
+    'Un dr de 1 répare l’arme ; un 6 la met définitivement hors service ({rule})',
   'screen.vehicle.chooseHint':
     'Donner des ordres à {vehicle} (le véhicule passe en haut de la pile)',
   'screen.vehicle.chooserCurrent': 'Véhicule : {vehicle}',
@@ -141,7 +150,7 @@ export const screen = {
   'screen.vehicle.goCe': 'Passer en CE',
   'screen.vehicle.buIcon': 'BU',
   'screen.vehicle.ceIcon': 'CE',
-  'screen.vehicle.ceHint': 'Une fois par phase (SK4 7.7)',
+  'screen.vehicle.ceHint': 'Une fois par phase ({rule})',
   'screen.vehicle.pointTurret': 'Pointer la tourelle vers…',
   'screen.vehicle.turnHull': 'Tourner la caisse vers…',
   'screen.vehicle.repairChitMa': 'Réparer le MA',
@@ -223,8 +232,6 @@ export const screen = {
   'screen.facing.hullMotion':
     'gratuit en Motion ; d’abord un Bog Check en bois ou dans un bâtiment',
   'screen.facing.turretMotion': 'gratuit en Motion',
-  'screen.motion.attemptHint':
-    'dr ≤ {mp} : les MP/MF que l’unité en mouvement a dépensés dans la LOS de ce véhicule pendant cette MPh',
   'screen.fortify.building': '{hex} ({n} hex)',
   'screen.fortify.locLevel': '{hex} niveau {level}',
   'screen.fortify.locGround': '{hex} rez-de-chaussée',
@@ -254,6 +261,7 @@ export const screen = {
   'screen.fire.severalAfvsFt':
     'Plusieurs AFV ici : clic droit sur l’hex pour choisir celui qu’attaque le lance-flammes',
   'screen.fire.noVehicle': 'Aucun véhicule ennemi à viser à cet endroit',
+  'screen.fire.needsVehicleShot': 'Le tir préparé vise l’infanterie : annulez-le et choisissez le tir contre véhicule pour viser ce véhicule',
   'screen.fire.atLoc': 'Tirer sur {loc}',
   'screen.fire.atLocNames': 'Tirer sur {loc} : {names}',
   'screen.fire.caveHint':
@@ -603,10 +611,10 @@ export const screen = {
   'screen.woodsEntry.noBog': 'pas de Bog Check (pile de leurres)',
   'screen.woodsEntry.bog': 'Bog Check, DRM {drm}',
   'screen.woodsEntry.half': 'Entrer à la moitié des MP ({mp} MP)',
-  'screen.woodsEntry.halfHint': '{bog} ; il reste ensuite {left} MP (SK4 1.1.1)',
+  'screen.woodsEntry.halfHint': '{bog} ; il reste ensuite {left} MP ({rule})',
   'screen.woodsEntry.all': 'Entrer avec tous les MP ({mp} MP)',
   'screen.woodsEntry.allHint':
-    '{bog} ; utilise tous les MP qui lui restent, et peut encore s’arrêter (SK4 1.1.1)',
+    '{bog} ; utilise tous les MP qui lui restent, et peut encore s’arrêter ({rule})',
   'screen.pushWheel.title': 'Pousser en {hex}',
   'screen.pushWheel.push': 'Pousser {where}({mf} MF, DRM {drm})',
   'screen.pushWheel.lowAmmo': 'Placer Low Ammo sur {gun}, puis pousser {where}({mf} MF, DRM {drm})',
@@ -617,18 +625,18 @@ export const screen = {
     'Un marqueur Low Ammo est placé sur le canon avant le DR : -2 à ce DR de Manhandling et à tous les suivants, et son B# devient un X# avec un nouveau B# inférieur d’un (ASLRB C10.3, D3.71).',
   'screen.roadOrWoods.road': 'Par la route ({mf} MF)',
   'screen.roadOrWoods.orchardRoadHint':
-    'Garde le bonus de route. Contre le Defensive First Fire : -1 FFMO de la part d’un tireur dont la LOS reste sur la route dans cet hex (SK4 1.1.1 Orchard-Road)',
+    'Garde le bonus de route. Contre le Defensive First Fire : -1 FFMO de la part d’un tireur dont la LOS reste sur la route dans cet hex ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': 'Dans le verger ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
     'Pas d’Open Ground : pas de FFMO ; renonce au bonus de route (SK4 1.1.1 Roads, ASLRB B3.43)',
   'screen.roadOrWoods.roadRoutHint':
-    'Interdiction possible ici, sauf si l’ennemi voit l’hex à travers ses arbres (SK1 1.1.1, 3.6)',
+    'Interdiction possible ici, sauf si l’ennemi voit l’hex à travers ses arbres ({rule})',
   'screen.roadOrWoods.roadHint':
-    'Garde le bonus de route. Contre le Defensive First Fire : pas de TEM de bois et -1 FFMO, sauf si le tireur voit l’hex à travers ses arbres (SK1 1.1.1)',
+    'Garde le bonus de route. Contre le Defensive First Fire : pas de TEM de bois et -1 FFMO, sauf si le tireur voit l’hex à travers ses arbres ({rule})',
   'screen.roadOrWoods.woods': 'Dans les bois ({mf} MF)',
-  'screen.roadOrWoods.woodsRoutHint': 'Pas d’Interdiction possible ici (SK1 1.1.1)',
+  'screen.roadOrWoods.woodsRoutHint': 'Pas d’Interdiction possible ici ({rule})',
   'screen.roadOrWoods.woodsHint':
-    '+1 de TEM de bois contre le Defensive First Fire ; renonce au bonus de route (SK1 1.1.1, 3.3)',
+    '+1 de TEM de bois contre le Defensive First Fire ; renonce au bonus de route ({rule})',
   'screen.firstFire.wireExit':
     'Des unités ennemies ont fait leur dr de sortie des barbelés en {where} : {drs} (ASLRB B26.4).',
   'screen.firstFire.mines':
@@ -800,6 +808,7 @@ export const screen = {
   'screen.connection.advance': 'Progresser en {loc}',
   'screen.connection.rout': 'Faire dérouter {unit} en {loc}',
   'screen.connection.setUpHere': 'Placer {unit} ici',
+  'screen.connection.setUpGroup': 'Placer {n} unités ici',
   'screen.move.end': 'Finir le mouvement',
   'screen.move.cancel': 'Annuler le mouvement',
   'screen.move.cancelHint':
@@ -842,11 +851,14 @@ export const screen = {
   'screen.setupLevel.ground': 'Placer au niveau du sol',
   'screen.setupLevel.hint':
     '{who} {where} ; cochez des unités dans la fiche de la pile pour n’en déplacer que certaines',
+  'screen.setupLevel.pickedHint': '{who} {where}. Seul cet hex change. Tous les pions sont ensuite désélectionnés.',
   'screen.setupLevel.theseUnits': 'Ces {n} unités',
   'screen.setupLevel.inCave':
     'dans la Location de grotte, sous le pion de grotte (+2 TEM ; S70 SSR 2)',
   'screen.setupLevel.inPillbox':
     'dans la casemate, une Location à part entière (ASLRB B30.1, B30.111)',
+  'screen.setup.concealLevel': '{label} : niveau {level}',
+  'screen.setup.concealGround': '{label} : niveau du sol',
   'screen.setupLevel.onLevel': 'au niveau {level} du bâtiment (pion de niveau, ASLRB B23.421)',
   'screen.setupLevel.onGround': 'au niveau du sol',
   'screen.setupHide.ssr': 'SSR',
@@ -1028,12 +1040,14 @@ export const screen = {
     'Un passager démoralisé peut rester à bord, libre des obligations de déroute, ou dérouter sous son véhicule stoppé, ce qui prend toute sa déroute (ASLRB D6.1, D5.311)',
   'screen.vehicleMove.stayPutHint':
     'Commencer sa MPh stoppé, là où il se trouve : attendre, pointer la tourelle, faire un Bounding First Fire ou utiliser son dispositif fumigène, puis démarrer (1 MP) ou finir son mouvement (ASLRB D3.3 ; SK4 3.3.2.2)',
+  'screen.vehicleMove.stayPutHintAsl':
+    'Commencer sa MPh stoppé, là où il se trouve : attendre, pointer la tourelle, faire un Bounding First Fire ou utiliser son dispositif fumigène, puis démarrer (1 MP) ou finir son mouvement (ASLRB D3.3)',
   'screen.vehicleMove.wreck': 'retourner côté épave',
   'screen.vehicleMove.wreckHint':
     'Un seul véhicule par camp peut finir la MPh dans un hex : faites-en repartir un, ou retournez-en un côté épave (SK4 3.3.2)',
   'screen.vehicleMove.enterAll': 'Entrer avec tous les MP ({mp} MP)',
   'screen.vehicleMove.enterAllHint':
-    'Dépenser tous les MP restants pour entrer dans cet hex sans s’arrêter, afin que le véhicule puisse finir son mouvement en Motion (SK4 3.3.2)',
+    'Dépenser tous les MP restants pour entrer dans cet hex sans s’arrêter, afin que le véhicule puisse finir son mouvement en Motion ({rule})',
   'screen.vehicleMove.stopFree': 'S’arrêter (gratuit)',
   'screen.vehicleMove.stop': 'S’arrêter (1 MP)',
   'screen.vehicleMove.stopHint': 'Un véhicule stoppé peut attendre, et redémarre pour 1 MP',
@@ -1231,7 +1245,7 @@ export const screen = {
     'Passer d’abord à cet hex Banzai, puis choisir les tireurs ; {hex} revient ensuite (SK4 8.1.8.6)',
   'screen.fireWheel.blind': 'Tirer sur cet hex (aucun ennemi vu)',
   'screen.fireWheel.blindHint':
-    'Area Fire sur un hex où vous ne voyez aucun ennemi : tout ce qui y est caché est attaqué à moitié de la FP et révélé s’il est touché (SK4 6.4) ; sinon le tir est perdu',
+    'Area Fire sur un hex où vous ne voyez aucun ennemi : tout ce qui y est caché est attaqué à moitié de la FP et révélé s’il est touché ({rule}) ; sinon le tir est perdu',
   'screen.fireWheel.ftAfvHint':
     'Prédésigner l’AFV : un jet To Kill sur la table HE & Flame (TK 8, ½ à 2 hex, +1 CE, +2 découvert), blindage ignoré ; à TK ou moins, il est détruit (ASLRB C7.5), sinon un équipage CE subit une attaque collatérale (SK4 4.2, 7.12)',
   'screen.fireWheel.ftAt': 'Lance-flammes contre {vehicle}',
@@ -1253,11 +1267,11 @@ export const screen = {
   'screen.fireWheel.rofAgain': 'Refaire tirer {weapons} (ROF)',
   'screen.fireWheel.rofHint':
     'L’arme seule, grâce à la cadence de tir qu’elle a gardée ; un leader qui l’a dirigée peut la diriger à nouveau (SK4 1.2.3)',
-  'screen.fireWheel.ftPinned': 'Une unité PIN ne peut pas utiliser de FT (SK1 4.2)',
+  'screen.fireWheel.ftPinned': 'Une unité PIN ne peut pas utiliser de FT ({rule})',
   'screen.fireWheel.ftBy': 'Tirer au lance-flammes ({unit})',
   'screen.fireWheel.ft': 'Tirer au lance-flammes',
   'screen.fireWheel.ftHint':
-    'Le FT tire seul, sans Fire Group ni leader (SK1 4.2) : choisissez la cible, 24 FP à 1 hex ou 12 à 2',
+    'Le FT tire seul, sans Fire Group ni leader ({rule}) : choisissez la cible, 24 FP à 1 hex ou 12 à 2',
   'screen.fireWheel.addToGroup': 'Ajouter au Fire Group',
   'screen.fireWheel.noLeaderUndirected': 'Sans leader (non dirigé)',
   'screen.fireWheel.addToGroupHint': 'Tirer avec les unités déclarées (hex adjacents seulement)',
@@ -1978,8 +1992,6 @@ export const screen = {
   'screen.gunDuel.declareMgFirst': 'Gun Duel, {mgs} ({drm}) : tirer en premier',
   'screen.gunDuel.declareMgSecond': 'Gun Duel, {mgs} ({drm}) : tirer après lui',
   'screen.gunDuel.declareMgDrOff': 'Gun Duel, {mgs} ({drm}) : départage aux dés',
-  'screen.gunDuel.hintBff':
-    '{vehicle} déclare un Bounding First Fire avant de dépenser le moindre MP (DRM de Gun Duel {drm}). Déclarer un Gun Duel avec les unités qu’il vise ? Le DRM de Gun Duel le plus bas tire en premier ; en cas d’égalité, on départage aux dés (ASLRB C5.33).',
   'screen.gunDuel.attackShot': '{weapon} {ammo}',
   'screen.gunDuel.attackPf': 'PF ({unit})',
   'screen.gunDuel.bffFirst': 'Gun Duel, {attack} ({drm}) : tirer en premier',
@@ -2039,9 +2051,9 @@ export const screen = {
   'screen.breach.side': 'Le côté de {hex}',
   'screen.setupTray.title': 'Unités à placer',
   'screen.setupTray.setupHint':
-    'Glissez chaque pion sur un hex vert, ou cliquez dessus puis sur un hex. Une arme va dans un hex avec une unité de son groupe, qui la porte alors (un leader seul aussi). Glissez les pions placés pour les déplacer, ou ramenez-les ici pour les retirer ; une unité emporte ses armes. Cliquez à nouveau sur une pile pour prendre son pion suivant, une arme seule.',
+    'Sélectionnez des pions dans le bandeau ou la fiche de la pile, puis cliquez sur un hex vert, ou glissez-les-y. Prendre une unité prend aussi ses armes. Décochez l’unité pour ne déplacer que ses armes. Cliquez plusieurs fois sur une pile pour passer d’un pion à l’autre. Ramenez ici un pion placé pour le retirer. Échap annule la sélection.',
   'screen.setupTray.setupGunHint':
-    'Glissez chaque pion sur un hex vert, ou cliquez dessus puis sur un hex. Une arme va dans un hex avec une unité de son groupe, qui la porte alors (un leader seul aussi). Glissez les pions placés pour les déplacer, ou ramenez-les ici pour les retirer ; une unité emporte ses armes. Cliquez à nouveau sur une pile pour prendre son pion suivant, une arme seule. Un canon va avec un équipage ; une fois posé, cliquez sur un segment de l’anneau autour de son hex pour fixer son arc de tir (ou faites un clic droit sur son hex).',
+    'Sélectionnez des pions dans le bandeau ou la fiche de la pile, puis cliquez sur un hex vert, ou glissez-les-y. Prendre une unité prend aussi ses armes. Décochez l’unité pour ne déplacer que ses armes. Cliquez plusieurs fois sur une pile pour passer d’un pion à l’autre. Ramenez ici un pion placé pour le retirer. Échap annule la sélection. Prendre un canon sélectionne aussi son équipage ; décochez l’un ou l’autre pour les séparer. Cliquez sur l’anneau autour d’un canon posé pour fixer son arc de tir.',
   'screen.setupTray.appearHint':
     'Mettez en place dans un hex vert chaque unité qui apparaît ce tour : les hex de la carte que nomme la fiche du scénario (elle y apparaît, sans bord d’entrée). Une arme va dans un hex avec une unité de son groupe, qui la porte alors.',
   'screen.setupTray.appearSome':
@@ -2097,18 +2109,8 @@ export const screen = {
   'screen.caFacing.turret':
     'Orientation de la tourelle de {unit} en {hex} : cliquez sur un segment de l’anneau autour de son hex pour orienter l’arc de tir de sa tourelle le long de ce sommet d’hex (pointez-en un pour voir l’aperçu de l’arc).',
   'screen.caFacing.later': 'Plus tard',
-  'screen.setupVehicles.faces': '{vehicle} en {hex} : orienté vers {spine}',
-  'screen.setupVehicles.dugIn': 'retranché',
-  'screen.setupVehicles.face': 'orienter…',
-  'screen.setupVehicles.makeBu': 'passer BU',
-  'screen.setupVehicles.makeCe': 'passer CE',
-  'screen.setupVehicles.digIn': 'retrancher',
   'screen.setupGuns.entry': '{gun} en {hex} : {arc}',
-  'screen.setupGuns.ca': 'arc de tir {spine}',
   'screen.setupGuns.needsCa': 'arc de tir à fixer',
-  'screen.setupGuns.inTow': 'en remorque',
-  'screen.setupGuns.enPortee': 'en portee',
-  'screen.setupGuns.hip': 'caché (HIP)',
   'screen.hiddenSetup.forces':
     '{rule} : {groups} se mettent en place cachés : le moteur les garde, eux et leurs armes, hors de la carte de l’ennemi jusqu’à ce qu’ils tirent ou bougent, ou qu’une unité ennemie entre ou tente d’entrer dans leur hex (ou les voie en Open Ground).',
   'screen.hiddenSetup.forcesTerrain':

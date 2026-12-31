@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Decision, GameState, HexId, LoggedEvent, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { CC_OUTCOME_MS, CZ_WINDOW, DICE_BEAT_MS, DICE_REVEAL_MS, PHASE_EVENTS, SNIPER_CHOICE_DECISION, ccRollOrPromotion, isCcRoll, rollBeatMs, SNIPER_REPOSITION_DECISION, czWindowData, defOf, moveState, banzaiState, type IftResult, type Statics, isVisibleTo, hexOfLoc, levelOfLoc, SMOKE12, isCz, OBA_BEAT_MS, isObaRoll, obaBeatKinds, type ObaBeatKind } from '@asl/rules';
+import { mpText, CC_OUTCOME_MS, CZ_WINDOW, DICE_BEAT_MS, DICE_REVEAL_MS, PHASE_EVENTS, SNIPER_CHOICE_DECISION, ccRollOrPromotion, isCcRoll, rollBeatMs, SNIPER_REPOSITION_DECISION, czWindowData, defOf, moveState, banzaiState, type IftResult, type Statics, isVisibleTo, hexOfLoc, levelOfLoc, SMOKE12, isCz, OBA_BEAT_MS, isObaRoll, obaBeatKinds, type ObaBeatKind } from '@asl/rules';
 import { playSfx } from '../audio/engine';
 import type { SfxName, SfxParams } from '../audio/sfx';
 import { mgSound, ordnanceSound, vehicleMoveSound } from '../audio/weapons';
 import { counterImage } from '../game/assets';
 import { flameTkDetail } from '../game/molotov';
 import { hwWindowCallout } from '../game/humanWave';
+import { platoonWindowCallout } from '../game/platoonMoveUi';
 import { NATION, checkOutcomeText, defLabel, entryRoll, fpSummary, gunRofLossText, hexNamer, pieceLabel, rofLossText, rollLabel, sideNameOf } from '../game/describe';
 import { WHEEL_TIMING, type FxLevel } from './settings';
 import { OBA_BEAT_SOUNDS } from './oba/obaTiming';
@@ -376,6 +377,9 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
       });
       return;
     }
+    // Nothing the wheel shows changed: a new view of the same phase (its `sides` a new array), as each choice made after
+    // the deployment but before the first phase brings (Armor Leaders, Bore Sighting, HD attempts).
+    if (prev && prev.phase === now.phase && prev.turn === now.turn && prev.attacker === now.attacker && prev.setupKey === now.setupKey) return;
     // Coming out of a deployment, the player turn it opened has not been announced yet.
     const afterSetup = !prev || prev.phase === 'setup' || !!prev.setupKey;
     if (prev && !afterSetup && prev.phase === now.phase && prev.turn === now.turn && prev.attacker === now.attacker) return;
@@ -419,7 +423,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
     const dc = decision.kind === 'firstFire' ? moveState({ ...env, state: shownState } as QueryEnv)?.dcPending : undefined;
     const dcText = dc ? ` · ${t('fx.useGameFx.dcPlacement', { hex: hexLabel(hexOfLoc(dc.target)) })}` : '';
     // An Impulse's end is no move's end: the callout names the Human Wave (ASLRB D14.32) or Banzai (SK4 8.1.8.6) Impulse.
-    const impulseEnd = decision.kind === 'firstFire' ? hwWindowCallout({ ...env, state: shownState } as QueryEnv, at) ?? (banzaiState({ ...env, state: shownState } as QueryEnv)?.dff ? t('fx.useGameFx.banzaiOver', { hex: at }) : null) : null;
+    const impulseEnd = decision.kind === 'firstFire' ? platoonWindowCallout({ ...env, state: shownState } as QueryEnv, at) ?? hwWindowCallout({ ...env, state: shownState } as QueryEnv, at) ?? (banzaiState({ ...env, state: shownState } as QueryEnv)?.dff ? t('fx.useGameFx.banzaiOver', { hex: at }) : null) : null;
     if (decision.kind === 'firstFire' && theirs) c = { side: decision.owner, title: name, text: impulseEnd ?? (decision.data?.['ending'] ? t('fx.useGameFx.moveOver', { hex: at }) : `${t('fx.useGameFx.defensiveFirstFire', { hex: at })}${dcText}`) };
     else if (decision.kind === 'ccArrange') c = { side: decision.owner, title: name, text: t('fx.useGameFx.ccArrange', { hex: at }) };
     else if (decision.kind === 'ccDeclare') c = { side: decision.owner, title: name, text: t('fx.useGameFx.ccDeclare', { hex: at }) };
@@ -1685,7 +1689,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           const result = p['result'] as string;
           if (hex) {
             fx.push({ id: nextId.current++, kind: 'burst', hex, color: 0xff6a3a, delay });
-            fx.push({ id: nextId.current++, kind: 'text', hex, text: result === 'eliminated' ? t('fx.useGameFx.destroyedWord') : result === 'immobilized' ? t('fx.useGameFx.immobilizedWord') : result === 'casualtyReduction' ? t('fx.useGameFx.casualtyReductionWord') : t('fx.useGameFx.noEffectWord'), color: 0xffa070, delay: delay + 150, big: true });
+            fx.push({ id: nextId.current++, kind: 'text', hex, text: result === 'eliminated' ? t('fx.useGameFx.destroyedWord') : result === 'captured' ? t('fx.useGameFx.capturedWord') : result === 'immobilized' ? t('fx.useGameFx.immobilizedWord') : result === 'casualtyReduction' ? t('fx.useGameFx.casualtyReductionWord') : t('fx.useGameFx.noEffectWord'), color: 0xffa070, delay: delay + 150, big: true });
             snd('cc', delay);
             delay += 500;
           }
@@ -1694,7 +1698,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
             lastToast.label = p['reaction'] ? t('fx.useGameFx.ccReactionVs', { vehicle }) : t('fx.useGameFx.ccVs', { vehicle });
             const ccv = { ccv: String(p['ccv']), drm: `${(p['drm'] as number) >= 0 ? '+' : ''}${p['drm']}` };
             lastToast.detail = p['third'] !== undefined ? t('fx.useGameFx.ccvDetailThird', { ...ccv, third: String(p['third']) }) : t('fx.useGameFx.ccvDetail', ccv);
-            lastToast.results.push(result === 'eliminated' ? t('fx.useGameFx.destroyedWord') : result === 'immobilized' ? t('fx.useGameFx.immobilizedWord') : result === 'casualtyReduction' ? t('fx.useGameFx.original12CasualtyReduction') : t('fx.useGameFx.noEffect'));
+            lastToast.results.push(result === 'eliminated' ? t('fx.useGameFx.destroyedWord') : result === 'captured' ? t('fx.useGameFx.capturedWord') : result === 'immobilized' ? t('fx.useGameFx.immobilizedWord') : result === 'casualtyReduction' ? t('fx.useGameFx.original12CasualtyReduction') : t('fx.useGameFx.noEffect'));
             lastToast.tone = result === 'none' ? 'neutral' : result === 'casualtyReduction' ? 'bad' : 'good';
           }
           break;
@@ -1855,7 +1859,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
         case 'sk3.vehicle.reliability': {
           const r = p['result'] as string;
           if (lastToast) {
-            lastToast.results.push(r === 'ok' ? t('fx.useGameFx.engineRuns') : r === 'stall' ? t('fx.useGameFx.stalls', { mp: String(p['wasted']) }) : t('fx.useGameFx.breaksDown'));
+            lastToast.results.push(r === 'ok' ? t('fx.useGameFx.engineRuns') : r === 'stall' ? t('fx.useGameFx.stalls', { mp: mpText(Number(p['wasted'])) }) : t('fx.useGameFx.breaksDown'));
             lastToast.tone = r === 'ok' ? 'good' : 'bad';
             lastToast.firers = [chip(p['vehicle'] as PieceId)];
           }
@@ -1878,7 +1882,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
         case 'sk3.vehicle.unbog': {
           const r = p['result'] as string;
           if (lastToast) {
-            lastToast.results.push(r === 'freed' ? t('fx.useGameFx.freedMp', { mp: String(p['mp']) }) : r === 'mired' ? t('fx.useGameFx.mired') : t('fx.useGameFx.immobilizedWord'));
+            lastToast.results.push(r === 'freed' ? t('fx.useGameFx.freedMp', { mp: mpText(Number(p['mp'])) }) : r === 'mired' ? t('fx.useGameFx.mired') : t('fx.useGameFx.immobilizedWord'));
             lastToast.tone = r === 'freed' ? 'good' : 'bad';
             lastToast.firers = [chip(p['vehicle'] as PieceId)];
           }

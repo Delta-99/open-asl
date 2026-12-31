@@ -43,6 +43,7 @@ export const hud = {
     'Vents forts : pas de Smoke ; un incendie se propage d’office dans ses trois hex sous le vent, et jamais contre le vent (B25.63)',
   'hud.weatherChip.weather': 'Météo : {weather}',
   'hud.weatherChip.wx': 'MÉTÉO',
+  'hud.weatherChip.night': 'Nuit',
   'hud.weatherChip.breeze': 'Brise',
   'hud.weatherChip.heavy': 'Vents forts',
   'hud.weatherChip.gusts': 'Rafales',

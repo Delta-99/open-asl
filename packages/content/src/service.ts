@@ -2,7 +2,7 @@ import type { Army, ScenarioDef } from '@asl/rules';
 import { ALL_SCENARIOS, isPlayable, scenarioNumber } from './catalog';
 
 /** The army a counter nationality fields when the scenario does not say otherwise. The minor Allies ('al') always say. */
-const DEFAULT_ARMY: Record<string, Army> = { am: 'american', ge: 'german', ru: 'russian', br: 'british', it: 'italian', ja: 'japanese' };
+const DEFAULT_ARMY: Record<string, Army> = { am: 'american', ge: 'german', ru: 'russian', br: 'british', it: 'italian', ja: 'japanese', ch: 'chinese' };
 
 /** The army a side fields: the scenario's own word for it, else its counters' nationality. */
 export function armyOf(s: ScenarioDef, side: string): Army | undefined {
@@ -38,6 +38,7 @@ export function serviceCatalogue(botSides: Record<string, string[]> = {}, all: S
     theatre: s.service!.theatre,
     ...(s.service!.campaign ? { campaign: s.service!.campaign } : {}),
     ...(s.service!.battle ? { battle: s.service!.battle } : {}),
+    ...(s.service!.campaignGame ? { campaignGame: s.service!.campaignGame } : {}),
     year: scenarioYear(s) ?? 0,
     sides: s.sides.map((sd) => ({ side: sd.side, army: armyOf(s, sd.side) ?? sd.nationality, name: sd.name })),
     botSides: botSides[s.id] ?? [],

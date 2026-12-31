@@ -45,7 +45,7 @@ function until(engine: Engine, s: GameState, done: (s: GameState) => boolean): G
 }
 
 describe('two SW in a Player Turn forfeit the squad’s own FP (SK1 4.0, ASLRB A7.351)', () => {
-  it('in the DFPh: after its mortar fired, the squad may fire its MMG but not with its own FP; then its own FP only at an adjacent hex', () => {
+  it('in the DFPh: after its mortar fired, the squad may fire its MMG but not with its own FP; then it has no own FP left, at an adjacent hex either', () => {
     // Every roll is 6+5: the mortar misses (TH 7) and loses ROF (colored 5 > 3), the MMG loses ROF; no IFT effect, no cowering.
     const { engine, state } = game('MPh', [], [{ id: 'near', def: 'ru.447', side: 'ru', hex: 'zK6' }]);
     let s = until(engine, state, (x) => x.phase === 'DFPh');
@@ -55,16 +55,17 @@ describe('two SW in a Player Turn forfeit the squad’s own FP (SK1 4.0, ASLRB A
     // The MMG with the squad's own FP: a second SW, so no own FP (the case reported: MTR, then MMG + inherent at range 3).
     expect(why(engine, s, { units: ['g'], sw: ['mmg'], target: 'zK8' })).toMatch(/two SW/);
     expect(offered(engine, s).some((d) => d.units.includes('g') && d.sw.includes('mmg') && d.target === 'zK8')).toBe(false);
-    // At the adjacent hex the exception gives the squad its own FP with the MMG (SK1 4.0, ASLRB A7.353).
-    expect(why(engine, s, { units: ['g'], sw: ['mmg'], target: 'zK6' })).toBeNull();
+    // Nor at the adjacent hex: both SW would be fired as Final Fire, the squad's full capability (ASLRB A7.353).
+    expect(why(engine, s, { units: ['g'], sw: ['mmg'], target: 'zK6' })).toMatch(/two SW/);
+    expect(why(engine, s, { units: ['g'], sw: [], target: 'zK6' })).toBeNull();
     // The MMG alone is the squad's second SW: allowed, and it forfeits the squad's own FP.
     expect(why(engine, s, { units: [], sw: ['mmg'], target: 'zK8' })).toBeNull();
     s = act(engine, s, { type: 'fire', decl: { units: [], sw: ['mmg'], target: 'zK8' } }).state;
     expect(s.pieces['g']!.tags['ownFpForfeit']).toBe(true);
     expect(why(engine, s, { units: ['g'], sw: [], target: 'zK8' })).toMatch(/forfeited its own FP/);
     expect(offered(engine, s).some((d) => d.units.includes('g') && d.target === 'zK8')).toBe(false);
-    // Final Fire vs an adjacent hex is the exception.
-    expect(why(engine, s, { units: ['g'], sw: [], target: 'zK6' })).toBeNull();
+    // Final Fire vs an adjacent hex excepts what was fired as First Fire, not two SW of this DFPh (ASLRB A7.353).
+    expect(why(engine, s, { units: ['g'], sw: [], target: 'zK6' })).toMatch(/forfeited its own FP/);
 
     // The next Player Turn: no forfeit, no markers; in its PFPh the squad fires its own FP with the MMG.
     s = until(engine, s, (x) => x.attacker === 'ge' && x.phase === 'PFPh');

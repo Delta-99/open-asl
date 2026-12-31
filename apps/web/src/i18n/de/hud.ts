@@ -43,6 +43,7 @@ export const hud = {
     'Starke Winde: kein Smoke; ein Brand breitet sich sofort in seine drei Hexfelder in Windrichtung aus und nie gegen den Wind (B25.63)',
   'hud.weatherChip.weather': 'Wetter: {weather}',
   'hud.weatherChip.wx': 'WTR',
+  'hud.weatherChip.night': 'Nacht',
   'hud.weatherChip.breeze': 'Brise',
   'hud.weatherChip.heavy': 'Stark',
   'hud.weatherChip.gusts': 'Böen',

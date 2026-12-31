@@ -22,7 +22,7 @@ parts of this repository are derived from it and are redistributed under the sam
 | --- | --- | --- |
 | `apps/web/art/counters/` | Counter art, rendered to WebP | SVG and GIF counter images in the VASL 6.7.3 module (`dist/images/` in the VASL repository), rasterised with the module's own fonts |
 | `apps/web/art/markers/` | Marker art, rendered to WebP | The same |
-| `packages/content/src/generated/los-*.ts` | Per-pixel terrain rasters for line of sight, boards m, n, o and t–z | Each board's `LOSData` in `boards/bdFiles/` of the VASL repository, authors as recorded in each board's `BoardMetadata.xml` |
+| `tools/vasl-import/los/los-*.ts`, `packages/content/src/generated/los-*.ts` | Per-pixel terrain rasters for line of sight, boards m, n, o and t–z; the second set with its edges redrawn on the high-resolution board art | Each board's `LOSData` in `boards/bdFiles/` of the VASL repository, authors as recorded in each board's `BoardMetadata.xml` |
 | `packages/content/src/generated/boards.json` | Per-hex terrain, road hexsides, building groupings | Derived from the same `LOSData` |
 | `packages/content/src/generated/counters.json`, `assets.json` | Counter definitions and the art manifest | The module's `buildFile` and counter metadata |
 

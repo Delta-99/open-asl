@@ -1,11 +1,11 @@
 import type { HexId, Piece, PieceId, QueryEnv, RuleBuilder, SideId } from '@asl/engine';
-import { statics } from '../common/pieces';
+import { statics, swHeldBy } from '../common/pieces';
 import { knownEnemyAt } from '../sk1/known';
 import { moveInternals, moveState, type MoveState, type VehicleMoveState } from '../sk1/movement';
-import { T, pieceOf } from '../sk1/status';
+import { T, fireMarker, pieceOf } from '../sk1/status';
 import { inPlay } from '../sk1/terrain';
 import { arcNeighbours, spineChange } from '../sk2/arc';
-import { T3, isImmobile, isRecalled, isWreck, vcaOf, vehicle } from './status';
+import { T3, crewCanAct, isAbandoned, isCe, isImmobile, isRecalled, isWreck, vcaOf, vehicle } from './status';
 import { allMpOpen, vehicleEntryCost, vehicleTurnCost } from './vehicleMove';
 
 /*
@@ -28,7 +28,89 @@ declare module '@asl/engine' {
      * "through which ... enemy units have entered" (ASLRB A20.53), a game-state test; the Starter Kit keeps them.
      */
     'edges.friendly': { ctx: { side: SideId; edges: string[] }; value: string[] };
+    /**
+     * How a Recalled vehicle's shortest route to its edge is measured. The Starter Kit (SK4 7.10, silent): around hexes it
+     * knows hold the enemy, at its present CE/BU rate. Full ASL (Q&A D5.341): through hexes holding enemy units and Bog
+     * hexes, and CE where that buys the road rate (`ceRoad`: it must go CE to take such a road step).
+     */
+    'vehicle.recallRoute': { ctx: { vehicle: PieceId }; value: RecallRoute };
+    /**
+     * What a Bogged/Immobilized Recalled vehicle does: the Starter Kit's 'unbog' (it still tries to free itself, SK4 7.10
+     * being silent); full ASL's 'abandon' ("A bogged/immobilized Recalled AFV must be Abandoned instead", ASLRB D5.341).
+     */
+    'vehicle.recallImmobile': { ctx: { vehicle: PieceId }; value: 'unbog' | 'abandon' };
   }
+}
+
+/** The terms of a Recalled vehicle's shortest route (`vehicle.recallRoute`). */
+export interface RecallRoute {
+  /** Through hexes holding (Known) enemy units. */
+  throughEnemy: boolean;
+  /** Priced CE where the crew may go CE (the road rate, ASLRB D2.1), and it must then go CE to take a road step. */
+  ceRoad: boolean;
+}
+const SK_ROUTE: RecallRoute = { throughEnemy: false, ceRoad: false };
+const routeOf = (env: QueryEnv, p: Piece): RecallRoute => env.query('vehicle.recallRoute', { vehicle: p.id }, SK_ROUTE);
+
+/**
+ * Whether the crew of `p` could go CE now, as its route is priced (`ceRoad`): able to act, allowed CE, no change yet this
+ * phase, and none barred by fire: no CE change "in a MPh following Prep or Bounding First Fire" (ASLRB D5.33).
+ */
+function mayGoCe(env: QueryEnv, p: Piece): boolean {
+  const d = vehicle(env, p);
+  if (!d || isCe(p) || !crewCanAct(p) || env.query('vehicle.cannotCe', { vehicle: p.id }, null)) return false;
+  if (d.turret === '1MT' && p.tags[T3.stun] !== undefined) return false;
+  if (env.state.phase === 'MPh' && (p.tags[T3.bff] || fireMarker(p) === 'prep' || swHeldBy(env.state, p.id).some((w) => fireMarker(w) === 'prep'))) return false;
+  return p.tags[T3.ceChanged] !== `${env.state.turn}:${env.state.attacker}:${env.state.phase}`;
+}
+
+/**
+ * A stand-in for the vehicle's move set out from `from` with its whole allotment unspent, to price a step of the route as
+ * the move itself would (`vehicle.stepEntryCost`): forward, never Reverse, nothing yet entered.
+ */
+function routeMove(p: Piece, from: HexId, mp: number): MoveState & { vehicle: VehicleMoveState } {
+  return {
+    units: [p.id],
+    started: [p.id],
+    hex: from,
+    from: null,
+    allowance: { [p.id]: mp },
+    spent: { [p.id]: 0 },
+    doubleTime: false,
+    assault: false,
+    hexesEntered: 0,
+    roadOnly: false,
+    viaRoad: false,
+    mfHere: 0,
+    firedHere: {},
+    residualDrmHere: null,
+    smokeTried: false,
+    leaderBonus: [],
+    trail: [],
+    vehicle: { started: true, stopped: false, sinceTurret: 0, origin: from },
+  };
+}
+
+/**
+ * What entering `to` from `from` costs on the route: the vehicle's own cost, or along a road, where `ceRoad` and it may
+ * go CE, the CE road rate if that is less (a CE AFV pays no more anywhere else that matters here, and may not enter a
+ * building, so only road steps are priced CE). A map step is priced as the move prices it (`vehicle.stepEntryCost`), so
+ * that full ASL's hexside costs (a wall, hedge or Drift, ASLRB B9.4, E3.752), Abrupt Elevation Changes (B10.51) and an
+ * Aerosan's own table (D17.2) lie on the route as they do on the step; no Starter Kit module contributes, so there it is
+ * the plain entry cost.
+ */
+function routeStepCost(env: QueryEnv, p: Piece, from: HexId, to: HexId): number {
+  const c = routeEntryCost(env, p, from, to);
+  if (!(statics(env).map.roadHexside?.(from, to) ?? false) || !routeOf(env, p).ceRoad || !mayGoCe(env, p)) return c;
+  return Math.min(c, routeEntryCost(env, { ...p, tags: { ...p.tags, [T3.ce]: true } }, from, to));
+}
+
+/** The step's cost on the route as `p` stands (CE or BU), with no CE road rate taken. */
+function routeEntryCost(env: QueryEnv, p: Piece, from: HexId, to: HexId): number {
+  const map = statics(env).map;
+  const c = vehicleEntryCost(env, p, from, to, { viaRoad: map.roadHexside?.(from, to) ?? false });
+  if (!map.hex(to)) return c;
+  return env.query('vehicle.stepEntryCost', { ms: routeMove(p, from, vehicle(env, p)?.mp ?? 0), to }, c);
 }
 
 /** The friendly board edges of `side` (SK4 7.10; ASLRB A20.53). */
@@ -103,11 +185,12 @@ export function recallDistances(env: QueryEnv, p: Piece): Map<HexId, number> {
   if (known) return known;
   const map = statics(env).map;
   const dist = new Map<HexId, number>();
-  const open = (h: HexId) => !!map.hex(h) && inPlay(env, h) && knownEnemyAt(env, h, p.side).length === 0;
+  const route = routeOf(env, p);
+  const open = (h: HexId) => !!map.hex(h) && inPlay(env, h) && (route.throughEnemy || knownEnemyAt(env, h, p.side).length === 0);
   for (const o of friendlyExits(env, p.side)) {
     for (const h of map.offboardNeighbors(o).onboard) {
       if (!open(h)) continue;
-      const c = vehicleEntryCost(env, p, h, o, { viaRoad: map.roadHexside?.(h, o) ?? false });
+      const c = routeStepCost(env, p, h, o);
       if (Number.isFinite(c) && c < (dist.get(h) ?? Infinity)) dist.set(h, c);
     }
   }
@@ -121,7 +204,7 @@ export function recallDistances(env: QueryEnv, p: Piece): Map<HexId, number> {
     const dn = dist.get(n)!;
     for (const h of map.neighbors(n)) {
       if (done.has(h) || !open(h)) continue;
-      const c = vehicleEntryCost(env, p, h, n, { viaRoad: map.roadHexside?.(h, n) ?? false });
+      const c = routeStepCost(env, p, h, n);
       if (Number.isFinite(c) && dn + c < (dist.get(h) ?? Infinity)) dist.set(h, dn + c);
     }
   }
@@ -130,16 +213,18 @@ export function recallDistances(env: QueryEnv, p: Piece): Map<HexId, number> {
 }
 
 const EPS = 1e-6;
+const CE_FIRST = 'A Recalled AFV goes Crew Exposed to take the road at the road rate: become CE first (ASLRB D5.341)';
 
 /** Why the Recalled vehicle `p` may not step from `from` into map hex `to`: it is off every shortest route to its edge. */
 export function recallStepIllegal(env: QueryEnv, p: Piece, from: HexId, to: HexId): string | null {
   const dist = recallDistances(env, p);
   const here = dist.get(from);
   if (here === undefined) return null;
-  const map = statics(env).map;
   const there = dist.get(to);
-  const c = vehicleEntryCost(env, p, from, to, { viaRoad: map.roadHexside?.(from, to) ?? false });
+  const c = routeEntryCost(env, p, from, to);
   if (there !== undefined && there + c <= here + EPS) return null;
+  // Full ASL: the step is on the route only at the CE road rate (Q&A D5.341: "Yes ... go CE to use road bonus").
+  if (there !== undefined && there + routeStepCost(env, p, from, to) <= here + EPS) return CE_FIRST;
   return `A Recalled AFV heads for its friendly board edge by the shortest route (SK4 7.10)`;
 }
 
@@ -160,19 +245,36 @@ export function recallMustMoveOn(env: QueryEnv, ms: MoveState & { vehicle: Vehic
   for (const o of map.offboard('N,E,S,W')) {
     if (exits.has(o.id) && map.offboardNeighbors(o.id).onboard.includes(ms.hex) && vehicleEntryCost(env, p, ms.hex, o.id) <= left + EPS) return 'A Recalled AFV leaves the map now, off its friendly board edge (SK4 7.10)';
   }
-  for (const to of map.neighbors(ms.hex)) {
-    if (!map.hex(to) || recallStepIllegal(env, p, ms.hex, to)) continue;
-    const cost = vehicleEntryCost(env, p, ms.hex, to, { viaRoad: map.roadHexside?.(ms.hex, to) ?? false, remaining: left, fresh: allMpOpen(ms) });
-    // The cheapest turn that brings the hex into its Vehicle Covered Arc.
+  // Full ASL: from Bypass it turns only at its CAFP and onto a hexside, and drives out only into the hex the rule lets it
+  // (ASLRB D2.33): only a step the move itself allows, with no hull turn first, counts. Never in the Starter Kit.
+  const bypass = env.query('vehicle.inBypass', { vehicle: p.id, hex: ms.hex }, false);
+  let goCe: string | null = null;
+  // The cheapest turn that brings the hex `to` into its Vehicle Covered Arc.
+  const turnTo = (to: HexId): number => {
     let turn = Infinity;
+    const cube = map.hex(to)!.cube;
     for (let vca = 0; vca < 6; vca++) {
-      const cube = map.hex(to)!.cube;
+      if (bypass && vca !== vcaOf(p)) continue;
       if (!arcNeighbours(at.cube, vca).some((c) => c.q === cube.q && c.r === cube.r)) continue;
-      turn = Math.min(turn, vehicleTurnCost(env, ms.hex, spineChange(vcaOf(p), vca)));
+      turn = Math.min(turn, vehicleTurnCost(env, ms.hex!, spineChange(vcaOf(p), vca)));
     }
-    if (cost + turn <= left + EPS) return `A Recalled AFV keeps moving toward its friendly board edge while it can (SK4 7.10)`;
+    return turn;
+  };
+  for (const to of map.neighbors(ms.hex)) {
+    if (!map.hex(to)) continue;
+    const off = recallStepIllegal(env, p, ms.hex, to);
+    // A step on the route only at the CE road rate asks the crew to go CE, only when the step, at that rate, is still
+    // within the MP it has left: one it cannot afford, it need not go CE for.
+    if (off === CE_FIRST && routeStepCost(env, p, ms.hex, to) + turnTo(to) <= left + EPS) goCe = off;
+    if (off) continue;
+    if (bypass && env.query('vehicle.stepIllegal', { ms, to }, null)) continue;
+    // What the step costs the move itself (`vehicle.stepEntryCost`): full ASL prices some vehicles by their own table
+    // (an Aerosan's, ASLRB D17.2, Infinity where it may not go) and adds hexside and elevation costs. No Starter Kit
+    // module contributes, so there it is the plain entry cost.
+    const cost = env.query('vehicle.stepEntryCost', { ms, to }, vehicleEntryCost(env, p, ms.hex, to, { viaRoad: map.roadHexside?.(ms.hex, to) ?? false, remaining: left, fresh: allMpOpen(ms) }));
+    if (cost + turnTo(to) <= left + EPS) return `A Recalled AFV keeps moving toward its friendly board edge while it can (SK4 7.10)`;
   }
-  return null;
+  return goCe;
 }
 
 /** The attacker's Recalled AFV that has not yet moved this MPh and could set off for its edge. */
@@ -185,6 +287,9 @@ export function recalledToMove(env: QueryEnv): Piece[] {
       !!vehicle(env, p) &&
       isRecalled(p) &&
       !isWreck(p) &&
+      // Full ASL: an Abandoned one has no crew to drive it, a broken crew can do nothing (ASLRB D5.341, D5.311).
+      !isAbandoned(p) &&
+      p.tags[T3.crewBroken] !== true &&
       !p.tags[T.moved] &&
       !env.query('vehicle.cannotStart', { vehicle: p.id }, null) &&
       recallDistances(env, p).has(p.loc.hex),
@@ -197,7 +302,7 @@ export function recalledToMove(env: QueryEnv): Piece[] {
  * (Immobilized, dug in, no route to its edge) may fire.
  */
 export function recallPrepRefusal(env: QueryEnv, p: Piece): string | null {
-  if (env.state.phase !== 'PFPh' || p.side !== env.state.attacker || p.loc.kind !== 'hex' || !isRecalled(p) || isWreck(p)) return null;
+  if (env.state.phase !== 'PFPh' || p.side !== env.state.attacker || p.loc.kind !== 'hex' || !isRecalled(p) || isWreck(p) || isAbandoned(p)) return null;
   if (p.tags[T3.immob] || p.tags[T3.dugIn] || !recallDistances(env, p).has(p.loc.hex)) return null;
   return 'A Recalled AFV must head for its friendly board edge in the MPh, so it may not Prep Fire (SK4 7.10)';
 }

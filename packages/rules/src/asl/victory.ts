@@ -4,8 +4,10 @@ import { byId, otherSide, swHeldBy } from '../common/pieces';
 import type { VehicleDef } from '../common/statics';
 import { casualties, exitRows, type Casualty, type EliminatedCvp, type ExitRow } from '../sk1/scenario';
 import { T, gun, pieceOf, setTags } from '../sk1/status';
-import { T3, isRecalled, isWreck, vehicle, vehicleMgDefId } from '../sk3/status';
+import { T3, isAbandoned, isRecalled, isWreck, vehicle, vehicleMgDefId } from '../sk3/status';
 import { PRISONER, WAS_DEF, heldCvp, isGuarded, isPrisoner } from './prisoners';
+import { vehicleFtDefId } from './vehicularFt';
+import { isUnarmedPiece, noArmament } from './inherentDriver';
 
 /**
  * Victory Points of equipment and its capture (ASLRB A26.21-A26.222).
@@ -30,22 +32,34 @@ export const CAPTURED_FROM = 'capturedFrom';
 /** The side a Gun was captured from, while it is captured (A26.222). */
 export const capturedFrom = (p: Piece): SideId | undefined => p.tags[CAPTURED_FROM] as SideId | undefined;
 
-/** Whether a vehicle's MA is neither malfunctioned nor disabled (A26.212); a MA that is one of its MGs reads that MG. */
+/**
+ * Whether a vehicle's MA is neither malfunctioned nor disabled (A26.212); a MA that is one of its MGs reads that MG, and one
+ * that is its FT (D1.3: "the appropriate acronym for its MA MG, FT or ATR") reads the FT, which only its X# disables (D3.7).
+ */
 function maWorks(env: QueryEnv, p: Piece, d: VehicleDef): boolean {
   if (d.ma) return !p.tags[T.malf] && !p.tags[T3.maDisabled];
+  if (d.ft?.ma) {
+    const ft = swHeldBy(env.state, p.id).find((w) => w.defId === vehicleFtDefId(d.id));
+    return !!ft && !ft.tags[T.malf] && !ft.tags[T3.mgDisabled];
+  }
   if (!d.maMg) return false;
   const mg = swHeldBy(env.state, p.id).find((w) => w.defId === vehicleMgDefId(d.id, d.maMg!.mg));
   return !!mg && !mg.tags[T.malf] && !mg.tags[T3.mgDisabled];
 }
 
-/** Whether a vehicle has an inherent crew: every armored one, and an unarmored one with a MA (the A26.212 EX's truck has none). */
-export const hasInherentCrew = (d: VehicleDef): boolean => !d.unarmored || !!(d.ma || d.maMg);
+/**
+ * Whether a vehicle has an inherent crew: every armed one; an unarmed one has only an Inherent Driver, "never treated as a
+ * crew" (ASLRB D5.1; the A26.212 EX's "unarmed truck ... one point (no crew)").
+ */
+export const hasInherentCrew = (d: VehicleDef): boolean => !noArmament(d);
+
+/** `hasInherentCrew` for a vehicle on the map: one set up with its optional MA has its crew (British Vehicle Note I). */
+const crewed = (env: QueryEnv, p: Piece, d: VehicleDef): boolean => hasInherentCrew(d) || (d.vehicleClass !== 'MC' && !d.motorcycle && !isUnarmedPiece(env, p));
 
 /**
  * A vehicle's VP value (A26.212, A26.213): one, plus one for a working MA, plus one per multiple of five of its single
- * strongest AF (FRU, a 0 AF one; none for an unarmored vehicle), plus two for its inherent crew. Reading: an unarmored
- * vehicle without a MA has no inherent crew (the EX's "unarmed truck ... one point (no crew)"); every armored vehicle and
- * every armed one has its crew aboard (no crew survival is built, D5.6).
+ * strongest AF (FRU, a 0 AF one; none for an unarmored vehicle), plus two for its inherent crew. An unarmed vehicle has
+ * no inherent crew, only a Driver (D5.1; the EX's "unarmed truck ... one point (no crew)"); every armed one has its crew.
  */
 export function vehicleVp(env: QueryEnv, p: Piece, d: VehicleDef): number {
   const v = vehicleVpParts(env, p, d);
@@ -55,9 +69,11 @@ export function vehicleVp(env: QueryEnv, p: Piece, d: VehicleDef): number {
 /** The terms of a vehicle's VP value (A26.212, A26.213), as `vehicleVp` sums them: for its hover card. */
 export function vehicleVpParts(env: QueryEnv, p: Piece, d: VehicleDef): { base: 1; ma: number; af: number; crew: number } {
   const ma = maWorks(env, p, d) ? 1 : 0;
-  if (d.unarmored) return { base: 1, ma, af: 0, crew: hasInherentCrew(d) ? 2 : 0 };
+  // A26.222 EX: an Abandoned AFV is worth "none for ... Inherent crew since the KV-1E currently has none".
+  const crew = crewed(env, p, d) && !isAbandoned(p) ? 2 : 0;
+  if (d.unarmored) return { base: 1, ma, af: 0, crew };
   const strongest = Math.max(...Object.values(d.af.hull), ...Object.values(d.af.turret));
-  return { base: 1, ma, af: Math.max(1, Math.ceil(strongest / 5)), crew: 2 };
+  return { base: 1, ma, af: Math.max(1, Math.ceil(strongest / 5)), crew };
 }
 
 /** The value a piece about to be eliminated is worth, and to whose loss it is booked, when its tags decide either. */
@@ -206,6 +222,43 @@ export const aslVictoryModule: RuleModule = {
         const owner = otherSide(ctx.state, ev.payload.side);
         setTags(ctx, g.id, { [CAPTURED_FROM]: owner });
         book(ctx, g, owner, 'captured', ctx.query('vp.casualty', { unit: g.id }, 0), 'captured (ASLRB A26.222)');
+      },
+    });
+    // A26.222: a vehicle captured at the end of a CCPh (A21.2, `asl/vehicleCapture.ts`); its owner's recapture takes it back.
+    r.on<{ vehicle: PieceId; by: SideId; from: SideId }>({
+      id: 'asl.victory.vehicleCapture',
+      event: 'asl.vehicle.captured',
+      handler(ctx, ev) {
+        const v = pieceOf(ctx, ev.payload.vehicle);
+        if (capturedFrom(v) === ev.payload.by) {
+          book(ctx, v, ev.payload.by, 'released', -heldCvp(ctx, v.id), 'recaptured by its owner (ASLRB A26.222)');
+          setTags(ctx, v.id, { [CAPTURED_FROM]: null });
+          return;
+        }
+        if (capturedFrom(v)) return;
+        setTags(ctx, v.id, { [CAPTURED_FROM]: ev.payload.from });
+        book(ctx, v, ev.payload.from, 'captured', ctx.query('vp.casualty', { unit: v.id }, 0), 'captured (ASLRB A26.222)');
+      },
+    });
+    // A captured vehicle wrecked: no longer captured; the wreck's CVP go to the captor as the original owner's loss (A26.222).
+    r.replace<{ unit: PieceId; side: SideId; kind: string }>({
+      id: 'asl.victory.capturedWreck',
+      event: 'sk1.casualty',
+      when: (env, ev) => {
+        const p = env.state.pieces[ev.payload.unit];
+        return ev.payload.kind === 'eliminated' && !!p && !!vehicle(env, p) && capturedFrom(p) !== undefined && capturedFrom(p) !== ev.payload.side;
+      },
+      replace: (env, ev) => [{ ...ev, payload: { ...ev.payload, side: capturedFrom(env.state.pieces[ev.payload.unit]!)! } } as GameEvent],
+    });
+    r.on<{ unit: PieceId; kind: string }>({
+      id: 'asl.victory.capturedWreckRelease',
+      event: 'sk1.casualty',
+      handler(ctx, ev) {
+        const p = ctx.state.pieces[ev.payload.unit];
+        if (ev.payload.kind !== 'eliminated' || !p || !vehicle(ctx, p) || !capturedFrom(p) || !isWreck(p)) return;
+        const held = heldCvp(ctx, p.id);
+        if (held) book(ctx, p, capturedFrom(p)!, 'released', -held, 'a captured vehicle destroyed: normal CVP instead (ASLRB A26.222)');
+        setTags(ctx, p.id, { [CAPTURED_FROM]: null });
       },
     });
     // A captured Gun eliminated: the capture's CVP go; its elimination books the normal CVP to the captor (A26.222).

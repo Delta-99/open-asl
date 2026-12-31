@@ -1,4 +1,4 @@
-import type { Action, Ctx, HexId, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { defOf, hexOf, otherSide, personnelAt, statics } from '../common/pieces';
 import { hexOfLoc, locExists, locOf, type LocId } from '../common/location';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -187,10 +187,18 @@ declare module '@asl/engine' {
     'pf.def': { ctx: { side: SideId }; value: string };
     /** Whether `unit` is in the order to make a PF check (SK4 4.4.2: Good Order; ASLRB C13.31: "Good Order (or Berserk)"). */
     'pf.goodOrder': { ctx: { unit: PieceId }; value: boolean };
+    /**
+     * Whether `unit`, aboard a vehicle, may make a PF check and fire from there: never in the Starter Kit, where no unit is
+     * ever aboard. Full ASL: a Passenger, with the Desperation penalty (ASLRB D6.1, C13.8).
+     */
+    'pf.fromAboard': { ctx: { unit: PieceId }; value: boolean };
     /** Whether an already pinned unit that rolls an Original 6 suffers Casualty Reduction instead of breaking (ASLRB C13.31: berserk or heroic). */
     'pf.sixCasualty': { ctx: { unit: PieceId }; value: boolean };
   }
 }
+
+/** Whether `p` is where a PF firer may be: on the map, or (full ASL) aboard a vehicle as `pf.fromAboard` allows. */
+const pfFirerPlaced = (env: QueryEnv, p: Piece): boolean => p.loc.kind === 'hex' || (p.loc.kind === 'aboard' && env.query('pf.fromAboard', { unit: p.id }, false));
 
 const tryKey = (env: QueryEnv) => `${env.state.turn}:${env.state.attacker}:${env.state.phase}`;
 
@@ -201,7 +209,7 @@ export function pfUnitIllegal(env: QueryEnv, side: SideId, unit: PieceId, mode: 
   if (cap === null) return 'No Panzerfausts in this scenario';
   if (pfUsed(env, side) >= cap) return `All ${cap} Panzerfaust shots have been taken`;
   const p = env.state.pieces[unit];
-  if (!p || p.side !== side || p.loc.kind !== 'hex') return 'No such unit';
+  if (!p || p.side !== side || !pfFirerPlaced(env, p)) return 'No such unit';
   const d = defOf(env, p);
   if (d.nationality !== 'ge' || !(mmc(env, p) || smc(env, p))) return 'Only German Infantry may fire a Panzerfaust';
   if (!env.query('pf.goodOrder', { unit }, isGoodOrder(env, p))) return 'The unit is not in Good Order';
@@ -299,7 +307,7 @@ export function simplePfShots(env: QueryEnv, side: SideId, mode: FireMode, targe
   if (pfCap(env, side) === null) return [];
   const out: PfShot[] = [];
   const units = Object.values(env.state.pieces)
-    .filter((p) => p.side === side && p.loc.kind === 'hex' && defOf(env, p).nationality === 'ge' && (mmc(env, p) || smc(env, p)))
+    .filter((p) => p.side === side && pfFirerPlaced(env, p) && defOf(env, p).nationality === 'ge' && (mmc(env, p) || smc(env, p)))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const u of units)
     for (const target of targets)
@@ -325,7 +333,7 @@ export function simplePfShots(env: QueryEnv, side: SideId, mode: FireMode, targe
  */
 function recordPfUse(ctx: Ctx, unit: PieceId, mode: FireMode, fired: boolean) {
   const p = ctx.state.pieces[unit];
-  if (!p || p.loc.kind !== 'hex') return;
+  if (!p || !pfFirerPlaced(ctx, p)) return;
   const count = ((p.tags[T.swDestroyed] as number | undefined) ?? 0) + 1;
   if (fired) {
     setTags(ctx, unit, { [T.swDestroyed]: count });
@@ -399,7 +407,7 @@ export function firePf(ctx: Ctx, pf: PfShot, shot: OrdnanceShot, mode: FireMode,
   // An original 12 (11 or 12 for Inexperienced Infantry) misses and Casualty Reduces the firer.
   const original = out.dr[0] + out.dr[1];
   const limit = ctx.query('unit.inexperienced', { unit: p.id }, false) ? 11 : 12;
-  if (original >= limit && ctx.state.pieces[p.id]?.loc.kind === 'hex') {
+  if (original >= limit && ctx.state.pieces[p.id] && pfFirerPlaced(ctx, ctx.state.pieces[p.id]!)) {
     ctx.proc<CasualtyFn>(P.casualtyReduce)(ctx, p.id, `Panzerfaust TH DR ${original}`);
     ctx.proc<FlushFn>(P.flushLeaderLoss)(ctx);
   }

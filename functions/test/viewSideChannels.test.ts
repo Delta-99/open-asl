@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { deepEqual, type Action, type GameState, type ViewPatch } from '@asl/engine';
+import { deepEqual, type Action, type Engine, type GameState, type ViewPatch } from '@asl/engine';
 import { redactState } from '@asl/rules';
-import { DEMO_PACIFIC_SCENARIO, newSk1Game } from '@asl/content';
+import { DEMO_JUNGLE_SCENARIO, DEMO_PACIFIC_SCENARIO, newGame, newSk1Game } from '@asl/content';
 import { coalesceAndNumber, composePatches, openingViews, opaqueDecisionId, stepsOf, viewersOf } from '../src/lib/views';
 import { KEY, expectViewShape } from './viewShape';
 
@@ -98,5 +98,62 @@ describe('views keep no count of what the viewer cannot see', () => {
     expect(new Set([state.seq, ...Object.values(seqs)]).size).toBeGreaterThan(1);
     // The redacted state alone would carry the real count: the view does not.
     for (const side of state.sides) expect(redactState(engine, state, side).seq).toBe(state.seq);
+  });
+});
+
+/** Submit one of the owner's actions (the decision id filled in). */
+const act = (engine: Engine, s: GameState, a: Action) => {
+  const d = engine.currentDecision(s)!;
+  const { side: _s, decisionId: _d, ...rest } = a;
+  return engine.submit(s, { ...rest, side: d.owner, decisionId: d.id } as Action);
+};
+
+/**
+ * A Banzai Charge (SK4 8.1.8.6) names its Impulse-end First Fire windows after the charge, and the engine numbers the
+ * charge by the event count it was declared at. Shown as it is, that number would tell the DEFENDER how much happened out
+ * of his sight before the charge (A12.1 footnote 18): every view keys it, in the charge record, in the window's moving
+ * stack and in the expenditure keys that name it, the same way everywhere so the view's own window checks still match.
+ */
+describe('a Banzai Charge in a view carries no event count', () => {
+  it('neither its record, its events, its window stack nor its fire keys hold the real number', { timeout: 120_000 }, () => {
+    const g = newGame(DEMO_JUNGLE_SCENARIO, 'views-banzai', { los: 'pixel' });
+    const { engine } = g;
+    const viewers = viewersOf({ visibility: 'public' }, g.state.sides);
+    const onward = (s: GameState) => {
+      const d = engine.currentDecision(s)!;
+      const legal = engine.legalActions(s, d.owner).filter((a) => a.type !== 'concede' && !engine.validate(s, a));
+      const pick = d.kind === 'phase' ? (legal.find((a) => a.type === 'endPhase') ?? legal[0]) : (legal.find((a) => /pass|arranged|keep|declared/i.test(a.type)) ?? legal[0]);
+      return act(engine, s, pick! as Action);
+    };
+    let s = g.state;
+    for (let i = 0; i < 300 && !(s.attacker === 'ja' && s.phase === 'MPh'); i++) s = onward(s).state;
+    const declare = engine.legalActions(s, 'ja').find((a) => a.type === 'banzai.declare' && a['target'] === 'oW8');
+    expect(declare).toBeDefined();
+    let seqs: Record<string, number> = Object.fromEntries(viewers.map((v) => [v.viewer, s.seq]));
+    let charge: number | undefined;
+    let windows = 0;
+    for (let i = 0; i < 120 && (i === 0 || s.ext['sk4.banzai']); i++) {
+      const d = engine.currentDecision(s)!;
+      const step = engine.legalActions(s, 'ja').filter((a) => a.type === 'banzai.step' || a.type === 'banzai.end');
+      const t = i === 0 ? act(engine, s, declare! as Action) : d.kind === 'phase' && d.owner === 'ja' ? act(engine, s, (step.find((a) => a.type === 'banzai.step') ?? step[0])! as Action) : onward(s);
+      charge ??= (t.state.ext['sk4.banzai'] as { charge?: number } | undefined)?.charge;
+      expect(charge).toBeTypeOf('number');
+      const { snapshots, steps } = stepsOf(engine, s, t, i + 1, d.owner, viewers, KEY, seqs);
+      for (const st of steps) {
+        const snap = snapshots.find((x) => x.viewer === st.viewer)!;
+        const json = JSON.stringify(snap.state) + JSON.stringify(st.events);
+        expect(json, st.viewer).not.toMatch(new RegExp(`banzai${charge}\\.|"charge":${charge}\\b`));
+        const shown = snap.state.ext['sk4.banzai'] as { charge?: unknown } | undefined;
+        const move = snap.state.ext['sk1.move'] as { stack?: unknown } | undefined;
+        if (shown && typeof move?.stack === 'string' && move.stack.startsWith('banzai')) {
+          windows++;
+          // The view's own window state names the same stack as the view's move record.
+          expect(move.stack.startsWith(`banzai${String(shown.charge)}.`), st.viewer).toBe(true);
+        }
+      }
+      seqs = Object.fromEntries(snapshots.map((x) => [x.viewer, x.eventSeq]));
+      s = t.state;
+    }
+    expect(windows).toBeGreaterThan(0);
   });
 });

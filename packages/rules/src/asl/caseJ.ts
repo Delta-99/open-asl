@@ -1,8 +1,11 @@
-import type { Ctx, GameEvent, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import type { Ctx, GameEvent, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { statics } from '../common/pieces';
 import { hasLos } from '../sk1/known';
 import { moveState, type MoveState } from '../sk1/movement';
 import { OP, shotContext, type OrdnanceFireFn, type ShotCtx } from '../sk2/ordnance';
 import { continuousMpInLos } from '../sk3/vehicleFire';
+import { facingOf } from '../sk3/facing';
+import { T3, vehicle } from '../sk3/status';
 import { otherSide } from '../common/pieces';
 import { gunDuelResolving } from './gunDuel';
 
@@ -26,7 +29,12 @@ import { gunDuelResolving } from './gunDuel';
  *   never in a Gun Duel ("must, if engaging in a Gun Duel" minimize; a duel declared on a split shot credits it as any other).
  * - The MP before the Location keep the C6.15 count (`sk3/vehicleFire.ts`: a vehicle that began its MPh in the firer's LOS
  *   takes Case J alone, nothing credited).
- * Not here: the AFV's Target Facing (the MP "in its current Target Facing"): the move's trail keeps no VCA per MP.
+ * - "... expended by that target (in its current Target Facing, if an AFV) in that Location": each trail entry keeps the
+ *   vehicle's VCA after it (`move.trailVca`; an MP spent turning counts in the VCA it leaves the vehicle in), and only the
+ *   trailing MP whose hull Target Facing toward this firer is the vehicle's present one count (the hull's: a turret turn
+ *   changes no Target Facing). The EX: a tank that spent 2 MP, turned (1 MP) and now shows its side to the Gun counts 1 MP,
+ *   while a Gun it still faces with the same Target Facing counts all 3. In Bypass (D2.32: the Target Facings are those of
+ *   the straddled hexside) an MP counts only if spent at the same CAFP with the same VCA.
  */
 
 const CASE_J_EXT = 'asl.caseJ';
@@ -48,10 +56,31 @@ function caseJPool(env: QueryEnv, sc: ShotCtx, vehicle: PieceId, mp: number): { 
   const ms = moveState(env);
   if (!ms?.vehicle || ms.units[0] !== vehicle || !ms.hex) return null;
   const trail = ms.trail ?? [];
+  const v = env.state.pieces[vehicle];
+  const now = v ? facingKey(env, v, sc.hex, { vca: v.tags[T3.vca] as number | undefined, at: trail[trail.length - 1]?.at }) : null;
   let pool = 0;
-  for (let i = trail.length - 1; i >= 0 && trail[i]!.hex === ms.hex; i--) pool += trail[i]!.mp;
+  for (let i = trail.length - 1; i >= 0 && trail[i]!.hex === ms.hex; i--) {
+    const t = trail[i]!;
+    if (v && now !== null && t.vca !== undefined && facingKey(env, v, sc.hex, t) !== now) break;
+    pool += t.mp;
+  }
   if (pool <= 0 || (!sc.losBlind && !hasLos(env, sc.hex, ms.hex))) return null;
   return { prior: Math.max(0, mp - pool), pool, ms };
+}
+
+/**
+ * The hull Target Facing of moving vehicle `v` toward a firer in `firerHex` with VCA `t.vca` (C6.17, D3.2): front, side or
+ * rear; in Bypass (`t.at`, its CAFP) the CAFP and VCA themselves. Null when it cannot be told (no VCA, firer off the map).
+ */
+function facingKey(env: QueryEnv, v: Piece, firerHex: HexId, t: { vca?: number | undefined; at?: number | undefined }): string | null {
+  if (t.vca === undefined) return null;
+  if (t.at !== undefined) return `bypass:${t.at}:${t.vca}`;
+  const map = statics(env).map;
+  const at = v.loc.kind === 'hex' ? map.hex(v.loc.hex) : undefined;
+  const from = map.hex(firerHex);
+  const d = vehicle(env, v);
+  if (!at || !from || !d) return null;
+  return v.loc.kind === 'hex' && v.loc.hex === firerHex ? 'same' : facingOf(at.cube, t.vca, from.cube, d.af.hull);
 }
 
 /** What weapon `sc.weapon`'s shot is credited (C6.17), and the MP Case J1/J2 then count; null when C6.17 does not apply. */
@@ -104,6 +133,17 @@ export const caseJModule: RuleModule = {
       apply(d, p) {
         if (p.ext) d.ext[CASE_J_EXT] = p.ext;
         else delete d.ext[CASE_J_EXT];
+      },
+    });
+    // Each MP keeps the VCA the vehicle has after it: the Target Facing it was spent in (C6.17). Read from the mover's VCA
+    // tag whatever it is, so a 5/8" Dummy stack driving as a vehicle records alike (A12.1: it reads as the vehicle would).
+    r.contribute({
+      id: 'asl.caseJ.trailVca',
+      query: 'move.trailVca',
+      ref: 'ASLRB C6.17',
+      apply: (v, { unit }, env) => {
+        const p = env.state.pieces[unit];
+        return v ?? (p ? ((p.tags[T3.vca] as number | undefined) ?? 0) : null);
       },
     });
     r.contribute({

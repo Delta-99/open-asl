@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
-import { boardArtLayers, buildMap } from '@asl/content';
+import { boardArtLayers, buildMap, ownershipProduct } from '@asl/content';
+import { privateBoardShape, usePrivateBoards } from '../game/privateBoards';
+import { OwnershipNotice } from '../lobby-v2/ownership';
 import { GEO, hexPixel, objectiveAreas, type ScenarioDef } from '@asl/rules';
 import { drawPlacementArt, playableBounds, type CropPlacement } from '../board/crop';
 import { boardLayers } from '../game/assets';
 import { t } from '../i18n';
 
 /** Side colours as the stylesheet has them (canvas cannot read CSS variables). */
-const SIDE_COLOR: Record<string, string> = { ge: '#86acd0', ru: '#d0a24e', am: '#9cbb4e', br: '#d9c38a', al: '#8fb36a', it: '#aab4ba' };
+const SIDE_COLOR: Record<string, string> = { ge: '#86acd0', ru: '#d0a24e', am: '#9cbb4e', br: '#d9c38a', al: '#8fb36a', it: '#aab4ba', ja: '#e9c22a', ch: '#8fb8cc' };
 const OBJECTIVE = '#e8322b';
 const BRASS = '#c9a24a';
 
@@ -73,11 +75,15 @@ const load = (url: string) =>
  */
 export function MapPreview({ scenario: sc, width = 440, height = 420, onSize }: { scenario: ScenarioDef; width?: number; height?: number; onSize?(width: number, height: number): void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  // A printed module's own map is drawn once it is loaded for its verified owner.
+  const boards = usePrivateBoards(sc);
   useEffect(() => {
+    if (boards !== 'ready') return;
     let live = true;
     const placements: Placement[] = sc.boards.map((b) => {
       const [x, y] = b.position.split(',').map(Number) as [number, number];
-      return { board: b.board, x, y, ...(b.columns ? { columns: b.columns } : {}), ...(b.rows ? { rows: b.rows } : {}), ...(b.rotation ? { rotation: b.rotation } : {}), art: boardArtLayers(sc, b) };
+      const shape = b.shape ?? privateBoardShape(b.board);
+      return { board: b.board, x, y, ...(shape ? { shape } : {}), ...(b.columns ? { columns: b.columns } : {}), ...(b.rows ? { rows: b.rows } : {}), ...(b.rotation ? { rotation: b.rotation } : {}), art: boardArtLayers(sc, b) };
     });
     const map = buildMap(placements, { los: 'grid', ...(sc.compass ? { compass: sc.compass } : {}) });
     // Map pixel bounds of the playable parts.
@@ -196,6 +202,9 @@ export function MapPreview({ scenario: sc, width = 440, height = 420, onSize }: 
     return () => {
       live = false;
     };
-  }, [sc, width, height, onSize]);
+  }, [sc, width, height, onSize, boards]);
+  const product = ownershipProduct(sc);
+  if (boards === 'unavailable' && product)
+    return <p className="map-preview map-preview-locked"><OwnershipNotice product={product} missing="you" /></p>;
   return <canvas ref={canvas} className="map-preview" aria-label={t('panels.mapPreview.label')} />;
 }

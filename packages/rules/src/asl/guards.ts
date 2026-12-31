@@ -14,6 +14,7 @@ import { splitSquad } from '../sk1/setupDeploy';
 import { pieceLabel } from '../labels';
 import { isSsUnit } from './nationality';
 import { isNonCombatantPrisoner } from './escape';
+import { isWaterObstacle } from './water';
 import type { IftResult } from '../common/statics';
 import {
   ABANDONED_BY,
@@ -290,7 +291,7 @@ function scrounge(ctx: Ctx) {
   for (const hex of hexes) {
     // "any non-water/marsh hex" (A20.552).
     const terrain = String(statics(ctx).map.hex(hex.split(':')[0]!)?.terrain ?? '');
-    if (/water|marsh|river|pond|stream|ocean/.test(terrain)) continue;
+    if (/water|marsh|stream|ocean/.test(terrain) || isWaterObstacle(ctx, hex.split(':')[0]!)) continue;
     const roll = ctx.roll(`Scrounging DR in ${hex} (2 rearms)`);
     const unit = roll.total === 2 ? ready.find((p) => p.loc.kind === 'hex' && locOf(ctx.state, p) === hex && isUnarmedDef(ctx, pieceOf(ctx, p.id)))?.id ?? null : null;
     const before = unit ? pieceOf(ctx, unit).defId : null;

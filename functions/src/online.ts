@@ -18,6 +18,7 @@ import { otherSide, prepareMatchScenario, replay, summaryOf } from './lib/scenar
 import { readUser } from './lib/users';
 import { applyMatchResult, hasReachedOfficialThreshold, matchRef } from './matches';
 import { abandonedPatch } from './lib/abandon';
+import { isSetupStep, stagedRefusal } from './lib/staged';
 
 /**
  * Positions already replayed by this instance, keyed by match id. A position is only trusted
@@ -85,13 +86,18 @@ function replayed(scenario: ScenarioDef, seed: string, actions: Action[]) {
   }
 }
 
-async function activeMatch(matchId: string): Promise<MatchDoc> {
+async function activeMatch(matchId: string, staged = false): Promise<MatchDoc> {
   const match = (await matchRef(matchId).get()).data();
   if (!match) throw new HttpsError('not-found', 'No such match.');
   if (match.mode !== 'online') throw new HttpsError('failed-precondition', 'Only online matches are played through the server.');
+  if (match.status === 'postponed') throw new HttpsError('failed-precondition', 'This match is postponed: both players rejoin to resume it.', { code: 'postponed' });
+  if (staged && match.status === 'staged') return match;
   if (match.status !== 'active') throw new HttpsError('failed-precondition', match.status === 'open' ? 'The other seat is still empty.' : 'That match is over.');
   return match;
 }
+
+/** The position of a staged match, for its first clock when the table opens. */
+export const stagedPosition = (matchId: string, match: MatchDoc) => position(matchId, match);
 
 /**
  * Play one action from the recorded position: the engine referees it, the recording grows by
@@ -112,6 +118,12 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
     throw e;
   }
   const seq = before.actionCount + 1;
+  // Before a scheduled start only setups are made, and the last waits for the start (`stagedRefusal`).
+  const staged = before.status === 'staged';
+  if (staged) {
+    const refusal = stagedRefusal(isSetupStep(pos.state.phase, decision), !next.state.result && isSetupStep(next.state.phase, pos.engine.currentDecision(next.state)));
+    if (refusal) throw new HttpsError('failed-precondition', refusal, { code: 'staged' });
+  }
   // Under the views model the lobby summary counts actions, not events: the real event count would tell a seat how
   // much happened out of its sight.
   const summary = usesViews(before) ? { ...summaryOf(pos.engine, next.state), seq } : summaryOf(pos.engine, next.state);
@@ -144,7 +156,7 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
     const match = (await tx.get(ref)).data();
     if (guard) await guard(tx);
     if (before.recording) await requireRuntimeRelease(tx, pos.runtimeId!);
-    if (!match || match.status !== 'active') throw new HttpsError('failed-precondition', 'That match is over.');
+    if (!match || match.status !== before.status || (match.status !== 'active' && match.status !== 'staged')) throw new HttpsError('failed-precondition', 'That match is over.');
     if (match.actionCount !== before.actionCount) throw new HttpsError('failed-precondition', 'The position has moved on; your board is being refreshed.', { code: 'stale' });
     const actionDoc: MatchActionDoc = { seq, json: JSON.stringify(full), at: now(), ...(before.recording ? { runtimeId: pos.runtimeId!, ...(pos.migrationId ? { migrationId: pos.migrationId } : {}) } : {}) };
     if (next.state.result) {
@@ -160,6 +172,11 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
     // The presentation clock, read in this transaction so that no two commits move it back.
     const at = Date.now();
     const clock = presentationClock(match.playbackEnd, at, timing);
+    if (staged) {
+      // No clock before the start; the side that set up is noted, so its setup is never left for another opponent.
+      tx.update(ref, { summary, actionCount: seq, deadline: null, playbackEnd: clock.playbackEnd, stagedSetups: [...new Set([...(match.stagedSetups ?? []), decision.owner])], updatedAt: now() });
+      return null;
+    }
     const clockOn = deadlineAfter(before, pos.engine, next.state, seq, clock.shownAt, at);
     const deadline = atOnce && clockOn ? { ...clockOn, atOnce: true as const } : clockOn;
     tx.update(ref, { summary, actionCount: seq, deadline, playbackEnd: clock.playbackEnd, undo: null, updatedAt: now() });
@@ -202,7 +219,7 @@ async function submit(req: CallableRequest) {
 
   // The position is built outside the transaction (it may mean a long replay); the transaction
   // then only commits if the match is still at that action count.
-  const before = await activeMatch(matchId);
+  const before = await activeMatch(matchId, true);
   if (!before.playerIds.includes(uid)) throw new HttpsError('permission-denied', 'You are not seated at this table.');
   if (seq !== before.actionCount + 1) throw new HttpsError('failed-precondition', 'The position has moved on; your board is being refreshed.', { code: 'stale' });
   const pos = await position(matchId, before);

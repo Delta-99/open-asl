@@ -150,6 +150,18 @@ export function molEntries(
       }),
     );
   }
+  // A non-burning wreck beside the enemy units there, which the plain entry attacks: predesignated as the MOL's vehicle
+  // (ASLRB D10.1, A22.612).
+  if (shown.length)
+    for (const w of env.query('ordnance.wreckTargets', { target: plain.target, side }, [] as PieceId[]))
+      out.push(
+        entry(t('game.molotov.molAtWreck', { vehicle: name(w) }), { ...plain, vsVehicle: w }, (th) => {
+          const from = th ? locOf(env.state, env.state.pieces[th.unit]!) : null;
+          if (!from) return t('game.molotov.afvHint', { tk: MOL_TK });
+          const k = molTkShown(env, w, from, false);
+          return k.explain.length ? t('game.molotov.wreckHintFinalMods', { final: k.text, tk: MOL_TK, mods: k.explain.join(', ') }) : t('game.molotov.wreckHintFinal', { final: k.text, tk: MOL_TK });
+        }),
+      );
   return out;
 }
 

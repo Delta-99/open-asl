@@ -149,8 +149,10 @@ describe('"MOL at <AFV>" with its Final TK# (ASLRB A22.612, C7.34, C7.21)', () =
     expect(fire([])[0]).toBe(false);
   });
 
-  it('a wreck is no target', () => {
-    expect(entries(game([sq(), ge(), pz({ wreck: true })]), { units: ['r'], sw: [], target: 'yM6' }).map((e) => e.label)).toEqual(['Fire with a MOL']);
+  it('a wreck is no AFV target: beside enemy units it is offered only as a wreck (ASLRB D10.1)', () => {
+    const labels = entries(game([sq(), ge(), pz({ wreck: true })]), { units: ['r'], sw: [], target: 'yM6' }).map((e) => e.label);
+    expect(labels[0]).toBe('Fire with a MOL');
+    expect(labels.slice(1).every((l) => l.startsWith('MOL at the wreck of '))).toBe(true);
   });
 
   it('the 5/8" "?" there: one entry, whatever is beneath (Q&A to A22.34)', () => {
@@ -210,5 +212,20 @@ describe('the To Kill toast of a FT or MOL attack on an AFV (ASLRB C7.34, C7.344
   it('a FT: the full ASL modifiers to the TK# and the DRM of its TK DR', () => {
     const line = flameTkDetail({ ammo: 'FT', tk: 8, finalTk: 9, explain: [{ label: 'FT To Kill 8' }, { label: '+1 rear Target Facing (ASLRB C7.21)' }], drm: 4, drmExplain: [{ label: '+2 concealed target (Case K, ASLRB C7.344)' }, { label: '+2 moving target (ASLRB C7.344)' }] });
     expect(line).toBe('Flamethrower TK 8 +1 rear Target Facing (ASLRB C7.21) = Final TK 9 · DRM +4 (+2 concealed target (Case K, ASLRB C7.344), +2 moving target (ASLRB C7.344)) · destroys at or below 9 (ASLRB C7.5)');
+  });
+});
+
+describe('"MOL at the wreck of <vehicle>" where enemy units share the wreck\'s Location (ASLRB D10.1, A22.612)', () => {
+  it('an entry predesignating the wreck beside the plain MOL at the units, which the engine accepts; none for a wreck alone', () => {
+    const wreck: PieceSpec = { id: 'w', def: 'ge.pzivf2', side: 'ge', hex: 'yM6', tags: { wreck: true } };
+    const g = game([sq(), ge(), wreck]);
+    const es = entries(g, { units: ['r'], sw: [], target: 'yM6' });
+    const w = es.find((e) => e.label === 'MOL at the wreck of w')!;
+    expect(w).toBeTruthy();
+    expect(w.vsVehicle).toBe('w');
+    expect(w.disabled, w.hint).toBe(false);
+    expect(refusalOf(g.engine.env(g.state))(w.live[0]!.decl)).toBeNull();
+    const alone = game([sq(), wreck]);
+    expect(entries(alone, { units: ['r'], sw: [], target: 'yM6' }).map((e) => e.label)).not.toContain('MOL at the wreck of w');
   });
 });

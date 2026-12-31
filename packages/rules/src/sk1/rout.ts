@@ -3,7 +3,7 @@ import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule
 import { byId, hexOf, otherSide, personnelAt, statics, swHeldBy } from '../common/pieces';
 import { LEVEL_CHANGE_MF, adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locOf, locationAt, locationsOf, parseLoc, type LocId } from '../common/location';
 import { PHASE_DECISION, PHASE_DONE, askPhaseOwner, type PhaseDoneFn } from '../common/turn';
-import { hasLos, knownEnemyAt, knownEnemyUnits } from './known';
+import { hasLos, knownEnemyOccupantsAt, knownEnemyUnits } from './known';
 import { P as MP, eliminate, type AfterOriginalTwoFn, type CasualtyFn, type CheckOutcome, type FlushFn } from './morale';
 import {
   T,
@@ -107,7 +107,9 @@ declare module '@asl/engine' {
     /** Full ASL: what a rout step from `from` costs, as a factor of its terrain and entry MF (ASLRB A7.7: double out of an Encircled Location); 1 in the Starter Kit. */
     'rout.stepFactor': { ctx: { unit: PieceId; from: LocId }; value: number };
     /** Full ASL: why this unit may not rout by Low Crawl (ASLRB A19.12: a Disrupted unit), or null; null in the Starter Kit. */
-    'rout.lowCrawlIllegal': { ctx: { unit: PieceId }; value: string | null };
+    'rout.lowCrawlIllegal': { ctx: { unit: PieceId; /** The Location crawled into, when known. */ to?: LocId }; value: string | null };
+    /** Full ASL: the unit must rout for where it is, whatever its enemies (ASLRB B21.43: IN a Water Obstacle); false in the Starter Kit. */
+    'rout.mustLeave': { ctx: { unit: PieceId; loc: LocId }; value: boolean };
     /**
      * The Known enemy unit that makes Location `loc` Open Ground a broken `unit` may not remain in, or null for none; undefined
      * leaves it to the Starter Kit's test (SK1 3.6: where "a hypothetical unit routing through that hex would be subject to
@@ -137,6 +139,12 @@ declare module '@asl/engine' {
     'rout.crawlToward': { ctx: { unit: PieceId }; value: 'shortest' | 'nearer' };
     /** The enemy unit a broken unit that must rout surrenders to instead (ASLRB A20.21), or null; null until Prisoners are in play. */
     'rout.surrenderTo': { ctx: { unit: PieceId }; value: PieceId | null };
+    /**
+     * Whether `unit` may rout only by Low Crawl, one hex in any direction the other rout restrictions allow: it need not
+     * head for woods or buildings, and may go from beside a Known enemy unit to beside it again (at night, where a module says so).
+     * False by default.
+     */
+    'rout.oneHexAnyWay': { ctx: { unit: PieceId }; value: boolean };
   }
 }
 
@@ -261,7 +269,7 @@ export interface RoutDesignation {
 }
 
 /** Why a broken unit must rout. */
-export type RoutReason = { kind: 'adjacent' | 'openGround'; enemy: PieceId; hex: HexId };
+export type RoutReason = { kind: 'adjacent' | 'openGround'; enemy: PieceId; hex: HexId } | { kind: 'water'; hex: HexId; enemy?: undefined };
 
 /**
  * Must this broken unit rout (SK1 3.6)? Yes when it is adjacent to an unbroken Known Enemy Unit,
@@ -276,6 +284,7 @@ export function routRequirement(env: QueryEnv, unit: Piece): RoutReason | null {
   const node = nodeOf(env, unit);
   if (!node || !isBroken(unit) || inMelee(env, locOf(env.state, unit))) return null;
   if (env.query('rout.notForced', { unit: unit.id }, false)) return null;
+  if (env.query('rout.mustLeave', { unit: unit.id, loc: node }, false)) return { kind: 'water', hex: hexOfLoc(node) };
   const enemies = knownEnemyUnits(env, unit.side)
     .filter((e) => !isBroken(e) && env.query('rout.forcesAdjacent', { enemy: e.id }, true))
     .sort(byId);
@@ -532,7 +541,7 @@ function stepIllegal(env: QueryEnv, side: SideId, from: LocId, toLoc: LocId, see
   const caves = env.query('rout.stepIllegal', { unit, from, to: toLoc }, null);
   if (caves) return caves;
   // A Location holding only a concealed enemy stack may be *attempted* (SK4 8.3.4: the "?" comes off and the rout ends there).
-  if (knownEnemyAt(env, toLoc, side).length > 0) return 'Cannot rout into an enemy-occupied hex';
+  if (knownEnemyOccupantsAt(env, toLoc, side).length > 0) return 'Cannot rout into an enemy-occupied hex';
   // SK1 3.6: a routing unit ignores any building or woods hex "it cannot enter due to stacking limits"
   // (three squad-equivalents and four SMC per side, SK1 2.0; per Location, ASLRB A5.1). Full ASL routs there "even if
   // overstacked" (A10.51): only a capacity refuses it (`stackCap`).
@@ -548,7 +557,7 @@ function stepIllegal(env: QueryEnv, side: SideId, from: LocId, toLoc: LocId, see
     if (!directing.has(eh)) continue;
     const watching = seen.has(eh) || (look && routLos(env, from, eh));
     if (watching && nodeDistance(env, to, eh) < nodeDistance(env, from, eh)) return `Cannot rout toward the enemy in ${hexName(env, hexOfLoc(eh))} (SK1 3.6: no step that shortens the range to a Known enemy unit in its LOS, even a broken one)`;
-    if (enemyNear(env, from, eh, nodeDistance(env, from, eh) === 1) && enemyNear(env, toLoc, eh, nodeDistance(env, to, eh) === 1)) return `Cannot rout from one hex adjacent to ${hexName(env, hexOfLoc(eh))} to another`;
+    if (enemyNear(env, from, eh, nodeDistance(env, from, eh) === 1) && enemyNear(env, toLoc, eh, nodeDistance(env, to, eh) === 1) && !env.query('rout.oneHexAnyWay', { unit }, false)) return `Cannot rout from one hex adjacent to ${hexName(env, hexOfLoc(eh))} to another`;
   }
   return env.query('rout.newAdjacencyIllegal', { unit, from, to: toLoc, seen }, null);
 }
@@ -1072,15 +1081,17 @@ function stepCheck(env: QueryEnv, v: RoutView, toLoc: LocId, lowCrawl: boolean, 
   const err = stepIllegal(env, v.side, v.at, toLoc, seen, v.unit);
   if (err) return err;
   if (woods && (lowCrawl || !woodsRoadStep(env, v.at, toLoc))) return 'Only a Woods-Road hex entered along the road offers its woods';
+  const anyWay = env.query('rout.oneHexAnyWay', { unit: v.unit }, false);
+  if (anyWay && !lowCrawl) return 'A routing unit may only Low Crawl one hex';
   if (lowCrawl) {
     if (v.spent > 0) return v.designates ? 'Low Crawl is a rout of exactly one Location (ASLRB A10.52)' : 'Low Crawl is a rout of exactly one hex';
-    const noCrawl = env.query('rout.lowCrawlIllegal', { unit: v.unit }, null);
+    const noCrawl = env.query('rout.lowCrawlIllegal', { unit: v.unit, to: toLoc }, null);
     if (noCrawl) return noCrawl;
     if (v.dest && env.query('rout.crawlToward', { unit: v.unit }, 'shortest') === 'nearer') {
       // ASLRB A10.52 "rout must still be towards the nearest woods/building Location": nearer it in MF, by any legal step
       // (Q&A to A10.52: not necessarily on the shortest path).
       if (toLoc !== v.dest && !(mfToward(env, v, toLoc, v.dest) < mfToward(env, v, v.at, v.dest))) return `Low Crawl must end nearer in MF to its destination, ${hexName(env, v.dest)} (ASLRB A10.52)`;
-    } else if (!v.plan.onTheWay.has(toLoc) && !v.plan.destinations.has(toLoc)) return headingRefusal(env, v, toLoc, 'Low Crawl must head toward the nearest building or woods');
+    } else if (!anyWay && !v.plan.onTheWay.has(toLoc) && !v.plan.destinations.has(toLoc)) return headingRefusal(env, v, toLoc, 'Low Crawl must head toward the nearest building or woods');
     // Low Crawl ends the rout in the hex entered (SK1 3.6 "it still may not be adjacent to an unbroken Known Enemy Unit").
     if (endsBesideEnemy(env, v.side, toLoc)) return 'Low Crawl may not end beside an unbroken Known enemy unit';
     return null;
@@ -1292,7 +1303,7 @@ export function refusedDestinations(env: QueryEnv, unit: PieceId, limit = 6): { 
   const near = [...map.hexes()]
     .filter((h) => map.distance(h.id, hexOfLoc(at)) <= 3)
     .flatMap((h) => locationsOf(env, h.id).filter((l) => !parseLoc(l).sub))
-    .filter((l) => l !== at && isShelter(env, l) && !opts.some((o) => o.to === l) && knownEnemyAt(env, l, p.side).length === 0);
+    .filter((l) => l !== at && isShelter(env, l) && !opts.some((o) => o.to === l) && knownEnemyOccupantsAt(env, l, p.side).length === 0);
   const rank = (l: LocId) => plan.cost.get(l) ?? 100 + nodeDistance(env, at, l);
   return near
     .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))

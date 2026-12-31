@@ -78,6 +78,8 @@ export function dmConvertIllegal(env: QueryEnv, swId: PieceId, side: SideId, to:
   const holder = pieceOf(env, w.loc.by);
   if (holder.side !== side || phaseOwner(env) !== side) return 'Not your weapon';
   if (!mmc(env, holder) && !smc(env, holder)) return 'Only Infantry may do that';
+  // Q&A to A9.8 & D6.1: a Passenger or Rider may not (dis)assemble a weapon aboard, "as they cannot fire such weapons".
+  if (holder.loc.kind === 'aboard') return 'Not aboard a vehicle: a Passenger or Rider cannot fire such a weapon (Q&A to ASLRB A9.8 & D6.1)';
   if (isBroken(holder) || !isGoodOrder(env, holder)) return 'Only a Good Order unit may do that';
   const halted = actionIllegal(env, [holder.id]);
   if (halted) return halted;

@@ -7,7 +7,7 @@ import { sk3CoreModules } from '../src/sk3';
 import { T3 } from '../src/sk3/status';
 import { defaultVca } from '../src/sk3/vehicles';
 import { shotOutlook } from '../src/sk3/shotOutlook';
-import { RU_VS_GE, act, makeEngine, type PieceSpec } from './fixtures';
+import { RU_VS_GE, act, makeEngine, playTo, type PieceSpec } from './fixtures';
 
 /*
  * Vehicle movement (SK4 3.3.2, 7.6; SK3 Russian Vehicle Note M). Board y is the fixture map; the
@@ -443,6 +443,19 @@ describe('vehicle movement (SK4 3.3.2)', () => {
     const road = game([t34('yM5', { ce: true })], { terrain: { yM5: { terrain: 'open', features: ['road:dirt'] }, yM4: { terrain: 'open', features: ['road:dirt'] } } });
     s = play(road.engine, road.state, { type: 'vmove.start', vehicle: 't34' });
     void s;
+  });
+
+  it('the once-per-phase record is gone when the next Player Turn begins; the vehicle changes CE again and moves', () => {
+    const { engine, state } = game([t34('yM5')]);
+    let s = play(engine, state, { type: 'vmove.ce', vehicle: 't34', ce: true });
+    expect(s.pieces['t34']!.tags[T3.ceChanged]).toBeDefined();
+    s = playTo(engine, s, 'ge', 'RPh');
+    expect(s.pieces['t34']!.tags[T3.ceChanged]).toBeUndefined();
+    s = playTo(engine, s, 'ru', 'MPh');
+    expect(s.pieces['t34']!.tags[T3.ceChanged]).toBeUndefined();
+    s = play(engine, s, { type: 'vmove.ce', vehicle: 't34', ce: false });
+    expect(s.pieces['t34']!.tags[T3.ce]).toBeUndefined();
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'vmove.start' && a['vehicle'] === 't34')).toBe(true);
   });
 
   it('an Acquired Target counter on an AFV follows it as it moves in the LOS (SK4 6.10)', () => {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Ctx, Engine, GameEvent, GameState, RuleModule } from '@asl/engine';
 import {
+  AL_EXT,
+  armorLeaderOf,
   CZ_DEF,
   CZ_DEF_ID,
   CZ_WINDOW,
@@ -207,6 +209,19 @@ describe('A14.3 dr 2', () => {
     const tb = snipe(b.engine, b.state, 2);
     expect(result(tb.events)[0]).toMatchObject({ effect: 'STUN' });
     expect(tags(tb.state, 'tk')).toMatchObject({ stunRecall: true });
+  });
+
+  it('a CE AFV with an Armor Leader is Stunned and he is unaffected; a dr 1 STUN with Recall eliminates him (Q&A to A14.3, D3.4 & D5.34; D5.341)', () => {
+    const withAl = (st: GameState): GameState => ({ ...st, ext: { ...st.ext, [AL_EXT]: { records: [{ id: '1:1', side: 'ge', def: 'ge.L91', force: 1, vehicle: 'tk' }] } } });
+    const a = bed({ pieces: [WATCH, { id: 'tk', def: 'ge.pzivf2', side: 'ge', hex: 'zP8', tags: { ce: true, vca: 0 } }] });
+    const ta = snipe(a.engine, withAl(a.state), 2);
+    expect(result(ta.events)[0]).toMatchObject({ effect: 'stun', unit: 'tk' });
+    expect(of(ta.events, 'asl.armorLeader.eliminated')).toHaveLength(0);
+    expect(armorLeaderOf(a.engine.env(ta.state), 'tk')).toMatchObject({ drm: -1, quasi: false });
+    const b = bed({ pieces: [WATCH, { id: 'tk', def: 'ge.pzivf2', side: 'ge', hex: 'zP8', tags: { ce: true, vca: 0 } }] });
+    const tb = snipe(b.engine, withAl(b.state), 1);
+    expect(result(tb.events)[0]).toMatchObject({ effect: 'STUN' });
+    expect(of(tb.events, 'asl.armorLeader.eliminated')).toEqual([expect.objectContaining({ vehicle: 'tk', cause: 'recall' })]);
   });
 
   it('"Eliminates Dummy stack": a Dummy stack chosen is gone (A14.23), and the result says so', () => {

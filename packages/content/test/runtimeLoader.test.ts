@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { recordingLoader, unreleasedRuntimeId } from '../src/runtimeLoader';
 import { decodeRecordedAction, storedRecording } from '../src/storedRecording';
 import type { RecordingRuntime } from '../src/recording';
+import { registerBoardSource, type BoardSource } from '../src/maps';
 const a = 'a'.repeat(64), b = 'b'.repeat(64);
 const manifest = { format: 1, currentId: b, baselineId: a, runtimeIds: [a, b], migrations: [{ id: 'a-b', from: a, to: b, kind: 'identity' }] };
 const create = (() => { throw new Error('unused'); }) as RecordingRuntime['create'];
@@ -22,6 +23,17 @@ describe('runtime loading and stored recordings', () => {
     expect(loader.registry.runtime(a).create).toBe(create);
     await expect(loader.ensure('https://example.com/evil')).rejects.toThrow('Unregistered');
     expect(load).toHaveBeenCalledTimes(1);
+  });
+  it('hands a runtime the boards registered by the time each game is created', async () => {
+    const register = vi.fn();
+    const made = vi.fn(create);
+    const loader = recordingLoader(manifest, async () => ({ create: made, registerBoardSource: register }));
+    await loader.ensure(b);
+    const source = { hexes: {}, roadHexsides: [], raster: '' } as unknown as BoardSource;
+    registerBoardSource('zz-runtime-test', source);
+    expect(() => loader.registry.runtime(b).create({} as never, 's')).toThrow('unused');
+    expect(register).toHaveBeenCalledWith('zz-runtime-test', source, undefined);
+    expect(made).toHaveBeenCalledTimes(1);
   });
   it('retries a failed artifact fetch without caching the failure', async () => {
     const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ create });

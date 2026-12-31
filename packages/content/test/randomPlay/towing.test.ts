@@ -30,6 +30,9 @@ describe('Towing and En Portee in weighted random play (ASLRB C10, D5.41, D5.42)
         if (a.type === 'gun.unlimber') return 10;
         if (a.type === 'vehicle.abandon') return a['unhook'] ? 15 : 3;
         if (a.type === 'move.reenter') return 60;
+        // A towing truck stops somewhere to unhook (C10.12: only a Stopped vehicle), its crew aboard since the hook-up.
+        const mover = (state.ext['sk1.move'] as { units?: string[] } | undefined)?.units?.[0];
+        if (a.type === 'vmove.stop') return mover && towing(state, mover) && state.turn > 1 ? 30 : 1;
         if (a.type === 'vmove.begin') return 30;
         if (a.type === 'vmove.start') return towing(state, a['vehicle'] as string) ? 30 : 4;
         return 1;

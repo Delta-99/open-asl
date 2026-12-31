@@ -13,7 +13,7 @@ import {
   hexOfLoc,
   hexPixel,
   statics as staticsOf,
-  isSwMg,
+  isLaneMg,
   laneGrains,
   laneHindrances,
   laneState,
@@ -48,8 +48,9 @@ export interface LaneChoice {
  * greyed with the engine's reason otherwise (marked First Fire, beyond Normal Range, another level, a lone SMC, pinned ...).
  */
 export function laneChoices(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side: SideId, name: (id: PieceId) => string): LaneChoice[] {
+  // A SW MG, or an Armored Cupola's MG (Q&A to A9.22 & D9.5).
   return decl.sw
-    .filter((mg) => isSwMg(env, mg))
+    .filter((mg) => isLaneMg(env, mg))
     .map((mg) => {
       const why = env.query('fire.laneIllegal', { decl: { ...decl, fireLane: [mg] }, mode, side }, t('game.mgRules.noLanesSk'));
       return { mg, label: t('game.mgRules.laneBox', { mg: name(mg) }), disabled: !!why, hint: why ?? t('game.mgRules.laneHint') };

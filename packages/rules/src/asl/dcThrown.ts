@@ -1,6 +1,6 @@
 import type { Ctx, Piece, PieceId, QueryEnv, QueryResult, RuleModule, SideId } from '@asl/engine';
 import { adjacentFor, hexOfLoc, locOf, parseLoc, type LocId } from '../common/location';
-import { defOf, isVehicleDef, statics, swHeldBy, unitsAt } from '../common/pieces';
+import { defOf, isVehicleDef, statics, swHeldBy, unitsAt, vehiclesAt } from '../common/pieces';
 import type { IftResult } from '../common/statics';
 import { noteOriginalDr } from '../common/dice';
 import {
@@ -33,15 +33,21 @@ import { P as MP, type FlushFn } from '../sk1/morale';
 import { T, dcUserXPenalty, drmNotes, fireMarker, hasDm, inMelee, isBroken, isCx, isPinned, mmc, pieceOf, setTags, smc, sw } from '../sk1/status';
 import { heightOf } from '../sk2/elevation';
 import { facingOf, hitLocation, type Facing } from '../sk3/facing';
-import { DC_TK } from '../sk3/infantryVsAfv';
+import { DC_TK, dcRepeatOnAfv } from '../sk3/infantryVsAfv';
 import { isCe, isImmobile, inMotion, isWreck, vehicle } from '../sk3/status';
-import { applyVehicleEffect, crewTakesResult } from '../sk3/vehicleStatus';
+import { nonStopped } from '../sk3/vehicleCc';
+import { applyVehicleEffect, ceDrmOf, crewTakesResult } from '../sk3/vehicleStatus';
+import { prcCollateral } from './prc';
 import { isVisibleTo } from '../sk1/known';
 import { AFV_HINDRANCE } from './cz58';
 import { isPillboxLoc } from './fortifications';
 import { interiorBuildingHex } from './levels';
 import { MOL_USED } from './molotov';
 import { isPrisoner, isUnarmedDef } from './prisoners';
+import { reactionOvr } from './ovrReaction';
+import { isCavalry } from './cavalry';
+import { prcVehicleOf } from './passengers';
+import { prcFireRefusal } from './prcFire';
 
 /*
  * The Thrown DC (ASLRB A23.6, A23.61, A23.62, A23.63, with A23.1, A23.2, A23.4, A23.41, A23.5 and C7.346 as they bear on it).
@@ -91,8 +97,17 @@ import { isPrisoner, isUnarmedDef } from './prisoners';
  * AFV's Location makes no Position DR: the AFV and a non-vulnerable PRC are unaffected, a CE crew is attacked as any unit
  * (Q&A [K33] to A8.1, A8.2 & A23.6).
  *
- * Not here: the +3/+4 from a vehicle or by Cavalry, a DC Thrown from an AFV (no Passengers or Riders with SW use, no
- * Cavalry); the cliff case of A23.6 (no cliff hexside in any board's data); a wall/hedge hexside's TEM on both Locations
+ * From a vehicle, or by Cavalry:
+ * - Throwers aboard: "LMG, PIAT, and Thrown DC are the only SW which can be fired by Passengers" (D6.1); sidecar Riders "LMG/
+ *   Thrown DC" (D15.6, never while it moves); other Riders none (D6.22). Their status and their vehicle's are those of their
+ *   other fire (`prc.fireRefusal`: a BU armored halftrack's Passengers, D6.61; D2.4; D.3). They Throw from their vehicle's
+ *   Location. Mounted Cavalry Throws a DC too (A13.4 "Cavalry cannot use SW [EXC: MOL (22.6); Thrown DC (23.6)]").
+ * - "+3 if Thrown from a non-stopped/Motion vehicle or by Cavalry" in the target Location (vs an AFV, on the Position DR),
+ *   "+4 ... non-stopped/Motion vehicle/Cavalry" in the Thrower's (A23.6; D2.42 "[EXC: Thrown DC use +3 DRM instead]").
+ * - "A DC Thrown from an AFV does not affect it, but does attack any Vulnerable PRC of that AFV" (A23.6): the Thrower's
+ *   Location attack leaves that AFV out and makes a General Collateral Attack on its Vulnerable PRC (D.8B, the thrower among
+ *   them if Vulnerable). A non-AFV (a truck) is attacked in it as any unit, its PRC with it.
+ * Not here: the cliff case of A23.6 (no cliff hexside in any board's data); a wall/hedge hexside's TEM on both Locations
  * (B9.3: no such hexside in any board's data); predesignating an AFV the thrower cannot see (a 5/8" "?"); a vehicle in Bypass
  * (A23.61's EXC answers through `dc.bypassSameLocation`, false until vehicles may Bypass).
  */
@@ -114,6 +129,8 @@ export interface DcThrowEvent {
   throwerAttack: boolean;
   /** Why the Thrower's Location is not attacked (A23.6 EXC: from two or more levels above). */
   throwerSpared?: string;
+  /** Thrown from a non-stopped/Motion vehicle or by Cavalry (A23.6): +3 at the target, +4 at the Thrower's Location. */
+  moving?: true;
 }
 /** A Thrown DC that malfunctioned: removed without detonating (ASLRB A23.4); `dr` the DR that did it. */
 export const DC_MALFUNCTION_EVENT = 'asl.dc.malfunction';
@@ -148,6 +165,21 @@ export function dcThrownX(env: QueryEnv, dc: PieceId, thrower: PieceId): number 
 export const dcThrownAfph = (env: QueryEnv, mode: FireMode, thrower: PieceId, dc: PieceId): boolean =>
   mode === 'advancing' && !opportunityFirer(env, thrower) && !opportunityFirer(env, dc);
 
+/** Whether a DC Thrown by `thrower` is Thrown from a non-stopped/Motion vehicle or by Cavalry: +3/+4 for +2/+3 (A23.6). */
+export function dcThrownFromMoving(env: QueryEnv, thrower: PieceId | undefined): boolean {
+  const p = thrower !== undefined ? env.state.pieces[thrower] : undefined;
+  if (!p) return false;
+  if (isCavalry(env, p.id)) return true;
+  const v = prcVehicleOf(env, p);
+  return !!v && (inMotion(v) || nonStopped(env, v));
+}
+
+/** The AFV a DC is Thrown from (its thrower a Passenger or Rider of it), whose Vulnerable PRC alone its Thrower's Location attack reaches (A23.6). */
+const thrownFromAfv = (env: QueryEnv, thrower: PieceId): Piece | null => {
+  const v = prcVehicleOf(env, env.state.pieces[thrower]);
+  return v && !vehicle(env, v)?.unarmored ? v : null;
+};
+
 /** Whether the Thrower's Location is spared: the DC is Thrown from two or more levels above its target (ASLRB A23.6 EXC). */
 export const throwerSpared = (env: QueryEnv, from: LocId, target: LocId): boolean => heightOf(env, from) - heightOf(env, target) >= 2;
 
@@ -155,11 +187,17 @@ export const throwerSpared = (env: QueryEnv, from: LocId, target: LocId): boolea
  * Why `unit` may not Throw a DC in this mode, whatever the target, or null (ASLRB A23.6, A23.63, A7.35, A7.8, A20.5,
  * A20.551, A22.3): for the declaration and for the thrower choice shown to a player.
  */
-export function dcThrowerIllegal(env: QueryEnv, unit: PieceId, mode: FireMode, side: SideId): string | null {
+export function dcThrowerIllegal(env: QueryEnv, unit: PieceId, mode: FireMode, side: SideId, dc?: PieceId): string | null {
   const p = env.state.pieces[unit];
   if (!p || p.side !== side) return `${unit} is not yours`;
-  if (p.loc.kind !== 'hex') return `${unit} is not on the map`;
+  if (p.loc.kind !== 'hex' && !(p.loc.kind === 'aboard' && prcVehicleOf(env, p))) return `${unit} is not on the map`;
   if (isVehicleDef(defOf(env, p)) || !kindOf(env, p)) return 'Only Personnel may Throw a DC (ASLRB A23.6)';
+  // Aboard a vehicle: a Passenger, or a sidecar's Rider, as its other fire allows (D6.1, D6.22, D15.6, D6.61).
+  if (p.loc.kind === 'aboard') {
+    const dcId = dc ?? swHeldBy(env.state, unit).find((w) => isDc(env, w.id))?.id;
+    const aboard = prcFireRefusal(env, unit, mode, dcId, { anyTarget: true });
+    if (aboard) return aboard;
+  }
   if (isPrisoner(p)) return 'A prisoner may use no SW (ASLRB A20.5)';
   if (isUnarmedDef(env, p)) return 'An Unarmed unit may use no SW (ASLRB A20.551)';
   if (isBroken(p) && p.tags['berserk'] !== true) return `${unit} is not in Good Order: only an unpinned, Good Order (or berserk) unit may Throw a DC (ASLRB A23.6)`;
@@ -233,7 +271,7 @@ export function dcThrowIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireM
   if (dc.side !== side) return `${dcId} is not yours`;
   if (decl.mol !== undefined || decl.spray !== undefined || decl.fireLane?.length || decl.snap || Object.keys(decl.mgHelpers ?? {}).length) return 'A Thrown DC is one attack of its own (ASLRB A23.1)';
   if ((decl.directors ?? []).length || decl.director !== undefined) return 'Leadership does not modify a DC attack (ASLRB A23.1)';
-  const why = dcThrowerIllegal(env, thrower, mode, side);
+  const why = dcThrowerIllegal(env, thrower, mode, side, dcId);
   if (why) return why;
   const from = locOf(env.state, pieceOf(env, thrower))!;
   let bypass = false;
@@ -241,11 +279,25 @@ export function dcThrowIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireM
     const v = env.state.pieces[decl.vsVehicle];
     // Only an AFV the thrower's side sees is named (A23.5 "predesignated"); any other id names nothing, so no secret is told.
     const vLoc = v ? locOf(env.state, v) : null;
-    if (!v || v.side === side || vLoc !== decl.target || !isVehicleDef(defOf(env, v)) || isWreck(v) || !isVisibleTo(env, v, side)) return 'The predesignated vehicle is not in the target Location';
+    // A non-burning wreck of either side may be named too (D10.1, `fire.wreckTarget`).
+    if (!v || vLoc !== decl.target || !isVehicleDef(defOf(env, v)) || !isVisibleTo(env, v, side) || (isWreck(v) ? !env.query('fire.wreckTarget', { piece: v.id }, false) : v.side === side)) return 'The predesignated vehicle is not in the target Location';
     if (vehicle(env, v)?.unarmored) return 'Only an AFV is predesignated as a DC\'s target (ASLRB A23.5): Throw the DC at the Location';
     bypass = decl.target === from && env.query('dc.bypassSameLocation', { vehicle: v.id, loc: from }, false);
+    // D7.22: Thrown at the vehicle in the thrower's own Location as Non-CC Reaction Fire against its Overrun.
+    if (decl.target === from && !bypass) {
+      const o = reactionOvr(env);
+      if (o && o.vehicle === v.id && o.loc === from) return null;
+    }
   }
   return dcThrowTargetIllegal(env, from, decl.target, bypass);
+}
+
+/** The hex a DC holder would Throw from: its own on the map, or its vehicle's when aboard (a Passenger or Rider); else null. */
+function throwerHex(env: QueryEnv, p: Piece): string | null {
+  if (p.loc.kind === 'hex') return p.loc.hex;
+  if (p.loc.kind !== 'aboard' || !prcVehicleOf(env, p)) return null;
+  const loc = locOf(env.state, p);
+  return loc ? hexOfLoc(loc) : null;
 }
 
 /**
@@ -260,10 +312,14 @@ export function dcThrowDeclarations(env: QueryEnv, stack: PieceId[], target: Loc
   let afvs: PieceId[] | null = null;
   for (const id of [...stack].sort()) {
     const p = env.state.pieces[id];
-    if (!p || p.side !== side || p.loc.kind !== 'hex' || !kindOf(env, p) || map.distance(p.loc.hex, hexOfLoc(target)) > 1) continue;
+    const at = p && p.side === side && kindOf(env, p) ? throwerHex(env, p) : null;
+    if (!p || !at || map.distance(at, hexOfLoc(target)) > 1) continue;
     for (const w of swHeldBy(env.state, p.id).filter((s) => isDc(env, s.id)).sort((a, b) => (a.id < b.id ? -1 : 1))) {
-      afvs ??= unitsAt(env, target)
-        .filter((v) => v.side !== side && isVehicleDef(defOf(env, v)) && !isWreck(v) && !vehicle(env, v)?.unarmored && isVisibleTo(env, v, side))
+      afvs ??= [
+        ...unitsAt(env, target).filter((v) => v.side !== side && isVehicleDef(defOf(env, v)) && !isWreck(v) && !vehicle(env, v)?.unarmored && isVisibleTo(env, v, side)),
+        // A non-burning wreck there, of either side (D10.1).
+        ...vehiclesAt(env, target).filter((v) => isWreck(v) && !vehicle(env, v)?.unarmored && env.query('fire.wreckTarget', { piece: v.id }, false)),
+      ]
         .map((v) => v.id)
         .sort();
       out.push({ units: [], sw: [w.id], target, dcThrow: p.id }, ...afvs.map((v) => ({ units: [], sw: [w.id], target, dcThrow: p.id, vsVehicle: v })));
@@ -293,7 +349,8 @@ export function dcThrowerChoices(env: QueryEnv, target: LocId, mode: FireMode, s
   const map = statics(env).map;
   const out: DcThrowerChoice[] = [];
   for (const p of Object.values(env.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    if (p.side !== side || p.loc.kind !== 'hex' || !kindOf(env, p) || map.distance(p.loc.hex, hexOfLoc(target)) > 1) continue;
+    const at = p.side === side && kindOf(env, p) ? throwerHex(env, p) : null;
+    if (!at || map.distance(at, hexOfLoc(target)) > 1) continue;
     for (const w of swHeldBy(env.state, p.id).filter((s) => isDc(env, s.id)).sort((a, b) => (a.id < b.id ? -1 : 1))) {
       const decl: FireDeclaration = { units: [], sw: [w.id], target, dcThrow: p.id, ...(opts.vehicle !== undefined ? { vsVehicle: opts.vehicle } : {}) };
       const why = env.query('fire.illegal', { decl, mode, side, ...(opts.moving ? { moving: opts.moving } : {}) }, null);
@@ -433,7 +490,7 @@ function positionDr(ctx: Ctx, decl: FireDeclaration, mode: FireMode, side: SideI
   const same = vHex === fromHex;
   // "If Thrown ... from within the same hex, the Target Facing is Rear; otherwise it is the hexside through which it was
   // Thrown" (A23.5, D3.2).
-  const facing: Facing = same ? 'rear' : facingOf(map.hex(vHex)!.cube, (v.tags['vca'] as number | undefined) ?? 0, map.hex(fromHex)!.cube, d.af.hull);
+  const facing: Facing = same ? 'rear' : ctx.query('vehicle.hitFacing', { vehicle: v.id, from: fromHex, location: 'hull' }, facingOf(map.hex(vHex)!.cube, (v.tags['vca'] as number | undefined) ?? 0, map.hex(fromHex)!.cube, d.af.hull));
   const explain: { id: string; label?: string }[] = [];
   let drm = 0;
   const add = (id: string, label: string, n: number) => {
@@ -479,10 +536,16 @@ function positionDr(ctx: Ctx, decl: FireDeclaration, mode: FireMode, side: SideI
     const result = dr === 12 ? 'dud' : dr < finalTk ? 'kill' : dr === finalTk || dr === finalTk + 1 ? (location === 'hull' ? 'immobilized' : 'shock') : 'none';
     ctx.emit('sk3.toKill', { weapon: dcId, target: v.id, ammo: 'DC', ch: false, location, facing, af, tk: DC_TK, modifiedTk, finalTk, dr: tkRoll.dice as [number, number], result, thrown: true });
     const by = `Thrown DC (${location} ${facing}, TK ${finalTk}, DR ${dr})`;
-    if (result === 'kill') applyVehicleEffect(ctx, v.id, 'wreck', by);
+    if (result === 'kill')
+      applyVehicleEffect(ctx, v.id, 'wreck', by, {
+        repeat: (c, afv, extra) => dcRepeatOnAfv(c, { dc: dcId, from: fromHex, fromLoc: from, sameHex: same, posDice: roll.dice as [number, number], firerDrm: isCx(pieceOf(ctx, thrower)) ? 1 : 0, tkDice: tkRoll.dice as [number, number], thrown: true, afph }, afv, extra),
+      });
     else if (result === 'immobilized') applyVehicleEffect(ctx, v.id, 'immobilized', by);
     else if (result === 'shock') applyVehicleEffect(ctx, v.id, 'shock', by);
     if (result === 'dud') ctx.emit(DC_MALFUNCTION_EVENT, { dc: dcId, thrower, target: decl.target, dr: tkRoll.dice as [number, number], x: 12, on: 'toKill' } satisfies DcMalfunctionEvent);
+    // The Specific Collateral Attack on its Vulnerable PRC with the To Kill DR (D.8A; D.8 table notes 6, 7).
+    const prcColumn = iftColumn(ctx, sw(ctx, pieceOf(ctx, dcId))?.fp ?? 0);
+    if (result !== 'kill' && result !== 'dud' && prcColumn !== null) prcCollateral(ctx, { vehicle: v.id, column: prcColumn, originalDr: dr, kind: 'specific', reason: 'Specific Collateral Attack (Thrown DC, ASLRB D.8A)', out: results });
     return { dud: result === 'dud', residual: result === 'dud' ? null : { attack: residualAttack, column: iftColumn(ctx, attackFp(ctx, residualAttack)), drmRes: ctx.explain('fire.drm', { attack: residualAttack }, 0), dud: false }, dice: roll.dice as [number, number] };
   }
   // 9-11: a Specific Collateral Attack on the Vulnerable PRC by a new DR, on the DC's 30 FP with the CE DRM only (C7.346);
@@ -496,21 +559,26 @@ function positionDr(ctx: Ctx, decl: FireDeclaration, mode: FireMode, side: SideI
     return { dud: true, residual: null, dice: roll.dice as [number, number] };
   }
   const ce = isCe(v);
-  const res: IftResult = column === null || !ce ? { kind: 'none' } : statics(ctx).tables.ift(column, crewRoll.total + d.ceDrm);
+  // The CE DRM of the Target Facing the DC was Thrown through (D5.31).
+  const ceDrm = ceDrmOf(ctx, v.id, { facing });
+  const res: IftResult = column === null || !ce ? { kind: 'none' } : statics(ctx).tables.ift(column, crewRoll.total + ceDrm);
   ctx.emit('sk1.fire.attack', {
     attack: { mode, target: decl.target, parts: [dcId], dcThrown: { thrower, loc: 'target' } },
     fp: def.fp,
     column,
     dr: crewRoll.dice as [number, number],
-    drm: ce ? d.ceDrm : 0,
+    drm: ce ? ceDrm : 0,
     cowered: false,
-    explain: [{ id: 'sk3.dc.crew', label: ce ? `DC ${def.fp} FP on the CE crew` : 'Buttoned Up: no Vulnerable PRC to affect (ASLRB C7.346)' }, ...(ce ? [{ id: 'sk3.ce', label: `+${d.ceDrm} Crew Exposed` }] : [])],
+    explain: [{ id: 'sk3.dc.crew', label: ce ? `DC ${def.fp} FP on the CE crew` : 'Buttoned Up: no Vulnerable PRC to affect (ASLRB C7.346)' }, ...(ce ? [{ id: 'sk3.ce', label: `+${ceDrm} Crew Exposed` }] : [])],
   });
   if (ce) {
-    ctx.emit('sk1.fire.result', { unit: v.id, result: res, finalDr: crewRoll.total + d.ceDrm });
+    ctx.emit('sk1.fire.result', { unit: v.id, result: res, finalDr: crewRoll.total + ceDrm });
     results[v.id] = res;
-    crewTakesResult(ctx, v.id, res, 'Thrown DC on the CE crew');
   }
+  // Its Passengers and Riders, with the same new DR (D.8A), before the crew's result: the crew's Stun or Recall from this
+  // attack does not take it from them (D.8).
+  if (column !== null) prcCollateral(ctx, { vehicle: v.id, column, originalDr: crewRoll.total, kind: 'specific', reason: 'Specific Collateral Attack (Thrown DC, ASLRB D.8A)', out: results });
+  if (ce) crewTakesResult(ctx, v.id, res, 'Thrown DC on the CE crew');
   return { dud: false, residual: { attack: residualAttack, column: iftColumn(ctx, attackFp(ctx, residualAttack)), drmRes: ctx.explain('fire.drm', { attack: residualAttack }, 0), dud: false }, dice: roll.dice as [number, number] };
 }
 
@@ -534,6 +602,7 @@ export function resolveThrownDc(ctx: Ctx, decl: FireDeclaration, mode: FireMode,
     afph,
     throwerAttack: !spared,
     ...(spared ? { throwerSpared: 'Thrown from two or more levels above the target (ASLRB A23.6)' } : {}),
+    ...(dcThrownFromMoving(ctx, thrower) ? { moving: true as const } : {}),
   } satisfies DcThrowEvent);
   const results: Record<PieceId, IftResult> = {};
   const done: LocAttack[] = [];
@@ -557,8 +626,13 @@ export function resolveThrownDc(ctx: Ctx, decl: FireDeclaration, mode: FireMode,
   }
   // The Thrower's Location, by a second DR that never malfunctions (A23.4 EXC), unless the DC failed to detonate.
   if (!dud && !spared) {
-    const r = iftAttack(ctx, { ...atThrower, targets: targetsOf(ctx, from, side, 'thrower') }, mode, x, false, `Thrown DC attack on the Thrower's Location ${from}`, results);
+    // A23.6: "A DC Thrown from an AFV does not affect it, but does attack any Vulnerable PRC of that AFV".
+    const afv = thrownFromAfv(ctx, thrower);
+    const targets = targetsOf(ctx, from, side, 'thrower').filter((u) => u !== afv?.id);
+    const r = iftAttack(ctx, { ...atThrower, targets }, mode, x, false, `Thrown DC attack on the Thrower's Location ${from}`, results);
     done.push(r);
+    if (afv && r.column !== null && ctx.state.pieces[afv.id]?.loc.kind === 'hex')
+      prcCollateral(ctx, { vehicle: afv.id, column: r.column, originalDr: r.dice[0] + r.dice[1], finalDr: r.dice[0] + r.dice[1] + r.drmRes.value, kind: 'general', attack: { ...atThrower, targets: [afv.id] }, reason: 'A DC Thrown from an AFV attacks its Vulnerable PRC, not the AFV (ASLRB A23.6)', out: results });
   }
   // Residual FP in Defensive First Fire, in each Location attacked (Q&A [K33] to A8.2 & A23.6).
   const { residualFp } = leaveResidual(ctx, decl, mode, done.map((d) => ({ attack: d.attack, column: d.column ?? iftColumn(ctx, attackFp(ctx, d.attack)), drmRes: d.drmRes })), [], [], 0);
@@ -580,23 +654,31 @@ export const aslDcThrownModule: RuleModule = {
 
     r.contribute({ id: 'asl.dcThrown.illegal', query: 'fire.dcThrowIllegal', layer: 0, ref: 'ASLRB A23.6, A23.61, A23.63', apply: (_v, { decl, mode, side }, env) => dcThrowIllegal(env, decl, mode, side) });
 
+    // A13.4 "Cavalry cannot use SW [EXC: MOL (22.6); Thrown DC (23.6)]": the Cavalry SW bar never refuses a Thrown DC.
+    r.suppress<'fire.illegal'>({ id: 'asl.dcThrown.cavalry', query: 'fire.illegal', target: 'asl.cav.noSw', ref: 'ASLRB A13.4', when: ({ decl }) => decl.dcThrow !== undefined });
+    // A DC explodes with 30 FP and "is not subject to FP modification" (A23.1); Thrown, it "is resolved immediately on the 30 FP
+    // column" (A23.6). Its thrower's Mounted Fire, Motion or Bounding First Fire halving (A13.4, D6.1, D6.22, D2.42, D6.63) is
+    // not applied to it: Cavalry and a non-stopped/Motion vehicle pay the +3/+4 DRM instead (A23.6). Only the Area Fire of
+    // concealment (A23.1) and of a Position DR of 12 or more (C7.346) halve it.
+    for (const target of ['asl.cav.mountedFire', 'asl.prcFire.mounted', 'asl.prcFire.riderMoved', 'asl.prcFire.motion', 'asl.prcFire.bff'])
+      r.suppress<'fire.partFp'>({ id: `asl.dcThrown.fullFp.${target}`, query: 'fire.partFp', target, ref: 'ASLRB A23.1, A23.6', when: ({ part }, env) => part.kind === 'sw' && isDc(env, part.piece) });
     // The +2 / +3 and the AFPh's +1 (A23.6, A23.62); never on the Area Fire attack a Position DR of 12 calls for (A23.6 EXC).
     const position = (a: FireAttackCtx) => a.dcThrown?.position === true;
     r.contribute({
       id: THROWN_TARGET,
       query: 'fire.drm',
       ref: 'ASLRB A23.6',
-      label: '+2 Thrown DC (ASLRB A23.6)',
+      label: ({ attack }, env) => (dcThrownFromMoving(env, attack.dcThrown?.thrower) ? '+3 Thrown DC from a non-stopped/Motion vehicle or by Cavalry (ASLRB A23.6)' : '+2 Thrown DC (ASLRB A23.6)'),
       when: ({ attack }) => attack.dcThrown?.loc === 'target' && !position(attack),
-      apply: (v) => v + 2,
+      apply: (v, { attack }, env) => v + (dcThrownFromMoving(env, attack.dcThrown?.thrower) ? 3 : 2),
     });
     r.contribute({
       id: THROWN_THROWER,
       query: 'fire.drm',
       ref: 'ASLRB A23.6',
-      label: '+3 the Thrower\'s Location (ASLRB A23.6)',
+      label: ({ attack }, env) => (dcThrownFromMoving(env, attack.dcThrown?.thrower) ? '+4 the Thrower\'s Location, Thrown from a non-stopped/Motion vehicle or by Cavalry (ASLRB A23.6)' : '+3 the Thrower\'s Location (ASLRB A23.6)'),
       when: ({ attack }) => attack.dcThrown?.loc === 'thrower',
-      apply: (v) => v + 3,
+      apply: (v, { attack }, env) => v + (dcThrownFromMoving(env, attack.dcThrown?.thrower) ? 4 : 3),
     });
     r.contribute({
       id: THROWN_AFPH,
@@ -623,7 +705,14 @@ export const aslDcThrownModule: RuleModule = {
     r.suppress<'fire.drm'>({ id: 'asl.dcThrown.noSnow', query: 'fire.drm', target: 'sk1.weather.fallingSnow', ref: 'ASLRB A23.1', label: 'a DC: no LOS Hindrance (ASLRB A23.1)', when: ({ attack }) => !!attack.dcThrown });
 
     // The Thrown DC's Position DRM (C7.346): "+2 Thrown DC" and "+1 Thrown DC in AFPh (not as Opportunity Fire)".
-    r.contribute({ id: 'asl.dc.position.thrown', query: 'dc.position.drm', ref: 'ASLRB C7.346, A23.6', label: '+2 Thrown DC (ASLRB C7.346)', when: ({ thrown }) => !!thrown, apply: (v) => v + 2 });
+    r.contribute({
+      id: 'asl.dc.position.thrown',
+      query: 'dc.position.drm',
+      ref: 'ASLRB C7.346, A23.6',
+      label: ({ dc }, env) => (dcThrownFromMoving(env, holderOf(env, dc)) ? '+3 Thrown DC from a non-stopped/Motion vehicle or by Cavalry (ASLRB C7.346, A23.6)' : '+2 Thrown DC (ASLRB C7.346)'),
+      when: ({ thrown }) => !!thrown,
+      apply: (v, { dc }, env) => v + (dcThrownFromMoving(env, holderOf(env, dc)) ? 3 : 2),
+    });
     r.contribute({ id: 'asl.dc.position.thrownAfph', query: 'dc.position.drm', ref: 'ASLRB C7.346, A23.62', label: '+1 Thrown in the AFPh (ASLRB C7.346, A23.62)', when: ({ thrown, afph }) => !!thrown && !!afph, apply: (v) => v + 1 });
 
     // The Throws a stack could make, for the legal lists and the Defensive First Fire offer (`simpleDeclarations`).

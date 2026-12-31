@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { recordingLoader, storedRecording, reconstructRecording, type RecordingRuntime, type RecordingStep } from '@asl/content';
+import { RUNTIME_MANIFEST as manifest, recordingLoader, runtimeFile, storedRecording, reconstructRecording, type RecordingRuntime, type RecordingStep } from '@asl/content';
 import type { Action } from '@asl/engine';
 import type { MatchDoc } from '@asl/platform';
-import manifest from '../../../runtime-archive/manifest.json';
 
 /**
  * Where a runtime's module may be, in order: beside the bundle (functions/lib/runtimes, copied there by build.mjs), then the
@@ -11,7 +10,8 @@ import manifest from '../../../runtime-archive/manifest.json';
  * (functions/src/lib, for source-based admin tools and tests).
  */
 export function runtimeFiles(id: string, base: string | URL = import.meta.url): URL[] {
-  return [new URL(`./runtimes/${id}.mjs`, base), new URL(`../../runtime-archive/${id}.mjs`, base), new URL(`../../../runtime-archive/${id}.mjs`, base)];
+  const file = runtimeFile(id);
+  return [new URL(`./runtimes/${file}`, base), new URL(`../../runtime-archive/${file}`, base), new URL(`../../../runtime-archive/${file}`, base)];
 }
 
 /** A runtime module's bytes from the first of its places that holds it. */

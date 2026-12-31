@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameEvent, GameState, PieceId, RuleModule } from '@asl/engine';
 import {
   CAPTURE_VOID_EVENT,
+  INTEGRITY_BASE_EVENT,
   INTEGRITY_EXT,
   SURRENDER_REFUSED_EVENT,
   aslCoreModules,
@@ -30,6 +31,7 @@ import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
 import { P as MP, currentElr, eliminate, type CasualtyFn } from '../../src/sk1/morale';
+import { forceAbandon } from '../../src/asl/crewCarryover';
 import { COUNTERS, act, makeEngine, type PieceSpec } from '../fixtures';
 
 /*
@@ -58,6 +60,7 @@ const COUNTERS_BI: Record<string, CounterDef> = {
   ...bpv('ge.447', 7),
   ...bpv('ge.247', 4),
   ...bpv('ge.237', 3),
+  'ru.127c': { id: 'ru.127c', nationality: 'ru', kind: 'crew', quality: 'E', fp: 1, range: 2, morale: 7, brokenMorale: 7, selfRally: true, assaultFire: false, elrExempt: true, bpv: 5 } as CounterDef,
   'ru.228c': { id: 'ru.228c', nationality: 'ru', kind: 'crew', quality: 'E', fp: 2, range: 2, morale: 8, brokenMorale: 8, selfRally: true, assaultFire: false, elrExempt: true, bpv: 6 } as CounterDef,
   // An underlined squad (A1.23) of Morale 7, to fail by more than an ELR of 4.
   'ru.737u': { id: 'ru.737u', nationality: 'ru', kind: 'squad', quality: 'E', fp: 7, range: 3, morale: 7, brokenMorale: 7, selfRally: false, assaultFire: true, elrExempt: true, reducesTo: 'ru.337hu', bpv: 14 } as CounterDef,
@@ -100,6 +103,7 @@ const TEST: RuleModule = {
       eliminate(ctx, a['unit'] as PieceId, 'No Quarter');
     });
     on('test.harden', (ctx, a) => battleHarden(ctx, a['unit'] as PieceId));
+    on('test.bail', (ctx, a) => void forceAbandon(ctx, a['unit'] as PieceId, 'rout'));
   },
 };
 
@@ -174,6 +178,21 @@ describe('A16.11: what the tally counts', () => {
     expect(rec(engine, s).tally).toBe(0);
     s = act(engine, s, { type: 'test.kill', unit: 'c' }).state;
     expect(rec(engine, s).tally).toBe(6);
+  });
+
+  it('A16.11 with its Q&A: an inherent crew adds nothing until it takes counter form; its dismounted counter is no reinforcement, and adds its BPV (5) when eliminated', () => {
+    const { engine, state } = game([ru('v', 'ru.T34', 'uJ3'), ru('w', 'ru.T34', 'uJ2')]);
+    // The T-34's inherent crew lost with it: nothing.
+    let s = act(engine, state, { type: 'test.kill', unit: 'w' }).state;
+    expect(rec(engine, s).tally).toBe(0);
+    const out = act(engine, s, { type: 'test.bail', unit: 'v' });
+    s = out.state;
+    const crew = Object.values(s.pieces).find((p) => p.defId === 'ru.127c')!;
+    expect(crew).toBeDefined();
+    expect(ev(out.events, INTEGRITY_BASE_EVENT)).toEqual([]);
+    expect(rec(engine, s).base).toBe(9);
+    s = act(engine, s, { type: 'test.kill', unit: crew.id }).state;
+    expect(rec(engine, s).tally).toBe(5);
   });
 
   it('a prisoner counts once, at capture; its massacre or elimination adds nothing, nor does its escape restore it', () => {

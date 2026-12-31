@@ -9,6 +9,8 @@ vi.mock('../../runtime-archive/manifest.json', async (importOriginal) => {
   const real = await importOriginal<{ default: typeof manifest }>();
   return { default: { ...real.default, currentId: real.default.baselineId } };
 });
+// ... with none of a deployment's private runtimes yet.
+vi.mock('../../packages/content/src/commercial/runtimes', () => ({ PRIVATE_RUNTIMES: null }));
 
 function database() {
   const match: Record<string, unknown> = { status: 'active', scenarioId: 'lma-9', balance: [], seed: 'bootstrap-test', mode: 'computer' };

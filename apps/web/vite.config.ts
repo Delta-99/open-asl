@@ -20,7 +20,7 @@ const emulator = (port: number, rewrite?: (p: string) => string) => ({
 // are served at the same paths the app uses in production, ahead of the committed art in art/.
 // Nothing else in assets-local/ (the rulebook, the video kit) is reachable.
 const LOCAL_ASSETS = fileURLToPath(new URL('../../assets-local', import.meta.url));
-const LOCAL_DIRS = ['scenarios', 'audio', 'boards', 'counters', 'markers'];
+const LOCAL_DIRS = ['scenarios', 'products', 'audio', 'boards', 'counters', 'markers'];
 const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
   '.svg': 'image/svg+xml', '.json': 'application/json', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
@@ -101,9 +101,10 @@ export default defineConfig({
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const id = /^\/runtimes\/([a-f0-9]{64})\.mjs$/.exec((req.url ?? '').split('?')[0] ?? '')?.[1];
-        if (!id) return next();
-        const file = fileURLToPath(new URL(`../../runtime-archive/${id}.mjs`, import.meta.url));
+        // A deployment's private runtimes sit in their own folder (runtime-archive/commercial).
+        const path = /^\/runtimes\/((?:commercial\/)?[a-f0-9]{64}\.mjs)$/.exec((req.url ?? '').split('?')[0] ?? '')?.[1];
+        if (!path) return next();
+        const file = fileURLToPath(new URL(`../../runtime-archive/${path}`, import.meta.url));
         if (!existsSync(file)) { res.statusCode = 404; res.end(); return; }
         res.setHeader('Content-Type', 'text/javascript');
         createReadStream(file).pipe(res);

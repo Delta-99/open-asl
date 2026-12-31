@@ -12,7 +12,11 @@ import { declineSniperChecks, testFire } from './helpers';
  * Board z, open ground. A test action starts an effective Russian Sniper attack from P5: the Random Location DR (white 3,
  * coloured 4) takes it three hexes south, to P8, where a German truck stands.
  */
-const TRUCK: CounterDef = { id: 'ge.opel', nationality: 'ge', name: 'Opel 6700', kind: 'vehicle', tracked: false, movementType: 'truck', mp: 28, groundPressure: 'normal', unarmored: true, af: { hull: { front: 0, side: 0, rear: 0 }, turret: { front: 0, side: 0, rear: 0 } }, turret: 'NT', targetSize: 'normal', mg: {}, cs: 8, csPassengersOnly: true, ceDrm: 0, crewMorale: 7, cvp: 0, pp: 21, tow: 7 } as CounterDef;
+const UNARMED: CounterDef = { id: 'ge.opel', nationality: 'ge', name: 'Opel 6700', kind: 'vehicle', tracked: false, movementType: 'truck', mp: 28, groundPressure: 'normal', unarmored: true, af: { hull: { front: 0, side: 0, rear: 0 }, turret: { front: 0, side: 0, rear: 0 } }, turret: 'NT', targetSize: 'normal', mg: {}, cs: 8, csPassengersOnly: true, ceDrm: 0, crewMorale: 7, cvp: 0, pp: 21, tow: 7 } as CounterDef;
+/** The German vehicular crew counter (A1.123), for a crew that takes counter form. */
+const GE_CREW: CounterDef = { id: 'ge.128c', nationality: 'ge', kind: 'crew', quality: 'E', fp: 1, range: 2, morale: 8, brokenMorale: 8, selfRally: true, assaultFire: false, elrExempt: true } as CounterDef;
+/** An armed truck (an AAMG): an Inherent crew (ASLRB D5.1), which the unarmed Opel, manned only by its Driver, lacks. */
+const TRUCK: CounterDef = { ...UNARMED, id: 'ge.armedTruck', name: 'armed truck', mg: { aamg: 2 } } as CounterDef;
 const ASL: RuleModule[] = [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...aslCoreModules, ...aslConcealmentModules];
 const SIDES: Partial<ScenarioDef> = {
   firstSide: 'ge',
@@ -41,10 +45,10 @@ const testSniper: RuleModule = {
   },
 };
 const WATCH: PieceSpec = { id: 'rw', def: 'ru.447', side: 'ru', hex: 'zA1' };
-const truck = (tags: Record<string, unknown> = {}): PieceSpec => ({ id: 'tr', def: 'ge.opel', side: 'ge', hex: 'zP8', tags: { vca: 0, ...tags } });
+const truck = (tags: Record<string, unknown> = {}, def = 'ge.armedTruck'): PieceSpec => ({ id: 'tr', def, side: 'ge', hex: 'zP8', tags: { vca: 0, ...tags } });
 const hsAboard: PieceSpec = { id: 'h', def: 'ge.247', side: 'ge', aboard: 'tr' };
 function bed(pieces: PieceSpec[], dice: number[] = [3, 4]) {
-  return makeEngine({ board: 'z', scenario: SIDES, modules: ASL, extra: [testFire, testSniper], startPhase: 'PFPh', counters: { 'ge.opel': TRUCK }, dice: [...dice, ...Array(80).fill(6)], seed: 'sniper-unarmored', pieces }) as { engine: Engine; state: GameState };
+  return makeEngine({ board: 'z', scenario: SIDES, modules: ASL, extra: [testFire, testSniper], startPhase: 'PFPh', counters: { [TRUCK.id]: TRUCK, [UNARMED.id]: UNARMED, [GE_CREW.id]: GE_CREW }, dice: [...dice, ...Array(80).fill(6)], seed: 'sniper-unarmored', pieces }) as { engine: Engine; state: GameState };
 }
 const of = (events: GameEvent[], type: string) => events.filter((e) => e.type === type).map((e) => e.payload as Record<string, unknown>);
 const snipe = (engine: Engine, state: GameState, dr: number) => declineSniperChecks(engine, act(engine, state, { type: 'test.sniper', dr }));
@@ -67,6 +71,13 @@ describe('A14.22, A14.33: the targets an unarmored vehicle gives', () => {
   it('the vehicle, its Inherent crew and each Passenger are possible targets of their own', () => {
     const { engine, state } = bed([WATCH, truck(), hsAboard]);
     expect(locationTargets(engine.env(state), 'ru', 'zP8')).toEqual(['h', 'tr', 'vc:tr']);
+  });
+
+  it('D5.1: an unarmed truck\'s Inherent Driver is no crew: the truck and its Passenger are targets, never a crew', () => {
+    const { engine, state } = bed([WATCH, truck({}, 'ge.opel'), hsAboard]);
+    expect(locationTargets(engine.env(state), 'ru', 'zP8')).toEqual(['h', 'tr']);
+    const empty = bed([WATCH, truck({}, 'ge.opel')]);
+    expect(locationTargets(empty.engine.env(empty.state), 'ru', 'zP8')).toEqual([]);
   });
 
   it('an empty Abandoned unarmored vehicle is no target (it has no PRC); a crewed empty one is, with its crew', () => {
@@ -104,15 +115,17 @@ describe('A14.3, A14.33: the effects', () => {
     expect(t.state.pieces['tr']!.tags['immob']).toBeUndefined();
   });
 
-  it('dr 1 breaks the Inherent crew (as a failed MC: Stunned); dr 2 pins it (as a pin: Buttoned Up)', () => {
+  it('dr 1 breaks the Inherent crew inside the truck (D5.311, no Stun); dr 2 pins it (A7.82)', () => {
     const a = bed([WATCH, truck(), hsAboard]);
     const t = choose(a.engine, snipe(a.engine, a.state, 1).state, 'vc:tr');
     expect(result(t.events)[0]).toMatchObject({ target: 'vc:tr', effect: 'crewBroken', unit: 'tr' });
-    expect(t.state.pieces['tr']!.tags['stun']).toBe('fresh');
+    expect(t.state.pieces['tr']!.tags['crewBroken']).toBe(true);
+    expect(t.state.pieces['tr']!.tags['stun']).toBeUndefined();
     expect(t.state.pieces['tr']!.tags['immob']).toBeUndefined();
     const b = bed([WATCH, truck(), hsAboard]);
     const u = choose(b.engine, snipe(b.engine, b.state, 2).state, 'vc:tr');
     expect(result(u.events)[0]).toMatchObject({ target: 'vc:tr', effect: 'crewPinned' });
+    expect(u.state.pieces['tr']!.tags['otPinned']).toBe(true);
     expect(u.state.pieces['tr']!.tags['stun']).toBeUndefined();
   });
 
@@ -134,23 +147,54 @@ describe('A14.3, A14.33: the effects', () => {
 });
 
 describe('A14.33 across Player Turns', () => {
-  it('the crew broken by a Sniper is Stunned this Player Turn, carries the +1 after it, and the truck moves in its next MPh', () => {
+  it('the crew broken by a Sniper routs out beneath the truck at the RtPh (D5.311): the truck is Abandoned and no longer a crew target', () => {
     const { engine, state } = bed([WATCH, truck(), hsAboard]);
     let s = choose(engine, snipe(engine, state, 1).state, 'vc:tr').state;
-    expect(s.pieces['tr']!.tags['stun']).toBe('fresh');
+    expect(s.pieces['tr']!.tags['crewBroken']).toBe(true);
     s = advanceTo(engine, s, 'MPh', 'ge');
-    expect(s.pieces['tr']!.tags['stun']).toBe('plus1');
-    expect(engine.legalActions(s, 'ge').some((a) => a.type === 'vmove.start' && (a as { vehicle?: string }).vehicle === 'tr')).toBe(true);
-    expect(locationTargets(engine.env(s), 'ru', 'zP8')).toEqual(['h', 'tr', 'vc:tr']);
+    expect(s.pieces['tr']!.tags['crewBroken']).toBeUndefined();
+    expect(s.pieces['tr']!.tags['abandoned']).toBe(true);
+    const crew = Object.values(s.pieces).find((p) => p.defId === 'ge.128c' && p.loc.kind === 'hex')!;
+    expect(crew.loc).toMatchObject({ kind: 'hex', hex: 'zP8' });
+    expect(crew.tags['broken']).toBe(true);
+    expect(engine.legalActions(s, 'ge').some((a) => a.type === 'vmove.start' && (a as { vehicle?: string }).vehicle === 'tr')).toBe(false);
+    expect(locationTargets(engine.env(s), 'ru', 'zP8')).toEqual(['h', 'tr', crew.id].sort());
   });
 
   it('the immobilized truck keeps its marker into the next Player Turn and stays a target', () => {
     const { engine, state } = bed([WATCH, truck(), hsAboard]);
     let s = choose(engine, snipe(engine, state, 1).state, 'tr').state;
-    // Its crew's Immobilization TC (D5.5) is failed on the 6s that follow: Abandoned, so no Inherent crew target is left.
+    // Its crew's Immobilization TC (D5.5) is failed on the 6s that follow: Abandoned, so no Inherent crew target is left;
+    // the crew is a target of its own beneath the truck.
     expect(s.pieces['tr']!.tags['abandoned']).toBe(true);
+    const crew = Object.values(s.pieces).find((p) => p.defId === 'ge.128c' && p.loc.kind === 'hex')!;
     s = advanceTo(engine, s, 'PFPh', 'ru');
     expect(s.pieces['tr']!.tags['immob']).toBe(true);
-    expect(locationTargets(engine.env(s), 'ru', 'zP8')).toEqual(['h', 'tr']);
+    expect(locationTargets(engine.env(s), 'ru', 'zP8')).toEqual([crew.id, 'h', 'tr'].sort());
+  });
+});
+
+describe('A14.22, A14.3: the crew of a Partially Armored AFV (ASLRB D1.22)', () => {
+  // A Marder III(t)H-like ★T AFV, Buttoned Up, in the truck's place.
+  const PA: CounterDef = { id: 'ge.testPa', name: 'Marder III(t)H', nationality: 'ge', kind: 'vehicle', tracked: true, mp: 11, groundPressure: 'normal', af: { hull: { front: 4, side: 1, rear: 1 }, turret: { front: 3, side: 1, rear: 1 } }, turret: 'NT', targetSize: 'normal', openTopped: true, ma: { type: 'AT', caliber: 75, barrel: 'L', rof: 1, ammo: { he: true, ap: true } }, mg: {}, partiallyArmored: 'turretRear', ceDrm: 3, crewMorale: 8, cvp: 0 } as CounterDef;
+  const paBed = (tags: Record<string, unknown> = {}) =>
+    makeEngine({ board: 'z', scenario: SIDES, modules: ASL, extra: [testFire, testSniper], startPhase: 'PFPh', counters: { [PA.id]: PA }, dice: [3, 4, ...Array(80).fill(6)], seed: 'sniper-pa', pieces: [WATCH, { id: 'pa', def: PA.id, side: 'ge', hex: 'zP8', tags: { vca: 0, ca: 0, ...tags } }] }) as { engine: Engine; state: GameState };
+
+  it('Buttoned Up, from any direction, its crew is a target ("occupy a Partially Armored AFV"); an Abandoned one is none', () => {
+    const { engine, state } = paBed();
+    expect(locationTargets(engine.env(state), 'ru', 'zP8')).toEqual(['pa']);
+    const gone = paBed({ abandoned: true });
+    expect(locationTargets(gone.engine.env(gone.state), 'ru', 'zP8')).toEqual([]);
+  });
+
+  it('dr 1 breaks its Inherent crew, dr 2 pins it, as an unarmored vehicle\'s (A14.3); play goes on into the next Game Turn', () => {
+    const a = paBed();
+    const t = snipe(a.engine, a.state, 1);
+    expect(result(t.events)[0]).toMatchObject({ target: 'pa', effect: 'crewBroken', unit: 'pa' });
+    const b = paBed();
+    const u = snipe(b.engine, b.state, 2);
+    expect(result(u.events)[0]).toMatchObject({ target: 'pa', effect: 'crewPinned', unit: 'pa' });
+    const s = advanceTo(b.engine, u.state, 'PFPh', 'ge');
+    expect(s.turn).toBe(2);
   });
 });

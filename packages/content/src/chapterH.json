@@ -1,0 +1,4648 @@
+{
+ "ge.pziia": {
+  "note": {
+   "section": "ge",
+   "n": "2",
+   "line": 25338
+  },
+  "vehicleClass": {
+   "value": "LT",
+   "cite": "H-ge listing 25380"
+  },
+  "weight": {
+   "value": 9,
+   "cite": "H-ge listing 25380"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ge listing 25380 (Notes \"2\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): LT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "RST",
+   "ta": "",
+   "ppTow": "",
+   "sD": "6",
+   "cs": "3",
+   "mp": "15",
+   "af": "1",
+   "gp": "L",
+   "cite": "H-ge listing 25380"
+  }
+ },
+ "ge.pziif": {
+  "note": {
+   "section": "ge",
+   "n": "3",
+   "line": 25346
+  },
+  "vehicleClass": {
+   "value": "LT",
+   "cite": "H-ge listing 25381"
+  },
+  "weight": {
+   "value": 9.5,
+   "cite": "H-ge listing 25381"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-ge listing 25381"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): LT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "RST",
+   "ta": "",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "3",
+   "mp": "14",
+   "af": "3/1",
+   "gp": "L",
+   "cite": "H-ge listing 25381"
+  }
+ },
+ "ge.pz35t": {
+  "note": {
+   "section": "ge",
+   "n": "6",
+   "line": 25447
+  },
+  "vehicleClass": {
+   "value": "LT",
+   "cite": "H-ge listing 25384"
+  },
+  "weight": {
+   "value": 10.5,
+   "cite": "H-ge listing 25384"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ge listing 25384 (Notes \"6†\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): LT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832) German +2: H-ge 6 errata (25461-25462) says German Note E (the (t) zero DRM) does not apply"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "",
+   "ppTow": "",
+   "sD": "5",
+   "cs": "4",
+   "mp": "14",
+   "af": "3/1",
+   "gp": "L",
+   "cite": "H-ge listing 25384"
+  },
+  "other": [
+   {
+    "what": "Counter errata: name should be \"PzKpfw 35t\" without \"(t)\"; German Note E (ESB 0) does not apply",
+    "cite": "H-ge 6 (25461-25462)"
+   }
+  ]
+ },
+ "ge.pziiig": {
+  "note": {
+   "section": "ge",
+   "n": "12",
+   "line": 25664
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ge listing 25394"
+  },
+  "weight": {
+   "value": 20.5,
+   "cite": "H-ge listing 25394"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-ge listing 25394"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+FSR",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "5",
+   "mp": "13",
+   "af": "3",
+   "cite": "H-ge listing 25394"
+  }
+ },
+ "ge.pziiin": {
+  "note": {
+   "section": "ge",
+   "n": "16",
+   "line": 25648
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ge listing 25398"
+  },
+  "weight": {
+   "value": 23,
+   "cite": "H-ge listing 25398"
+  },
+  "letters": {
+   "value": [
+    "B",
+    "N",
+    "S"
+   ],
+   "cite": "H-ge listing 25398 (\"16,B†,NT,S\": N with superscript T = Tunisia only, Note N)"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "fp": 2,
+     "from": "1944",
+     "to": "1945",
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-ge listing 25398 AAMG \"Opt2†\" + H-ge B (26318)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": true,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "5",
+   "mp": "13",
+   "af": "6/3",
+   "cite": "H-ge listing 25398"
+  },
+  "other": [
+   {
+    "what": "Optional AAMG available 1944-45, RF 1.3",
+    "cite": "H-ge B (26318)"
+   },
+   {
+    "what": "Can have Schuerzen (D11.2)",
+    "cite": "H-ge S (26423)"
+   }
+  ]
+ },
+ "ge.pzivd": {
+  "note": {
+   "section": "ge",
+   "n": "20",
+   "line": 25690
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ge listing 25402"
+  },
+  "weight": {
+   "value": 20,
+   "cite": "H-ge listing 25402"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "R"
+   ],
+   "cite": "H-ge listing 25402 (\"20,N,R†\"; R = RF 1.5 in 1943)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "5",
+   "mp": "14",
+   "af": "3/2",
+   "cite": "H-ge listing 25402"
+  }
+ },
+ "ge.pzivf2": {
+  "note": {
+   "section": "ge",
+   "n": "23",
+   "line": 25711
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ge listing 25405"
+  },
+  "weight": {
+   "value": 23,
+   "cite": "H-ge listing 25405"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "S"
+   ],
+   "cite": "H-ge listing 25405"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": true,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "6",
+   "cs": "6",
+   "mp": "14",
+   "af": "6/3",
+   "cite": "H-ge listing 25405"
+  },
+  "other": [
+   {
+    "what": "Can have Schuerzen (D11.2)",
+    "cite": "H-ge S (26423)"
+   }
+  ]
+ },
+ "ge.pzivh": {
+  "note": {
+   "section": "ge",
+   "n": "24",
+   "line": 25733
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ge listing 25406"
+  },
+  "weight": {
+   "value": 25,
+   "cite": "H-ge listing 25406"
+  },
+  "letters": {
+   "value": [
+    "B",
+    "S"
+   ],
+   "cite": "H-ge listing 25406"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "fp": 2,
+     "from": "1944",
+     "to": "1945",
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-ge listing 25406 AAMG \"Opt2†\" + H-ge B (26318)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": true,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "-F/+SR",
+   "ppTow": "",
+   "sD": "5",
+   "cs": "6",
+   "mp": "13",
+   "af": "8/3",
+   "cite": "H-ge listing 25406"
+  },
+  "other": [
+   {
+    "what": "Optional AAMG available 1944-45, RF 1.3",
+    "cite": "H-ge B (26318)"
+   },
+   {
+    "what": "Can have Schuerzen (D11.2)",
+    "cite": "H-ge S (26423)"
+   }
+  ]
+ },
+ "ge.pzivj": {
+  "note": {
+   "section": "ge",
+   "n": "25",
+   "line": 25692
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ge listing 25407"
+  },
+  "weight": {
+   "value": 25,
+   "cite": "H-ge listing 25407"
+  },
+  "opTank": {
+   "value": true,
+   "cite": "H1.462 (25012-25014): a PzKpfw IVJ counter is used for the PzKpfw IV OP (DYO; 9/44-45, Observes only for German \"150+\" OBA)"
+  },
+  "letters": {
+   "value": [
+    "S"
+   ],
+   "cite": "H-ge listing 25407"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": true,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "-F/+SR",
+   "ppTow": "",
+   "sD": "sN9",
+   "cs": "6",
+   "mp": "13",
+   "af": "8/3",
+   "aamg": "2",
+   "cite": "H-ge listing 25407"
+  },
+  "other": [
+   {
+    "what": "Can have Schuerzen (D11.2)",
+    "cite": "H-ge S (26423)"
+   }
+  ]
+ },
+ "ge.pzvg": {
+  "note": {
+   "section": "ge",
+   "n": "27",
+   "line": 25721
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ge listing 25409"
+  },
+  "weight": {
+   "value": 45.5,
+   "cite": "H-ge listing 25409"
+  },
+  "letters": {
+   "value": [
+    "H"
+   ],
+   "cite": "H-ge listing 25409"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "-F",
+   "ppTow": "",
+   "sD": "sN7^4",
+   "cs": "6",
+   "mp": "15†",
+   "af": "18/6",
+   "aamg": "2",
+   "cite": "H-ge listing 25409"
+  },
+  "other": [
+   {
+    "what": "Stall: DR on each start MP; 12 = stalled, Delay MP = second DR (\"12:Stall\")",
+    "cite": "H-ge H (26361-26376)"
+   }
+  ]
+ },
+ "ge.pzvie": {
+  "note": {
+   "section": "ge",
+   "n": "30",
+   "line": 25765
+  },
+  "vehicleClass": {
+   "value": "HT",
+   "cite": "H-ge listing 25412"
+  },
+  "weight": {
+   "value": 57,
+   "cite": "H-ge listing 25412"
+  },
+  "sa": {
+   "value": "M7 (mine dischargers; in the sD cell \"7;M7†\", German Listing has no SA column)",
+   "cite": "H-ge listing 25412 + H-ge 30 (25782-25785)"
+  },
+  "letters": {
+   "value": [
+    "K",
+    "N"
+   ],
+   "cite": "H-ge listing 25412 (\"30†,K,NFT\": N with superscript FT)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): HT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+F",
+   "ppTow": "",
+   "sD": "7;M7†",
+   "cs": "6",
+   "mp": "12",
+   "af": "11/8",
+   "cite": "H-ge listing 25412"
+  },
+  "other": [
+   {
+    "what": "Secondary Armament \"M\" (mine dischargers, M7): used in CC/melee only, like a sN but 12 FP and no smoke placement",
+    "cite": "H-ge 30 (25782-25785)"
+   },
+   {
+    "what": "Inherent crew morale 9 (\"ML:9\"); printed APCR Depletion number one higher",
+    "cite": "H-ge K (26387-26390)"
+   }
+  ]
+ },
+ "ge.pzviel": {
+  "note": {
+   "section": "ge",
+   "n": "31",
+   "line": 25788
+  },
+  "vehicleClass": {
+   "value": "HT",
+   "cite": "H-ge listing 25413"
+  },
+  "weight": {
+   "value": 57,
+   "cite": "H-ge listing 25413"
+  },
+  "letters": {
+   "value": [
+    "K"
+   ],
+   "cite": "H-ge listing 25413"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): HT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+F",
+   "ppTow": "",
+   "sD": "sN7^4",
+   "cs": "6",
+   "mp": "12",
+   "af": "11/8",
+   "aamg": "2",
+   "cite": "H-ge listing 25413"
+  },
+  "other": [
+   {
+    "what": "Inherent crew morale 9 (\"ML:9\"); printed APCR Depletion number one higher",
+    "cite": "H-ge K (26387-26390)"
+   }
+  ]
+ },
+ "ge.pzvib": {
+  "note": {
+   "section": "ge",
+   "n": "32",
+   "line": 25799
+  },
+  "vehicleClass": {
+   "value": "HT",
+   "cite": "H-ge listing 25414"
+  },
+  "weight": {
+   "value": 68,
+   "cite": "H-ge listing 25414"
+  },
+  "letters": {
+   "value": [
+    "K"
+   ],
+   "cite": "H-ge listing 25414"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): HT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "-F/+SR",
+   "ppTow": "",
+   "sD": "sN9",
+   "cs": "6",
+   "mp": "11",
+   "af": "26/8",
+   "gp": "H",
+   "aamg": "2",
+   "cite": "H-ge listing 25414"
+  },
+  "other": [
+   {
+    "what": "Inherent crew morale 9 (\"ML:9\"); printed APCR Depletion number one higher",
+    "cite": "H-ge K (26387-26390)"
+   }
+  ]
+ },
+ "ge.stgiiig": {
+  "note": {
+   "section": "ge",
+   "n": "34",
+   "line": 25753
+  },
+  "vehicleClass": {
+   "value": "AG",
+   "cite": "H-ge listing 25416"
+  },
+  "weight": {
+   "value": 23.5,
+   "cite": "H-ge listing 25416"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "P",
+    "S"
+   ],
+   "cite": "H-ge listing 25416 (\"34†,NFT,P†,S\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): AG is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": true,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "NT",
+   "ta": "",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "4",
+   "mp": "13",
+   "af": "8/3",
+   "aamg": "2†",
+   "cite": "H-ge listing 25416"
+  },
+  "other": [
+   {
+    "what": "AAMG may not fire outside the VCA (\"MG:VCA only\")",
+    "cite": "H-ge P (26414-26415)"
+   },
+   {
+    "what": "Can have Schuerzen (D11.2)",
+    "cite": "H-ge S (26423)"
+   }
+  ]
+ },
+ "ge.stgiiigl": {
+  "note": {
+   "section": "ge",
+   "n": "35",
+   "line": 25769
+  },
+  "vehicleClass": {
+   "value": "AG",
+   "cite": "H-ge listing 25417"
+  },
+  "weight": {
+   "value": 23.5,
+   "cite": "H-ge listing 25417"
+  },
+  "letters": {
+   "value": [
+    "O",
+    "Q",
+    "S"
+   ],
+   "cite": "H-ge listing 25417"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): AG is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": true,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "NT",
+   "ta": "",
+   "ppTow": "",
+   "sD": "sN9",
+   "cs": "4",
+   "mp": "13",
+   "af": "8/3",
+   "cmg": "4†",
+   "aamg": "1†",
+   "cite": "H-ge listing 25417"
+  },
+  "other": [
+   {
+    "what": "AAMG remotely controlled: fires only while BU, not by a Rider, never at aerial targets",
+    "cite": "H-ge O (26409-26412)"
+   },
+   {
+    "what": "CMG may not fire outside the VCA (\"MG:VCA only\"); CMG available only after 9/44 (RF 1.3)",
+    "cite": "H-ge Q (26417-26419)"
+   },
+   {
+    "what": "Can have Schuerzen (D11.2)",
+    "cite": "H-ge S (26423)"
+   }
+  ]
+ },
+ "ge.stuh42": {
+  "note": {
+   "section": "ge",
+   "n": "36",
+   "line": 25783
+  },
+  "vehicleClass": {
+   "value": "AG",
+   "cite": "H-ge listing 25418"
+  },
+  "weight": {
+   "value": 24,
+   "cite": "H-ge listing 25418"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "P",
+    "S"
+   ],
+   "cite": "H-ge listing 25418 (\"36†,NFT,P†,S\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): AG is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": true,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "NT",
+   "ta": "",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "4",
+   "mp": "13",
+   "af": "8/3",
+   "gp": "H",
+   "aamg": "2†",
+   "cite": "H-ge listing 25418"
+  },
+  "other": [
+   {
+    "what": "AAMG may not fire outside the VCA (\"MG:VCA only\")",
+    "cite": "H-ge P (26414-26415)"
+   },
+   {
+    "what": "Can have Schuerzen (D11.2)",
+    "cite": "H-ge S (26423)"
+   }
+  ]
+ },
+ "ge.jgpz38": {
+  "note": {
+   "section": "ge",
+   "n": "50",
+   "line": 25899
+  },
+  "vehicleClass": {
+   "value": "TD",
+   "cite": "H-ge listing 25435"
+  },
+  "weight": {
+   "value": 16,
+   "cite": "H-ge listing 25435"
+  },
+  "letters": {
+   "value": [
+    "E",
+    "O"
+   ],
+   "cite": "H-ge listing 25435"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): TD is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "H-ge E (26334-26337): \"(t)\" chassis, zero Nationality DRM for ESB (D2.5 Czech (t) 0)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "NT",
+   "ta": "",
+   "ppTow": "",
+   "sD": "",
+   "cs": "4",
+   "mp": "13",
+   "af": "14/3",
+   "aamg": "1†",
+   "cite": "H-ge listing 25435"
+  },
+  "other": [
+   {
+    "what": "AAMG remotely controlled: fires only while BU, not by a Rider, never at aerial targets",
+    "cite": "H-ge O (26409-26412)"
+   }
+  ]
+ },
+ "ge.psw2341": {
+  "note": {
+   "section": "ge",
+   "n": "74",
+   "line": 26157
+  },
+  "vehicleClass": {
+   "value": "AC",
+   "cite": "H-ge listing 25569"
+  },
+  "weight": {
+   "value": 11.5,
+   "cite": "H-ge listing 25569"
+  },
+  "letters": {
+   "value": [
+    "A"
+   ],
+   "cite": "H-ge listing 25569"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): AC is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "ST",
+   "ta": "",
+   "ppTow": "",
+   "sD": "",
+   "cs": "5",
+   "mp": "33",
+   "af": "4/1",
+   "cmg": "5",
+   "aamg": "†",
+   "cite": "H-ge listing 25569"
+  },
+  "other": [
+   {
+    "what": "MA (and CMG) have AA capability (\"MA:AA\")",
+    "cite": "H-ge A (26315-26316)"
+   }
+  ]
+ },
+ "ge.psw2342": {
+  "note": {
+   "section": "ge",
+   "n": "75",
+   "line": 26165
+  },
+  "vehicleClass": {
+   "value": "AC",
+   "cite": "H-ge listing 25571"
+  },
+  "weight": {
+   "value": 11.5,
+   "cite": "H-ge listing 25571"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ge listing 25571 (Notes \"75\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): AC is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "4",
+   "mp": "33",
+   "af": "4/1",
+   "cmg": "5",
+   "cite": "H-ge listing 25571 (CS/MP run together as \"433\"; image p.339 shows CS 4, MP 33, sD 7)"
+  }
+ },
+ "ge.opel": {
+  "note": {
+   "section": "ge",
+   "n": "96",
+   "line": 26338
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-ge listing 25595"
+  },
+  "weight": {
+   "value": 6.5,
+   "cite": "H-ge listing 25595"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-ge listing 25595"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "21 PP/T7",
+   "sD": "",
+   "cs": "6 (italic: cs, passengers only)",
+   "mp": "28t",
+   "af": "★",
+   "cite": "H-ge listing 25595 + image p.339 (AF ★ = unarmored; cs italic)"
+  }
+ },
+ "ge.sdkfz7": {
+  "note": {
+   "section": "ge",
+   "n": "98",
+   "line": 26364
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-ge listing 25598"
+  },
+  "weight": {
+   "value": 10,
+   "cite": "H-ge listing 25598"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-ge listing 25598"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832) German +2 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "19 PP/T -4",
+   "sD": "",
+   "cs": "6 (italic: cs)",
+   "mp": "17",
+   "af": "★",
+   "cite": "H-ge listing 25598 + image p.339"
+  },
+  "other": [
+   {
+    "what": "Towing Number printed as negative: T-4 (C10.1: T# <= Gun M#, so it can tow any Gun with M# >= -4)",
+    "cite": "H-ge listing 25598 PP/T# cell; C10.1 (13415-13416)"
+   }
+  ]
+ },
+ "ge.sdkfz11": {
+  "note": {
+   "section": "ge",
+   "n": "99",
+   "line": 26370
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-ge listing 25599"
+  },
+  "weight": {
+   "value": 6,
+   "cite": "H-ge listing 25599"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-ge listing 25599"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832) German +2 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "16 PP/T 6",
+   "sD": "",
+   "cs": "5 (italic: cs)",
+   "mp": "18",
+   "af": "★",
+   "cite": "H-ge listing 25599 + image p.339"
+  }
+ },
+ "ge.spw2511": {
+  "note": {
+   "section": "ge",
+   "n": "63",
+   "line": 25979
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-ge listing 25551"
+  },
+  "weight": {
+   "value": 9,
+   "cite": "H-ge listing 25551"
+  },
+  "removableArmament": {
+   "value": "AAMG (3 FP), by an abandoning crew per D6.631",
+   "cite": "D6.631 (15426-15434): a crew abandoning an armored halftrack of its nationality may Remove its MG/mortar armament"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "LMG"
+    }
+   ],
+   "cite": "D6.631 (15426-15434): an abandoning crew Removes its MG as a MG counter of the same or less FP; Q&A D6.631: a 3 FP AAMG as a 3-8 LMG"
+  },
+  "letters": {
+   "value": [
+    "C",
+    "N"
+   ],
+   "cite": "H-ge listing 25551 (\"63,C†,N\"; C = RF only)"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): ht is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832) German +2 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "15 PP/T7",
+   "sD": "",
+   "cs": "5",
+   "mp": "16",
+   "af": "1",
+   "ma": "AAMG",
+   "rof": "1",
+   "aamg": "3",
+   "partiallyArmored": false,
+   "cite": "H-ge listing 25551 + image p.339"
+  }
+ },
+ "ge.spw251mg": {
+  "note": {
+   "section": "ge",
+   "n": "58",
+   "line": 25912
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-ge listing 25552"
+  },
+  "weight": {
+   "value": 9,
+   "cite": "H-ge listing 25552"
+  },
+  "removableArmament": {
+   "value": "CMG (7 FP) removable only as a LMG; AAMG (3 FP) removable by crew or a passenger as a dm HMG; both Scroungeable only as LMG",
+   "cite": "H-ge 58 (25919-25922)"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "CMG",
+     "sw": "LMG"
+    },
+    {
+     "weapon": "AAMG",
+     "sw": "HMG",
+     "dm": true,
+     "passenger": true
+    }
+   ],
+   "cite": "H-ge 58 (25919-25922)"
+  },
+  "letters": {
+   "value": [
+    "C",
+    "J",
+    "N"
+   ],
+   "cite": "H-ge listing 25552 (\"58†,C†,J†,N\"; note 58 is shared by SPW 250/sMG & 251/sMG; there is no note \"58b\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): ht is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832) German +2 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "7 PP†",
+   "sD": "",
+   "cs": "5†",
+   "mp": "16",
+   "af": "1",
+   "ma": "CMG",
+   "rof": "3",
+   "cmg": "7†",
+   "aamg": "3†",
+   "partiallyArmored": false,
+   "cite": "H-ge listing 25552 + image p.339"
+  },
+  "other": [
+   {
+    "what": "CMG range 16 (as its infantry SW counterpart), may not fire outside the VCA (\"CMG:VCA only\")",
+    "cite": "H-ge 58 (25923-25926)"
+   },
+   {
+    "what": "Starts each scenario with an inherent crew plus a 2-4-7 HS Passenger (or per SSR); AAMG/dm HMG does not affect PP capacity",
+    "cite": "H-ge 58 (25927-25930)"
+   },
+   {
+    "what": "AAMG may not fire within the VCA (\"MG: NA VCA\")",
+    "cite": "H-ge J (26383-26384)"
+   }
+  ]
+ },
+ "ge.spw2501": {
+  "note": {
+   "section": "ge",
+   "n": "57",
+   "line": 25972
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-ge listing 25544"
+  },
+  "weight": {
+   "value": 6,
+   "cite": "H-ge listing 25544"
+  },
+  "removableArmament": {
+   "value": "AAMG (3 FP), by an abandoning crew per D6.631",
+   "cite": "D6.631 (15426-15434): a crew abandoning an armored halftrack of its nationality may Remove its MG/mortar armament"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "LMG"
+    }
+   ],
+   "cite": "D6.631 (15426-15434); Q&A D6.631: a 3 FP AAMG as a 3-8 LMG"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-ge listing 25544"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): ht is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832) German +2 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "9 PP/T9",
+   "sD": "",
+   "cs": "4",
+   "mp": "18",
+   "af": "1",
+   "ma": "AAMG",
+   "rof": "1",
+   "aamg": "3",
+   "partiallyArmored": false,
+   "cite": "H-ge listing 25544 + image p.339"
+  }
+ },
+ "ge.spw25110": {
+  "note": {
+   "section": "ge",
+   "n": "65",
+   "line": 26001
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-ge listing 25555"
+  },
+  "weight": {
+   "value": 9,
+   "cite": "H-ge listing 25555"
+  },
+  "removableArmament": {
+   "value": "Carries an ATR (from 9/43 a PSK) that crew or a Passenger may Remove (D6.631) or Scrounge (D10.5), per U.S. Note Z principles; AAMG per D6.631",
+   "cite": "H-ge 65 (26005-26013) + U.S. Z (29330-29331)"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "LMG"
+    },
+    {
+     "weapon": "carried",
+     "sw": "ATR",
+     "passenger": true
+    },
+    {
+     "weapon": "carried",
+     "sw": "PSK",
+     "passenger": true
+    }
+   ],
+   "cite": "H-ge 65 (26005-26013) + D6.631 (15426-15434)"
+  },
+  "letters": {
+   "value": [
+    "C",
+    "J",
+    "N"
+   ],
+   "cite": "H-ge listing 25555"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): ht is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832) German +2 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "NT",
+   "ta": "",
+   "ppTow": "9 PP/T10",
+   "sD": "",
+   "cs": "4",
+   "mp": "16",
+   "af": "1",
+   "ma": "B37L",
+   "rof": "3",
+   "aamg": "3†",
+   "am": "A4^1",
+   "partiallyArmored": false,
+   "cite": "H-ge listing 25555 + image p.339"
+  },
+  "other": [
+   {
+    "what": "Inherent SW: ATR before 9/43, PSK from 9/43 (counter errata: back should read \"Pre-9/43: ATR; 9/43+: PSK\")",
+    "cite": "H-ge 65 (26005, 26016-26018)"
+   },
+   {
+    "what": "AAMG may not fire within the VCA (\"MG: NA VCA\")",
+    "cite": "H-ge J (26383-26384)"
+   }
+  ]
+ },
+ "ge.sdkfz2": {
+  "note": {
+   "section": "ge",
+   "n": "97",
+   "line": 26350
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-ge listing 25597 (Type \"htMC\": halftrack + motorcycle) (read as a halftrack: its Vehicle Note makes it a vehicle, not a motorcycle)"
+  },
+  "weight": {
+   "value": 1.5,
+   "cite": "H-ge listing 25597"
+  },
+  "letters": {
+   "value": [
+    "L",
+    "N"
+   ],
+   "cite": "H-ge listing 25597"
+  },
+  "riders": {
+   "value": "crewOrHs",
+   "cite": "H-ge 97 (26356): may also carry a crew or HS as Riders regardless of time frame (plus D6.2 one SMC)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832) German +2 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "3 PP†/T10",
+   "sD": "",
+   "cs": "2 (italic: cs)",
+   "mp": "22",
+   "af": "★",
+   "gp": "L†",
+   "partiallyArmored": false,
+   "unarmored": true,
+   "cite": "H-ge listing 25597 + image p.339"
+  },
+  "other": [
+   {
+    "what": "Not a motorcycle: may not be Pushed; treated as a vehicle for all purposes",
+    "cite": "H-ge 97 (26357-26358)"
+   },
+   {
+    "what": "Immune to hidden A-T mine attacks; A-P mine attacks vs it are halved as Area Fire",
+    "cite": "H-ge 97 (26359-26360)"
+   },
+   {
+    "what": "Low Ground Pressure (D1.41); CX squad may assist unbogging (-2 colored dr)",
+    "cite": "H-ge L (26392-26398)"
+   }
+  ]
+ },
+ "ge.kfz120": {
+  "note": {
+   "section": "ge",
+   "n": "95",
+   "line": 26329
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-ge listing 25594 (Type \"atr\")",
+   "amphibious": true
+  },
+  "weight": {
+   "value": 1.5,
+   "cite": "H-ge listing 25594"
+  },
+  "amphibious": {
+   "value": "amphibian",
+   "cite": "H-ge listing 25594 Type \"atr\" + H-ge 95 (26330) + D16"
+  },
+  "letters": {
+   "value": [
+    "L"
+   ],
+   "cite": "H-ge listing 25594"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "9 PP",
+   "sD": "",
+   "cs": "2 (italic: cs)",
+   "mp": "31^3t",
+   "af": "★",
+   "gp": "L†",
+   "size": "+2†",
+   "partiallyArmored": false,
+   "unarmored": true,
+   "cite": "H-ge listing 25594 + image p.339"
+  },
+  "other": [
+   {
+    "what": "Target Size To Hit DRM is +3 (and HD) if in a Water Obstacle or deep/flooded stream hex",
+    "cite": "H-ge 95 (26334-26335)"
+   },
+   {
+    "what": "Low Ground Pressure (D1.41); CX squad may assist unbogging (-2 colored dr)",
+    "cite": "H-ge L (26392-26398)"
+   }
+  ],
+  "waterTargetDrm": {
+   "value": 3,
+   "cite": "H-ge 95 (26334-26335): Target Size To Hit DRM +3 (and HD) in a Water Obstacle"
+  }
+ },
+ "ru.T34M43": {
+  "note": {
+   "section": "ru",
+   "n": "16",
+   "line": 26998
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ru listing 26785"
+  },
+  "weight": {
+   "value": 31,
+   "cite": "H-ru listing 26785"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ru listing 26785 (Notes \"16†\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "RST",
+   "ta": "",
+   "ppTow": "",
+   "sD": "",
+   "cs": "5",
+   "mp": "16",
+   "af": "11/6",
+   "cite": "H-ru listing 26785"
+  }
+ },
+ "ru.T34M41": {
+  "note": {
+   "section": "ru",
+   "n": "14",
+   "line": 26976
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ru listing 26783"
+  },
+  "weight": {
+   "value": 28.5,
+   "cite": "H-ru listing 26783"
+  },
+  "letters": {
+   "value": [
+    "C",
+    "M"
+   ],
+   "cite": "H-ru listing 26783"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "radioFrom": {
+   "value": {
+    "year": 1943
+   },
+   "cite": "H-ru C (27285-27286): no radio in scenarios set prior to 1943; radio-equipped as of 1943"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "RST",
+   "ta": "-F",
+   "ppTow": "",
+   "sD": "",
+   "cs": "5",
+   "mp": "17",
+   "gp": "L",
+   "af": "11/6",
+   "radiolessMark": "®†",
+   "cite": "H-ru listing 26783"
+  },
+  "other": [
+   {
+    "what": "No radio in scenarios before 1943 (D14); radio-equipped from 1943",
+    "cite": "H-ru C (27285-27286)"
+   },
+   {
+    "what": "Mechanical Reliability DR of 11 = stall/transmission trouble; Delay MP = second DR",
+    "cite": "H-ru M (27315-27336)"
+   }
+  ]
+ },
+ "ru.KV2": {
+  "note": {
+   "section": "ru",
+   "n": "24",
+   "line": 27082
+  },
+  "vehicleClass": {
+   "value": "HT",
+   "cite": "H-ru listing 26796"
+  },
+  "weight": {
+   "value": 52,
+   "cite": "H-ru listing 26796"
+  },
+  "letters": {
+   "value": [
+    "M"
+   ],
+   "cite": "H-ru listing 26796"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): HT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "NT†",
+   "ta": "+F",
+   "ppTow": "",
+   "sD": "",
+   "cs": "7",
+   "mp": "9",
+   "af": "8",
+   "noIF": true,
+   "cmg": "4R2",
+   "cite": "H-ru listing 26796"
+  },
+  "other": [
+   {
+    "what": "Turret treated as NT; may change TCA but pays NT traverse DRM when doing so",
+    "cite": "H-ru 24 (27091-27094)"
+   },
+   {
+    "what": "Mechanical Reliability DR of 11 = stall/transmission trouble; Delay MP = second DR",
+    "cite": "H-ru M (27315-27336)"
+   }
+  ]
+ },
+ "ru.BT7M37": {
+  "note": {
+   "section": "ru",
+   "n": "9",
+   "line": 26936
+  },
+  "vehicleClass": {
+   "value": "LT",
+   "cite": "H-ru listing 26778"
+  },
+  "weight": {
+   "value": 14,
+   "cite": "H-ru listing 26778"
+  },
+  "letters": {
+   "value": [
+    "D",
+    "I",
+    "M",
+    "P"
+   ],
+   "cite": "H-ru listing 26778 (I = RF only)"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "RMG",
+     "fp": 2,
+     "rf": 1.3
+    },
+    {
+     "weapon": "AAMG",
+     "fp": 2,
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-ru listing 26778 CMG \"4OptR2\", AAMG \"Opt2\" + H-ru D (27288) + H-ru 9 (26950-26951)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): LT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "RST",
+   "ta": "-F/+SR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "3",
+   "mp": "23",
+   "af": "2/1",
+   "cmg": "4^OptR2",
+   "aamg": "Opt2",
+   "radiolessMark": "®",
+   "cite": "H-ru listing 26778"
+  },
+  "other": [
+   {
+    "what": "Mechanical Reliability DR of 11 = stall/transmission trouble; Delay MP = second DR",
+    "cite": "H-ru M (27315-27336)"
+   },
+   {
+    "what": "May have VCA/TCA searchlights, only by SSR",
+    "cite": "H-ru P (28159-28177)"
+   }
+  ]
+ },
+ "ru.IS2": {
+  "note": {
+   "section": "ru",
+   "n": "27",
+   "line": 27116
+  },
+  "vehicleClass": {
+   "value": "HT",
+   "cite": "H-ru listing 26801"
+  },
+  "weight": {
+   "value": 45,
+   "cite": "H-ru listing 26801"
+  },
+  "letters": {
+   "value": [
+    "B"
+   ],
+   "cite": "H-ru listing 26801"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): HT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+F",
+   "ppTow": "",
+   "sD": "",
+   "cs": "6",
+   "mp": "13",
+   "af": "14/11",
+   "noIF": true,
+   "bmg": "1†",
+   "cmg": "4R2",
+   "cite": "H-ru listing 26801 + image p.355 (B# 11 italic = Low Ammo)"
+  },
+  "other": [
+   {
+    "what": "BMG fixed/remote: +1 DRM to all its fire at a moving/Motion target (white dot)",
+    "cite": "H-ru B (27281-27283)"
+   }
+  ]
+ },
+ "ru.T3485": {
+  "note": {
+   "section": "ru",
+   "n": "18",
+   "line": 27021
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ru listing 26787"
+  },
+  "weight": {
+   "value": 32,
+   "cite": "H-ru listing 26787"
+  },
+  "letters": {
+   "value": [
+    "J"
+   ],
+   "cite": "H-ru listing 26787 (\"18†,J†\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "6†",
+   "cs": "6",
+   "mp": "16",
+   "af": "11/6",
+   "cite": "H-ru listing 26787"
+  },
+  "other": [
+   {
+    "what": "May carry smoke dischargers (sD): D13, usable only once per scenario",
+    "cite": "H-ru J (27302-27303)"
+   }
+  ]
+ },
+ "ru.KV1M41": {
+  "note": {
+   "section": "ru",
+   "n": "23",
+   "line": 27064
+  },
+  "vehicleClass": {
+   "value": "HT",
+   "cite": "H-ru listing 26794"
+  },
+  "weight": {
+   "value": 45,
+   "cite": "H-ru listing 26794"
+  },
+  "letters": {
+   "value": [
+    "D",
+    "M"
+   ],
+   "cite": "H-ru listing 26794"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "fp": 2,
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-ru listing 26794 AAMG \"Opt2\" + H-ru D (27288)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): HT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "RST",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "6",
+   "mp": "11",
+   "af": "11/8",
+   "cmg": "4R2",
+   "aamg": "Opt2",
+   "cite": "H-ru listing 26794"
+  },
+  "other": [
+   {
+    "what": "Mechanical Reliability DR of 11 = stall/transmission trouble; Delay MP = second DR",
+    "cite": "H-ru M (27315-27336)"
+   }
+  ]
+ },
+ "ru.ZIS5": {
+  "note": {
+   "section": "ru",
+   "n": "47",
+   "line": 27188
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-ru listing p.356 (image; text rows 26826-26885 are shredded)"
+  },
+  "weight": {
+   "value": 6,
+   "cite": "H-ru listing p.356"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ru listing p.356 (Notes \"47\")"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "29 PP/T4",
+   "sD": "",
+   "cs": "7 (italic: cs)",
+   "mp": "21t",
+   "gp": "H",
+   "af": "★",
+   "cite": "H-ru listing p.356 (image)"
+  }
+ },
+ "ru.ShermanIII": {
+  "note": {
+   "section": "ru",
+   "n": "50",
+   "line": 28053
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk)"
+  },
+  "weight": {
+   "value": 31,
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk)"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "O",
+    "R",
+    "LL"
+   ],
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk) prints \"50†, N, O, R†1, L\"; note 50 (28069) reads \"N, O, R, LL\": the Listing \"L\" is taken as LL (Lend-Lease), not Low Ground Pressure"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "H-ru N (28155-28156): \"(a)\" = American for ESB; D2.5 U.S. (a) 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "6",
+   "cs": "5",
+   "mp": "14",
+   "af": "8/4",
+   "s": "8; WP6^J4+†",
+   "rof": "1†1",
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk)"
+  },
+  "other": [
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-ru O (28158)"
+   },
+   {
+    "what": "Fast turret: Multiple Hits possible though MA > 40mm; Gun Duel firer TH DRM halved",
+    "cite": "H-ru R (28181-28188)"
+   },
+   {
+    "what": "Lend-Lease: black To Hit numbers [EXC: A25.32]",
+    "cite": "H-ru LL (28175-28185)"
+   },
+   {
+    "what": "WP available from June 1944 (superscript \"J4+\")",
+    "cite": "H-ru 50 (28067)"
+   }
+  ]
+ },
+ "ru.NKL26": {
+  "note": {
+   "section": "ru",
+   "n": "47.2",
+   "line": 27998
+  },
+  "vehicleClass": {
+   "value": "aerosan",
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk) (Type \"AS\" = Aerosan, Russian Note S)"
+  },
+  "weight": {
+   "value": 1.3,
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk)"
+  },
+  "letters": {
+   "value": [
+    "Q",
+    "S"
+   ],
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk) (\"47.2†, Q, S†1\")"
+  },
+  "riders": {
+   "value": "aerosan",
+   "cite": "D17.3 (16306-16307): up to seven Rider PP regardless of time frame, in addition to any Passenger capacity; Listing PP/T# cell blank (no Passenger capacity printed)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "",
+   "sD": "",
+   "cs": "2",
+   "mp": "30^s†1",
+   "af": "0/★",
+   "aamg": "4",
+   "ma": "AAMG†",
+   "rof": "1",
+   "partiallyArmored": true,
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk)"
+  },
+  "other": [
+   {
+    "what": "AAMG may not fire into the \"rear\" VCA nor at an Aerial target (\"RVCA & Aerial NA\")",
+    "cite": "H-ru 47.2 (28004-28006)"
+   },
+   {
+    "what": "If Stunned: may not regain CE, may not fire any weapon, Recalled (D5.341) (\"Stun=Recall & CE/FP NA\")",
+    "cite": "H-ru Q (28178-28180)"
+   },
+   {
+    "what": "Aerosan (D17); Listing Type \"AS\", MP superscript \"s\"",
+    "cite": "H-ru S (28189-28191)"
+   }
+  ],
+  "stunRecall": {
+   "value": true,
+   "cite": "H-ru Q (28178-28180): if Stunned it may not regain CE, may not fire, and is Recalled (D5.341)"
+  },
+  "aamgArc": {
+   "value": "notRearVca",
+   "cite": "H-ru 47.2 (28004-28006): the AAMG may not fire within the \"rear\" VCA (\"RVCA & Aerial NA\")"
+  },
+  "openTopped": {
+   "value": true,
+   "cite": "H-ru listing p.369 (H29A, image): OT"
+  }
+ },
+ "ru.RF8GAZ98": {
+  "note": {
+   "section": "ru",
+   "n": "47.3",
+   "line": 28028
+  },
+  "vehicleClass": {
+   "value": "aerosan",
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk) (Type \"AS\")"
+  },
+  "weight": {
+   "value": 1,
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk)"
+  },
+  "letters": {
+   "value": [
+    "S"
+   ],
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk) (\"47.3†, S†1\")"
+  },
+  "riders": {
+   "value": "aerosan",
+   "cite": "D17.3 (16306-16307): up to seven Rider PP regardless of time frame; Listing PP/T# cell blank"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "",
+   "sD": "",
+   "cs": "3",
+   "mp": "21^s†1",
+   "af": "★",
+   "aamg": "4",
+   "ma": "AAMG†",
+   "rof": "1",
+   "size": "+2",
+   "partiallyArmored": false,
+   "unarmored": true,
+   "cite": "H-ru listing p.369 (H29A, image; text glyph junk)"
+  },
+  "other": [
+   {
+    "what": "AAMG may fire only at non-Aerial targets between the centerlines of the port and starboard side Target Facings (\"R/S VCA & Aerial NA\")",
+    "cite": "H-ru 47.3 (28048-28052)"
+   },
+   {
+    "what": "Aerosan (D17); Listing Type \"AS\", MP superscript \"s\"",
+    "cite": "H-ru S (28189-28191)"
+   }
+  ],
+  "aamgArc": {
+   "value": "sideCenterlines",
+   "cite": "H-ru 47.3 (28048-28052): the AAMG fires only between the centerlines of the port and starboard Target Facings (\"R/S VCA & Aerial NA\")"
+  }
+ },
+ "am.M5A1": {
+  "note": {
+   "section": "am",
+   "n": "5",
+   "line": 28301
+  },
+  "vehicleClass": {
+   "value": "LT",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "weight": {
+   "value": 15.5,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "sa": {
+   "value": "†1 (optional bow SA FT, U.S. Note F)",
+   "cite": "H-us listing p.378 (H32) SA column + H-us F (29283-29290)"
+  },
+  "letters": {
+   "value": [
+    "C",
+    "F",
+    "G",
+    "N",
+    "Y"
+   ],
+   "cite": "H-us listing p.378 (H32) (\"5†, C†2, F†1, G, N, Y\")"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "SA FT (bow, replaces BMG)",
+     "fp": 24,
+     "range": 1,
+     "x": 10,
+     "from": "7/44 (ETO dr 2) / 1944 (PTO dr <= 4)",
+     "bySSR": true
+    }
+   ],
+   "cite": "H-us F (29283-29290)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): LT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830): U.S. (a) 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "4",
+   "mp": "17",
+   "af": "6/3",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "other": [
+   {
+    "what": "Canister: 37mm 12 FP (after 7/42), 75mm 20 FP (1944-45, not Italy); +3 Depletion in PTO",
+    "cite": "H-us C (29249-29258)"
+   },
+   {
+    "what": "May have a bow SA FT instead of the BMG, only by SSR (DYO dr)",
+    "cite": "H-us F (29283-29294)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-us G (29296)"
+   },
+   {
+    "what": "Culin hedgerow device after 7/25/44 if SSR specifies",
+    "cite": "H-us Y (29315-29322)"
+   }
+  ]
+ },
+ "am.M4A2L": {
+  "note": {
+   "section": "am",
+   "n": "11",
+   "line": 28532
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "weight": {
+   "value": 32,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "sa": {
+   "value": "†1 (optional bow SA FT, U.S. Note F)",
+   "cite": "H-us listing p.378 (H32) SA column + H-us F (29283-29294)"
+  },
+  "letters": {
+   "value": [
+    "F",
+    "G",
+    "P",
+    "R"
+   ],
+   "cite": "H-us listing p.378 (H32) \"11, F†1, G, P, R†\""
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "SA FT (bow, replaces BMG)",
+     "fp": 30,
+     "range": 1,
+     "x": 10,
+     "from": "7/44",
+     "bySSR": true
+    }
+   ],
+   "cite": "H-us F (29291-29294)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830): U.S. (a) 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "-F/+SR",
+   "ppTow": "",
+   "sD": "sM8",
+   "cs": "6",
+   "mp": "14",
+   "aamg": "4",
+   "cite": "H-us listing p.378 (H32)",
+   "af": "11/4"
+  },
+  "other": [
+   {
+    "what": "May have a bow SA FT instead of the BMG, only by SSR (DYO dr)",
+    "cite": "H-us F (29283-29294)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-us G (29296)"
+   },
+   {
+    "what": "Fast turret: Multiple Hits possible though MA > 40mm; Gun Duel firer TH DRM halved",
+    "cite": "H-us R (29288-29295)"
+   }
+  ]
+ },
+ "am.M4A3": {
+  "note": {
+   "section": "am",
+   "n": "12",
+   "line": 28544
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "weight": {
+   "value": 30.5,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "sa": {
+   "value": "†2 (optional bow SA FT, U.S. Note F)",
+   "cite": "H-us listing p.378 (H32) SA column + H-us F (29283-29294)"
+  },
+  "letters": {
+   "value": [
+    "F",
+    "G",
+    "R",
+    "Y",
+    "BB"
+   ],
+   "cite": "H-us listing p.378 (H32) \"12†, F†2, G, R†1, Y, BB†3\""
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "SA FT (bow, replaces BMG)",
+     "fp": 30,
+     "range": 1,
+     "x": 10,
+     "from": "7/44",
+     "bySSR": true
+    }
+   ],
+   "cite": "H-us F (29291-29294)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830): U.S. (a) 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "sM4^4+",
+   "cs": "5",
+   "mp": "15",
+   "aamg": "4",
+   "cite": "H-us listing p.378 (H32)",
+   "af": "8/4"
+  },
+  "other": [
+   {
+    "what": "May have a bow SA FT instead of the BMG, only by SSR (DYO dr)",
+    "cite": "H-us F (29283-29294)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-us G (29296)"
+   },
+   {
+    "what": "Fast turret: Multiple Hits possible though MA > 40mm; Gun Duel firer TH DRM halved",
+    "cite": "H-us R (29288-29295)"
+   },
+   {
+    "what": "Culin hedgerow device after 7/25/44 if SSR specifies",
+    "cite": "H-us Y (29315-29322)"
+   },
+   {
+    "what": "WP7 and s5 available from June 1944 (superscript \"J4+\")",
+    "cite": "H-us BB (29335-29336)"
+   }
+  ]
+ },
+ "am.M4A3E2": {
+  "note": {
+   "section": "am",
+   "n": "14",
+   "line": 28575
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "weight": {
+   "value": 38,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "sa": {
+   "value": "†1 (optional bow SA FT, U.S. Note F)",
+   "cite": "H-us listing p.378 (H32) SA column + H-us F (29283-29294)"
+  },
+  "letters": {
+   "value": [
+    "F",
+    "G",
+    "P̸",
+    "R"
+   ],
+   "cite": "H-us listing p.378 (H32) \"14, F†1, G, P̸, R†\" (P̸ = slashed P: not used by U.S. forces in the PTO)"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "SA FT (bow, replaces BMG)",
+     "fp": 30,
+     "range": 1,
+     "x": 10,
+     "from": "7/44",
+     "bySSR": true
+    }
+   ],
+   "cite": "H-us F (29291-29294)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830): U.S. (a) 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "sM8",
+   "cs": "6",
+   "mp": "12",
+   "aamg": "4",
+   "cite": "H-us listing p.378 (H32)",
+   "af": "18/8"
+  },
+  "other": [
+   {
+    "what": "May have a bow SA FT instead of the BMG, only by SSR (DYO dr)",
+    "cite": "H-us F (29283-29294)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-us G (29296)"
+   },
+   {
+    "what": "Fast turret: Multiple Hits possible though MA > 40mm; Gun Duel firer TH DRM halved",
+    "cite": "H-us R (29288-29295)"
+   }
+  ]
+ },
+ "am.M8AC": {
+  "note": {
+   "section": "am",
+   "n": "42",
+   "line": 28990
+  },
+  "vehicleClass": {
+   "value": "AC",
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "weight": {
+   "value": 8,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "letters": {
+   "value": [
+    "C",
+    "G",
+    "W"
+   ],
+   "cite": "H-us listing p.379 (H33) (\"42†, C†2, G, W†1\"; note 42 29003 \"C, G, W\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): AC is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "sP5",
+   "cs": "4",
+   "mp": "36†1",
+   "gp": "L",
+   "af": "2/1",
+   "cmg": "4",
+   "aamg": "4",
+   "cite": "H-us listing p.379 (H33) (OT cell blank)"
+  },
+  "other": [
+   {
+    "what": "Canister: 37mm 12 FP (after 7/42), 75mm 20 FP (1944-45, not Italy); +3 Depletion in PTO",
+    "cite": "H-us C (29249-29258)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-us G (29296)"
+   },
+   {
+    "what": "Reverse Movement costs x4 (\"REV x 4\")",
+    "cite": "H-us W (29310-29311)"
+   }
+  ],
+  "gyro": {
+   "value": true,
+   "cite": "H-us listing p.379 (H33) letter G; H-us 42 (29003); H-us G (29296)"
+  }
+ },
+ "am.ton212": {
+  "note": {
+   "section": "am",
+   "n": "57",
+   "line": 29207
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "weight": {
+   "value": 7.5,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-us listing p.379 (H33) (\"57†, N\")"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "29PP/T5",
+   "sD": "",
+   "cs": "7 (italic: cs)",
+   "mp": "28t",
+   "af": "★",
+   "cite": "H-us listing p.379 (H33)"
+  }
+ },
+ "am.M3ht": {
+  "note": {
+   "section": "am",
+   "n": "28",
+   "line": 28748
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "weight": {
+   "value": 8,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "removableArmament": {
+   "value": "MA is a MMG for To Kill and removal purposes (\"MA: MMG\"); removable per D6.631",
+   "cite": "H-us 28 (28780-28781) + D6.631"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "MMG"
+    }
+   ],
+   "cite": "H-us 28 (28780-28781): \"MA: MMG\" for removal; D6.631"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-us listing p.378 (H32) (\"28†, N\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): ht is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830) U.S. 0 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "+F",
+   "ppTow": "15PP/T6",
+   "sD": "",
+   "cs": "5",
+   "mp": "20 (bold)",
+   "af": "0",
+   "ma": "AAMG",
+   "rof": "1",
+   "aamg": "4†",
+   "partiallyArmored": false,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "other": [
+   {
+    "what": "MA is a MMG for To Kill and removal purposes (\"MA: MMG\")",
+    "cite": "H-us 28 (28780-28781)"
+   }
+  ]
+ },
+ "am.M3A1ht": {
+  "note": {
+   "section": "am",
+   "n": "29",
+   "line": 28787
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "weight": {
+   "value": 8,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "removableArmament": {
+   "value": ".50-cal HMG (MA, 4 FP) and .30-cal MMG (2 FP) each removable as a dm HMG / dm MMG; BAZ removable by crew or Passenger",
+   "cite": "H-us I (29317-29321) + H-us Z (29328-29330)"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "HMG50",
+     "dm": true
+    },
+    {
+     "weapon": "AAMG2",
+     "sw": "MMG",
+     "dm": true
+    },
+    {
+     "weapon": "carried",
+     "sw": "BAZ",
+     "passenger": true
+    }
+   ],
+   "cite": "H-us I (29317-29321) + H-us Z (29323-29331)"
+  },
+  "aamgSplit": {
+   "value": {
+    "ma": 4,
+    "secondary": [
+     2
+    ]
+   },
+   "cite": "H-us I (29317-29321)"
+  },
+  "letters": {
+   "value": [
+    "E",
+    "H",
+    "I",
+    "Z"
+   ],
+   "cite": "H-us listing p.378 (H32) (\"29†1, E†, H, I†, Z\"; note 29 28808 \"E, h, I, Z\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): ht is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830) U.S. 0 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "+F",
+   "ppTow": "15PP/T6",
+   "sD": "",
+   "cs": "5",
+   "mp": "20 (bold)",
+   "af": "0",
+   "ma": "AAMG†",
+   "rof": "2",
+   "aamg": "6†",
+   "partiallyArmored": false,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "other": [
+   {
+    "what": "Crew fires only the .50-cal MA unless it is malfunctioned/disabled; secondary AAMG (red FP) by Good Order Passenger",
+    "cite": "H-us E (29269-29279)"
+   },
+   {
+    "what": "Each AAMG malfunctions/repairs independently (\"MA Malfunction\"/\"AAMG Malfunction\" counters)",
+    "cite": "H-us H (29298-29316)"
+   },
+   {
+    "what": "AAMG FP = .50-cal HMG (MA, 4 FP) + secondary .30-cal MMG (2 FP) (\"4MA&2\"); each removable",
+    "cite": "H-us I (29317-29321)"
+   },
+   {
+    "what": "Starts carrying one BAZ (\"BAZ\"), counts against PP; crew fires either vehicle armament or BAZ in a Player Turn",
+    "cite": "H-us Z (29323-29331)"
+   }
+  ]
+ },
+ "am.M4dd": {
+  "note": {
+   "section": "am",
+   "n": "48",
+   "line": 29053
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-us listing p.379 (H33) (Type \"aMT\")",
+   "amphibious": true
+  },
+  "weight": {
+   "value": 31,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "amphibious": {
+   "value": "DD",
+   "cite": "H-us listing p.379 (H33) Type \"aMT\" + D16.1 (16157) + U.S. note 48"
+  },
+  "letters": {
+   "value": [
+    "G",
+    "P̸",
+    "R"
+   ],
+   "cite": "H-us listing p.379 (H33) (\"48, G, P̸, R†\"; note 48 29115 \"G, P̸, r\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342) (MT) but not while screens are erect (D16.12, 16167-16168) nor in a Water Obstacle (D16.7, 16219)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830): U.S. (a) 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "sM5",
+   "cs": "6 (bold)",
+   "mp": "13^2",
+   "af": "8/4",
+   "cmg": "4",
+   "aamg": "4",
+   "rof": "1†",
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "other": [
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-us G (29296)"
+   },
+   {
+    "what": "Fast turret: Multiple Hits possible though MA > 40mm; Gun Duel firer TH DRM halved",
+    "cite": "H-us R (29288-29295)"
+   },
+   {
+    "what": "DD screens erect: must be CE to move, may not fire, use VBM, carry Riders or enter building/rubble/woods/brush/orchard; COT +1 (D16.12)",
+    "cite": "D16.12 (16167-16171)"
+   }
+  ]
+ },
+ "am.DUKW": {
+  "note": {
+   "section": "am",
+   "n": "52",
+   "line": 29191
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-us listing p.379 (H33) (Type \"atr\")",
+   "amphibious": true
+  },
+  "weight": {
+   "value": 9,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "removableArmament": {
+   "value": "AAMG removable as a .50-cal HMG (Note O); crew may remove its MG armament (Note D)",
+   "cite": "H-us O (29344-29345) + H-us D (29266-29267)"
+  },
+  "amphibious": {
+   "value": "amphibian",
+   "cite": "H-us listing p.379 (H33) Type \"atr\" + D16.4 (16206: \"unarmored amphibian (such as the DUKW)\")"
+  },
+  "letters": {
+   "value": [
+    "D",
+    "O",
+    "CC"
+   ],
+   "cite": "H-us listing p.379 (H33) (\"52†, D†3, O†2, CC†1\"; note 52 29211 \"D, o, CC\")"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG (.50-cal HMG)",
+     "fp": 4,
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-us listing p.379 (H33) AAMG \"Opt 4†2\" + H-us O (29344-29346)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "29PP†3",
+   "sD": "",
+   "cs": "7†1 (italic: cs)",
+   "mp": "27^3t",
+   "af": "★",
+   "ma": "AAMG",
+   "rof": "2",
+   "aamg": "Opt 4†2",
+   "partiallyArmored": false,
+   "unarmored": true,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "other": [
+   {
+    "what": "High hull: (un)load cost doubled (\"(un)load×2\"); Passenger attacks halved as Mounted Fire; may retain SW; crew may remove MG (D6.631)",
+    "cite": "H-us D (29259-29267)"
+   },
+   {
+    "what": "AAMG is .50-cal HMG if 4/6 FP, MMG if 2 FP; removable as such; optional RF 1.3 (4 FP) / 1.1 (2 FP)",
+    "cite": "H-us O (29344-29346)"
+   },
+   {
+    "what": "If armed, has an Inherent crew: CS# instead of cs# (D5.6)",
+    "cite": "H-us CC (29337-29338)"
+   }
+  ]
+ },
+ "am.LVT4": {
+  "note": {
+   "section": "am",
+   "n": "51",
+   "line": 29112
+  },
+  "vehicleClass": {
+   "value": "APC",
+   "cite": "H-us listing p.379 (H33) (Type \"aAPC\")",
+   "amphibious": true
+  },
+  "weight": {
+   "value": 15,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "removableArmament": {
+   "value": "Crew may remove its MG armament (D6.631) per Note D; HMG/MMG per D6.631",
+   "cite": "H-us D (29266-29267)"
+  },
+  "amphibious": {
+   "value": "amphibian",
+   "cite": "H-us listing p.379 (H33) Type \"aAPC\" + D16.4 (16208-16209: non-DD amphibious AFV such as the LVT4)"
+  },
+  "letters": {
+   "value": [
+    "D",
+    "H",
+    "T",
+    "X"
+   ],
+   "cite": "H-us listing p.379 (H33) (\"51†, D, H, T†1, X†2\"; the Listing note is 51, there is no \"51a\")"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "BMG",
+     "fp": 2,
+     "from": "7/44",
+     "to": "1945",
+     "rf": 1.1
+    }
+   ],
+   "cite": "H-us listing p.379 (H33) BMG \"Opt 2†2\" + H-us X (29312)"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): APC is not a Rider class; none while in a Water Obstacle (D16.7, 16219)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830): U.S. (a) 0"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "39PP†",
+   "sD": "",
+   "cs": "7",
+   "mp": "12^3 (bold)",
+   "gp": "L†1",
+   "af": "1/0†",
+   "ma": "AAMG†",
+   "rof": "2",
+   "bmg": "Opt 2†2",
+   "aamg": "14†",
+   "partiallyArmored": false,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "other": [
+   {
+    "what": "AAMG = .50-cal HMG (MA, 6 FP) + two .30-cal MMG (4 FP each) (\"MA:12.7\", \"6MA&4&4\"); MA only within VCA, secondaries not within VCA, each on one side",
+    "cite": "H-us 51 (29135-29144)"
+   },
+   {
+    "what": "Ramp: may carry vehicles/Guns as Passengers (PP table); must be CE to (un)load; rear Target Facing unarmored vs DFF in an MPh it (un)loaded",
+    "cite": "H-us 51 (29147-29201)"
+   },
+   {
+    "what": "High hull: (un)load cost doubled (\"(un)load×2\"); Passenger attacks halved as Mounted Fire; may retain SW; crew may remove MG (D6.631)",
+    "cite": "H-us D (29259-29267)"
+   },
+   {
+    "what": "Each AAMG malfunctions/repairs independently (\"MA Malfunction\"/\"AAMG Malfunction\" counters)",
+    "cite": "H-us H (29298-29316)"
+   },
+   {
+    "what": "Bog DRM for soft/mud/snow-covered ground (D8.21) does not apply",
+    "cite": "H-us T (29297-29298)"
+   },
+   {
+    "what": "Optional MG available 7/44-45 (RF 1.1); BMG can fire while HD (\"BMG HD FP ok\")",
+    "cite": "H-us X (29312-29314)"
+   }
+  ],
+  "rampPassengers": {
+   "value": true,
+   "cite": "H-us 51 (29147-29202): vehicles and Guns as Passengers by the rear ramp"
+  },
+  "aamgSplit": {
+   "value": {
+    "ma": 6,
+    "secondary": [
+     4,
+     4
+    ]
+   },
+   "cite": "H-us 51 (29135-29144): one .50-cal HMG (MA, 6 FP) and two .30-cal MMG (4 FP each), \"6MA&4&4\""
+  }
+ },
+ "br.mkvib": {
+  "note": {
+   "section": "br",
+   "n": "1",
+   "line": 30120
+  },
+  "vehicleClass": {
+   "value": "Tt",
+   "cite": "H-br listing 30156"
+  },
+  "weight": {
+   "value": 5.5,
+   "cite": "H-br listing 30156"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "P"
+   ],
+   "cite": "H-br listing 30156"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): Tt (tankettes excluded) is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "",
+   "ppTow": "",
+   "sD": "6",
+   "cs": "3",
+   "mp": "18",
+   "gp": "L",
+   "af": "1",
+   "ma": "CMG†",
+   "rof": "1",
+   "cmg": "10",
+   "cite": "H-br listing 30156"
+  },
+  "other": [
+   {
+    "what": "AP To Kill: two TK DR, one on the 12.7 column and one on the MG column; firer chooses one (\"2 TK DR (1 12.7; 1 MG)\")",
+    "cite": "H-br 1 (30148-30151)"
+   }
+  ]
+ },
+ "br.sheriiaa": {
+  "note": {
+   "section": "br",
+   "n": "15",
+   "line": 30571
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-br listing 30190"
+  },
+  "weight": {
+   "value": 32,
+   "cite": "H-br listing 30190"
+  },
+  "letters": {
+   "value": [
+    "A",
+    "G",
+    "K"
+   ],
+   "cite": "H-br listing 30190"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "fp": 4,
+     "from": "1941",
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-br listing 30190 AAMG \"Opt 4†1\" + H-br K (31901)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "H-br A (31832-31833): \"(a)\" = American for ESB; D2.5 U.S. 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "-F/+SR",
+   "ppTow": "",
+   "sD": "sM8",
+   "cs": "6",
+   "mp": "13",
+   "af": "11/4",
+   "cite": "H-br listing 30190"
+  },
+  "other": [
+   {
+    "what": "Non-MG MA uses red To Hit numbers before 1944 (\"RED TH#s (Pre 44)\"); \"(a)\" = American for ESB",
+    "cite": "H-br A (31828-31834)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-br G (31883)"
+   },
+   {
+    "what": "Optional AAMG available only after 1940, RF 1.3",
+    "cite": "H-br K (31901)"
+   }
+  ]
+ },
+ "br.cromiv": {
+  "note": {
+   "section": "br",
+   "n": "19",
+   "line": 30593
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-br listing 30195"
+  },
+  "weight": {
+   "value": 28,
+   "cite": "H-br listing 30195"
+  },
+  "opTank": {
+   "value": true,
+   "cite": "H1.4641 (25037-25039): a Cromwell IV counter is used for the Cromwell OP (DYO; treated as a Sherman (U.K.) OP, H1.464)"
+  },
+  "letters": {
+   "value": [
+    "Z"
+   ],
+   "cite": "H-br listing 30195"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+FSR",
+   "ppTow": "",
+   "sD": "7; sM8†1",
+   "cs": "5",
+   "mp": "18",
+   "af": "6/4",
+   "cite": "H-br listing 30195"
+  },
+  "other": [
+   {
+    "what": "Has both a sD and a sM; one usage attempt (either) per Player Turn",
+    "cite": "H-br Z (31920-31926)"
+   }
+  ]
+ },
+ "br.daimac": {
+  "note": {
+   "section": "br",
+   "n": "52",
+   "line": 31234
+  },
+  "vehicleClass": {
+   "value": "AC",
+   "cite": "H-br listing 30246"
+  },
+  "weight": {
+   "value": 7.5,
+   "cite": "H-br listing 30246"
+  },
+  "letters": {
+   "value": [
+    "K",
+    "N",
+    "P"
+   ],
+   "cite": "H-br listing 30246"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "fp": 2,
+     "from": "1941",
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-br listing 30246 AAMG \"Opt 2†1\" + H-br K (31901)"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): AC is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "6",
+   "cs": "3",
+   "mp": "33",
+   "af": "2/1",
+   "cmg": "4",
+   "cite": "H-br listing 30246 (columns drift; checked against image p.403)"
+  },
+  "other": [
+   {
+    "what": "Optional AAMG available only after 1940, RF 1.3",
+    "cite": "H-br K (31901)"
+   }
+  ]
+ },
+ "br.cwt15": {
+  "note": {
+   "section": "br",
+   "n": "81",
+   "line": 31748
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-br listing 30294"
+  },
+  "weight": {
+   "value": 3.5,
+   "cite": "H-br listing 30294"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "P"
+   ],
+   "cite": "H-br listing 30294"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "14PP/T9",
+   "sD": "",
+   "cs": "5 (italic: cs)",
+   "mp": "26t",
+   "af": "★",
+   "cite": "H-br listing 30294"
+  }
+ },
+ "br.m5a": {
+  "note": {
+   "section": "br",
+   "n": "63",
+   "line": 31409
+  },
+  "vehicleClass": {
+   "value": "ht",
+   "cite": "H-br listing 30265"
+  },
+  "weight": {
+   "value": 8.5,
+   "cite": "H-br listing 30265"
+  },
+  "removableArmament": {
+   "value": "Optional MA removable (D6.631) as a British-colored 4-10 MMG (ROF 1) / 8-16 HMG (ROF 2)",
+   "cite": "H-br I (31889-31893)"
+  },
+  "letters": {
+   "value": [
+    "A",
+    "I",
+    "N"
+   ],
+   "cite": "H-br listing 30265 (\"63†, A, I†1, N\"; caller's \"63a\" is not a note number)"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG (MA: U.S. .30-cal MMG, ROF 1)",
+     "fp": 4,
+     "rf": 1.3,
+     "ma": true,
+     "rof": 1
+    }
+   ],
+   "cite": "H-br listing 30265 MA \"AAMG†1\" ROF 1, AAMG \"Opt 4†1\" + H-br I (31889-31896): \"MMG(a)\" for a \"1\" ROF, \"always available with a 1.3 RF\"; VASL's armed M5(a) piece: \"CS 5, MA:MMG(a)\""
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): ht is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "H-br A (31832-31833): \"(a)\" = American for ESB [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "+F",
+   "ppTow": "15PP/T6",
+   "sD": "",
+   "cs": "5†1 (italic: cs)",
+   "mp": "19 (bold)",
+   "af": "0",
+   "ma": "AAMG†1",
+   "rof": "1",
+   "aamg": "Opt 4†1",
+   "partiallyArmored": false,
+   "cite": "H-br listing 30265 + H-br listing p.403 (H51, image)"
+  },
+  "other": [
+   {
+    "what": "Non-MG MA uses red To Hit numbers before 1944 (\"RED TH#s (Pre 44)\"); \"(a)\" = American for ESB",
+    "cite": "H-br A (31828-31834)"
+   },
+   {
+    "what": "Optional MA is U.S. .50-cal HMG (ROF 2, \"MA: 12.7(a)\") or .30-cal MMG (ROF 1, \"MA: MMG(a)\"); removable; RF 1.3; if armed, Inherent crew (CS#)",
+    "cite": "H-br I (31889-31896)"
+   }
+  ],
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "am.MMG"
+    }
+   ],
+   "cite": "H-br I (31889-31893): Removed \"as a British-colored ... 4-10 MMG\"; A25.35 (6937-6955): the MG(a) counter, which has the U.S. MMG's values; no Captured penalties for British use of U.S.-color MG"
+  }
+ },
+ "br.carra": {
+  "note": {
+   "section": "br",
+   "n": "64",
+   "line": 31453
+  },
+  "vehicleClass": {
+   "value": "APC",
+   "cite": "H-br listing 30269"
+  },
+  "weight": {
+   "value": 4,
+   "cite": "H-br listing 30269"
+  },
+  "removableArmament": {
+   "value": "MG per D6.83/6.631 (Carrier HS/crew may abandon/re-occupy with the MG)",
+   "cite": "D6.83 (15463-15467)"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "BMG",
+     "sw": "LMG"
+    }
+   ],
+   "cite": "D6.83 (15463-15467) + D6.631"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "P",
+    "U"
+   ],
+   "cite": "H-br listing 30269"
+  },
+  "riders": {
+   "value": "carrier",
+   "cite": "D6.2 + D6.81 (15449-15452): any Carrier can carry <= eight Rider PP"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2 (Carrier is fully tracked, D6.81)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "4PP/T10^4+†1",
+   "sD": "5^4+†1",
+   "cs": "3",
+   "mp": "16",
+   "gp": "L",
+   "af": "0",
+   "ma": "BMG",
+   "rof": "1",
+   "bmg": "2",
+   "aamg": "†",
+   "partiallyArmored": false,
+   "cite": "H-br listing 30269 + H-br listing p.403 (H51, image)"
+  },
+  "bmgAsAamg": {
+   "value": true,
+   "cite": "H-br 64 (31501-31509)"
+  },
+  "other": [
+   {
+    "what": "Carrier rules D6.8-.84; sD/Towing not usable before 1944 (superscript \"4+\")",
+    "cite": "H-br U (31892-31903)"
+   },
+   {
+    "what": "Carrier: never BU; inherent HS/crew/Passengers always CE (D6.84) (\"Always CE\")",
+    "cite": "D6.84 (15469-15477)"
+   }
+  ]
+ },
+ "br.carrb": {
+  "note": {
+   "section": "br",
+   "n": "64",
+   "line": 31453
+  },
+  "vehicleClass": {
+   "value": "APC",
+   "cite": "H-br listing 30270"
+  },
+  "weight": {
+   "value": 4,
+   "cite": "H-br listing 30270"
+  },
+  "removableArmament": {
+   "value": "ATR (MA BATR) may be Scrounged/Removed (Note Q); MG per D6.83/6.631",
+   "cite": "H-br Q (31835-31837) + D6.83"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "LMG"
+    }
+   ],
+   "cite": "D6.83 (15463-15467) + D6.631"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "P",
+    "Q",
+    "U"
+   ],
+   "cite": "H-br listing 30270"
+  },
+  "riders": {
+   "value": "carrier",
+   "cite": "D6.2 + D6.81 (15449-15452): any Carrier can carry <= eight Rider PP"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2 (Carrier is fully tracked, D6.81)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "4PP/T10^4+†2",
+   "sD": "5^4+†2",
+   "cs": "3",
+   "mp": "16",
+   "gp": "L",
+   "af": "0",
+   "ma": "BATR†1",
+   "rof": "1",
+   "aamg": "2",
+   "partiallyArmored": false,
+   "cite": "H-br listing 30270 + H-br listing p.403 (H51, image)"
+  },
+  "other": [
+   {
+    "what": "ATR: max To Hit range 12 (\"[12]TH\"); may be Scrounged/Removed; optional = always available RF 1.1; SA BATR may fire BU/HD across VCA",
+    "cite": "H-br Q (31835-31847)"
+   },
+   {
+    "what": "Carrier rules D6.8-.84; sD/Towing not usable before 1944 (superscript \"4+\")",
+    "cite": "H-br U (31892-31903)"
+   },
+   {
+    "what": "Carrier: never BU; inherent HS/crew/Passengers always CE (D6.84) (\"Always CE\")",
+    "cite": "D6.84 (15469-15477)"
+   }
+  ]
+ },
+ "br.carrc": {
+  "note": {
+   "section": "br",
+   "n": "64",
+   "line": 31453
+  },
+  "vehicleClass": {
+   "value": "APC",
+   "cite": "H-br listing 30271"
+  },
+  "weight": {
+   "value": 4,
+   "cite": "H-br listing 30271"
+  },
+  "sa": {
+   "value": "PIAT^J3+† (inherent PIAT from 7/43)",
+   "cite": "H-br listing 30271 SA column + H-br 64 (31512-31520)"
+  },
+  "removableArmament": {
+   "value": "MA may NOT be Removed (\"Rmvl NA\"; Scroungeable only as a British LMG); PIAT may be Removed by crew or Passenger, or Scrounged",
+   "cite": "H-br 64 (31510-31520)"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "LMG"
+    },
+    {
+     "weapon": "carried",
+     "sw": "PIAT",
+     "passenger": true
+    }
+   ],
+   "cite": "H-br 64 (31510-31520): MA \"Rmvl NA\"; the PIAT by the crew or a Passenger; D6.83"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "P",
+    "U"
+   ],
+   "cite": "H-br listing 30271"
+  },
+  "riders": {
+   "value": "carrier",
+   "cite": "D6.2 + D6.81 (15449-15452): any Carrier can carry <= eight Rider PP"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2 (Carrier is fully tracked, D6.81)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "4PP/T10^4+†1",
+   "sD": "5^4+†1",
+   "cs": "3",
+   "mp": "16",
+   "gp": "L",
+   "af": "0",
+   "ma": "BMG†",
+   "rof": "1",
+   "bnum": "11",
+   "bmg": "4",
+   "aamg": "2",
+   "partiallyArmored": false,
+   "cite": "H-br listing 30271 + H-br listing p.403 (H51, image)"
+  },
+  "other": [
+   {
+    "what": "Carries a PIAT from 7/43 (\"PIATJ3+\"), counts against PP; crew fires either normal armament or PIAT in a Player Turn",
+    "cite": "H-br 64 (31512-31520)"
+   },
+   {
+    "what": "Carrier rules D6.8-.84; sD/Towing not usable before 1944 (superscript \"4+\")",
+    "cite": "H-br U (31892-31903)"
+   },
+   {
+    "what": "Carrier: never BU; inherent HS/crew/Passengers always CE (D6.84) (\"Always CE\")",
+    "cite": "D6.84 (15469-15477)"
+   }
+  ]
+ },
+ "br.carrmmga": {
+  "note": {
+   "section": "br",
+   "n": "65",
+   "line": 31459
+  },
+  "vehicleClass": {
+   "value": "APC",
+   "cite": "H-br listing 30272"
+  },
+  "weight": {
+   "value": 4,
+   "cite": "H-br listing 30272"
+  },
+  "sa": {
+   "value": "Opt BATR†1 (optional bow ATR, Note Q)",
+   "cite": "H-br listing 30272 SA column + H-br Q"
+  },
+  "removableArmament": {
+   "value": "ATR may be Scrounged/Removed (Note Q); MG per D6.83/6.631",
+   "cite": "H-br Q (31835-31837) + D6.83"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "BMG",
+     "sw": "MMG"
+    }
+   ],
+   "cite": "D6.83 (15463-15467) + D6.631"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "P",
+    "Q",
+    "U"
+   ],
+   "cite": "H-br listing 30272"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "SA BATR",
+     "rf": 1.1,
+     "always": true
+    }
+   ],
+   "cite": "H-br listing 30272 SA \"Opt BATR†1\" + H-br Q (31837)"
+  },
+  "riders": {
+   "value": "carrier",
+   "cite": "D6.2 + D6.81 (15449-15452): any Carrier can carry <= eight Rider PP"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2 (Carrier is fully tracked, D6.81)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "4PP/T10^4+†2",
+   "sD": "5^4+†2",
+   "cs": "3",
+   "mp": "16",
+   "gp": "L",
+   "af": "0",
+   "ma": "BMG",
+   "rof": "2",
+   "bmg": "4",
+   "partiallyArmored": false,
+   "cite": "H-br listing 30272 + H-br listing p.403 (H51, image)"
+  },
+  "other": [
+   {
+    "what": "ATR: max To Hit range 12 (\"[12]TH\"); may be Scrounged/Removed; optional = always available RF 1.1; SA BATR may fire BU/HD across VCA",
+    "cite": "H-br Q (31835-31847)"
+   },
+   {
+    "what": "Carrier rules D6.8-.84; sD/Towing not usable before 1944 (superscript \"4+\")",
+    "cite": "H-br U (31892-31903)"
+   },
+   {
+    "what": "Carrier: never BU; inherent HS/crew/Passengers always CE (D6.84) (\"Always CE\")",
+    "cite": "D6.84 (15469-15477)"
+   }
+  ]
+ },
+ "br.carr3in": {
+  "note": {
+   "section": "br",
+   "n": "67",
+   "line": 31507
+  },
+  "vehicleClass": {
+   "value": "APC",
+   "cite": "H-br listing 30275"
+  },
+  "weight": {
+   "value": 4,
+   "cite": "H-br listing 30275"
+  },
+  "sa": {
+   "value": "† (the inherent dm 3-in. mortar, note 67)",
+   "cite": "H-br listing 30275 SA column + H-br 67 (31526-31532)"
+  },
+  "removableArmament": {
+   "value": "Inherent dm 3-in. mortar: Removing/restowing per D6.82-.83 (\"SA disabled\" counter when Removed; must be dm to restow)",
+   "cite": "H-br 67 (31526-31532)"
+  },
+  "removable": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "sw": "LMG"
+    },
+    {
+     "weapon": "carried",
+     "sw": "MTR76",
+     "dm": true
+    }
+   ],
+   "cite": "H-br 67 (31526-31532): the dm 3-in. mortar, Removed/restowed per D6.82-.83; D6.83 (15463-15467) + D6.631: the MG"
+  },
+  "letters": {
+   "value": [
+    "H",
+    "N",
+    "P",
+    "U",
+    "BB"
+   ],
+   "cite": "H-br listing 30275"
+  },
+  "riders": {
+   "value": "carrier",
+   "cite": "D6.2 + D6.81 (15449-15452): any Carrier can carry <= eight Rider PP"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2 (Carrier is fully tracked, D6.81)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "",
+   "ta": "",
+   "ppTow": "1PP†2",
+   "sD": "",
+   "cs": "4†1 (bold)",
+   "mp": "16",
+   "gp": "L",
+   "af": "0",
+   "ma": "AAMG",
+   "rof": "1",
+   "aamg": "2",
+   "partiallyArmored": false,
+   "cite": "H-br listing 30275 + H-br listing p.403 (H51, image)"
+  },
+  "other": [
+   {
+    "what": "Starts carrying a dm 3-in. mortar and its ammo (\"dm 76* MTR\" / \"dm 81* MTR\")",
+    "cite": "H-br 67 (31526-31532)"
+   },
+   {
+    "what": "DVP value (F.3) is 2 without the MTR",
+    "cite": "H-br 67 (31533)"
+   },
+   {
+    "what": "Starts manned by an Inherent Infantry (2-2-8) crew (\"Inf Crew\")",
+    "cite": "H-br H (31884-31888)"
+   },
+   {
+    "what": "Carrier rules D6.8-.84; sD/Towing not usable before 1944 (superscript \"4+\")",
+    "cite": "H-br U (31892-31903)"
+   },
+   {
+    "what": "Passenger capacity: one SMC and/or 1PP SW only; no ammunition",
+    "cite": "H-br BB (31931-31933)"
+   },
+   {
+    "what": "Carrier: never BU; inherent HS/crew/Passengers always CE (D6.84) (\"Always CE\")",
+    "cite": "D6.84 (15469-15477)"
+   }
+  ]
+ },
+ "br.sherdd": {
+  "note": {
+   "section": "br",
+   "n": "74",
+   "line": 31618
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-br listing 30287 (Type \"aMT\")",
+   "amphibious": true
+  },
+  "weight": {
+   "value": 31,
+   "cite": "H-br listing 30287"
+  },
+  "amphibious": {
+   "value": "DD",
+   "cite": "H-br listing 30287 Type \"aMT\" + H-br 74 + D16.1 (16157)"
+  },
+  "letters": {
+   "value": [
+    "A",
+    "G",
+    "K",
+    "R"
+   ],
+   "cite": "H-br listing 30287"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "fp": 4,
+     "from": "1941",
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-br listing 30287 AAMG \"Opt 4†2\" + H-br K (31901)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342) (MT) but not while screens are erect (D16.12, 16167-16168) nor in a Water Obstacle (D16.7)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "H-br A (31832-31833): \"(a)\" = American for ESB; D2.5 U.S. 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "6",
+   "cs": "5 (bold)",
+   "mp": "14^2",
+   "af": "8/4",
+   "cmg": "4",
+   "rof": "1†1",
+   "cite": "H-br listing 30287 + H-br listing p.403 (H51, image)"
+  },
+  "other": [
+   {
+    "what": "Non-MG MA uses red To Hit numbers before 1944 (\"RED TH#s (Pre 44)\"); \"(a)\" = American for ESB",
+    "cite": "H-br A (31828-31834)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-br G (31883)"
+   },
+   {
+    "what": "Optional AAMG available only after 1940, RF 1.3",
+    "cite": "H-br K (31901)"
+   },
+   {
+    "what": "Fast turret: Multiple Hits possible though MA > 40mm; Gun Duel firer TH DRM halved",
+    "cite": "H-br R (31849-31860)"
+   },
+   {
+    "what": "DD screens erect: must be CE to move, may not fire, use VBM, carry Riders or enter building/rubble/woods/brush/orchard; COT +1 (D16.12)",
+    "cite": "D16.12 (16167-16171)"
+   }
+  ]
+ },
+ "ja.ty95hago": {
+  "note": {
+   "section": "ja",
+   "n": "5",
+   "line": 34180
+  },
+  "vehicleClass": {
+   "value": "LT",
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "weight": {
+   "value": 7.5,
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "letters": {
+   "value": [
+    "B",
+    "C"
+   ],
+   "cite": "H-ja listing p.451 (H90, image) (\"5†, B†1, C†2\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): LT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 3,
+   "cite": "D2.5 (14834): Others +3 (Japanese not listed)"
+  },
+  "radioFrom": {
+   "value": {
+    "year": 1945
+   },
+   "cite": "H-ja C (34461-34462): no radio in scenarios set prior to 1945; radio-equipped as of 1945"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "1MT",
+   "ta": "+FSR",
+   "ppTow": "",
+   "sD": "5^4+†1",
+   "cs": "3",
+   "mp": "15",
+   "gp": "L",
+   "af": "1",
+   "bmg": "2",
+   "cmg": "–^R2†",
+   "radiolessMark": "●†2",
+   "cite": "H-ja listing p.451 (H90, image) (® \"●†2\" -> Note C)"
+  },
+  "other": [
+   {
+    "what": "Rear MG (D1.82) CA centred 2 hexspines clockwise from the TCA centre: 4:00 from MA (\"4:00 from MA\")",
+    "cite": "H-ja 5 (34286-34289)"
+   },
+   {
+    "what": "sD available from 1941 or 1944 (superscript \"1+\"/\"4+\")",
+    "cite": "H-ja B (34459-34460)"
+   },
+   {
+    "what": "No radio before 1945 (D14); radio-equipped from 1945",
+    "cite": "H-ja C (34461-34462)"
+   }
+  ]
+ },
+ "ja.ty89Bchiro": {
+  "note": {
+   "section": "ja",
+   "n": "7",
+   "line": 34282
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "weight": {
+   "value": 13,
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ja listing p.451 (H90, image) (Notes \"7†\"; Note A applies to the Type 89A only)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 3,
+   "cite": "D2.5 (14834): Others +3 (Japanese not listed)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "4",
+   "mp": "10",
+   "gp": "L",
+   "af": "2/1",
+   "bmg": "2",
+   "cmg": "–^R2†",
+   "radiolessMark": "●",
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "other": [
+   {
+    "what": "Type 89B Rear MG (D1.82) CA centred 2 hexspines counterclockwise from the TCA centre: 8:00 from MA (\"8:00 from MA\")",
+    "cite": "H-ja 7 (34347-34351)"
+   }
+  ]
+ },
+ "ja.ty97Bchiha": {
+  "note": {
+   "section": "ja",
+   "n": "8",
+   "line": 34298
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "weight": {
+   "value": 16,
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ja listing p.451 (H90, image) (Notes \"8†\"; Notes B, C apply to the Type 97A only, 34354)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 3,
+   "cite": "D2.5 (14834): Others +3 (Japanese not listed)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+F",
+   "ppTow": "",
+   "sD": "5",
+   "cs": "4",
+   "mp": "14",
+   "gp": "L",
+   "af": "3/2",
+   "bmg": "2",
+   "cmg": "–^R2",
+   "cite": "H-ja listing p.451 (H90, image)"
+  }
+ },
+ "x.wagon": {
+  "noteMissing": "No Chapter H Vehicle Note or Listing row exists for the generic Wagon counter (searched the whole eASLRB text); it is governed by D12 (15813-15867).",
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342) (one SMC) for a vehicle not otherwise granted Riders"
+  }
+ },
+ "x.sledge": {
+  "noteMissing": "No Chapter H Vehicle Note or Listing row exists for the generic Sledge counter (searched the whole eASLRB text); it is governed by D12.5 (within D12, 15813-15867).",
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342) (one SMC) for a vehicle not otherwise granted Riders"
+  }
+ },
+ "x.cycle1": {
+  "noteMissing": "No Chapter H Vehicle Note or Listing row exists for the generic Motorcycle counter (searched the whole eASLRB text); it is governed by D15.",
+  "riders": {
+   "value": "motorcycle",
+   "cite": "D15: motorcyclists are themselves Riders (D15.4-.5)"
+  }
+ },
+ "x.sidecar1": {
+  "noteMissing": "No Chapter H Vehicle Note or Listing row exists for the generic Motorcycle counter (searched the whole eASLRB text); it is governed by D15.",
+  "riders": {
+   "value": "motorcycle",
+   "cite": "D15: motorcyclists are themselves Riders (D15.4-.5)"
+  }
+ },
+ "x.cycle2": {
+  "noteMissing": "No Chapter H Vehicle Note or Listing row exists for the generic Motorcycle counter (searched the whole eASLRB text); it is governed by D15.",
+  "riders": {
+   "value": "motorcycle",
+   "cite": "D15: motorcyclists are themselves Riders (D15.4-.5)"
+  }
+ },
+ "x.sidecar2": {
+  "noteMissing": "No Chapter H Vehicle Note or Listing row exists for the generic Motorcycle counter (searched the whole eASLRB text); it is governed by D15.",
+  "riders": {
+   "value": "motorcycle",
+   "cite": "D15: motorcyclists are themselves Riders (D15.4-.5)"
+  }
+ },
+ "x.cycle3": {
+  "noteMissing": "No Chapter H Vehicle Note or Listing row exists for the generic Motorcycle counter (searched the whole eASLRB text); it is governed by D15.",
+  "riders": {
+   "value": "motorcycle",
+   "cite": "D15: motorcyclists are themselves Riders (D15.4-.5)"
+  }
+ },
+ "x.sidecar3": {
+  "noteMissing": "No Chapter H Vehicle Note or Listing row exists for the generic Motorcycle counter (searched the whole eASLRB text); it is governed by D15.",
+  "riders": {
+   "value": "motorcycle",
+   "cite": "D15: motorcyclists are themselves Riders (D15.4-.5)"
+  }
+ },
+ "am.M3MT": {
+  "note": {
+   "section": "am",
+   "n": "7",
+   "line": 28460
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "weight": {
+   "value": 28,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "letters": {
+   "value": [
+    "B",
+    "C",
+    "G",
+    "N"
+   ],
+   "cite": "H-us listing p.378 (H32) \"7†, B†1, C†2, G, N\""
+  },
+  "sa": {
+   "value": "B75 (bow-mounted NT 75 Gun; B11 as the MA's, U.S. Note 7)",
+   "cite": "H-us listing p.378 (H32) SA column + H-us 7 (28523-28529)"
+  },
+  "saB": {
+   "value": 11,
+   "cite": "H-us 7 (28523): \"B11 applies individually to both the 37LL MA and 75 SA\""
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830): U.S. (a) 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T-NT",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "7",
+   "mp": "13",
+   "af": "8/4",
+   "ma": "T37LL",
+   "rof": "1†",
+   "b": "11†",
+   "bmg": "2†",
+   "cmg": "4",
+   "aamg": "2†",
+   "saCol": "B75",
+   "am": "C5†",
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "other": [
+   {
+    "what": "B11 applies to both the 37LL MA (a T Gun) and the 75 SA (a bow-mounted NT Gun)",
+    "cite": "H-us 7 (28523-28525)"
+   },
+   {
+    "what": "Either the MA or the SA may claim Multiple ROF/armor leader direction, but only the one that fires first in a phase (Defensive First and Final Fire one Phase)",
+    "cite": "H-us 7 (28525-28527)"
+   },
+   {
+    "what": "The MA and the SA both have Gyrostabilizer benefits or neither does (one H1.42 dr for both)",
+    "cite": "H-us 7 (28527-28529)"
+   },
+   {
+    "what": "The AAMG may be used while BU like a remotely-controlled AAMG (not vs Aerial, usable in CC)",
+    "cite": "H-us 7 (28530-28533)"
+   },
+   {
+    "what": "Fixed BMG mounts: +1 DRM to all fire at a moving/Motion target (white dot)",
+    "cite": "H-us B (29245-29248)"
+   },
+   {
+    "what": "37mm canister 12 FP, after 7/42",
+    "cite": "H-us C (29249-29251)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-us G (29296)"
+   }
+  ]
+ },
+ "ge.mardiiih": {
+  "note": {
+   "section": "ge",
+   "n": "47",
+   "line": 25870
+  },
+  "vehicleClass": {
+   "value": "TD",
+   "cite": "H-ge listing 25432"
+  },
+  "weight": {
+   "value": 11,
+   "cite": "H-ge listing 25432"
+  },
+  "letters": {
+   "value": [
+    "E",
+    "G",
+    "N"
+   ],
+   "cite": "H-ge listing 25432 (\"47,E,G,NF\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): TD is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "H-ge E (26334-26337): the PzKpfw 38(t) chassis has a zero Nationality DRM for ESB (D2.5)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "partiallyArmored": true,
+   "gt": "NT",
+   "ta": "-F",
+   "ppTow": "",
+   "sD": "6",
+   "cs": "4",
+   "mp": "14",
+   "af": "4/1/T",
+   "gp": "L",
+   "ma": "B75L",
+   "rof": "1",
+   "b": "11",
+   "bmg": "4",
+   "cite": "H-ge listing 25432"
+  },
+  "other": [
+   {
+    "what": "Zero Nationality DRM for ESB (the (t) chassis)",
+    "cite": "H-ge E (26334-26337)"
+   },
+   {
+    "what": "Gunshield: +3 CE DRM vs fire through the front Target Facing (\"CE: +3\" on the back); not in pre-1943 scenarios for the Marder IIIH",
+    "cite": "H-ge G (26356-26359)"
+   },
+   {
+    "what": "Used in North Africa (within its Date)",
+    "cite": "H-ge N (26402)"
+   }
+  ]
+ },
+ "ge.pziiifl": {
+  "note": {
+   "section": "ge",
+   "n": "17",
+   "line": 25659
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "variant": true,
+   "cite": "H-ge listing 25399"
+  },
+  "weight": {
+   "value": 23,
+   "cite": "H-ge listing 25399"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ge listing 25399 (Notes \"17\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "1MT",
+   "ta": "+SR",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "3",
+   "mp": "13",
+   "af": "8/3",
+   "ma": "TF30",
+   "x": "X11",
+   "bmg": "2",
+   "cmg": "2",
+   "cite": "H-ge listing 25399"
+  }
+ },
+ "br.churvii": {
+  "note": {
+   "section": "br",
+   "n": "35",
+   "line": 30820
+  },
+  "vehicleClass": {
+   "value": "HT",
+   "cite": "H-br listing 30218"
+  },
+  "weight": {
+   "value": 41,
+   "cite": "H-br listing 30218"
+  },
+  "letters": {
+   "value": [
+    "Z",
+    "CC"
+   ],
+   "cite": "H-br listing 30218 \"35†, Z†1, CC\""
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): HT is a Rider class"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "",
+   "ppTow": "",
+   "sD": "7; sM8†1",
+   "cs": "7",
+   "mp": "8",
+   "af": "14/11",
+   "ma": "T75",
+   "rof": "1",
+   "bmg": "2",
+   "cmg": "4",
+   "cite": "H-br listing 30218"
+  }
+ },
+ "br.churcroc": {
+  "note": {
+   "section": "br",
+   "n": "38",
+   "line": 31066
+  },
+  "vehicleClass": {
+   "value": "HTv",
+   "cite": "H-br listing 30223"
+  },
+  "weight": {
+   "value": 47.5,
+   "cite": "H-br listing 30223"
+  },
+  "letters": {
+   "value": [
+    "Z",
+    "CC"
+   ],
+   "cite": "H-br listing 30223 \"38†, Z†1, CC\""
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): HT is a Rider class"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): British (b) +2"
+  },
+  "trailerOff": {
+   "value": {
+    "defId": "br.churvii",
+    "disabled": [
+     "BMG"
+    ]
+   },
+   "cite": "H-br 38 (31014-31020): \"replace the Crocodile with a Churchill VII counter marked with a BMG Disabled counter\""
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "",
+   "ppTow": "",
+   "sD": "7; sM8†1",
+   "cs": "7",
+   "mp": "7†",
+   "af": "14/11",
+   "ma": "T75",
+   "rof": "1",
+   "b": "X12†",
+   "cmg": "4",
+   "saCol": "BF36",
+   "cite": "H-br listing 30223"
+  },
+  "other": [
+   {
+    "what": "The FT replaced the BMG: a bow FT (BF36, Normal Range two hexes) in the SA column; the X# applies only to the SA FT",
+    "cite": "H-br 38 (31013, 31071)"
+   },
+   {
+    "what": "Trailer AF 6; instantly disconnected (even if destroyed) by its non-shocked, non-stunned Inherent crew without MP or losing Motion status; the extra MP gained usable at once; TK Case A never applies to a trailer",
+    "cite": "H-br 38 (31014-31020)"
+   },
+   {
+    "what": "A vehicle towing a trailer: C10.4, C10.41 (no building/rubble entry, no Reverse, no unbreached wall/hedge crossing; the trailer a separate target)",
+    "cite": "D6.7 + C10.4"
+   }
+  ]
+ },
+ "am.Jeep": {
+  "note": {
+   "section": "am",
+   "n": "54",
+   "line": 29230
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-us listing p.379 (H33) (Type \"tr\", ¼-Ton Jeep)"
+  },
+  "weight": {
+   "value": 1.5,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "letters": {
+   "value": [
+    "L",
+    "N",
+    "O",
+    "CC"
+   ],
+   "cite": "H-us listing p.379 (H33) (\"54†, L†², N, O†³, CC†⁴\"; note 54 29249 \"L, N, o, CC\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342) (one SMC) for a vehicle not otherwise granted Riders"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "9PP/T10",
+   "sD": "",
+   "cs": "2†",
+   "mp": "37",
+   "gp": "L†²",
+   "af": "★",
+   "size": "+2",
+   "aamg": "Opt 2 or 4†³",
+   "partiallyArmored": false,
+   "unarmored": true,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "other": [
+   {
+    "what": "A vehicle of ≤ 2 tons: an LVT4 may carry it as a 15 PP Passenger",
+    "cite": "H-us 51 (29158-29159)"
+   },
+   {
+    "what": "Low Ground Pressure (D1.41)",
+    "cite": "H-us L (29329-29331)"
+   },
+   {
+    "what": "If armed, has an Inherent crew: CS# instead of cs# (D5.6)",
+    "cite": "H-us CC (29337-29338)"
+   }
+  ]
+ },
+ "ja.ty92A": {
+  "note": {
+   "section": "ja",
+   "n": "1",
+   "line": 33728
+  },
+  "vehicleClass": {
+   "value": "Tt",
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "weight": {
+   "value": 3.5,
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "letters": {
+   "value": [
+    "A"
+   ],
+   "cite": "H-ja listing p.451 (H90, image) (Notes \"1†, A†1\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): Tt (tankettes excluded) is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 3,
+   "cite": "D2.5 (14834): Others +3 (Japanese not listed)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "1MT",
+   "ta": "+FSR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "3",
+   "mp": "15 (red)",
+   "gp": "L",
+   "af": "0",
+   "ma": "CMG",
+   "rof": "1",
+   "b": "11†1",
+   "bmg": "2",
+   "cmg": "2",
+   "radiolessMark": "●",
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "other": [
+   {
+    "what": "The MA and all MG have B11 (\"B11\" in red on the counter)",
+    "cite": "H-ja A (34456)"
+   }
+  ]
+ },
+ "ja.ty89Achiro": {
+  "note": {
+   "section": "ja",
+   "n": "7",
+   "line": 34282
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "weight": {
+   "value": 12.5,
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "letters": {
+   "value": [
+    "A"
+   ],
+   "cite": "H-ja listing p.451 (H90, image) (Notes \"7†, A†1\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 3,
+   "cite": "D2.5 (14834): Others +3 (Japanese not listed)"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "ST",
+   "ta": "+FSR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "4",
+   "mp": "10",
+   "gp": "L",
+   "af": "1",
+   "ma": "T57*",
+   "rof": "1",
+   "b": "11†1",
+   "bmg": "2",
+   "cmg": "–^R2",
+   "radiolessMark": "●",
+   "cite": "H-ja listing p.451 (H90, image)"
+  },
+  "other": [
+   {
+    "what": "The MA and all MG have B11 (\"B11\" in red on the counter)",
+    "cite": "H-ja A (34456)"
+   }
+  ]
+ },
+ "br.sheriia": {
+  "note": {
+   "section": "br",
+   "n": "12",
+   "line": 30506
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-br listing 30187"
+  },
+  "weight": {
+   "value": 30.5,
+   "cite": "H-br listing 30187"
+  },
+  "letters": {
+   "value": [
+    "A",
+    "G",
+    "K",
+    "N",
+    "R",
+    "W"
+   ],
+   "cite": "H-br listing 30187"
+  },
+  "optionalArmament": {
+   "value": [
+    {
+     "weapon": "AAMG",
+     "fp": 4,
+     "from": "1941",
+     "rf": 1.3
+    }
+   ],
+   "cite": "H-br listing 30187 AAMG \"Opt 4†2\" + H-br K (31901)"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "H-br A (31832-31833): \"(a)\" = American for ESB; D2.5 U.S. 0"
+  },
+  "listing": {
+   "gyro": true,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "-F/+SR",
+   "ppTow": "",
+   "sD": "6",
+   "cs": "5",
+   "mp": "13",
+   "af": "11/4",
+   "cmg": "4",
+   "rof": "1†1",
+   "cite": "H-br listing 30187"
+  },
+  "other": [
+   {
+    "what": "Non-MG MA uses red To Hit numbers before 1944 (\"RED TH#s (Pre 44)\"); \"(a)\" = American for ESB",
+    "cite": "H-br A (31828-31834)"
+   },
+   {
+    "what": "May be equipped with a Gyrostabilizer (D11)",
+    "cite": "H-br G (31883)"
+   },
+   {
+    "what": "Optional AAMG available only after 1940, RF 1.3",
+    "cite": "H-br K (31901)"
+   },
+   {
+    "what": "Fast turret: Multiple Hits possible though MA > 40mm; Gun Duel firer TH DRM halved",
+    "cite": "H-br R (31849-31860)"
+   },
+   {
+    "what": "WP available from June 1944 (\"WP6J4+\")",
+    "cite": "H-br W (31908-31909)"
+   }
+  ]
+ }
+}
