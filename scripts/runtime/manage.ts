@@ -32,7 +32,7 @@ export async function manageRuntime(db: Firestore, mode: string, write: boolean,
   if (mode === 'activate' && write && !process.env.FIRESTORE_EMULATOR_HOST) {
     if (!hostingOrigin) throw new Error('Activation needs the hosting origin that serves /runtimes/');
     for (const id of manifest.runtimeIds) {
-      const response = await fetch(`${hostingOrigin}/runtimes/${id}.mjs`, { cache: 'no-store' });
+      const response = await fetch(`${hostingOrigin}/runtimes/${runtimeFile(id)}`, { cache: 'no-store' });
       if (!response.ok || createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex') !== id) throw new Error(`Hosting has not published runtime ${id}`);
     }
   }
