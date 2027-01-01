@@ -59,6 +59,11 @@ export interface HiddenUnitsParams {
    * normally elsewhere (S66: "set up ... using HIP (6.4) if in Concealment Terrain (8.3)").
    */
   inConcealmentTerrain?: boolean;
+  /**
+   * Only in these hexes (ASL D: "set up using HIP if in Concealment Terrain ≥ 11 hexes from the east edge"): elsewhere the
+   * units set up in the open, and with `forces` those placed here hide by themselves.
+   */
+  hexes?: HexId[];
   /** The card's name for the rule, e.g. 'SSR 1'. */
   rule?: string;
 }
@@ -79,6 +84,7 @@ export function hideIllegal(env: QueryEnv, unit: PieceId, hex: HexId, sw: Record
   if (p.forces && !p.forces.includes(statics(env).scenario.forces[u.tags['force'] as number]?.id ?? '')) return 'Only the units a special rule names may set up hidden';
   if (p.notOpenGround && env.query('hex.openGround', { hex }, false)) return 'Hidden units may not set up in Open Ground';
   if (p.inConcealmentTerrain && !env.query('hex.concealmentTerrain', { hex }, false)) return 'Hidden units set up only in Concealment Terrain';
+  if (p.hexes && !inHiddenArea(env, p, hex)) return 'Hidden units set up only where the special rule allows';
   // A Gun the unit mans hides with it, but never on a paved road (SK4 6.4).
   const weapons = [...swHeldBy(env.state, unit).map((w) => w.id), ...Object.entries(sw).filter(([, by]) => by === unit).map(([w]) => w)];
   for (const w of new Set(weapons)) {
@@ -86,6 +92,13 @@ export function hideIllegal(env: QueryEnv, unit: PieceId, hex: HexId, sw: Record
     if (g && gun(env, g) && hasFeature(env, hex, 'road:paved')) return 'A Gun may not be hidden on a paved road';
   }
   return null;
+}
+
+/** Whether `hex` is in the rule's `hexes` (by the map's own name for it, a shared half hex having one). */
+function inHiddenArea(env: QueryEnv, p: HiddenUnitsParams, hex: HexId): boolean {
+  const map = statics(env).map;
+  const id = map.hex(hex)?.id ?? hex;
+  return !!p.hexes?.some((h) => (map.hex(h)?.id ?? h) === id);
 }
 
 /** A unit's own right to set up hidden (`hidden.ownRight`), or null where only a special rule could hide it. */
@@ -105,6 +118,7 @@ export function compulsoryHidden(env: QueryEnv, todo: PieceId[], placements: Rec
       const u = env.state.pieces[id];
       if (!u || u.side !== p.side || !placements[id] || !statics(env).map.hex(placements[id]!) || !hideableUnit(env, u)) return false;
       if (p.inConcealmentTerrain && !env.query('hex.concealmentTerrain', { hex: placements[id]! }, false)) return false;
+      if (p.hexes && !inHiddenArea(env, p, placements[id]!)) return false;
       const force = forces[u.tags['force'] as number]?.id;
       return !!force && p.forces!.includes(force);
     })

@@ -136,13 +136,23 @@ describe('A25.111: Late War SS by SSR', () => {
   });
 });
 
+describe('the German [E] 4-6-8\'s HS: the National Capabilities Chart underscores its Morale (2-4-8)', () => {
+  it('never Replaced for ELR in full ASL (A19.13), as the 3-3-8; the Starter Kit counter keeps the VASL art\'s plain 8', () => {
+    expect(full()['ge.248h']).toMatchObject({ kind: 'hs', fp: 2, range: 4, morale: 8, elrExempt: true });
+    expect((full()['ge.338h'] as MmcDef).elrExempt).toBe(true);
+    const sk = staticsFor(ALL_SCENARIOS.find((s) => s.ruleset !== 'full-asl' && s.id.startsWith('sk'))!).counters;
+    if (sk['ge.248h']) expect((sk['ge.248h'] as MmcDef).elrExempt).toBe(false);
+    expect((COUNTERS['ge.248h'] as MmcDef).elrExempt).toBe(false);
+  });
+});
+
 describe('A25.9: the Allied Minor counters', () => {
   it('the Polish counters with the eagle: broken Morale +1 and Assault Fire printed, the chart\'s BPV, their own chains and hardening', () => {
     const all = full();
     expect(all['al.458.po']).toMatchObject({ kind: 'squad', quality: 'E', fp: 4, range: 5, morale: 8, brokenMorale: 8, assaultFire: true, smoke: 1, bpv: 13, reducesTo: 'al.248h.po', elrReplacement: 'al.457.po', battleHardening: 'fanatic' });
-    expect(all['al.457.po']).toMatchObject({ kind: 'squad', quality: '1', fp: 4, range: 5, morale: 7, brokenMorale: 7, assaultFire: true, bpv: 8, reducesTo: 'al.237h.po', elrReplacement: 'al.437', battleHardening: 'al.458.po' });
+    expect(all['al.457.po']).toMatchObject({ kind: 'squad', quality: '1', fp: 4, range: 5, morale: 7, brokenMorale: 7, assaultFire: true, bpv: 9, reducesTo: 'al.237h.po', elrReplacement: 'al.437', battleHardening: 'al.458.po' });
     expect(all['al.248h.po']).toMatchObject({ kind: 'hs', quality: 'E', morale: 8, brokenMorale: 7, bpv: 6, elrReplacement: 'al.237h.po', battleHardening: 'fanatic' });
-    expect(all['al.237h.po']).toMatchObject({ kind: 'hs', quality: '1', morale: 7, brokenMorale: 6, bpv: 3, elrReplacement: 'al.227h', battleHardening: 'al.248h.po' });
+    expect(all['al.237h.po']).toMatchObject({ kind: 'hs', quality: '1', morale: 7, brokenMorale: 6, bpv: 4, elrReplacement: 'al.227h', battleHardening: 'al.248h.po' });
     expect(all['al.228c.po']).toMatchObject({ kind: 'crew', morale: 8, brokenMorale: 8, bpv: 8 });
     // One more than the plain Allied Minor counter's broken side.
     expect(mmc(all, 'al.458.po').brokenMorale).toBe(mmc(all, 'al.458').brokenMorale + 1);

@@ -672,9 +672,9 @@ export interface ObaPick {
   /**
    * An AR for a new SR (C1.3), a Correction (C1.4), or a Correction predesignated for Conversion (C1.332); an IR's hex
    * (E1.932: `battery` a mortar's id for the mortar's own IR), or the Observation Plane's edge hex and target (E7.61),
-   * drawn and checked by `irPick`; the edge hex a Mistaken Attack's controller moves the plane to (E7.62).
+   * drawn and checked by `irPick`; a Starshell's hex (E1.922: `battery` its firer's id); the edge hex a Mistaken Attack's controller moves the plane to (E7.62).
    */
-  mode: 'ar' | 'correct' | 'correctConvert' | 'ir' | 'mortarIr' | 'planeEdge' | 'planeTarget' | 'planeMove';
+  mode: 'ar' | 'correct' | 'correctConvert' | 'ir' | 'mortarIr' | 'starshell' | 'planeEdge' | 'planeTarget' | 'planeMove';
   /** The Fire Mission announced with it (C1.7): a Correction to Convert, or an AR straight to a FFE:1 (C1.731). */
   mission?: ObaMissionType;
   /** The plane's edge hex, once chosen (E7.61). */

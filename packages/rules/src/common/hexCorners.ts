@@ -1,5 +1,5 @@
 import type { Cube, HexId } from '@asl/engine';
-import { GEO, hexPixel } from './map';
+import { BOARD_PREFIX_RE, GEO, hexPixel } from './map';
 import type { GameMap } from './statics';
 
 /**
@@ -44,23 +44,40 @@ export function sidePoint(cube: Cube, k: number): { x: number; y: number } {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
+const sideTowardMemo = new Map<string, number | null>();
 /** The hexside of `hex` it shares with the adjacent hex `nb`, or null when they are not adjacent. */
 export function sideToward(map: Pick<GameMap, 'hex' | 'offboardHex'>, hex: HexId, nb: HexId): number | null {
   const a = map.hex(hex) ?? map.offboardHex(hex);
   const b = map.hex(nb) ?? map.offboardHex(nb);
   if (!a || !b) return null;
+  // A function of the two hexes' places alone: kept for hexes next to each other (a few per hex), which the route
+  // searches ask of over and over.
+  const near = Math.abs(a.cube.q - b.cube.q) <= 1 && Math.abs(a.cube.r - b.cube.r) <= 1 && Math.abs(a.cube.s - b.cube.s) <= 1;
+  const key = near ? `${a.cube.q},${a.cube.r},${a.cube.s}|${b.cube.q},${b.cube.r},${b.cube.s}` : '';
+  const known = near ? sideTowardMemo.get(key) : undefined;
+  if (known !== undefined) return known;
   const pa = hexPixel(a.cube);
   const pb = hexPixel(b.cube);
-  for (let k = 0; k < 6; k++) {
+  let side: number | null = null;
+  for (let k = 0; k < 6 && side === null; k++) {
     const m = sidePoint(a.cube, k);
-    if (Math.hypot(pa.x + 2 * (m.x - pa.x) - pb.x, pa.y + 2 * (m.y - pa.y) - pb.y) < 2) return k;
+    if (Math.hypot(pa.x + 2 * (m.x - pa.x) - pb.x, pa.y + 2 * (m.y - pa.y) - pb.y) < 2) side = k;
   }
-  return null;
+  if (near) sideTowardMemo.set(key, side);
+  return side;
 }
 
+const acrossMemo = new WeakMap<object, Map<string, HexId | undefined>>();
 /** The hex across hexside `k` of `hex` (a map hex or an offboard one), if any. */
 export function acrossSide(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex'>, hex: HexId, k: number): HexId | undefined {
-  return map.neighbors(hex).find((nb) => sideToward(map, hex, nb) === mod6(k));
+  // A map's hexes never change: each answer is worked out once per map.
+  let memo = acrossMemo.get(map);
+  if (!memo) acrossMemo.set(map, (memo = new Map()));
+  const key = `${hex}|${mod6(k)}`;
+  if (memo.has(key)) return memo.get(key);
+  const across = map.neighbors(hex).find((nb) => sideToward(map, hex, nb) === mod6(k));
+  memo.set(key, across);
+  return across;
 }
 
 /**
@@ -68,8 +85,15 @@ export function acrossSide(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex
  * the offboard hex beyond the edge.
  */
 export function sideHex(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex' | 'offboard'>, hex: HexId, k: number): HexId | undefined {
-  return acrossSide(map, hex, k) ?? map.offboard('N,E,S,W').find((o) => sideToward(map, hex, o.id) === mod6(k))?.id;
+  let memo = sideHexMemo.get(map);
+  if (!memo) sideHexMemo.set(map, (memo = new Map()));
+  const key = `${hex}|${mod6(k)}`;
+  if (memo.has(key)) return memo.get(key);
+  const named = acrossSide(map, hex, k) ?? map.offboard('N,E,S,W').find((o) => sideToward(map, hex, o.id) === mod6(k))?.id;
+  memo.set(key, named);
+  return named;
 }
+const sideHexMemo = new WeakMap<object, Map<string, HexId | undefined>>();
 
 /** The other two hexes meeting at corner `k` of `hex`: those across hexsides k − 1 and k (on the map only). */
 export function cornerHexes(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex'>, hex: HexId, k: number): HexId[] {
@@ -113,7 +137,7 @@ export function cornerName(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex
  * named by `name` (the log's naming, which keeps the board letter where the map has more than one board).
  */
 export function cornerLabel(map: Pick<GameMap, 'hex' | 'neighbors' | 'offboardHex' | 'offboard'>, hex: HexId, k: number, name?: (h: HexId) => string): string {
-  const short = (h: HexId) => (name ? name(h) : map.hex(h)?.colLabel !== undefined ? `${map.hex(h)!.colLabel}${map.hex(h)!.row}` : h.replace(/^[a-z]+/, ''));
+  const short = (h: HexId) => (name ? name(h) : map.hex(h)?.colLabel !== undefined ? `${map.hex(h)!.colLabel}${map.hex(h)!.row}` : h.replace(BOARD_PREFIX_RE, ''));
   const hs = [sideHex(map, hex, k - 1), sideHex(map, hex, k)];
   return [hex, ...hs].map((h) => (h ? short(h) : '?')).join('-');
 }

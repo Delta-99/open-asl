@@ -1,5 +1,5 @@
 import type { HexId, Piece, QueryEnv, SideId } from '@asl/engine';
-import { capturedFrom, controlState, defOf, heldCvp, isGuarded, isPrisoner, isWreck, otherSide, sideNameOf, statics, vehicleVpParts, type VehicleDef } from '@asl/rules';
+import { buildingLocationsOf, capturedFrom, controlState, locationControlOf, parseLoc, defOf, heldCvp, isGuarded, isPrisoner, isWreck, otherSide, sideNameOf, statics, vehicleVpParts, type VehicleDef } from '@asl/rules';
 import { t } from '../i18n';
 
 /*
@@ -56,5 +56,12 @@ export function controlLine(env: QueryEnv, hex: HexId): string | null {
   // A ground Location held apart from its hex (A26.11, A26.13: an enemy unit elsewhere in the hex keeps the hex).
   const ground = ctl.ground?.[h.id];
   const who = side ? sideNameOf(env, side) : t('game.victory.nobody');
-  return ground && ground !== side ? t('game.victory.controlledApart', { side: who, ground: sideNameOf(env, ground) }) : t('game.victory.controlled', { side: who });
+  const line = ground && ground !== side ? t('game.victory.controlledApart', { side: who, ground: sideNameOf(env, ground) }) : t('game.victory.controlled', { side: who });
+  // Each upper level (or cellar) held otherwise than the hex: Control of a Location is gained by entering it (A26.11).
+  const levels = buildingLocationsOf(env, h.id)
+    .filter((l) => parseLoc(l).level !== 0)
+    .map((l) => ({ level: parseLoc(l).level, by: locationControlOf(env, l) }))
+    .filter((x) => x.by !== side)
+    .map((x) => t('game.victory.controlledLevel', { level: String(x.level), side: x.by ? sideNameOf(env, x.by) : t('game.victory.nobody') }));
+  return levels.length ? `${line}; ${levels.join('; ')}` : line;
 }

@@ -1,6 +1,7 @@
 import type { Action, HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
 import {
   RADIOLESS_NTC,
+  convoyOf,
   crewMoraleOf,
   hexOfLoc,
   isAfv,
@@ -44,6 +45,13 @@ export interface PlatoonEntry {
  * D14.24). `check` is the engine's validation.
  */
 export function platoonEntries(env: QueryEnv, v: Piece, side: SideId, check: (a: Omit<Action, 'decisionId' | 'side'>) => string | null): PlatoonEntry[] {
+  // A Convoy vehicle (ASLRB E11.25, E11.251): "Leave the Convoy" at the start of its MPh, greyed with the reason.
+  const convoy = convoyOf(env, v.id);
+  if (convoy && env.state.phase === 'MPh' && v.side === side) {
+    const a = { type: 'platoon.leave', vehicle: v.id };
+    const why = check(a);
+    return [{ label: t('screen.convoy.leave'), hint: why ?? t('screen.convoy.leaveHint', { rule: ruleCite('convoyLeave', true) }), disabled: why, action: a }];
+  }
   if (env.state.phase !== 'MPh' || v.side !== side || !isAfv(env, v)) return [];
   const pl = platoonOf(env, v.id);
   if (pl) {

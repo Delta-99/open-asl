@@ -94,6 +94,20 @@ const far: PieceSpec[] = [{ id: 'g', def: 'ge.467', side: 'ge', hex: 'uY1' }, { 
 const fox = (hex: string, capacity: 1 | 2 | 3 = 1, hidden = true): FortPlacement => ({ kind: 'foxhole', hex, hidden, capacity });
 
 describe('where each counter may go', () => {
+  it('a shallow stream takes Wire and a minefield but no foxhole or trench (B20.5, B27.1); a bridge hex no foxhole nor minefield (B27.1, B28.1, B6.6) but Wire', () => {
+    const terrain: Record<string, HexTerrainSpec> = { ...GROUND, uP5: { terrain: 'open', elevation: -1, features: ['stream'] }, uP6: { terrain: 'open', elevation: -1, features: ['stream', 'bridge:stone', 'road:dirt'] } };
+    const scenario = { firstSide: 'ge', sides: [{ side: 'ge', name: 'German', nationality: 'ge', elr: 3 }, { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3 }], forces: [{ side: 'ru', units: [], setup: { kind: 'area' as const, description: 'the stream', hexes: ['uP5', 'uP6'] } }], ssr: [{ module: FORTIFICATIONS_MODULE, params: PARAMS }] };
+    const { engine, state } = makeEngine({ board: 'u', terrain, scenario, modules: ASL, extra: [fortificationsModule], pieces: far, dice: [1] });
+    const env = engine.env(state);
+    expect(counterTerrainIllegal(env, { kind: 'wire', hex: 'uP5', hidden: true })).toBeNull();
+    expect(counterTerrainIllegal(env, { kind: 'mines', hex: 'uP5', hidden: true, mines: { ap: 6 } })).toBeNull();
+    expect(counterTerrainIllegal(env, fox('uP5'))).toMatch(/B27\.1/);
+    expect(counterTerrainIllegal(env, { kind: 'trench', hex: 'uP5', hidden: true, capacity: 3 })).toMatch(/B27\.1/);
+    expect(counterTerrainIllegal(env, { kind: 'wire', hex: 'uP6', hidden: true })).toBeNull();
+    expect(counterTerrainIllegal(env, fox('uP6'))).toMatch(/B27\.1/);
+    expect(counterTerrainIllegal(env, { kind: 'mines', hex: 'uP6', hidden: true, mines: { ap: 6 } })).toMatch(/B28\.1/);
+  });
+
   it('Wire anywhere but a building or rubble hex; one per Location (B26.1, B23.5)', () => {
     const { engine, state } = game(far);
     const env = engine.env(state);

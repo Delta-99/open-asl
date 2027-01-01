@@ -20,7 +20,7 @@ import { withoutSnipers } from '../snipers';
  */
 describe('Concealed vehicles and Guns in random play (ASLRB A12.2, A12.11, A12.3, A12.41)', () => {
   it(
-    'T17: weighted random play hides, conceals and reveals vehicles and Guns, drives 5/8" Dummy stacks and keeps the "?" arithmetic whole',
+    'TB17: weighted random play hides, conceals and reveals vehicles and Guns, drives 5/8" Dummy stacks and keeps the "?" arithmetic whole',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string, n = 1) => n && (counts[k] = (counts[k] ?? 0) + n);

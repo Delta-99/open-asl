@@ -242,7 +242,7 @@ export function scenario(overrides: Partial<ScenarioDef> = {}): ScenarioDef {
   };
 }
 
-export function testMap(terrain: Record<string, HexTerrainSpec> = {}, board = 'y', roadHexsides: [string, string][] = [], pathHexsides: [string, string][] = [], hexsideTerrain: { a: string; b: string; kind: 'wall' | 'hedge' | 'bocage' }[] = []) {
+export function testMap(terrain: Record<string, HexTerrainSpec> = {}, board = 'y', roadHexsides: [string, string][] = [], pathHexsides: [string, string][] = [], hexsideTerrain: { a: string; b: string; kind: 'wall' | 'hedge' | 'bocage' | 'cliff' }[] = []) {
   return new HexGridMap({
     boards: [{ board, x: 0, y: 0 }],
     terrain,
@@ -262,6 +262,8 @@ export interface PieceSpec {
   hex?: string;
   /** A level above ground in `hex` (full ASL Locations, ASLRB A2.8). */
   level?: number;
+  /** A sub-Location of `hex` (full ASL: beneath a bridge, ASLRB B6.4; in Crest status, B20.9). */
+  sub?: Extract<Piece['loc'], { kind: 'hex' }>['sub'];
   heldBy?: string;
   /** Full ASL: aboard a vehicle (a Passenger, or a Gun in tow or en portee, ASLRB D6.1, C10.1). */
   aboard?: string;
@@ -284,7 +286,7 @@ export function harness(pieces: PieceSpec[], startPhase = 'PFPh', hexMarkers: Re
                 id: p.id,
                 defId: p.def,
                 side: p.side,
-                loc: p.heldBy ? { kind: 'held', by: p.heldBy } : p.aboard ? { kind: 'aboard', by: p.aboard } : p.hex ? { kind: 'hex', hex: p.hex, ...(p.level ? { level: p.level } : {}), ...(p.pos ? { pos: p.pos } : {}) } : { kind: 'offboard' },
+                loc: p.heldBy ? { kind: 'held', by: p.heldBy } : p.aboard ? { kind: 'aboard', by: p.aboard } : p.hex ? { kind: 'hex', hex: p.hex, ...(p.level ? { level: p.level } : {}), ...(p.sub ? { sub: p.sub } : {}), ...(p.pos ? { pos: p.pos } : {}) } : { kind: 'offboard' },
                 tags: p.tags ?? {},
               },
             });
@@ -311,8 +313,8 @@ export function makeEngine(opts: {
   board?: string;
   roadHexsides?: [string, string][];
   pathHexsides?: [string, string][];
-  /** Printed walls, hedges and bocage on hexsides (full ASL, ASLRB B9): a synthetic map, no board t–z has any. */
-  hexsideTerrain?: { a: string; b: string; kind: 'wall' | 'hedge' | 'bocage' }[];
+  /** Printed walls, hedges, bocage and cliffs on hexsides (full ASL, ASLRB B9, B11): a synthetic map, no board t–z has any. */
+  hexsideTerrain?: { a: string; b: string; kind: 'wall' | 'hedge' | 'bocage' | 'cliff' }[];
   /** Override parts of the stub tables (e.g. a Leader Creation table that makes leaders). */
   tables?: Partial<Tables>;
   /** Hex markers in place at the start (e.g. `{ zQ3: { smoke: true } }`). */

@@ -1,13 +1,13 @@
 import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { locOf } from '../common/location';
-import { byId, defOf, hexOf, isVehicleDef, otherSide, personnelAt, statics, swHeldBy, unitsAt, vehiclesAt } from '../common/pieces';
+import { byId, defOf, hexOf, isVehicleDef, otherSide, personnelAt, ruleRef, statics, swHeldBy, unitsAt, vehiclesAt } from '../common/pieces';
 import { CCP, ccStateOf, ccUnits, promotionBase, type CcAttack, type ResolveCcAttackFn } from '../sk1/closeCombat';
 import { fpfCheck, fpfLeaderLends } from '../sk1/fire';
 import { FIRST_FIRE, finishDefensiveFire, moveState, shotsLeft } from '../sk1/movement';
 import { P as MP, type CasualtyFn, type RandomSelectFn } from '../sk1/morale';
 import { RP, type FieldPromotionFn } from '../sk1/rally';
 import { T, fireMarker, inMelee, isBroken, isCx, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc, sw } from '../sk1/status';
-import { T3, abandonedReason, crewBrokenReason, crewCanAct, hasStunPlus1, inMotion, isCe, isImmobile, isAbandoned, isWreck, stunWord, vehicle, vehicleMgs } from './status';
+import { T3, aamgManned, abandonedReason, crewBrokenReason, crewCanAct, hasStunPlus1, inMotion, isCe, isImmobile, isAbandoned, isWreck, stunWord, vehicle, vehicleMgs } from './status';
 import { paatc } from './paatc';
 import { applyVehicleEffect } from './vehicleStatus';
 import { isKnownTo } from '../sk1/known';
@@ -142,7 +142,7 @@ export function vehicleCcFp(env: QueryEnv, v: Piece): { fp: number; parts: strin
     // ASLRB A11.62, D1.82 "CMG: VCA Only" on the counter back), not every CMG of a vehicle without a turret frame; a BMG never
     // attacks in CC (SK4 3.8). Full ASL lets every MG of a Dug-In AFV attack (ASLRB D9.51).
     if (!env.query('vehicle.ccMg', { vehicle: v.id, kind }, kind !== 'bmg' && !(kind === 'cmg' && d.cmgVcaOnly))) continue;
-    if (kind === 'aamg' && !isCe(v)) continue;
+    if (kind === 'aamg' && !aamgManned(env, v)) continue;
     const def = sw(env, mg);
     if (!def) continue;
     fp += def.fp;
@@ -170,7 +170,7 @@ export function vehicleCcFp(env: QueryEnv, v: Piece): { fp: number; parts: strin
 export function hasUsableMg(env: QueryEnv, v: Piece): boolean {
   if (!crewCanAct(v)) return false;
   const mgs = Object.entries(vehicleMgs(env, v.id)) as [string, Piece | undefined][];
-  if (mgs.some(([kind, mg]) => mg && !mg.tags[T.malf] && !mg.tags[T3.mgDisabled] && (kind !== 'aamg' || isCe(v)))) return true;
+  if (mgs.some(([kind, mg]) => mg && !mg.tags[T.malf] && !mg.tags[T3.mgDisabled] && (kind !== 'aamg' || aamgManned(env, v)))) return true;
   const d = vehicle(env, v);
   return !!d?.ma && d.ma.caliber <= 15 && d.turret !== 'NT' && !v.tags[T.malf] && !v.tags[T3.maDisabled];
 }
@@ -331,7 +331,7 @@ export function reactionPairIllegal(env: QueryEnv, unit: PieceId, partner: Piece
   if (unit === partner) return 'A unit cannot combine with itself';
   const why = reactionFireIllegal(env, unit, side) ?? reactionFireIllegal(env, partner, side);
   if (why) return why;
-  if (!mmc(env, pieceOf(env, unit)) || !smc(env, pieceOf(env, partner))) return 'Two units may attack a vehicle together only as an MMC with a SMC (SK4 3.8)';
+  if (!mmc(env, pieceOf(env, unit)) || !smc(env, pieceOf(env, partner))) return `Two units may attack a vehicle together only as an MMC with a SMC (${ruleRef(env, 'SK4 3.8', 'ASLRB A11.5, D7.21')})`;
   return null;
 }
 

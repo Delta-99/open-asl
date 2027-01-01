@@ -298,15 +298,14 @@ export const VG_COUNTERS: Record<string, { bpv: number; elrReplacement: string }
  * The Polish counters (ASLRB A25.9): "Polish elite and 1st Line MMC, as well as Infantry crews, with the Polish eagle in the
  * upper left-hand corner have their broken Morale Level increased by one on the counter; such squads have their FP
  * underscored signifying Assault Fire capability" (the art prints both). BPV from the National Capabilities Chart's Polish
- * rows (E 4-5-8 13 / 2-4-8 6, crew 2-2-8 8); the 1st Line 4-5-7 and 2-3-7, with no row of their own, take the Allied Minor
- * 1st Line's (8 / 3). Their ELR chains are the VASL layer's: 4-5-8 to 4-5-7 to the Allied Minor Green 4-3-7 (HS likewise).
+ * rows: E 4-5-8 13 / 2-4-8 6, 1st Line 4-5-7 9 / 2-3-7 4, crew 2-2-8 8. Their ELR chains are the VASL layer's: 4-5-8 to 4-5-7 to the Allied Minor Green 4-3-7 (HS likewise).
  * Battle Hardened, a Polish counter becomes the next Polish one (elite: Fanatic); no other counter becomes a Polish one.
  */
 export const POLISH_COUNTERS: Record<string, { bpv: number }> = {
   'al.458.po': { bpv: 13 },
-  'al.457.po': { bpv: 8 },
+  'al.457.po': { bpv: 9 },
   'al.248h.po': { bpv: 6 },
-  'al.237h.po': { bpv: 3 },
+  'al.237h.po': { bpv: 4 },
   'al.228c.po': { bpv: 8 },
 };
 
@@ -332,6 +331,9 @@ export const aslExtraCounters = (base: Record<string, CounterDef> = {}): Record<
     out[id] = { ...rest, quality: 'E', bpv, ...(!d.elrExempt && plain?.elrReplacement ? { elrReplacement: plain.elrReplacement } : {}) };
   }
   for (const [id, v] of Object.entries(VG_COUNTERS)) out[id] = { ...(COUNTERS[id] as MmcDef), ...v };
+  // The German [E] 4-6-8's HS: the National Capabilities Chart underscores its Morale (2-4-8 with the 8 underscored, the
+  // squad's 8 not), so it is never Replaced for ELR (A19.13). The VASL counter art lacks the underscore.
+  out['ge.248h'] = { ...(COUNTERS['ge.248h'] as MmcDef), elrExempt: true };
   // The Polish counters (A25.9). The plain Allied Minor broken sides come from the imported counters (A25.9 and its chart).
   for (const [id, { bpv }] of Object.entries(POLISH_COUNTERS)) out[id] = { ...(COUNTERS[id] as MmcDef), bpv };
   for (const n of HERO_NATIONS) out[`${n}.L103`] = { ...(COUNTERS[`${n}.L103`] as SmcDef), elrReplacement: `${n}.L102` };

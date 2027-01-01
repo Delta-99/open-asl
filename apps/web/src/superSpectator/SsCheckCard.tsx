@@ -1,10 +1,11 @@
+import { BOARD_PREFIX_RE } from '@asl/rules';
 import type { TargetType } from '@asl/rules';
 import { killChance, type LosView, type OrdnanceView, type ShotView } from './checks';
 import { t, tx, type MessageKey } from '../i18n';
 
 const pct = (p: number) => (p <= 0 ? '0%' : p < 0.005 ? '<1%' : `${Math.round(p * 100)}%`);
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
-const hexName = (h: string) => h.replace(/^[a-z]+/, '');
+const hexName = (h: string) => h.replace(BOARD_PREFIX_RE, '');
 
 /** The Target Types of an ordnance shot (SK2). */
 const TARGET_TYPE = { ITT: 'superSpectator.ssCheckCard.infantryTarget', ATT: 'superSpectator.ssCheckCard.areaTarget', VTT: 'superSpectator.ssCheckCard.vehicleTarget' } as const satisfies Partial<Record<TargetType, MessageKey>>;

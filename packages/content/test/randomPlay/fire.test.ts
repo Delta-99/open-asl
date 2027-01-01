@@ -14,7 +14,7 @@ describe('Opportunity Fire and the First Fire follow-up in random play (ASLRB A7
    * the AFPh and follow-up attacks on broken or pinned movers; every offered action must be accepted and every Player
    * Turn boundary clean (`fire: 'playerTurn'`, `oppFirer: 'playerTurn'`).
    */
-  it('T1 and T5: weighted random play designates, fires at full FP and keeps ROF in the AFPh, and attacks stopped movers again', () => {
+  it('TB1 and T5: weighted random play designates, fires at full FP and keeps ROF in the AFPh, and attacks stopped movers again', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
@@ -90,7 +90,7 @@ describe('Spraying Fire in random play (ASLRB A9.5, A9.52, A8.24)', () => {
    * the enemy's sight. Counts sprays by phase and the MPh sprays that left Residual FP in both Locations; every offered action
    * must be accepted and every Player Turn boundary clean.
    */
-  it('T1 and T5: weighted random play sprays in the PFPh, MPh, DFPh and AFPh, and leaves Residual FP pairs', () => {
+  it('TB1 and T5: weighted random play sprays in the PFPh, MPh, DFPh and AFPh, and leaves Residual FP pairs', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
@@ -177,7 +177,7 @@ describe('MG rules in random play (ASLRB A9.21, A9.22-A9.223, A9.73, A9.8)', () 
    * cancellations, fixed arcs, malfunctions and conversions; every offered action must be accepted, every Player Turn boundary
    * clean (no Fire Lane record survives its MPh, every new tag listed in TAG_LIFECYCLE).
    */
-  it('T1 and T5: weighted random play lays Fire Lanes, attacks with them, fixes arcs, malfunctions and dismantles', () => {
+  it('TB1 and T5: weighted random play lays Fire Lanes, attacks with them, fixes arcs, malfunctions and dismantles', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {
@@ -245,7 +245,7 @@ describe('Encirclement, Cowering and FPF in random play (ASLRB A7.7, A7.72, A7.9
    * action must be accepted and every Player Turn boundary clean (no chain outlives its phase, no Encircled counter without a
    * unit under it, every tag listed).
    */
-  it('T1 and T9: weighted random play Encircles by fire, cowers with Random Selection and uses FPF', () => {
+  it('TB1 and T9: weighted random play Encircles by fire, cowers with Random Selection and uses FPF', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {

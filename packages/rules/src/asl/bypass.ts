@@ -1,4 +1,4 @@
-import type { Ctx, HexId, PieceId, QueryEnv, RuleModule } from '@asl/engine';
+import type { Ctx, GameState, HexId, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { hexPixel } from '../common/map';
 import { acrossSide, cornerBetween, cornerHexes, cornerName, cornerPoint, mod6, sameCorner, sideHex, sideToward } from '../common/hexCorners';
 import { hexOfLoc, isGroundLoc, locationsOf, locOf, type LocId } from '../common/location';
@@ -143,6 +143,20 @@ function walk(start: number, sides: number[]): number | null {
 
 /** The Bypass position a step would reach (the stack's sides so far in that hex included) and its cost, or why it is refused. */
 export function plan(env: QueryEnv, ms: MoveState, hex: HexId, via: HexId[]): { pos: BypassPos; cost: number } | string {
+  // A function of the state and the stack's MoveState: kept for both (a step is planned to list it, then again to take it).
+  let byMs = planMemo.get(env.state);
+  if (!byMs) planMemo.set(env.state, (byMs = new WeakMap()));
+  let memo = byMs.get(ms);
+  if (!memo) byMs.set(ms, (memo = new Map()));
+  const key = `${hex}|${via.join(',')}`;
+  const known = memo.get(key);
+  if (known !== undefined) return known;
+  const p = planOf(env, ms, hex, via);
+  memo.set(key, p);
+  return p;
+}
+const planMemo = new WeakMap<GameState, WeakMap<MoveState, Map<string, { pos: BypassPos; cost: number } | string>>>();
+function planOf(env: QueryEnv, ms: MoveState, hex: HexId, via: HexId[]): { pos: BypassPos; cost: number } | string {
   const map = statics(env).map;
   const sides = via.map((nb) => sideToward(map, hex, nb));
   if (sides.some((k) => k === null) || via.length === 0) return 'Bypass goes along hexsides of the hex bypassed: name the hexes across them';

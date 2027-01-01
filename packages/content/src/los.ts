@@ -1,10 +1,14 @@
 import { unzlibSync } from 'fflate';
 import type { HexId } from '@asl/engine';
 import type { HeightObstacle, HexGridMap, LosAtOptions, LosEnd, LosResult, MapHex } from '@asl/rules';
-import { blindHexesBehind, GEO, sheetBounds, type BoardShape, hexPixel as pixelOf, losEndPoint, obstacleEffect, orchardHinders } from '@asl/rules';
+import { blindHexesBehind, GEO, isDepressionHex, isPrintedBridgeHex, sheetBounds, terrainBase, type BoardShape, type DepressionTrace, hexPixel as pixelOf, losEndPoint, obstacleEffect, orchardHinders } from '@asl/rules';
 
-/** VASL terrain codes that block LOS / hinder LOS at ground level (SK1 and SK2 terrain). */
-const OBSTACLE = new Set([40, 41, 50, 51, 60, 61, 203, 206]);
+/**
+ * VASL terrain codes that block LOS / hinder LOS at ground level (SK1 and SK2 terrain): woods, and stone and wooden buildings
+ * whatever their height (40/50, "1 Level" 41/51, "2 Level" 42/52, "3 Level" 43/53, the multi-building hexes 203/206). The
+ * height of a building comes from its hex (`buildingLevels.ts`), not from the code.
+ */
+const OBSTACLE = new Set([40, 41, 42, 43, 50, 51, 52, 53, 60, 61, 203, 206]);
 /**
  * Hindrances that count where the thread crosses their depiction (SK1 1.1.1 grain, SK4 brush: "in
  * which the LOS crosses the ... depiction"). Orchard (63) is not among them: it is Inherent Terrain
@@ -17,10 +21,16 @@ const HINDRANCE_ID: Record<number, string> = { 24: 'grain', 25: 'brush' };
 /** The VASL codes a printed terrain is drawn with, for an SSR that turns its art into a hindrance. */
 const ART_CODES: Record<string, number[]> = { woods: [60, 61], brush: [25], grain: [24], orchard: [63] };
 const WOODS = new Set(ART_CODES['woods']);
-/** Building art (stone 40/41, wooden 50/51, the multi-building hexes 203/206): what still stands over a rubbled ground level. */
-const BUILDING_ART = new Set([40, 41, 50, 51, 203, 206]);
+/** Building art (stone 40–43, wooden 50–53, the multi-building hexes 203/206): what still stands over a rubbled ground level. */
+const BUILDING_ART = new Set([40, 41, 42, 43, 50, 51, 52, 53, 203, 206]);
 /** Road art (dirt, paved): an Orchard-Road hex is a tree-lined road, and a thread on these pixels is on its road. */
 const ROAD = new Set([65, 66]);
+/** Depression art: gully (30), dry/shallow/deep stream (31-33) (ASLRB B19.1, B20.1). */
+const DEPRESSION_ART = new Set([30, 31, 32, 33]);
+/** Printed bridge art (stone and wooden, single-hex and longer: 82-85), as VASL draws a bridge over its road (ASLRB B6.1). */
+const BRIDGE_ART = new Set([82, 83, 84, 85]);
+/** How far (px) a thread may run off the Depression depiction before it has left it (a sliver of other art at its edge). */
+const DEPRESSION_LEAVE_PX = 2;
 const isOrchardRoad = (h: MapHex) => h.features.includes('orchard-road');
 /**
  * How far (px) other art of an Orchard-Road hex must run under the thread before the thread has left its road
@@ -201,8 +211,17 @@ export function pixelTracers(
     obstacleBetweenLevels?: (h: MapHex) => boolean;
     /** A hex's obstacle height in levels (`MapHex.obstacleHeight`, else its terrain's), for `losAt`; one when absent. */
     heightOf?: (h: MapHex) => number;
+    /**
+     * Points (map pixels, hex centres) on hills that are ground level by SSR ("All hexes of hills 534 and 547 are
+     * ground-level Marsh"): the whole raised area of the art each lies on is flattened, its slopes and Crest Lines gone.
+     */
+    flatAt?: { x: number; y: number }[];
+    /** Hexes whose obstacle art is gone by SSR ("the building in hex 3I10 does not exist"): it no longer blocks there. */
+    artGone?: (h: MapHex) => boolean;
   } = {},
 ) {
+  // The hills flattened by SSR: their elevation pixels are cleared on a copy of the board's raster (`flatAt`, below).
+  if (opts.flatAt?.length) placements = placements.map((p) => (p.raster.elevation ? { ...p, raster: { ...p.raster, elevation: new Int8Array(p.raster.elevation) } } : p));
   const { width, height } = GEO.px;
   const sheets = placements.map((pb) => {
     const { x0, x1, y1 } = sheetBounds(pb.shape);
@@ -240,16 +259,35 @@ export function pixelTracers(
   const isInherent = (h: MapHex) => (opts.inherentHindrance ? opts.inherentHindrance(h) : h.terrain === 'orchard' && !h.features.includes(NON_INHERENT));
   /** Wooden building art (the depictions a hut hex is judged by). */
   const WOOD_BUILDING = new Set([50, 51, 203]);
+  // The last point looked up: a thread asks for the terrain and the ground of one point several times over.
+  let lastX = NaN;
+  let lastY = NaN;
+  let lastAt: { pb: PlacedBoard; i: number } | null = null;
   const locate = (x: number, y: number): { pb: PlacedBoard; i: number } | null => {
+    if (x === lastX && y === lastY) return lastAt;
+    lastAt = locateNow(x, y);
+    lastX = x;
+    lastY = y;
+    return lastAt;
+  };
+  const locateNow = (x: number, y: number): { pb: PlacedBoard; i: number } | null => {
     // The board whose rectangle holds the point. A board may sit half a board along (S25: "0.5,0"), so this is not
     // the board at floor(x / width). A point on the map's far edge (the centre dots of its edge half hexes, and a
     // thread run along them) lies just outside every rectangle: it belongs to the nearest board, whose edge pixels it
     // reads, wherever the other boards sit.
-    const gap = (p: typeof sheets[number]) =>
-      Math.hypot(Math.max(p.left - x, 0, x - p.left - p.w), Math.max(p.top - y, 0, y - p.top - p.h));
-    const sheet = sheets.length === 1 ? sheets[0] :
-      sheets.find((p) => x >= p.left && x < p.left + p.w && y >= p.top && y < p.top + p.h) ??
-      sheets.reduce<typeof sheets[number] | null>((best, p) => (!best || gap(p) < gap(best) ? p : best), null);
+    let sheet: (typeof sheets)[number] | undefined = sheets.length === 1 ? sheets[0] : undefined;
+    if (!sheet) {
+      for (const p of sheets) {
+        if (x >= p.left && x < p.left + p.w && y >= p.top && y < p.top + p.h) {
+          sheet = p;
+          break;
+        }
+      }
+    }
+    if (!sheet) {
+      const gap = (p: (typeof sheets)[number]) => Math.hypot(Math.max(p.left - x, 0, x - p.left - p.w), Math.max(p.top - y, 0, y - p.top - p.h));
+      sheet = sheets.reduce<(typeof sheets)[number] | null>((best, p) => (!best || gap(p) < gap(best) ? p : best), null) ?? undefined;
+    }
     if (!sheet) return null;
     const { pb, left, top, w, h, scale } = sheet;
     // Mirror in continuous sheet coordinates before rounding. A historical
@@ -264,6 +302,23 @@ export function pixelTracers(
     const ly = Math.min(pb.raster.h - 1, Math.max(0, py));
     return { pb, i: ly * pb.raster.w + lx };
   };
+  for (const seed of opts.flatAt ?? []) {
+    const at = locate(seed.x, seed.y);
+    const el = at?.pb.raster.elevation;
+    if (!at || !el || el[at.i]! <= 0) continue;
+    const { w, h } = at.pb.raster;
+    const todo = [at.i];
+    while (todo.length) {
+      const i = todo.pop()!;
+      if (el[i]! <= 0) continue;
+      el[i] = 0;
+      const x = i % w;
+      if (x > 0) todo.push(i - 1);
+      if (x < w - 1) todo.push(i + 1);
+      if (i >= w) todo.push(i - w);
+      if (i + w < w * h) todo.push(i + w);
+    }
+  }
   const terrainAt = (x: number, y: number): number => {
     const at = locate(x, y);
     return at ? at.pb.raster.terrain[at.i]! : 0;
@@ -291,10 +346,10 @@ export function pixelTracers(
    */
   const SPILL_RATIO = 0.9;
 
-  const los = (from: MapHex, to: MapHex, map: HexGridMap): LosResult => {
+  const los = (from: MapHex, to: MapHex, map: HexGridMap, want: { clearOnly?: boolean } = {}): LosResult => {
     // Between elevations the thread is walked downhill from the higher hex (LOS is symmetric), so
     // the Crest Line it must leave its hex through can be told from a second one further on.
-    if ((to.elevation ?? 0) > (from.elevation ?? 0)) return los(to, from, map);
+    if ((to.elevation ?? 0) > (from.elevation ?? 0)) return los(to, from, map, want);
     const fromLevel = from.elevation ?? 0;
     const lo = to.elevation ?? 0;
     const a = hexPixel(from, placements);
@@ -372,6 +427,7 @@ export function pixelTracers(
           continue;
         }
       }
+      if (obstacle.has(code) && opts.artGone && owners.length && owners.every(opts.artGone)) continue;
       if (obstacle.has(code) && crosses(s, x, y)) return { clear: false, crossed, blockedAt: { x, y } };
       // A hindrance depiction under the thread hinders in the hex it is drawn in (SK1 1.1.1: "every
       // grain hex ... in which the LOS crosses the grain depiction"), even when that hex's terrain,
@@ -398,7 +454,7 @@ export function pixelTracers(
     };
 
     const res = trace(a.x, a.y, b.x, b.y);
-    if (res.clear) return res;
+    if (res.clear || want.clearOnly) return res;
     // Blocked: is it a near thing? Try the same thread nudged sideways by a few pixels.
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const nx = -(b.y - a.y) / len;
@@ -412,7 +468,11 @@ export function pixelTracers(
   const vbmPitch = 1 / Math.max(1, ...sheets.map((p) => p.scale));
   const vbmSides = (h: MapHex, wallSide?: (k: number) => boolean): number => vbmMask(h, (x, y) => obstacle.has(terrainAt(x, y)), wallSide, vbmPitch);
   const crestSides = (h: MapHex): number => (hasElevation ? crestMask(h, elevationAt) : 0);
-  return { los, losAt, bypassSides, vbmSides, crestSides };
+  // Depression art: its own codes, or ground below level 0 (a raster that codes the Depression by elevation only).
+  const onDepressionArt = (x: number, y: number) => DEPRESSION_ART.has(terrainAt(x, y)) || (hasElevation && elevationAt(x, y) < 0);
+  const depressionSides = (h: MapHex): number => depressionMask(h, onDepressionArt);
+  const depressionTrace = (from: LosEnd, to: LosEnd, map: HexGridMap): DepressionTrace => traceDepression(from, to, map, { terrainAt, onDepressionArt, stepsPerPx, placements });
+  return { los, losAt, bypassSides, vbmSides, crestSides, depressionSides, depressionTrace };
 }
 
 /** Building codes VASL draws a building with an upper level ("1 Level"): a Two Story House when nothing better is known. */
@@ -570,8 +630,9 @@ function losAtTracer(t: {
             if (effect === 'over') passOver(x, y, owner, 'hill', e, true);
           }
         } else hillRun = 0;
-        // Terrain obstacles: at the level of their hex's centre dot throughout the depiction (B10.1).
-        const base = Math.max(e, owner.elevation ?? 0);
+        // Terrain obstacles: at the level of their hex's centre dot throughout the depiction (B10.1); in a Depression, at
+        // its rim (B13.2, B19.21).
+        const base = Math.max(e, terrainBase(owner));
         const code = t.terrainAt(x, y);
         // A hex rubbled in play (B24.2): an Inherent half-level obstacle throughout, and its building art as high as the
         // levels still standing under the rubble (an intact ground level plus the half level of rubble on it).
@@ -591,7 +652,7 @@ function losAtTracer(t: {
           const building = inherentObs || isWoods ? undefined : isBuilding(owner) ? owner : isBuilding(o2?.h) ? o2!.h : undefined;
           const hex = inherentObs ?? building ?? owner;
           const height = inherentObs ? heightOf(inherentObs) : isWoods ? 1 : building ? heightOf(building) : UPPER_LEVEL_CODES.has(code) ? 1.5 : 1;
-          const top = (inherentObs ? Math.max(e, inherentObs.elevation ?? 0) : base) + height;
+          const top = (inherentObs ? Math.max(e, terrainBase(inherentObs)) : base) + height;
           const terrain = inherentObs ? inherentObs.terrain : isWoods ? 'woods' : (building?.terrain ?? 'building');
           const effect = obstacleEffect(top, lo, hi);
           if (effect === 'blocks') return blocked(x, y, hex, terrain);
@@ -631,7 +692,7 @@ function losAtTracer(t: {
     };
 
     const res = trace(a.x, a.y, b.x, b.y);
-    if (res.clear) return res;
+    if (res.clear || o.clearOnly) return res;
     // Blocked: is it a near thing? Try the same thread nudged sideways by a few pixels.
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const nx = -(b.y - a.y) / len;
@@ -639,6 +700,95 @@ function losAtTracer(t: {
     const near = NEAR_PX.some((d) => [d, -d].some((off) => trace(a.x + nx * off, a.y + ny * off, b.x + nx * off, b.y + ny * off).clear));
     return near ? { ...res, near: true } : res;
   };
+}
+
+/**
+ * The thread followed from `from` toward `to` over the Depression depiction (ASLRB A6.3, B19.2, B20.2; `DepressionTrace`).
+ * It passes from one Depression hex into the next only across a Depression hexside (`HexGridMap.depressionSides`), never
+ * through a vertex ("exclusive of vertices", A6.3); in an intervening hex it must stay on the Depression art (under a printed
+ * bridge the bridge and road art over the Depression count as Depression) and leaves it at the first run of other art
+ * `DEPRESSION_LEAVE_PX` long. Within the two end hexes the units are IN the Depression wherever the thread runs. Every
+ * printed bridge hex whose bridge art the thread crosses is listed (B6.2; its road art alone does not hinder).
+ */
+function traceDepression(
+  from: LosEnd,
+  to: LosEnd,
+  map: HexGridMap,
+  t: { terrainAt: (x: number, y: number) => number; onDepressionArt: (x: number, y: number) => boolean; stepsPerPx: number; placements: PlacedBoard[] },
+): DepressionTrace {
+  const fh = map.hex(from.hex)!;
+  const th = map.hex(to.hex)!;
+  const a = losEndPoint(fh, from);
+  const b = losEndPoint(th, to);
+  const centers = centerIndex(hexesNearLine(map, fh, th).map((h) => ({ h, p: hexPixel(h, t.placements) })), a, b);
+  const dist = Math.hypot(b.x - a.x, b.y - a.y);
+  const steps = Math.max(1, Math.ceil(dist * t.stepsPerPx));
+  const leave = DEPRESSION_LEAVE_PX * t.stepsPerPx;
+  const chain: HexId[] = [fh.id];
+  const bridges: HexId[] = [];
+  let inside = isDepressionHex(fh) && from.vertex === undefined && from.side === undefined;
+  let off = 0;
+  for (let s = 0; s <= steps; s++) {
+    const x = (a.x * (steps - s) + b.x * s) / steps;
+    const y = (a.y * (steps - s) + b.y * s) / steps;
+    const owners = nearestHexes(centers, x, y);
+    const code = t.terrainAt(x, y);
+    if (BRIDGE_ART.has(code)) for (const o of owners) if (isPrintedBridgeHex(o) && o.id !== fh.id && o.id !== th.id && !bridges.includes(o.id)) bridges.push(o.id);
+    if (!inside) continue;
+    const owner = owners[0];
+    if (!owner || owners.length >= 3) {
+      inside = false;
+      continue;
+    }
+    const last = chain[chain.length - 1]!;
+    if (owner.id !== last) {
+      const k = [0, 1, 2, 3, 4, 5].find((j) => map.hexAcross(last, j) === owner.id);
+      if (k === undefined || !isDepressionHex(owner) || !(map.depressionSides(last) & (1 << k)) || chain.includes(owner.id)) {
+        inside = false;
+        continue;
+      }
+      chain.push(owner.id);
+      off = 0;
+    }
+    if (owner.id === fh.id || owner.id === th.id) continue;
+    const underBridge = isPrintedBridgeHex(owner) && (BRIDGE_ART.has(code) || ROAD.has(code));
+    if (t.onDepressionArt(x, y) || underBridge) off = 0;
+    else if (++off >= leave) inside = false;
+  }
+  return { chain, reached: inside && chain[chain.length - 1] === th.id, bridges };
+}
+
+/**
+ * The Depression hexsides of a Depression hex measured on the art (ASLRB A6.3: "a hexside along which a Depression is
+ * drawn"), a 6-bit mask: hexside k counts when the depiction crosses it, Depression art on the hexside line and a little
+ * way into both hexes at one point of its middle part (its corners left aside: there three hexes meet).
+ */
+export function depressionMask(h: MapHex, onArt: (x: number, y: number) => boolean): number {
+  if (!isDepressionHex(h)) return 0;
+  const c = pixelOf(h.cube);
+  const R = GEO.px.hexWidth * (2 / 3);
+  const H = GEO.px.hexHeight / 2;
+  const off = [[R, 0], [R / 2, H], [-R / 2, H], [-R, 0], [-R / 2, -H], [R / 2, -H]];
+  let mask = 0;
+  for (let k = 0; k < 6; k++) {
+    const p = off[k]!;
+    const q = off[(k + 1) % 6]!;
+    const mx = (p[0]! + q[0]!) / 2;
+    const my = (p[1]! + q[1]!) / 2;
+    const len = Math.hypot(mx, my);
+    const nx = mx / len;
+    const ny = my / len;
+    for (let i = 2; i <= 8; i++) {
+      const f = i / 10;
+      const x = c.x + p[0]! + (q[0]! - p[0]!) * f;
+      const y = c.y + p[1]! + (q[1]! - p[1]!) * f;
+      if (onArt(x, y) && onArt(x + nx * CREST_OUT_PX, y + ny * CREST_OUT_PX) && onArt(x - nx * CREST_OUT_PX, y - ny * CREST_OUT_PX)) {
+        mask |= 1 << k;
+        break;
+      }
+    }
+  }
+  return mask;
 }
 
 /** Hexes within one hex of the straight hex line between two hexes. */
@@ -655,8 +805,9 @@ function hexesNearLine(map: HexGridMap, from: MapHex, to: MapHex): MapHex[] {
 
 
 /** Normalised distance from a point to a hex centre: hexes are wider than tall in VASL pixels. */
+const SQRT3 = Math.sqrt(3);
 const hexDist = (c: { p: { x: number; y: number } }, x: number, y: number) =>
-  Math.hypot(((x - c.p.x) / GEO.px.hexWidth) * 1.5, ((y - c.p.y) / GEO.px.hexHeight) * Math.sqrt(3));
+  Math.hypot(((x - c.p.x) / GEO.px.hexWidth) * 1.5, ((y - c.p.y) / GEO.px.hexHeight) * SQRT3);
 
 /** Two centres closer than this (normalised, 0.75 px) both own a point: a hexside's two hexes, a vertex's three. */
 const OWNER_TOLERANCE = 0.75 / GEO.px.hexHeight;
@@ -714,11 +865,20 @@ function centerIndex(centers: Center[], a: { x: number; y: number }, b: { x: num
       if (gap === Infinity || (found.length >= 2 && gap - BOUND_SLACK > Math.max(d2, d1 + OWNER_TOLERANCE))) break;
       const e = gl <= gr ? sorted[left--]! : sorted[right++]!;
       const d = hexDist(e.c, x, y);
-      found.push({ h: e.c.h, d, i: e.i });
-      if (d < d1) [d1, d2] = [d, d1];
-      else if (d < d2) d2 = d;
+      // Kept nearest first, ties by candidate order (a total order: the same as sorting them afterwards).
+      const m: Measured = { h: e.c.h, d, i: e.i };
+      let k = found.length;
+      found.push(m);
+      while (k > 0 && (found[k - 1]!.d > d || (found[k - 1]!.d === d && found[k - 1]!.i > e.i))) {
+        found[k] = found[k - 1]!;
+        k--;
+      }
+      found[k] = m;
+      if (d < d1) {
+        d2 = d1;
+        d1 = d;
+      } else if (d < d2) d2 = d;
     }
-    found.sort((p, q) => p.d - q.d || p.i - q.i);
     lastX = x;
     lastY = y;
     return (last = found);
@@ -729,7 +889,10 @@ type CenterIndex = ReturnType<typeof centerIndex>;
 
 /** The nearest and second-nearest hex centres to a point, with their normalised distances. */
 function nearestTwo(centers: CenterIndex, x: number, y: number): { h: MapHex; d: number }[] {
-  return centers.measure(x, y).slice(0, 2).map(({ h, d }) => ({ h, d }));
+  const found = centers.measure(x, y);
+  const out: { h: MapHex; d: number }[] = [];
+  for (let i = 0; i < 2 && i < found.length; i++) out.push({ h: found[i]!.h, d: found[i]!.d });
+  return out;
 }
 
 /**
@@ -741,7 +904,9 @@ function nearestHexes(centers: CenterIndex, x: number, y: number): MapHex[] {
   const found = centers.measure(x, y);
   if (!found.length) return [];
   const best = found[0]!.d;
-  return found.filter((c) => c.d - best < OWNER_TOLERANCE).map((c) => c.h);
+  const out: MapHex[] = [];
+  for (const c of found) if (c.d - best < OWNER_TOLERANCE) out.push(c.h);
+  return out;
 }
 
 /**

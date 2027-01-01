@@ -15,7 +15,7 @@ const mapOf = (env: QueryEnv) => (env.statics as Statics).map;
  */
 export type LocId = string;
 /** Locations that are not a building level (a cave: ASLRB G11, S70 SSR 2). */
-export type SubLoc = 'pb' | 'roof' | 'bridge' | 'cave';
+export type SubLoc = 'pb' | 'roof' | 'bridge' | 'cave' | 'sewer' | 'beneath' | `crest${0 | 1 | 2 | 3 | 4 | 5}` | `climb${string}`;
 
 declare module '@asl/engine' {
   interface QueryCatalog {

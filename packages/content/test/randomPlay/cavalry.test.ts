@@ -7,14 +7,14 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /**
- * Weighted random play of Cavalry (ASLRB A13) on its test bed (T31C), from the start, from its Charge fixture and from its
+ * Weighted random play of Cavalry (ASLRB A13) on its test bed (TB31C), from the start, from its Charge fixture and from its
  * mounted setup, a Cavalry Wave (A13.62) among the choices: weighted
  * toward mounting, Galloping and Charging. Every Player Turn boundary is checked clean (each tag listed and gone when it
  * should be), and after every action each mounted unit shares its Location with its Horse counter (A13.1).
  */
 describe('Cavalry in weighted random play (ASLRB A13)', () => {
   it(
-    'T31C: units mount, Gallop and Charge; Horses are fired on; every Rider stays with its Horse',
+    'TB31C: units mount, Gallop and Charge; Horses are fired on; every Rider stays with its Horse',
     () => {
       const scenario = withoutSnipers(scenarioById('asl-testbed-cavalry-charge')!);
       const counts: Record<string, number> = {};

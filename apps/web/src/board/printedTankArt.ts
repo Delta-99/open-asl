@@ -10,6 +10,10 @@ const profiles: Record<string, Profile> = {
   T34M43: [92, 87, 17, 23, 28, 93, 29, 4],
   T34M41: [89, 84, 16, 21, 22, 90, 34, 4],
   T3485: [90, 82, 18, 23, 24, 92, 10, 5.5],
+  // The T-34 M40 is the M41's drawing with the shorter 76 (L-11); the T-43 the M43's, its turret a little to the left.
+  T34M40: [89, 86, 16, 21, 22, 89, 44, 4],
+  T43: [92, 87, 17, 23, 28, 92, 31, 4],
+  T70: [88, 82, 12, 13, 15, 88, 56, 3],
   KV1M41: [95, 83, 18, 24, 24, 95, 34, 4.5],
   IS2: [90, 92, 18, 25, 25, 90, 13, 5],
   BT7M37: [90, 81, 13, 16, 17, 89, 39, 3],
@@ -23,6 +27,8 @@ const profiles: Record<string, Profile> = {
   ruShermanIII: [96, 96, 21, 22, 22, 93, 40, 4.4, 140],
   M5A1: [90, 91, 15, 17, 18, 90, 53, 3.4],
   M8AC: [90, 87, 14, 17, 17, 90, 56, 3.6],
+  // The M16's Maxson mount in the rear bed (U.S. Vehicle Note 38), its four MG pointing over the cab.
+  M16MGMC: [90, 117, 11, 11, 11, 90, 94, 5],
   pz35t: [86, 87, 12, 16, 16, 89, 52, 3.2],
   pziia: [86, 86, 13, 18, 16, 89, 50, 3],
   pziif: [88, 84, 13, 17, 17, 90, 43, 3],
@@ -33,6 +39,8 @@ const profiles: Record<string, Profile> = {
   M3MT: [89, 88, 13, 15, 15, 89, 46, 3],
   pziiin: [88, 87, 17, 18, 21, 89, 42, 5.4],
   pzivd: [88, 87, 19, 18, 23, 89, 42, 5.4],
+  // The PzKpfw IVE's turret ring is drawn a little further back than the IVD's.
+  pzive: [89, 93, 19, 18, 23, 89, 48, 5.4],
   pzivf2: [89, 90, 17, 22, 24, 89, 13, 6],
   pzivh: [88, 92, 19, 20, 24, 89, 13, 6],
   pzivj: [89, 91, 19, 20, 24, 89, 13, 6],

@@ -13,6 +13,7 @@ import {
 declare module '../src' {
   interface QueryCatalog {
     'toy.drm': { ctx: { target: string; moving: boolean }; value: number };
+    'toy.list': { ctx: { target: string; seen?: Set<string> }; value: string[] };
   }
 }
 
@@ -175,6 +176,65 @@ describe('query pipeline', () => {
     const traced = e.query(s, 'toy.drm', { target: 'grain', moving: true }, 0).trace;
     expect(traced.find((t) => t.id === 'toy.ffmo')?.suppressedBy).toBe('toy.hindrance-negates-ffmo');
     expect(e.query(s, 'toy.drm', { target: 'open', moving: true }, 0).value).toBe(4);
+  });
+
+  it('gives a query the same value as its explanation, suppressions included', () => {
+    const hindrance: RuleModule = {
+      id: 'toy.hindrance',
+      install(r) {
+        r.suppress({ id: 'toy.never', target: 'toy.ffmo', when: () => false });
+        r.suppress({ id: 'toy.grain', target: 'toy.ffmo', when: (c: { target: string }) => c.target === 'grain' });
+      },
+    };
+    const e = engineFor([toyCore, toyTerrain, hindrance]);
+    const env = e.env(start(e));
+    for (const target of ['grain', 'open']) {
+      for (const moving of [true, false]) {
+        expect(env.query('toy.drm', { target, moving }, 1)).toBe(env.explain('toy.drm', { target, moving }, 1).value);
+      }
+    }
+    expect(env.explain('toy.drm', { target: 'grain', moving: true }, 0).trace.find((t) => t.id === 'toy.ffmo')?.suppressedBy).toBe('toy.grain');
+  });
+
+  it('keeps a pure query per state: asked again, its contributions are not run again', () => {
+    let runs = 0;
+    const pure: RuleModule = {
+      id: 'toy.pure',
+      install(r) {
+        r.pure('toy.drm');
+        r.pure('toy.list');
+        r.contribute({ id: 'toy.count', query: 'toy.drm', apply: (v) => (runs++, v) });
+        r.contribute({ id: 'toy.list', query: 'toy.list', apply: (v, c) => (runs++, c.target === 'none' ? v : [...v, c.target]) });
+      },
+    };
+    const e = engineFor([toyCore, toyTerrain, pure]);
+    const s = start(e);
+    const env = e.env(s);
+    expect(env.query('toy.drm', { target: 'h', moving: true }, 0)).toBe(4);
+    expect(e.env(s).query('toy.drm', { target: 'h', moving: true }, 0)).toBe(4);
+    expect(runs).toBe(1);
+    // Another context, another base, another state: worked out anew.
+    expect(env.query('toy.drm', { target: 'h', moving: false }, 0)).toBe(6);
+    expect(env.query('toy.drm', { target: 'h', moving: true }, 1)).toBe(6);
+    expect(e.env({ ...s }).query('toy.drm', { target: 'h', moving: true }, 0)).toBe(4);
+    expect(runs).toBe(4);
+    // A list answer: each caller gets its own copy.
+    const a = env.query('toy.list', { target: 'x' }, ['b']);
+    a.push('mutated');
+    expect(env.query('toy.list', { target: 'x' }, ['b'])).toEqual(['b', 'x']);
+    expect(runs).toBe(5);
+    // The answer that is the base itself is the caller's own base.
+    const base = ['b'];
+    env.query('toy.list', { target: 'none' }, ['b']);
+    expect(env.query('toy.list', { target: 'none' }, base)).toBe(base);
+    expect(runs).toBe(6);
+    // A context that is not plain data (a Set) is never kept.
+    env.query('toy.list', { target: 'y', seen: new Set(['a']) }, []);
+    env.query('toy.list', { target: 'y', seen: new Set(['b']) }, []);
+    expect(runs).toBe(8);
+    // explain() always works it out, for its trace.
+    expect(env.explain('toy.drm', { target: 'h', moving: true }, 0).trace.length).toBeGreaterThan(0);
+    expect(runs).toBe(9);
   });
 
   it('lets a scenario SSR module remove a rule outright', () => {

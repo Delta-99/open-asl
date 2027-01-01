@@ -6,7 +6,7 @@ import { oppDesignatedText, oppEntries, unfiredOpportunityFirers } from '../src/
 import { describeEvents } from '../src/game/describe';
 import { fireSelectable } from '../src/game/fireSelection';
 
-/** The T1 test bed with a fixture's actions applied. */
+/** The TB1 test bed with a fixture's actions applied. */
 function load(id: string) {
   const g = newGame(ASL_TESTBED_SCENARIO, 'opp-web');
   let state = g.state;

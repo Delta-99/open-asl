@@ -21,10 +21,11 @@ describe('SAN in the OB (A14.1)', () => {
     for (const s of ALL_SCENARIOS) for (const side of s.sides) if (side.san !== undefined) expect(side.san, `${s.id} ${side.side}`).toBeLessThanOrEqual(7);
   });
 
-  it('A14.01: every full ASL test bed gives both sides a Sniper; no Starter Kit ruleset installs the Sniper rules', () => {
+  it('A14.01: every full ASL test bed gives both sides a Sniper, a card each side its printed SAN; no Starter Kit ruleset installs the Sniper rules', () => {
     for (const s of ALL_SCENARIOS.filter(isPlayable)) {
       const full = scenarioRuleset(s) === 'full-asl';
-      if (full) for (const side of s.sides) expect(side.san, `${s.id} ${side.side}`).toBeGreaterThanOrEqual(2);
+      // A card prints each side's SAN (A14.1), zero included (card F's Russians: "{SAN: 0}").
+      if (full) for (const side of s.sides) expect(side.san, `${s.id} ${side.side}`).toBeGreaterThanOrEqual(s.devOnly ? 2 : 0);
       expect(rulesetFor(s).modules.some((m) => m.id === 'asl.sniper'), s.id).toBe(full);
     }
   });

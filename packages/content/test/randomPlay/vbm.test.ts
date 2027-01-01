@@ -7,7 +7,7 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /*
- * Weighted random play of Vehicular Bypass Movement on the T29 test bed (ASLRB D2.3-D2.34): the tanks Bypass the woods
+ * Weighted random play of Vehicular Bypass Movement on the TB29 test bed (ASLRB D2.3-D2.34): the tanks Bypass the woods
  * and buildings of boards v and u, change their VCA at the CAFP and go on, end their MPh in Bypass and drive out of it in
  * the next Player Turn, and fire at and from vehicles in Bypass (D2.32-D2.37: to and from the CAFP, the Bypass TCA); every
  * Player Turn boundary is checked clean.

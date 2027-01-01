@@ -1,4 +1,5 @@
 import type { GameState, Piece } from '@asl/engine';
+import { boardOfHex, stripBoard } from './common/map';
 import { defOf } from './common/pieces';
 import type { CounterDef, ScenarioDef } from './common/statics';
 import { gunIdents } from './sk2/status';
@@ -79,32 +80,39 @@ export function leaderName(env: { statics: unknown }, p: Piece | undefined): str
   return scenarioLeaderName(sc, p.id);
 }
 
-const LEADER_NAMES = [
-  ['al.L80', 'Arijs'],
-  ['am.L80', 'Franklund'],
-  ['am.L81', 'Sgt Ulen'],
-  ['am.L91', 'Stewart'],
-  ['am.L92', 'Hagan'],
-  ['br.L80', 'Ambrose'],
-  ['br.L91', 'Sgt Reddell'],
-  ['ge.L70', 'Wily'],
-  ['ge.L81', 'Xavier'],
-  ['ge.L91', 'Marell'],
-  ['ru.L80', 'Owlx'],
-  ['ru.L81', 'Kluykov'],
-] as const;
+const LEADER_NAMES = new Map<string, readonly string[]>([
+  ['al.L80', ['Arijs']],
+  ['am.L80', ['Franklund']],
+  ['am.L81', ['Sgt Ulen']],
+  ['am.L91', ['Stewart']],
+  ['am.L92', ['Hagan']],
+  ['br.L80', ['Ambrose']],
+  ['br.L91', ['Sgt Reddell']],
+  ['ge.L70', ['Wily']],
+  ['ge.L81', ['Xavier']],
+  ['ge.L91', ['Marell', 'Obl Stuwahrt']],
+  ['ru.L80', ['Owlx']],
+  ['ru.L81', ['Kluykov']],
+]);
 
-/** The same recognition name before a game exists, for a counter in the briefing's OB. */
-export function scenarioLeaderName(sc: ScenarioDef, pieceId: string): string | undefined {
-  for (const [defId, name] of LEADER_NAMES) {
-    for (const [fi, force] of sc.forces.entries()) {
-      const ui = force.units.findIndex((u) => u.def === defId && u.count > 0);
-      if (ui < 0) continue;
-      if (pieceId === forcePieceIds(force.side, fi, ui, defId, 1)[0]) return name;
-      break; // Only the first original slot for each recognition name.
+/** Assign names in printed OB order, including grouped counters and later reinforcements. */
+export function scenarioLeaderNames(sc: ScenarioDef): ReadonlyMap<string, string> {
+  const remaining = new Map(LEADER_NAMES);
+  const assigned = new Map<string, string>();
+  for (const [fi, force] of sc.forces.entries()) {
+    for (const [ui, unit] of force.units.entries()) {
+      const names = remaining.get(unit.def);
+      if (!names?.length) continue;
+      const ids = forcePieceIds(force.side, fi, ui, unit.def, Math.min(unit.count, names.length));
+      ids.forEach((id, i) => assigned.set(id, names[i]!));
+      remaining.set(unit.def, names.slice(ids.length));
     }
   }
-  return undefined;
+  return assigned;
+}
+
+export function scenarioLeaderName(sc: ScenarioDef, pieceId: string): string | undefined {
+  return scenarioLeaderNames(sc).get(pieceId);
 }
 
 export function pieceLabel(env: { statics: unknown; state: GameState }, p: Piece | undefined): string {
@@ -132,12 +140,15 @@ export function hexName(env: { statics: unknown }, hex: string): string {
 /** `hexName` for a scenario not yet in play (the briefing): by the card's boards. */
 export function scenarioHexName(scenario: Pick<ScenarioDef, 'boards'> | undefined, hex: string): string {
   const keep = (scenario?.boards.length ?? 1) > 1;
-  const name = (h: string) => (keep ? h : h.replace(/^[a-z]+(?=[A-Z])/, ''));
+  const name = (h: string) => (keep ? h : stripBoard(h));
   const i = hex.indexOf(':');
   if (i < 0) return name(hex);
   const rest = hex.slice(i + 1);
-  return `${name(hex.slice(0, i))} ${/^\d+$/.test(rest) ? `level ${rest}` : rest === 'cave' ? 'Cave' : rest}`;
+  return `${name(hex.slice(0, i))} ${/^\d+$/.test(rest) ? `level ${rest}` : rest === 'cave' ? 'Cave' : rest === 'sewer' ? 'Sewer' : rest}`;
 }
+
+const scenarioBoards = (env: { statics: unknown }): Set<string> =>
+  new Set(((env.statics as { scenario?: ScenarioDef } | undefined)?.scenario?.boards ?? []).map((b) => b.board));
 
 /** `hexName` bound to a scenario, for `hexes.map(hexLabel)` and the like. */
 export const hexNamer =
@@ -157,8 +168,11 @@ function whereIs(env: { statics: unknown; state: GameState }, p: Piece): string 
 
 /** Any dotted token that might be a piece id, e.g. "ge.1.0.ge.467.1", "ge.1.0.ge.467.1.sw1" or a campaign group's "ch.cg.ch-RG2-2.0.1". */
 const ID_RE = /\b[a-z]{2}\.[A-Za-z0-9.-]+/g;
-/** A hex id ("yN5"; a historical sheet's board id may be longer), or a full ASL Location id ("uK4:1", "uK4:pb"). */
-const HEX_RE = /\b[a-z]{1,3}[A-Z]{1,2}\d{1,2}(?::(?:\d+|pb|cave|roof|bridge)\b)?(?!\w)/g;
+/**
+ * A hex id ("yN5"; a historical sheet's board id may be longer; a geomorphic board's is its number, "22GG1"), or a full
+ * ASL Location id ("uK4:1", "uK4:pb").
+ */
+const HEX_RE = /\b(?:[a-z]{1,3}|\d{1,2})[A-Z]{1,2}\d{1,2}(?::(?:\d+|pb|cave|roof|bridge)\b)?(?!\w)/g;
 /**
  * A scenario piece's id spells its counter ("am.0.2.am.747.1": side, force, unit, counter, number). One the view in hand
  * does not hold is a piece out of the reader's sight: it is named "?", never by its id (ASLRB A12.1 footnote 18).
@@ -182,7 +196,8 @@ export function humanize(env: { statics: unknown; state: GameState }, text: stri
       const at = whereIs(env, p);
       return (at ? `${pieceLabel(env, p)} in ${at}` : pieceLabel(env, p)) + rest;
     })
-    .replace(HEX_RE, (id: string) => hexName(env, id))
+    // A numbered board's id reads as a hex only on a scenario that uses that board ("2HS1" in other text is left alone).
+    .replace(HEX_RE, (id: string) => (/^\d/.test(id) && !scenarioBoards(env).has(boardOfHex(id) ?? '') ? id : hexName(env, id)))
     .replace(new RegExp(`\\((${NAT_RE})\\)`, 'g'), (_, s: string) => `(${sideNameOf(env, s)})`)
     .replace(new RegExp(`\\bCC (${NAT_RE})\\b`, 'g'), (_, s: string) => `CC: ${sideNameOf(env, s)}`);
 }

@@ -1,5 +1,5 @@
 import type { HexId, Piece, PieceId, QueryEnv, RuleBuilder, SideId } from '@asl/engine';
-import { statics, swHeldBy } from '../common/pieces';
+import { ruleRef, statics, swHeldBy } from '../common/pieces';
 import { knownEnemyAt } from '../sk1/known';
 import { moveInternals, moveState, type MoveState, type VehicleMoveState } from '../sk1/movement';
 import { T, fireMarker, pieceOf } from '../sk1/status';
@@ -225,7 +225,7 @@ export function recallStepIllegal(env: QueryEnv, p: Piece, from: HexId, to: HexI
   if (there !== undefined && there + c <= here + EPS) return null;
   // Full ASL: the step is on the route only at the CE road rate (Q&A D5.341: "Yes ... go CE to use road bonus").
   if (there !== undefined && there + routeStepCost(env, p, from, to) <= here + EPS) return CE_FIRST;
-  return `A Recalled AFV heads for its friendly board edge by the shortest route (SK4 7.10)`;
+  return `A Recalled AFV heads for its friendly board edge by the shortest route (${ruleRef(env, 'SK4 7.10', 'ASLRB D5.341')})`;
 }
 
 /**
@@ -243,7 +243,7 @@ export function recallMustMoveOn(env: QueryEnv, ms: MoveState & { vehicle: Vehic
   const at = map.hex(ms.hex)!;
   const exits = friendlyExits(env, p.side);
   for (const o of map.offboard('N,E,S,W')) {
-    if (exits.has(o.id) && map.offboardNeighbors(o.id).onboard.includes(ms.hex) && vehicleEntryCost(env, p, ms.hex, o.id) <= left + EPS) return 'A Recalled AFV leaves the map now, off its friendly board edge (SK4 7.10)';
+    if (exits.has(o.id) && map.offboardNeighbors(o.id).onboard.includes(ms.hex) && vehicleEntryCost(env, p, ms.hex, o.id) <= left + EPS) return `A Recalled AFV leaves the map now, off its friendly board edge (${ruleRef(env, 'SK4 7.10', 'ASLRB D5.341')})`;
   }
   // Full ASL: from Bypass it turns only at its CAFP and onto a hexside, and drives out only into the hex the rule lets it
   // (ASLRB D2.33): only a step the move itself allows, with no hull turn first, counts. Never in the Starter Kit.
@@ -272,7 +272,7 @@ export function recallMustMoveOn(env: QueryEnv, ms: MoveState & { vehicle: Vehic
     // (an Aerosan's, ASLRB D17.2, Infinity where it may not go) and adds hexside and elevation costs. No Starter Kit
     // module contributes, so there it is the plain entry cost.
     const cost = env.query('vehicle.stepEntryCost', { ms, to }, vehicleEntryCost(env, p, ms.hex, to, { viaRoad: map.roadHexside?.(ms.hex, to) ?? false, remaining: left, fresh: allMpOpen(ms) }));
-    if (cost + turnTo(to) <= left + EPS) return `A Recalled AFV keeps moving toward its friendly board edge while it can (SK4 7.10)`;
+    if (cost + turnTo(to) <= left + EPS) return `A Recalled AFV keeps moving toward its friendly board edge while it can (${ruleRef(env, 'SK4 7.10', 'ASLRB D5.341')})`;
   }
   return goCe;
 }
@@ -304,7 +304,7 @@ export function recalledToMove(env: QueryEnv): Piece[] {
 export function recallPrepRefusal(env: QueryEnv, p: Piece): string | null {
   if (env.state.phase !== 'PFPh' || p.side !== env.state.attacker || p.loc.kind !== 'hex' || !isRecalled(p) || isWreck(p) || isAbandoned(p)) return null;
   if (p.tags[T3.immob] || p.tags[T3.dugIn] || !recallDistances(env, p).has(p.loc.hex)) return null;
-  return 'A Recalled AFV must head for its friendly board edge in the MPh, so it may not Prep Fire (SK4 7.10)';
+  return `A Recalled AFV must head for its friendly board edge in the MPh, so it may not Prep Fire (${ruleRef(env, 'SK4 7.10', 'ASLRB D5.341')})`;
 }
 
 // A viewer's redacted state may hold the move of a vehicle hidden from that viewer: no mover to judge there.
@@ -334,7 +334,7 @@ export function installRecall(r: RuleBuilder): void {
     apply: (_v, { ms, to }, env) => {
       const p = pieceOf(env, ms.units[0]!);
       if (env.state.phase !== 'MPh') return 'Units exit during the MPh';
-      if (!friendlyExits(env, p.side).has(to)) return `A Recalled AFV leaves only off its friendly board edge (${friendlyEdges(env, p.side).join(', ') || 'none'}; SK4 7.10)`;
+      if (!friendlyExits(env, p.side).has(to)) return `A Recalled AFV leaves only off its friendly board edge (${friendlyEdges(env, p.side).join(', ') || 'none'}; ${ruleRef(env, 'SK4 7.10', 'ASLRB D5.341')})`;
       if (!ms.vehicle!.started) return 'The vehicle is stopped: start it first (1 MP)';
       const cost = vehicleEntryCost(env, p, ms.hex ?? null, to);
       const left = moveInternals.remaining(ms, p.id);
@@ -352,7 +352,7 @@ export function installRecall(r: RuleBuilder): void {
       const ms = moveState(env);
       if (ms) return onward(env, ms);
       const due = recalledToMove(env);
-      return due.length ? `${due.map((p) => vehicle(env, p)!.name).join(', ')} is Recalled: it must move toward its friendly board edge first (SK4 7.10)` : null;
+      return due.length ? `${due.map((p) => vehicle(env, p)!.name).join(', ')} is Recalled: it must move toward its friendly board edge first (${ruleRef(env, 'SK4 7.10', 'ASLRB D5.341')})` : null;
     },
   });
 }

@@ -1,6 +1,6 @@
 import type { Action, Ctx, Decision, DiceRoll, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { hexOfLoc, locOf, type LocId } from '../common/location';
-import { otherSide, personnelAt, swHeldBy } from '../common/pieces';
+import { hexOf, otherSide, personnelAt, swHeldBy } from '../common/pieces';
 import { capturedUseExempt } from '../sk1/forceRules';
 import { FP, buildAttack, directorsOf, simpleDeclarations, type FireDeclaration, type FireMode, type ResolveFireFn } from '../sk1/fire';
 import { DEF_FIRE_PAUSE, finishDefensiveFire, firstFireIllegal, firstFireMode, firstFireView, moveInternals, moveState, movingInfo, noteDefensiveFirers, recordRofChoice, resolveDefFire, weaponShotIds, type DefFireAction, type DefFirePauseFn } from '../sk1/movement';
@@ -534,10 +534,13 @@ function withRoll(ctx: Ctx, roll: DiceRoll | undefined): Ctx {
 /** The moving vehicle (the duel's vehicle is always the one moving). */
 const pendingVehicle = (env: QueryEnv): PieceId | undefined => moveState(env)?.units[0];
 
-/** Whether a firer can no longer fire: eliminated, broken, stunned, shocked or wrecked (C2.2401 "voids"). */
+/**
+ * Whether a firer can no longer fire: eliminated, broken, stunned, shocked or wrecked (C2.2401 "voids"). A Passenger still
+ * aboard fires with its vehicle (C2.2401 "including Passenger FP/SW").
+ */
 function cannotFire(env: QueryEnv, id: PieceId): boolean {
   const p = env.state.pieces[id];
-  if (!p || (p.loc.kind !== 'hex' && p.loc.kind !== 'held')) return true;
+  if (!p || (p.loc.kind !== 'hex' && p.loc.kind !== 'held' && p.loc.kind !== 'aboard')) return true;
   return isBroken(p) || p.tags[T3.wreck] === true || !!p.tags[T3.stun] || !!p.tags[T3.shock];
 }
 /** The DEFENDER's attack as its firers still able to fire may make it, or null when none can (C2.2401 "voids"). */
@@ -561,6 +564,18 @@ function stillAble(env: QueryEnv, att: DuelAttack): DuelAttack | null {
   if (!units.length && !sws.length) return null;
   const dirs = directorsOf(d).filter((l) => !cannotFire(env, l));
   const { director: _d, directors: _ds, ...rest } = d;
+  return { decl: { ...rest, units, sw: sws, ...(dirs.length ? { directors: dirs } : {}) } };
+}
+
+/** The attack without the firers no longer on the map (eliminated or captured), or null when none is left. */
+function onMapPart(env: QueryEnv, att: DuelAttack): DuelAttack | null {
+  if (!att.decl) return att;
+  const on = (id: PieceId) => hexOf(env.state, pieceOf(env, id)) !== null;
+  const units = att.decl.units.filter(on);
+  const sws = att.decl.sw.filter(on);
+  if (!units.length && !sws.length) return null;
+  const dirs = directorsOf(att.decl).filter(on);
+  const { director: _d, directors: _ds, ...rest } = att.decl;
   return { decl: { ...rest, units, sw: sws, ...(dirs.length ? { directors: dirs } : {}) } };
 }
 
@@ -881,8 +896,15 @@ export const gunDuelModule: RuleModule = {
         // A vehicle captured by the DEFENDER's CC no longer fires for its owner (A21.2).
         if (order === 'defender' && (cannotFire(ctx, vehicle) || ctx.state.pieces[vehicle]!.side !== ctx.state.attacker)) voided = 'vehicle';
         else if (ctx.state.pieces[vehicle]) {
-          setHd(veh, false);
-          fireVehicle(ctx, veh, vehRoll);
+          // Fired first, the DEFENDER voids the shot of each of the vehicle's firers it eliminated, broke, stunned or shocked
+          // (a Passenger or its SW; C2.2401); the rest fire. Simultaneous shots are both resolved, but an attack is traced
+          // from its firers' Locations, so a firer eliminated by the other shot (no Location left) drops out of it.
+          const left = order === 'defender' ? stillAble(ctx, veh) : onMapPart(ctx, veh);
+          if (!left) voided = 'vehicle';
+          else {
+            setHd(left, false);
+            fireVehicle(ctx, left, vehRoll);
+          }
         }
       }
       if (voided) ctx.emit(GUN_DUEL_VOIDED_EVENT, { vehicle, weapon: name, voided } satisfies GunDuelVoidedEvent);

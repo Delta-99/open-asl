@@ -7,9 +7,9 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /**
- * Weighted random play of the Nationality Distinctions (ASLRB A25): T21 (Russians) from the start and from its fixtures,
+ * Weighted random play of the Nationality Distinctions (ASLRB A25): TB21 (Russians) from the start and from its fixtures,
  * weighted toward the Human Wave (declarations, steps), the Commissar's rallies and the T-34 under Early War Doctrine; T22
- * (British and Italians) toward CC and Gurkha Hand-to-Hand; T23 (Late War) toward fire at ELR 1.
+ * (British and Italians) toward CC and Gurkha Hand-to-Hand; TB23 (Late War) toward fire at ELR 1.
  *
  * Counts Human Wave declarations, Impulses, forced entries, mandatory TPBF at an Impulse's end and the wave's ends by cause;
  * Commissar rallies, Replacements and eliminations under him and his Self-Rallies; Gurkha Hand-to-Hand taken; Early War
@@ -21,7 +21,7 @@ import { withoutSnipers } from '../snipers';
  */
 describe('Nationality Distinctions in random play (ASLRB A25)', () => {
   it(
-    'T21, T22, T23: weighted random play declares Human Waves, takes Commissar rallies and Gurkha Hand-to-Hand, and plays Early War Doctrine',
+    'TB21, T22, T23: weighted random play declares Human Waves, takes Commissar rallies and Gurkha Hand-to-Hand, and plays Early War Doctrine',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string, n = 1) => n && (counts[k] = (counts[k] ?? 0) + n);

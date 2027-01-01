@@ -350,12 +350,12 @@ export const aslVehicleCaptureModule: RuleModule = {
     const live = (env: QueryEnv, o: ManOffer) => open(env, o) && manCandidates(env, pieceOf(env, o.vehicle), o.side).some((p) => !o.must || !!smc(env, p));
     // An offer whose captors are still in CC with the vehicle's escort waits for the CC to end (it lapses as above).
     const waiting = (env: QueryEnv, o: ManOffer) => open(env, o) && contested(env, pieceOf(env, o.vehicle), o.side);
-    r.on({
+    // Asked once the action has resolved, on top of whatever it left to decide (not under decisions it pushed later).
+    r.afterAction({
       id: 'asl.vehicleCapture.man.ask',
-      event: 'decision.pushed',
       priority: 4,
-      handler(ctx) {
-        if (ctx.state.result || ctx.state.phase === 'setup') return;
+      run(ctx) {
+        if (ctx.state.result || ctx.state.phase === 'setup' || !ctx.state.decisions.length) return;
         if (ctx.state.decisions.some((x) => x.kind === MAN_AT_CAPTURE_DECISION || PRISONER_INTERRUPTS.includes(x.kind))) return;
         const offers = offersOf(ctx);
         if (!offers.length) return;

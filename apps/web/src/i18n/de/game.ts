@@ -84,7 +84,7 @@ export const game = {
   'game.dmChoice.removeOverstackedHint':
     'Überstapelt in Wald oder Gebäude darf sie dort ihren DM behalten (ASLRB A10.62): sie behält ihn, außer du entfernst ihn. Mit DM darf sie in der Rout Phase dieses Zuges flüchten, aber ihr nächster Sammelversuch erfolgt mit +4. Entfernt, fällt er am Ende der Rally Phase weg',
   'game.dmChoice.removeHint':
-    'Sie behält ihren DM, außer du entfernst ihn (SK1 3.1 g): mit DM darf sie in der Rout Phase dieses Zuges flüchten, aber ihr nächster Sammelversuch erfolgt mit +4. Entfernt, fällt er am Ende der Rally Phase weg',
+    'Sie behält ihren DM, außer du entfernst ihn ({rule}): mit DM darf sie in der Rout Phase dieses Zuges flüchten, aber ihr nächster Sammelversuch erfolgt mit +4. Entfernt, fällt er am Ende der Rally Phase weg',
   'game.logText.coloredDie': 'farbiger Würfel: {value}',
   'game.logText.coloredDieKeepsRof': 'farbiger Würfel: {value}: behält ROF',
   'game.logText.whiteDie': 'weißer Würfel: {value}',
@@ -402,7 +402,7 @@ export const game = {
   'game.counterNotes.gunLarge': 'großes Ziel',
   'game.counterNotes.gunshield': 'Gunshield',
   'game.counterNotes.unknown':
-    'ein verdeckter feindlicher Stapel: seine Spielsteine können nicht eingesehen werden (SK4 8.3.2)',
+    'ein verdeckter feindlicher Stapel: seine Spielsteine können nicht eingesehen werden ({rule})',
   'game.counterNotes.morale': 'Moral {morale}',
   'game.counterNotes.leadership': '{drm} Leadership-DRM',
   'game.counterNotes.selfRallies': 'sammelt sich selbst',
@@ -690,14 +690,14 @@ export const game = {
       'Ein Kommissar muss {count} gebrochene Einheiten seiner Location sammeln ("Alle sammeln", ASLRB A25.222). Das ist nicht freiwillig: das Beenden der Rally Phase würfelt jetzt für sie, ohne DM; wer scheitert, wird ersetzt, reduziert oder eliminiert.',
   },
   'game.endPhaseGuard.notRallied': {
-    one: '{count} gebrochene Einheit hat in diesem Zug noch keinen Sammelversuch gemacht. Ein Sammelversuch ist freiwillig (SK1 3.1), aber eine gebrochen bleibende Einheit kann weder feuern, sich bewegen noch vorrücken und muss vom Gegner weg flüchten.',
+    one: '{count} gebrochene Einheit hat in diesem Zug noch keinen Sammelversuch gemacht. Ein Sammelversuch ist freiwillig ({rule}), aber eine gebrochen bleibende Einheit kann weder feuern, sich bewegen noch vorrücken und muss vom Gegner weg flüchten.',
     other:
-      '{count} gebrochene Einheiten haben in diesem Zug noch keinen Sammelversuch gemacht. Ein Sammelversuch ist freiwillig (SK1 3.1), aber eine gebrochen bleibende Einheit kann weder feuern, sich bewegen noch vorrücken und muss vom Gegner weg flüchten.',
+      '{count} gebrochene Einheiten haben in diesem Zug noch keinen Sammelversuch gemacht. Ein Sammelversuch ist freiwillig ({rule}), aber eine gebrochen bleibende Einheit kann weder feuern, sich bewegen noch vorrücken und muss vom Gegner weg flüchten.',
   },
   'game.endPhaseGuard.keepDm': {
-    one: '{count} gebrochene Einheit behält ihren DM-Spielstein. Außerhalb von Wald und Gebäuden darf eine gebrochene Einheit DM behalten (SK1 3.1 g), sie darf also in der Rout Phase dieses Zuges noch flüchten, aber ihr nächster Sammelversuch erfolgt mit +4. Um ihn zu entfernen, klicke mit der rechten Maustaste auf das Hexfeld der Einheit und wähle "DM entfernen" (auch im eigenen Menü der Einheit im Stapel).',
+    one: '{count} gebrochene Einheit behält ihren DM-Spielstein. Außerhalb von Wald und Gebäuden darf eine gebrochene Einheit DM behalten ({rule}), sie darf also in der Rout Phase dieses Zuges noch flüchten, aber ihr nächster Sammelversuch erfolgt mit +4. Um ihn zu entfernen, klicke mit der rechten Maustaste auf das Hexfeld der Einheit und wähle "DM entfernen" (auch im eigenen Menü der Einheit im Stapel).',
     other:
-      '{count} gebrochene Einheiten behalten ihren DM-Spielstein. Außerhalb von Wald und Gebäuden darf eine gebrochene Einheit DM behalten (SK1 3.1 g), sie darf also in der Rout Phase dieses Zuges noch flüchten, aber ihr nächster Sammelversuch erfolgt mit +4. Um ihn zu entfernen, klicke mit der rechten Maustaste auf das Hexfeld einer von ihnen und wähle "DM entfernen" (auch im eigenen Menü der Einheit im Stapel).',
+      '{count} gebrochene Einheiten behalten ihren DM-Spielstein. Außerhalb von Wald und Gebäuden darf eine gebrochene Einheit DM behalten ({rule}), sie darf also in der Rout Phase dieses Zuges noch flüchten, aber ihr nächster Sammelversuch erfolgt mit +4. Um ihn zu entfernen, klicke mit der rechten Maustaste auf das Hexfeld einer von ihnen und wähle "DM entfernen" (auch im eigenen Menü der Einheit im Stapel).',
   },
   'game.endPhaseGuard.endRphRoll': 'Rally Phase beenden und für sie würfeln?',
   'game.endPhaseGuard.endRph': 'Rally Phase trotzdem beenden?',
@@ -710,9 +710,9 @@ export const game = {
     other: 'Gebrochene Einheiten behalten ihren DM',
   },
   'game.endPhaseGuard.offBoardMph': {
-    one: '{count} Verstärkung ist noch außerhalb des Spielplans. Sie kann noch in der Advance Phase eintreten, aber nur ein Hexfeld tief, und jede Einheit, die bis zum Ende dieses Zuges nicht eingetreten ist, wird eliminiert (SK1 3.3).',
+    one: '{count} Verstärkung ist noch außerhalb des Spielplans. Sie kann noch in der Advance Phase eintreten, aber nur ein Hexfeld tief, und jede Einheit, die bis zum Ende dieses Zuges nicht eingetreten ist, wird eliminiert ({rule}).',
     other:
-      '{count} Verstärkungen sind noch außerhalb des Spielplans. Sie können noch in der Advance Phase eintreten, aber nur ein Hexfeld tief, und jede Einheit, die bis zum Ende dieses Zuges nicht eingetreten ist, wird eliminiert (SK1 3.3).',
+      '{count} Verstärkungen sind noch außerhalb des Spielplans. Sie können noch in der Advance Phase eintreten, aber nur ein Hexfeld tief, und jede Einheit, die bis zum Ende dieses Zuges nicht eingetreten ist, wird eliminiert ({rule}).',
   },
   'game.endPhaseGuard.offBoardLater': {
     one: '{count} Verstärkung ist noch außerhalb des Spielplans. Das Szenario lässt sie in diesem oder einem späteren Zug eintreten, sie darf also außerhalb warten.',
@@ -724,9 +724,9 @@ export const game = {
     other: '{count} Einheiten auf der Karte haben sich nicht bewegt.',
   },
   'game.endPhaseGuard.motion': {
-    one: '{count} Fahrzeug in Motion muss in dieser Phase MP verbrauchen, und sei es nur zum Anhalten (SK4 3.3.2).',
+    one: '{count} Fahrzeug in Motion muss in dieser Phase MP verbrauchen, und sei es nur zum Anhalten ({rule}).',
     other:
-      '{count} Fahrzeuge in Motion müssen in dieser Phase MP verbrauchen, und sei es nur zum Anhalten (SK4 3.3.2).',
+      '{count} Fahrzeuge in Motion müssen in dieser Phase MP verbrauchen, und sei es nur zum Anhalten ({rule}).',
   },
   'game.endPhaseGuard.endMph': 'Movement Phase trotzdem beenden?',
   'game.endPhaseGuard.notEnteredTitle': 'Verstärkungen sind nicht eingetreten',
@@ -740,16 +740,16 @@ export const game = {
   'game.endPhaseGuard.endAfph': 'Advancing Fire Phase trotzdem beenden?',
   'game.endPhaseGuard.eliminatedTitle': 'Verstärkungen werden eliminiert',
   'game.endPhaseGuard.offBoardAph': {
-    one: '{count} Verstärkung ist noch außerhalb des Spielplans. Dies ist die letzte Phase, in der sie eintreten kann: eine Einheit, die bis zum Ende der Advance Phase ihres Eintrittszuges nicht eingetreten ist, wird eliminiert (SK1 3.3).',
+    one: '{count} Verstärkung ist noch außerhalb des Spielplans. Dies ist die letzte Phase, in der sie eintreten kann: eine Einheit, die bis zum Ende der Advance Phase ihres Eintrittszuges nicht eingetreten ist, wird eliminiert ({rule}).',
     other:
-      '{count} Verstärkungen sind noch außerhalb des Spielplans. Dies ist die letzte Phase, in der sie eintreten können: eine Einheit, die bis zum Ende der Advance Phase ihres Eintrittszuges nicht eingetreten ist, wird eliminiert (SK1 3.3).',
+      '{count} Verstärkungen sind noch außerhalb des Spielplans. Dies ist die letzte Phase, in der sie eintreten können: eine Einheit, die bis zum Ende der Advance Phase ihres Eintrittszuges nicht eingetreten ist, wird eliminiert ({rule}).',
   },
   'game.endPhaseGuard.endAphLose': 'Advance Phase beenden und sie verlieren?',
   'game.endPhaseGuard.noAdvanceTitle': 'Keine Einheit ist vorgerückt',
   'game.endPhaseGuard.couldAdvance': {
-    one: '{count} Einheit könnte noch ein Hexfeld vorrücken (SK1 3.7), und in dieser Phase ist keine vorgerückt. Vorrücken ist freiwillig, aber der einzige Weg in den Nahkampf in diesem Zug.',
+    one: '{count} Einheit könnte noch ein Hexfeld vorrücken ({rule}), und in dieser Phase ist keine vorgerückt. Vorrücken ist freiwillig, aber der einzige Weg in den Nahkampf in diesem Zug.',
     other:
-      '{count} Einheiten könnten noch ein Hexfeld vorrücken (SK1 3.7), und in dieser Phase ist keine vorgerückt. Vorrücken ist freiwillig, aber der einzige Weg in den Nahkampf in diesem Zug.',
+      '{count} Einheiten könnten noch ein Hexfeld vorrücken ({rule}), und in dieser Phase ist keine vorgerückt. Vorrücken ist freiwillig, aber der einzige Weg in den Nahkampf in diesem Zug.',
   },
   'game.endPhaseGuard.endAphNoAdvance': 'Advance Phase ohne Vorrücken beenden?',
   'game.session.restoreFailed':
@@ -779,13 +779,13 @@ export const game = {
   'game.logEntries.showShotLos': 'Die LOS dieses Schusses auf der Karte zeigen',
   'game.logEntries.showInterdictionLos': 'Die Interdiction-LOS auf der Karte zeigen',
   'game.fireSelection.leaderFinal':
-    'Ein mit Final Fire markierter Leader kann keine SW benutzen (SK1 4.0)',
+    'Ein mit Final Fire markierter Leader kann keine SW benutzen ({rule})',
   'game.fireSelection.destroyHintAsl':
-    'Zerstöre sie, damit der Gegner sie nicht nutzen kann: das zählt als SW-Einsatz, ein Held verliert dann in dieser Phase seine eigene FP (ASLRB A9.73, A15.23; SK1 4.0)',
+    'Zerstöre sie, damit der Gegner sie nicht nutzen kann: das zählt als SW-Einsatz, ein Held verliert dann in dieser Phase seine eigene FP (ASLRB A9.73, A15.23)',
   'game.fireSelection.offboardNoFire':
-    'Einheiten außerhalb des Spielplans dürfen nicht feuern: sie dürfen nichts tun außer sich in der MPh zu bewegen, bis sie die Karte betreten (SK4 3.3)',
+    'Einheiten außerhalb des Spielplans dürfen nicht feuern: sie dürfen nichts tun außer sich in der MPh zu bewegen, bis sie die Karte betreten ({rule})',
   'game.fireSelection.notAdjacent':
-    'Nicht neben der Feuergruppe: jedes feuernde Hexfeld muss an ein anderes mit einem Squad, HS oder einer Crew angrenzen (SK1 3.2). Füge zuerst einen Stapel dazwischen hinzu',
+    'Nicht neben der Feuergruppe: jedes feuernde Hexfeld muss an ein anderes mit einem Squad, HS oder einer Crew angrenzen ({rule}). Füge zuerst einen Stapel dazwischen hinzu',
   'game.heatOfBattle.hero': 'Held {numbers}',
   'game.heatOfBattle.woundedHero': 'verwundeter Held {numbers}',
   'game.heatOfBattle.hardenFanatic': 'Battle Hardening: Fanatic (A15.3, A10.8)',
@@ -1195,7 +1195,7 @@ export const game = {
   'game.ordnance.gunHintDepletion':
     '{type}; {effect}; Depletion Number {depletion}: die Gun hat sie bei einem Original-TH-DR unter {depletion}, nur für diesen Schuss bei {depletion}, nie darüber (und hat dann nicht gefeuert)',
   'game.ordnance.mgVehicleHint':
-    'Auf ein gegnerisches AFV in der Zeile All MG der To-Hit-Tabelle zielen, innerhalb der normalen Reichweite des MG ({range} Hexfelder) und ohne halbierte FP (SK4 4.1): ein Treffer würfelt To Kill (TK {tk1} auf 1 Hex, {tk6} auf 6) abzüglich des getroffenen Panzerungsfaktors; kein kritischer Treffer',
+    'Auf ein gegnerisches AFV in der Zeile All MG der To-Hit-Tabelle zielen, innerhalb der normalen Reichweite des MG ({range} Hexfelder) und ohne halbierte FP ({rule}): ein Treffer würfelt To Kill (TK {tk1} auf 1 Hex, {tk6} auf 6) abzüglich des getroffenen Panzerungsfaktors; kein kritischer Treffer',
   'game.ordnance.vehicleHint':
     'Auf ein gegnerisches Fahrzeug zielen: ein Treffer würfelt To Kill ({ammo} TK {tk1} auf 1 Hex, {tk6} auf 6, {tk12} auf 12) abzüglich des getroffenen Panzerungsfaktors; kritischer Treffer bei einer Original-2',
   'game.ordnance.deliberateImmobilization': 'Vehicle · {ammo} · Gezielte Immobilisierung',
@@ -1414,7 +1414,7 @@ export const game = {
   'game.mgRules.helps':
     '{helper} hilft beim Feuern des {mg}: volle FP; er verliert in dieser Phase seine Leadership (A9.12)',
   'game.mgRules.helpsHint':
-    'Zwei gestapelte SMC feuern ein MG mit voller FP; allein feuert eine SMC es als Area Fire (ASLRB A9.12; SK1 4.1)',
+    'Zwei gestapelte SMC feuern ein MG mit voller FP; allein feuert eine SMC es als Area Fire ({rule})',
   'game.mgRules.fireLane': 'Feuern + Fire Lane ({mg})',
   'game.mgRules.fireLaneWith': 'Feuern + Fire Lane ({mg}) mit {helper}',
   'game.mgRules.fireWith': '{mg} mit {helper} feuern (volle FP)',
@@ -1578,7 +1578,7 @@ export const game = {
   'game.describe.rofFpf': 'Final Protective Fire behält nie ROF',
   'game.describe.rofAfph': 'keine ROF in der Advancing Fire Phase',
   'game.describe.rofFinal':
-    'sie oder ihre bedienende Einheit ist durch Subsequent First Fire oder FPF mit Final Fire markiert, darf also nicht erneut feuern (SK4 1.2.4.1)',
+    'sie oder ihre bedienende Einheit ist durch Subsequent First Fire oder FPF mit Final Fire markiert, darf also nicht erneut feuern ({rule})',
   'game.describe.rofFirstFired':
     'sie war mit First Fire markiert, ihr Final Fire ist also ein weiterer Schuss ohne ROF (ASLRB A8.41)',
   'game.describe.gunRofIntensive': 'Intensive Fire behält nie ROF',
@@ -1772,9 +1772,9 @@ export const game = {
     other: 'gegen die verdeckten Einheiten: {fp} FP → keine Spalte',
   },
   'game.describe.rowAreaMgLong':
-    'gegen Infanterie jenseits von 16 Hexfeldern (SK1 4.1; ASLRB A9.4): {fp} FP → Spalte {column}',
+    'gegen Infanterie jenseits von 16 Hexfeldern ({rule}): {fp} FP → Spalte {column}',
   'game.describe.rowAreaMgLongNoColumn':
-    'gegen Infanterie jenseits von 16 Hexfeldern (SK1 4.1; ASLRB A9.4): {fp} FP → keine Spalte',
+    'gegen Infanterie jenseits von 16 Hexfeldern ({rule}): {fp} FP → keine Spalte',
   'game.describe.setDcTitle': 'Gelegte DC → {where}',
   'game.describe.setDcText':
     'Gelegte DC detoniert in {where}: {fp} FP → {strength}{area}, DR {dr}, DRM {drm} (keine TEM; ASLRB A23.71)',
@@ -2422,7 +2422,7 @@ export const game = {
   'game.describe.pieceEliminated': '{unit} eliminiert ({reason})',
   'game.describe.acqLost': '{unit} verliert ihren Zielerfassungsmarker',
   'game.describe.acqLostOwnFp':
-    '{unit} verliert ihren Zielerfassungsmarker (ihr Besitzer hat seine eigene FP gefeuert, SK4 6.10)',
+    '{unit} verliert ihren Zielerfassungsmarker (ihr Besitzer hat seine eigene FP gefeuert, {rule})',
   'game.describe.swMalfunctions': '{weapon} fällt aus',
   'game.describe.swMalfunctionsFixed': '{weapon} von {vehicle} fällt aus',
   'game.describe.repairMa': 'MA',
@@ -3314,6 +3314,11 @@ export const game = {
     '{vehicle} Bog-Befreiung: farbiger Würfel {colored} × weißer Würfel {white}{mod} → eingesunken (Mired)',
   'game.describe.vehicleUnbogImmobilized':
     '{vehicle} Bog-Befreiung: farbiger Würfel {colored} × weißer Würfel {white}{mod} → Immobilized',
+  'game.describe.footUnbog': {
+    one: '{units} verbraucht vier MF, um {vehicle} aus dem Bog zu helfen: {drm} auf den farbigen dr seines nächsten Bog-Removal-DR (Vehicle Note L)',
+    other: '{units} verbrauchen vier MF, um {vehicle} aus dem Bog zu helfen: {drm} auf den farbigen dr seines nächsten Bog-Removal-DR (Vehicle Note L)',
+  },
+  'game.describe.routShellholeOg': '{hex} als Open Ground ({mf} MF, ASLRB B2.4)',
   'game.describe.vehicleCeExposed': '{vehicle}: Besatzung exponiert (CE)',
   'game.describe.vehicleCeButtonsUp': '{vehicle}: Luken dicht (BU)',
   'game.describe.gunCaToFire': {
@@ -3548,7 +3553,7 @@ export const game = {
   'game.describe.concealLostWhyEntered':
     'eine feindliche Einheit versuchte, ihr Hexfeld zu betreten',
   'game.describe.concealLostWhyEntering':
-    'versuchte, ein Hexfeld mit einem verdeckten oder verborgenen Feind zu betreten (SK4 8.3.2, ASLRB A12.15)',
+    'versuchte, ein Hexfeld mit einem verdeckten oder verborgenen Feind zu betreten ({rule})',
   'game.describe.concealLostWhyCa': 'änderte das Schussfeld ihrer Gun oder ihres Fahrzeugs',
   'game.describe.concealLostWhyTransfer': 'nahm eine Waffe',
   'game.describe.concealLostWhyDeploy': 'teilte sich auf',

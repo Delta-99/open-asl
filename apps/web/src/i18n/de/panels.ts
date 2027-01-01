@@ -13,13 +13,13 @@ export const panels = {
   'panels.rofChoice.leaveBoth':
     'Stattdessen {residual} Residual FP in {hex} und {alsoResidual} in {alsoHex} hinterlassen',
   'panels.rofChoice.declineTitle':
-    'Auf die Rate of Fire verzichten: {weapon} wird als gefeuert markiert und {residual} Residual FP bleiben in {hex} (SK1 3.3.1)',
+    'Auf die Rate of Fire verzichten: {weapon} wird als gefeuert markiert und {residual} Residual FP bleiben in {hex} ({rule})',
   'panels.rofChoice.declineTitleBoth':
-    'Auf die Rate of Fire verzichten: {weapon} wird als gefeuert markiert und {residual} Residual FP in {hex} sowie {alsoResidual} in {alsoHex} bleiben zurück (SK1 3.3.1; ASLRB A8.24)',
+    'Auf die Rate of Fire verzichten: {weapon} wird als gefeuert markiert und {residual} Residual FP in {hex} sowie {alsoResidual} in {alsoHex} bleiben zurück ({rule})',
   'panels.rofChoice.declineTitleIn':
-    'Auf die Rate of Fire verzichten: {weapon} wird als gefeuert markiert und {residual} Residual FP in {hex} bleiben zurück (SK1 3.3.1; ASLRB A8.24)',
+    'Auf die Rate of Fire verzichten: {weapon} wird als gefeuert markiert und {residual} Residual FP in {hex} bleiben zurück ({rule})',
   'panels.rofChoice.declineTitleSpray':
-    'Auf die Rate of Fire verzichten: {weapon} wird als gefeuert markiert und {residual} Residual FP bleiben zurück (SK1 3.3.1; ASLRB A8.24)',
+    'Auf die Rate of Fire verzichten: {weapon} wird als gefeuert markiert und {residual} Residual FP bleiben zurück ({rule})',
   'panels.rofChoice.keep': 'ROF behalten',
   'panels.rofChoice.keepTitle':
     'Die Rate of Fire behalten: die Waffe bleibt unmarkiert und darf in dieser Phase erneut feuern (P)',
@@ -341,7 +341,7 @@ export const panels = {
   'panels.stackInspector.statusIntensive': 'Intensive Fire',
   'panels.stackInspector.statusEmplaced': 'Emplaced',
   'panels.stackInspector.statusHip': 'Versteckt (HIP)',
-  'panels.stackInspector.statusConcealed': 'Verdeckt (SK4 8.3)',
+  'panels.stackInspector.statusConcealed': 'Verdeckt ({rule})',
   'panels.stackInspector.statusBanzai': 'Banzai-Angriff (SK4 8.1.8.6)',
   'panels.stackInspector.statusHumanWave': 'Menschenwelle (A25.23)',
   'panels.stackInspector.statusHwRange': 'HW-Range-Spielstein (A25.2321)',
@@ -472,7 +472,7 @@ export const panels = {
     one: 'ein "?" über {count} Spielstein',
     other: 'ein "?" über {count} Spielsteinen',
   },
-  'panels.stackInspector.cannotInspect': 'kann nicht inspiziert werden (SK4 8.3.2)',
+  'panels.stackInspector.cannotInspect': 'kann nicht inspiziert werden ({rule})',
   'panels.stackInspector.empty': 'Leer',
   'panels.stackInspector.caveLocation': 'Höhlen-Location (+2 TEM)',
   'panels.stackInspector.level': 'Level {level}',
@@ -864,7 +864,7 @@ export const panels = {
   'panels.closeCombat.hth':
     'Mann gegen Mann (ASLRB J2.31): Jeder Angriff hier verwendet die roten Vernichtungszahlen, solange dieses Handgemenge dauert; ein bewaffneter, nicht pinned Gurkha, der Infanterie angreift, hat -1 (A25.43).',
   'panels.closeCombat.arrangeHint':
-    'Ziehe einen Leader auf einen deiner Squads: Er greift mit der Einheit an und verteidigt mit ihr, mit der er gestapelt ist (SK1 3.8).',
+    'Ziehe einen Leader auf einen deiner Squads: Er greift mit der Einheit an und verteidigt mit ihr, mit der er gestapelt ist ({rule}).',
   'panels.closeCombat.close': 'Schließen',
   'panels.closeCombat.leadersArranged': 'Leader zugeordnet',
   'panels.closeCombat.announcementDone': 'Ankündigung fertig',

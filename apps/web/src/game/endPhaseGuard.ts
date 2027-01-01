@@ -3,6 +3,7 @@ import { hasLeftMap, mayEnterLater, moveState } from '@asl/rules';
 import { unfiredOpportunityFirers } from './opportunityFire';
 import { commissarDuties } from './commissar';
 import { t } from '../i18n';
+import { ruleCiteIn } from './ruleCites';
 
 /**
  * A "are you sure?" raised before the phase owner ends a phase with something still open.
@@ -49,9 +50,9 @@ export function endPhaseWarning(env: QueryEnv, legal: Omit<Action, 'side' | 'dec
       lines.push(t('game.endPhaseGuard.commissarRallyAll', { count: k }));
     }
     if (units.size)
-      lines.push(t('game.endPhaseGuard.notRallied', { count: units.size }));
+      lines.push(t('game.endPhaseGuard.notRallied', { count: units.size, rule: ruleCiteIn(env, 'rally') }));
     if (dm.size)
-      lines.push(t('game.endPhaseGuard.keepDm', { count: dm.size }));
+      lines.push(t('game.endPhaseGuard.keepDm', { count: dm.size, rule: ruleCiteIn(env, 'dm') }));
     lines.push(owed.size ? t('game.endPhaseGuard.endRphRoll') : t('game.endPhaseGuard.endRph'));
     return {
       title: owed.size
@@ -87,11 +88,11 @@ export function endPhaseWarning(env: QueryEnv, legal: Omit<Action, 'side' | 'dec
     const lines: string[] = [];
     // Units the card lets enter "on/after" their turn may wait offboard for a later turn (ASLRB A2.5).
     const lost = off.filter((u) => !mayEnterLater(env, state.pieces[u]!));
-    if (lost.length > 0) lines.push(t('game.endPhaseGuard.offBoardMph', { count: lost.length }));
+    if (lost.length > 0) lines.push(t('game.endPhaseGuard.offBoardMph', { count: lost.length, rule: ruleCiteIn(env, 'offboardEntry') }));
     if (off.length > lost.length) lines.push(t('game.endPhaseGuard.offBoardLater', { count: off.length - lost.length }));
     if (on.length > 0) lines.push(t('game.endPhaseGuard.notMoved', { count: on.length }));
     const motion = on.filter((u) => state.pieces[u]?.tags['motion']);
-    if (motion.length > 0) lines.push(t('game.endPhaseGuard.motion', { count: motion.length }));
+    if (motion.length > 0) lines.push(t('game.endPhaseGuard.motion', { count: motion.length, rule: ruleCiteIn(env, 'vehicleMotionMp') }));
     lines.push(t('game.endPhaseGuard.endMph'));
     return {
       title: off.length > 0 ? t('game.endPhaseGuard.notEnteredTitle') : t('game.endPhaseGuard.notMovedTitle'),
@@ -121,7 +122,7 @@ export function endPhaseWarning(env: QueryEnv, legal: Omit<Action, 'side' | 'dec
     if (units.length === 0) return noAdvance(env, legal);
     return {
       title: t('game.endPhaseGuard.eliminatedTitle'),
-      lines: [t('game.endPhaseGuard.offBoardAph', { count: units.length }), t('game.endPhaseGuard.endAphLose')],
+      lines: [t('game.endPhaseGuard.offBoardAph', { count: units.length, rule: ruleCiteIn(env, 'offboardEntry') }), t('game.endPhaseGuard.endAphLose')],
       units,
       severe: true,
     };
@@ -141,7 +142,7 @@ function noAdvance(env: QueryEnv, legal: Omit<Action, 'side' | 'decisionId'>[]):
   if (units.length === 0) return null;
   return {
     title: t('game.endPhaseGuard.noAdvanceTitle'),
-    lines: [t('game.endPhaseGuard.couldAdvance', { count: units.length }), t('game.endPhaseGuard.endAphNoAdvance')],
+    lines: [t('game.endPhaseGuard.couldAdvance', { count: units.length, rule: ruleCiteIn(env, 'advance') }), t('game.endPhaseGuard.endAphNoAdvance')],
     units,
   };
 }

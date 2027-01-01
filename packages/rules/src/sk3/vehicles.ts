@@ -1,5 +1,5 @@
 import type { Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule , SideId } from '@asl/engine';
-import { byId, statics, swHeldBy } from '../common/pieces';
+import { byId, ruleRef, statics, swHeldBy } from '../common/pieces';
 import type { SwDef } from '../common/statics';
 import { SETUP_PLACED, setupGeography, type SetupAction, type SetupPlacedFn } from '../sk1/scenario';
 import { pieceOf, setTags } from '../sk1/status';
@@ -25,13 +25,13 @@ declare module '@asl/engine' {
 const MG_RANGE: Record<VehicleMgKind, number> = { bmg: 8, cmg: 12, aamg: 8, rmg: 8 };
 
 /** The vehicular MG defs of a vehicle def (the content package registers them as counters). */
-export function vehicleMgDefs(d: { id: string; nationality: string; mg: { bmg?: number; bmgFixed?: boolean; cmg?: number; aamg?: number; rmg?: number; aamgSecondary?: number[] }; maMg?: { mg: 'bmg' | 'cmg' | 'aamg'; rof?: number } }): SwDef[] {
+export function vehicleMgDefs(d: { id: string; nationality: string; mg: { bmg?: number; bmgFixed?: boolean; cmg?: number; aamg?: number; rmg?: number; aamgSecondary?: number[] }; maMg?: { mg: 'bmg' | 'cmg' | 'aamg'; rof?: number }; mgRange?: Partial<Record<VehicleMgKind, number>> }): SwDef[] {
   const out: SwDef[] = [];
   const add = (kind: VehicleMgKind, type: SwDef['type'], fp: number | undefined, fixedMount = false) => {
     if (fp === undefined || fp <= 0) return;
     // A MG that is the vehicle's MA fires with the MA's printed ROF.
     const rof = d.maMg?.mg === kind ? d.maMg.rof : undefined;
-    out.push({ id: vehicleMgDefId(d.id, kind), nationality: d.nationality, kind: 'sw', type, fp, range: MG_RANGE[kind], pp: 0, fixed: true, ...(fixedMount ? { fixedMount: true } : {}), ...(rof ? { rof } : {}), b: 12, repair: 1 });
+    out.push({ id: vehicleMgDefId(d.id, kind), nationality: d.nationality, kind: 'sw', type, fp, range: d.mgRange?.[kind] ?? MG_RANGE[kind], pp: 0, fixed: true, ...(fixedMount ? { fixedMount: true } : {}), ...(rof ? { rof } : {}), b: 12, repair: 1 });
   };
   add('bmg', 'BMG', d.mg.bmg, !!d.mg.bmgFixed);
   add('cmg', 'CMG', d.mg.cmg);
@@ -105,7 +105,7 @@ export function vehicleSetupIllegal(env: QueryEnv, side: string, todo: PieceId[]
     // may not enter a building (SK4 7.7), so it never could be in one.
     if (isBuildingHex(env, hex)) {
       if (!d.tracked) return `${id}: an Armored Car may not set up in a building`;
-      if (d.openTopped) return `${id}: an Open-Topped AFV is always Crew Exposed and may not be in a building (SK4 7.7)`;
+      if (d.openTopped) return `${id}: an Open-Topped AFV is always Crew Exposed and may not be in a building (${ruleRef(env, 'SK4 7.7', 'ASLRB D5.3')})`;
     }
   }
   return null;

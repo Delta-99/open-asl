@@ -1,24 +1,25 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
-import { RULESETS, isRulesetId, rulesetsFor, type RulesetId, type RulesetInfo } from '@asl/platform';
+import { FULL_ASL_RELEASED, RULESETS, isRulesetId, rulesetsFor, type RulesetId, type RulesetInfo } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
 import { usingEmulators } from '../firebase';
 
 /**
- * The development gate for Full ASL: on for a local build against the emulators (`pnpm dev`), and
- * for an account with the `admin` custom claim; off for everyone else, who sees it as coming soon.
- * The server applies the same gate (`fullAslOpen` in functions/src/lib/scenarios.ts). `null` while
- * the claim is being read.
+ * The development gate for Full ASL: on for everyone once Full ASL is released (`FULL_ASL_RELEASED`); before that, on for
+ * a local build against the emulators (`pnpm dev`) and for an account with the `admin` custom claim, off for everyone
+ * else, who sees it as coming soon. The server applies the same gate (`fullAslOpen` in functions/src/lib/scenarios.ts).
+ * `null` while the claim is being read.
  */
 export function useFullAslGate(): boolean | null {
   const { user } = useMember();
-  const [admin, setAdmin] = useState<boolean | null>(usingEmulators ? true : null);
+  const open = FULL_ASL_RELEASED || usingEmulators;
+  const [admin, setAdmin] = useState<boolean | null>(open ? true : null);
   useEffect(() => {
-    if (usingEmulators) return;
+    if (open) return;
     let live = true;
     void user.getIdTokenResult().then((t) => live && setAdmin(t.claims.admin === true), () => live && setAdmin(false));
     return () => { live = false; };
-  }, [user]);
+  }, [user, open]);
   return admin;
 }
 

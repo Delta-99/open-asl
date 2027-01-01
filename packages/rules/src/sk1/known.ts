@@ -82,8 +82,9 @@ export const isKnownTo = (env: QueryEnv, piece: Piece, viewer: SideId | null): b
 
 /** Known Enemy Units of `side` on the map: personnel and non-wreck vehicles it can see and that are not concealed. */
 export function knownEnemyUnits(env: QueryEnv, side: SideId): Piece[] {
-  return enemyUnits(env, side).filter((p) => isKnownTo(env, p, side));
+  return [...perState(knownEnemyUnitsMemo, env, side, () => enemyUnits(env, side).filter((p) => isKnownTo(env, p, side)))];
 }
+const knownEnemyUnitsMemo = new WeakMap<GameState, Map<SideId, readonly Piece[]>>();
 
 /** Known enemy units of `side` in a Location. */
 export const knownEnemyAt = (env: QueryEnv, hex: LocId, side: SideId): Piece[] => visibleEnemyAt(env, hex, side).filter((p) => isKnownTo(env, p, side));
@@ -106,10 +107,25 @@ export const isFireTargetFor = (env: QueryEnv, piece: Piece, viewer: SideId): bo
 /** Enemy personnel on the map that `side` knows of (hidden Guns and crews are not Known Enemy Units). */
 /** Enemy units on the map the side can see: personnel and non-wreck vehicles (both are Known Enemy Units, SK4 glossary). */
 export function enemyUnits(env: QueryEnv, side: SideId): Piece[] {
-  const enemy = otherSide(env.state, side);
-  return Object.values(env.state.pieces).filter(
-    (p) => p.side === enemy && p.loc.kind === 'hex' && (mmc(env, p) || smc(env, p) || (isVehicleDef(defOf(env, p)) && p.tags['wreck'] !== true)) && isVisibleTo(env, p, side),
-  );
+  return [...perState(enemyUnitsMemo, env, side, () => {
+    const enemy = otherSide(env.state, side);
+    return Object.values(env.state.pieces).filter(
+      (p) => p.side === enemy && p.loc.kind === 'hex' && (mmc(env, p) || smc(env, p) || (isVehicleDef(defOf(env, p)) && p.tags['wreck'] !== true)) && isVisibleTo(env, p, side),
+    );
+  })];
+}
+const enemyUnitsMemo = new WeakMap<GameState, Map<SideId, readonly Piece[]>>();
+
+/**
+ * A side's answer kept for one state (a state never changes: a new one is a new object), for lists every rule asks for
+ * over and over while one action is weighed or resolved. Each caller copies it.
+ */
+function perState<T>(memo: WeakMap<GameState, Map<SideId, T>>, env: QueryEnv, side: SideId, make: () => T): T {
+  let m = memo.get(env.state);
+  if (!m) memo.set(env.state, (m = new Map()));
+  let v = m.get(side);
+  if (v === undefined) m.set(side, (v = make()));
+  return v;
 }
 
 export function enemyPersonnel(env: QueryEnv, side: SideId): Piece[] {
@@ -125,7 +141,7 @@ export const visibleEnemyAt = (env: QueryEnv, hex: LocId, side: SideId): Piece[]
 
 /** LOS between two Locations (hex ids at ground level), Smoke and other counters included; a Location sees itself. */
 export const hasLos = (env: QueryEnv, from: LocId, to: LocId) =>
-  from === to || env.query('los.trace', { from, to }, { clear: true, hindrance: 0, parts: [] }).clear;
+  from === to || env.query('los.trace', { from, to, clearOnly: true }, { clear: true, hindrance: 0, parts: [] }).clear;
 
 /**
  * Known Enemy Units for a friendly unit in Location `hex` (a hex id at ground level): enemy units to which it has LOS,
@@ -297,6 +313,18 @@ export function redactState(engine: Engine, state: GameState, viewer: SideId | n
   // Stand-ins go after the pieces seen, in the order of their ids: put where the first hidden piece beneath them stood,
   // their place among the keys would tell a real unit's "?" (among the units' ids) from a Dummy stack's (A12.1).
   for (const id of [...standIns.keys()].sort()) pieces[id] = standIns.get(id)!;
+  // A prisoner the viewer sees (its own unit, full ASL A20.5) stands above its Guard: one the viewer may not see (beneath
+  // a "?", or beneath the top counter of a stack it may not inspect, A12.1, A12.16) is named by the stand-in over it, so
+  // the prisoner stays in its place on the board without naming the Guard. With no stand-in the prisoner, a counter in
+  // that hidden stack, is left out as the Guard is.
+  if (hidden.size > 0) {
+    for (const [id, p] of Object.entries(pieces)) {
+      if (p.loc.kind !== 'guarded' || !hidden.has(p.loc.by)) continue;
+      const over = env.query('piece.standIn', { piece: p.loc.by, viewer, memo }, null);
+      if (over) pieces[id] = { ...p, loc: { ...p.loc, by: over.id } };
+      else delete pieces[id];
+    }
+  }
   let ext: Record<string, unknown> = { ...state.ext };
   let decisions = state.decisions;
   for (const r of engine.ruleset.redactors) {

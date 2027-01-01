@@ -8,7 +8,7 @@ import type { WheelCue } from '../src/fx/useGameFx';
 const PHASES = ['RPh', 'PFPh', 'MPh', 'DFPh', 'AFPh', 'RtPh', 'APh', 'CCPh'] as const;
 const NAMES: Record<string, string> = { ru: 'Russian', ge: 'German' };
 
-const banner = (cue: Pick<WheelCue, 'kind' | 'phase'>) => {
+const banner = (cue: Pick<WheelCue, 'kind' | 'phase'> & Partial<WheelCue>) => {
   resetWheel();
   const host = document.createElement('div');
   const full = { id: 1, turn: 4, side: 'ru', defender: 'ge', ...cue } as WheelCue;
@@ -32,5 +32,12 @@ describe('phase wheel banner', () => {
       expect(b.who, phase).toBe('Russian');
       expect(b.sub, phase).toBeNull();
     }
+  });
+
+  it('a deployment is "Set up your forces" for the side setting up, and tells the waiting seat its opponent is setting up', () => {
+    expect(banner({ kind: 'setup', phase: 'setup' }).what).toBe('Set up your forces');
+    expect(banner({ kind: 'setup', phase: 'setup', theirs: true }).what).toBe('Setting up their forces');
+    expect(banner({ kind: 'setup', phase: 'setup', reinforcements: true }).what).toBe('Set up your reinforcements');
+    expect(banner({ kind: 'setup', phase: 'setup', reinforcements: true, theirs: true }).what).toBe('Setting up their reinforcements');
   });
 });

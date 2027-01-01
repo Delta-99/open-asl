@@ -11,6 +11,10 @@ import { setTags } from './status';
  * A card that ties the choice to the entry itself ("Enter on Turn 3 on any one west edge hex ≥ 5 hexes from Z0") gives
  * no reason to commit before play: `when: 'entry'` asks in the RPh of the turn the forces are due, before they are set
  * up offboard (SK1 RPh step a), so the side picks with the board as it stands then.
+ *
+ * A card may give several groups each its own choice ("Enter on Turn 2 on any single road hex on the east edge of Board
+ * 3", "Enter on Turn 5 on any single road hex ..."): one special-rule entry per group, each picked on its own (the
+ * decision names the entry by its `index` among the scenario's entries of this module).
  */
 
 export const ENTRY_STRETCH_MODULE = 'entry-stretch';
@@ -42,13 +46,23 @@ export interface EntryStretchState {
 
 export type EntryStretchAction = Action & { option: number };
 
-export function entryStretchParams(env: QueryEnv): EntryStretchParams | null {
-  const s = statics(env).scenario.ssr.find((r) => r.module === ENTRY_STRETCH_MODULE);
-  return s ? (s.params as unknown as EntryStretchParams) : null;
+/** Every entry of the module in the scenario, in card order (a decision's `index` counts them). */
+export function entryStretchAll(env: QueryEnv): EntryStretchParams[] {
+  return statics(env).scenario.ssr.filter((r) => r.module === ENTRY_STRETCH_MODULE).map((r) => r.params as unknown as EntryStretchParams);
 }
 
-/** The stretch chosen, once it is. */
-export const entryStretchState = (env: QueryEnv): EntryStretchState | null => (env.state.ext[EXT] as EntryStretchState | undefined) ?? null;
+/** The entry at `index` (the first by default). */
+export function entryStretchParams(env: QueryEnv, index = 0): EntryStretchParams | null {
+  return entryStretchAll(env)[index] ?? null;
+}
+
+/** The entry a decision asks about (its `index`; older decisions name none: the first). */
+export const entryStretchIndex = (d: Pick<Decision, 'data'> | undefined | null): number => (typeof d?.data?.['index'] === 'number' ? (d.data['index'] as number) : 0);
+
+const extKey = (index: number) => (index === 0 ? EXT : `${EXT}.${index}`);
+
+/** The stretch chosen for the entry at `index`, once it is. */
+export const entryStretchState = (env: QueryEnv, index = 0): EntryStretchState | null => (env.state.ext[extKey(index)] as EntryStretchState | undefined) ?? null;
 
 /** The listed forces' units still waiting offboard, not yet set up along the edge. */
 function stretchForces(env: QueryEnv, p: EntryStretchParams): Piece[] {
@@ -62,10 +76,10 @@ function stretchForces(env: QueryEnv, p: EntryStretchParams): Piece[] {
 }
 
 /** Why a pick is illegal, or null. */
-export function entryStretchIllegal(env: QueryEnv, side: SideId, option: number): string | null {
-  const p = entryStretchParams(env);
+export function entryStretchIllegal(env: QueryEnv, side: SideId, option: number, index = 0): string | null {
+  const p = entryStretchParams(env, index);
   if (!p || p.side !== side) return 'This side does not choose an entry stretch';
-  if (entryStretchState(env)) return 'The entry stretch is already chosen';
+  if (entryStretchState(env, index)) return 'The entry stretch is already chosen';
   if (!Number.isInteger(option) || !p.options[option]) return 'Choose one of the card’s entry stretches';
   return null;
 }
@@ -76,10 +90,10 @@ export const entryStretchModule: RuleModule = {
   summary: 'An entering force comes on through one of the card’s stretches of its edge, picked by its side before entry.',
   requires: ['sk1.scenario'],
   install(r) {
-    r.event<EntryStretchState & { label: string }>({
+    r.event<EntryStretchState & { label: string; index?: number }>({
       type: 'ssr.entryStretch',
       apply(d, p) {
-        d.ext[EXT] = { side: p.side, option: p.option } satisfies EntryStretchState;
+        d.ext[extKey(p.index ?? 0)] = { side: p.side, option: p.option } satisfies EntryStretchState;
       },
     });
 
@@ -89,8 +103,11 @@ export const entryStretchModule: RuleModule = {
       id: 'ssr.entry-stretch.ask',
       priority: -5,
       run(ctx) {
-        const p = entryStretchParams(ctx);
-        if (p && p.when !== 'entry') ctx.pushDecision({ kind: ENTRY_STRETCH_DECISION, owner: p.side, deadlineClass: 'turn', data: {} });
+        // The last entry asked first: the decisions stack, so the card's first is on top.
+        const all = entryStretchAll(ctx);
+        for (let index = all.length - 1; index >= 0; index--) {
+          if (all[index]!.when !== 'entry') ctx.pushDecision({ kind: ENTRY_STRETCH_DECISION, owner: all[index]!.side, deadlineClass: 'turn', data: { index } });
+        }
       },
     });
 
@@ -100,22 +117,27 @@ export const entryStretchModule: RuleModule = {
       id: 'ssr.entry-stretch.ask-at-entry',
       event: 'turn.phaseStarted',
       handler(ctx, ev) {
-        const p = entryStretchParams(ctx);
-        if (ev.payload.phase !== 'RPh' || p?.when !== 'entry' || ctx.state.attacker !== p.side || entryStretchState(ctx)) return;
-        if (!stretchForces(ctx, p).some((q) => q.tags['entryTurn'] === ctx.state.turn)) return;
-        ctx.pushDecision({ kind: ENTRY_STRETCH_DECISION, owner: p.side, deadlineClass: 'turn', data: {} });
+        if (ev.payload.phase !== 'RPh') return;
+        const all = entryStretchAll(ctx);
+        for (let index = all.length - 1; index >= 0; index--) {
+          const p = all[index]!;
+          if (p.when !== 'entry' || ctx.state.attacker !== p.side || entryStretchState(ctx, index)) continue;
+          if (!stretchForces(ctx, p).some((q) => q.tags['entryTurn'] === ctx.state.turn)) continue;
+          ctx.pushDecision({ kind: ENTRY_STRETCH_DECISION, owner: p.side, deadlineClass: 'turn', data: { index } });
+        }
       },
     });
 
     r.action<EntryStretchAction>({
       type: 'entryStretch.choose',
       decisionKinds: [ENTRY_STRETCH_DECISION],
-      legal: (env) => (entryStretchParams(env)?.options ?? []).map((_, option) => ({ type: 'entryStretch.choose', option })),
-      validate: (env, a, d) => entryStretchIllegal(env, d.owner, a.option),
+      legal: (env, d) => (entryStretchParams(env, entryStretchIndex(d))?.options ?? []).map((_, option) => ({ type: 'entryStretch.choose', option })),
+      validate: (env, a, d) => entryStretchIllegal(env, d.owner, a.option, entryStretchIndex(d)),
       resolve(ctx, a, d: Decision) {
-        const p = entryStretchParams(ctx)!;
+        const index = entryStretchIndex(d);
+        const p = entryStretchParams(ctx, index)!;
         const opt = p.options[a.option]!;
-        ctx.emit('ssr.entryStretch', { side: d.owner, option: a.option, label: opt.label });
+        ctx.emit('ssr.entryStretch', { side: d.owner, option: a.option, label: opt.label, ...(index ? { index } : {}) });
         for (const piece of stretchForces(ctx, p)) setTags(ctx, piece.id, { entryHexes: opt.hexes.join(',') });
         ctx.popDecision(d.id);
         if (p.when !== 'entry' && ctx.state.decisions.length === 0) ctx.proc<(c: Ctx) => void>('sk1.scenario.begin')(ctx);

@@ -5,7 +5,7 @@ import { slow } from '../../../testing/slow';
 /** How many files share the fixture builds (fixtures.part1..3.test.ts). */
 export const FIXTURE_PARTS = 3;
 
-/** The fixtures of every scenario but the T1 test bed (whose own fixtures fixtures.test.ts loads one by one). */
+/** The fixtures of every scenario but the TB1 test bed (whose own fixtures fixtures.test.ts loads one by one). */
 const BUILT = DEV_FIXTURES.filter((f) => f.scenarioId !== ASL_TESTBED_SCENARIO.id).map((f) => f.id);
 
 /** The fixtures of part `k` (0-based): every `FIXTURE_PARTS`th one, so each fixture is built in exactly one part. */

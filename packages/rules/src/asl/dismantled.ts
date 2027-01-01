@@ -32,8 +32,10 @@ import { weaponsHandled } from './swSelfDestruction';
  *   counter is a mortar (and even it may not enter/exit unless dm)": dm it goes beneath with its possessor, and out again.
  * - "A weapon may start a scenario dm at the owner's option": a setup choice (`SetupAction.dm`).
  * - A dm 81mm mortar keeps its Gun CVP (Q&A [K33] to A9.8 & A26.212): its counter is unchanged.
+ * - A card's OB that shows a weapon on its dm side ("dm HMG") starts it dismantled: the A9.8 option taken by the card
+ *   (`ScenarioForce.dm`), the weapons its units hold and its own unpossessed ones alike.
  * Not here: weapons Removed or Scrounged from vehicles (no Scrounging), Passengers (Q&A [K33]: they may not convert; no
- * Passengers yet), a card listing a weapon dm (no card in the set does).
+ * Passengers yet).
  */
 
 export const DM_TAG = T.dismantled;
@@ -180,6 +182,19 @@ export const aslDismantledModule: RuleModule = {
         },
       });
     }
+    // The OB's dm counters (`ScenarioForce.dm`): dismantled as the pieces are created, whoever holds them.
+    r.setup({
+      id: 'asl.dm.ob',
+      priority: 1,
+      run(ctx) {
+        const forces = statics(ctx).scenario.forces;
+        for (const w of Object.values(ctx.state.pieces).sort(byId)) {
+          const owner = w.loc.kind === 'held' ? ctx.state.pieces[w.loc.by] : w;
+          const dm = forces[owner?.tags['force'] as number]?.dm;
+          if (dm?.includes(w.defId) && dmCapable(ctx, w) && !isDismantled(w)) setTags(ctx, w.id, { [T.dismantled]: true });
+        }
+      },
+    });
     // "A weapon may start a scenario dm at the owner's option" (A9.8, A2.52): named in the side's setup.
     r.contribute({
       id: 'asl.dm.setup',

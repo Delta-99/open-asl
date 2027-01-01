@@ -67,6 +67,9 @@ export const fx = {
   'fx.phaseWheel.phaseOf': 'Turn {turn} · phase {n} of {total}',
   'fx.phaseWheel.setUpReinforcements': 'Set up your reinforcements',
   'fx.phaseWheel.setUpForces': 'Set up your forces',
+  /** The waiting seat's banner under the name of the side setting up. */
+  'fx.phaseWheel.theirForces': 'Setting up their forces',
+  'fx.phaseWheel.theirReinforcements': 'Setting up their reinforcements',
   'fx.phaseWheel.playerTurn': 'Player turn',
   /** {phase} is the phase name without "Phase", e.g. "Rally". */
   'fx.phaseWheel.beginsWith': 'Begins with the {phase}',

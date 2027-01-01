@@ -7,7 +7,7 @@ import { withoutSnipers } from './snipers';
 
 /*
  * Non-interference twin for platoons (ASLRB D14.2, A12.3). A platoon formed at setup may hold a hidden (HIP) AFV. On the
- * Overrun test bed (T29O, one Russian squad or its equivalent may set up HIP), two T-34 M41 in the u X4 and X5 woods form a
+ * Overrun test bed (TB29O, one Russian squad or its equivalent may set up HIP), two T-34 M41 in the u X4 and X5 woods form a
  * platoon at setup; a third AFV, the KV-1, hides in the X6 woods beside them, in the platoon in one twin and outside it in
  * the other. For the German seat and the public, the views and event streams are the same from the setup to the German
  * Turn 1 MPh: the platoon record shows its visible members only.

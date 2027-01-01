@@ -20,7 +20,8 @@ import { riderCapacity, riderDateIllegal } from './riders';
  * Passenger PP capacity") a SW of the setup named in `aboard` lies loose in a halftrack, Carrier or unarmored vehicle of its
  * holder's Location, within its Passenger PP with the Passengers, for a Passenger to Recover there (D6.31).
  * - German Vehicle Note 58: the SPW 251/sMG "Starts each scenario with an inherent crew plus a 2-4-7 HS Passenger (or per
- *   SSR)": the default setup puts a German 2-4-7 HS of the same setup aboard each such halftrack.
+ *   SSR)": the default setup puts a German 2-4-7 HS of the same setup aboard each such halftrack (or the SS 3-4-8 HS an
+ *   SSR names instead).
  */
 
 export type AboardSetupAction = SetupAction & {
@@ -31,8 +32,11 @@ export type AboardSetupAction = SetupAction & {
   aboard?: Record<PieceId, { vehicle: PieceId; rider?: true }>;
 };
 
-/** Vehicles whose Vehicle Note gives them a HS Passenger at the start of play (German Vehicle Note 58), by def: that HS's def. */
-const START_PASSENGER: Record<string, string> = { 'ge.spw251mg': 'ge.247h' };
+/**
+ * Vehicles whose Vehicle Note gives them a HS Passenger at the start of play (German Vehicle Note 58), by def: that HS's def
+ * first, then the HS an SSR may name instead ("or per SSR": a SS 3-4-8 for a SS formation's halftrack).
+ */
+const START_PASSENGER: Record<string, string[]> = { 'ge.spw251mg': ['ge.247h', 'ge.348h.s'] };
 
 /** The holder of `sw` once the setup action is applied (its `sw` assignments, or as it is now). */
 const holderAfter = (env: QueryEnv, action: SetupAction, sw: Piece): PieceId | undefined => action.sw?.[sw.id] ?? (sw.loc.kind === 'held' ? sw.loc.by : undefined);
@@ -157,10 +161,10 @@ export const aslSetupAboardModule: RuleModule = {
           if (!want || !at) continue;
           const room = ppCapacity(env, p.id);
           const hs = pieces
-            .filter((x) => x.defId === want && free.has(x.id))
+            .filter((x) => want.includes(x.defId) && free.has(x.id))
             .map((x) => ({ x, pp: ppOfGroup(env, asSet, [x]) }))
             .filter(({ pp }) => pp <= room)
-            .sort((a, b) => a.pp - b.pp || (a.x.id < b.x.id ? -1 : 1))[0]?.x;
+            .sort((a, b) => want.indexOf(a.x.defId) - want.indexOf(b.x.defId) || a.pp - b.pp || (a.x.id < b.x.id ? -1 : 1))[0]?.x;
           if (!hs) continue;
           free.delete(hs.id);
           aboard[hs.id] = { vehicle: p.id };
@@ -169,6 +173,24 @@ export const aslSetupAboardModule: RuleModule = {
         if (!Object.keys(aboard).length) return v;
         const prior = (v as { placements?: Record<PieceId, HexId> }).placements ?? placements;
         return { ...v, placements: { ...prior, ...moved }, aboard };
+      },
+    });
+    // A card's fixed setup that puts a weapon aboard ("The dm .50-cal HMG must set up as a Passenger in the Jeep"): the
+    // force's unpossessed weapons of those defs go into its vehicle of that def in their hex, loose in it (D6.4). After the
+    // fixed vehicles are placed (`sk3.vehicles.fixed`, priority 10).
+    r.setup({
+      id: 'asl.setupAboard.fixed',
+      priority: 11,
+      run(ctx) {
+        const forces = statics(ctx).scenario.forces;
+        const pieces = Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1));
+        for (const w of pieces) {
+          const spec = forces[w.tags['force'] as number]?.aboard;
+          if (!spec || w.loc.kind !== 'hex' || !spec.defs.includes(w.defId) || !isWeaponDef(defOf(ctx, w))) continue;
+          const at = w.loc.hex;
+          const v = pieces.find((p) => p.side === w.side && p.defId === spec.vehicle && p.tags['force'] === w.tags['force'] && p.loc.kind === 'hex' && p.loc.hex === at);
+          if (v) ctx.emit('piece.moved', { id: w.id, loc: { kind: 'aboard', by: v.id } });
+        }
       },
     });
     r.procedure<SetupPlacedFn>(SETUP_PLACED, (next) => (ctx, action, decision) => {

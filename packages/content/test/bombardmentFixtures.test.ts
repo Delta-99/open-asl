@@ -6,7 +6,7 @@ import { turnBoundaryCheck } from './randomPlayChecks';
 import { slow } from '../../../testing/slow';
 
 /*
- * T27B Full ASL Test Bed: Bombardment (ASLRB C1.8) and Rocket OBA (C1.9), on T27's boards: v above u. Its fixtures are built
+ * TB27B Full ASL Test Bed: Bombardment (ASLRB C1.8) and Rocket OBA (C1.9), on TB27's boards: v above u. Its fixtures are built
  * as the app builds them, and the Bombardment is played on into the next Player Turns, every boundary checked for
  * leftover tags.
  */
@@ -40,8 +40,8 @@ function until(b: Bed, phase: string, turn: number, attacker: string, check?: (s
   expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual([phase, turn, attacker]);
 }
 
-describe('T27B: the test bed', () => {
-  it('T27 with a German Bombardment and a Russian Rocket OBA battery, and its fixtures', () => {
+describe('TB27B: the test bed', () => {
+  it('TB27 with a German Bombardment and a Russian Rocket OBA battery, and its fixtures', () => {
     expect(SC.boards.map((x) => x.board)).toEqual(['v', 'u']);
     const oba = SC.ssr.find((r) => r.module === 'oba')!.params as { batteries: { id: string; rocket?: boolean }[] };
     expect(oba.batteries.filter((x) => x.rocket).map((x) => x.id)).toEqual(['ru-rkt']);
@@ -68,7 +68,7 @@ describe('T27B: the test bed', () => {
   });
 });
 
-describe('T27B fixtures', () => {
+describe('TB27B fixtures', () => {
   it('bombard-area: the German area choice is the decision; the Russians are offered nothing', () => {
     const b = build('bombard-area');
     const d = b.engine.currentDecision(b.s)!;

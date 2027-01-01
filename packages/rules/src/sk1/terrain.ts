@@ -31,9 +31,10 @@ declare module '@asl/engine' {
      * ASLRB A4.34; the A4.132 road point). The Starter Kit never sets them. `noBlind` (full ASL, a Snap Shot): Blind Hex
      * rules off (ASLRB A8.15). `noTargetSmoke` (full ASL, a Snap Shot): Smoke in the target hex does not count, only Smoke
      * the LOF crosses on its way (A8.15). `ignoreNvr` (full ASL, at night): an Observer's LOS to a SR/FFE Blast Height, seen
-     * regardless of NVR (ASLRB E1.87).
+     * regardless of NVR (ASLRB E1.87). `clearOnly`: only `clear` is read, so a blocked thread is not traced again to see
+     * whether it is blocked only just (`near`).
      */
-    'los.trace': { ctx: { from: LocId; to: LocId; noSmoke?: boolean; fromAt?: LosPoint; toAt?: LosPoint; noBlind?: boolean; noTargetSmoke?: boolean; ignoreNvr?: boolean }; value: LosTrace };
+    'los.trace': { ctx: { from: LocId; to: LocId; noSmoke?: boolean; fromAt?: LosPoint; toAt?: LosPoint; noBlind?: boolean; noTargetSmoke?: boolean; ignoreNvr?: boolean; clearOnly?: boolean }; value: LosTrace };
     /**
      * The SMOKE counters' Hindrance in `hex` on a LOS between `from` and `to`, where a rule gives SMOKE heights (full ASL,
      * ASLRB A24.4: each counter two levels above its Location, WP four): null when none of them is on the LOS there. The
@@ -375,7 +376,7 @@ export const terrainModule: RuleModule = {
       apply(_v, c, env) {
         const [from, to] = [hexOfLoc(c.from), hexOfLoc(c.to)];
         const map = statics(env).map;
-        const res = map.los(from, to);
+        const res = map.los(from, to, c.clearOnly ? { clearOnly: true } : {});
         if (!res.clear) {
           return {
             clear: false,

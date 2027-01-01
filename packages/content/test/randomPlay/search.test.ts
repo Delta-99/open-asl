@@ -14,7 +14,7 @@ import { slow } from '../../../../testing/slow';
  * outside the PFPh, no pending Casualty dr outside its step or window; at every turn boundary the usual checks.
  */
 describe('Searching and Mopping Up in random play (ASLRB A12.152-A12.154)', () => {
-  it('T16: weighted random play Searches, reveals every kind of content, Mops Up, secures buildings and makes Search Casualty drs', () => {
+  it('TB16: weighted random play Searches, reveals every kind of content, Mops Up, secures buildings and makes Search Casualty drs', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => n && (counts[k] = (counts[k] ?? 0) + n);
     const enemyHexes = (state: GameState, engine: Engine) => {

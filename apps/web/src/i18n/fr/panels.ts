@@ -13,13 +13,13 @@ export const panels = {
   'panels.rofChoice.leaveBoth':
     'Laisser plutôt une FP résiduelle de {residual} en {hex} et de {alsoResidual} en {alsoHex}',
   'panels.rofChoice.declineTitle':
-    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir et une FP résiduelle de {residual} reste en {hex} (SK1 3.3.1)',
+    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir et une FP résiduelle de {residual} reste en {hex} ({rule})',
   'panels.rofChoice.declineTitleBoth':
-    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une FP résiduelle de {residual} en {hex} et de {alsoResidual} en {alsoHex} (SK1 3.3.1; ASLRB A8.24)',
+    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une FP résiduelle de {residual} en {hex} et de {alsoResidual} en {alsoHex} ({rule})',
   'panels.rofChoice.declineTitleIn':
-    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une FP résiduelle de {residual} en {hex} (SK1 3.3.1; ASLRB A8.24)',
+    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une FP résiduelle de {residual} en {hex} ({rule})',
   'panels.rofChoice.declineTitleSpray':
-    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une FP résiduelle de {residual} (SK1 3.3.1; ASLRB A8.24)',
+    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une FP résiduelle de {residual} ({rule})',
   'panels.rofChoice.keep': 'Garder la ROF',
   'panels.rofChoice.keepTitle':
     'Garder la cadence de tir : l’arme reste sans marqueur et peut tirer à nouveau pendant cette phase (P)',
@@ -338,7 +338,7 @@ export const panels = {
   'panels.stackInspector.statusIntensive': 'Intensive Fire',
   'panels.stackInspector.statusEmplaced': 'En emplacement',
   'panels.stackInspector.statusHip': 'Caché (HIP)',
-  'panels.stackInspector.statusConcealed': 'Dissimulé (SK4 8.3)',
+  'panels.stackInspector.statusConcealed': 'Dissimulé ({rule})',
   'panels.stackInspector.statusBanzai': 'Charge Banzai (SK4 8.1.8.6)',
   'panels.stackInspector.statusHumanWave': 'Vague humaine (A25.23)',
   'panels.stackInspector.statusHwRange': 'Pion de portée de HW (A25.2321)',
@@ -469,7 +469,7 @@ export const panels = {
     one: 'un « ? » sur {count} pion',
     other: 'un « ? » sur {count} pions',
   },
-  'panels.stackInspector.cannotInspect': 'ne peut pas être inspectée (SK4 8.3.2)',
+  'panels.stackInspector.cannotInspect': 'ne peut pas être inspectée ({rule})',
   'panels.stackInspector.empty': 'Vide',
   'panels.stackInspector.caveLocation': 'Location de grotte (+2 TEM)',
   'panels.stackInspector.level': 'Niveau {level}',
@@ -858,7 +858,7 @@ export const panels = {
   'panels.closeCombat.hth':
     'Corps à corps (ASLRB J2.31) : chaque attaque ici utilise les facteurs de destruction rouges tant que dure cette mêlée ; un Gurkha armé, non PIN, qui attaque de l’infanterie a -1 (A25.43).',
   'panels.closeCombat.arrangeHint':
-    'Glissez un leader sur l’un de vos squads : il attaque et défend avec l’unité sur laquelle il est empilé (SK1 3.8).',
+    'Glissez un leader sur l’un de vos squads : il attaque et défend avec l’unité sur laquelle il est empilé ({rule}).',
   'panels.closeCombat.close': 'Fermer',
   'panels.closeCombat.leadersArranged': 'Leaders placés',
   'panels.closeCombat.announcementDone': 'Annonce terminée',

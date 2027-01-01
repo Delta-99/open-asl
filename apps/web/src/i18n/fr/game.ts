@@ -85,7 +85,7 @@ export const game = {
   'game.dmChoice.removeOverstackedHint':
     'En surempilement dans un bois ou un bâtiment, l’unité peut y garder son DM (ASLRB A10.62) : elle le garde sauf si vous le retirez. Avec le DM, elle peut dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Retiré, le DM disparaît à la fin de la phase de ralliement',
   'game.dmChoice.removeHint':
-    'L’unité garde son DM sauf si vous le retirez (SK1 3.1 g) : avec le DM, elle peut dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Retiré, le DM disparaît à la fin de la phase de ralliement',
+    'L’unité garde son DM sauf si vous le retirez ({rule}) : avec le DM, elle peut dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Retiré, le DM disparaît à la fin de la phase de ralliement',
   'game.logText.coloredDie': 'dé coloré : {value}',
   'game.logText.coloredDieKeepsRof': 'dé coloré : {value} : ROF conservée',
   'game.logText.whiteDie': 'dé blanc : {value}',
@@ -404,7 +404,7 @@ export const game = {
   'game.counterNotes.gunLarge': 'grande cible',
   'game.counterNotes.gunshield': 'bouclier',
   'game.counterNotes.unknown':
-    'une pile ennemie dissimulée : ses pions ne peuvent pas être examinés (SK4 8.3.2)',
+    'une pile ennemie dissimulée : ses pions ne peuvent pas être examinés ({rule})',
   'game.counterNotes.morale': 'moral {morale}',
   'game.counterNotes.leadership': 'DRM de leadership {drm}',
   'game.counterNotes.selfRallies': 'autoralliement',
@@ -693,14 +693,14 @@ export const game = {
       'Un commissaire politique doit rallier {count} unités démoralisées de sa Location (« Tout rallier », ASLRB A25.222). Ce n’est pas facultatif : terminer la phase de ralliement fait leurs jets maintenant, sans DM ; une unité qui échoue est remplacée, réduite ou éliminée.',
   },
   'game.endPhaseGuard.notRallied': {
-    one: '{count} unité démoralisée n’a pas tenté de se rallier ce tour-ci. La tentative de ralliement est facultative (SK1 3.1), mais une unité qui reste démoralisée ne peut ni tirer, ni se déplacer, ni progresser, et doit dérouter loin de l’ennemi.',
+    one: '{count} unité démoralisée n’a pas tenté de se rallier ce tour-ci. La tentative de ralliement est facultative ({rule}), mais une unité qui reste démoralisée ne peut ni tirer, ni se déplacer, ni progresser, et doit dérouter loin de l’ennemi.',
     other:
-      '{count} unités démoralisées n’ont pas tenté de se rallier ce tour-ci. La tentative de ralliement est facultative (SK1 3.1), mais une unité qui reste démoralisée ne peut ni tirer, ni se déplacer, ni progresser, et doit dérouter loin de l’ennemi.',
+      '{count} unités démoralisées n’ont pas tenté de se rallier ce tour-ci. La tentative de ralliement est facultative ({rule}), mais une unité qui reste démoralisée ne peut ni tirer, ni se déplacer, ni progresser, et doit dérouter loin de l’ennemi.',
   },
   'game.endPhaseGuard.keepDm': {
-    one: '{count} unité démoralisée garde son marqueur DM. Hors des bois et des bâtiments, une unité démoralisée peut garder son DM (SK1 3.1 g) : elle peut ainsi encore dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Pour le retirer, faites un clic droit sur l’hex de l’unité et choisissez « Retirer le DM » (aussi dans le menu de l’unité, dans la pile).',
+    one: '{count} unité démoralisée garde son marqueur DM. Hors des bois et des bâtiments, une unité démoralisée peut garder son DM ({rule}) : elle peut ainsi encore dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Pour le retirer, faites un clic droit sur l’hex de l’unité et choisissez « Retirer le DM » (aussi dans le menu de l’unité, dans la pile).',
     other:
-      '{count} unités démoralisées gardent leur marqueur DM. Hors des bois et des bâtiments, une unité démoralisée peut garder son DM (SK1 3.1 g) : elle peut ainsi encore dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Pour le retirer, faites un clic droit sur l’hex de l’une d’elles et choisissez « Retirer le DM » (aussi dans le menu de l’unité, dans la pile).',
+      '{count} unités démoralisées gardent leur marqueur DM. Hors des bois et des bâtiments, une unité démoralisée peut garder son DM ({rule}) : elle peut ainsi encore dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Pour le retirer, faites un clic droit sur l’hex de l’une d’elles et choisissez « Retirer le DM » (aussi dans le menu de l’unité, dans la pile).',
   },
   'game.endPhaseGuard.endRphRoll': 'Terminer la phase de ralliement et faire les jets ?',
   'game.endPhaseGuard.endRph': 'Terminer quand même la phase de ralliement ?',
@@ -713,9 +713,9 @@ export const game = {
     other: 'Des unités démoralisées gardent leur DM',
   },
   'game.endPhaseGuard.offBoardMph': {
-    one: '{count} renfort est encore hors carte. Il peut encore entrer pendant la phase de progression, mais d’un seul hex, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée (SK1 3.3).',
+    one: '{count} renfort est encore hors carte. Il peut encore entrer pendant la phase de progression, mais d’un seul hex, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée ({rule}).',
     other:
-      '{count} renforts sont encore hors carte. Ils peuvent encore entrer pendant la phase de progression, mais d’un seul hex, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée (SK1 3.3).',
+      '{count} renforts sont encore hors carte. Ils peuvent encore entrer pendant la phase de progression, mais d’un seul hex, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée ({rule}).',
   },
   'game.endPhaseGuard.offBoardLater': {
     one: '{count} renfort est encore hors carte. Le scénario lui permet d’entrer à ce tour ou à un tour ultérieur : il peut donc attendre hors carte.',
@@ -727,9 +727,9 @@ export const game = {
     other: '{count} unités sur la carte n’ont pas bougé.',
   },
   'game.endPhaseGuard.motion': {
-    one: '{count} véhicule en Motion doit dépenser des MP pendant cette phase, ne serait-ce que pour s’arrêter (SK4 3.3.2).',
+    one: '{count} véhicule en Motion doit dépenser des MP pendant cette phase, ne serait-ce que pour s’arrêter ({rule}).',
     other:
-      '{count} véhicules en Motion doivent dépenser des MP pendant cette phase, ne serait-ce que pour s’arrêter (SK4 3.3.2).',
+      '{count} véhicules en Motion doivent dépenser des MP pendant cette phase, ne serait-ce que pour s’arrêter ({rule}).',
   },
   'game.endPhaseGuard.endMph': 'Terminer quand même la phase de mouvement ?',
   'game.endPhaseGuard.notEnteredTitle': 'Des renforts ne sont pas entrés',
@@ -743,16 +743,16 @@ export const game = {
   'game.endPhaseGuard.endAfph': 'Terminer quand même la phase de tir d’exploitation ?',
   'game.endPhaseGuard.eliminatedTitle': 'Des renforts vont être éliminés',
   'game.endPhaseGuard.offBoardAph': {
-    one: '{count} renfort est encore hors carte. C’est la dernière phase où il peut entrer : une unité qui n’est pas entrée à la fin de la phase de progression de son tour d’entrée est éliminée (SK1 3.3).',
+    one: '{count} renfort est encore hors carte. C’est la dernière phase où il peut entrer : une unité qui n’est pas entrée à la fin de la phase de progression de son tour d’entrée est éliminée ({rule}).',
     other:
-      '{count} renforts sont encore hors carte. C’est la dernière phase où ils peuvent entrer : une unité qui n’est pas entrée à la fin de la phase de progression de son tour d’entrée est éliminée (SK1 3.3).',
+      '{count} renforts sont encore hors carte. C’est la dernière phase où ils peuvent entrer : une unité qui n’est pas entrée à la fin de la phase de progression de son tour d’entrée est éliminée ({rule}).',
   },
   'game.endPhaseGuard.endAphLose': 'Terminer la phase de progression et les perdre ?',
   'game.endPhaseGuard.noAdvanceTitle': 'Aucune unité n’a progressé',
   'game.endPhaseGuard.couldAdvance': {
-    one: '{count} unité pourrait encore progresser d’un hex (SK1 3.7), et aucune n’a progressé pendant cette phase. La progression est facultative, mais c’est le seul moyen d’engager un combat rapproché ce tour-ci.',
+    one: '{count} unité pourrait encore progresser d’un hex ({rule}), et aucune n’a progressé pendant cette phase. La progression est facultative, mais c’est le seul moyen d’engager un combat rapproché ce tour-ci.',
     other:
-      '{count} unités pourraient encore progresser d’un hex (SK1 3.7), et aucune n’a progressé pendant cette phase. La progression est facultative, mais c’est le seul moyen d’engager un combat rapproché ce tour-ci.',
+      '{count} unités pourraient encore progresser d’un hex ({rule}), et aucune n’a progressé pendant cette phase. La progression est facultative, mais c’est le seul moyen d’engager un combat rapproché ce tour-ci.',
   },
   'game.endPhaseGuard.endAphNoAdvance': 'Terminer la phase de progression sans progresser ?',
   'game.session.restoreFailed': 'Impossible de restaurer la partie enregistrée : {error}',
@@ -781,13 +781,13 @@ export const game = {
   'game.logEntries.showShotLos': 'Afficher la LOS de ce tir sur la carte',
   'game.logEntries.showInterdictionLos': 'Afficher la LOS de l’Interdiction sur la carte',
   'game.fireSelection.leaderFinal':
-    'Un leader marqué Final Fire ne peut pas utiliser de SW (SK1 4.0)',
+    'Un leader marqué Final Fire ne peut pas utiliser de SW ({rule})',
   'game.fireSelection.destroyHintAsl':
-    'Mettre hors d’usage pour que l’ennemi ne puisse pas s’en servir : cela compte comme une utilisation de SW, et un héros perd alors sa propre FP pour cette phase (ASLRB A9.73, A15.23 ; SK1 4.0)',
+    'Mettre hors d’usage pour que l’ennemi ne puisse pas s’en servir : cela compte comme une utilisation de SW, et un héros perd alors sa propre FP pour cette phase (ASLRB A9.73, A15.23)',
   'game.fireSelection.offboardNoFire':
-    'Les unités hors carte ne peuvent pas tirer : elles ne peuvent que se déplacer, en MPh, jusqu’à leur entrée sur la carte (SK4 3.3)',
+    'Les unités hors carte ne peuvent pas tirer : elles ne peuvent que se déplacer, en MPh, jusqu’à leur entrée sur la carte ({rule})',
   'game.fireSelection.notAdjacent':
-    'Pas adjacent au Fire Group : chaque hex qui tire doit être adjacent à un autre contenant un squad, un HS ou un équipage (SK1 3.2). Ajoutez d’abord une pile intermédiaire',
+    'Pas adjacent au Fire Group : chaque hex qui tire doit être adjacent à un autre contenant un squad, un HS ou un équipage ({rule}). Ajoutez d’abord une pile intermédiaire',
   'game.heatOfBattle.hero': 'héros {numbers}',
   'game.heatOfBattle.woundedHero': 'héros blessé {numbers}',
   'game.heatOfBattle.hardenFanatic': 'Aguerrissement : fanatique (A15.3, A10.8)',
@@ -1193,7 +1193,7 @@ export const game = {
   'game.ordnance.gunHintDepletion':
     '{type} ; {effect} ; Depletion Number {depletion} : le canon en dispose sur un DR de TH original inférieur à {depletion}, pour ce seul tir sur {depletion}, jamais au-dessus (et il n’a alors pas tiré)',
   'game.ordnance.mgVehicleHint':
-    'Visez un AFV ennemi sur la ligne « All MG » de la table To Hit, dans la portée normale de la MG ({range} hex) et sans FP réduite de moitié (SK4 4.1) : un coup au but fait un jet de To Kill (TK {tk1} à 1 hex, {tk6} à 6) moins le facteur de blindage touché ; pas de coup critique',
+    'Visez un AFV ennemi sur la ligne « All MG » de la table To Hit, dans la portée normale de la MG ({range} hex) et sans FP réduite de moitié ({rule}) : un coup au but fait un jet de To Kill (TK {tk1} à 1 hex, {tk6} à 6) moins le facteur de blindage touché ; pas de coup critique',
   'game.ordnance.vehicleHint':
     'Visez un véhicule ennemi : un coup au but fait un jet de To Kill ({ammo} TK {tk1} à 1 hex, {tk6} à 6, {tk12} à 12) moins le facteur de blindage touché ; coup critique sur un 2 original',
   'game.ordnance.deliberateImmobilization': 'Véhicule · {ammo} · Deliberate Immobilization',
@@ -1410,7 +1410,7 @@ export const game = {
   'game.mgRules.helps':
     '{helper} aide à servir {mg} : FP complète ; il perd son leadership pour cette phase (A9.12)',
   'game.mgRules.helpsHint':
-    'Deux SMC empilés tirent avec une MG à pleine FP ; seul, un SMC tire avec elle en Area Fire (ASLRB A9.12 ; SK1 4.1)',
+    'Deux SMC empilés tirent avec une MG à pleine FP ; seul, un SMC tire avec elle en Area Fire ({rule})',
   'game.mgRules.fireLane': 'Tirer + Fire Lane ({mg})',
   'game.mgRules.fireLaneWith': 'Tirer + Fire Lane ({mg}) avec {helper}',
   'game.mgRules.fireWith': 'Tirer avec {mg} grâce à {helper} (FP complète)',
@@ -1573,7 +1573,7 @@ export const game = {
   'game.describe.rofFpf': 'un Final Protective Fire ne conserve jamais la ROF',
   'game.describe.rofAfph': 'pas de cadence de tir pendant la phase de tir d’exploitation',
   'game.describe.rofFinal':
-    'elle, ou l’unité qui la sert, est marquée Final Fire par un Subsequent First Fire ou un FPF : elle ne peut plus tirer (SK4 1.2.4.1)',
+    'elle, ou l’unité qui la sert, est marquée Final Fire par un Subsequent First Fire ou un FPF : elle ne peut plus tirer ({rule})',
   'game.describe.rofFirstFired':
     'elle était marquée First Fire : son Final Fire est un tir de plus, sans ROF (ASLRB A8.41)',
   'game.describe.gunRofIntensive': 'un Intensive Fire ne conserve jamais la ROF',
@@ -1763,9 +1763,9 @@ export const game = {
     other: 'contre les unités dissimulées : {fp} FP → aucune colonne',
   },
   'game.describe.rowAreaMgLong':
-    'contre l’infanterie au-delà de 16 hex (SK1 4.1 ; ASLRB A9.4) : {fp} FP → colonne {column}',
+    'contre l’infanterie au-delà de 16 hex ({rule}) : {fp} FP → colonne {column}',
   'game.describe.rowAreaMgLongNoColumn':
-    'contre l’infanterie au-delà de 16 hex (SK1 4.1 ; ASLRB A9.4) : {fp} FP → aucune colonne',
+    'contre l’infanterie au-delà de 16 hex ({rule}) : {fp} FP → aucune colonne',
   'game.describe.setDcTitle': 'DC posée → {where}',
   'game.describe.setDcText':
     'La DC posée explose en {where} : {fp} FP → {strength}{area}, DR {dr}, DRM {drm} (sans TEM ; ASLRB A23.71)',
@@ -2412,7 +2412,7 @@ export const game = {
   'game.describe.pieceEliminated': '{unit} : éliminé ({reason})',
   'game.describe.acqLost': '{unit} perd son pion de cible acquise',
   'game.describe.acqLostOwnFp':
-    '{unit} perd son pion de cible acquise (son détenteur a tiré avec sa propre FP, SK4 6.10)',
+    '{unit} perd son pion de cible acquise (son détenteur a tiré avec sa propre FP, {rule})',
   'game.describe.swMalfunctions': '{weapon} tombe en panne',
   'game.describe.swMalfunctionsFixed': '{weapon} de {vehicle} : panne',
   'game.describe.repairMa': 'MA',
@@ -3307,6 +3307,11 @@ export const game = {
     '{vehicle}, sortie de Bog : dé coloré {colored} × dé blanc {white}{mod} → embourbé',
   'game.describe.vehicleUnbogImmobilized':
     '{vehicle}, sortie de Bog : dé coloré {colored} × dé blanc {white}{mod} → immobilisé',
+  'game.describe.footUnbog': {
+    one: '{units} dépense quatre MF pour aider {vehicle} à sortir du Bog : {drm} au dr coloré de son prochain DR de Bog Removal (Vehicle Note L)',
+    other: '{units} dépensent quatre MF pour aider {vehicle} à sortir du Bog : {drm} au dr coloré de son prochain DR de Bog Removal (Vehicle Note L)',
+  },
+  'game.describe.routShellholeOg': '{hex} comme terrain découvert ({mf} MF, ASLRB B2.4)',
   'game.describe.vehicleCeExposed': '{vehicle} passe en équipage exposé',
   'game.describe.vehicleCeButtonsUp': '{vehicle} passe en équipage protégé',
   'game.describe.gunCaToFire': {
@@ -3539,7 +3544,7 @@ export const game = {
   'game.describe.concealLostWhyOpen': 'en Open Ground dans une LOS ennemie',
   'game.describe.concealLostWhyEntered': 'une unité ennemie a tenté d’entrer dans son hex',
   'game.describe.concealLostWhyEntering':
-    'tentative d’entrer dans un hex occupé par un ennemi dissimulé ou caché (SK4 8.3.2, ASLRB A12.15)',
+    'tentative d’entrer dans un hex occupé par un ennemi dissimulé ou caché ({rule})',
   'game.describe.concealLostWhyCa': 'changement de l’arc de tir de son canon ou de son véhicule',
   'game.describe.concealLostWhyTransfer': 'prise d’une arme',
   'game.describe.concealLostWhyDeploy': 'déploiement',

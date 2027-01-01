@@ -34,6 +34,7 @@ import { markerImage } from '../game/assets';
 import { gurkhaHthEntry, gurkhaHthMarkers, hthCounter } from '../game/gurkha';
 import { announceViews, announcedOf, keepLabel, withdrawBanner, withdrawZoneUse, withdrawers, type AnnounceView } from '../game/ccWithdrawal';
 import { t, tx, type MessageKey } from '../i18n';
+import { ruleCiteIn } from '../game/ruleCites';
 
 /*
  * The Close Combat overlay (SK1 3.8): both players watch one hex's Close Combat here, from the
@@ -1019,7 +1020,7 @@ function Panel({ env, resolving, decision, owner, waitingOn, sideName, run, chec
               </div>
             )}
             {hthOn && !closing && <p className="cc-hint cc-banner cc-hth">{hthCounter(env.state.hexMarkers[hex]) && <img className="cc-hth-counter" src={markerImage(hthCounter(env.state.hexMarkers[hex])!) ?? undefined} alt={t('panels.closeCombat.hthAlt')} draggable={false} />}{t('panels.closeCombat.hth')}</p>}
-            {mine && step === 'arrange' && <p className="cc-hint">{t('panels.closeCombat.arrangeHint')}</p>}
+            {mine && step === 'arrange' && <p className="cc-hint">{t('panels.closeCombat.arrangeHint', { rule: ruleCiteIn(env, 'ccArrange') })}</p>}
             {withdrawText && <p className="cc-hint cc-banner">{withdrawText}</p>}
             {(zoneUse || announced.withdraw.length > 0 || announced.solo.length > 0) && <div className="cc-wd">{sides.map(withdrawZone)}</div>}
             {step === 'ambush' && <p className="cc-hint">{t('panels.closeCombat.ambushHint')}</p>}

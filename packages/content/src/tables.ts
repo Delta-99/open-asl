@@ -247,16 +247,23 @@ export const TO_KILL_AP: Record<string, { ap: number | null; special: number | n
   '88LL': tk('28 27 27 27 27 26'),
   '122L': tk('26 25 25 25 25 24'),
   '152*': tk('18 17 17 17 17 16'),
+  // Full ASL only (ASLRB C7.31: Basic TK# 12 for the 76, 21 for the 152, with the ≥ 65mm Case D row), for the T-34 M40's
+  // 76 and the SU-152's 152, which the Starter Kit chart does not list.
+  '76': tk('13 12 12 12 12 11'),
+  '152': tk('22 21 21 21 21 20'),
 };
+/** The `TO_KILL_AP` rows full ASL alone uses (ASLRB C7.31); the Starter Kit's own To Kill chart does not print them. */
+export const FULL_ASL_ONLY_TK: ReadonlySet<string> = new Set(['76', '152']);
 /** HE & Flame To Kill (no Mortars): the TK# of the first band the caliber reaches. */
 export const TO_KILL_HE: [number, number][] = [[150, 16], [120, 12], [100, 10], [80, 8], [70, 7], [50, 6], [40, 5], [30, 4], [20, 3]];
 export const TO_KILL_DC = 16;
 export const TO_KILL_FT = 8;
 /**
  * HEAT To Kill by caliber (LATW carry theirs on the counter: BAZ43 13, BAZ44/45 16, PIAT 15, PSK 26, PF 31). 57: full ASL's
- * U.S. 57mm recoilless rifle (ASLRB C7.33), no Starter Kit counter.
+ * U.S. 57mm recoilless rifle, no Starter Kit counter: C7.33 lists the 57 with the 65, 75 and 94 at 11 (the red 57 at 9 is
+ * the Korean War Chinese recoilless rifle, Chapter W).
  */
-export const TO_KILL_HEAT: Record<number, number> = { 37: 26, 57: 9, 75: 13, 76: 13, 95: 16, 105: 15, 122: 17 };
+export const TO_KILL_HEAT: Record<number, number> = { 37: 26, 57: 11, 75: 13, 76: 13, 95: 16, 105: 15, 122: 17 };
 
 /**
  * ASLRB C7.31: "the red ATR listing with a Basic TK# of 6 is used with the Russian ATR and the Finnish, Japanese, Italian,

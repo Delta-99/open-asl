@@ -1,4 +1,4 @@
-import type { Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
+import type { Ctx, GameState, HexId, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { hexOfLoc, levelOfLoc, locId, locOf, type LocId } from '../common/location';
 import { byId, defOf, isVehicleDef, statics } from '../common/pieces';
 import { noteOriginalDr } from '../common/dice';
@@ -77,6 +77,15 @@ export interface BurningWreck {
 }
 /** Every burning wreck on the map, by id. */
 export function burningWrecks(env: QueryEnv): BurningWreck[] {
+  // Read for every step cost: worked out once per state.
+  const known = burningMemo.get(env.state);
+  if (known) return known;
+  const out = burningWrecksOf(env);
+  burningMemo.set(env.state, Object.freeze(out) as BurningWreck[]);
+  return out;
+}
+const burningMemo = new WeakMap<GameState, BurningWreck[]>();
+function burningWrecksOf(env: QueryEnv): BurningWreck[] {
   const out: BurningWreck[] = [];
   for (const p of Object.values(env.state.pieces).sort(byId)) {
     if (p.tags[WRECK_BURNING_TAG] !== true || !isWreck(p) || p.loc.kind !== 'hex') continue;

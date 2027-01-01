@@ -27,6 +27,7 @@ import {
   type Statics,
 } from '@asl/rules';
 import { t, type MessageKey } from '../i18n';
+import { ruleCiteIn } from './ruleCites';
 import type { LaneDrawing } from '../board/fireLaneArt';
 
 /*
@@ -91,7 +92,7 @@ export function helperChoices(env: QueryEnv, decl: FireDeclaration, mode: FireMo
         helper: p.id,
         label: t('game.mgRules.helps', { helper: name(p.id), mg: name(mg) }),
         disabled: !!why,
-        hint: why ?? t('game.mgRules.helpsHint'),
+        hint: why ?? t('game.mgRules.helpsHint', { rule: ruleCiteIn(env, 'mgTwoSmc') }),
       });
     }
   }
@@ -423,16 +424,17 @@ export function weaponEntries(env: QueryEnv, id: PieceId, name: string, check: (
  * hex of the unit holding each, the hexspine and the weapon's nationality. A weapon marked Prep or Advancing Fire fires no
  * more this phase, nor does one that has laid a Fire Lane (A9.22), so its arc restricts nothing and is not drawn.
  */
-export function mgFieldsOfFire(s: GameState, statics: Statics): { weapon: PieceId; hex: HexId; spine: number; nat: string }[] {
+export function mgFieldsOfFire(env: QueryEnv): { weapon: PieceId; hex: HexId; spine: number; nat: string }[] {
+  const s = env.state;
   const out: { weapon: PieceId; hex: HexId; spine: number; nat: string }[] = [];
-  const lanes = laneState({ state: s, statics } as unknown as QueryEnv);
+  const lanes = laneState(env);
   const laying = new Set([...lanes.lanes.map((l) => l.mg), ...(lanes.pending ?? []).map((l) => l.mg)]);
   for (const p of Object.values(s.pieces)) {
     const ca = p.tags['mgCa'];
     if (typeof ca !== 'number' || p.loc.kind !== 'held' || p.tags['fire'] === 'prep' || p.tags['fire'] === 'adv' || laying.has(p.id)) continue;
     const holder = s.pieces[p.loc.by];
     if (!holder || holder.loc.kind !== 'hex') continue;
-    out.push({ weapon: p.id, hex: hexOfLoc(holder.loc.hex), spine: ca, nat: defOf({ statics }, p).nationality });
+    out.push({ weapon: p.id, hex: hexOfLoc(holder.loc.hex), spine: ca, nat: defOf(env, p).nationality });
   }
   return out;
 }

@@ -1,5 +1,5 @@
 import type { Action, HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { artilleryMissions, artilleryObservers, statics, irDeclareIllegal, isNight, mortarIr, mortarIrIllegal, obaIrIllegal, pieceLabel, planeBatteries, planeEdgeHexes, planeEdgeIllegal, planeHex, planeOf, planeSightIllegal } from '@asl/rules';
+import { artilleryMissions, artilleryObservers, statics, irDeclareIllegal, isNight, starshellUnitIllegal, UNCLOAK_ACTION, CLOAK_COMBINE_ACTION, CLOAK_SPLIT_ACTION, cloakCombineIllegal, cloakSplitIllegal, cloaksAt, cloakLocs, uncloakIllegal, hexOfLoc, mortarIr, mortarIrIllegal, obaIrIllegal, pieceLabel, planeBatteries, planeEdgeHexes, planeEdgeIllegal, planeHex, planeOf, planeSightIllegal } from '@asl/rules';
 import { MANDATORY_STEPS, MISSION_TYPES, OBA_CANCEL_ACTION, OBA_CONTACT_ACTION, OBA_CONVERT_ACTION, OBA_FFEC_REMOVE_ACTION, OBA_FFEC_SR_ACTION, OBA_FFE_NOW_ACTION, OBA_LEAVE_ACTION, accuracyOf, arIllegal, batteryState, correctIllegal, currentObserver, ffesAwaitingContact, isBarrageType, isPhoneDef, missionIllegal, obaContactOptions, obaMissionViews, onboardMission, preRegCount, preRegDirectIllegal, preRegHexes, type ObaMissionType } from '@asl/rules';
 import { action, group, type WheelItem } from '../../board/ActionWheel';
 import { t } from '../../i18n';
@@ -63,6 +63,57 @@ export function irMortarItems(env: QueryEnv, owner: SideId, hex: HexId, startPic
       const err = mortarIrIllegal(env, owner, w.id);
       return action(t('screen.ir.mortar', { mortar: pieceLabel(env, w) }), () => startPick({ battery: w.id, mode: 'mortarIr' }), { icon: '✷', disabled: !!err, hint: err ?? t('screen.ir.mortarHint') });
     });
+}
+
+/**
+ * The wheel entries for a Starshell (ASLRB E1.92-E1.922): on the hex of each of the side's leaders and MMC, "Fire a
+ * Starshell…" starts the pick of its hex on the map, then its method. One per hex (one attempt per hex per phase); greyed
+ * with the rules' reason (Usage dr failed, already tried in this hex, not Good Order, a non-leader after the first one).
+ * `kind` is the decision: the PFPh/DFPh's phase decision, or Defensive First Fire's.
+ */
+export function starshellItems(env: QueryEnv, owner: SideId, hex: HexId, kind: string, startPick: (p: ObaPick) => void): WheelItem[] {
+  if (!isNight(env)) return [];
+  const units = Object.values(env.state.pieces)
+    .filter((p) => p.side === owner && p.loc.kind === 'hex' && p.loc.hex === hex)
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const reasons = units.map((u) => ({ u, why: starshellUnitIllegal(env, owner, u.id, kind) }));
+  // Not this phase, or no leader or MMC here: no entry at all.
+  if (!reasons.length || reasons.every((r) => /Choose a unit|PFPh by the ATTACKER|Only a leader/.test(r.why ?? ''))) return [];
+  const ok = reasons.find((r) => !r.why);
+  const u = ok?.u ?? reasons.find((r) => !/Only a leader/.test(r.why ?? ''))!.u;
+  const why = ok ? null : reasons.find((r) => !/Only a leader/.test(r.why ?? ''))!.why;
+  return [action(t('screen.starshell.fire', { unit: unitLabel(env, u) }), () => startPick({ battery: u.id, mode: 'starshell' }), { icon: '✺', disabled: !!why, hint: why ?? t('screen.starshell.hint') })];
+}
+
+/**
+ * Cloaking (ASLRB E1.4, E1.422): on a hex holding the side's Cloaking counters, at any time in its own phases, "Remove
+ * Cloaking" (one entry per counter when several share the Location; the units stay beneath a "?", a Dummy is removed),
+ * "Break … out" for each unit of a counter holding two or more (it leaves as a concealed unit of its own, an original unit
+ * staying), and "Combine Cloaking counters" where two or more share the Location. Greyed with the reason while a stack moves.
+ */
+export function uncloakItems(env: QueryEnv, owner: SideId, hex: HexId, run: (a: Omit<Action, 'side' | 'decisionId'>) => void): WheelItem[] {
+  if (!isNight(env)) return [];
+  const out: WheelItem[] = [];
+  for (const loc of cloakLocs(env, owner).filter((l) => hexOfLoc(l) === hex)) {
+    const cs = cloaksAt(env, loc, owner);
+    cs.forEach((c, k) => {
+      const why = uncloakIllegal(env, owner, loc, cs.length > 1 ? c.key : undefined);
+      const label = cs.length > 1 ? t('screen.cloak.removeN', { n: String(k + 1) }) : t('screen.cloak.remove');
+      out.push(action(label, () => run({ type: UNCLOAK_ACTION, loc, ...(cs.length > 1 ? { cloak: c.key } : {}) }), { icon: '◌', disabled: !!why, hint: why ?? t('screen.cloak.removeHint') }));
+    });
+    const outs = cs.filter((c) => c.units.length > 1).flatMap((c) =>
+      c.units.map((u) => {
+        const why = cloakSplitIllegal(env, owner, [u.id]);
+        return action(t('screen.cloak.breakOut', { unit: unitLabel(env, u) }), () => run({ type: CLOAK_SPLIT_ACTION, units: [u.id] }), { disabled: !!why, hint: why ?? t('screen.cloak.breakOutHint') });
+      }),
+    );
+    if (outs.length) out.push(group(t('screen.cloak.breakOutGroup'), outs, { icon: '◌' }));
+    if (cs.length > 1) {
+      const why = cloakCombineIllegal(env, owner, loc);
+      out.push(action(t('screen.cloak.combine'), () => run({ type: CLOAK_COMBINE_ACTION, loc }), { icon: '◌', disabled: !!why, hint: why ?? t('screen.cloak.combineHint') }));
+    }
+  }
+  return out;
 }
 
 /**

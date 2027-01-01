@@ -378,6 +378,33 @@ describe('Rout and known minefields (B28.413, A10.51)', () => {
   });
 });
 
+describe('A router made unbroken by the attack on entering ends its rout there (A15.4, Q&A to A10.5, A15. & B28.412)', () => {
+  // DR 3 + 4 = 7 on the 8 column: 1MC; its Original MC DR 2 passes and draws Heat of Battle: 4 + 4, +2 Russian, +1 broken
+  // = 11: berserk, and "a broken unit which goes berserk is automatically rallied" (A15.4). The rout is over: the unit was
+  // left routing with no step offered and the phase could not end.
+  it('the berserk unit stops routing; the other router and the phase go on, into the next Player Turn', () => {
+    const { engine, state } = game([{ ...ru('b', 'uN4'), tags: { broken: true, dm: true } }, { ...ru('b2', 'uB1'), tags: { broken: true, dm: true } }, ge('g', 'uP3'), ...far], { phase: 'RtPh', first: 'ru', dice: [3, 4, 1, 1, 4, 4] });
+    const s = place(engine, state, 'ru', [mines('uM4', { ap: 8 })]);
+    const r = act(engine, designateFor(engine, s, 'b', { type: 'rout.step', unit: 'b', to: 'uM4' }), { type: 'rout.step', unit: 'b', to: 'uM4' });
+    expect(r.state.pieces['b']!.tags['berserk']).toBe(true);
+    expect(r.state.pieces['b']!.tags['broken']).toBeFalsy();
+    expect(hexOf(r.state, 'b')).toBe('uM4');
+    const st = r.state.ext['sk1.rout'] as { active?: { unit: string } } | undefined;
+    expect(st?.active).toBeUndefined();
+    // Something is offered, and the end of the phase waits only on the other broken Russian.
+    expect(engine.legalActions(r.state, 'ru').length).toBeGreaterThan(0);
+    expect(check(engine, r.state, { type: 'endPhase' }) ?? '').not.toMatch(/\bb has not finished routing/);
+    let x = r.state;
+    for (let i = 0; i < 400 && !(x.turn === 2 && x.phase === 'RPh'); i++) {
+      const d = engine.currentDecision(x)!;
+      const lg = engine.legalActions(x, d.owner);
+      const a = ['rout.volBreakDone', 'defPass', 'cc.announced', 'move.end', 'endPhase'].map((t) => lg.find((y) => y.type === t)).find(Boolean) ?? lg[0]!;
+      x = engine.submit(x, a).state;
+    }
+    expect([x.turn, x.phase]).toEqual([2, 'RPh']);
+  });
+});
+
 describe('A DC Placed from a mined hex draws nothing (Q&A to A23.3 & B28.41)', () => {
   it('the placer neither enters nor leaves', () => {
     const { engine, state } = game([ge('a', 'uN5'), { id: 'dc', def: 'ge.DC', side: 'ge', heldBy: 'a' }, ru('r', 'uO5'), ...far]);

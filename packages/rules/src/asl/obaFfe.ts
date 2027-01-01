@@ -154,7 +154,10 @@ interface FfeAttack {
 
 function ffeAttackAt(ctx: Ctx, def: ObaBatteryDef, loc: LocId, dice: [number, number], targets: PieceId[], o: { moving?: FireAttackCtx['moving']; entry?: boolean; type?: ObaMissionType } = {}): FfeAttack {
   const ch = dice[0] + dice[1] === 2;
-  const { column, drm: bonus } = ffeColumn(ctx, def, ch, o.type);
+  const { column: printed, drm: bonus } = ffeColumn(ctx, def, ch, o.type);
+  // HE into Marsh is halved (ASLRB B16.31).
+  const halved = ctx.query('fire.heFpInto', { target: loc, fp: printed, kind: 'oba' }, printed);
+  const column = halved === printed ? printed : columnAtMost(ctx, halved);
   const airBurst = !!terrainOf(ctx, loc).airBursts;
   const attack: FireAttackCtx = {
     mode: 'final',

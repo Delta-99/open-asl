@@ -14,7 +14,7 @@ import { withoutSnipers } from '../snipers';
  */
 describe('Passengers and trucks in weighted random play (ASLRB D6.4, D6.5, D6.9, A7.308)', () => {
   it(
-    'T26: Infantry board the trucks, ride, unload and move on; broken Passengers rout beneath; the trucks are shot at',
+    'TB26: Infantry board the trucks, ride, unload and move on; broken Passengers rout beneath; the trucks are shot at',
     () => {
       const scenario = withoutSnipers(scenarioById('asl-testbed-ordnance')!);
       const counts: Record<string, number> = {};

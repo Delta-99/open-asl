@@ -93,8 +93,9 @@ describe('a hero who used a SW this phase: the Fire entry and his place in a fir
     expect(check(u, { type: 'fire', decl: { units: [hero], sw: [], target: (ru.loc as { hex: string }).hex } }) ?? '').not.toMatch(/A15\.23/);
   }, slow(60_000));
 
-  it('the full ASL Destroy hint cites A9.73 with SK1 4.0', () => {
+  it('the full ASL Destroy hint cites A9.73 and A15.23, never the Starter Kit', () => {
     expect(t(DESTROY_HINT_ASL)).toMatch(/A9\.73/);
-    expect(t(DESTROY_HINT_ASL)).toMatch(/SK1 4\.0/);
+    expect(t(DESTROY_HINT_ASL)).toMatch(/A15\.23/);
+    expect(t(DESTROY_HINT_ASL)).not.toMatch(/SK\d/);
   });
 });

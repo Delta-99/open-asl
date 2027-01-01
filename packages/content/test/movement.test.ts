@@ -27,7 +27,7 @@ function seeded(scenario: ScenarioDef, id: string, act: (f: FixtureBuilder) => v
   throw new Error(`no seed gave ${id} what the test wants`);
 }
 
-describe('T7 movement fixtures', () => {
+describe('TB7 movement fixtures', () => {
   it('min-move: the 4-6-7 with 6 PP (one MF) enters the S3 woods by Minimum Move, pinned and CX when its move is over (A4.134)', () => {
     const f = fixture(ASL_TESTBED_MOVEMENT_SCENARIO, 'min-move');
     const sq = f.unit('ge', 'ge.467', 4);
@@ -145,7 +145,7 @@ describe('T7 movement fixtures', () => {
   });
 });
 
-describe('T1 fixture afph-recover (A4.41)', () => {
+describe('TB1 fixture afph-recover (A4.41)', () => {
   it('the 4-4-7 moves into T4, Recovers the MMG lying there and may fire it in the AFPh', () => {
     const f = seeded(
       ASL_TESTBED_SCENARIO,

@@ -1,4 +1,4 @@
-import type { Action, Ctx, HexId, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { cubeDistance, type Action, type Ctx, type HexId, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
 import { statics } from '../common/pieces';
 import { hexOfLoc, locOf, type LocId } from '../common/location';
 import { PHASE_DECISION } from '../common/turn';
@@ -7,7 +7,7 @@ import { FIRST_FIRE, MOVE_BEFORE_FIRST_FIRE, MOVE_BEFORE_RESUME, doubleTiming, m
 import { moveLoc, moveState } from '../sk1/moveState';
 import { hiddenGunsAt, hiddenUnitsAt, revealHex } from '../sk2/hip';
 import { T, pieceOf, setTags } from '../sk1/status';
-import { redactUnseenMembers } from '../sk1/known';
+import { hiddenFrom, redactUnseenMembers } from '../sk1/known';
 import { mayEnterLater } from '../sk1/advance';
 import { T3, isImmobile, isWreck, moverDef } from '../sk3/status';
 import { CHECK_HELD_EVENT, openVehicleMove, vehicleTurnCost, type CheckHeldEvent } from '../sk3/vehicleMove';
@@ -19,7 +19,8 @@ import { fortRevealSweep } from './fortifications';
 import { buildingEntered, buildingEntryEffect } from './buildingEntry';
 import { trackedClearsWire, wireClearedByTracked } from './wire';
 import { fireLaneAttackAt } from './fireLanes';
-import { PLATOON_EVENT, PLATOON_MOVE_EXT, leavePlatoon, platoonCandidates, platoonOf, platoonReqs, radiolessAfv, platoonsExt, type PlatoonRecord, type PlatoonStatus } from './platoons';
+import { PLATOON_EVENT, PLATOON_MOVE_EXT, convoyLine, convoySegments, leavePlatoon, platoonCandidates, platoonOf, platoonReqs, radiolessAfv, platoonsExt, settleConvoy, splitConvoyFor, type PlatoonRecord, type PlatoonStatus } from './platoons';
+import { convoyLeaveReason } from './convoy';
 
 /*
  * Platoon Movement by Impulses (ASLRB D14.2, D14.21, D14.3–D14.32, D14.33; A8.1 EXC; D2.17).
@@ -100,6 +101,13 @@ export interface PlatoonMoveState extends ImpulseState {
    * at all of them): the windows still to come run only what is automatic there (a minefield, Residual FP).
    */
   dffPassed?: boolean;
+  /**
+   * Convoys split off this Convoy behind a Gap after an Impulse, each with its vehicles' move states: they finish their MPh
+   * after this one's, in line order (ASLRB E11.21).
+   */
+  resume?: { platoon: string; vms: Record<PieceId, MoveState> }[];
+  /** A vehicle that left this Convoy before an Impulse and is moving on its own first (ASLRB E11.25). */
+  leaving?: PieceId;
 }
 
 /** Platoon Movement in its MPh (ASLRB D14.21, D14.3): its members (those left out stay behind), Infantry in Armored Assault with one (D14.333). */
@@ -116,6 +124,8 @@ export type PlatoonEndAction = Action & { type: 'platoon.end' };
 export type PlatoonWindowAction = Action & { type: 'platoon.window'; vehicle: PieceId };
 /** The DEFENDER passes at the whole Impulse's end (ASLRB D14.32: one stack). */
 export type PlatoonPassAction = Action & { type: 'platoon.pass' };
+/** A Convoy vehicle leaves its moving Convoy before an Impulse and moves on its own at once (ASLRB E11.25). */
+export type ConvoyLeaveAction = Action & { type: 'convoy.leave'; vehicle: PieceId };
 
 export const platoonMoveState = (env: QueryEnv) => env.state.ext[PLATOON_MOVE] as PlatoonMoveState | undefined;
 const setState = (ctx: Ctx, st: PlatoonMoveState | null) => ctx.emit('asl.platoon.moveState', { state: st });
@@ -175,13 +185,23 @@ function optionsOf(env: QueryEnv, st: PlatoonMoveState, id: PieceId, budget: num
   const out: Option[] = [here];
   const mp = left(st, id);
   if (mp >= 1 && budget >= 1) out.push({ at: here.at, status: { stopped: !here.status.stopped, reverse: here.status.reverse } });
-  if (!here.status.stopped && ms.hex) {
+  if (!here.status.stopped && (ms.hex || ms.off)) {
     const map = statics(env).map;
-    for (const to of map.neighbors(ms.hex)) {
+    // A step to an adjacent hex; from offboard, into the playing area by one of its group's entry hexes or along the edge
+    // (D14.212: a platoon may have partly entered).
+    const hexes = ms.hex ? map.neighbors(ms.hex) : moveInternals.offboardTargets(env, ms);
+    for (const to of hexes) {
       if (env.query('vehicle.stepIllegal', { ms, to, ignoreMp: true }, null)) continue;
       const cost = env.query('move.stepCost', { ms, to }, 1);
       if (cost <= Math.min(mp, budget)) out.push({ at: to, status: here.status });
     }
+    // Vehicular Bypass (D2.3; the D14.21 EX's tank C "can expend two MP ... to Bypass to vertex BB5-BB4-AA5").
+    if (ms.hex)
+      for (const b of env.query('move.bypassSteps', { ms }, [])) {
+        const to = hexOfLoc(b.to);
+        if (out.some((o) => o.at === to) || env.query('move.bypassIllegal', { ms, to: b.to, bypass: b.bypass }, 'No Bypass')) continue;
+        if (env.query('move.stepCost', { ms, to: b.to, bypass: b.bypass }, 1) <= Math.min(mp, budget)) out.push({ at: to, status: here.status });
+      }
   }
   return out;
 }
@@ -193,9 +213,23 @@ function meets(env: QueryEnv, members: PieceId[], at: Record<PieceId, Option>): 
   return !reqsAt(env, members, at);
 }
 
+/**
+ * Whether a member left the platoon during this Impulse (Immobile or destroyed: "no longer considered part of the platoon",
+ * D14.22; it is pruned at the Impulse's end). The two left need not meet D14.21 at the end of this Impulse, whose
+ * expenditures were chosen for a three-AFV platoon: the D14.22 gap rule has them close up "at the end of the first impulse
+ * in which one or both of them enter a new hex", and cease Platoon Movement if they have not by the end of their MPh.
+ */
+function memberLostThisImpulse(env: QueryEnv, st: PlatoonMoveState): boolean {
+  return st.units.some((u) => {
+    const p = env.state.pieces[u];
+    return !p || p.loc.kind === 'eliminated' || isImmobile(p);
+  });
+}
+
 /** Why the platoon's members do not meet D14.21 now, or null. */
 export function platoonReqsUnmet(env: QueryEnv, st: PlatoonMoveState): string | null {
-  const members = st.units.filter((u) => env.state.pieces[u] && !isWreck(env.state.pieces[u]!));
+  if (memberLostThisImpulse(env, st)) return null;
+  const members = st.units;
   if (members.length < 2) return null;
   const at = Object.fromEntries(members.map((m) => { const ms = liveVms(env, st, m); return [m, { at: placeOf(ms), status: statusOf(ms) }]; })) as Record<PieceId, Option>;
   return reqsAt(env, members, at);
@@ -207,8 +241,9 @@ export function platoonReqsUnmet(env: QueryEnv, st: PlatoonMoveState): string | 
  * the platoon meet the requirements by the Impulse's end.
  */
 function reqsRefusal(env: QueryEnv, st: PlatoonMoveState, actor: PieceId, outcome: Option, cost: number): string | null {
-  const members = st.units.filter((u) => env.state.pieces[u] && !isWreck(env.state.pieces[u]!));
-  if (members.length < 2 || !reqsApply(env, st, actor, outcome)) return null;
+  if (platoonRecord(env, st.platoon)?.convoy) return convoyLineRefusal(env, st, actor, outcome);
+  const members = st.units.filter((u) => env.state.pieces[u] && !isImmobile(env.state.pieces[u]!));
+  if (members.length < 2 || memberLostThisImpulse(env, st) || !reqsApply(env, st, actor, outcome)) return null;
   // Another member's expenditure may raise the Impulse's cost, as far as every member has the MP for it (D14.31).
   const budget = Math.min(...members.map((m) => left(st, m) + spentThisImpulse(st, m)));
   const fixed: Record<PieceId, Option> = { [actor]: outcome };
@@ -229,6 +264,31 @@ function reqsRefusal(env: QueryEnv, st: PlatoonMoveState, actor: PieceId, outcom
   if (!members.every((m) => m === actor || (fixed[m] ? sameStatus(fixed[m]!.status, outcome.status) : choices[open.indexOf(m)]!.some((o) => sameStatus(o.status, outcome.status)))))
     return 'A platoon shares its Stopped/Non-Stopped status at the end of each Impulse: the others could not match it this Impulse (ASLRB D14.21)';
   return 'At the end of this Impulse each member must be adjacent to or in the hex of another it sees: the others could not close up (ASLRB D14.21)';
+}
+
+/**
+ * A Convoy keeps its line (ASLRB E11.1): an expenditure leaving the vehicle more than one hex from the vehicle ahead of it or
+ * behind it in the line is refused (a vehicle that has acted this Impulse must be in the hex or adjacent; one still to act
+ * may close up by a hex), unless the vehicle may leave its Convoy (E11.251): then the step makes a Gap and it leads a new
+ * "rear" Convoy (E11.254). A Gap left anyway at the Impulse's end (a vehicle that could not close up) splits the Convoy.
+ */
+function convoyLineRefusal(env: QueryEnv, st: PlatoonMoveState, actor: PieceId, outcome: Option): string | null {
+  const rec = platoonRecord(env, st.platoon);
+  if (!rec || !outcome.at) return null;
+  const line = convoyLine(rec).filter((m) => st.units.includes(m));
+  const i = line.indexOf(actor);
+  if (i < 0) return null;
+  const map = statics(env).map;
+  const cube = (h: HexId | null) => (h ? (map.hex(h) ?? map.offboardHex(h))?.cube : undefined);
+  const to = cube(outcome.at);
+  for (const j of [line[i - 1], line[i + 1]]) {
+    if (!j) continue;
+    const at = cube(placeOf(liveVms(env, st, j)));
+    if (!to || !at) continue;
+    const near = st.moved.includes(j) ? 1 : 2;
+    if (cubeDistance(to, at) > near && convoyLeaveReason(env, actor)) return `A Convoy keeps a continuous line (ASLRB E11.1): ${j} would be cut off`;
+  }
+  return null;
 }
 
 /** Whether D14.21 binds this Impulse: always, but after a member was lost only once one enters a new hex (D14.22). */
@@ -489,9 +549,12 @@ export function waveAfvRelease(ctx: Ctx) {
 }
 
 /** Whether a member could still make an expenditure this Impulse. */
+/** Whether member `id` has left the playing area (an exit, E11.8 / D14.22 EX): it moves no more. */
+const hasExited = (p: { loc: { kind: string; edge?: string } } | undefined): boolean => p?.loc.kind === 'offboard' && p.loc.edge === 'exited';
+
 function canAct(env: QueryEnv, st: PlatoonMoveState, id: PieceId): boolean {
   const p = env.state.pieces[id];
-  if (!p || p.loc.kind === 'eliminated' || isWreck(p)) return false;
+  if (!p || p.loc.kind === 'eliminated' || isWreck(p) || hasExited(p)) return false;
   const ms = vmsOf(st, id);
   return !ms.halted && left(st, id) > 0;
 }
@@ -668,17 +731,31 @@ function prune(ctx: Ctx) {
   if (!st) return;
   const rec = platoonRecord(ctx, st.platoon);
   const out: { id: PieceId; why: string }[] = [];
+  // A Convoy split behind a Gap (ASLRB E11.21): the rear Convoys wait, their move states kept, for this one's MPh to end.
+  const parked: Record<string, PieceId[]> = {};
   for (const u of st.units) {
     const p = ctx.state.pieces[u];
+    const other = p && rec?.convoy ? platoonOf(ctx, u) : null;
     if (!p || p.loc.kind === 'eliminated' || isWreck(p)) out.push({ id: u, why: 'destroyed' });
+    else if (hasExited(p)) out.push({ id: u, why: 'exited' });
     else if (isImmobile(p) || vmsOf(st, u).halted) out.push({ id: u, why: 'Immobile' });
+    else if (other?.convoy && other.id !== st.platoon) (parked[other.id] ??= []).push(u);
     // The record dropped as the platoon came down to this one AFV (D14.22) keeps it moving, alone.
     else if (rec && !rec.members.includes(u)) out.push({ id: u, why: 'out of the platoon' });
     else if (p.side !== st.side) out.push({ id: u, why: 'captured' });
   }
+  if (Object.keys(parked).length) {
+    const order = Object.keys(parked).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+    const resume = [...(st.resume ?? []), ...order.map((pid) => ({ platoon: pid, vms: Object.fromEntries(parked[pid]!.map((u) => [u, vmsOf(st, u)])) }))];
+    const gone = new Set(Object.values(parked).flat());
+    for (const pid of order) ctx.emit('asl.platoon.memberOut', { platoon: st.platoon, vehicle: parked[pid]![0]!, why: `a Gap: Convoy ${pid} waits for this one's MPh (ASLRB E11.21)` });
+    setState(ctx, { ...st, resume, units: st.units.filter((u) => !gone.has(u)), moved: st.moved.filter((u) => !gone.has(u)) });
+    prune(ctx);
+    return;
+  }
   if (!out.length) return;
   for (const o of out) {
-    if (ctx.state.pieces[o.id]?.loc.kind !== 'eliminated') finishMember(ctx, o.id);
+    if (ctx.state.pieces[o.id]?.loc.kind !== 'eliminated' && o.why !== 'exited') finishMember(ctx, o.id);
     else if (st.active === o.id) stashActive(ctx);
     ctx.emit('asl.platoon.memberOut', { platoon: st.platoon, vehicle: o.id, why: o.why });
   }
@@ -692,6 +769,10 @@ function prune(ctx: Ctx) {
  * Human Wave the AFV move with asks the next decision (D14.332).
  */
 function startImpulse(ctx: Ctx, opts: { quiet?: boolean; again?: boolean } = {}) {
+  // A Convoy whose line a vehicle could not keep has a Gap now: it splits (ASLRB E11.21).
+  const cur0 = platoonMoveState(ctx);
+  const rec0 = cur0 && platoonRecord(ctx, cur0.platoon);
+  if (rec0?.convoy && convoySegments(ctx, convoyLine(rec0)).length > 1) settleConvoy(ctx, rec0);
   prune(ctx);
   let st = platoonMoveState(ctx);
   if (!st) return;
@@ -718,6 +799,12 @@ function startImpulse(ctx: Ctx, opts: { quiet?: boolean; again?: boolean } = {})
   // Dissolved with two or more still moving (D14.22): their Impulse Movement is over.
   if (!st.wave && st.units.length > 1 && !platoonRecord(ctx, st.platoon)) {
     endPlatoon(ctx, 'the platoon was dissolved');
+    return;
+  }
+  if (!st.wave && st.units.length === 1 && st.resume?.length) {
+    // A Convoy's one vehicle ahead of a Gap is no Convoy now (E11.255): it finishes its MPh alone, then the Convoys behind
+    // the Gap go on (E11.21).
+    goSolo(ctx, st.units[0]!);
     return;
   }
   if (!st.wave && st.units.length === 1) {
@@ -755,6 +842,39 @@ function startImpulse(ctx: Ctx, opts: { quiet?: boolean; again?: boolean } = {})
   if (!opts.quiet) impulseReAsk(ctx);
 }
 
+/**
+ * `id` moves on its own now, out of the Convoy's Impulses (ASLRB E11.25 leaving, E11.21 a lone lead vehicle): its move state
+ * goes on the machinery; the Convoy's Impulses (or the Convoys behind a Gap) wait for its move to end (`afterAction`).
+ */
+function goSolo(ctx: Ctx, id: PieceId) {
+  const st = platoonMoveState(ctx)!;
+  const ms = vmsOf(st, id);
+  ctx.emit('asl.platoon.alone', { platoon: st.platoon, vehicle: id });
+  // The Convoy's Impulses wait, out of the way of the machinery, while it moves as any lone vehicle (no other unit may move:
+  // its move is open).
+  ctx.emit(PLATOON_WAITING_EVENT, { state: { ...st, units: st.units.filter((u) => u !== id), moved: st.moved.filter((u) => u !== id), leaving: id } });
+  setState(ctx, null);
+  ctx.emit('sk1.move.state', { state: { ...ms, mfHere: 0, firedHere: {}, firedNow: undefined } });
+  impulseReAsk(ctx);
+}
+
+/** The ext key of a Convoy's Impulse Movement waiting for a vehicle moving on its own (ASLRB E11.21, E11.25). */
+export const PLATOON_WAITING_EXT = 'asl.platoon.waiting';
+const PLATOON_WAITING_EVENT = 'asl.platoon.waiting';
+export const platoonWaiting = (env: QueryEnv): PlatoonMoveState | null => (env.state.ext[PLATOON_WAITING_EXT] as PlatoonMoveState | undefined) ?? null;
+
+/** Why `vehicle` may not leave its moving Convoy now, before the next Impulse (ASLRB E11.25, E11.251), or null. */
+export function convoyLeaveIllegal(env: QueryEnv, vehicle: PieceId): string | null {
+  const st = platoonMoveState(env);
+  if (!st || !platoonRecord(env, st.platoon)?.convoy) return 'No Convoy is moving';
+  if (!st.units.includes(vehicle)) return `${vehicle} is not moving with the Convoy`;
+  if (st.leaving || moveState(env)) return 'Finish the move in progress first';
+  if (st.dff || st.waveEnded) return 'The DEFENDER is firing at the end of the Impulse';
+  if (st.moved.length) return 'A vehicle leaves its Convoy before an Impulse begins (ASLRB E11.25)';
+  if (left(st, vehicle) <= 0) return `${vehicle} has no MP left`;
+  return convoyLeaveReason(env, vehicle);
+}
+
 /** The platoon's MPh is over: every member finishes its move (D2.1: Motion unless Stopped). */
 function endPlatoon(ctx: Ctx, why: string) {
   stashActive(ctx);
@@ -763,8 +883,52 @@ function endPlatoon(ctx: Ctx, why: string) {
   for (const u of [...st.units].sort()) finishMember(ctx, u);
   ctx.emit('asl.platoon.moveEnded', { platoon: st.platoon, why });
   setState(ctx, null);
+  // E11.21: the rear Convoys split off behind a Gap finish their MPh now, in line order.
+  if (st.resume?.length && resumeConvoy(ctx, st.side, st.resume)) return;
   // Armored Assault Infantry that broke off and wait go on now (D14.331: after the platoon's MPh).
   moveInternals.reAskMover(ctx);
+}
+
+/**
+ * The next rear Convoy of `queue` resumes its MPh by Impulses with its vehicles' move states as they were (ASLRB E11.21); one
+ * no longer a Convoy of two or more ends its vehicles' MPh. False when none is left to resume.
+ */
+function resumeConvoy(ctx: Ctx, side: SideId, queue: { platoon: string; vms: Record<PieceId, MoveState> }[]): boolean {
+  for (let i = 0; i < queue.length; i++) {
+    const g = queue[i]!;
+    const rec = platoonRecord(ctx, g.platoon);
+    const units = Object.keys(g.vms).filter((u) => rec?.members.includes(u) && ctx.state.pieces[u]?.loc.kind !== 'eliminated').sort();
+    if (!rec || units.length < 2) {
+      for (const u of Object.keys(g.vms).sort()) {
+        const p = ctx.state.pieces[u];
+        if (!p || p.loc.kind === 'eliminated') continue;
+        ctx.emit('sk1.move.state', { state: { ...g.vms[u]!, halted: undefined, ending: undefined } });
+        moveInternals.finishStack(ctx);
+        if (moveState(ctx)) ctx.emit('sk1.move.state', { state: null });
+      }
+      continue;
+    }
+    const vms = Object.fromEntries(units.map((u) => [u, g.vms[u]!]));
+    setState(ctx, {
+      side,
+      platoon: g.platoon,
+      units,
+      allowance: Object.fromEntries(units.map((m) => [m, vms[m]!.allowance[m] ?? 0])),
+      spent: Object.fromEntries(units.map((m) => [m, vms[m]!.spent[m] ?? 0])),
+      left: {},
+      impulse: 0,
+      moved: [],
+      startSpent: {},
+      vms,
+      entered: {},
+      trailAt: {},
+      ...(queue.length > i + 1 ? { resume: queue.slice(i + 1) } : {}),
+    });
+    ctx.emit('asl.platoon.moveStarted', { platoon: g.platoon, members: units, left: [] });
+    startImpulse(ctx);
+    return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- legality
@@ -787,6 +951,12 @@ export function platoonMovers(env: QueryEnv, platoon: string): PieceId[] {
  * one AFV is left (D14.22). Also the members a Human Wave leaves out when it moves with only some AFV of a platoon (D14.332).
  */
 export function dropFromPlatoon(ctx: Ctx, platoon: string, vehicles: PieceId[], reason: 'behind') {
+  // A Convoy moving in part: the rest of its line is a Convoy of its own, or none (ASLRB E11.1, E11.21).
+  const rec = platoonRecord(ctx, platoon);
+  if (rec?.convoy) {
+    splitConvoyFor(ctx, platoon, rec.members.filter((m) => !vehicles.includes(m)));
+    return;
+  }
   // One path for every leaving (`leavePlatoon`): two left of three that do not meet D14.21 close up (D14.22 gap), one left
   // is alone, a record whose platoon has partly exited is kept (D14.22 EX).
   for (const v of vehicles) if (platoonOf(ctx, v)?.id === platoon) leavePlatoon(ctx, v, reason);
@@ -802,7 +972,17 @@ export function platoonMoveIllegal(env: QueryEnv, side: SideId, a: { platoon: st
   if (!rec || rec.side !== side) return 'No such platoon of yours';
   const members = [...(a.members ?? rec.members)].sort();
   if (new Set(members).size !== members.length || !members.every((m) => rec.members.includes(m))) return 'Only members of the platoon move with it';
-  if (members.length < 2) return 'A platoon moves with two or three AFV (ASLRB D14.2)';
+  if (rec.convoy) {
+    if (members.length < 2) return 'A Convoy moves with two or more of its vehicles (ASLRB E11.1)';
+    // E11.1: the vehicles that move are one run of its line; a vehicle left alone offboard could not enter in Convoy.
+    const line = convoyLine(rec);
+    const idx = members.map((m) => line.indexOf(m)).sort((x, y) => x - y);
+    if (idx[idx.length - 1]! - idx[0]! !== idx.length - 1) return 'The vehicles of a Convoy that move are one continuous part of its line (ASLRB E11.1)';
+    const before = line.slice(0, idx[0]);
+    const after = line.slice(idx[idx.length - 1]! + 1);
+    const strand = [before, after].find((part) => part.length === 1 && env.state.pieces[part[0]!]?.loc.kind === 'offboard');
+    if (strand) return `${strand[0]} would be left alone offboard: it must enter in Convoy (ASLRB E11.1)`;
+  } else if (members.length < 2) return 'A platoon moves with two or three AFV (ASLRB D14.2)';
   for (const m of members) {
     const why = memberStartRefusal(env, m);
     if (why) return `${m}: ${why}`;
@@ -850,6 +1030,8 @@ export function impulseEndIllegal(env: QueryEnv): string | null {
   if (!st.moved.length && !st.wave) return 'No member has made an MP expenditure this Impulse: nothing to end; end the platoon\'s move instead (ASLRB D14.31, A8.1)';
   const rec = platoonOf(env, st.units[0]!);
   if (rec?.gap && !Object.keys(st.entered).length) return null;
+  // A Convoy's line is kept by each expenditure; a Gap at the Impulse's end splits it (ASLRB E11.21).
+  if (platoonRecord(env, st.platoon)?.convoy) return null;
   return platoonReqsUnmet(env, st);
 }
 
@@ -866,7 +1048,9 @@ function entryOwed(env: QueryEnv, st: PlatoonMoveState): PieceId | null {
     if (!ms?.off) continue;
     const mp = left(st, id) - (ms.vehicle.stopped ? 1 : 0);
     const map = statics(env).map;
-    if (map.offboardNeighbors(ms.off).onboard.some((to) => !env.query('vehicle.stepIllegal', { ms, to, ignoreMp: true }, null) && env.query('move.stepCost', { ms, to }, 1) <= mp)) return id;
+    // Only by its group's entry hexes (an SSR's single road hex, say).
+    const entry = moveInternals.offboardTargets(env, ms);
+    if (map.offboardNeighbors(ms.off).onboard.filter((to) => entry.includes(to)).some((to) => !env.query('vehicle.stepIllegal', { ms, to, ignoreMp: true }, null) && env.query('move.stepCost', { ms, to }, 1) <= mp)) return id;
   }
   return null;
 }
@@ -884,6 +1068,31 @@ export function platoonEndIllegal(env: QueryEnv): string | null {
   const owed = entryOwed(env, st);
   if (owed) return `${owed} is due to enter and still can: it must enter this MPh (ASLRB A2.5, D14.212)`;
   return null;
+}
+
+/**
+ * A platoon's (or Convoy's) Impulse Movement state for `viewer`: whole for its owner; for the other side, undefined (left
+ * out) when he sees none of its members, else without the members he does not see, the Convoys behind a Gap he sees none
+ * of, and where a member he does not see stood.
+ */
+export function redactMoveState(st: PlatoonMoveState, viewer: SideId | null, env: QueryEnv): PlatoonMoveState | undefined {
+  if (st.side === viewer) return st;
+  const hidden = hiddenFrom(env, env.state, viewer);
+  if (!hidden.size) return st;
+  const seen = (id: PieceId) => !hidden.has(id);
+  const members = [...st.units, ...Object.keys(st.vms), ...(st.leaving ? [st.leaving] : [])];
+  if (!members.some(seen)) return undefined;
+  const out: PlatoonMoveState = { ...st };
+  if (st.active && !seen(st.active)) {
+    delete out.active;
+    delete out.activeFrom;
+  }
+  if (st.resume) {
+    const resume = st.resume.filter((r) => Object.keys(r.vms).some(seen));
+    if (resume.length) out.resume = resume;
+    else delete out.resume;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- the module
@@ -952,6 +1161,7 @@ export const aslPlatoonMoveModule: RuleModule = {
         return st.units.includes(vehicle) ? `${vehicle} moves in its platoon's Impulses: take it up first (ASLRB D14.31)` : 'A platoon is moving by Impulses: finish its move first (ASLRB D14.3)';
       },
     });
+    r.contribute({ id: 'asl.platoonMove.waiting-end', query: 'phase.endBlocked', ref: 'ASLRB E11.21, E11.25', when: (_c, env) => !!platoonWaiting(env), apply: (v) => v ?? 'A Convoy waits for the vehicle moving on its own: finish its move first (ASLRB E11.25)' });
     r.contribute({ id: 'asl.platoonMove.no-end', query: 'phase.endBlocked', when: (_c, env) => !!platoonMoveState(env) && env.state.phase === 'MPh', apply: (v) => v ?? 'A platoon is moving by Impulses: end its move first (ASLRB D14.3)' });
     // A member's move ends with its platoon's (`platoon.end`), not on its own.
     r.contribute({ id: 'asl.platoonMove.no-member-end', query: 'vehicle.endIllegal', ref: 'ASLRB D14.21', apply: (v, { ms }, env) => v ?? (platoonMoving(env, ms.units[0]!) ? "A platoon member's move ends with its platoon's (ASLRB D14.21)" : null) });
@@ -1026,6 +1236,19 @@ export const aslPlatoonMoveModule: RuleModule = {
         if (v || ignoreMp || !activeMember(env, ms.units[0]!)) return v;
         const cost = env.query('move.stepCost', { ms, to, ...(declared !== undefined ? { declared } : {}) }, 1);
         return expenditureRefusal(env, ms.units[0]!, cost, (m) => ({ at: to, status: statusOf(m) }));
+      },
+    });
+    // A Bypass step (D2.3) is the same one expenditure, refused on the same tests; it is judged apart from
+    // `vehicle.stepIllegal` (`move.bypassIllegal`), so it is tested here too.
+    r.contribute({
+      id: 'asl.platoonMove.bypass',
+      query: 'move.bypassIllegal',
+      ref: 'ASLRB D14.21, D14.31',
+      layer: 950,
+      apply(v, { ms, to, bypass }, env) {
+        if (v || !ms.vehicle || !activeMember(env, ms.units[0]!)) return v;
+        const cost = env.query('move.stepCost', { ms, to, ...(bypass ? { bypass } : {}) }, 1);
+        return expenditureRefusal(env, ms.units[0]!, cost, (m) => ({ at: hexOfLoc(to), status: statusOf(m) }));
       },
     });
     r.contribute({
@@ -1267,6 +1490,12 @@ export const aslPlatoonMoveModule: RuleModule = {
           .sort((a, b) => (a.id < b.id ? -1 : 1))
           .flatMap((rec) => {
             const members = platoonMovers(env, rec.id);
+            if (rec.convoy) {
+              // E11.7 and the card's "some, none, or all may enter each Turn": the whole Convoy, or its lead vehicles only.
+              const line = convoyLine(rec).filter((m) => members.includes(m));
+              const sets = [line, ...line.slice(2, -1).map((_m, i) => line.slice(0, i + 2))].map((ms) => [...ms].sort());
+              return sets.filter((ms) => ms.length >= 2 && !platoonMoveIllegal(env, side, { platoon: rec.id, members: ms })).map((ms) => ({ type: 'platoon.move' as const, platoon: rec.id, members: ms }));
+            }
             if (members.length < 2 || platoonMoveIllegal(env, side, { platoon: rec.id, members })) return [];
             // D14.333: with the Infantry beneath a member in Armored Assault, plain, Double Timing or Assault Moving.
             const aas = members.flatMap((m) => {
@@ -1327,6 +1556,45 @@ export const aslPlatoonMoveModule: RuleModule = {
       resolve(ctx, a) {
         activate(ctx, a.vehicle);
         impulseReAsk(ctx);
+      },
+    });
+    // The other side's Impulse Movement as he may read it (A12.1, A12.16): nothing while he sees none of its members (a Convoy
+    // waiting, or moving, out of his view), else only what concerns the members he sees.
+    r.redact({ id: 'asl.platoonMove.redactExt', ext: PLATOON_MOVE, redactExt: (slice, viewer, env) => redactMoveState(slice as PlatoonMoveState, viewer, env) });
+    r.redact({ id: 'asl.platoonMove.redactWaiting', ext: PLATOON_WAITING_EXT, redactExt: (slice, viewer, env) => redactMoveState(slice as PlatoonMoveState, viewer, env) });
+    r.event<{ state: PlatoonMoveState | null }>({
+      type: PLATOON_WAITING_EVENT,
+      apply(d, p) {
+        if (p.state) d.ext[PLATOON_WAITING_EXT] = p.state;
+        else delete d.ext[PLATOON_WAITING_EXT];
+      },
+    });
+    r.action<ConvoyLeaveAction>({
+      type: 'convoy.leave',
+      decisionKinds: [PHASE_DECISION],
+      legal(env) {
+        const st = platoonMoveState(env);
+        if (!st?.units.length || st.moved.length || st.dff || !platoonRecord(env, st.platoon)?.convoy) return [];
+        return st.units.filter((u) => !convoyLeaveIllegal(env, u)).map((vehicle) => ({ type: 'convoy.leave' as const, vehicle }));
+      },
+      validate: (env, a) => convoyLeaveIllegal(env, a.vehicle),
+      resolve(ctx, a) {
+        // E11.21: its leaving is a Gap; the vehicles ahead stay this Convoy, those behind wait as a new one.
+        leavePlatoon(ctx, a.vehicle, 'leave');
+        goSolo(ctx, a.vehicle);
+      },
+    });
+    // The vehicle moving on its own is done: the Convoy's next Impulse, or (none left ahead of the Gap) the Convoys behind.
+    r.afterAction({
+      id: 'asl.platoonMove.soloDone',
+      run(ctx) {
+        const st = platoonWaiting(ctx);
+        if (!st || moveState(ctx) || platoonMoveState(ctx)) return;
+        ctx.emit(PLATOON_WAITING_EVENT, { state: null });
+        const { leaving: _done, ...rest } = st;
+        setState(ctx, rest);
+        if (!st.units.length) endPlatoon(ctx, 'the vehicle ahead of the Gap has moved');
+        else startImpulse(ctx, { again: true });
       },
     });
     r.action<PlatoonImpulseEndAction>({

@@ -1,5 +1,5 @@
 import type { Action, Ctx, Piece, QueryEnv, RuleModule } from '@asl/engine';
-import { defOf, isFixedWeapon, isVehicleDef, otherSide, personnelAt, statics, swHeldBy } from '../common/pieces';
+import { defOf, isFixedWeapon, isVehicleDef, otherSide, personnelAt, ruleRef, statics, swHeldBy } from '../common/pieces';
 import { locKey, type LocId } from '../common/location';
 import { isFireTargetFor } from './known';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -62,7 +62,7 @@ export function swDestroyIllegal(env: QueryEnv, swId: string): string | null {
   if (smc(env, holder) && used >= 1) return 'A SMC may use only one SW';
   // Destroying a SW is a use of it (SK1 4.0). A leader marked Final Fire in the DFPh (directing Final Fire marks him so,
   // ASLRB A7.531) may use no SW: it would fire under his marker (SK4 3.3.3), and his leadership is spent (ASLRB A9.12).
-  if (smc(env, holder) && env.state.phase === 'DFPh' && fireMarker(holder) === 'final') return 'A leader marked Final Fire cannot use a SW (SK1 4.0)';
+  if (smc(env, holder) && env.state.phase === 'DFPh' && fireMarker(holder) === 'final') return `A leader marked Final Fire cannot use a SW (${ruleRef(env, 'SK1 4.0', 'ASLRB A9.12')})`;
   if (mmc(env, holder)?.kind === 'hs' && used >= 1) return 'A half-squad may use only one SW';
   if (used >= 2) return 'A squad may use at most two SW';
   return null;
@@ -297,7 +297,9 @@ export function resolveDcBase(ctx: Ctx, dc: Piece, opts?: { areaFire?: string })
   // The player who placed the DC makes its attack (ASLRB A23.3, A14.1).
   noteOriginalDr(ctx, roll, 'IFT', ctx.state.pieces[placer]?.side ?? attack.side);
   // Area Fire halves it (ASLRB A7.23), and again against the units concealed when it was operably Placed (`FireAttackCtx.dc`).
-  const fp = opts?.areaFire ? d.fp / 2 : d.fp;
+  const base = opts?.areaFire ? d.fp / 2 : d.fp;
+  // Full ASL: HE into Marsh is halved (ASLRB B16.31); the Starter Kit leaves it.
+  const fp = ctx.query('fire.heFpInto', { target: hex, fp: base, kind: 'dc' }, base);
   const column = iftColumn(ctx, fp);
   const drmRes = discloseDrm(ctx, attack, roll.total < x ? column : null, roll.total, fullDrm);
   const drm = drmRes.value;
@@ -329,5 +331,5 @@ export function resolveDcBase(ctx: Ctx, dc: Piece, opts?: { areaFire?: string })
   });
   // An Original DR at or above the X# is no attack at all (SK1 4.3: "attacks ... on any original IFT DR less than 12 (its
   // X#; 10 for non-elite use)"); the DRM never enters into it. The log says which it was.
-  ctx.emit('piece.eliminated', { id: dc.id, reason: detonated ? 'DC detonated' : `no attack: Original DR ${roll.total} ≥ its X# ${x} (SK1 4.3)` });
+  ctx.emit('piece.eliminated', { id: dc.id, reason: detonated ? 'DC detonated' : `no attack: Original DR ${roll.total} ≥ its X# ${x} (${ruleRef(ctx, 'SK1 4.3', 'ASLRB A23.4')})` });
 }

@@ -4,7 +4,7 @@ import { placementHexes } from '@asl/rules';
 import { withoutSnipers } from './snipers';
 
 /*
- * The Water Obstacle test bed (T32, board y): every grain hex redrawn as a pond one level beneath the surrounding terrain
+ * The Water Obstacle test bed (TB32, board y): every grain hex redrawn as a pond one level beneath the surrounding terrain
  * (ASLRB B21.13, B21.2). B21.2: "a unit IN a Water Obstacle hex may trace a LOS into only the initial hex of each level
  * above it ... Similarly, a unit on a higher level may trace a LOS INTO a Water Obstacle hex only if between it and the
  * Water Obstacle hex, there are no other intervening hexsides (other than its own) of equal or higher elevation to it."
@@ -14,7 +14,7 @@ const sc = scenarioById('asl-testbed-water')!;
 const st = staticsFor(sc);
 const map = st.map;
 
-describe('T32: board y\'s grain is ponds at Level -1', () => {
+describe('TB32: board y\'s grain is ponds at Level -1', () => {
   it('every one of the 44 grain hexes is a pond at Level -1, and no other hex changed level', () => {
     const ponds = [...map.hexes()].filter((h) => h.terrain === 'pond');
     expect(ponds).toHaveLength(44);

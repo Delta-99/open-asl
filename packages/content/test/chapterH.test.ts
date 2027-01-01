@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vehicleUsNumber, type VehicleDef } from '@asl/rules';
+import { vehicleMgDefs, vehicleUsNumber, type VehicleDef } from '@asl/rules';
 import { CHAPTER_H, chapterHFields, withListedSa } from '../src/chapterH';
 import { COUNTERS } from '../src';
 import { BRITISH_CREWED } from '../src/counters';
@@ -110,6 +110,13 @@ describe('Chapter H vehicle data', () => {
   it('gives the Carrier A, alone, a BMG MA that may be repositioned as an AAMG (British Vehicle Note 64)', () => {
     expect(vehicles.filter((d) => d.bmgAsAamg).map((d) => d.id)).toEqual(['br.carra']);
     expect(v('br.carra')).toMatchObject({ maMg: { mg: 'bmg' }, mg: { bmg: 2 } });
+  });
+
+  it('gives the SPW 251/sMG\'s CMG its range of 16 (German Vehicle Note 58), every other vehicular MG the normal range', () => {
+    expect(vehicles.filter((d) => d.mgRange).map((d) => d.id)).toEqual(['ge.spw251mg']);
+    const mgs = (id: string) => Object.fromEntries(vehicleMgDefs(v(id)).map((d) => [d.id, d]));
+    expect(mgs('ge.spw251mg')).toMatchObject({ 'ge.spw251mg.cmg': { range: 16, fp: 7 }, 'ge.spw251mg.aamg': { range: 8, fp: 3 } });
+    expect(mgs('ge.pzivh')['ge.pzivh.cmg']).toMatchObject({ range: 12 });
   });
 
   it('gives the M8 AC its Gyrostabilizer (the Listing\'s G, D11.1) where the VASL counter back omits it', () => {

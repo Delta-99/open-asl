@@ -31,7 +31,8 @@ import { standingHindranceOn } from '../common/losHeights';
  *   try to start a Flame in the Burnable Terrain it occupies: the leader's (or lone SMC's) NTC, then each unit's DR ≥ the
  *   terrain's Kindle # with the EC DRM (not in a building or rubble, B25.5), the leader's modifier reversed, -2 for a SMC,
  *   -1 for a HS/crew, -1 in a Fortified Building Location (B23.94). Every unit of the attempt and its director is marked
- *   Prep Fire whatever the outcome; all attempts in the Location are predesignated in one action.
+ *   Prep Fire whatever the outcome; all attempts in the Location are predesignated in one action. An SSR may make Kindling
+ *   NA (`KINDLING_NA_MODULE`): no attempt is offered or accepted.
  * - **Attack Fires** (B25.12, B25.13): a FT's Original K or KIA, a HE/HEAT or DC Original KIA (not a Collateral Attack,
  *   not one that made rubble, B24.6) rolls for a Flame: DR + EC DRM (a FT's not in a building but in rubble, per the official Q&A to B25.12; HE's not in a building) ≥ Kindle #.
  * - **Flame → Blaze** (B25.15, B25.151): at the end of every AFPh after the Player Turn it appeared, a non-Hampered Flame
@@ -273,7 +274,13 @@ function canKindle(env: QueryEnv, p: Piece): string | null {
   return tiIllegal(p);
 }
 
+/** The SSR "Kindling is NA" (B25.11): no Kindling attempt is made; the module only marks it, the rule reads it here. */
+export const KINDLING_NA_MODULE = 'kindling-na';
+export const kindlingNa = (env: QueryEnv): boolean => statics(env).scenario.ssr.some((s) => s.module === KINDLING_NA_MODULE);
+export const KINDLING_NA_REASON = 'Kindling is NA in this scenario (SSR; ASLRB B25.11)';
+
 export function kindleIllegal(env: QueryEnv, a: { loc: LocId; attempts: KindleAttempt[]; side: SideId }): string | null {
+  if (kindlingNa(env)) return KINDLING_NA_REASON;
   if (env.state.phase !== 'PFPh') return 'Kindling is a Prep Fire Phase action (ASLRB B25.11)';
   if (a.side !== env.state.attacker) return 'Not your Prep Fire Phase';
   const n = fireNumbers(env, a.loc);
@@ -712,7 +719,7 @@ export const aslFireModule: RuleModule = {
       type: 'fire.kindle',
       decisionKinds: [PHASE_DECISION],
       legal(env) {
-        if (env.state.phase !== 'PFPh') return [];
+        if (env.state.phase !== 'PFPh' || kindlingNa(env)) return [];
         const side = env.state.attacker;
         const out: KindleAction[] = [];
         const locs = new Set<LocId>();

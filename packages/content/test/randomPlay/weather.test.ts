@@ -7,8 +7,8 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /**
- * Weighted random play of water and winter terrain (ASLRB B21, E3.6-E3.75, D8.23) on the T32 (ponds), T33 (Ground Snow),
- * T33D (Deep Snow, a plowed road, Drifts), T33M (Mud) and T33X (Extreme Winter) test beds: weighted toward vehicle steps,
+ * Weighted random play of water and winter terrain (ASLRB B21, E3.6-E3.75, D8.23) on the TB32 (ponds), TB33 (Ground Snow),
+ * TB33D (Deep Snow, a plowed road, Drifts), TB33M (Mud) and TB33X (Extreme Winter) test beds: weighted toward vehicle steps,
  * Infantry steps, Bypass, smoke, Entrenching and Clearance. After every action: no unit stands IN a Water Obstacle unless
  * it is an amphibian (B21.4: no fordable river on these beds); in Mud and Deep Snow no SMOKE stands outside a building
  * but that emanating from a Blaze, a burning wreck's included, and drifting from it (E3.734, A24.61). At every turn boundary the usual checks, with the secret Bog record (D8.23) gone. Counts secret Bog reveals

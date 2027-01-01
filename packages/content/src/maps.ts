@@ -1,6 +1,12 @@
-import { HexGridMap, SK4_TERRAIN, type BoardPlacement, type BoardShape, type HexGridMapOptions, type HexTerrainSpec, type MapHex } from '@asl/rules';
+import { HexGridMap, SK4_TERRAIN, hexPixel, type BoardPlacement, type BoardShape, type HexGridMapOptions, type HexTerrainSpec, type MapHex } from '@asl/rules';
 import boards from './generated/boards.json';
 import { BUILDING_LEVELS } from './buildingLevels';
+import { LOS_1 } from './generated/los-1';
+import { LOS_2 } from './generated/los-2';
+import { LOS_3 } from './generated/los-3';
+import { LOS_4 } from './generated/los-4';
+import { LOS_5 } from './generated/los-5';
+import { LOS_22 } from './generated/los-22';
 import { LOS_M } from './generated/los-m';
 import { LOS_N } from './generated/los-n';
 import { LOS_O } from './generated/los-o';
@@ -16,6 +22,11 @@ import { decodeRaster, NON_INHERENT, pixelTracers, type BoardRaster, type Raster
 interface BoardJson {
   hexes: Record<string, HexTerrainSpec>;
   roadHexsides: [string, string][];
+  /**
+   * Printed hexside terrain the art draws along a hexside: walls and hedges (ASLRB B9), cliffs (B11.1). The map takes them all
+   * (`HexGridMapOptions.hexsideTerrain`); the walls and hedges are the full ASL rules' own too (`printedRules`).
+   */
+  hexsides?: [string, string, 'wall' | 'hedge' | 'bocage' | 'cliff'][];
 }
 
 /** Private sheets can arrive with a session without entering the public board catalog. */
@@ -27,7 +38,8 @@ export interface BoardSource extends BoardJson {
 const BOARDS = boards as unknown as Record<string, BoardJson>;
 /** The feature of a hex a path an SSR draws runs through (SK4 8.2.1). */
 const SSR_PATH = 'path:ssr';
-const RASTERS: Record<string, RasterSource> = { m: LOS_M, n: LOS_N, o: LOS_O, t: LOS_T, u: LOS_U, v: LOS_V, w: LOS_W, x: LOS_X, y: LOS_Y, z: LOS_Z };
+// Every raster is at its board art's size: boards 1–5 redrawn on their high-resolution art, 22 the terrain its drawn art is painted from.
+const RASTERS: Record<string, RasterSource> = { 1: LOS_1, 2: LOS_2, 3: LOS_3, 4: LOS_4, 5: LOS_5, 22: LOS_22, m: LOS_M, n: LOS_N, o: LOS_O, t: LOS_T, u: LOS_U, v: LOS_V, w: LOS_W, x: LOS_X, y: LOS_Y, z: LOS_Z };
 const decoded = new Map<string, BoardRaster>();
 
 export const availableBoards = () => Object.keys(BOARDS).sort();
@@ -241,10 +253,24 @@ export function buildMap(
     /** `elevation`: the redrawn hexes, and the printed art, are a hill of that level (LMA7 SSR 1: "the fields are in fact hills"). */
     /** `noHills`: the board plays flat (LMA4 SSR 1: "Hills do not exist"). */
     redraw?: { terrain?: Record<string, string>; bareOnly?: boolean; nonInherent?: boolean; elevation?: number; noHills?: boolean }[];
+    /**
+     * Hills that are ground level by SSR ("All hexes of hills 534 and 547 are ground-level Marsh"): each names one hex of
+     * a hill; every hex of that hill (the raised hexes joined to it) is at ground level, of `terrain` where given, and its
+     * art is flat for the LOS.
+     */
+    flatHills?: { hexes: string[]; terrain?: string }[];
     /** SSR roads that are an Embankment Railroad instead: their road is gone, except where it meets `roads` that stay. */
     railroad?: { hexes: string[]; roads?: string[] }[];
     /** Hexes in which "no building exists" (S70 SSR 2's Cave hexes): their building is gone, Open Ground on their hill. */
     noBuilding?: string[];
+    /** Of `noBuilding`, the hexes whose building art is gone for the LOS too (SSR "the building in hex 3I10 does not exist"). */
+    noBuildingArt?: string[];
+    /**
+     * Buildings that are Factories (ASLRB B23.74), each named by one of its hexes: every hex of the building is marked
+     * `factory` (its printed stairwells `factory-stairwell`), has no upper level ("all occupants are at ground level"), and is
+     * a 2½-level LOS obstacle if the building has a printed stairwell, 1½ if not.
+     */
+    factories?: string[];
     /** Hidden hexes (S70: the Connection Location; see `HexGridMapOptions.hiddenHexes`). */
     hiddenHexes?: HexGridMapOptions['hiddenHexes'];
     /** Hexes at another level by SSR (S66: the footbridge hex "one level lower"). */
@@ -273,6 +299,9 @@ export function buildMap(
     roads.push(...b.roadHexsides);
     if (source) hexsideTerrain.push(...source.hexsideTerrain ?? []);
     else roads.push(...cornerRoads(p.board));
+    // The board's printed walls and hedges are its own hexsides, an obstacle to every LOS across them (B9.2, B9.3); its cliffs
+    // (B11.1) bar movement and make Blind Hexes (B11.21).
+    if (!source) for (const [a, c, kind] of BOARDS[p.board]!.hexsides ?? []) if (kind === 'wall' || kind === 'hedge' || kind === 'cliff') hexsideTerrain.push([a, c, kind]);
     addBuildingLevels(terrain, p.board);
   }
   if (placements.length > 1) roads.push(...seamRoads(placements, terrain, roads));
@@ -318,6 +347,17 @@ export function buildMap(
       for (const h of Object.keys(terrain)) if (jungle(h)) terrain[h] = { ...terrain[h]!, terrain: dense.has(h) ? 'jungle' : 'jungle-light' };
     }
   }
+  for (const named of opts.factories ?? []) {
+    const id = terrain[named]?.buildingId;
+    if (!id) throw new Error(`Factory SSR: ${named} is no building hex`);
+    const hexes = Object.keys(terrain).filter((h) => terrain[h]!.buildingId === id);
+    const stairwells = hexes.filter((h) => terrain[h]!.building?.stairwell === 'printed');
+    for (const h of hexes) {
+      const { building: _levels, ...spec } = terrain[h]!;
+      const features = [...(spec.features ?? []), 'factory', ...(stairwells.includes(h) ? ['factory-stairwell'] : [])];
+      terrain[h] = { ...spec, features, obstacleHeight: stairwells.length ? 2.5 : 1.5 };
+    }
+  }
   for (const [h, level] of Object.entries(opts.levels ?? {})) if (terrain[h]) terrain[h] = { ...terrain[h]!, elevation: level };
   for (const h of opts.noBuilding ?? []) {
     const spec = terrain[h];
@@ -325,9 +365,49 @@ export function buildMap(
     const { buildingId: _b, buildings: _n, partialBuilding: _p, building: _l, ...rest } = spec;
     terrain[h] = { ...rest, terrain: 'open' };
   }
+  // SSR hills at ground level: every raised hex joined to a named one, and the art under them (`flatAt`, below).
+  const flatAt: { x: number; y: number }[] = [];
+  /** Hexes an SSR brought down to ground level (their cliffs go with them, below). */
+  const flattened = new Set<string>();
+  if (opts.flatHills?.length) {
+    const grid = new HexGridMap({ boards: placements.map(({ board, x, y, rotation, shape }) => ({ board, x, y, shape, ...(rotation ? { rotation } : {}) })), terrain, roadHexsides: roads, losEffect: () => 'none' });
+    for (const f of opts.flatHills) {
+      const seen = new Set<string>();
+      const todo = f.hexes.map((h) => grid.hex(h)?.id ?? h).filter((h) => (terrain[h]?.elevation ?? 0) > 0);
+      while (todo.length) {
+        const h = todo.pop()!;
+        if (seen.has(h)) continue;
+        seen.add(h);
+        for (const n of grid.neighbors(h)) if (!seen.has(n) && (terrain[n]?.elevation ?? 0) > 0) todo.push(n);
+      }
+      for (const h of [...seen].sort()) {
+        const c = grid.hex(h)?.cube;
+        if (c) flatAt.push(hexPixel(c));
+        terrain[h] = { ...terrain[h]!, elevation: 0, ...(f.terrain ? { terrain: f.terrain } : {}) };
+        flattened.add(h);
+      }
+    }
+  }
   // SSR "Hills do not exist": every hex is at ground level, and the LOS sees no higher ground (no elevation raster).
   const flat = (opts.redraw ?? []).some((r) => r.noHills);
-  if (flat) for (const [h, spec] of Object.entries(terrain)) if (spec.elevation) terrain[h] = { ...spec, elevation: 0 };
+  if (flat) {
+    for (const [h, spec] of Object.entries(terrain)) {
+      if (!spec.elevation) continue;
+      terrain[h] = { ...spec, elevation: 0 };
+      flattened.add(h);
+    }
+  }
+  // A cliff is a hexside between Locations of different elevation (ASLRB B11.1): one whose hill the SSR brought down to the
+  // level of its other side is no cliff (T5 SSR 2: hill 547's 3D3-C4 cliff, C4 at ground level).
+  if (flattened.size) {
+    const level = (h: string) => terrain[h]?.elevation ?? 0;
+    const gone = (a: string, b: string) => (flattened.has(a) || flattened.has(b)) && level(a) === level(b);
+    for (let i = hexsideTerrain.length - 1; i >= 0; i--) {
+      const x = hexsideTerrain[i]!;
+      const [a, b, kind] = Array.isArray(x) ? x : [x.a, x.b, x.kind];
+      if (kind === 'cliff' && gone(a, b)) hexsideTerrain.splice(i, 1);
+    }
+  }
   for (const r of opts.redraw ?? []) {
     for (const [h, spec] of Object.entries(terrain)) {
       const to = r.terrain?.[spec.terrain];
@@ -390,6 +470,8 @@ export function buildMap(
             obstacleBetweenLevels,
             ...(Object.keys(raisedArt).length ? { raisedArt } : {}),
             heightOf: (h) => h.obstacleHeight ?? SK4_TERRAIN[h.terrain]?.height ?? 1,
+            ...(flatAt.length ? { flatAt } : {}),
+            ...(opts.noBuildingArt?.length ? { artGone: (h: MapHex) => opts.noBuildingArt!.includes(h.id) } : {}),
             // PTO: brush art is bamboo (an obstacle), grain art is kunai.
             // "Kunai is jungle" (S65 SSR 1): grain art blocks as jungle does.
             ...(opts.pto ? (typeof opts.pto === 'object' && opts.pto.kunaiJungle ? { obstacleArt: ['brush', 'grain'] } : { obstacleArt: ['brush'], artAs: { grain: 'kunai' } }) : {}),
@@ -401,11 +483,13 @@ export function buildMap(
     terrain,
     roadHexsides: openRoads,
     hexsideTerrain,
+    // The bundled boards' walls and hedges are the full ASL rules' own (TEM, Wall Advantage, crossing: B9.3, B9.4).
+    ...(placements.some((p) => !(opts.sources?.[p.board] ?? REGISTERED[p.board])) ? { printedRules: true as const } : {}),
     ...(paths.length ? { pathHexsides: paths } : {}),
     losEffect: (t) => SK4_TERRAIN[t]?.los ?? 'none',
     inherent: (t, h) => !!SK4_TERRAIN[t]?.inherent && !h?.features.includes(NON_INHERENT),
     height: (t) => SK4_TERRAIN[t]?.height,
-    ...(pixel ? { los: pixel.los, losAt: pixel.losAt, bypassSides: pixel.bypassSides, vbmSides: pixel.vbmSides, crestSides: pixel.crestSides } : {}),
+    ...(pixel ? { los: pixel.los, losAt: pixel.losAt, bypassSides: pixel.bypassSides, vbmSides: pixel.vbmSides, crestSides: pixel.crestSides, depressionSides: pixel.depressionSides, depressionTrace: pixel.depressionTrace } : {}),
     ...(opts.compass ? { compass: opts.compass } : {}),
     ...(opts.offboardTerrain ? { offboardTerrain: true } : {}),
     ...(opts.stagingEdges?.length ? { stagingEdges: opts.stagingEdges } : {}),

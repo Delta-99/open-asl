@@ -20,19 +20,26 @@ declare module '@asl/engine' {
      * The MF an advance of `units` into `to` costs `unit` (`cost`: what entering it would cost in the MPh). Full ASL adds
      * the overstacking MF (ASLRB A5.11); unchanged in the Starter Kit.
      */
+    /** Whether advancing into `to` meets an enemy unit elsewhere in its ASL Location (full ASL: Crest status, B20.9); false by default. */
+    'advance.enemyThere': { ctx: { to: LocId; side: SideId }; value: boolean };
     'advance.cost': { ctx: { unit: PieceId; units: PieceId[]; to: LocId; cost: number }; value: number };
     /**
      * Whether an advance into `to` costing `cost` makes `unit` (with `mf` MF) CX, or is refused to it when already CX: in
      * the Starter Kit when it takes all its MF (SK1 3.7); full ASL also at four MF (ASLRB A4.72).
      */
     'advance.cx': { ctx: { unit: PieceId; units: PieceId[]; to: LocId; cost: number; mf: number }; value: boolean };
+    /**
+     * Whether a CX `unit` may still advance into `to` where `advance.cx` would make it CX: never in the Starter Kit; full ASL
+     * into a deep stream (ASLRB A4.72 EXC: B20.43).
+     */
+    'advance.cxAllowed': { ctx: { unit: PieceId; to: LocId }; value: boolean };
     /** Whether an advance costing `cost` pins `unit` (with `mf` MF): never in the Starter Kit; full ASL an Encircled unit's beyond its MF (ASLRB A7.7, A4.134). */
     'advance.pins': { ctx: { unit: PieceId; units: PieceId[]; to: LocId; cost: number; mf: number }; value: boolean };
   }
 }
 
 import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
-import { byId, hexOf, otherSide, personnelAt, statics, unitsAt, vehiclesAt } from '../common/pieces';
+import { byId, hexOf, otherSide, personnelAt, ruleRef, statics, unitsAt, vehiclesAt } from '../common/pieces';
 import { LEVEL_CHANGE_MF, adjacentLocs, hexOfLoc, isGroundLoc, locExists, locKey, locOf, locationAt, type LocId } from '../common/location';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { T, actionIllegal, isCx, isGoodOrder, isPinned, mmc, pieceOf, restack, setTags, smc, squadEquivalents } from './status';
@@ -120,14 +127,14 @@ function advanceIllegal(env: QueryEnv, a: { units: PieceId[]; to: LocId; side: s
     const p = pieceOf(env, id);
     // A SMC may possess any SW but never carry more than two PP into another hex (SK1 4.0, ASLRB A4.42), and an advance
     // carries what it possesses (SK1 3.7 EX: the squad carrying a five-PP MMG).
-    if (smc(env, p) && ppCarried(env, id) > 2) return `${id}: a SMC may never carry more than 2 PP (SK1 4.0); drop a SW first`;
+    if (smc(env, p) && ppCarried(env, id) > 2) return `${id}: a SMC may never carry more than 2 PP (${ruleRef(env, 'SK1 4.0', 'ASLRB A4.42')}); drop a SW first`;
     const mf = env.query('unit.mf', { unit: id, stack: a.units, doubleTime: false }, 0);
     const cost = advanceCost(env, id, a.to, a.units);
     // An advance enters a Location the unit could enter in the MPh (ASLRB A4.7): never one no MF can pay for (flooded
     // terrain, an uncrossable hexside).
     // A module's own reason (a river SSR) is the better message.
     if (!Number.isFinite(cost)) return env.query('advance.illegal', { units: a.units, to: a.to, side: a.side, ...(a.beneath !== undefined ? { beneath: a.beneath } : {}) }, null) ?? `${id} cannot enter that hex`;
-    if (isCx(p) && advanceCx(env, id, a.units, a.to, cost, mf)) return cost >= mf ? `${id} is CX and cannot advance into a hex costing all its MF` : `${id} is CX and cannot advance into a hex costing four MF or more (ASLRB A4.72)`;
+    if (isCx(p) && advanceCx(env, id, a.units, a.to, cost, mf) && !env.query('advance.cxAllowed', { unit: id, to: a.to }, false)) return cost >= mf ? `${id} is CX and cannot advance into a hex costing all its MF` : `${id} is CX and cannot advance into a hex costing four MF or more (ASLRB A4.72)`;
   }
   // Stacking limits (full ASL: none but a capacity, ASLRB A5.1).
   const here = personnelAt(env, a.to, a.side).filter((p) => !a.units.includes(p.id));
@@ -151,6 +158,13 @@ export type EntryMissedFn = (ctx: Ctx, unit: PieceId) => void;
 export function mayEnterLater(env: QueryEnv, p: Piece): boolean {
   const setup = statics(env).scenario.forces[p.tags['force'] as number]?.setup;
   return env.query('entry.mayEnterLater', { unit: p.id }, setup?.kind === 'enter' && !!setup.orLater);
+}
+
+/** The delayed entry a unit's force may still take (`setup.delayEntry`): within its Game Turns of delay, or null. */
+export function delayedEntry(env: QueryEnv, p: Piece): { turns: number; edges: string[] } | null {
+  const setup = statics(env).scenario.forces[p.tags['force'] as number]?.setup;
+  if (setup?.kind !== 'enter' || !setup.delayEntry) return null;
+  return env.state.turn < setup.turn + setup.delayEntry.turns ? setup.delayEntry : null;
 }
 
 export const advanceModule: RuleModule = {
@@ -184,7 +198,12 @@ export const advanceModule: RuleModule = {
           .filter((x) => x.side === ctx.state.attacker && x.loc.kind === 'offboard' && x.tags['entryTurn'] === ctx.state.turn)
           .sort(byId)) {
           if (mayEnterLater(ctx, p)) setTags(ctx, p.id, { entryTurn: ctx.state.turn + 1 });
-          else ctx.proc<EntryMissedFn>(ENTRY_MISSED)(ctx, p.id);
+          else if (delayedEntry(ctx, p)) {
+            // A delayed entry: along the edges the card names, from an offboard setup made anew next RPh (ASLRB A2.51).
+            const d = delayedEntry(ctx, p)!;
+            ctx.emit('piece.moved', { id: p.id, loc: { kind: 'offboard', edge: d.edges.join(',') } });
+            setTags(ctx, p.id, { entryTurn: ctx.state.turn + 1, entryEdge: d.edges.join(','), entryHexes: null });
+          } else ctx.proc<EntryMissedFn>(ENTRY_MISSED)(ctx, p.id);
         }
       },
     });
@@ -291,7 +310,8 @@ function advanceEnter(ctx: Ctx, a: AdvanceAction) {
     askPhaseOwner(ctx, ctx.state.attacker);
     return;
   }
-  const enemyThere = unitsAt(ctx, a.to, enemy).length > 0;
+  // Full ASL: an enemy elsewhere in the same ASL Location (in Crest status above the Depression the units advance INTO, B20.9).
+  const enemyThere = unitsAt(ctx, a.to, enemy).length > 0 || ctx.query('advance.enemyThere', { to: a.to, side: a.side }, false);
   // Advancing into an enemy-occupied hex starts a Close Combat there: the CC counter goes on
   // at once (unless the hex is already in Melee, which the advancing units simply join).
   if (enemyThere && !ctx.state.hexMarkers[a.to]?.['melee'] && !ctx.state.hexMarkers[a.to]?.['cc']) {

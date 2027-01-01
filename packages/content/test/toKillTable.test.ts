@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { caseD, fullTkNumber, type GunDef } from '@asl/rules';
-import { SK1_TABLES as TABLES, TO_KILL_AP } from '../src';
+import type { QueryEnv } from '@asl/engine';
+import { basicTk, caseD, fullTkNumber, type GunDef, type ShotCtx, type VehicleDef } from '@asl/rules';
+import { COUNTERS, SK1_TABLES as TABLES, TO_KILL_AP } from '../src';
 
 /*
  * The full ASL To Kill numbers (ASLRB C7.11, C7.24, C7.31, C7.32): a Gun's Basic TK# (its 7-12 hex cell, where Case D
@@ -36,15 +37,64 @@ describe('The To Kill number with Case D (ASLRB C7.24, C7.31, C7.32)', () => {
     }
   });
 
-  it('the 47L and 50 APCR at 19-24 hexes: the C7.32 chart (14 - 4 = 10), not the Starter Kit cell (8)', () => {
+  it('the 50 APCR at 19-24 hexes: the C7.32 chart (14 - 4 = 10), not the Starter Kit cell (8)', () => {
     // The Starter Kit table prints 8 in that one cell, -6 from the Basic TK# 14, where the C7.32 APCR <= 57mm row gives -4
     // (as it does for the 50L). Full ASL follows the chart; the Starter Kit keeps its own cell.
-    for (const key of ['50', '47L']) {
-      const row = TO_KILL_AP[key]!;
-      expect(row[5]!.special).toBe(8);
-      const tkAt = (r: number) => row[SK_BANDS.findIndex(([a, b]) => r >= a && r <= b)]?.special ?? null;
-      expect(fullTkNumber(tkAt, defOf(key), 'APCR', 20), key).toBe(10);
-      BANDS.slice(0, 5).forEach((range, i) => expect(fullTkNumber(tkAt, defOf(key), 'APCR', range)).toBe(row[i]!.special));
+    const row = TO_KILL_AP['50']!;
+    expect(row[5]!.special).toBe(8);
+    const tkAt = (r: number) => row[SK_BANDS.findIndex(([a, b]) => r >= a && r <= b)]?.special ?? null;
+    expect(fullTkNumber(tkAt, { type: 'AT', caliber: 50 }, 'APCR', 20)).toBe(10);
+    BANDS.slice(0, 5).forEach((range, i) => expect(fullTkNumber(tkAt, { type: 'AT', caliber: 50 }, 'APCR', range)).toBe(row[i]!.special));
+  });
+
+  it('the 47L APCR: Basic TK# 13 as C7.32 lists it with the 45LL, not the Starter Kit row it shares with the 50 (14)', () => {
+    const row = TO_KILL_AP['47L']!;
+    expect(row[3]!.special).toBe(14);
+    const tkAt = (r: number) => row[SK_BANDS.findIndex(([a, b]) => r >= a && r <= b)]?.special ?? null;
+    const def = { type: 'AT', caliber: 47, barrel: 'L', nationality: 'ja' } as const;
+    // Case D APCR <= 57mm: +3, +2, +1, 0, -2, -4 over the six bands to 24 hexes, then -6 at 25-30 and NA from 31.
+    expect(BANDS.map((range) => fullTkNumber(tkAt, def, 'APCR', range))).toEqual([16, 15, 14, 13, 11, 9]);
+    expect(fullTkNumber(tkAt, def, 'APCR', 30)).toBe(7);
+    expect(fullTkNumber(tkAt, def, 'APCR', 31)).toBeNull();
+    // Its AP keeps the Starter Kit's 7-12 cell, which is the C7.31 Basic TK# 11.
+    expect(fullTkNumber((r) => TABLES.toKill({ id: 'ja.AT47L', nationality: 'ja', kind: 'gun', type: 'AT', caliber: 47, barrel: 'L' } as unknown as GunDef, 'AP', r), def, 'AP', 8)).toBe(11);
+  });
+
+  it('the British 25-pounder and a 105mm Gun firing AP: C7.31 Basic TK# 13 and 14, where the Starter Kit table has no row', () => {
+    const pdr = { id: 'br.AR88', nationality: 'br', kind: 'gun', type: 'ART', caliber: 88 } as unknown as GunDef;
+    const how = { id: 'ge.AR105', nationality: 'ge', kind: 'gun', type: 'ART', caliber: 105 } as unknown as GunDef;
+    expect(TABLES.toKill(pdr, 'AP', 8)).toBeNull();
+    expect(TABLES.toKill(how, 'AP', 8)).toBeNull();
+    // Case D for >= 65mm: +1 at 0-1 hex, 0 to 18 hexes, -1 at 19-24 and 25-30.
+    expect([1, 8, 20, 30].map((r) => fullTkNumber((x) => TABLES.toKill(pdr, 'AP', x), pdr, 'AP', r))).toEqual([14, 13, 12, 12]);
+    expect([1, 8, 20].map((r) => fullTkNumber((x) => TABLES.toKill(how, 'AP', x), how, 'AP', r))).toEqual([15, 14, 13]);
+    // A German 88 (an 88L or 88LL) is not the 25-pounder.
+    expect(fullTkNumber(() => null, { type: 'ART', caliber: 88, nationality: 'ge' }, 'AP', 8)).toBeNull();
+  });
+
+  it('Deliberate Immobilization reads the Basic TK# at 7-12 hexes, where Case D is 0 (C5.71, C7.11): a 20L is 6, not its 3-6 hex 7', () => {
+    const env = { statics: { tables: TABLES } } as unknown as QueryEnv;
+    const sc = (def: Partial<GunDef>, ammo: string) => ({ def: { kind: 'gun', type: 'AT', ...def }, ammo }) as unknown as ShotCtx;
+    // C7.31 Case D for 25mm or less is +1 at 3-6 hexes; the 20L's Basic TK# is 6.
+    expect(basicTk(env, sc({ nationality: 'ge', caliber: 20, barrel: 'L' }, 'AP'))).toBe(6);
+    // APCR is +1 at 3-6 hexes too: the 50L's APCR Basic TK# is 17, the 47L's the C7.32 chart's 13.
+    expect(basicTk(env, sc({ nationality: 'ge', caliber: 50, barrel: 'L' }, 'APCR'))).toBe(17);
+    expect(basicTk(env, sc({ nationality: 'ja', caliber: 47, barrel: 'L' }, 'APCR'))).toBe(13);
+    // C7.24 EX: the 50L's AP Basic TK# 13.
+    expect(basicTk(env, sc({ nationality: 'ge', caliber: 50, barrel: 'L' }, 'AP'))).toBe(13);
+  });
+
+  it('the U.S. 57mm recoilless rifle fires HEAT at Basic TK# 11 (C7.33: the black 57, with the 65, 75 and 94)', () => {
+    const rcl = { id: 'am.RCL57', nationality: 'am', kind: 'gun', type: 'RCL', caliber: 57 } as unknown as GunDef;
+    expect(TABLES.toKill(rcl, 'HEAT', 3)).toBe(11);
+  });
+
+  it('the 76 and the 152, which the Starter Kit chart lacks, take their C7.31 Basic TK# (12, 21): the T-34 M40 and the SU-152', () => {
+    for (const [id, basic] of [['ru.T34M40', 12], ['ru.SU152', 21]] as const) {
+      const ma = COUNTERS[id]!.kind === 'vehicle' ? (COUNTERS[id] as VehicleDef).ma! : null;
+      const def = { ...ma!, id, nationality: 'ru' } as GunDef;
+      expect(TABLES.toKill(def, 'AP', 8), id).toBe(basic);
+      expect(fullTkNumber((r) => TABLES.toKill(def, 'AP', r), def, 'AP', 30), id).toBe(basic - 1);
     }
   });
 

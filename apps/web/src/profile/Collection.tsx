@@ -3,6 +3,7 @@ import { ALL_SCENARIOS, COLLECTIBLE_PRODUCTS, SERIES_NAME, productById, type Pro
 import type { PublicProfileDoc } from '@asl/platform';
 import { LockIcon, OwnershipActions, ProductCover } from '../lobby-v2/ProductCover';
 import { t } from '../i18n';
+import { isListed } from '../scenarioCatalog';
 import '../lobby-v2/collection.css';
 
 /** How many covers a series shows before "Show all", in the shelf and the list. */
@@ -15,7 +16,7 @@ type View = 'shelf' | 'list';
 
 /** What a product holds: its encoded scenarios and Campaign Games, or what the box lists for one not encoded yet. */
 function contentsLine(p: ProductDef): string {
-  const own = ALL_SCENARIOS.filter((s) => s.product === p.id && !s.devOnly);
+  const own = ALL_SCENARIOS.filter((s) => s.product === p.id && isListed(s));
   const scenarios = own.length ? own.filter((s) => !s.campaign).length : (p.contents?.scenarios ?? 0);
   const campaigns = own.length ? own.filter((s) => s.campaign).length : (p.contents?.campaignGames ?? 0);
   if (!scenarios && !campaigns) return '';

@@ -2,6 +2,10 @@ import type { QueryEnv, RuleModule } from '@asl/engine';
 import { EXTENSION_SSR_MODULES } from './extensions';
 import {
   placeBlaze,
+  KINDLING_NA_MODULE,
+  STREAM_MODULE,
+  FALLING_RUBBLE_NA_MODULE,
+  BORE_SIGHTING_NA_MODULE,
   OBA_MODULE,
   aslObaModule,
   aslNightModule,
@@ -11,6 +15,8 @@ import {
   placeFlame,
   CAVES_MODULE,
   cavesModule,
+  SEWERS_MODULE,
+  aslSewersModule,
   CVP_VALUES_MODULE,
   cvpValuesModule,
   DC_BANZAI_MODULE,
@@ -147,6 +153,8 @@ import {
   BATTLEFIELD_INTEGRITY_MODULE,
   aslIntegrityModule,
   FANATIC_MODULE,
+  PREGAME_TC_MODULE,
+  aslPregameTcModule,
   NO_QUARTER_MODULE,
   SET_UP_PRISONERS_MODULE,
   aslPrisonersModule,
@@ -175,6 +183,14 @@ import {
   aslGyroModule,
   SCHUERZEN_MODULE,
   aslSchuerzenModule,
+  CONVOY_MODULE,
+  aslConvoyModule,
+  CREW_MORALE_MODULE,
+  crewMoraleModule,
+  DRAW_BREAK_MODULE,
+  NO_ENTRY_BEFORE_MODULE,
+  noEntryBeforeModule,
+  drawBreakModule,
 } from '@asl/rules';
 
 /**
@@ -182,6 +198,37 @@ import {
  * `ScenarioDef.ssr`; the module reads its parameters from the scenario at query time, so the
  * ruleset (and its version hash) stays the same for every scenario using it.
  */
+
+/** Full ASL: buildings that are Factories (ASLRB B23.74), each named by one of its hexes ('1X3'). */
+export interface FactoryParams {
+  buildings: string[];
+}
+export const FACTORY_MODULE = 'factory';
+
+/**
+ * Full ASL: "The German 37L AA guns may not be moved from their initial Locations, but they may change CA": the Guns of these
+ * counter types are NM for the scenario (ASLRB C10.26); the counters are built so (`staticsFor`).
+ */
+export interface NoMovementGunsParams {
+  defs: string[];
+}
+export const NO_MOVEMENT_GUNS_MODULE = 'no-movement-guns';
+
+/**
+ * "All hexes of hills 534 and 547 are ground-level Marsh" (SSR): `hexes` names a hex of each hill; every hex of it is at
+ * ground level, of `terrain` where given, and the LOS sees its art flat. The map is built so (`staticsFor`).
+ */
+export interface FlatHillsParams {
+  hexes: string[];
+  terrain?: string;
+}
+export const FLAT_HILLS_MODULE = 'flat-hills';
+
+/** "The building in hex 3I10 does not exist" (SSR): those hexes are Open Ground (their other terrain kept); the map is built so. */
+export interface NoBuildingParams {
+  hexes: string[];
+}
+export const NO_BUILDING_MODULE = 'no-building';
 
 /** A rule shown to the players as written and not enforced by the engine. */
 /** Fires and rubble in place at the start (ASLRB A26.161 "Fires existing at the start of play"); full ASL only. */
@@ -756,6 +803,17 @@ const victoryRuleModule: RuleModule = {
 };
 
 /**
+ * An SSR that states the weather at start ("EC are Moderate, with no wind at start", ASLRB B25.5): the scenario's `ec` and
+ * `weather` do the work; this entry marks the card's rule as applied.
+ */
+const weatherRuleModule: RuleModule = {
+  id: 'ssr.weather-rule',
+  summary: 'The EC and weather a card’s special rule sets at start; the scenario’s EC and weather do the work.',
+  requires: ['sk1.scenario'],
+  install() {},
+};
+
+/**
  * An SSR that only says where or how a side sets up ("he must set up a minimum of 4 MMC, 1 leader and 1 SW within two
  * hexes of each deployment hex", LMA9 SSR 1): the forces' setup areas and constraints do the work; this entry marks the
  * card's rule as applied.
@@ -930,6 +988,8 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   'no-cower': noCowerModule,
   /** Full ASL: units of a side (by counter type) are Fanatic (ASLRB A10.8); params `FanaticParams`. */
   [FANATIC_MODULE]: aslFanaticModule,
+  /** Full ASL: a side's Infantry take a TC after setup, beginning broken (without DM in their first RPh) on failure; params `PregameTcParams`. */
+  [PREGAME_TC_MODULE]: aslPregameTcModule,
   /** Full ASL: a side has invoked No Quarter from the start (ASLRB A20.3); params `NoQuarterParams`. */
   [NO_QUARTER_MODULE]: aslPrisonersModule,
   /** Full ASL: units set up in given hexes begin as prisoners, or abandoned Unarmed units (ASLRB A20.5); params `SetUpPrisonersParams`. */
@@ -990,6 +1050,8 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   'exit-rule': exitRuleModule,
   /** A setup restriction; the forces' setup areas and `constraints` do the work. */
   'setup-rule': setupRuleModule,
+  /** The weather and EC at start (ASLRB B25.5, E3); `ScenarioDef.ec` and `weather` do the work. */
+  'weather-rule': weatherRuleModule,
   /** Units of listed nationalities may always self-rally; params `SelfRallyParams`. */
   'self-rally': selfRallyModule,
   /** Units of listed nationalities or counters return to Good Order only by self-rally (no leader rally); params `SelfRallyOnlyParams`. */
@@ -1000,6 +1062,14 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   'redraw-terrain': redrawTerrainModule,
   /** Blazes, Flames and rubble in place at the start (full ASL); params `FiresParams`. */
   [FIRES_MODULE]: firesModule,
+  /** Full ASL: "Falling rubble (B24.12) is NA": no Falling Rubble DR, whatever rubbles a building; read by the core rubble rules. */
+  [FALLING_RUBBLE_NA_MODULE]: weatherMarker(FALLING_RUBBLE_NA_MODULE, 'Falling Rubble is NA (SSR, B24.12); read by the core rubble rules.'),
+  /** Full ASL: "Bore Sighting is NA" (C6.4): no Bore Sighting decision; read by the core Bore Sighting rules. */
+  [BORE_SIGHTING_NA_MODULE]: weatherMarker(BORE_SIGHTING_NA_MODULE, 'Bore Sighting is NA (SSR, C6.4); read by the core Bore Sighting rules.'),
+  /** Full ASL: "Kindling is NA" (B25.11): no Kindling attempt is offered or accepted; read by the core Fire rules. */
+  [KINDLING_NA_MODULE]: weatherMarker(KINDLING_NA_MODULE, 'Kindling is NA (SSR, B25.11); read by the core Fire rules.'),
+  /** Full ASL: the streams' depth (B20.41 dry, B20.42 shallow, B20.43 deep; shallow when no SSR says); params `StreamParams`. */
+  [STREAM_MODULE]: weatherMarker(STREAM_MODULE, 'Streams are dry, shallow or deep by SSR (B20.4); read by the core Depression rules.'),
   /** Setup by scatter: stacks placed by a direction and distance roll from each group's rendezvous hex; params `ScatterParams`. */
   [SCATTER_MODULE]: scatterSetupModule,
   /** Reinforcement groups picked secretly, each with its entry turn and recorded edge hex; params `EntryGroupsParams`. */
@@ -1097,12 +1167,18 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   [LEADER_PTC_MODULE]: leaderPtcModule,
   /** Cave Locations in hill hexes and the hidden Connection Location between them (S70 SSR 2; ASLRB G11); params `CavesParams`. */
   [CAVES_MODULE]: cavesModule,
+  /** Sewers usable (ASLRB B8.1-B8.5): the sides granted Sewer Movement capability; params `SewersParams`. */
+  [SEWERS_MODULE]: aslSewersModule,
   /** Casualty VP the card sets for particular counters (S70 SSR 3: an M4A3 worth 6 VP); params `CvpValuesParams`. */
   [CVP_VALUES_MODULE]: cvpValuesModule,
   /** A Japanese Infantry unit with a DC may make a lone Banzai Charge at an AFV and attack it in CC (S71 SSR 2); params `DcBanzaiParams`. */
   [DC_BANZAI_MODULE]: dcBanzaiModule,
   /** A victory condition stated in a special rule; `ScenarioDef.victory` does the work. */
   'victory-rule': victoryRuleModule,
+  /** A drawn game lost by one side unless a condition holds, agreed before play (C SSR 6; an optional rule, off by default); params `DrawBreakParams`. */
+  [DRAW_BREAK_MODULE]: drawBreakModule,
+  /** A side may not enter listed hexes before a given Game Turn (G SSR 3: board 4 before Turn 2); params `NoEntryBeforeParams`. */
+  [NO_ENTRY_BEFORE_MODULE]: noEntryBeforeModule,
   /** Full ASL: a side's "G" AFV have Gyrostabilizers in use (ASLRB D11.1), secretly or not; params `GyroParams`. */
   [GYRO_MODULE]: aslGyroModule,
   /** Full ASL: a side's "Sz" AFV have Schuerzen (ASLRB D11.2), from July 1943; params `SchuerzenParams`. */
@@ -1112,6 +1188,17 @@ export const SSR_MODULES: Record<string, RuleModule> = {
    * params `WaterParams`. The core water rules read them.
    */
   water: weatherMarker('water', 'Water Obstacles: Current, depth, fordable ponds, frigid water and ice (SSR); read by the core water rules.'),
+  /**
+   * Full ASL Factories (ASLRB B23.74: "A Factory exists only by SSR"); params `FactoryParams`, a hex of each building. The
+   * map is built with the building's hexes marked (`staticsFor`); the core Factory rules read the map.
+   */
+  /** Hills at ground level (SSR), of another terrain where given; params `FlatHillsParams`. The map is built so. */
+  [FLAT_HILLS_MODULE]: weatherMarker(FLAT_HILLS_MODULE, 'Hills at ground level (SSR); the map is built so.'),
+  /** Buildings that do not exist (SSR); params `NoBuildingParams`. The map is built so. */
+  [NO_BUILDING_MODULE]: weatherMarker(NO_BUILDING_MODULE, 'Buildings that do not exist (SSR); the map is built so.'),
+  /** Full ASL: Guns that may not move but may change CA, played as NM (C10.26); params `NoMovementGunsParams`. */
+  [NO_MOVEMENT_GUNS_MODULE]: weatherMarker(NO_MOVEMENT_GUNS_MODULE, 'Guns that may not be moved but may change CA (SSR): NM, C10.26; the counters are built so.'),
+  [FACTORY_MODULE]: weatherMarker(FACTORY_MODULE, 'Factories (SSR, B23.74); the map marks the building and the core Factory rules apply.'),
   /** Full ASL: roads plowed by SSR (ASLRB E3.733); params `{ hexes }`, the road hexsides between them plowed. */
   'plowed-roads': weatherMarker('plowed-roads', 'Plowed roads (SSR, E3.733); read by the core snow rules.'),
   /** Full ASL: ground specified as soft (ASLRB D8.21: +1 Bog DRM unless on a paved road or in a building); no params. */
@@ -1124,4 +1211,11 @@ export const SSR_MODULES: Record<string, RuleModule> = {
   'extreme-winter': weatherMarker('extreme-winter', 'Extreme Winter (SSR, E3.74); read by the core Extreme Winter rules.'),
   /** Full ASL: Guns with transport-skis (ASLRB D17.26): an Aerosan towing one pays one MP more per hex, not two; params `{ defs? }`. */
   'transport-skis': weatherMarker('transport-skis', 'Transport-skis (SSR, D17.26); read by the core Aerosan rules.'),
+  /**
+   * Full ASL: a side's forces set up/enter in Convoy (ASLRB E11): they move by Impulses as a multi-hex stack, split at Gaps,
+   * leave only as E11.251 allows; with the `convoy-exit` custom VC; params `ConvoyParams`.
+   */
+  [CONVOY_MODULE]: aslConvoyModule,
+  /** Full ASL: "German inherent crews have a morale level of 9" (SSR): params `CrewMoraleParams` { side, morale }. */
+  [CREW_MORALE_MODULE]: crewMoraleModule,
 };

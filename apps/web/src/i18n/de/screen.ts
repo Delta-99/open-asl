@@ -49,7 +49,7 @@ export const screen = {
   },
   'screen.entryMp.enterHex': 'Hex betreten',
   'screen.entryMp.help':
-    'Gib die gesamten MP an, um das Hexfeld ohne Anhalten zu betreten (SK4 3.3.2)',
+    'Gib die gesamten MP an, um das Hexfeld ohne Anhalten zu betreten ({rule})',
   'screen.entryMp.destination': 'Ziel-Hexfeld',
   'screen.entryMp.chooseHex': 'Hex wählen',
   'screen.entryMp.option': '{hex} (mind. {cost} MP)',
@@ -135,7 +135,7 @@ export const screen = {
     'Eine Gun en portee hat den VCA des Vehicle oder dessen Heck als Schussfeld (ASLRB C10.53)',
   'screen.setup.deploy': '{unit} in zwei Half-Squads aufteilen',
   'screen.setup.deployHint':
-    'Ersetze diesen Squad durch zwei Half-Squads: Der erste behält Hexfeld und Waffen, der zweite kommt in die Ablage (SK4 8.4; ASLRB A2.9)',
+    'Ersetze diesen Squad durch zwei Half-Squads: Der erste behält Hexfeld und Waffen, der zweite kommt in die Ablage ({rule})',
   'screen.vehicle.repairMa': '{vehicle} MA',
   'screen.vehicle.repairHint':
     'Ein dr von 1 repariert sie; eine 6 macht sie endgültig unbrauchbar ({rule})',
@@ -185,7 +185,7 @@ export const screen = {
     'Ihre Rally Phase geht an dich: Sammle deine gebrochenen Einheiten, dann Fertig',
   'screen.yourCall.rallyMalf': 'Ihre Rally Phase geht an dich: Repariere deine Waffen, dann Fertig',
   'screen.yourCall.rallyNothing':
-    'Ihre Rally Phase geht an dich: Nichts zu sammeln oder zu reparieren. Gib eine Waffe weiter oder hebe eine auf, wenn du willst (SK1 3.1), dann Fertig',
+    'Ihre Rally Phase geht an dich: Nichts zu sammeln oder zu reparieren. Gib eine Waffe weiter oder hebe eine auf, wenn du willst ({rule}), dann Fertig',
   'screen.yourCall.hwTitle': 'Human-Wave-Impuls vorbei · {at}',
   'screen.yourCall.hwOthers':
     'Feuere auf die HW-Einheiten hier oder wende dich zuerst {hexes} zu (Rechtsklick darauf); passe, um weiterzumachen',
@@ -282,7 +282,7 @@ export const screen = {
     'Snap Shot auf {hexside}: ½ FP (Area Fire), kein TEM, FFNAM oder FFMO; zu beiden Ecken der Hexseite gezogen',
   'screen.firePreview.losLater': 'LOS und Hindernisse werden beim Feuern geprüft',
   'screen.firePreview.firesWeapon':
-    '{unit} feuert mit ihrer Waffe, nicht mit ihren eigenen FP (SK1 4.0)',
+    '{unit} feuert mit ihrer Waffe, nicht mit ihren eigenen FP ({rule})',
   'screen.firePreview.heroFiresWeapon':
     '{unit} feuert mit seiner Waffe, nicht mit seinen eigenen FP (ASLRB A15.23)',
   'screen.firePreview.leftOut': 'Ausgelassen: {why}',
@@ -540,7 +540,7 @@ export const screen = {
   'screen.smoke.placesUp':
     'dr ≤ {need} platziert sie; dann bringt ein folgender dr von 1–3 sie dort hinauf, 4–6 in die eigene Location des Stapels (ASLRB A24.1)',
   'screen.smoke.reach':
-    '{kind}-Granaten gehen nur in das eigene Hexfeld des Stapels oder das nächste (SK1 3.3)',
+    '{kind}-Granaten gehen nur in das eigene Hexfeld des Stapels oder das nächste ({rule})',
   'screen.dash.dashing': 'Dash → {hex}',
   'screen.dash.to': 'Dash nach {hex}',
   'screen.dash.clickRoad':
@@ -620,7 +620,7 @@ export const screen = {
     'Behält den Straßenbonus. Gegen Defensive First Fire: -1 FFMO von einem Schützen, dessen LOS in diesem Hexfeld auf der Straße bleibt ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': 'In den Obstgarten ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
-    'Kein Open Ground: kein FFMO; verzichtet auf den Straßenbonus (SK4 1.1.1 Roads, ASLRB B3.43)',
+    'Kein Open Ground: kein FFMO; verzichtet auf den Straßenbonus ({rule})',
   'screen.roadOrWoods.roadRoutHint':
     'Hier offen für Interdiction, außer der Gegner sieht das Hexfeld durch seine Bäume ({rule})',
   'screen.roadOrWoods.roadHint':
@@ -666,15 +666,15 @@ export const screen = {
   'screen.firstFire.banzaiOverOthers':
     'Banzai-Impuls vorbei: Du darfst auf jede der Banzai-Einheiten feuern (SK4 8.1.8.6), ein Hexfeld nach dem anderen. Jetzt {hex}; um zuerst auf {hexes} zu feuern, erkläre deine Schützen und mach einen Rechtsklick auf dieses Hexfeld. Passe, wenn du hier fertig bist.',
   'screen.firstFire.ending':
-    'Feindliche Einheiten haben in {hex} mit verbleibender Bewegung angehalten: deine letzte Gelegenheit, dort auf sie zu feuern, bevor sich eine andere Einheit bewegt (SK1 3.3.1). Wähle deine Schützen (Umschalt-Klick auf Hexfelder, Einheiten anhaken), dann Rechtsklick auf den Stapel (oder darauf gedrückt halten): {fire} Oder passe.',
+    'Feindliche Einheiten haben in {hex} mit verbleibender Bewegung angehalten: deine letzte Gelegenheit, dort auf sie zu feuern, bevor sich eine andere Einheit bewegt ({rule}). Wähle deine Schützen (Umschalt-Klick auf Hexfelder, Einheiten anhaken), dann Rechtsklick auf den Stapel (oder darauf gedrückt halten): {fire} Oder passe.',
   'screen.firstFire.select':
     'Wähle deine Schützen (Umschalt-Klick auf Hexfelder, Einheiten anhaken), dann Rechtsklick auf den sich bewegenden Stapel (oder darauf gedrückt halten): {fire} Oder passe und lass sie weiterziehen.',
   'screen.firstFire.fire': 'Feuer!',
   'screen.firstFire.motionHint':
-    'Oder ein Vehicle darf statt zu feuern Motion versuchen (SK4 3.3.2.1): dr ≤ der MP, die der Bewegende in seiner LOS verbraucht hat, versetzt es in Motion und lässt es seine Ausrichtung ändern.',
+    'Oder ein Vehicle darf statt zu feuern Motion versuchen ({rule}): dr ≤ der MP, die der Bewegende in seiner LOS verbraucht hat, versetzt es in Motion und lässt es seine Ausrichtung ändern.',
   'screen.firstFire.motionAttempt': 'Motion-Versuch: {vehicle} {arrow} dr ≤ {mp}',
   'screen.firstFire.rofChoice':
-    '{weapons} behielt ROF: Feuere erneut (bleibt unmarkiert) oder gib die ROF auf, um stattdessen die Residual FP des Angriffs in {hex} zu hinterlassen (SK1 3.3.1). Passen behält sie.',
+    '{weapons} behielt ROF: Sie bleibt unmarkiert und darf erneut feuern, in {hex} so oft, wie dort MF ausgegeben wurden, dann bei jedem neuen MF, oder gib die ROF auf, um stattdessen die Residual FP des Angriffs in {hex} zu hinterlassen ({rule}). Passen behält sie.',
   'screen.list.and': '{list} und {last}',
   'screen.beneath.enter': '{hex} betreten',
   'screen.beneath.enterMf': '{hex} betreten ({mf} MF)',
@@ -759,7 +759,7 @@ export const screen = {
   'screen.routWheel.withLeaderHint':
     'Der Leader flieht mit: Sein DRM hilft beim Interdiction-MC, aber er stirbt, wenn dieser misslingt',
   'screen.routWheel.withLeaderWoundedHint':
-    'Der Leader flieht mit: Sein DRM hilft beim Interdiction-MC, aber er stirbt, wenn dieser misslingt; er ist verwundet, also fliehen beide nur so weit, wie seine drei MF reichen (SK1 3.6)',
+    'Der Leader flieht mit: Sein DRM hilft beim Interdiction-MC, aber er stirbt, wenn dieser misslingt; er ist verwundet, also fliehen beide nur so weit, wie seine drei MF reichen ({rule})',
   'screen.routWheel.withLeaderShortHint':
     'Der Leader flieht mit: Sein DRM hilft beim Interdiction-MC, aber er stirbt, wenn dieser misslingt; seine SW (oder eine Verwundung) kosten ihn MF, und beide fliehen nur so weit, wie seine MF reichen (ASLRB A10.711, A4.42, A17.2)',
   'screen.routWheel.withLeaderBarred': 'Mit {leader} fliehen',
@@ -770,7 +770,7 @@ export const screen = {
   'screen.routWheel.lowCrawlHint': 'Klicken-zum-Fliehen verwendet Low Crawl',
   'screen.routWheel.select': 'Zum Fliehen wählen',
   'screen.routWheel.selectHint':
-    'Wähle die erste gebrochene Einheit hier und einen Leader, der mitgeht (SK1 3.6: Einheiten fliehen einzeln)',
+    'Wähle die erste gebrochene Einheit hier und einen Leader, der mitgeht ({rule}: Einheiten fliehen einzeln)',
   'screen.loc.cave': 'die Höhle in {hex}',
   'screen.loc.connection': 'die Connection Location',
   'screen.loc.pillbox': 'die Pillbox',
@@ -819,7 +819,7 @@ export const screen = {
   'screen.gun.cancel': 'Schuss abbrechen',
   'screen.bff.fireMgs': 'MGs auf dieses Hexfeld feuern',
   'screen.bff.fireMgsHint':
-    'Halbe FP in der MPh, ein Viertel solange nicht angehalten; jedes MG, dessen Schussfeld das Ziel verfehlt, bleibt stumm (SK4 3.3.2.2, 7.8)',
+    'Halbe FP in der MPh, ein Viertel solange nicht angehalten; jedes MG, dessen Schussfeld das Ziel verfehlt, bleibt stumm ({rule})',
   'screen.bff.cancel': 'MG-Feuer abbrechen',
   'screen.bff.group': 'Bounding First Fire…',
   'screen.bff.groupHint':
@@ -951,7 +951,7 @@ export const screen = {
   'screen.vehicleSetup.vcaHint': 'Vehicle-Schussfeld: {spine} · wähle eine Hexecke auf der Karte',
   'screen.vehicleSetup.tcaHint': 'Turm-Schussfeld: {spine} · wähle eine Hexecke auf der Karte',
   'screen.vehicleSetup.ceHint':
-    'CE: Die Crew sieht und feuert besser (kein +1 BU To Hit, Straßenrate ½ MP), kann aber getroffen werden (+2 DRM); BU: sicher vor Feuer, außer wie das AFV selbst (SK4 7.7)',
+    'CE: Die Crew sieht und feuert besser (kein +1 BU To Hit, Straßenrate ½ MP), kann aber getroffen werden (+2 DRM); BU: sicher vor Feuer, außer wie das AFV selbst ({rule})',
   'screen.vehicleSetup.notDugIn': 'nicht eingegraben',
   'screen.vehicleSetup.digIn': 'Eingraben',
   'screen.vehicleSetup.digInHint':
@@ -979,7 +979,7 @@ export const screen = {
   'screen.vehicleMove.bogHint':
     'Ein Versuch, Bog zu beseitigen: farbiger Würfel × weißer Würfel MP zum Starten; farbiger Würfel 5 Mired, 6 Immobilized (SK4 7.6)',
   'screen.vehicleMove.redMpHint':
-    'Rote MP: ein Mechanical-Reliability-DR bei jedem Start (SK4 3.3.2)',
+    'Rote MP: ein Mechanical-Reliability-DR bei jedem Start ({rule})',
   'screen.vehicleMove.startHint':
     'Dann klicke auf ein grünes Hexfeld voraus; drehe die Wanne, um anderswohin zu fahren',
   'screen.vehicleMove.stayPut': 'stehen bleiben (keine Start-MP)',
@@ -1042,7 +1042,7 @@ export const screen = {
   'screen.vehicleMove.stopHint':
     'Ein angehaltenes Vehicle darf Delay nutzen und startet für 1 MP erneut',
   'screen.vehicleMove.delayHint':
-    'MP im Stand verbrauchen: eine Defensive-First-Fire-Gelegenheit für das ganze Delay; die MP zählen für den Bounding-First-Fire-DRM (SK4 3.3.2.2). S verzögert 1 MP; die Seitenleiste nimmt jede Anzahl.',
+    'MP im Stand verbrauchen: eine Defensive-First-Fire-Gelegenheit für das ganze Delay; die MP zählen für den Bounding-First-Fire-DRM ({rule}). S verzögert 1 MP; die Seitenleiste nimmt jede Anzahl.',
   'screen.vehicleMove.delay': 'Delay…',
   'screen.vehicleMove.delayMp': '{n} MP',
   'screen.vehicleMove.delayMpHint': 'Hier {n} MP Delay ({left} übrig)',
@@ -1182,7 +1182,7 @@ export const screen = {
   'screen.placeDc.none': 'Kein benachbartes Hexfeld, in das die DC gelegt werden darf',
   'screen.placeDc.label': 'DC platzieren…',
   'screen.placeDc.hint':
-    'Dann klicke auf ein bernsteinfarbenes Hexfeld: ein benachbartes Hexfeld, auch vom Gegner gehaltene. Das Platzieren kostet die MF, die das Betreten kosten würde, verbraucht in diesem Hexfeld; platziere sie also, bevor die MF des Stapels aufgebraucht sind oder er seine Bewegung beendet (SK1 4.3; ein feindliches AFV dort ist das Ziel: zuerst ein PAATC, SK4 4.3)',
+    'Dann klicke auf ein bernsteinfarbenes Hexfeld: ein benachbartes Hexfeld, auch vom Gegner gehaltene. Das Platzieren kostet die MF, die das Betreten kosten würde, verbraucht in diesem Hexfeld; platziere sie also, bevor die MF des Stapels aufgebraucht sind oder er seine Bewegung beendet ({rule}; ein feindliches AFV dort ist das Ziel: zuerst ein PAATC, {ruleAfv})',
   'screen.locTask.where': ' (Level {level})',
   'screen.locTask.labelWhere': '{label}{where}',
   'screen.kindle.notBurnable': '{terrain} ist kein Burnable Terrain (ASLRB B25.1)',
@@ -1237,7 +1237,7 @@ export const screen = {
     'Das AFV vorab bestimmen: ein To-Kill-Wurf auf der HE-&-Flammen-Tabelle (TK 8, ½ auf 2 Hexfelder, +1 CE, +2 Open-Topped), Panzerung ignoriert; bei oder unter dem TK wird es zerstört (ASLRB C7.5), sonst erleidet eine CE-Crew einen Kollateralangriff (SK4 4.2, 7.12)',
   'screen.fireWheel.ftAt': 'Flammenwerfer auf {vehicle}',
   'screen.fireWheel.ftHexHint':
-    'Ein IFT-Angriff auf das Hexfeld: Er schadet nie einem zugeknöpften AFV, nur einer CE-Crew (SK4 4.2, 7.7)',
+    'Ein IFT-Angriff auf das Hexfeld: Er schadet nie einem zugeknöpften AFV, nur einer CE-Crew ({rule})',
   'screen.fireWheel.atHexHint': 'Das erklärte Feuer gegen dieses Hexfeld abhandeln',
   'screen.fireWheel.atPillbox': 'Auf die Pillbox feuern',
   'screen.fireWheel.atPillboxUnknown': 'Auf die Pillbox feuern (Inhalt unbekannt)',
@@ -1253,7 +1253,7 @@ export const screen = {
   'screen.fireWheel.fireHint': 'Diese Einheiten als feuernd markieren, dann das Ziel wählen',
   'screen.fireWheel.rofAgain': '{weapons} erneut feuern (ROF)',
   'screen.fireWheel.rofHint':
-    'Nur die Waffe, mit der behaltenen Rate of Fire; ein Leader, der sie geleitet hat, darf sie erneut leiten (SK4 1.2.3)',
+    'Nur die Waffe, mit der behaltenen Rate of Fire; ein Leader, der sie geleitet hat, darf sie erneut leiten ({rule})',
   'screen.fireWheel.ftPinned': 'Eine pinned Einheit kann keinen FT abfeuern ({rule})',
   'screen.fireWheel.ftBy': 'Flammenwerfer feuern ({unit})',
   'screen.fireWheel.ft': 'Flammenwerfer feuern',
@@ -1309,9 +1309,9 @@ export const screen = {
   'screen.reaction.ccvLeader': '{ccv} (+1 für den Leader)',
   'screen.reaction.ccvLeaderFired': '{ccv} (+1 für den Leader) −1 (bereits gefeuert)',
   'screen.reaction.withHint':
-    'Ein gemeinsamer Angriff: zuerst PAATC für den {kind}, dann CCV {ccv}: DR < CCV zerstört das Vehicle, = Immobilized; +2 solange es Non-Stopped ist, −1 bei CE. Beide werden als gefeuert markiert (SK4 3.3.4, 3.8)',
+    'Ein gemeinsamer Angriff: zuerst PAATC für den {kind}, dann CCV {ccv}: DR < CCV zerstört das Vehicle, = Immobilized; +2 solange es Non-Stopped ist, −1 bei CE. Beide werden als gefeuert markiert ({rule})',
   'screen.reaction.withHintLead':
-    'Ein gemeinsamer Angriff: zuerst PAATC für den {kind}, dann CCV {ccv}, Leadership {lead}: DR < CCV zerstört das Vehicle, = Immobilized; +2 solange es Non-Stopped ist, −1 bei CE. Beide werden als gefeuert markiert (SK4 3.3.4, 3.8)',
+    'Ein gemeinsamer Angriff: zuerst PAATC für den {kind}, dann CCV {ccv}, Leadership {lead}: DR < CCV zerstört das Vehicle, = Immobilized; +2 solange es Non-Stopped ist, −1 bei CE. Beide werden als gefeuert markiert ({rule})',
   'screen.pfWay.notFirePhase': 'Keine Feuerphase',
   'screen.pfWay.vehicleNoBackblast': 'Auf ein Vehicle · +2 To Hit (kein Backblast)',
   'screen.pfWay.vehicleBackblast': 'Auf ein Vehicle · Backblast in Kauf nehmen',
@@ -1424,7 +1424,7 @@ export const screen = {
   'screen.motionFacing.doneHint':
     'Diese Ausrichtung behalten und zum Defensive First Fire zurückkehren',
   'screen.motionFacing.hint':
-    '{vehicle} ist in Motion und darf Wanne und Turm jetzt beliebig ausrichten (SK4 3.3.2.1): Rechtsklick darauf, um für beide eine Hexecke zu wählen, oder Q/E für die Wanne und A/D für den Turm. In Wald oder Gebäude erfordert die erste Wannendrehung einen Bog Check.',
+    '{vehicle} ist in Motion und darf Wanne und Turm jetzt beliebig ausrichten ({rule}): Rechtsklick darauf, um für beide eine Hexecke zu wählen, oder Q/E für die Wanne und A/D für den Turm. In Wald oder Gebäude erfordert die erste Wannendrehung einen Bog Check.',
   'screen.routWire.lowCrawl': 'Low Crawl unter den Stacheldraht',
   'screen.routWire.withLeaders': 'Stacheldraht-Ausgangs-dr, dann Flucht mit {leaders}',
   'screen.routWire.alone': 'Stacheldraht-Ausgangs-dr, dann Flucht',
@@ -1761,7 +1761,7 @@ export const screen = {
   'screen.routAsk.warnIn':
     '{unit} würde ihre Flucht in {hex} beenden: von dort käme sie nicht weiter, und {hex} liegt neben {enemy} in {enemyHex}.',
   'screen.routAsk.rule':
-    'Eine gebrochene Einheit, die die Rout Phase neben einer nicht gebrochenen Known Enemy Unit beendet, wird wegen Failure to Rout eliminiert (SK1 3.6).',
+    'Eine gebrochene Einheit, die die Rout Phase neben einer nicht gebrochenen Known Enemy Unit beendet, wird wegen Failure to Rout eliminiert ({rule}).',
   'screen.routAsk.confirm': 'Dorthin fliehen und eliminiert werden',
   'screen.endAsk.offBoard': 'außerhalb der Karte',
   'screen.endAsk.anyway': 'Trotzdem: {label}',
@@ -1798,9 +1798,9 @@ export const screen = {
   'screen.panel.watching': 'Du schaust dieser Partie zu.',
   'screen.panel.theyAct': 'Der Spielplan aktualisiert sich, sobald sie handeln.',
   'screen.panel.nowMoving':
-    'Jetzt in Bewegung: {units} in {hex}, die dort warteten, als sich der Stapel teilte, mit ihren verbleibenden MF (SK1 3.3). Klicke ein Hexfeld an, um sie weiterzubewegen; Bewegung beenden stoppt sie für diese Phase.',
+    'Jetzt in Bewegung: {units} in {hex}, die dort warteten, als sich der Stapel teilte, mit ihren verbleibenden MF ({rule}). Klicke ein Hexfeld an, um sie weiterzubewegen; Bewegung beenden stoppt sie für diese Phase.',
   'screen.panel.goingOn':
-    'Nur {units} ziehen weiter: der nächste Schritt nimmt sie mit, und {waiting} warten in {hex}, um danach mit ihren verbleibenden MF zu ziehen (SK1 3.3). Hake jede Einheit an, um den Stapel zusammenzuhalten.',
+    'Nur {units} ziehen weiter: der nächste Schritt nimmt sie mit, und {waiting} warten in {hex}, um danach mit ihren verbleibenden MF zu ziehen ({rule}). Hake jede Einheit an, um den Stapel zusammenzuhalten.',
   'screen.hwDraft.title': 'Menschenwelle',
   'screen.hwDraft.hint':
     '{leader} führt. Klicke deine Hexfelder auf der Karte an, um ihre Einheiten anzuhaken (eine Kette von drei oder mehr angrenzenden Hexfeldern, im Schnitt zwei MMC pro Hexfeld), ein gegnerisches Hexfeld als Ziel (eine Einheit muss es innerhalb von 8 Hexfeldern sehen), dann einen HW-Direction-Spielstein für die Hex Grain. Sage sie am Rad des Leaders an (ASLRB A25.23, A25.231).',
@@ -1855,7 +1855,7 @@ export const screen = {
     '{leader}: 2W6 +1 gegen seine Moral; darüber ist er für diesen Spielerzug pinned.',
   'screen.leaderPtc.take': '1PTC ablegen',
   'screen.acq.hint':
-    'Die Einheiten, die {gun} erfasst hatte, haben sich getrennt. Behalte den Acquired-Target-Spielstein auf einer von ihnen (SK4 6.10): klicke ein bernsteinfarbenes Hexfeld an oder wähle hier. Die anderen sind nicht mehr erfasst.',
+    'Die Einheiten, die {gun} erfasst hatte, haben sich getrennt. Behalte den Acquired-Target-Spielstein auf einer von ihnen ({rule}): klicke ein bernsteinfarbenes Hexfeld an oder wähle hier. Die anderen sind nicht mehr erfasst.',
   'screen.acq.keep': 'In {hex} behalten: {units}',
   'screen.czRtph.hint': {
     one: 'Vor dem gegnerischen Fluchtschritt: {units} sieht eine gebrochene gegnerische Einheit. Eine verdeckte Einheit wird in der Rout Phase ignoriert (SK4 8.3.4): lege das "?" jetzt ab, um eine Known Enemy Unit zu sein (DM, erzwungene Flucht, Interdiction), oder behalte es.',
@@ -2142,13 +2142,13 @@ export const screen = {
   'screen.dcPending.breachVehicle':
     '{placer} platziert eine DC, um von {loc} aus eine Breach in {hex} zu erzeugen, gegen {vehicle}.',
   'screen.dcPending.rule':
-    'Sie wird nur platziert, wenn der Platzierende nach deinem Defensive First Fire noch nicht gebrochen und nicht pinned ist (SK4 4.3): feuere jetzt auf ihn, um es zu verhindern.',
+    'Sie wird nur platziert, wenn der Platzierende nach deinem Defensive First Fire noch nicht gebrochen und nicht pinned ist ({rule}): feuere jetzt auf ihn, um es zu verhindern.',
   'screen.fireLane.hint':
     'Fire Lane des {mg} platzieren: zeige auf ein umrandetes Hexfeld auf einer beleuchteten Grain, um seine FP zu sehen, klicke zum Wählen (L/R wählt die Seite einer Alternate Hex Grain), dann ✓ Platzieren auf der Karte. Rechtsklick oder Esc bricht ab (ASLRB A9.22, A9.221).',
   'screen.rofResidual.hint':
-    '{weapons} hat ihren Rate of Fire behalten, und in {hex} gibt es nichts mehr zu beschießen. Behalte den ROF (die Waffe bleibt unmarkiert und darf in dieser Phase erneut feuern) oder verzichte darauf, um die Residual FP des Angriffs dort für die nächste eintretende Einheit zu hinterlassen (SK1 3.3.1).',
+    '{weapons} hat ihren Rate of Fire behalten, und in {hex} gibt es nichts mehr zu beschießen. Behalte den ROF (die Waffe bleibt unmarkiert und darf in dieser Phase erneut feuern) oder verzichte darauf, um die Residual FP des Angriffs dort für die nächste eintretende Einheit zu hinterlassen ({rule}).',
   'screen.rofResidual.hintYours':
-    'Deine Waffe hat ihren Rate of Fire behalten, und in {hex} gibt es nichts mehr zu beschießen. Behalte den ROF (die Waffe bleibt unmarkiert und darf in dieser Phase erneut feuern) oder verzichte darauf, um die Residual FP des Angriffs dort für die nächste eintretende Einheit zu hinterlassen (SK1 3.3.1).',
+    'Deine Waffe hat ihren Rate of Fire behalten, und in {hex} gibt es nichts mehr zu beschießen. Behalte den ROF (die Waffe bleibt unmarkiert und darf in dieser Phase erneut feuern) oder verzichte darauf, um die Residual FP des Angriffs dort für die nächste eintretende Einheit zu hinterlassen ({rule}).',
   'screen.pfPanel.title': 'Panzerfaust',
   'screen.pfPanel.aimingAt': 'Ziel',
   'screen.pfPanel.aimVehicle': 'ein Vehicle (HEAT To Kill 31)',
@@ -2208,7 +2208,7 @@ export const screen = {
   'screen.moveComposer.drive':
     'Klicke ein grünes Hexfeld voraus an, um weiterzufahren (innerhalb des Vehicle-Schussfelds).',
   'screen.moveComposer.enterHex':
-    'Wenn verfügbar, nutze {enterHex} oben, um ein Ziel zu wählen und beim Eintritt mehr als das Minimum auszugeben (SK4 3.3.2).',
+    'Wenn verfügbar, nutze {enterHex} oben, um ein Ziel zu wählen und beim Eintritt mehr als das Minimum auszugeben ({rule}).',
   'screen.moveComposer.turn':
     'Die {hull}-Griffe neben dem Vehicle drehen die Wanne (1 MP pro Hexecke) und die {turret}-Griffe den Turm (kostenlos); oder klicke ein benachbartes Hexfeld außerhalb des Schussfelds an, um die Wanne dorthin zu drehen, oder drücke {q}/{e} und {a}/{d}.',
   'screen.moveComposer.hullHandles': 'WANNE',
@@ -2220,17 +2220,17 @@ export const screen = {
   'screen.moveComposer.bff': 'Bounding First Fire',
   'screen.moveComposer.endTheMove': 'die Bewegung zu beenden',
   'screen.moveComposer.delayHow':
-    'Gestoppt darf es beliebig viele MP am Stück als {delay} ausgeben ({s} für 1 MP, oder die Delay-Zeile oben); ein Vehicle, das nie stoppt, endet in Motion (SK4 3.3.2).',
+    'Gestoppt darf es beliebig viele MP am Stück als {delay} ausgeben ({s} für 1 MP, oder die Delay-Zeile oben); ein Vehicle, das nie stoppt, endet in Motion ({rule}).',
   'screen.moveComposer.mode': 'Modus',
   'screen.moveComposer.assaultHint':
-    'SK1 3.3: höchstens ein Hexfeld, und die Bewegung darf nicht alle MF einer Einheit verbrauchen; kein FFNAM gegen sie',
+    '{rule}: höchstens ein Hexfeld, und die Bewegung darf nicht alle MF einer Einheit verbrauchen; kein FFNAM gegen sie',
   'screen.moveComposer.doubleTimeHint':
-    'SK1 3.3: +2 MF; die Einheiten sind ab Beginn der Bewegung CX',
+    '{rule}: +2 MF; die Einheiten sind ab Beginn der Bewegung CX',
   'screen.moveComposer.assault': 'Assault Movement (1 Hex, 1 MF behalten)',
   'screen.moveComposer.doubleTime': 'Double Time (+2 MF, CX)',
   'screen.moveComposer.mfLeft': 'MF übrig',
   'screen.moveComposer.roadBonus':
-    '(+1 für einen Straßenschritt: jede bisherige Hexseite ist Straße, SK1 1.1.1)',
+    '(+1 für einen Straßenschritt: jede bisherige Hexseite ist Straße, {rule})',
   'screen.moveComposer.smoke': 'Smoke',
   'screen.moveComposer.smokeNotTried': 'noch nicht versucht',
   'screen.moveComposer.smokeTried': 'versucht (einmal pro Einheit und MPh)',
@@ -2273,10 +2273,10 @@ export const screen = {
   'screen.moveComposer.endItsMove': 'seine Bewegung zu beenden',
   'screen.manhandle.push': 'Die Gun nach {hex} schieben',
   'screen.manhandle.pushHint':
-    'Die Gun behält ihr Schussfeld. Doppelte MF, ein DR gegen ihre M# (SK4 6.5)',
+    'Die Gun behält ihr Schussfeld. Doppelte MF, ein DR gegen ihre M# ({rule})',
   'screen.manhandle.pushTurn': 'Die Gun nach {hex} schieben und drehen',
   'screen.manhandle.pushTurnHint':
-    'Wähle ihr neues Schussfeld am Ring, dann wird geschoben: die Gun dreht sich nur, wenn das Schieben gelingt (SK4 6.5)',
+    'Wähle ihr neues Schussfeld am Ring, dann wird geschoben: die Gun dreht sich nur, wenn das Schieben gelingt ({rule})',
   'screen.manhandle.turnNote':
     'sie in dieser Ausrichtung nach {hex} schieben, wenn das Schieben gelingt',
   'screen.moveComposer.everyPush': 'Jedes Schieben hier: {drms}.',
@@ -2319,7 +2319,7 @@ export const screen = {
   'screen.routComposer.refigured':
     'Ihr Ziel wird von hier aus neu bestimmt (ASLRB A10.51; das Protokoll sagt, warum): bestimme das neue, ein beleuchtetes Hexfeld auf der Karte (eine Gebäudeebene über ihren Griff) oder über ihr Rad.',
   'screen.routComposer.mayStop':
-    'Sie darf ihre Flucht hier beenden oder direkt in ein anderes Gebäude- oder Waldhexfeld weiterziehen (SK1 3.6).',
+    'Sie darf ihre Flucht hier beenden oder direkt in ein anderes Gebäude- oder Waldhexfeld weiterziehen ({rule}).',
   'screen.routComposer.stopWhy':
     '{why}. Klicke ein bernsteinfarbenes Hexfeld an, um weiterzufliehen.',
   'screen.routComposer.notReachedEnds':
@@ -2336,7 +2336,7 @@ export const screen = {
     'Mit {must} markierte Einheiten müssen fliehen (rot auf der Karte). Klicke eine gebrochene Einheit und dann ein bernsteinfarbenes Hexfeld an, um sie Hexfeld für Hexfeld zu bewegen, oder Rechtsklick auf ihr Hexfeld. Sie muss das nächste Gebäude oder den nächsten Wald ansteuern (markiert mit FLUCHTZIEL): den Weg dorthin wählst du. Zeige auf ein Hexfeld, um zu sehen, warum es gesperrt ist.',
   'screen.routComposer.mustRout': 'muss fliehen',
   'screen.routComposer.oneAtATime':
-    '{title} (SK1 3.6; nur ein Leader darf mit einer mitgehen): die erste ausgewählte, die in das angeklickte Hexfeld ziehen kann, bricht auf, und die anderen warten, bis ihre Flucht vorbei ist.',
+    '{title} ({rule}; nur ein Leader darf mit einer mitgehen): die erste ausgewählte, die in das angeklickte Hexfeld ziehen kann, bricht auf, und die anderen warten, bis ihre Flucht vorbei ist.',
   'screen.routComposer.oneAtATimeTitle': 'Gebrochene Einheiten fliehen einzeln',
   'screen.routComposer.done': 'fertig',
   'screen.routComposer.notOver': 'flüchtend — noch nicht vorbei',
@@ -2345,11 +2345,11 @@ export const screen = {
   'screen.routComposer.staysMelee': 'bleibt — im Handgemenge',
   'screen.routComposer.mayRout': 'darf fliehen',
   'screen.routComposer.escortHint':
-    'Ein Good-Order-Leader darf mit der Einheit fliehen: sein DRM hilft beim Interdiction-Moraltest, aber er stirbt, wenn dieser misslingt (SK1 3.6)',
+    'Ein Good-Order-Leader darf mit der Einheit fliehen: sein DRM hilft beim Interdiction-Moraltest, aber er stirbt, wenn dieser misslingt ({rule})',
   'screen.routComposer.goesAlong': '{leader} geht mit',
   'screen.routComposer.noBroken': 'Keine gebrochenen Einheiten',
   'screen.routComposer.lowCrawlHint':
-    'Eine Flucht um ein Hexfeld, die die gesamten MF verbraucht und nicht interdicted werden kann; sie muss trotzdem das nächste Gebäude oder den nächsten Wald ansteuern (SK1 3.6)',
+    'Eine Flucht um ein Hexfeld, die die gesamten MF verbraucht und nicht interdicted werden kann; sie muss trotzdem das nächste Gebäude oder den nächsten Wald ansteuern ({rule})',
   'screen.routComposer.lowCrawl': 'Low Crawl',
   'screen.routComposer.lowCrawlOn':
     '— ein Klick auf ein bernsteinfarbenes Hexfeld macht dorthin einen Low Crawl',
@@ -2366,9 +2366,9 @@ export const screen = {
   'screen.ccComposer.arrange':
     'Vor dem Nahkampf in {hex} darfst du in der Leiste einen Leader auf einen deiner Squads ziehen: er greift mit der Einheit an und verteidigt mit ihr, mit der er gestapelt ist.',
   'screen.ccComposer.declare':
-    'Ziehe deine Einheiten und ihre Ziele in der Leiste zu Angriffsgruppen und lege sie dann fest. Jede Einheit greift einmal an und wird einmal angegriffen (SK1 3.8).',
+    'Ziehe deine Einheiten und ihre Ziele in der Leiste zu Angriffsgruppen und lege sie dann fest. Jede Einheit greift einmal an und wird einmal angegriffen ({rule}).',
   'screen.ccComposer.declareOvr':
-    '{title}, in der MPh: Ziehe deine Einheiten und ihre Ziele in der Leiste zu Angriffsgruppen und lege sie dann fest. Jede Einheit greift einmal an und wird einmal angegriffen (SK1 3.8).',
+    '{title}, in der MPh: Ziehe deine Einheiten und ihre Ziele in der Leiste zu Angriffsgruppen und lege sie dann fest. Jede Einheit greift einmal an und wird einmal angegriffen ({rule}).',
   'screen.ccComposer.ovrTitle': 'Infanterie-Overrun-CC (A4.152)',
   'screen.endHint.press': 'Drücke {label} in der oberen Leiste.',
   'screen.fortList.locations': {

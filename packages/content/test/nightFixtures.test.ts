@@ -4,7 +4,7 @@ import { IR_MORTAR_ACTION, OBA_CONTACT_ACTION, PLANE_SIGHT_ACTION, isNight, mort
 import { ASL_TESTBED_BARRAGE_SCENARIO, ASL_TESTBED_NIGHT_SCENARIO, fixtureActions, fixturesFor, newGame } from '../src';
 
 /*
- * T27N Full ASL Test Bed: Artillery at Night (ASLRB E1, E1.93, C8.7) and T27C's Observation Plane (E7.6): their fixtures
+ * TB27N Full ASL Test Bed: Artillery at Night (ASLRB E1, E1.93, C8.7) and TB27C's Observation Plane (E7.6): their fixtures
  * are built as the app builds them, and the IR and plane entries are open where the fixtures say.
  */
 type Bed = { engine: Engine; s: GameState };
@@ -15,7 +15,7 @@ const build = (sc: typeof ASL_TESTBED_NIGHT_SCENARIO, id: string, seed = 'fixtur
   return { engine: g.engine, s };
 };
 
-describe('T27N: the test bed', () => {
+describe('TB27N: the test bed', () => {
   it('night at Base NVR 3, the German 81mm battery with IR, a Russian 82mm mortar with IR', () => {
     const sc = ASL_TESTBED_NIGHT_SCENARIO;
     expect(sc.ssr.find((r) => r.module === 'night')!.params).toEqual({ baseNvr: 3 });
@@ -42,7 +42,7 @@ describe('T27N: the test bed', () => {
   });
 });
 
-describe('T27C: the Observation Plane', () => {
+describe('TB27C: the Observation Plane', () => {
   it('plane-sight: the Sighting TC is offered at the start of the German PFPh; Contact waits for it', () => {
     const b = build(ASL_TESTBED_BARRAGE_SCENARIO, 'plane-sight');
     expect([b.s.phase, b.s.attacker, b.s.turn]).toEqual(['PFPh', 'ge', 1]);

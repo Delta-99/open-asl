@@ -1,5 +1,5 @@
 import type { QueryEnv } from '@asl/engine';
-import { PHASE_NAME, achieved, casualtyVp, clearAreasTally, controlState, cvpGoal, exitVp, hasUnitsLeft, hexName, hexNamer, squadEquivalentsLost, statics, vpTally, type ScenarioDef, type VictoryCondition } from '@asl/rules';
+import { PHASE_NAME, achieved, casualtyVp, clearAreasTally, controlHexHolder, controlState, cvpGoal, exitVp, hasUnitsLeft, hexName, hexNamer, squadEquivalentsLost, statics, vpTally, type ScenarioDef, type VictoryCondition } from '@asl/rules';
 import type { AarVictory, AarVictoryItem } from '@asl/platform';
 
 /*
@@ -55,8 +55,9 @@ export function standing(env: QueryEnv, scenario: ScenarioDef, vc: VictoryCondit
       return { have: items.filter((i) => i.holder === vc.side).length, need: vc.moreThanEnemy ? Math.max(vc.atLeast, theirs + 1) : vc.atLeast, items };
     }
     case 'controlHexes': {
-      const held = vc.hexes.filter((h) => ctl.hexes[map.hex(h)?.id ?? h] === vc.side);
-      const items = vc.hexes.length <= 12 ? vc.hexes.map((h) => ({ label: hexName(env, h), holder: ctl.hexes[map.hex(h)?.id ?? h] ?? null })) : [];
+      // As the condition counts a hex: nobody's in a Melee (B), every building Location of it with `allLocations` (D).
+      const held = vc.hexes.filter((h) => controlHexHolder(env, vc, h) === vc.side);
+      const items = vc.hexes.length <= 12 ? vc.hexes.map((h) => ({ label: hexName(env, h), holder: controlHexHolder(env, vc, h) })) : [];
       return { have: held.length, need: vc.atLeast, items };
     }
     case 'eliminateCvp': {
@@ -94,7 +95,7 @@ export function conditionText(env: QueryEnv, scenario: ScenarioDef, vc: VictoryC
       return `Control ${vc.atLeast >= names.length ? `buildings ${list(names)}` : `${vc.atLeast} of buildings ${list(names)}`}${vc.immediate ? '' : ' at game end'}`;
     }
     case 'controlHexes':
-      return `Control ${vc.atLeast >= vc.hexes.length ? 'all' : `≥ ${vc.atLeast}`} of ${vc.hexesLabel ? `the ${vc.hexes.length} ${vc.hexesLabel}` : vc.hexes.length > 12 ? `${vc.hexes.length} hexes` : list(vc.hexes.map(hexNamer(env)))}${vc.immediate ? '' : vc.atEndOfTurn ? ` at the end of Turn ${vc.atEndOfTurn}` : ' at game end'}`;
+      return `Control ${vc.allLocations ? 'every Location of ' : ''}${vc.atLeast >= vc.hexes.length ? 'all' : `≥ ${vc.atLeast}`} of ${vc.hexesLabel ? `the ${vc.hexes.length} ${vc.hexesLabel}` : vc.hexes.length > 12 ? `${vc.hexes.length} hexes` : list(vc.hexes.map(hexNamer(env)))}${vc.immediate ? '' : vc.atEndOfTurn ? ` at the end of Turn ${vc.atEndOfTurn}` : ' at game end'}`;
     case 'eliminateCvp':
       return `Eliminate ${cvpGoal(env, vc)} CVP of ${plural(sideName(scenario, other))}${vc.immediate ? '' : ' by game end'}`;
     case 'cvpBelow':
@@ -132,6 +133,20 @@ export function conditionText(env: QueryEnv, scenario: ScenarioDef, vc: VictoryC
     case 'all':
     case 'any':
       return leaves([vc]).map((c) => conditionText(env, scenario, c)).join(vc.kind === 'all' ? ' and ' : ' or ');
+    case 'controlSwing':
+      return `Control ${vc.margin} more of ${vc.takenLabel ?? `the buildings the ${plural(sideName(scenario, other))} held`} than the ${plural(sideName(scenario, other))} take of ${vc.heldLabel ?? 'their own'} at game end`;
+    case 'squadRatio':
+      return `Outnumber the ${plural(sideName(scenario, other))} ${vc.ratio}:1 in unbroken ${vc.measure === 'squads' ? 'squads' : 'squad equivalents'} at game end`;
+    case 'cvpLead':
+      return `Amass ${vc.margin} CVP more than the ${plural(sideName(scenario, other))}${vc.immediate ? '' : ' by game end'}`;
+    case 'roadPath':
+      return `Clear a road path from ${vc.fromLabel ?? 'one end'} to ${vc.toLabel ?? 'the other'} of Good Order ${sideName(scenario, other)} MMC at game end`;
+    case 'exitAfv':
+      return `Exit ${vc.atLeast} AFV with functioning MA off the ${{ N: 'north', E: 'east', S: 'south', W: 'west' }[vc.edge] ?? vc.edge} edge${vc.noEnemyMobileAfvIn ? ` with no mobile ${sideName(scenario, other)} AFV on ${vc.boardLabel ?? 'the area'}` : ''}${vc.immediate ? '' : ' by game end'}`;
+    case 'afvVpRace':
+      return `Score more AFV VP than the ${plural(sideName(scenario, other))}`;
+    case 'gunsSilenced':
+      return `Silence every ${sideName(scenario, vc.of)} Gun`;
     case 'custom':
       return scenario.victoryText ?? 'Scenario victory conditions';
   }

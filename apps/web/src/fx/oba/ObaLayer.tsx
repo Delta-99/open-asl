@@ -15,7 +15,7 @@ import { RadioWaves } from './ObaBoardFx';
 import { drawBombardBeat, isBombardKind } from './Bombardment';
 import { batteryName, bombardAreaName } from './obaLabels';
 import { NIGHT_KINDS, clamp01, seg, wobble } from './obaTiming';
-import { EXTRA_MODES, drawExtraPick, extraPickOpen, extraPickPrompt, extraPickStep, irAction, irMethodsAt, pickSide, type ExtraPick } from './irPick';
+import { EXTRA_MODES, drawExtraPick, extraPickOpen, extraPickPrompt, extraPickStep, irAction, irMethodsAt, methodButton, methodText, pickSide, type ExtraPick } from './irPick';
 import { nightToast } from '../night/nightToast';
 import './oba.css';
 
@@ -193,7 +193,7 @@ export function ObaLayer({ env, paneRef, level, plays: allPlays, mySide, toClien
             <button
               key={m}
               className="primary ir-method"
-              title={m === 2 ? t('fx.night.ir.method2') : t('fx.night.ir.method3')}
+              title={methodText(extra, m)}
               onClick={() => {
                 const a = irAction(extra, extra.hex!, m);
                 setPick(null);
@@ -201,7 +201,7 @@ export function ObaLayer({ env, paneRef, level, plays: allPlays, mySide, toClien
                 run(a);
               }}
             >
-              {m === 2 ? t('fx.night.ir.method2Button') : t('fx.night.ir.method3Button')}
+              {methodButton(m)}
             </button>
           ))}
           <button className="ghost" onClick={() => setPick(null)} title={t('fx.oba.live.pickStopHint')}>

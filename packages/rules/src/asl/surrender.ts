@@ -353,7 +353,10 @@ export const aslSurrenderModule: RuleModule = {
       validate: (env, a, d) => freeIllegal(env, d.data as unknown as SurrenderDecisionData, a.unit),
       resolve(ctx, a, d) {
         freeAsUnarmed(ctx, a.unit);
-        goOn(ctx, d, false);
+        // Freed, it is out of this surrender: an SMC keeps its counter (A20.5 "An unarmed SMC must be noted on a side
+        // record"), so the counter alone would not tell it from the units still to be settled.
+        const data = d.data as unknown as SurrenderDecisionData;
+        goOn(ctx, { ...d, data: { ...data, units: data.units.filter((u) => u !== a.unit) } as unknown as Record<string, unknown> }, false);
       },
     });
     r.action<Action & { type: 'surrender.refuse' }>({
@@ -378,12 +381,13 @@ export const aslSurrenderModule: RuleModule = {
     });
 
     // A19.12 "during any phase": a Disrupted unit sharing a Location with a receiving enemy surrenders as soon as the game
-    // asks for a decision, before it is answered.
-    r.on({
+    // asks for a decision, before it is answered. Asked once the action that led to that decision has resolved: asked as
+    // the decision is pushed, the surrender would be buried under the decisions the rest of the action pushes after it
+    // (a Human Wave entering the Disrupted unit's Location re-asks the mover above it), and answered out of turn.
+    r.afterAction({
       id: 'asl.surrender.disruptedSame',
-      event: 'decision.pushed',
-      handler(ctx) {
-        if (ctx.state.result || ctx.state.phase === 'setup') return;
+      run(ctx) {
+        if (ctx.state.result || ctx.state.phase === 'setup' || !ctx.state.decisions.length) return;
         const top = ctx.state.decisions[ctx.state.decisions.length - 1];
         if (!top || ctx.state.decisions.some((x) => PRISONER_INTERRUPTS.includes(x.kind))) return;
         // A rout's failure beside a receiving unit: still there to surrender, else the Failure to Rout stands (A10.5).

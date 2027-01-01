@@ -56,7 +56,7 @@ const liveDrm = (trace: { id: string; suppressedBy?: unknown }[]) => trace.filte
 
 describe('Chapter D reach fixtures', () => {
   it(
-    'T29 states-immobile-bow-flank: the Immobile T-34\'s BMG is refused at the SPW entering from outside its VCA, its CMG is not (D8.5)',
+    'TB29 states-immobile-bow-flank: the Immobile T-34\'s BMG is refused at the SPW entering from outside its VCA, its CMG is not (D8.5)',
     () => {
       const { engine, s } = load('asl-testbed-motion', 'states-immobile-bow-flank');
       expect(s).toMatchObject({ phase: 'MPh', attacker: 'ge' });
@@ -75,7 +75,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29 states-scrounge-two-unarmed: either Unarmed squad may be named to be rearmed from the StuG wreck; the dr decides (D10.5, A20.551)',
+    'TB29 states-scrounge-two-unarmed: either Unarmed squad may be named to be rearmed from the StuG wreck; the dr decides (D10.5, A20.551)',
     () => {
       const { engine, s } = load('asl-testbed-motion', 'states-scrounge-two-unarmed');
       expect(s).toMatchObject({ phase: 'RPh', turn: 2, attacker: 'ge' });
@@ -96,7 +96,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29 states-aa-dfph: in the German DFPh the 4-6-7 that came in by Armored Assault keeps the Stopped PzKpfw IVH\'s +1 (D9.31)',
+    'TB29 states-aa-dfph: in the German DFPh the 4-6-7 that came in by Armored Assault keeps the Stopped PzKpfw IVH\'s +1 (D9.31)',
     () => {
       const { engine, s } = load('asl-testbed-motion', 'states-aa-dfph');
       expect(s).toMatchObject({ phase: 'DFPh', turn: 1, attacker: 'ge' });
@@ -115,7 +115,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29D cupola-fire-lane: the Armored Cupola\'s CMG may lay a Fire Lane at a squad walking up its hex grain (A9.22, D9.5)',
+    'TB29D cupola-fire-lane: the Armored Cupola\'s CMG may lay a Fire Lane at a squad walking up its hex grain (A9.22, D9.5)',
     () => {
       const { engine, s } = load('asl-testbed-motion-dug-in', 'cupola-fire-lane');
       expect(s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'ru' });
@@ -135,7 +135,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    "T29 states-al-halftrack-fg: the Armor Leader's -1 goes on his CE SPW's Fire Group with the 4-6-7, only when he directs it (D6.65, D3.44)",
+    "TB29 states-al-halftrack-fg: the Armor Leader's -1 goes on his CE SPW's Fire Group with the 4-6-7, only when he directs it (D6.65, D3.44)",
     () => {
       const { engine, s } = load('asl-testbed-motion', 'states-al-halftrack-fg');
       expect(s).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ge' });
@@ -157,7 +157,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29 states-smc-crew: the 8-1 beside the Abandoned SPW mans it as a lone SMC crew (D5.42, A21.22, D5.343)',
+    'TB29 states-smc-crew: the 8-1 beside the Abandoned SPW mans it as a lone SMC crew (D5.42, A21.22, D5.343)',
     () => {
       const { engine, s } = load('asl-testbed-motion', 'states-smc-crew');
       expect(s).toMatchObject({ phase: 'MPh', turn: 2, attacker: 'ge' });
@@ -173,7 +173,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29 states-cc-capture: the 4-4-7 beside the Abandoned SPW and its crew may attack either, or attempt to capture either (A21.2, A11.52)',
+    'TB29 states-cc-capture: the 4-4-7 beside the Abandoned SPW and its crew may attack either, or attempt to capture either (A21.2, A11.52)',
     () => {
       const { engine, s } = load('asl-testbed-motion', 'states-cc-capture');
       expect(engine.currentDecision(s)).toMatchObject({ kind: 'ccDeclare', owner: 'ru' });
@@ -189,7 +189,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29O ovr-open: after the PzKpfw IVH fires Bounding First Fire, its Overrun of u U1 is refused (D7.1, D7.13)',
+    'TB29O ovr-open: after the PzKpfw IVH fires Bounding First Fire, its Overrun of u U1 is refused (D7.1, D7.13)',
     () => {
       const { engine, s } = load('asl-testbed-motion-overrun', 'ovr-open');
       const tank = idOf(s, 'ge.pzivh', 'ge', 1);
@@ -205,7 +205,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29O ovr-no-gun: the T-34 overruns the German 4-6-7 in v X4; the German card holds no Gun, so no OVR Prevention window opens (C5.64)',
+    'TB29O ovr-no-gun: the T-34 overruns the German 4-6-7 in v X4; the German card holds no Gun, so no OVR Prevention window opens (C5.64)',
     () => {
       const { engine, s } = load('asl-testbed-motion-overrun', 'ovr-no-gun');
       expect(s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'ru' });
@@ -240,7 +240,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29O ovr-no-personnel: the PzKpfw IVH overruns the LMG left alone in u U1; it is destroyed and the OVR DR is for "no Personnel" (A9.74, D7.17)',
+    'TB29O ovr-no-personnel: the PzKpfw IVH overruns the LMG left alone in u U1; it is destroyed and the OVR DR is for "no Personnel" (A9.74, D7.17)',
     () => {
       const { engine, s } = load('asl-testbed-motion-overrun', 'ovr-no-personnel');
       expect(s).toMatchObject({ phase: 'MPh', attacker: 'ge' });
@@ -262,7 +262,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T26 smoke-sp: the M8\'s Smoke Pots are offered CE and refused once it Buttons Up (D13.33)',
+    'TB26 smoke-sp: the M8\'s Smoke Pots are offered CE and refused once it Buttons Up (D13.33)',
     () => {
       const { engine, s } = load('asl-testbed-ordnance', 'smoke-sp');
       const m8 = idOf(s, 'am.M8AC', 'am');
@@ -276,7 +276,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T26 hero-rider-squad: of the two Riders on the PzKpfw IVJ only the hero may fire its AAMG (A15.23)',
+    'TB26 hero-rider-squad: of the two Riders on the PzKpfw IVJ only the hero may fire its AAMG (A15.23)',
     () => {
       const { engine, s } = load('asl-testbed-ordnance', 'hero-rider-squad');
       expect(s).toMatchObject({ phase: 'PFPh', turn: 2, attacker: 'ge' });
@@ -294,7 +294,7 @@ describe('Chapter D reach fixtures', () => {
   );
 
   it(
-    'T29 states-woods-first-entry: beside the T-34 already in the uU3 woods, the T-34/85 may enter at half its MP or at all of them, nothing between (B13.41, D2.7)',
+    'TB29 states-woods-first-entry: beside the T-34 already in the uU3 woods, the T-34/85 may enter at half its MP or at all of them, nothing between (B13.41, D2.7)',
     () => {
       const { engine, s } = load('asl-testbed-motion', 'states-woods-first-entry');
       expect(s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'ru' });
@@ -314,7 +314,7 @@ describe('Chapter D reach fixtures', () => {
 
 describe('Removal by a Passenger (ASLRB D6.631, U.S. Vehicle Note Z)', () => {
   it(
-    'T30D transports-1943-riders: the 4-4-7 unloading from the M3A1 halftrack Removes its carried BAZ, and nothing else (D6.631)',
+    'TB30D transports-1943-riders: the 4-4-7 unloading from the M3A1 halftrack Removes its carried BAZ, and nothing else (D6.631)',
     () => {
       const { engine, s } = load('asl-testbed-transports-1943', 'transports-1943-riders');
       expect(s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'ru' });
@@ -338,7 +338,7 @@ describe('Removal by a Passenger (ASLRB D6.631, U.S. Vehicle Note Z)', () => {
 
 describe('Chapter D reach fixtures the dice decide', () => {
   it(
-    'T29 states-wreck-to-kill: a German shot hit the StuG wreck and its To Kill DR is logged against the wreck (D10.1)',
+    'TB29 states-wreck-to-kill: a German shot hit the StuG wreck and its To Kill DR is logged against the wreck (D10.1)',
     () => {
       const g = newGame(withoutSnipers(scenarioById('asl-testbed-motion')!), 'fixture-test');
       let s = g.state;
@@ -358,7 +358,7 @@ describe('Chapter D reach fixtures the dice decide', () => {
 
   // D10.1: "A non-burning wreck may be attacked by either side": the PFPh list offers it, though no enemy unit is there.
   it(
-    'T29 states-wreck-to-kill: the legal fire.ordnance list offers the German AFVs their own side\'s wreck in vF2 as a VTT target (D10.1)',
+    'TB29 states-wreck-to-kill: the legal fire.ordnance list offers the German AFVs their own side\'s wreck in vF2 as a VTT target (D10.1)',
     () => {
       const g = newGame(withoutSnipers(scenarioById('asl-testbed-motion')!), 'fixture-test');
       let s = g.state;
@@ -378,7 +378,7 @@ describe('Chapter D reach fixtures the dice decide', () => {
   );
 
   it(
-    'T29O ovr-woods-ex: the PzKpfw IVH bogs entering the woods and its Overrun is halved, "Bogged before it could resolve its OVR" (D7.11, D8.2)',
+    'TB29O ovr-woods-ex: the PzKpfw IVH bogs entering the woods and its Overrun is halved, "Bogged before it could resolve its OVR" (D7.11, D8.2)',
     () => {
       const { engine, s } = load('asl-testbed-motion-overrun', 'ovr-woods-ex');
       const tank = idOf(s, 'ge.pzivh', 'ge', 2);
@@ -396,7 +396,7 @@ describe('Chapter D reach fixtures the dice decide', () => {
   );
 
   it(
-    'T21R platoon-lone-ntc: the lone radioless T-34 fails its NTC starting, Delays where it stands, and is still offered its fire in the AFPh (D14.23)',
+    'TB21R platoon-lone-ntc: the lone radioless T-34 fails its NTC starting, Delays where it stands, and is still offered its fire in the AFPh (D14.23)',
     () => {
       const { engine, s } = load('asl-testbed-radioless', 'platoon-lone-ntc');
       const t34 = at(s, 'ru.T34M41', 'uAA6');
@@ -420,7 +420,7 @@ describe('Chapter D reach fixtures the dice decide', () => {
   );
 
   it(
-    'T29O ovr-final-fire-fpf: the 4-4-7 marked Final Fire came through the Overrun in Good Order and may not pass its Reaction Fire (D7.212, D7.221)',
+    'TB29O ovr-final-fire-fpf: the 4-4-7 marked Final Fire came through the Overrun in Good Order and may not pass its Reaction Fire (D7.212, D7.221)',
     () => {
       const { engine, s } = load('asl-testbed-motion-overrun', 'ovr-final-fire-fpf');
       const tank = idOf(s, 'ge.pzivh', 'ge', 1);
@@ -436,7 +436,7 @@ describe('Chapter D reach fixtures the dice decide', () => {
   );
 
   it(
-    'T29O ovr-hidden-paatc: the hidden 4-4-7 took its PAATC as the tank entered uC1, the tank did not bog, and "Overrun here" is open (A12.41, D7.1)',
+    'TB29O ovr-hidden-paatc: the hidden 4-4-7 took its PAATC as the tank entered uC1, the tank did not bog, and "Overrun here" is open (A12.41, D7.1)',
     () => {
       const { engine, s } = load('asl-testbed-motion-overrun', 'ovr-hidden-paatc');
       const tank = idOf(s, 'ge.pzivh', 'ge', 2);
@@ -444,6 +444,44 @@ describe('Chapter D reach fixtures the dice decide', () => {
       expect(s.pieces[tank]!.tags['bog']).toBeUndefined();
       expect(engine.currentDecision(s)).toMatchObject({ owner: 'ge' });
       expect(engine.legalActions(s, 'ge').some((a) => a.type === 'vmove.ovr')).toBe(true);
+    },
+    slow(120_000),
+  );
+
+  it(
+    'foot-unbog (TB29U): the CX 4-6-7 assists the bogged Kfz 1 for four MF; its Bog Removal DR then takes -2 (German Vehicle Note L)',
+    () => {
+      let { engine, s } = load('asl-testbed-motion-unbog', 'foot-unbog');
+      const car = at(s, 'ge.kfz12', 'vH3');
+      const sq = at(s, 'ge.467', 'vH3');
+      expect(s.pieces[car]!.tags['bog']).toBe('bogged');
+      expect(engine.currentDecision(s)).toMatchObject({ owner: 'ge' });
+      // Not CX: refused with the reason.
+      s = submit(engine, s, 'ge', { type: 'move.start', units: [sq], doubleTime: false, assault: false }).state;
+      expect(why(engine, s, 'ge', { type: 'move.assistUnbogFoot', vehicle: car })).toMatch(/CX/);
+      ({ engine, s } = load('asl-testbed-motion-unbog', 'foot-unbog'));
+      s = submit(engine, s, 'ge', { type: 'move.start', units: [sq], doubleTime: true, assault: false }).state;
+      const r = submit(engine, s, 'ge', { type: 'move.assistUnbogFoot', vehicle: car });
+      expect(r.events.find((e) => e.type === 'asl.footUnbog')?.payload).toMatchObject({ vehicle: car, drm: -2 });
+      s = drain(engine, r.state, 'ge');
+      expect(why(engine, s, 'ge', { type: 'move.assistUnbogFoot', vehicle: car })).not.toBeNull();
+      // The drm rides on the car until its Bog Removal DR (Note L).
+      expect(s.pieces[car]!.tags['footUnbog']).toBe(-2);
+    },
+    slow(120_000),
+  );
+  it(
+    'shellhole-rout (TB7H): the broken 4-4-7 in D4 may rout into the E5 shellhole for one MF as Open Ground (B2.4, B1.13)',
+    () => {
+      const { engine, s } = load('asl-testbed-shellholes', 'shellhole-rout');
+      expect(s.phase).toBe('RtPh');
+      const r = at(s, 'ru.447', 'uD4');
+      expect(s.pieces[r]!.tags['broken']).toBe(true);
+      expect(engine.currentDecision(s)!.owner).toBe('ru');
+      // Bound for the F4 building (A10.5), two hexes off: through E4, or through the E5 shellhole.
+      const t = submit(engine, s, 'ru', { type: 'rout.designate', unit: r, to: 'uF4' }).state;
+      const steps = engine.legalActions(t, 'ru').filter((a) => a.type === 'rout.step' && a['unit'] === r && a['to'] === 'uE5');
+      expect(steps.some((a) => a['openGround'] === true)).toBe(true);
     },
     slow(120_000),
   );

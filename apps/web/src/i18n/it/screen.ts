@@ -52,7 +52,7 @@ export const screen = {
   },
   'screen.entryMp.enterHex': "Ingresso nell'esagono",
   'screen.entryMp.help':
-    "Dichiara il totale di MP per entrare nell'esagono senza fermarti (SK4 3.3.2)",
+    "Dichiara il totale di MP per entrare nell'esagono senza fermarti ({rule})",
   'screen.entryMp.destination': 'Esagono di destinazione',
   'screen.entryMp.chooseHex': 'Scegli esagono',
   'screen.entryMp.option': '{hex} (min. {cost} MP)',
@@ -139,7 +139,7 @@ export const screen = {
     'Un Gun en portee ha come arco di tiro il VCA del veicolo o il suo retro (ASLRB C10.53)',
   'screen.setup.deploy': 'Dividi {unit} in due half-squad',
   'screen.setup.deployHint':
-    'Sostituisci questo squad con due half-squad: il primo mantiene esagono e armi, il secondo va nel vassoio (SK4 8.4; ASLRB A2.9)',
+    'Sostituisci questo squad con due half-squad: il primo mantiene esagono e armi, il secondo va nel vassoio ({rule})',
   'screen.vehicle.repairMa': 'MA di {vehicle}',
   'screen.vehicle.repairHint':
     'Un dr di 1 lo ripara; un 6 lo mette fuori uso definitivamente ({rule})',
@@ -190,7 +190,7 @@ export const screen = {
     'La loro Rally Phase passa a te: raduna le tue unità demoralizzate, poi Fatto',
   'screen.yourCall.rallyMalf': 'La loro Rally Phase passa a te: ripara le tue armi, poi Fatto',
   'screen.yourCall.rallyNothing':
-    "La loro Rally Phase passa a te: niente da radunare o riparare. Passa o recupera un'arma se vuoi (SK1 3.1), poi Fatto",
+    "La loro Rally Phase passa a te: niente da radunare o riparare. Passa o recupera un'arma se vuoi ({rule}), poi Fatto",
   'screen.yourCall.hwTitle': 'Impulso di ondata umana concluso · {at}',
   'screen.yourCall.hwOthers':
     'Spara alle unità della HW qui, o passa prima a {hexes} (clic destro); passa per proseguire',
@@ -285,7 +285,7 @@ export const screen = {
   'screen.firePreview.snap':
     "Tiro al volo su {hexside}: ½ FP (Area Fire), niente TEM, FFNAM o FFMO; tracciato verso entrambi gli angoli del lato d'esagono",
   'screen.firePreview.losLater': 'LOS e Hindrance si verificano al momento del tiro',
-  'screen.firePreview.firesWeapon': '{unit} spara con la sua arma, non con la propria FP (SK1 4.0)',
+  'screen.firePreview.firesWeapon': '{unit} spara con la sua arma, non con la propria FP ({rule})',
   'screen.firePreview.heroFiresWeapon':
     '{unit} spara con la sua arma, non con la propria FP (ASLRB A15.23)',
   'screen.firePreview.leftOut': 'Escluso: {why}',
@@ -545,7 +545,7 @@ export const screen = {
   'screen.smoke.placesUp':
     'un dr ≤ {need} la piazza; poi un dr successivo di 1–3 la mette lassù, 4–6 nella Location della pila stessa (ASLRB A24.1)',
   'screen.smoke.reach':
-    "Le granate {kind} vanno solo nell'esagono della pila o in quello adiacente (SK1 3.3)",
+    "Le granate {kind} vanno solo nell'esagono della pila o in quello adiacente ({rule})",
   'screen.dash.dashing': 'Dash → {hex}',
   'screen.dash.to': 'Dash verso {hex}',
   'screen.dash.clickRoad':
@@ -626,7 +626,7 @@ export const screen = {
     'Mantiene il bonus stradale. Contro il Defensive First Fire: -1 FFMO da un tiratore la cui LOS resta sulla strada in questo esagono ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': 'Nel frutteto ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
-    'Non è Open Ground: niente FFMO; rinuncia al bonus stradale (SK4 1.1.1 Roads, ASLRB B3.43)',
+    'Non è Open Ground: niente FFMO; rinuncia al bonus stradale ({rule})',
   'screen.roadOrWoods.roadRoutHint':
     "Esposto a Interdiction qui, a meno che il nemico veda l'esagono attraverso i suoi alberi ({rule})",
   'screen.roadOrWoods.roadHint':
@@ -672,15 +672,15 @@ export const screen = {
   'screen.firstFire.banzaiOverOthers':
     "Impulso Banzai concluso: puoi sparare a qualsiasi unità Banzai (SK4 8.1.8.6), un esagono alla volta. Ora {hex}; per sparare prima a {hexes}, dichiara i tuoi tiratori e clic destro su quell'esagono. Passa quando hai finito qui.",
   'screen.firstFire.ending':
-    "Unità nemiche si sono fermate in {hex} con movimento residuo: ultima occasione per sparargli lì prima che muova un'altra unità (SK1 3.3.1). Seleziona i tuoi tiratori (shift-clic sugli esagoni, spunta le unità), poi clic destro sulla pila (o tieni premuto su di essa): {fire} Oppure passa.",
+    "Unità nemiche si sono fermate in {hex} con movimento residuo: ultima occasione per sparargli lì prima che muova un'altra unità ({rule}). Seleziona i tuoi tiratori (shift-clic sugli esagoni, spunta le unità), poi clic destro sulla pila (o tieni premuto su di essa): {fire} Oppure passa.",
   'screen.firstFire.select':
     'Seleziona i tuoi tiratori (shift-clic sugli esagoni, spunta le unità), poi clic destro sulla pila in movimento (o tieni premuto su di essa): {fire} Oppure passa e lasciali proseguire.',
   'screen.firstFire.fire': 'Fuoco!',
   'screen.firstFire.motionHint':
-    'Oppure un veicolo può tentare la Motion invece di sparare (SK4 3.3.2.1): un dr ≤ agli MP spesi da chi muove nella sua LOS lo mette in Motion e gli permette di cambiare orientamento.',
+    'Oppure un veicolo può tentare la Motion invece di sparare ({rule}): un dr ≤ agli MP spesi da chi muove nella sua LOS lo mette in Motion e gli permette di cambiare orientamento.',
   'screen.firstFire.motionAttempt': 'Tentativo di Motion: {vehicle} {arrow} dr ≤ {mp}',
   'screen.firstFire.rofChoice':
-    "{weapons} ha mantenuto il ROF: spara di nuovo (resta senza segnalino), o rinuncia al ROF per lasciare invece la Residual FP dell'attacco in {hex} (SK1 3.3.1). Passare lo mantiene.",
+    "{weapons} ha mantenuto il ROF: resta senza segnalino e può sparare di nuovo, in {hex} tante volte quanti i MF spesi lì e poi a ogni nuovo MF, o rinuncia al ROF per lasciare invece la Residual FP dell'attacco in {hex} ({rule}). Passare lo mantiene.",
   'screen.list.and': '{list} e {last}',
   'screen.beneath.enter': 'Entra in {hex}',
   'screen.beneath.enterMf': 'Entra in {hex} ({mf} MF)',
@@ -765,7 +765,7 @@ export const screen = {
   'screen.routWheel.withLeaderHint':
     'Il leader va in rotta con lei: il suo DRM aiuta il test di morale per Interdiction, ma muore se fallisce',
   'screen.routWheel.withLeaderWoundedHint':
-    'Il leader va in rotta con lei: il suo DRM aiuta il test di morale per Interdiction, ma muore se fallisce; è ferito, quindi i due vanno in rotta solo fin dove arrivano i suoi tre MF (SK1 3.6)',
+    'Il leader va in rotta con lei: il suo DRM aiuta il test di morale per Interdiction, ma muore se fallisce; è ferito, quindi i due vanno in rotta solo fin dove arrivano i suoi tre MF ({rule})',
   'screen.routWheel.withLeaderShortHint':
     'Il leader va in rotta con lei: il suo DRM aiuta il test di morale per Interdiction, ma muore se fallisce; la sua SW (o una ferita) gli costa MF, e i due vanno in rotta solo fin dove arrivano i suoi MF (ASLRB A10.711, A4.42, A17.2)',
   'screen.routWheel.withLeaderBarred': 'Rotta con {leader}',
@@ -776,7 +776,7 @@ export const screen = {
   'screen.routWheel.lowCrawlHint': 'Il clic per la rotta usa il Low Crawl',
   'screen.routWheel.select': 'Seleziona per la rotta',
   'screen.routWheel.selectHint':
-    'Seleziona qui la prima unità demoralizzata e un leader che vada con lei (SK1 3.6: le unità vanno in rotta una alla volta)',
+    'Seleziona qui la prima unità demoralizzata e un leader che vada con lei ({rule}: le unità vanno in rotta una alla volta)',
   'screen.loc.cave': 'la grotta in {hex}',
   'screen.loc.connection': 'la Connection Location',
   'screen.loc.pillbox': 'la casamatta',
@@ -825,7 +825,7 @@ export const screen = {
   'screen.gun.cancel': 'Annulla tiro',
   'screen.bff.fireMgs': 'Spara con le MG a questo esagono',
   'screen.bff.fireMgsHint':
-    'Metà FP nella MPh, un quarto finché non è fermo; ogni MG il cui arco non copre il bersaglio resta muta (SK4 3.3.2.2, 7.8)',
+    'Metà FP nella MPh, un quarto finché non è fermo; ogni MG il cui arco non copre il bersaglio resta muta ({rule})',
   'screen.bff.cancel': 'Annulla fuoco MG',
   'screen.bff.group': 'Bounding First Fire…',
   'screen.bff.groupHint':
@@ -958,7 +958,7 @@ export const screen = {
   'screen.vehicleSetup.tcaHint':
     "Arco di tiro della torretta: {spine} · scegli un vertice d'esagono sulla mappa",
   'screen.vehicleSetup.ceHint':
-    "CE: la crew vede e spara meglio (niente +1 BU al To Hit, strada a ½ MP) ma può essere colpita (+2 DRM); BU: al sicuro dal fuoco, salvo quello che colpisce l'AFV (SK4 7.7)",
+    "CE: la crew vede e spara meglio (niente +1 BU al To Hit, strada a ½ MP) ma può essere colpita (+2 DRM); BU: al sicuro dal fuoco, salvo quello che colpisce l'AFV ({rule})",
   'screen.vehicleSetup.notDugIn': 'non interrato',
   'screen.vehicleSetup.digIn': 'Interra',
   'screen.vehicleSetup.digInHint':
@@ -986,7 +986,7 @@ export const screen = {
   'screen.vehicleMove.bogHint':
     'Un tentativo di uscita dal Bog: dr colorato × dr bianco in MP per avviare; un 5 colorato impantana, un 6 immobilizza (SK4 7.6)',
   'screen.vehicleMove.redMpHint':
-    'MP rossi: un DR di affidabilità meccanica a ogni avvio (SK4 3.3.2)',
+    'MP rossi: un DR di affidabilità meccanica a ogni avvio ({rule})',
   'screen.vehicleMove.startHint':
     'Poi clicca un esagono verde davanti; ruota lo scafo per andare altrove',
   'screen.vehicleMove.stayPut': 'resta fermo (niente MP di avvio)',
@@ -1048,7 +1048,7 @@ export const screen = {
   'screen.vehicleMove.stop': 'Fermati (1 MP)',
   'screen.vehicleMove.stopHint': 'Un veicolo fermo può attendere, e riparte per 1 MP',
   'screen.vehicleMove.delayHint':
-    "Spendi MP restando fermo: una sola occasione di Defensive First Fire per l'intera attesa; gli MP contano per il DRM del Bounding First Fire (SK4 3.3.2.2). S fa attendere 1 MP; il pannello laterale accetta qualsiasi numero.",
+    "Spendi MP restando fermo: una sola occasione di Defensive First Fire per l'intera attesa; gli MP contano per il DRM del Bounding First Fire ({rule}). S fa attendere 1 MP; il pannello laterale accetta qualsiasi numero.",
   'screen.vehicleMove.delay': 'Attendi…',
   'screen.vehicleMove.delayMp': '{n} MP',
   'screen.vehicleMove.delayMpHint': 'Attendi {n} MP qui (ne restano {left})',
@@ -1191,7 +1191,7 @@ export const screen = {
   'screen.placeDc.none': 'Nessun esagono adiacente in cui piazzare la DC',
   'screen.placeDc.label': 'Piazza DC…',
   'screen.placeDc.hint':
-    'Poi clicca un esagono ambra: un esagono adiacente, anche occupato dal nemico. Piazzarla costa gli MF che costerebbe entrarvi, spesi in questo esagono, quindi piazzala prima che la pila esaurisca gli MF o termini il movimento (SK1 4.3; un AFV nemico lì è il bersaglio: prima un PAATC, SK4 4.3)',
+    'Poi clicca un esagono ambra: un esagono adiacente, anche occupato dal nemico. Piazzarla costa gli MF che costerebbe entrarvi, spesi in questo esagono, quindi piazzala prima che la pila esaurisca gli MF o termini il movimento ({rule}; un AFV nemico lì è il bersaglio: prima un PAATC, {ruleAfv})',
   'screen.locTask.where': ' (livello {level})',
   'screen.locTask.labelWhere': '{label}{where}',
   'screen.kindle.notBurnable': '{terrain} non è terreno infiammabile (ASLRB B25.1)',
@@ -1246,7 +1246,7 @@ export const screen = {
     "Predesigna l'AFV: un tiro To Kill sulla tabella HE e fiamma (TK 8, ½ a 2 esagoni, +1 CE, +2 scoperto), corazza ignorata; con un risultato pari o inferiore al TK è distrutto (ASLRB C7.5), altrimenti una crew CE subisce un attacco collaterale (SK4 4.2, 7.12)",
   'screen.fireWheel.ftAt': 'Lanciafiamme contro {vehicle}',
   'screen.fireWheel.ftHexHint':
-    "Un attacco IFT sull'esagono: non danneggia mai un AFV in BU, solo una crew CE (SK4 4.2, 7.7)",
+    "Un attacco IFT sull'esagono: non danneggia mai un AFV in BU, solo una crew CE ({rule})",
   'screen.fireWheel.atHexHint': 'Risolvi il fuoco dichiarato contro questo esagono',
   'screen.fireWheel.atPillbox': 'Spara alla casamatta',
   'screen.fireWheel.atPillboxUnknown': 'Spara alla casamatta (contenuto ignoto)',
@@ -1262,7 +1262,7 @@ export const screen = {
   'screen.fireWheel.fireHint': 'Segna queste unità come tiratrici, poi scegli il bersaglio',
   'screen.fireWheel.rofAgain': 'Spara di nuovo con {weapons} (ROF)',
   'screen.fireWheel.rofHint':
-    "L'arma da sola, grazie alla cadenza di tiro mantenuta; un leader che l'ha diretta può dirigerla di nuovo (SK4 1.2.3)",
+    "L'arma da sola, grazie alla cadenza di tiro mantenuta; un leader che l'ha diretta può dirigerla di nuovo ({rule})",
   'screen.fireWheel.ftPinned': "Un'unità pinned non può usare un FT ({rule})",
   'screen.fireWheel.ftBy': 'Spara con il lanciafiamme ({unit})',
   'screen.fireWheel.ft': 'Spara con il lanciafiamme',
@@ -1317,9 +1317,9 @@ export const screen = {
   'screen.reaction.ccvLeader': '{ccv} (+1 per il leader)',
   'screen.reaction.ccvLeaderFired': '{ccv} (+1 per il leader) −1 (ha già sparato)',
   'screen.reaction.withHint':
-    'Un unico attacco insieme: prima il PAATC per {kind}, poi CCV {ccv}: DR < CCV distrugge il veicolo, = lo immobilizza; +2 finché non è fermo, −1 se CE. Entrambi vengono segnati come aver sparato (SK4 3.3.4, 3.8)',
+    'Un unico attacco insieme: prima il PAATC per {kind}, poi CCV {ccv}: DR < CCV distrugge il veicolo, = lo immobilizza; +2 finché non è fermo, −1 se CE. Entrambi vengono segnati come aver sparato ({rule})',
   'screen.reaction.withHintLead':
-    'Un unico attacco insieme: prima il PAATC per {kind}, poi CCV {ccv}, leadership {lead}: DR < CCV distrugge il veicolo, = lo immobilizza; +2 finché non è fermo, −1 se CE. Entrambi vengono segnati come aver sparato (SK4 3.3.4, 3.8)',
+    'Un unico attacco insieme: prima il PAATC per {kind}, poi CCV {ccv}, leadership {lead}: DR < CCV distrugge il veicolo, = lo immobilizza; +2 finché non è fermo, −1 se CE. Entrambi vengono segnati come aver sparato ({rule})',
   'screen.pfWay.notFirePhase': 'Non è una fase di fuoco',
   'screen.pfWay.vehicleNoBackblast': 'Contro un veicolo · +2 al To Hit (niente Backblast)',
   'screen.pfWay.vehicleBackblast': 'Contro un veicolo · subisci il Backblast',
@@ -1430,7 +1430,7 @@ export const screen = {
   'screen.motionFacing.done': 'Rotazione finita',
   'screen.motionFacing.doneHint': 'Mantieni questo orientamento e torna al Defensive First Fire',
   'screen.motionFacing.hint':
-    "{vehicle} è in Motion e può ora orientare scafo e torretta come preferisce (SK4 3.3.2.1): fai clic destro su di esso per scegliere un vertice d'esagono per ciascuno, oppure usa Q/E per lo scafo e A/D per la torretta. Nel bosco o in un edificio la prima rotazione dello scafo richiede un Bog Check.",
+    "{vehicle} è in Motion e può ora orientare scafo e torretta come preferisce ({rule}): fai clic destro su di esso per scegliere un vertice d'esagono per ciascuno, oppure usa Q/E per lo scafo e A/D per la torretta. Nel bosco o in un edificio la prima rotazione dello scafo richiede un Bog Check.",
   'screen.routWire.lowCrawl': 'Low Crawl sotto il reticolato',
   'screen.routWire.withLeaders': 'dr di uscita dal reticolato, poi rotta con {leaders}',
   'screen.routWire.alone': 'dr di uscita dal reticolato, poi rotta',
@@ -1763,7 +1763,7 @@ export const screen = {
   'screen.routAsk.warnIn':
     '{unit} terminerebbe la rotta in {hex}: da lì non potrebbe andare oltre, e {hex} è accanto a {enemy} in {enemyHex}.',
   'screen.routAsk.rule':
-    "Un'unità demoralizzata che termina la Rout Phase adiacente a un'unità nemica nota non demoralizzata viene eliminata per mancata rotta (SK1 3.6).",
+    "Un'unità demoralizzata che termina la Rout Phase adiacente a un'unità nemica nota non demoralizzata viene eliminata per mancata rotta ({rule}).",
   'screen.routAsk.confirm': 'Rotta lì ed eliminazione',
   'screen.endAsk.offBoard': 'fuori mappa',
   'screen.endAsk.anyway': '{label} comunque',
@@ -1800,9 +1800,9 @@ export const screen = {
   'screen.panel.watching': 'Stai guardando questa partita.',
   'screen.panel.theyAct': 'La mappa si aggiorna appena agiscono.',
   'screen.panel.nowMoving':
-    'In movimento: {units} in {hex}, rimasti lì quando la pila si è divisa, con i MF che restano loro (SK1 3.3). Fai clic su un esagono per farli proseguire; Fine movimento li ferma per questa fase.',
+    'In movimento: {units} in {hex}, rimasti lì quando la pila si è divisa, con i MF che restano loro ({rule}). Fai clic su un esagono per farli proseguire; Fine movimento li ferma per questa fase.',
   'screen.panel.goingOn':
-    'Proseguono solo {units}: il prossimo passo li porta avanti, e {waiting} attendono in {hex} per muovere dopo con i MF rimasti (SK1 3.3). Spunta tutte le unità per tenere unita la pila.',
+    'Proseguono solo {units}: il prossimo passo li porta avanti, e {waiting} attendono in {hex} per muovere dopo con i MF rimasti ({rule}). Spunta tutte le unità per tenere unita la pila.',
   'screen.hwDraft.title': 'Ondata umana',
   'screen.hwDraft.hint':
     "Guida {leader}. Fai clic sui tuoi esagoni sulla mappa per spuntarne le unità (una catena di tre o più esagoni adiacenti, in media due MMC per esagono), su un esagono nemico per il bersaglio (un'unità deve vederlo entro 8 esagoni), poi su una pedina di direzione HW per l'Hex Grain. Dichiarala sulla ruota del leader (ASLRB A25.23, A25.231).",
@@ -1858,7 +1858,7 @@ export const screen = {
     '{leader}: 2d6 +1 contro il suo morale; se lo supera, è pinned per questo turno del giocatore.',
   'screen.leaderPtc.take': 'Fai il 1PTC',
   'screen.acq.hint':
-    'Le unità acquisite da {gun} si sono separate. Tieni la pedina di bersaglio acquisito su una di esse (SK4 6.10): fai clic su un esagono ambra, o scegli qui. Le altre non sono più acquisite.',
+    'Le unità acquisite da {gun} si sono separate. Tieni la pedina di bersaglio acquisito su una di esse ({rule}): fai clic su un esagono ambra, o scegli qui. Le altre non sono più acquisite.',
   'screen.acq.keep': 'Tienila in {hex}: {units}',
   'screen.czRtph.hint': {
     one: "Prima del passo di rotta nemico: {units} vede un'unità nemica demoralizzata. Un'unità occultata viene ignorata nella Rout Phase (SK4 8.3.4): togli ora il \"?\" per essere un'unità nemica nota (DM, rotte forzate, Interdiction), o tienilo.",
@@ -2143,13 +2143,13 @@ export const screen = {
   'screen.dcPending.breachVehicle':
     '{placer} sta piazzando una DC per aprire una breccia in {hex} da {loc} contro {vehicle}.',
   'screen.dcPending.rule':
-    'Viene piazzata solo se chi la piazza è ancora non demoralizzato e non pinned una volta terminato il tuo Defensive First Fire (SK4 4.3): sparagli ora per fermarlo.',
+    'Viene piazzata solo se chi la piazza è ancora non demoralizzato e non pinned una volta terminato il tuo Defensive First Fire ({rule}): sparagli ora per fermarlo.',
   'screen.fireLane.hint':
     'Piazza la Fire Lane della {mg}: passa sopra un esagono cerchiato su un allineamento illuminato per vederne il FP, fai clic per sceglierlo (L/R sceglie il lato di un Alternate Hex Grain), poi ✓ Piazza sulla mappa. Clic destro o Esc annulla (ASLRB A9.22, A9.221).',
   'screen.rofResidual.hint':
-    "{weapons} ha mantenuto il sua cadenza di tiro e non c'è più nulla a cui sparare in {hex}. Mantieni il ROF (l'arma resta senza marcatore e può sparare di nuovo in questa fase), o rinunciaci per lasciare lì il Residual FP dell'attacco per la prossima unità che entra (SK1 3.3.1).",
+    "{weapons} ha mantenuto il sua cadenza di tiro e non c'è più nulla a cui sparare in {hex}. Mantieni il ROF (l'arma resta senza marcatore e può sparare di nuovo in questa fase), o rinunciaci per lasciare lì il Residual FP dell'attacco per la prossima unità che entra ({rule}).",
   'screen.rofResidual.hintYours':
-    "La tua arma ha mantenuto il sua cadenza di tiro e non c'è più nulla a cui sparare in {hex}. Mantieni il ROF (l'arma resta senza marcatore e può sparare di nuovo in questa fase), o rinunciaci per lasciare lì il Residual FP dell'attacco per la prossima unità che entra (SK1 3.3.1).",
+    "La tua arma ha mantenuto il sua cadenza di tiro e non c'è più nulla a cui sparare in {hex}. Mantieni il ROF (l'arma resta senza marcatore e può sparare di nuovo in questa fase), o rinunciaci per lasciare lì il Residual FP dell'attacco per la prossima unità che entra ({rule}).",
   'screen.pfPanel.title': 'Panzerfaust',
   'screen.pfPanel.aimingAt': 'Bersaglio',
   'screen.pfPanel.aimVehicle': 'un veicolo (HEAT To Kill 31)',
@@ -2208,7 +2208,7 @@ export const screen = {
   'screen.moveComposer.drive':
     "Fai clic su un esagono verde davanti per avanzare (entro l'arco di tiro del veicolo).",
   'screen.moveComposer.enterHex':
-    "Quando disponibile, usa {enterHex} qui sopra per scegliere una destinazione e spendere più del minimo all'ingresso (SK4 3.3.2).",
+    "Quando disponibile, usa {enterHex} qui sopra per scegliere una destinazione e spendere più del minimo all'ingresso ({rule}).",
   'screen.moveComposer.turn':
     "Le maniglie {hull} accanto al veicolo ruotano lo scafo (1 MP per vertice d'esagono) e quelle {turret} la torretta (gratis); oppure fai clic su un esagono vicino fuori dall'arco per ruotare lo scafo da quella parte, o premi {q}/{e} e {a}/{d}.",
   'screen.moveComposer.hullHandles': 'SCAFO',
@@ -2220,17 +2220,17 @@ export const screen = {
   'screen.moveComposer.bff': 'Bounding First Fire',
   'screen.moveComposer.endTheMove': 'terminare il movimento',
   'screen.moveComposer.delayHow':
-    'Da fermo, può spendere in {delay} un numero qualsiasi di MP in una volta ({s} per 1 MP, o la riga Attesa qui sopra); un veicolo che non si ferma mai termina in Motion (SK4 3.3.2).',
+    'Da fermo, può spendere in {delay} un numero qualsiasi di MP in una volta ({s} per 1 MP, o la riga Attesa qui sopra); un veicolo che non si ferma mai termina in Motion ({rule}).',
   'screen.moveComposer.mode': 'Modalità',
   'screen.moveComposer.assaultHint':
-    "SK1 3.3: al massimo un esagono, e il movimento non può usare tutti i MF di un'unità; niente FFNAM contro di essa",
+    "{rule}: al massimo un esagono, e il movimento non può usare tutti i MF di un'unità; niente FFNAM contro di essa",
   'screen.moveComposer.doubleTimeHint':
-    "SK1 3.3: +2 MF; le unità sono CX dall'inizio del movimento",
+    "{rule}: +2 MF; le unità sono CX dall'inizio del movimento",
   'screen.moveComposer.assault': 'Assault Movement (1 esagono, 1 MF tenuto)',
   'screen.moveComposer.doubleTime': 'Double Time (+2 MF, CX)',
   'screen.moveComposer.mfLeft': 'MF rimasti',
   'screen.moveComposer.roadBonus':
-    "(+1 per un passo su strada: ogni lato d'esagono finora è una strada, SK1 1.1.1)",
+    "(+1 per un passo su strada: ogni lato d'esagono finora è una strada, {rule})",
   'screen.moveComposer.smoke': 'Smoke',
   'screen.moveComposer.smokeNotTried': 'non ancora tentato',
   'screen.moveComposer.smokeTried': 'tentato (una volta per unità per MPh)',
@@ -2273,10 +2273,10 @@ export const screen = {
   'screen.moveComposer.endItsMove': 'terminarne il movimento',
   'screen.manhandle.push': 'Spingi il Gun in {hex}',
   'screen.manhandle.pushHint':
-    'Il Gun mantiene il suo arco di tiro. MF doppi, un DR contro il suo M# (SK4 6.5)',
+    'Il Gun mantiene il suo arco di tiro. MF doppi, un DR contro il suo M# ({rule})',
   'screen.manhandle.pushTurn': 'Spingi il Gun in {hex} e ruotalo',
   'screen.manhandle.pushTurnHint':
-    "Scegli il nuovo arco di tiro sull'anello, poi si effettua la spinta: il Gun ruota solo se la spinta riesce (SK4 6.5)",
+    "Scegli il nuovo arco di tiro sull'anello, poi si effettua la spinta: il Gun ruota solo se la spinta riesce ({rule})",
   'screen.manhandle.turnNote':
     'spingilo in {hex} orientato in questa direzione, se la spinta riesce',
   'screen.moveComposer.everyPush': 'Ogni spinta qui: {drms}.',
@@ -2320,7 +2320,7 @@ export const screen = {
   'screen.routComposer.refigured':
     'La sua destinazione viene ricalcolata da qui (ASLRB A10.51; il registro dice perché): designa la nuova, un esagono illuminato sulla mappa (un livello di edificio tramite la sua maniglia) o dalla sua ruota.',
   'screen.routComposer.mayStop':
-    'Può terminare la rotta qui, o proseguire dritta verso un altro esagono di edificio o bosco (SK1 3.6).',
+    'Può terminare la rotta qui, o proseguire dritta verso un altro esagono di edificio o bosco ({rule}).',
   'screen.routComposer.stopWhy': '{why}. Fai clic su un esagono ambra per proseguire la rotta.',
   'screen.routComposer.notReachedEnds':
     "Non ha raggiunto un esagono di edificio o bosco in cui può fermarsi ({ends}, marcati FINE ROTTA): fai clic su un esagono ambra per proseguire la rotta. L'Open Ground alla vista di un nemico in grado di sparare significa Interdiction.",
@@ -2336,7 +2336,7 @@ export const screen = {
     "Le unità marcate {must} devono andarsene (rosse sulla mappa). Fai clic su un'unità demoralizzata e poi su un esagono ambra per farla avanzare di un esagono alla volta, o fai clic destro sul suo esagono. Deve dirigersi verso l'edificio o il bosco più vicino (marcato FINE ROTTA): il percorso lo scegli tu. Passa sopra un esagono per vedere perché è vietato.",
   'screen.routComposer.mustRout': 'deve andare in rotta',
   'screen.routComposer.oneAtATime':
-    "{title} (SK1 3.6; solo un leader può accompagnarne una): parte la prima selezionata che può entrare nell'esagono su cui fai clic, e le altre attendono la fine della sua rotta.",
+    "{title} ({rule}; solo un leader può accompagnarne una): parte la prima selezionata che può entrare nell'esagono su cui fai clic, e le altre attendono la fine della sua rotta.",
   'screen.routComposer.oneAtATimeTitle': 'Le unità demoralizzate vanno in rotta una alla volta',
   'screen.routComposer.done': 'fatto',
   'screen.routComposer.notOver': 'in rotta — non ancora finita',
@@ -2345,11 +2345,11 @@ export const screen = {
   'screen.routComposer.staysMelee': 'resta — in mischia',
   'screen.routComposer.mayRout': 'può andare in rotta',
   'screen.routComposer.escortHint':
-    "Un leader in Good Order può andare in rotta con l'unità: il suo DRM aiuta nel MC di Interdiction, ma muore se fallisce (SK1 3.6)",
+    "Un leader in Good Order può andare in rotta con l'unità: il suo DRM aiuta nel MC di Interdiction, ma muore se fallisce ({rule})",
   'screen.routComposer.goesAlong': '{leader} la accompagna',
   'screen.routComposer.noBroken': 'Nessuna unità demoralizzata',
   'screen.routComposer.lowCrawlHint':
-    "Una rotta di un solo esagono che usa tutti i MF e non può subire Interdiction; deve comunque dirigersi verso l'edificio o il bosco più vicino (SK1 3.6)",
+    "Una rotta di un solo esagono che usa tutti i MF e non può subire Interdiction; deve comunque dirigersi verso l'edificio o il bosco più vicino ({rule})",
   'screen.routComposer.lowCrawl': 'Low Crawl',
   'screen.routComposer.lowCrawlOn': '— un clic su un esagono ambra vi fa un Low Crawl',
   'screen.advanceComposer.hint':
@@ -2365,9 +2365,9 @@ export const screen = {
   'screen.ccComposer.arrange':
     "Prima del combattimento ravvicinato in {hex}, puoi trascinare un leader su uno dei tuoi squad nel pannello: attacca e difende con l'unità con cui è impilato.",
   'screen.ccComposer.declare':
-    "Trascina le tue unità e i loro bersagli in gruppi d'attacco nel pannello, poi bloccali. Ogni unità attacca una volta ed è attaccata una volta (SK1 3.8).",
+    "Trascina le tue unità e i loro bersagli in gruppi d'attacco nel pannello, poi bloccali. Ogni unità attacca una volta ed è attaccata una volta ({rule}).",
   'screen.ccComposer.declareOvr':
-    "{title}, nella MPh: trascina le tue unità e i loro bersagli in gruppi d'attacco nel pannello, poi bloccali. Ogni unità attacca una volta ed è attaccata una volta (SK1 3.8).",
+    "{title}, nella MPh: trascina le tue unità e i loro bersagli in gruppi d'attacco nel pannello, poi bloccali. Ogni unità attacca una volta ed è attaccata una volta ({rule}).",
   'screen.ccComposer.ovrTitle': 'CC di Overrun di fanteria (A4.152)',
   'screen.endHint.press': 'Premi {label} nella barra in alto.',
   'screen.fortList.locations': {

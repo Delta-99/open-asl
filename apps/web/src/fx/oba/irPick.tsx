@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Action, HexId, QueryEnv, SideId } from '@asl/engine';
-import { IR_MORTAR_ACTION, OBA_IR_ACTION, PLANE_EDGE_ACTION, PLANE_SIGHT_ACTION, SIGHTING_ML, batteryState, hexNamer, irHexes, locOf, mistakeCorrectionHexes, mortarIrActionIllegal, obaBattery, obaDirector, obaIrIllegal, observerLoc, pieceLabel, planeEdgeHexes, planeEdgeIllegal, planeHex, planeKnownEnemyHexes, planeSeesFrom, planeSightIllegal, shotWeaponOf, sightingTarget, statics, type IrMethod, type LocId } from '@asl/rules';
+import { IR_MORTAR_ACTION, OBA_IR_ACTION, STARSHELL_ACTION, starshellHexes, starshellIllegal, starshellUnitIllegal, PLANE_EDGE_ACTION, PLANE_SIGHT_ACTION, SIGHTING_ML, batteryState, hexNamer, irHexes, locOf, mistakeCorrectionHexes, mortarIrActionIllegal, obaBattery, obaDirector, obaIrIllegal, observerLoc, pieceLabel, planeEdgeHexes, planeEdgeIllegal, planeHex, planeKnownEnemyHexes, planeSeesFrom, planeSightIllegal, shotWeaponOf, sightingTarget, statics, type IrMethod, type LocId } from '@asl/rules';
 import { t } from '../../i18n';
 import { HexMark, HexNote, Shade } from './ObaBoardFx';
 import type { Geom } from './obaGeom';
@@ -19,18 +19,21 @@ type Submit = Omit<Action, 'side' | 'decisionId'>;
 /** The pick: `battery` is the battery's id, or a mortar's piece id for its own IR. */
 export interface ExtraPick {
   battery: string;
-  mode: 'ir' | 'mortarIr' | 'planeEdge' | 'planeTarget' | 'planeMove';
+  mode: 'ir' | 'mortarIr' | 'starshell' | 'planeEdge' | 'planeTarget' | 'planeMove';
   /** The plane's edge hex, once chosen. */
   edge?: HexId;
   /** An IR's hex chosen where both methods may place it: the method is asked next. */
   hex?: HexId;
 }
 
-export const EXTRA_MODES = new Set(['ir', 'mortarIr', 'planeEdge', 'planeTarget', 'planeMove']);
+export const EXTRA_MODES = new Set(['ir', 'mortarIr', 'starshell', 'planeEdge', 'planeTarget', 'planeMove']);
+
+/** An IR's placement methods (E1.932), or a Starshell's (E1.922: method 1 too). */
+export type PickMethod = IrMethod | 1;
 
 /** The side making the pick. */
 export function pickSide(env: QueryEnv, p: ExtraPick): SideId | null {
-  if (p.mode === 'mortarIr') return env.state.pieces[p.battery]?.side ?? null;
+  if (p.mode === 'mortarIr' || p.mode === 'starshell') return env.state.pieces[p.battery]?.side ?? null;
   const def = obaBattery(env, p.battery);
   // E7.62: the plane is moved by the side directing its Mistaken Attack.
   if (p.mode === 'planeMove') return def ? obaDirector(env, def) : null;
@@ -43,6 +46,10 @@ function irFrom(env: QueryEnv, p: ExtraPick): LocId | null {
     const def = obaBattery(env, p.battery);
     return def ? observerLoc(env, def) : null;
   }
+  if (p.mode === 'starshell') {
+    const u = env.state.pieces[p.battery];
+    return u && u.loc.kind === 'hex' ? locOf(env.state, u) : null;
+  }
   const w = env.state.pieces[p.battery];
   if (!w || w.loc.kind !== 'held') return null;
   const by = env.state.pieces[w.loc.by];
@@ -50,16 +57,19 @@ function irFrom(env: QueryEnv, p: ExtraPick): LocId | null {
 }
 
 /** Why the IR may not be placed in `hex` by `method` (the rules' reason), or null. */
-export function irWhy(env: QueryEnv, p: ExtraPick, hex: HexId, method: IrMethod): string | null {
+export function irWhy(env: QueryEnv, p: ExtraPick, hex: HexId, method: PickMethod): string | null {
   const side = pickSide(env, p);
   if (!side) return t('fx.night.ir.gone');
+  if (p.mode === 'starshell') return starshellIllegal(env, { side, unit: p.battery, hex, method });
+  if (method === 1) return null;
   return p.mode === 'ir' ? obaIrIllegal(env, side, p.battery, hex, method) : mortarIrActionIllegal(env, side, p.battery, hex, method);
 }
 
 /** The methods that may place the IR in `hex`, method 2 first (E1.932). */
-export const irMethodsAt = (env: QueryEnv, p: ExtraPick, hex: HexId): IrMethod[] => ([2, 3] as const).filter((m) => irWhy(env, p, hex, m) === null);
+export const irMethodsAt = (env: QueryEnv, p: ExtraPick, hex: HexId): PickMethod[] => (p.mode === 'starshell' ? ([2, 3, 1] as const) : ([2, 3] as const)).filter((m) => irWhy(env, p, hex, m) === null);
 
-export const irAction = (p: ExtraPick, hex: HexId, method: IrMethod): Submit => (p.mode === 'ir' ? { type: OBA_IR_ACTION, battery: p.battery, hex, method } : { type: IR_MORTAR_ACTION, weapon: p.battery, hex, method });
+export const irAction = (p: ExtraPick, hex: HexId, method: PickMethod): Submit =>
+  p.mode === 'starshell' ? { type: STARSHELL_ACTION, unit: p.battery, hex, method } : p.mode === 'ir' ? { type: OBA_IR_ACTION, battery: p.battery, hex, method } : { type: IR_MORTAR_ACTION, weapon: p.battery, hex, method };
 
 const irCache = new WeakMap<object, Map<string, Set<HexId>>>();
 /** The hexes the IR may be placed in by either method (cached per position). */
@@ -72,7 +82,10 @@ export function irLegalHexes(env: QueryEnv, p: ExtraPick): Set<HexId> {
   const side = pickSide(env, p);
   const from = irFrom(env, p);
   const out = new Set<HexId>();
-  if (side && from) {
+  if (side && from && p.mode === 'starshell') {
+    // E1.922: method 1 the firer's own hex, method 2 the targets in LOS and along it, method 3 the ring three hexes away.
+    if (!starshellUnitIllegal(env, side, p.battery)) for (const m of [1, 2, 3] as const) for (const h of starshellHexes(env, side, from, m)) out.add(h);
+  } else if (side && from) {
     const w = p.mode === 'mortarIr' ? env.state.pieces[p.battery] : undefined;
     const g = w ? shotWeaponOf(env, w) : null;
     // C2.25: a mortar's IR is placed within its normal range.
@@ -129,6 +142,12 @@ export function extraPickStep(env: QueryEnv, p: ExtraPick, hex: HexId): { submit
   return { next: { ...p, hex } };
 }
 
+/** A method's line: an IR's (E1.932) or a Starshell's (E1.922). */
+export const methodText = (p: ExtraPick, m: PickMethod): string =>
+  p.mode === 'starshell' ? t(m === 1 ? 'fx.night.starshell.method1' : m === 2 ? 'fx.night.starshell.method2' : 'fx.night.starshell.method3') : m === 2 ? t('fx.night.ir.method2') : t('fx.night.ir.method3');
+/** A method's button. */
+export const methodButton = (m: PickMethod): string => t(m === 1 ? 'fx.night.starshell.method1Button' : m === 2 ? 'fx.night.ir.method2Button' : 'fx.night.ir.method3Button');
+
 /** Whether the pick may still be made (another action taken, or the phase over, ends it). */
 export function extraPickOpen(env: QueryEnv, p: ExtraPick): boolean {
   const side = pickSide(env, p);
@@ -136,6 +155,7 @@ export function extraPickOpen(env: QueryEnv, p: ExtraPick): boolean {
   if (p.mode === 'planeEdge' || p.mode === 'planeTarget') return planeSightIllegal(env, side, p.battery, null, null) === null;
   if (p.mode === 'planeMove') return planeEdgeIllegal(env, side, p.battery, null) === null;
   if (p.mode === 'ir') return obaIrIllegal(env, side, p.battery, null) === null;
+  if (p.mode === 'starshell') return starshellUnitIllegal(env, side, p.battery) === null;
   return irFrom(env, p) !== null && irLegalHexes(env, p).size > 0;
 }
 
@@ -145,7 +165,8 @@ export function extraPickPrompt(env: QueryEnv, p: ExtraPick): { title: string; t
   if (p.mode === 'planeEdge') return { title: t('fx.night.plane.pickEdgeTitle'), text: t('fx.night.plane.pickEdgeText') };
   if (p.mode === 'planeMove') return planeMoveOwn(env, p) ? { title: t('fx.night.plane.moveOwnTitle'), text: t('fx.night.plane.moveOwnText') } : { title: t('fx.night.plane.moveTitle'), text: t('fx.night.plane.moveText') };
   if (p.mode === 'planeTarget') return { title: t('fx.night.plane.pickTargetTitle', { hex: label(p.edge ?? '') }), text: t('fx.night.plane.pickTargetText') };
-  const who = p.mode === 'mortarIr' ? pieceLabel(env, env.state.pieces[p.battery]!) : t('fx.night.ir.observer');
+  const who = p.mode === 'mortarIr' || p.mode === 'starshell' ? pieceLabel(env, env.state.pieces[p.battery]!) : t('fx.night.ir.observer');
+  if (p.mode === 'starshell') return p.hex ? { title: t('fx.night.starshell.methodTitle', { hex: label(p.hex) }), text: t('fx.night.starshell.methodText') } : { title: t('fx.night.starshell.pickTitle', { who }), text: t('fx.night.starshell.pickText') };
   if (p.hex) return { title: t('fx.night.ir.methodTitle', { hex: label(p.hex) }), text: t('fx.night.ir.methodText') };
   return { title: t('fx.night.ir.pickTitle', { who }), text: t('fx.night.ir.pickText') };
 }
@@ -212,9 +233,9 @@ export function drawExtraPick(g: Geom, env: QueryEnv, p: ExtraPick, hover: HexId
   board.push(<HexMark key="xhv" g={g} hex={hover} stroke="#ffd36a" width={3} fill="rgba(255,211,106,0.18)" glow="#ffd36a" />);
   html.push(
     <HexNote key="xnote" g={g} hex={hover} tone="good">
-      <b>{t('fx.night.ir.hexNote', { hex: label(hover) })}</b>
+      <b>{t(p.mode === 'starshell' ? 'fx.night.starshell.hexNote' : 'fx.night.ir.hexNote', { hex: label(hover) })}</b>
       {methods.map((m) => (
-        <span key={m}>{m === 2 ? t('fx.night.ir.method2') : t('fx.night.ir.method3')}</span>
+        <span key={m}>{methodText(p, m)}</span>
       ))}
     </HexNote>,
   );

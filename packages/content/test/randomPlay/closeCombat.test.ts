@@ -15,7 +15,7 @@ describe('Withdrawal, Infiltration, Ambush Withdrawal and Street Fighting in ran
    * Infiltrations and the Reaction Fire; every offered action must be accepted, every game must end with a result, and
    * every Player Turn boundary must be clean (no CC record outlives its CCPh, no Street Fighting tag its Player Turn).
    */
-  it('T11 and T5: weighted random play withdraws from Melee (bound and announced), Infiltrates, Ambush-Withdraws and Street Fights', () => {
+  it('TB11 and T5: weighted random play withdraws from Melee (bound and announced), Infiltrates, Ambush-Withdraws and Street Fights', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {

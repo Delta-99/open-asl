@@ -6,6 +6,7 @@ import { T3, vehicle } from '../sk3/status';
 import { hitLocationOf, type TkAmmo } from '../sk3/toKill';
 import { applyVehicleEffect } from '../sk3/vehicleStatus';
 import { shotHullDown } from './hullDown';
+import { fullTkNumber } from './toKillTable';
 
 /*
  * Case G, the Deliberate Immobilization attempt (ASLRB C5.7-C5.72).
@@ -19,13 +20,16 @@ import { shotHullDown } from './hullDown';
  *   has no effect (C5.72). No Collateral Attack follows, there being no To Kill DR.
  *
  * The Basic TK# is the number beneath the Gun's caliber on the To Kill Table, before the range modifications of Case D
- * (C7.24, C7.11): the chart's 3-6 hex value, where Case D is 0 (C7.24 EX: the 50L's Basic TK# 13).
+ * (C7.24, C7.11): the 7-12 hex value, where every Case D row is 0 (the 3-6 hex band is +1 for APCR and AP of 25mm or less;
+ * C7.24 EX: the 50L's Basic TK# 13).
  */
 
 /** The Basic TK# of the shot's ammunition (ASLRB C7.11), or null when it has none (Smoke, WP). */
 export function basicTk(env: QueryEnv, sc: ShotCtx): number | null {
   if (sc.ammo !== 'AP' && sc.ammo !== 'APCR' && sc.ammo !== 'APDS' && sc.ammo !== 'HEAT' && sc.ammo !== 'HE') return null;
-  return statics(env).tables.toKill(sc.def, sc.ammo as TkAmmo, 3);
+  const tables = statics(env).tables;
+  // The 7-12 hex band, where every Case D row is 0, and with the charts' own Basic TK# where the Starter Kit table differs.
+  return fullTkNumber((r) => tables.toKill(sc.def, sc.ammo as TkAmmo, r), sc.def, sc.ammo, 7);
 }
 
 /** Why `sc` may not be a Deliberate Immobilization attempt (ASLRB C5.71), or null. */

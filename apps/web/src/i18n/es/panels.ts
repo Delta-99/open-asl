@@ -13,13 +13,13 @@ export const panels = {
   'panels.rofChoice.leaveBoth':
     'Dejar en su lugar {residual} de Residual FP en {hex} y {alsoResidual} en {alsoHex}',
   'panels.rofChoice.declineTitle':
-    'Renunciar al ROF: {weapon} queda marcada como que ha disparado y se dejan {residual} de Residual FP en {hex} (SK1 3.3.1)',
+    'Renunciar al ROF: {weapon} queda marcada como que ha disparado y se dejan {residual} de Residual FP en {hex} ({rule})',
   'panels.rofChoice.declineTitleBoth':
-    'Renunciar al ROF: {weapon} queda marcada como que ha disparado y se dejan {residual} de Residual FP en {hex} y {alsoResidual} en {alsoHex} (SK1 3.3.1; ASLRB A8.24)',
+    'Renunciar al ROF: {weapon} queda marcada como que ha disparado y se dejan {residual} de Residual FP en {hex} y {alsoResidual} en {alsoHex} ({rule})',
   'panels.rofChoice.declineTitleIn':
-    'Renunciar al ROF: {weapon} queda marcada como que ha disparado y se dejan {residual} de Residual FP en {hex} (SK1 3.3.1; ASLRB A8.24)',
+    'Renunciar al ROF: {weapon} queda marcada como que ha disparado y se dejan {residual} de Residual FP en {hex} ({rule})',
   'panels.rofChoice.declineTitleSpray':
-    'Renunciar al ROF: {weapon} queda marcada como que ha disparado y se dejan {residual} de Residual FP (SK1 3.3.1; ASLRB A8.24)',
+    'Renunciar al ROF: {weapon} queda marcada como que ha disparado y se dejan {residual} de Residual FP ({rule})',
   'panels.rofChoice.keep': 'Mantener el ROF',
   'panels.rofChoice.keepTitle':
     'Mantener el ROF: el arma sigue sin marcar y puede volver a disparar en esta fase (P)',
@@ -338,7 +338,7 @@ export const panels = {
   'panels.stackInspector.statusIntensive': 'Intensive Fire',
   'panels.stackInspector.statusEmplaced': 'Emplazado',
   'panels.stackInspector.statusHip': 'Oculto (HIP)',
-  'panels.stackInspector.statusConcealed': 'Oculto (SK4 8.3)',
+  'panels.stackInspector.statusConcealed': 'Oculto ({rule})',
   'panels.stackInspector.statusBanzai': 'Carga Banzai (SK4 8.1.8.6)',
   'panels.stackInspector.statusHumanWave': 'Oleada humana (A25.23)',
   'panels.stackInspector.statusHwRange': 'Ficha HW Range (A25.2321)',
@@ -466,7 +466,7 @@ export const panels = {
     one: 'un "?" sobre {count} ficha',
     other: 'un "?" sobre {count} fichas',
   },
-  'panels.stackInspector.cannotInspect': 'no puede inspeccionarse (SK4 8.3.2)',
+  'panels.stackInspector.cannotInspect': 'no puede inspeccionarse ({rule})',
   'panels.stackInspector.empty': 'Vacío',
   'panels.stackInspector.caveLocation': 'Location de cueva (+2 TEM)',
   'panels.stackInspector.level': 'Nivel {level}',
@@ -854,7 +854,7 @@ export const panels = {
   'panels.closeCombat.hth':
     'Mano a mano (ASLRB J2.31): todo ataque aquí usa los números de eliminación rojos mientras dure esta melé; un Gurkha armado y no pinned que ataque a infantería tiene -1 (A25.43).',
   'panels.closeCombat.arrangeHint':
-    'Arrastra un leader sobre uno de tus squads: ataca y defiende con la unidad con la que está apilado (SK1 3.8).',
+    'Arrastra un leader sobre uno de tus squads: ataca y defiende con la unidad con la que está apilado ({rule}).',
   'panels.closeCombat.close': 'Cerrar',
   'panels.closeCombat.leadersArranged': 'Leaders asignados',
   'panels.closeCombat.announcementDone': 'Anuncio hecho',

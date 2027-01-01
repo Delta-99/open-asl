@@ -21,7 +21,8 @@ import { T3, crewCanAct, isCe, isWreck, smokeDispenser, vehicle } from './status
  *
  * - `cdwsArmed` marks the AFV when a CC attack hits it in the CCPh; `cdwsFired` when it fires. Both go as the CCPh ends.
  * - One DR, no DRM; no effect when the Original DR exceeds the Usage Number. It is the dispenser's use for the Player Turn
- *   (`T3.smokeUsed`, SK4 7.5; ASLRB D13.2), and the vehicle makes no other CC attack that phase.
+ *   (`T3.smokeUsed`, SK4 7.5; ASLRB D13.2). In the Starter Kit the vehicle makes no other CC attack that phase
+ *   (`cc.cdwsEndsVehicleCc`); full ASL lets it (A11.622's example; `asl/cdws.ts`).
  * - It is a CCPh declaration (the CC panel's button), so never during CC Reaction Fire (ASLRB D7.213).
  */
 
@@ -33,6 +34,17 @@ declare module '@asl/engine' {
     'cc.snColumn': { ctx: { vehicle: PieceId; unit: PieceId }; value: number };
     /** Whether a CC attack on `target` lets `vehicle` fire its sN this CCPh: an attack on the AFV itself (SK4 CC sidebar). */
     'cc.snArmedBy': { ctx: { vehicle: PieceId; target: PieceId }; value: boolean };
+    /**
+     * The Close Defense weapon an AFV fires in CC this way, or null: its sN at the scenario date (`kind: 'sN'`, 16 FP, the
+     * smoke dispenser itself). Full ASL adds the Tiger's mine dischargers (`kind: 'M'`, German Vehicle Note 30: "used (in
+     * CC/melee only) just like a sN, but with 12 FP and no smoke placement ability"), no smoke dispenser.
+     */
+    'cc.cdwsWeapon': { ctx: { vehicle: PieceId }; value: CdwsWeapon | null };
+    /**
+     * Whether a vehicle that fired its Close Defense weapon this CCPh is barred from any other CC attack that phase: true in
+     * the Starter Kit ("It cannot be combined with any other attack"); full ASL lets it attack again with its other FP.
+     */
+    'cc.cdwsEndsVehicleCc': { ctx: { vehicle: PieceId }; value: boolean };
   }
 }
 
@@ -41,6 +53,9 @@ export const CDWS_FIRED = 'cdwsFired';
 export const CDWS_EVENT = 'asl.cdws.fired';
 export interface CdwsEvent {
   vehicle: PieceId;
+  /** The weapon fired: the sN, or (full ASL) mine dischargers. Absent: the sN. */
+  kind?: 'sN' | 'M';
+  fp?: number;
   dr: number;
   dice: number[];
   usage: number;
@@ -48,31 +63,42 @@ export interface CdwsEvent {
   targets: PieceId[];
 }
 export type CdwsAction = Action & { type: 'cc.sN'; vehicle: PieceId };
+/** A Close Defense weapon: its kind, Usage Number, IFT FP, and whether it is the vehicle's smoke dispenser (`T3.smokeUsed`). */
+export interface CdwsWeapon {
+  kind: 'sN' | 'M';
+  usage: number;
+  fp: number;
+  dispenser: boolean;
+}
 
 /** The phase in which a mark was set: it holds for that CCPh only. */
 const phaseKey = (env: QueryEnv) => `${env.state.turn}:${env.state.attacker}:${env.state.phase}`;
 
-/** The sN Usage Number of vehicle `v` at the scenario date, or null if it has none. */
-export function cdwsUsage(env: QueryEnv, v: Piece): number | null {
+/** The Close Defense weapon of vehicle `v` at the scenario date (`cc.cdwsWeapon`), or null if it has none. */
+export function cdwsWeapon(env: QueryEnv, v: Piece): CdwsWeapon | null {
   const d = vehicle(env, v);
   const disp = d && smokeDispenser(env, d);
-  return disp?.kind === 'sN' ? disp.n : null;
+  return env.query('cc.cdwsWeapon', { vehicle: v.id }, disp?.kind === 'sN' ? { kind: 'sN', usage: disp.n, fp: 16, dispenser: true } : null);
 }
+
+/** The Usage Number of vehicle `v`'s Close Defense weapon (its sN) at the scenario date, or null if it has none. */
+export const cdwsUsage = (env: QueryEnv, v: Piece): number | null => cdwsWeapon(env, v)?.usage ?? null;
 
 /** Why `vehicleId` may not fire its sN in CC now, or null. */
 export function cdwsIllegal(env: QueryEnv, vehicleId: PieceId, side?: string): string | null {
   const v = env.state.pieces[vehicleId];
   if (!v || !vehicle(env, v)) return 'Not a vehicle';
   if (side && v.side !== side) return 'Not your vehicle';
-  if (cdwsUsage(env, v) === null) return 'The vehicle has no Close Defense Weapon System (sN)';
+  const w = cdwsWeapon(env, v);
+  if (!w) return 'The vehicle has no Close Defense Weapon System (sN)';
   const cc = ccStateOf(env);
   if (env.state.phase !== 'CCPh' || !cc?.hex || cc.mph) return 'The sN attacks only in the CCPh (SK4 7.5; ASLRB A11.622)';
   const loc = locOf(env.state, v);
   if (!loc || loc !== cc.hex) return 'The vehicle is not in this CC Location';
   if (isWreck(v) || !crewCanAct(v)) return 'The crew cannot fire the sN now';
-  if (isCe(v)) return 'The sN fires only from a Buttoned Up AFV (SK4 7.5; ASLRB A11.622)';
-  if (v.tags[CDWS_FIRED] === phaseKey(env)) return 'The sN has fired this CCPh';
-  if (v.tags[T3.smokeUsed]) return 'The dispenser was used this Player Turn (SK4 7.5; ASLRB D13.2)';
+  if (isCe(v)) return w.kind === 'M' ? 'The mine dischargers fire, as a sN does, only from a Buttoned Up AFV (German Vehicle Note 30; ASLRB A11.622)' : 'The sN fires only from a Buttoned Up AFV (SK4 7.5; ASLRB A11.622)';
+  if (v.tags[CDWS_FIRED] === phaseKey(env)) return w.kind === 'M' ? 'The mine dischargers have fired this CCPh' : 'The sN has fired this CCPh';
+  if (w.dispenser && v.tags[T3.smokeUsed]) return 'The dispenser was used this Player Turn (SK4 7.5; ASLRB D13.2)';
   if (cc.ambusher !== v.side && v.tags[CDWS_ARMED] !== phaseKey(env)) return 'The sN fires only after the AFV (in full ASL, or its Personnel Escort) was attacked in this CCPh, or as the Ambusher (SK4 Close Combat; ASLRB A11.622)';
   return null;
 }
@@ -92,19 +118,20 @@ export const cdwsTargets = (env: QueryEnv, vehicleId: PieceId): PieceId[] => env
 
 function fire(ctx: Ctx, vehicleId: PieceId) {
   const v = pieceOf(ctx, vehicleId);
-  const usage = cdwsUsage(ctx, v)!;
+  const w = cdwsWeapon(ctx, v)!;
+  const usage = w.usage;
   const loc = locOf(ctx.state, v)!;
   const targets = cdwsTargets(ctx, vehicleId);
-  const roll = ctx.roll(`sN${usage} Close Defense Weapon System of ${vehicleId}`);
+  const roll = ctx.roll(w.kind === 'M' ? `M${usage} mine dischargers of ${vehicleId}` : `sN${usage} Close Defense Weapon System of ${vehicleId}`);
   const effect = roll.total <= usage;
-  setTags(ctx, vehicleId, { [CDWS_FIRED]: phaseKey(ctx), [T3.smokeUsed]: true });
-  ctx.emit(CDWS_EVENT, { vehicle: vehicleId, dr: roll.total, dice: [...roll.dice], usage, effect, targets } satisfies CdwsEvent);
+  setTags(ctx, vehicleId, { [CDWS_FIRED]: phaseKey(ctx), ...(w.dispenser ? { [T3.smokeUsed]: true } : {}) });
+  ctx.emit(CDWS_EVENT, { vehicle: vehicleId, ...(w.kind === 'M' ? { kind: 'M' as const, fp: w.fp } : {}), dr: roll.total, dice: [...roll.dice], usage, effect, targets } satisfies CdwsEvent);
   if (!effect || !targets.length) return;
   const out: Record<PieceId, IftResult> = {};
   // One attack per IFT column (16, or a rule's lower one for some units), every one on the same DR with no DRM.
   const byColumn = new Map<number, PieceId[]>();
   for (const u of targets) {
-    const column = ctx.query('cc.snColumn', { vehicle: vehicleId, unit: u }, 16);
+    const column = ctx.query('cc.snColumn', { vehicle: vehicleId, unit: u }, w.fp);
     byColumn.set(column, [...(byColumn.get(column) ?? []), u]);
   }
   for (const [column, ts] of [...byColumn].sort((a, b) => b[0] - a[0])) {
@@ -130,11 +157,18 @@ export function installSnCc(r: RuleBuilder): void {
     validate: (env, a, d) => cdwsIllegal(env, a.vehicle, d.owner),
     resolve: (ctx, a) => fire(ctx, a.vehicle),
   });
+  // An AFV whose sN is armed is asked to declare even when it has no other CC attack (no MG).
+  r.contribute({
+    id: 'sk3.cdws.declarable',
+    query: 'cc.otherDeclaration',
+    ref: 'SK4 Close Combat; ASLRB A11.622',
+    apply: (v, { hex, side }, env) => v || Object.values(env.state.pieces).some((p) => p.side === side && locOf(env.state, p) === hex && !cdwsIllegal(env, p.id, side)),
+  });
   // "after the AFV has been attacked in that CCPh".
   const arm = (ctx: Ctx, hex: string, targets: PieceId[]) => {
     if (ctx.state.phase !== 'CCPh') return;
     for (const v of Object.values(ctx.state.pieces).sort(byId)) {
-      if (cdwsUsage(ctx, v) === null || locOf(ctx.state, v) !== hex || v.tags[CDWS_ARMED] === phaseKey(ctx)) continue;
+      if (!vehicle(ctx, v) || cdwsUsage(ctx, v) === null || locOf(ctx.state, v) !== hex || v.tags[CDWS_ARMED] === phaseKey(ctx)) continue;
       if (targets.some((t) => ctx.query('cc.snArmedBy', { vehicle: v.id, target: t }, t === v.id))) setTags(ctx, v.id, { [CDWS_ARMED]: phaseKey(ctx) });
     }
   };
@@ -163,7 +197,8 @@ export function installSnCc(r: RuleBuilder): void {
     id: 'sk3.cdws.noOtherAttack',
     query: 'cc.attackIllegal',
     ref: 'SK4 Close Combat; ASLRB A11.622',
-    apply: (v, { attack }, env) => v ?? (attack.attackers.some((a) => env.state.pieces[a]?.tags[CDWS_FIRED] === phaseKey(env)) ? 'A vehicle that fired its sN makes no other CC attack this phase (SK4 Close Combat; ASLRB A11.622)' : null),
+    apply: (v, { attack }, env) =>
+      v ?? (attack.attackers.some((a) => env.state.pieces[a]?.tags[CDWS_FIRED] === phaseKey(env) && env.query('cc.cdwsEndsVehicleCc', { vehicle: a }, true)) ? 'A vehicle that fired its sN makes no other CC attack this phase (SK4 Close Combat)' : null),
   });
   // The CCPh ends: both marks go.
   r.on<{ phase: string }>({

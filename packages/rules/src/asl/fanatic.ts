@@ -1,5 +1,5 @@
-import type { GameEvent, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
-import { statics } from '../common/pieces';
+import type { Ctx, GameEvent, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
+import { byId, defOf, statics } from '../common/pieces';
 import { RP, type FieldPromotionFn } from '../sk1/rally';
 import { pieceOf, setTags } from '../sk1/status';
 
@@ -19,15 +19,23 @@ import { pieceOf, setTags } from '../sk1/status';
  */
 
 export const FANATIC = 'fanatic';
+/** The tag of a unit Fanatic only while in the SSR's Locations (`FanaticParams.hexes`); set and cleared as it moves. */
+export const FANATIC_HERE = 'fanaticHere';
 export const FANATIC_MODULE = 'fanatic';
 export interface FanaticParams {
   side: SideId;
   /** The counter types that are Fanatic; every Personnel unit of the side when absent. */
   defs?: string[];
+  /**
+   * Fanatic only "while in" these hexes ("Each non-prisoner Russian unit is Fanatic (A10.8) while in building X3": every
+   * hex of the building, each of its levels): the unit is Fanatic while it stands in one of them, and not elsewhere. A
+   * prisoner is never in a hex of its own (it is above its Guard, A20.5), so never Fanatic by it.
+   */
+  hexes?: HexId[];
   rule?: string;
 }
 
-export const isFanatic = (p: Piece) => p.tags[FANATIC] === true;
+export const isFanatic = (p: Piece) => p.tags[FANATIC] === true || p.tags[FANATIC_HERE] === true;
 
 const paramsOf = (env: QueryEnv): FanaticParams[] =>
   statics(env)
@@ -35,7 +43,16 @@ const paramsOf = (env: QueryEnv): FanaticParams[] =>
     .map((s) => s.params as unknown as FanaticParams);
 
 /** Whether the scenario makes a unit of this side and counter type Fanatic. */
-export const fanaticBySsr = (env: QueryEnv, side: SideId, defId: string): boolean => paramsOf(env).some((q) => q.side === side && (!q.defs || q.defs.includes(defId)));
+export const fanaticBySsr = (env: QueryEnv, side: SideId, defId: string): boolean => paramsOf(env).some((q) => !q.hexes && q.side === side && (!q.defs || q.defs.includes(defId)));
+
+/** Whether a "while in" SSR makes `p` Fanatic where it stands now (Personnel in one of its hexes). */
+const fanaticHere = (env: QueryEnv, p: Piece): boolean => {
+  if (p.loc.kind !== 'hex') return false;
+  const k = defOf(env, p).kind;
+  if (k !== 'squad' && k !== 'hs' && k !== 'crew' && k !== 'leader') return false;
+  const hex = p.loc.hex;
+  return paramsOf(env).some((q) => !!q.hexes && q.side === p.side && (!q.defs || q.defs.includes(p.defId)) && q.hexes.includes(hex));
+};
 
 export const aslFanaticModule: RuleModule = {
   id: 'asl.fanatic',
@@ -52,6 +69,15 @@ export const aslFanaticModule: RuleModule = {
       when: (env, ev) => !isFanatic(ev.payload.piece) && paramsOf(env).length > 0 && fanaticBySsr(env, ev.payload.piece.side, ev.payload.piece.defId),
       replace: (_env, ev) => [{ ...ev, payload: { ...ev.payload, piece: { ...ev.payload.piece, tags: { ...ev.payload.piece.tags, [FANATIC]: true } } } } as GameEvent],
     });
+    // "While in" the SSR's hexes: the tag follows each unit as it is placed, moves, is Replaced or taken prisoner.
+    const follow = (ctx: Ctx) => {
+      if (!paramsOf(ctx).some((q) => q.hexes)) return;
+      for (const p of Object.values(ctx.state.pieces).sort(byId)) {
+        const want = fanaticHere(ctx, p);
+        if (want !== (p.tags[FANATIC_HERE] === true)) setTags(ctx, p.id, { [FANATIC_HERE]: want ? true : null });
+      }
+    };
+    for (const event of ['piece.moved', 'piece.created', 'piece.replaced']) r.on({ id: `asl.fanatic.here.${event}`, event, handler: (ctx) => follow(ctx) });
     // A SMC created from a Fanatic MMC is also Fanatic (A10.8).
     r.procedure<FieldPromotionFn>(RP.fieldPromotion, (next) => (ctx, unit, morale, opts) => {
       const fanatic = ctx.state.pieces[unit] ? isFanatic(pieceOf(ctx, unit)) : false;

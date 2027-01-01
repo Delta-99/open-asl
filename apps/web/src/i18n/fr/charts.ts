@@ -186,12 +186,6 @@ export const charts = {
     'Jamais par ou contre un AFV. Une unité japonaise à effectif réduit garde la CCV de son effectif complet (sa valeur de combat rapproché contre un AFV).',
   'charts.hth.results':
     'Les résultats se lisent comme sur la table de combat rapproché : sous le facteur de destruction, élimination ; égal, réduction.',
-  'charts.hthGurkha.gurkhasLead': 'Gurkhas',
-  'charts.hthGurkha.gurkhas':
-    '{lead} ASL complet : quand de l’infanterie gurkha non démoralisée est l’ATTAQUANT d’un CC ou d’une mêlée, ou tend une Ambush, le joueur gurkha peut en faire un corps à corps (l’entrée de la roue « Corps à corps (Gurkha) »), sauf si tous les Gurkhas engagés ont subi une Ambush, sont PIN ou se replient. Le combat reste un corps à corps pour les deux camps tant que dure la mêlée.',
-  'charts.hthGurkha.drmLead': 'DRM −1',
-  'charts.hthGurkha.drm':
-    '{lead} ASL complet : à chaque attaque gurkha en corps à corps contre de l’infanterie, sauf si tous les Gurkhas engagés sont PIN ou désarmés. Jamais par ou contre un véhicule ou l’occupant d’une casemate : ceux-ci utilisent les facteurs de destruction normaux.',
   'charts.ccDrm.title': 'DRM de CC',
   'charts.ccDrm.leader': 'Leader qui s’ajoute à l’attaque de son MMC (pas quand il est seul)',
   'charts.ccDrm.broken': 'Attaque d’unités démoralisées',
@@ -776,22 +770,4 @@ export const charts = {
     'Ambush, déclaration, résolution ; mêlée là où les deux camps restent. Marqueurs PIN retirés à la fin.',
   'charts.sequence.turnRecordSteps':
     'Les camps échangent les rôles d’ATTAQUANT et de DÉFENSEUR ; le marqueur de tour avance après le second tour de joueur.',
-  'charts.victoryPoints.title': 'Points de victoire (ASL complet)',
-  'charts.victoryPoints.infantryLead': 'Infanterie',
-  'charts.victoryPoints.infantry':
-    '{lead} un squad ou un équipage, deux ; un HS, un ; un Leader, un, plus un par modificateur de leadership négatif ; une réduction, un.',
-  'charts.victoryPoints.gunsLead': 'Canons',
-  'charts.victoryPoints.guns': '{lead} un canon hors véhicule, deux, même démonté.',
-  'charts.victoryPoints.vehiclesLead': 'Véhicules',
-  'charts.victoryPoints.vehicles':
-    '{lead} un, plus un si son MA n’est ni en panne ni hors service, plus un par tranche de cinq de son plus fort AF (FRU), plus deux pour son équipage inhérent.',
-  'charts.victoryPoints.prisonersLead': 'Prisonniers',
-  'charts.victoryPoints.prisoners':
-    '{lead} leurs CVP normaux vont au camp qui les a capturés tant qu’il les détient ; perdus s’ils s’évadent ou sont libérés ; doublés en fin de partie s’ils sont toujours gardés. Un prisonnier abandonné garde ses CVP, sans doublement.',
-  'charts.victoryPoints.capturedGunLead': 'Canon capturé',
-  'charts.victoryPoints.capturedGun':
-    '{lead} récupéré par l’ennemi : deux CVP aussitôt pour le camp qui l’a capturé, perdus si son propriétaire le récupère, doublés en fin de partie ; détruit pendant sa capture, le camp qui l’a capturé garde les deux CVP normaux.',
-  'charts.victoryPoints.exitLead': 'Sortie',
-  'charts.victoryPoints.exit':
-    '{lead} les prisonniers qui quittent la carte par la zone de sortie avec leur gardien rapportent des VP de sortie au camp qui les a capturés, doublés en fin de partie. Un gardien sur son bord de carte ami peut les escorter hors de la carte : aucun VP, mais ils restent capturés.',
 } satisfies TranslationOf<typeof english>;

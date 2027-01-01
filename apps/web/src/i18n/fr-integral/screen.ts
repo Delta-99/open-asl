@@ -9,7 +9,7 @@ export const screen = {
   },
   'screen.entryMp.enterHex': 'Entrée dans l’hexagone',
   'screen.entryMp.help':
-    'Déclarez le total de points de mouvement pour entrer dans l’hexagone sans vous arrêter (SK4 3.3.2)',
+    'Déclarez le total de points de mouvement pour entrer dans l’hexagone sans vous arrêter ({rule})',
   'screen.entryMp.destination': 'Hexagone de destination',
   'screen.entryMp.chooseHex': 'Choisir l’hexagone',
   'screen.entryMp.option': '{hex} (min. {cost} PM)',
@@ -65,7 +65,7 @@ export const screen = {
     'Un canon embarqué a pour arc de tir l’arc du véhicule ou son arrière (C10.53)',
   'screen.setup.deploy': 'Déployer {unit} en deux demi-groupes',
   'screen.setup.deployHint':
-    'Remplacer ce groupe de combat par deux demi-groupes : le premier garde son hexagone et ses armes, le second rejoint le bandeau (SK4 8.4 ; A2.9)',
+    'Remplacer ce groupe de combat par deux demi-groupes : le premier garde son hexagone et ses armes, le second rejoint le bandeau ({rule})',
   'screen.vehicle.repairMa': 'Armement principal de {vehicle}',
   'screen.vehicle.repairHint':
     'Un 1 au jet d’un dé répare l’arme ; un 6 la met définitivement hors service ({rule})',
@@ -158,7 +158,7 @@ export const screen = {
   'screen.firePreview.losLater':
     'La ligne de vue et les gênes visuelles sont vérifiées au moment du tir',
   'screen.firePreview.firesWeapon':
-    '{unit} tire avec son arme, pas avec sa propre puissance de feu (SK1 4.0)',
+    '{unit} tire avec son arme, pas avec sa propre puissance de feu ({rule})',
   'screen.firePreview.heroFiresWeapon':
     '{unit} tire avec son arme, pas avec sa propre puissance de feu (A15.23)',
   'screen.firePreview.leftOutMarked':
@@ -325,7 +325,7 @@ export const screen = {
   'screen.smoke.placesUp':
     'un jet d’un dé ≤ {need} la place ; puis un second jet d’un dé de 1–3 la met là-haut, de 4–6 dans l’emplacement même de la pile (A24.1)',
   'screen.smoke.reach':
-    'Les grenades {kind} ne vont que dans l’hexagone de la pile ou dans un hexagone adjacent (SK1 3.3)',
+    'Les grenades {kind} ne vont que dans l’hexagone de la pile ou dans un hexagone adjacent ({rule})',
   'screen.dash.clickRoad':
     'Cliquez sur l’hexagone de route pour traverser vers {hex}, sur un coin numéroté pour faire un bond en contournement, ou sur un autre hexagone orange au-delà de la route (A4.63)',
   'screen.dash.clickAmber':
@@ -394,7 +394,7 @@ export const screen = {
     'Garde le bonus de route. Contre le tir défensif initial : -1 (à découvert) de la part d’un tireur dont la ligne de vue reste sur la route dans cet hexagone ({rule} Verger-route)',
   'screen.roadOrWoods.orchard': 'Dans le verger ({mf} mouv.)',
   'screen.roadOrWoods.orchardHint':
-    'Pas de terrain dégagé : pas de modificateur de tir sur mouvement à découvert ; renonce au bonus de route (SK4 1.1.1 Routes, B3.43)',
+    'Pas de terrain dégagé : pas de modificateur de tir sur mouvement à découvert ; renonce au bonus de route ({rule})',
   'screen.roadOrWoods.roadRoutHint':
     'Interdiction possible ici, sauf si l’ennemi voit l’hexagone à travers ses arbres ({rule})',
   'screen.roadOrWoods.roadHint':
@@ -427,15 +427,15 @@ export const screen = {
   'screen.firstFire.banzaiOverOthers':
     'Impulsion Banzai terminée : vous pouvez tirer sur n’importe laquelle des unités Banzai (SK4 8.1.8.6), un hexagone à la fois. Maintenant : {hex} ; pour tirer d’abord sur {hexes}, déclarez vos tireurs et faites un clic droit sur cet hexagone. Passez quand vous avez fini ici.',
   'screen.firstFire.ending':
-    'Des unités ennemies se sont arrêtées en {hex} avec du mouvement en réserve : c’est votre dernière occasion de tirer sur elles à cet endroit avant qu’une autre unité ne bouge (SK1 3.3.1). Sélectionnez vos tireurs (Maj-clic sur les hexagones, cochez les unités), puis faites un clic droit sur la pile (ou un appui long) : {fire} Ou passez.',
+    'Des unités ennemies se sont arrêtées en {hex} avec du mouvement en réserve : c’est votre dernière occasion de tirer sur elles à cet endroit avant qu’une autre unité ne bouge ({rule}). Sélectionnez vos tireurs (Maj-clic sur les hexagones, cochez les unités), puis faites un clic droit sur la pile (ou un appui long) : {fire} Ou passez.',
   'screen.firstFire.select':
     'Sélectionnez vos tireurs (Maj-clic sur les hexagones, cochez les unités), puis faites un clic droit sur la pile en mouvement (ou un appui long) : {fire} Ou passez et laissez-les poursuivre.',
   'screen.firstFire.motionHint':
-    'Un véhicule peut aussi tenter de prendre le statut « en mouvement » au lieu de tirer (SK4 3.3.2.1) : un jet d’un dé inférieur ou égal aux points de mouvement dépensés par l’unité qui se déplace dans sa ligne de vue lui donne ce statut et lui permet de changer d’orientation.',
+    'Un véhicule peut aussi tenter de prendre le statut « en mouvement » au lieu de tirer ({rule}) : un jet d’un dé inférieur ou égal aux points de mouvement dépensés par l’unité qui se déplace dans sa ligne de vue lui donne ce statut et lui permet de changer d’orientation.',
   'screen.firstFire.motionAttempt':
     'Tentative de mise en mouvement : {vehicle} {arrow} 1 dé ≤ {mp}',
   'screen.firstFire.rofChoice':
-    'Cadence de tir conservée : {weapons}. Tirez à nouveau (sans marqueur), ou renoncez à la cadence de tir pour laisser plutôt la puissance de feu résiduelle de l’attaque en {hex} (SK1 3.3.1). Passer conserve la cadence de tir.',
+    'Cadence de tir conservée : {weapons}. Elle reste sans marqueur et peut tirer à nouveau, en {hex} autant de fois que les points de mouvement dépensés là le permettent puis à chaque nouveau point, ou renoncez à la cadence de tir pour laisser plutôt la puissance de feu résiduelle de l’attaque en {hex} ({rule}). Passer conserve la cadence de tir.',
   'screen.beneath.enterMf': 'Entrer en {hex} ({mf} mouv.)',
   'screen.beneath.onTopHint':
     'Au-dessus du retranchement ({name}) : tir initial et modificateur de tir sur mouvement à découvert comme d’habitude',
@@ -510,13 +510,13 @@ export const screen = {
   'screen.routWheel.withLeaderHint':
     'Le chef déroute avec elle : son modificateur aide le test de moral d’interdiction, mais il meurt si celui-ci échoue',
   'screen.routWheel.withLeaderWoundedHint':
-    'Le chef déroute avec elle : son modificateur aide le test de moral d’interdiction, mais il meurt si celui-ci échoue ; il est blessé, donc les deux ne déroutent que jusqu’où portent ses trois facteurs de mouvement (SK1 3.6)',
+    'Le chef déroute avec elle : son modificateur aide le test de moral d’interdiction, mais il meurt si celui-ci échoue ; il est blessé, donc les deux ne déroutent que jusqu’où portent ses trois facteurs de mouvement ({rule})',
   'screen.routWheel.withLeaderShortHint':
     'Le chef déroute avec elle : son modificateur aide le test de moral d’interdiction, mais il meurt si celui-ci échoue ; son arme de soutien (ou une blessure) lui coûte des facteurs de mouvement, et les deux ne déroutent que jusqu’où portent ses facteurs de mouvement (A10.711, A4.42, A17.2)',
   'screen.routWheel.lowCrawl': 'Ramper',
   'screen.routWheel.lowCrawlHint': 'Le clic pour dérouter fait ramper l’unité',
   'screen.routWheel.selectHint':
-    'Sélectionnez ici la première unité démoralisée et un chef pour l’accompagner (SK1 3.6 : les unités déroutent une par une)',
+    'Sélectionnez ici la première unité démoralisée et un chef pour l’accompagner ({rule} : les unités déroutent une par une)',
   'screen.loc.connection': 'l’emplacement de connexion',
   'screen.preview.hint':
     'Afficher d’abord dans le panneau la puissance de feu, la colonne et les modificateurs aux dés',
@@ -541,7 +541,7 @@ export const screen = {
     'Afficher d’abord dans le panneau le seuil pour toucher et les modificateurs aux dés',
   'screen.bff.fireMgs': 'Faire tirer les mitrailleuses sur cet hexagone',
   'screen.bff.fireMgsHint':
-    'Moitié de la puissance de feu pendant la phase de mouvement, un quart tant que le véhicule n’est pas stoppé ; toute mitrailleuse dont l’arc ne couvre pas la cible reste muette (SK4 3.3.2.2, 7.8)',
+    'Moitié de la puissance de feu pendant la phase de mouvement, un quart tant que le véhicule n’est pas stoppé ; toute mitrailleuse dont l’arc ne couvre pas la cible reste muette ({rule})',
   'screen.bff.cancel': 'Annuler le tir des mitrailleuses',
   'screen.bff.group': 'Tir après déplacement…',
   'screen.bff.groupHint':
@@ -634,7 +634,7 @@ export const screen = {
   'screen.vehicleSetup.tcaHint':
     'Arc de tir de la tourelle : {spine} · choisissez un sommet d’hexagone sur la carte',
   'screen.vehicleSetup.ceHint':
-    'Équipage exposé : il voit et tire mieux (pas de +1 d’équipage protégé pour toucher, coût de route à ½ point de mouvement) mais peut être touché (+2 aux dés) ; équipage protégé : à l’abri des tirs, sauf de ceux qui atteignent le blindé (SK4 7.7)',
+    'Équipage exposé : il voit et tire mieux (pas de +1 d’équipage protégé pour toucher, coût de route à ½ point de mouvement) mais peut être touché (+2 aux dés) ; équipage protégé : à l’abri des tirs, sauf de ceux qui atteignent le blindé ({rule})',
   'screen.vehicleSetup.digInHint':
     'Un blindé enterré ne quitte jamais son hexagone de mise en place et ne change jamais d’arc de tir du véhicule ; +{drm} au jet pour toucher contre lui, et tout coup au but sur la caisse est un échec ({rule})',
   'screen.vehicleMove.smokeMortarHere': 'Mortier fumigène ici (sM{n})',
@@ -651,7 +651,7 @@ export const screen = {
   'screen.vehicleMove.bogHint':
     'Tentative de sortie d’enlisement : dé coloré × dé blanc en points de mouvement pour démarrer ; un 5 coloré embourbe, un 6 immobilise (SK4 7.6)',
   'screen.vehicleMove.redMpHint':
-    'Points de mouvement rouges : un jet de deux dés de fiabilité mécanique à chaque démarrage (SK4 3.3.2)',
+    'Points de mouvement rouges : un jet de deux dés de fiabilité mécanique à chaque démarrage ({rule})',
   'screen.vehicleMove.startHint':
     'Cliquez ensuite sur un hexagone vert devant ; tournez la caisse pour aller ailleurs',
   'screen.vehicleMove.stayPut': 'rester sur place (pas de point de mouvement de démarrage)',
@@ -698,7 +698,7 @@ export const screen = {
   'screen.vehicleMove.stopHint':
     'Un véhicule stoppé peut attendre, et redémarre pour 1 point de mouvement',
   'screen.vehicleMove.delayHint':
-    'Dépenser des points de mouvement sans bouger : une seule occasion de tir défensif initial pour toute l’attente ; ces points comptent pour le modificateur du tir après déplacement (SK4 3.3.2.2). S fait attendre 1 point de mouvement ; le panneau latéral accepte n’importe quel nombre.',
+    'Dépenser des points de mouvement sans bouger : une seule occasion de tir défensif initial pour toute l’attente ; ces points comptent pour le modificateur du tir après déplacement ({rule}). S fait attendre 1 point de mouvement ; le panneau latéral accepte n’importe quel nombre.',
   'screen.vehicleMove.delayMp': '{n} PM',
   'screen.vehicleMove.delayMpHint': 'Attendre ici {n} point(s) de mouvement (reste {left})',
   'screen.vehicleMove.delayAll': 'Les {n} PM',
@@ -802,7 +802,7 @@ export const screen = {
   'screen.placeDc.none': 'Aucun hexagone adjacent où poser la charge de démolition',
   'screen.placeDc.label': 'Poser une charge de démolition…',
   'screen.placeDc.hint':
-    'Cliquez ensuite sur un hexagone orange : un hexagone adjacent, y compris tenu par l’ennemi. La pose coûte les facteurs de mouvement qu’il faudrait pour y entrer, dépensés dans cet hexagone : posez-la donc avant que la pile n’ait plus de facteurs de mouvement ou ne finisse son mouvement (SK1 4.3 ; si un blindé ennemi s’y trouve, c’est lui la cible : un test avant attaque contre un blindé d’abord, SK4 4.3)',
+    'Cliquez ensuite sur un hexagone orange : un hexagone adjacent, y compris tenu par l’ennemi. La pose coûte les facteurs de mouvement qu’il faudrait pour y entrer, dépensés dans cet hexagone : posez-la donc avant que la pile n’ait plus de facteurs de mouvement ou ne finisse son mouvement ({rule} ; si un blindé ennemi s’y trouve, c’est lui la cible : un test avant attaque contre un blindé d’abord, {ruleAfv})',
   'screen.kindle.notBurnable': '{terrain} n’est pas un terrain combustible (B25.1)',
   'screen.kindle.ablaze': 'L’emplacement est déjà en feu',
   'screen.kindle.needsLeader':
@@ -844,14 +844,14 @@ export const screen = {
   'screen.fireWheel.ftAfvHint':
     'Prédésigner le blindé : un jet pour détruire sur la table des explosifs et des flammes (facteur de destruction 8, ½ à 2 hexagones, +1 exposé, +2 découvert), blindage ignoré ; à ce facteur ou moins, il est détruit (C7.5), sinon un équipage exposé subit une attaque collatérale (SK4 4.2, 7.12)',
   'screen.fireWheel.ftHexHint':
-    'Une attaque sur la table des tirs d’infanterie contre l’hexagone : elle ne touche jamais un blindé à équipage protégé, seulement un équipage exposé (SK4 4.2, 7.7)',
+    'Une attaque sur la table des tirs d’infanterie contre l’hexagone : elle ne touche jamais un blindé à équipage protégé, seulement un équipage exposé ({rule})',
   'screen.fireWheel.atHexHint': 'Résoudre le tir déclaré contre cet hexagone',
   'screen.fireWheel.pillboxHint': 'N’affecte que la casemate (B30.34)',
   'screen.fireWheel.outsidePillboxHint': 'N’affecte que les unités hors de la casemate (B30.34)',
   'screen.fireWheel.noLeader': 'Sans chef',
   'screen.fireWheel.rofAgain': 'Refaire tirer {weapons} (cadence de tir)',
   'screen.fireWheel.rofHint':
-    'L’arme seule, grâce à la cadence de tir qu’elle a gardée ; un chef qui l’a dirigée peut la diriger à nouveau (SK4 1.2.3)',
+    'L’arme seule, grâce à la cadence de tir qu’elle a gardée ; un chef qui l’a dirigée peut la diriger à nouveau ({rule})',
   'screen.fireWheel.ftPinned': 'Une unité clouée ne peut pas utiliser de lance-flammes ({rule})',
   'screen.fireWheel.ftHint':
     'Le lance-flammes tire seul, sans groupe de tir ni chef ({rule}) : choisissez la cible, puissance de feu 24 à 1 hexagone ou 12 à 2',
@@ -897,9 +897,9 @@ export const screen = {
   'screen.reaction.ccvLeader': '{ccv} (+1 pour le chef)',
   'screen.reaction.ccvLeaderFired': '{ccv} (+1 pour le chef) −1 (déjà tiré)',
   'screen.reaction.withHint':
-    'Une seule attaque commune : d’abord le test avant attaque contre un blindé pour le {kind}, puis valeur de combat rapproché {ccv} : un jet de deux dés inférieur à cette valeur détruit le véhicule, un jet égal l’immobilise ; +2 tant qu’il n’est pas stoppé, −1 si son équipage est exposé. Les deux sont marqués comme ayant tiré (SK4 3.3.4, 3.8)',
+    'Une seule attaque commune : d’abord le test avant attaque contre un blindé pour le {kind}, puis valeur de combat rapproché {ccv} : un jet de deux dés inférieur à cette valeur détruit le véhicule, un jet égal l’immobilise ; +2 tant qu’il n’est pas stoppé, −1 si son équipage est exposé. Les deux sont marqués comme ayant tiré ({rule})',
   'screen.reaction.withHintLead':
-    'Une seule attaque commune : d’abord le test avant attaque contre un blindé pour le {kind}, puis valeur de combat rapproché {ccv}, commandement {lead} : un jet de deux dés inférieur à cette valeur détruit le véhicule, un jet égal l’immobilise ; +2 tant qu’il n’est pas stoppé, −1 si son équipage est exposé. Les deux sont marqués comme ayant tiré (SK4 3.3.4, 3.8)',
+    'Une seule attaque commune : d’abord le test avant attaque contre un blindé pour le {kind}, puis valeur de combat rapproché {ccv}, commandement {lead} : un jet de deux dés inférieur à cette valeur détruit le véhicule, un jet égal l’immobilise ; +2 tant qu’il n’est pas stoppé, −1 si son équipage est exposé. Les deux sont marqués comme ayant tiré ({rule})',
   'screen.pfWay.vehicleNoBackblast':
     'Sur un véhicule · +2 au jet pour toucher (sans retour de flamme)',
   'screen.pfWay.vehicleBackblast': 'Sur un véhicule · subir le retour de flamme',
@@ -982,7 +982,7 @@ export const screen = {
     'Arc de tir de la tourelle : {spine} · choisissez un sommet d’hexagone sur la carte (A/D)',
   'screen.motionFacing.doneHint': 'Garder cette orientation et revenir au tir défensif initial',
   'screen.motionFacing.hint':
-    '{vehicle} est en mouvement et peut maintenant orienter sa caisse et sa tourelle comme il le souhaite (SK4 3.3.2.1) : faites un clic droit dessus pour choisir un sommet d’hexagone pour chacune, ou utilisez Q/E pour la caisse et A/D pour la tourelle. En bois ou dans un bâtiment, la première rotation de la caisse impose un test d’enlisement.',
+    '{vehicle} est en mouvement et peut maintenant orienter sa caisse et sa tourelle comme il le souhaite ({rule}) : faites un clic droit dessus pour choisir un sommet d’hexagone pour chacune, ou utilisez Q/E pour la caisse et A/D pour la tourelle. En bois ou dans un bâtiment, la première rotation de la caisse impose un test d’enlisement.',
   'screen.routWire.lowCrawl': 'Ramper sous les barbelés',
   'screen.routWire.withLeaders': 'Jet d’un dé de sortie des barbelés, puis déroute avec {leaders}',
   'screen.routWire.alone': 'Jet d’un dé de sortie des barbelés, puis déroute',
@@ -1242,9 +1242,9 @@ export const screen = {
   'screen.panel.theirFortifyLocations':
     'L’adversaire choisit ses emplacements fortifiés avant de mettre en place ses unités. Le choix est secret : rien de ce qu’il choisit n’apparaît ici, et une fortification n’est révélée que lorsqu’elle entre en jeu.',
   'screen.panel.nowMoving':
-    'En mouvement : {units} en {hex}, restés là quand la pile s’est séparée, avec les facteurs de mouvement qu’il leur reste (SK1 3.3). Cliquez sur un hexagone pour les faire avancer ; terminer le mouvement les arrête pour cette phase.',
+    'En mouvement : {units} en {hex}, restés là quand la pile s’est séparée, avec les facteurs de mouvement qu’il leur reste ({rule}). Cliquez sur un hexagone pour les faire avancer ; terminer le mouvement les arrête pour cette phase.',
   'screen.panel.goingOn':
-    'Seuls {units} continuent : le prochain pas les emmène, et {waiting} attendent en {hex} pour se déplacer ensuite avec leurs facteurs de mouvement restants (SK1 3.3). Cochez toutes les unités pour garder la pile groupée.',
+    'Seuls {units} continuent : le prochain pas les emmène, et {waiting} attendent en {hex} pour se déplacer ensuite avec leurs facteurs de mouvement restants ({rule}). Cochez toutes les unités pour garder la pile groupée.',
   'screen.hwDraft.hint':
     '{leader} mène. Cliquez sur vos hexagones sur la carte pour cocher leurs unités (une chaîne d’au moins trois hexagones adjacents, deux pions de plusieurs hommes par hexagone en moyenne), sur un hexagone ennemi pour la cible (une unité doit la voir à 8 hexagones ou moins), puis sur un pion de direction de vague humaine pour l’alignement des hexagones. Déclarez-la sur la roue du chef (A25.23, A25.231).',
   'screen.hwDraft.mmc': {
@@ -1282,7 +1282,7 @@ export const screen = {
     '{leader} : jet de deux dés +1 contre son moral ; au-dessus, il est cloué pour ce tour de joueur.',
   'screen.leaderPtc.take': 'Faire le test de fixation (+1)',
   'screen.acq.hint':
-    'Les unités que {gun} avait acquises se sont séparées. Gardez le marqueur de cible acquise sur l’une d’elles (SK4 6.10) : cliquez sur un hexagone orange, ou choisissez ici. Les autres ne sont plus acquises.',
+    'Les unités que {gun} avait acquises se sont séparées. Gardez le marqueur de cible acquise sur l’une d’elles ({rule}) : cliquez sur un hexagone orange, ou choisissez ici. Les autres ne sont plus acquises.',
   'screen.czRtph.hint': {
     one: 'Avant le pas de déroute ennemi : {units} voit une unité ennemie démoralisée. Une unité dissimulée est ignorée pendant la phase de déroute (SK4 8.3.4) : retirez le « ? » maintenant pour devenir une unité ennemie connue (moral désespéré, déroutes forcées, interdiction), ou gardez-le.',
     other:
@@ -1491,13 +1491,13 @@ export const screen = {
   'screen.dcPending.breachVehicle':
     '{placer} pose une charge de démolition pour percer {hex} depuis {loc} contre {vehicle}.',
   'screen.dcPending.rule':
-    'Elle n’est posée que si le poseur n’est toujours ni démoralisé ni cloué une fois votre tir défensif initial terminé (SK4 4.3) : tirez sur lui maintenant pour l’en empêcher.',
+    'Elle n’est posée que si le poseur n’est toujours ni démoralisé ni cloué une fois votre tir défensif initial terminé ({rule}) : tirez sur lui maintenant pour l’en empêcher.',
   'screen.fireLane.hint':
     'Placez la ligne de tir rasant de {mg} : pointez un hexagone cerclé sur un alignement éclairé pour voir sa puissance de feu, cliquez pour le choisir (G/D choisit le côté d’un alignement alterné des hexagones), puis ✓ PLACER sur la carte. Un clic droit ou Échap l’abandonne (A9.22, A9.221).',
   'screen.rofResidual.hint':
-    '{weapons} a conservé sa cadence de tir et il n’y a plus rien à viser en {hex}. Gardez la cadence de tir (l’arme reste sans marqueur et peut tirer à nouveau cette phase), ou renoncez-y pour laisser la puissance de feu résiduelle de l’attaque à la prochaine unité qui entre (SK1 3.3.1).',
+    '{weapons} a conservé sa cadence de tir et il n’y a plus rien à viser en {hex}. Gardez la cadence de tir (l’arme reste sans marqueur et peut tirer à nouveau cette phase), ou renoncez-y pour laisser la puissance de feu résiduelle de l’attaque à la prochaine unité qui entre ({rule}).',
   'screen.rofResidual.hintYours':
-    'Votre arme a conservé sa cadence de tir et il n’y a plus rien à viser en {hex}. Gardez la cadence de tir (l’arme reste sans marqueur et peut tirer à nouveau cette phase), ou renoncez-y pour laisser la puissance de feu résiduelle de l’attaque à la prochaine unité qui entre (SK1 3.3.1).',
+    'Votre arme a conservé sa cadence de tir et il n’y a plus rien à viser en {hex}. Gardez la cadence de tir (l’arme reste sans marqueur et peut tirer à nouveau cette phase), ou renoncez-y pour laisser la puissance de feu résiduelle de l’attaque à la prochaine unité qui entre ({rule}).',
   'screen.pfPanel.aimVehicle': 'un véhicule (charge creuse, pour détruire 31)',
   'screen.pfPanel.aimInfantry':
     'de l’infanterie dans un bâtiment, ou un canon (puissance de feu 16 sur une unité)',
@@ -1538,16 +1538,16 @@ export const screen = {
   'screen.moveComposer.ceBu': 'Exposé/fermé',
   'screen.moveComposer.bff': 'Tir après déplacement',
   'screen.moveComposer.delayHow':
-    'À l’arrêt, il peut dépenser d’un coup autant de points de mouvement que voulu en {delay} ({s} pour 1 point, ou la ligne Attente ci-dessus) ; un véhicule qui ne s’arrête jamais finit en mouvement (SK4 3.3.2).',
+    'À l’arrêt, il peut dépenser d’un coup autant de points de mouvement que voulu en {delay} ({s} pour 1 point, ou la ligne Attente ci-dessus) ; un véhicule qui ne s’arrête jamais finit en mouvement ({rule}).',
   'screen.moveComposer.assaultHint':
-    'SK1 3.3 : un hexagone au plus, et le mouvement ne peut pas prendre tous les facteurs de mouvement d’une unité ; pas de modificateur de tir sur mouvement hors assaut contre elle',
+    '{rule} : un hexagone au plus, et le mouvement ne peut pas prendre tous les facteurs de mouvement d’une unité ; pas de modificateur de tir sur mouvement hors assaut contre elle',
   'screen.moveComposer.doubleTimeHint':
-    'SK1 3.3 : +2 facteurs de mouvement ; les unités sont épuisées dès le début du mouvement',
+    '{rule} : +2 facteurs de mouvement ; les unités sont épuisées dès le début du mouvement',
   'screen.moveComposer.assault': 'Mouvement d’assaut (1 hex, 1 mouv. gardé)',
   'screen.moveComposer.doubleTime': 'Pas de charge (+2 mouv., épuisé)',
   'screen.moveComposer.mfLeft': 'Mouv. restants',
   'screen.moveComposer.roadBonus':
-    '(+1 pour un pas sur route : chaque côté d’hexagone franchi jusqu’ici est une route, SK1 1.1.1)',
+    '(+1 pour un pas sur route : chaque côté d’hexagone franchi jusqu’ici est une route, {rule})',
   'screen.moveComposer.smoke': 'Fumée',
   'screen.moveComposer.smokeTried': 'tenté (une fois par unité et par phase de mouvement)',
   'screen.moveComposer.woodsRoadRoad':
@@ -1579,7 +1579,7 @@ export const screen = {
   'screen.moveComposer.manhandle':
     'Déplacement à bras de {gun} : cliquez sur un hexagone vert pour l’y pousser (facteurs de mouvement doublés, un jet de deux dés contre le facteur de mise en mouvement {m}). Faites un clic droit sur la pile pour {end}.',
   'screen.manhandle.pushHint':
-    'Le canon garde son arc de tir. Facteurs de mouvement doublés, un jet de deux dés contre son facteur de mise en mouvement (SK4 6.5)',
+    'Le canon garde son arc de tir. Facteurs de mouvement doublés, un jet de deux dés contre son facteur de mise en mouvement ({rule})',
   'screen.moveComposer.noLaborCx': 'ni travaux ni épuisement',
   'screen.moveComposer.pushRoadblock':
     'Franchir un côté d’hexagone de barrage routier connu ajoute +2 (C10.3).',
@@ -1611,7 +1611,7 @@ export const screen = {
   'screen.routComposer.refigured':
     'Sa destination est recalculée à partir d’ici (A10.51 ; le journal dit pourquoi) : désignez la nouvelle, un hexagone en surbrillance sur la carte (un niveau de bâtiment par sa poignée) ou depuis sa roue.',
   'screen.routComposer.mayStop':
-    'Elle peut terminer sa déroute ici, ou continuer tout droit vers un autre hexagone de bâtiment ou de bois (SK1 3.6).',
+    'Elle peut terminer sa déroute ici, ou continuer tout droit vers un autre hexagone de bâtiment ou de bois ({rule}).',
   'screen.routComposer.stopWhy':
     '{why}. Cliquez sur un hexagone orange pour poursuivre la déroute.',
   'screen.routComposer.notReachedEnds':
@@ -1625,12 +1625,12 @@ export const screen = {
   'screen.routComposer.hint':
     'Les unités marquées {must} doivent partir (en rouge sur la carte). Cliquez sur une unité démoralisée puis sur un hexagone orange pour la faire avancer d’un hexagone à la fois, ou faites un clic droit sur son hexagone. Elle doit gagner le bâtiment ou le bois le plus proche (marqué FIN DE DÉROUTE) : le chemin est à votre choix. Pointez un hexagone pour voir pourquoi il est interdit.',
   'screen.routComposer.oneAtATime':
-    '{title} (SK1 3.6 ; seul un chef peut en accompagner une) : la première unité sélectionnée qui peut entrer dans l’hexagone cliqué part, et les autres attendent la fin de sa déroute.',
+    '{title} ({rule} ; seul un chef peut en accompagner une) : la première unité sélectionnée qui peut entrer dans l’hexagone cliqué part, et les autres attendent la fin de sa déroute.',
   'screen.routComposer.staysNoDm': 'reste — pas de moral désespéré',
   'screen.routComposer.escortHint':
-    'Un chef en bon ordre peut dérouter avec l’unité : son modificateur aide pour le test de moral d’interdiction, mais il meurt si le test échoue (SK1 3.6)',
+    'Un chef en bon ordre peut dérouter avec l’unité : son modificateur aide pour le test de moral d’interdiction, mais il meurt si le test échoue ({rule})',
   'screen.routComposer.lowCrawlHint':
-    'Une déroute d’un seul hexagone qui prend tous les facteurs de mouvement et ne peut pas subir d’interdiction ; elle doit quand même se diriger vers le bâtiment ou le bois le plus proche (SK1 3.6)',
+    'Une déroute d’un seul hexagone qui prend tous les facteurs de mouvement et ne peut pas subir d’interdiction ; elle doit quand même se diriger vers le bâtiment ou le bois le plus proche ({rule})',
   'screen.routComposer.lowCrawl': 'Ramper',
   'screen.routComposer.lowCrawlOn': '— un clic sur un hexagone orange y fait ramper l’unité',
   'screen.advanceComposer.hint':
@@ -1646,7 +1646,7 @@ export const screen = {
   'screen.ccComposer.arrange':
     'Avant le combat rapproché en {hex}, vous pouvez glisser un chef sur l’un de vos groupes de combat dans le panneau : il attaque et se défend avec l’unité sur laquelle il est empilé.',
   'screen.ccComposer.declareOvr':
-    '{title}, en phase de mouvement : glissez vos unités et leurs cibles dans des groupes d’attaque dans le panneau, puis validez-les. Chaque unité attaque une fois et est attaquée une fois (SK1 3.8).',
+    '{title}, en phase de mouvement : glissez vos unités et leurs cibles dans des groupes d’attaque dans le panneau, puis validez-les. Chaque unité attaque une fois et est attaquée une fois ({rule}).',
   'screen.ccComposer.ovrTitle': 'Combat rapproché d’écrasement par l’infanterie (A4.152)',
   'screen.fortList.locations': {
     one: 'Emplacement fortifié du camp {side}',

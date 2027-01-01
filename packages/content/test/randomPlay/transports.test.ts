@@ -8,13 +8,13 @@ import { withoutSnipers } from '../snipers';
 
 /**
  * Weighted random play of halftracks and trucks moving by their own Terrain Chart columns (ASLRB D2.1, D2.16) on the
- * transports test bed (T30): weighted toward starting the halftracks, Carriers and trucks and driving them over the Open
+ * transports test bed (TB30): weighted toward starting the halftracks, Carriers and trucks and driving them over the Open
  * Ground, grain, brush and roads of boards w and x. After every step of one the MP it paid are the column's (Open Ground
  * 1 for a halftrack, 4 for a truck, the ½ MP road rate for a truck; a Reverse step is left to D2.21's multiple), and every Player Turn boundary is checked clean.
  */
 describe('Halftracks and trucks in weighted random play (ASLRB D2.1, D2.16)', () => {
   it(
-    'T30: the SPWs, Carriers, the Opel and the 15-cwt drive over Open Ground, grain, brush and roads at their own columns',
+    'TB30: the SPWs, Carriers, the Opel and the 15-cwt drive over Open Ground, grain, brush and roads at their own columns',
     () => {
       const scenario = withoutSnipers(scenarioById('asl-testbed-transports')!);
       const counts: Record<string, number> = {};
@@ -88,7 +88,7 @@ const carrierAt = (engine: Engine, state: GameState, loc: { kind: string; hex?: 
 
 describe('Passengers and Riders in weighted random play (ASLRB D6)', () => {
   it(
-    'T30 and T30D: units ride, board, unload and fire from their vehicles, go CE, Recover and Abandon; every turn boundary checks clean',
+    'TB30 and TB30D: units ride, board, unload and fire from their vehicles, go CE, Recover and Abandon; every turn boundary checks clean',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string) => (counts[k] = (counts[k] ?? 0) + 1);

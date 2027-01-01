@@ -48,6 +48,8 @@ export interface WheelCue {
   flipFrom?: SideId;
   /** Deployment of this turn's reinforcements (offboard setup), not the scenario setup. */
   reinforcements?: boolean;
+  /** A deployment seen from the other seat: the banner says that side is setting up, not "set up your forces". */
+  theirs?: boolean;
 }
 
 /** A short banner for a decision handed to the other player mid-phase (e.g. Defensive First Fire). */
@@ -247,7 +249,11 @@ function fitDelays(b: { fx: BoardFx[]; sounds: { delay: number }[] }, length: nu
   for (const s of b.sounds) s.delay = Math.round(s.delay * k);
 }
 
-export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision | undefined, level: FxLevel, viewer: SideId | null, present: PresentationControl, seek = 0): GameFx {
+/**
+ * `envOf` gives the engine's env over another state (the one being presented). Never spread an env with a new `state`:
+ * its queries still run against the state it was made for.
+ */
+export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision | undefined, level: FxLevel, viewer: SideId | null, present: PresentationControl, seek = 0, envOf?: (state: GameState) => QueryEnv): GameFx {
   const hexLabel = hexNamer(env);
   /** A Location as a toast names it ("uK5", "uK5 level 1"). */
   const locLabel = (l: string) => {
@@ -257,6 +263,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
   const enabled = level !== 'off';
   const state = env.state;
   const shownState = present.state;
+  const shownEnv = shownState === env.state || !envOf ? env : envOf(shownState);
   const presentRef = useRef(present);
   presentRef.current = present;
   const nextId = useRef(1);
@@ -373,6 +380,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
         side: owner,
         defender: other,
         ...(setupKind === 'offboardSetup' ? { reinforcements: true } : {}),
+        ...(viewer !== null && viewer !== owner ? { theirs: true } : {}),
         ...chitFlip(owner),
       });
       return;
@@ -420,10 +428,10 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
     // The RPh is shared: once the attacker has rallied, the defender gets their turn at it.
     const defenderRally = decision.kind === 'phase' && shownState.phase === 'RPh' && decision.owner !== shownState.attacker;
     // A DC being placed waits on this fire (SK4 4.3): the banner says so.
-    const dc = decision.kind === 'firstFire' ? moveState({ ...env, state: shownState } as QueryEnv)?.dcPending : undefined;
+    const dc = decision.kind === 'firstFire' ? moveState(shownEnv)?.dcPending : undefined;
     const dcText = dc ? ` · ${t('fx.useGameFx.dcPlacement', { hex: hexLabel(hexOfLoc(dc.target)) })}` : '';
     // An Impulse's end is no move's end: the callout names the Human Wave (ASLRB D14.32) or Banzai (SK4 8.1.8.6) Impulse.
-    const impulseEnd = decision.kind === 'firstFire' ? platoonWindowCallout({ ...env, state: shownState } as QueryEnv, at) ?? hwWindowCallout({ ...env, state: shownState } as QueryEnv, at) ?? (banzaiState({ ...env, state: shownState } as QueryEnv)?.dff ? t('fx.useGameFx.banzaiOver', { hex: at }) : null) : null;
+    const impulseEnd = decision.kind === 'firstFire' ? platoonWindowCallout(shownEnv, at) ?? hwWindowCallout(shownEnv, at) ?? (banzaiState(shownEnv)?.dff ? t('fx.useGameFx.banzaiOver', { hex: at }) : null) : null;
     if (decision.kind === 'firstFire' && theirs) c = { side: decision.owner, title: name, text: impulseEnd ?? (decision.data?.['ending'] ? t('fx.useGameFx.moveOver', { hex: at }) : `${t('fx.useGameFx.defensiveFirstFire', { hex: at })}${dcText}`) };
     else if (decision.kind === 'ccArrange') c = { side: decision.owner, title: name, text: t('fx.useGameFx.ccArrange', { hex: at }) };
     else if (decision.kind === 'ccDeclare') c = { side: decision.owner, title: name, text: t('fx.useGameFx.ccDeclare', { hex: at }) };
@@ -979,7 +987,7 @@ export function useGameFx(env: QueryEnv, log: LoggedEvent[], decision: Decision 
           const notes = [
             ...(kept.length ? [t('fx.useGameFx.rofKept', { weapons: kept.map((id) => chip(id).label).join(', ') })] : []),
             // Said as the log says it (a phase id or a reason code is never shown).
-            ...lost.filter((l) => l.why !== 'exceeded').map((l) => t('fx.useGameFx.rofLost', { weapon: chip(l.sw).label, why: rofLossText(l.why) })),
+            ...lost.filter((l) => l.why !== 'exceeded').map((l) => t('fx.useGameFx.rofLost', { weapon: chip(l.sw).label, why: rofLossText(l.why, env) })),
           ];
           if (notes.length) lastToast.detail = `${lastToast.detail ?? ''} · ${notes.join(' · ')}`;
           break;

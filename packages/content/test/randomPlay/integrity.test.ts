@@ -23,7 +23,7 @@ describe('Battlefield Integrity in random play (ASLRB A16.1, A16.11, A16.12, A16
    * (A20.4's +1 aside); every game ends with a result and every Player Turn boundary is clean.
    */
   it(
-    'T14: weighted random play tallies losses, checks every case, lowers and regains ELR',
+    'TB14: weighted random play tallies losses, checks every case, lowers and regains ELR',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
@@ -46,6 +46,11 @@ describe('Battlefield Integrity in random play (ASLRB A16.1, A16.11, A16.12, A16
       // pixel LOS of the app and a seed whose dice reach the question.
       const runs: [number, string, string?, 'pixel'?][] = [
         ...Array.from({ length: 10 }, (_, i): [number, string] => [601 + i * 13, `bi-${601 + i * 13}`]),
+        // Two more games from the start whose dice bring one attack to two checks of one side (A16.2): since the 20L
+        // may no longer try Deliberate Immobilization of the T-34 (C5.7 reads the 7-12 hex Basic TK#), none of the ten
+        // above does.
+        [903, 'bi-903'],
+        [911, 'bi-911'],
         [701, 'bi-2', 'bi-check'],
         [702, 'bi-1', 'bi-multi', 'pixel'],
         [703, 'bi-1', 'bi-elr-drop', 'pixel'],
@@ -67,7 +72,7 @@ describe('Battlefield Integrity in random play (ASLRB A16.1, A16.11, A16.12, A16
       ];
       for (const [n, seed, fixture, los] of runs) {
         const scenario = withoutSnipers(scenarioById('asl-testbed-integrity')!);
-        const check = turnBoundaryCheck(`T14 run ${n}${fixture ? ` ${fixture}` : ''}`);
+        const check = turnBoundaryCheck(`TB14 run ${n}${fixture ? ` ${fixture}` : ''}`);
         // Per action: the tally moves by the BPV tallied less every base subtracted (A16.1); the fixture's own actions,
         // played before the first step, are not seen, so the first step only records where the tally stands.
         let prev: Record<string, number> | null = null;
@@ -137,14 +142,14 @@ describe('Battlefield Integrity in random play (ASLRB A16.1, A16.11, A16.12, A16
             },
           });
         } catch (e) {
-          failures.push(`T14 run ${n}${fixture ? ` ${fixture}` : ''} (seed ${seed}): ${(e as Error).message.split('\n')[0]}`);
+          failures.push(`TB14 run ${n}${fixture ? ` ${fixture}` : ''} (seed ${seed}): ${(e as Error).message.split('\n')[0]}`);
           continue;
         }
-        if (!played.state.result) failures.push(`T14 run ${n} reached no result in ${played.steps} steps`);
-        for (const side of played.state.sides) if (!integrityOf(played.engine.env(played.state), side)) failures.push(`T14 run ${n}: ${side} has no Battlefield Integrity`);
+        if (!played.state.result) failures.push(`TB14 run ${n} reached no result in ${played.steps} steps`);
+        for (const side of played.state.sides) if (!integrityOf(played.engine.env(played.state), side)) failures.push(`TB14 run ${n}: ${side} has no Battlefield Integrity`);
         bump('games');
       }
-      (globalThis as { console?: { log(s: string): void } }).console?.log(`T14 weighted run: ${JSON.stringify(counts)}`);
+      (globalThis as { console?: { log(s: string): void } }).console?.log(`TB14 weighted run: ${JSON.stringify(counts)}`);
       expect(failures).toEqual([]);
       for (const k of ['loss:eliminated', 'loss:reduced', 'check', 'case:A', 'case:B', 'case:C-', 'case:D', 'case:E', 'elrDrop', 'multiCheck', 'reinforcementsReceived', 'regain:reinforcements:attempt', 'regain:reinforcements:decline', 'regain:hardening:attempt'])
         expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);

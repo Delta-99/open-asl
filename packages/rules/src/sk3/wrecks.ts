@@ -37,6 +37,8 @@ declare module '@asl/engine' {
      * a concealed or hidden AFV's Hindrance is a secret of the attack it would change instead (ASLRB D9.4).
      */
     'vehicle.hindersOpenly': { ctx: { vehicle: PieceId }; value: boolean };
+    /** Whether a moving vehicle (a Moving Target, which gives no Hindrance in the Starter Kit) hinders LOS all the same: full ASL, a Convoy vehicle (ASLRB E11.4). */
+    'vehicle.hindersMoving': { ctx: { vehicle: PieceId }; value: boolean };
     /**
      * Whether a vehicle (or wreck) hinders this LOS through its hex at all: yes in the Starter Kit; full ASL, not one in
      * Bypass when the LOS does not touch the hexside it bypasses (ASLRB D9.4).
@@ -69,7 +71,7 @@ export const wrecksModule: RuleModule = {
      * the Player Turn it moved in (`standsAsTerrain`).
      */
     const coverAt = (env: Parameters<typeof vehiclesInHex>[0], hex: string, side?: string) =>
-      vehiclesInHex(env, hex, side).filter((v) => standsAsTerrain(env, v) && env.query('vehicle.isTerrain', { vehicle: v.id }, true));
+      vehiclesInHex(env, hex, side).filter((v) => (standsAsTerrain(env, v) || env.query('vehicle.hindersMoving', { vehicle: v.id }, false)) && env.query('vehicle.isTerrain', { vehicle: v.id }, true));
     /**
      * Whether Infantry of `side` in `hex` (`unit`, when one is named) have the +1 TEM of a vehicle or wreck there against fire
      * from `from`: one of `coverAt` (or a Moving Target a rule lets this unit shelter by) that a rule does not exclude, open

@@ -251,7 +251,8 @@ export function computeLane(env: QueryEnv, p: PendingLane, grain: LaneGrain, to:
     // Its same-level Location; never a pillbox (B30.34, A8.22).
     const loc = locationsOf(env, hex).find((l) => !l.endsWith(':pb') && heightOf(env, l) === height);
     if (!loc) continue;
-    const los = env.query('los.trace', { from: crewLoc, to: loc }, { clear: true, hindrance: 0, parts: [] });
+    // E1.71: at night the lane may run beyond the firer's NVR (its LOS to the moving initial target still within it).
+    const los = env.query('los.trace', { from: crewLoc, to: loc, ignoreNvr: true }, { clear: true, hindrance: 0, parts: [] });
     if (!los.clear) continue;
     if (col > 0) locs.push({ loc, fp: dist === 1 ? col * 2 : col });
   }
@@ -270,6 +271,23 @@ export function computeLane(env: QueryEnv, p: PendingLane, grain: LaneGrain, to:
 function centreInLos(env: QueryEnv, holder: Piece, target: LocId): boolean {
   const from = locOf(env.state, holder);
   return !!from && env.query('los.trace', { from, to: target }, { clear: true, hindrance: 0, parts: [] }).clear;
+}
+
+/**
+ * Drops the pending lanes whose MG is gone or malfunctioned, or whose manning Infantry is gone or no longer Good Order and
+ * unpinned, since the attack that declared them: the lane needs both at its placement (ASLRB A9.22, A9.223).
+ */
+function pruneLostLanes(ctx: Ctx) {
+  const st = laneState(ctx);
+  if (!st.pending?.length) return;
+  const kept = st.pending.filter((p) => {
+    const w = ctx.state.pieces[p.mg];
+    const holder = holderOf(ctx, p.mg);
+    const lost = !w || w.loc.kind === 'eliminated' || isMalf(w) ? 'the MG was lost' : !holder || holder.loc.kind !== 'hex' || isBroken(holder) || isPinned(holder) ? 'its manning Infantry was lost' : null;
+    if (lost) ctx.emit('asl.fireLane.none', { mg: p.mg, reason: `${lost} before the lane was placed (ASLRB A9.22, A9.223)` });
+    return !lost;
+  });
+  if (kept.length !== st.pending.length) setState(ctx, { ...st, pending: kept.length ? kept : undefined });
 }
 
 /** The placements open to the next pending lane, for `legal()`. */
@@ -478,7 +496,13 @@ function orderChoices(env: QueryEnv, d?: { kind: string; data?: Record<string, u
   const dec = d ?? env.state.decisions[env.state.decisions.length - 1];
   const order = laneState(env).order;
   if (!dec || dec.kind !== FIRE_LANE_ORDER_DECISION || !order) return [];
-  return dueLanes(env, order).map((l) => l.id);
+  // The decision names the lanes due as it was asked. The owner's view of a move he may not see has no moving units
+  // (A12.1): there the named lanes are his choices; with the units known, the lanes must still be due.
+  const asked = (dec.data?.['lanes'] as string[] | undefined) ?? [];
+  const open = asked.filter((id) => !order.done.includes(id) && !order.offers.some((o) => o.lane === id));
+  if (!moveState(env)?.units.length) return open;
+  const due = new Set(dueLanes(env, order).map((l) => l.id));
+  return open.filter((id) => due.has(id));
 }
 
 /**
@@ -591,8 +615,10 @@ export const aslFireLanesModule: RuleModule = {
       setState(ctx, { ...rest, ...(pending.length ? { pending } : { pending: undefined }) });
       return out;
     });
-    // After the attack's result: the DEFENDER places each lane before the next opportunity is offered (A9.22).
+    // After the attack's result: the DEFENDER places each lane before the next opportunity is offered (A9.22). A lane whose
+    // MG or manning Infantry was lost since its attack (a Gun Duel's return shot, D3.31) is never placed (A9.22, A9.223).
     r.procedure<MoveHoldFn>(MOVE_AFTER_DEFENSIVE_FIRE, (next) => (ctx) => {
+      pruneLostLanes(ctx);
       const p = laneState(ctx).pending?.[0];
       if (!p) return next!(ctx);
       ctx.pushDecision({ kind: FIRE_LANE_DECISION, owner: p.side, deadlineClass: 'interrupt', data: { mg: p.mg, target: p.target } });

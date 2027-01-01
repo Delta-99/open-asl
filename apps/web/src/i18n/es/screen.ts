@@ -49,7 +49,7 @@ export const screen = {
   },
   'screen.entryMp.enterHex': 'Entrar en el hexágono',
   'screen.entryMp.help':
-    'Declara el total de MP para entrar en el hexágono sin detenerse (SK4 3.3.2)',
+    'Declara el total de MP para entrar en el hexágono sin detenerse ({rule})',
   'screen.entryMp.destination': 'Hexágono de destino',
   'screen.entryMp.chooseHex': 'Elegir hexágono',
   'screen.entryMp.option': '{hex} (mín. {cost} MP)',
@@ -136,7 +136,7 @@ export const screen = {
     'Un Gun en portee tiene como arco cubierto el VCA del vehículo o su trasera (ASLRB C10.53)',
   'screen.setup.deploy': 'Desdoblar {unit} en dos half-squads',
   'screen.setup.deployHint':
-    'Sustituye este squad por dos half-squads: el primero conserva su hexágono y sus armas, el segundo pasa a la bandeja (SK4 8.4; ASLRB A2.9)',
+    'Sustituye este squad por dos half-squads: el primero conserva su hexágono y sus armas, el segundo pasa a la bandeja ({rule})',
   'screen.vehicle.repairMa': 'MA de {vehicle}',
   'screen.vehicle.repairHint': 'Un dr de 1 lo repara; un 6 lo inutiliza para siempre ({rule})',
   'screen.vehicle.chooseHint': 'Dar órdenes a este {vehicle} (pasa a lo alto de la pila)',
@@ -186,7 +186,7 @@ export const screen = {
     'Su Rally Phase pasa a ti: reagrupa tus unidades desmoralizadas, y luego Listo',
   'screen.yourCall.rallyMalf': 'Su Rally Phase pasa a ti: repara tus armas, y luego Listo',
   'screen.yourCall.rallyNothing':
-    'Su Rally Phase pasa a ti: nada que reagrupar ni reparar. Pasa o recupera un arma si quieres (SK1 3.1), y luego Listo',
+    'Su Rally Phase pasa a ti: nada que reagrupar ni reparar. Pasa o recupera un arma si quieres ({rule}), y luego Listo',
   'screen.yourCall.hwTitle': 'Impulso de oleada humana terminado · {at}',
   'screen.yourCall.hwOthers':
     'Dispara a las unidades HW de aquí, o pasa primero a {hexes} (clic derecho); pasa para continuar',
@@ -283,7 +283,7 @@ export const screen = {
   'screen.firePreview.snap':
     'Snap Shot a {hexside}: ½ FP (Area Fire), sin TEM, FFNAM ni FFMO; trazado a ambas esquinas del lado de hexágono',
   'screen.firePreview.losLater': 'La LOS y los Hindrances se comprueban al disparar',
-  'screen.firePreview.firesWeapon': '{unit} dispara su arma, no su propio FP (SK1 4.0)',
+  'screen.firePreview.firesWeapon': '{unit} dispara su arma, no su propio FP ({rule})',
   'screen.firePreview.heroFiresWeapon': '{unit} dispara su arma, no su propio FP (ASLRB A15.23)',
   'screen.firePreview.leftOut': 'Fuera: {why}',
   'screen.firePreview.leftOutUnit': 'Fuera: {unit} ({why})',
@@ -540,7 +540,7 @@ export const screen = {
   'screen.smoke.placesUp':
     'dr ≤ {need} la coloca; luego un dr posterior de 1–3 la pone allí arriba, de 4–6 en la propia Location de la pila (ASLRB A24.1)',
   'screen.smoke.reach':
-    'Las granadas de {kind} solo van al propio hexágono de la pila o al siguiente (SK1 3.3)',
+    'Las granadas de {kind} solo van al propio hexágono de la pila o al siguiente ({rule})',
   'screen.dash.dashing': 'Dash → {hex}',
   'screen.dash.to': 'Dash a {hex}',
   'screen.dash.clickRoad':
@@ -621,7 +621,7 @@ export const screen = {
     'Conserva la bonificación de carretera. Contra el Defensive First Fire: -1 FFMO de un tirador cuya LOS sigue sobre la carretera en este hexágono ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': 'Por el huerto ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
-    'No es Open Ground: sin FFMO; renuncia a la bonificación de carretera (SK4 1.1.1 Roads, ASLRB B3.43)',
+    'No es Open Ground: sin FFMO; renuncia a la bonificación de carretera ({rule})',
   'screen.roadOrWoods.roadRoutHint':
     'Expuesto a Interdiction aquí, salvo que el enemigo vea el hexágono a través de sus árboles ({rule})',
   'screen.roadOrWoods.roadHint':
@@ -667,15 +667,15 @@ export const screen = {
   'screen.firstFire.banzaiOverOthers':
     'Impulso Banzai terminado: puedes disparar a cualquiera de las unidades Banzai (SK4 8.1.8.6), hexágono a hexágono. Ahora {hex}; para disparar primero a {hexes}, declara tus tiradores y haz clic derecho en ese hexágono. Pasa cuando termines aquí.',
   'screen.firstFire.ending':
-    'Unidades enemigas se han detenido en {hex} con movimiento restante: tu última oportunidad de dispararles allí antes de que mueva otra unidad (SK1 3.3.1). Selecciona tus tiradores (mayús+clic en hexágonos, marca unidades) y luego clic derecho en la pila (o mantén pulsado sobre ella): {fire} O pasa.',
+    'Unidades enemigas se han detenido en {hex} con movimiento restante: tu última oportunidad de dispararles allí antes de que mueva otra unidad ({rule}). Selecciona tus tiradores (mayús+clic en hexágonos, marca unidades) y luego clic derecho en la pila (o mantén pulsado sobre ella): {fire} O pasa.',
   'screen.firstFire.select':
     'Selecciona tus tiradores (mayús+clic en hexágonos, marca unidades) y luego clic derecho en la pila que mueve (o mantén pulsado sobre ella): {fire} O pasa y déjalos seguir.',
   'screen.firstFire.fire': '¡Fuego!',
   'screen.firstFire.motionHint':
-    'O un vehículo puede intentar ponerse en Motion en vez de disparar (SK4 3.3.2.1): un dr ≤ los MP que el que mueve ha gastado en su LOS lo pone en Motion y le permite cambiar su orientación.',
+    'O un vehículo puede intentar ponerse en Motion en vez de disparar ({rule}): un dr ≤ los MP que el que mueve ha gastado en su LOS lo pone en Motion y le permite cambiar su orientación.',
   'screen.firstFire.motionAttempt': 'Intento de Motion: {vehicle} {arrow} dr ≤ {mp}',
   'screen.firstFire.rofChoice':
-    '{weapons} mantuvo el ROF: vuelve a disparar (sigue sin marcar), o renuncia al ROF para dejar en su lugar el Residual FP del ataque en {hex} (SK1 3.3.1). Pasar lo conserva.',
+    '{weapons} mantuvo el ROF: sigue sin marcar y puede volver a disparar, en {hex} tantas veces como MF se hayan gastado allí y luego en cada nuevo MF, o renuncia al ROF para dejar en su lugar el Residual FP del ataque en {hex} ({rule}). Pasar lo conserva.',
   'screen.list.and': '{list} y {last}',
   'screen.beneath.enter': 'Entrar en {hex}',
   'screen.beneath.enterMf': 'Entrar en {hex} ({mf} MF)',
@@ -760,7 +760,7 @@ export const screen = {
   'screen.routWheel.withLeaderHint':
     'El leader huye con ella: su DRM ayuda en el MC de Interdiction, pero muere si falla',
   'screen.routWheel.withLeaderWoundedHint':
-    'El leader huye con ella: su DRM ayuda en el MC de Interdiction, pero muere si falla; está herido, así que los dos solo huyen hasta donde alcanzan sus tres MF (SK1 3.6)',
+    'El leader huye con ella: su DRM ayuda en el MC de Interdiction, pero muere si falla; está herido, así que los dos solo huyen hasta donde alcanzan sus tres MF ({rule})',
   'screen.routWheel.withLeaderShortHint':
     'El leader huye con ella: su DRM ayuda en el MC de Interdiction, pero muere si falla; su SW (o una herida) le cuesta MF, y los dos solo huyen hasta donde alcanzan sus MF (ASLRB A10.711, A4.42, A17.2)',
   'screen.routWheel.withLeaderBarred': 'Huir con {leader}',
@@ -771,7 +771,7 @@ export const screen = {
   'screen.routWheel.lowCrawlHint': 'Huir con clic usa Low Crawl',
   'screen.routWheel.select': 'Seleccionar para huir',
   'screen.routWheel.selectHint':
-    'Selecciona la primera unidad desmoralizada de aquí y un leader que la acompañe (SK1 3.6: las unidades huyen de una en una)',
+    'Selecciona la primera unidad desmoralizada de aquí y un leader que la acompañe ({rule}: las unidades huyen de una en una)',
   'screen.loc.cave': 'la cueva de {hex}',
   'screen.loc.connection': 'la Connection Location',
   'screen.loc.pillbox': 'el búnker',
@@ -820,7 +820,7 @@ export const screen = {
   'screen.gun.cancel': 'Cancelar disparo',
   'screen.bff.fireMgs': 'Disparar MGs a este hexágono',
   'screen.bff.fireMgsHint':
-    'La mitad de FP en la MPh, un cuarto si no se ha detenido; cualquier MG cuyo arco no cubra el objetivo calla (SK4 3.3.2.2, 7.8)',
+    'La mitad de FP en la MPh, un cuarto si no se ha detenido; cualquier MG cuyo arco no cubra el objetivo calla ({rule})',
   'screen.bff.cancel': 'Cancelar fuego de MG',
   'screen.bff.group': 'Bounding First Fire…',
   'screen.bff.groupHint':
@@ -952,7 +952,7 @@ export const screen = {
   'screen.vehicleSetup.tcaHint':
     'Arco cubierto de la torreta: {spine} · elige un vértice de hexágono en el mapa',
   'screen.vehicleSetup.ceHint':
-    'CE: la tripulación ve y dispara mejor (sin el +1 BU al To Hit, tasa de carretera ½ MP) pero puede ser alcanzada (+2 DRM); BU: a salvo del fuego salvo en la medida en que lo esté el AFV (SK4 7.7)',
+    'CE: la tripulación ve y dispara mejor (sin el +1 BU al To Hit, tasa de carretera ½ MP) pero puede ser alcanzada (+2 DRM); BU: a salvo del fuego salvo en la medida en que lo esté el AFV ({rule})',
   'screen.vehicleSetup.notDugIn': 'no atrincherado',
   'screen.vehicleSetup.digIn': 'Atrincherar',
   'screen.vehicleSetup.digInHint':
@@ -980,7 +980,7 @@ export const screen = {
   'screen.vehicleMove.bogHint':
     'Un intento de salir del Bog: dado de color × dado blanco MP para arrancar; un dado de color 5 lo deja Mired, un 6 lo inmoviliza (SK4 7.6)',
   'screen.vehicleMove.redMpHint':
-    'MP rojos: un DR de fiabilidad mecánica cada vez que arranca (SK4 3.3.2)',
+    'MP rojos: un DR de fiabilidad mecánica cada vez que arranca ({rule})',
   'screen.vehicleMove.startHint':
     'Después haz clic en un hexágono verde de delante; gira el casco para ir a otro sitio',
   'screen.vehicleMove.stayPut': 'quedarse quieto (sin MP de arranque)',
@@ -1043,7 +1043,7 @@ export const screen = {
   'screen.vehicleMove.stopHint':
     'Un vehículo detenido puede hacer una demora, y vuelve a arrancar por 1 MP',
   'screen.vehicleMove.delayHint':
-    'Gasta MP sin moverte: una sola oportunidad de Defensive First Fire para toda la demora; los MP cuentan para el DRM de Bounding First Fire (SK4 3.3.2.2). S hace una demora de 1 MP; el panel lateral admite cualquier cantidad.',
+    'Gasta MP sin moverte: una sola oportunidad de Defensive First Fire para toda la demora; los MP cuentan para el DRM de Bounding First Fire ({rule}). S hace una demora de 1 MP; el panel lateral admite cualquier cantidad.',
   'screen.vehicleMove.delay': 'Demora…',
   'screen.vehicleMove.delayMp': '{n} MP',
   'screen.vehicleMove.delayMpHint': 'Demora de {n} MP aquí (quedan {left})',
@@ -1184,7 +1184,7 @@ export const screen = {
   'screen.placeDc.none': 'No hay ningún hexágono adyacente en el que pueda colocarse la DC',
   'screen.placeDc.label': 'Colocar DC…',
   'screen.placeDc.hint':
-    'Luego haz clic en un hexágono ámbar: un hexágono adyacente, incluidos los ocupados por el enemigo. Colocarla cuesta los MF que costaría entrar, gastados en este hexágono, así que colócala antes de que la pila se quede sin MF o termine su movimiento (SK1 4.3; un AFV enemigo allí es el objetivo: antes un PAATC, SK4 4.3)',
+    'Luego haz clic en un hexágono ámbar: un hexágono adyacente, incluidos los ocupados por el enemigo. Colocarla cuesta los MF que costaría entrar, gastados en este hexágono, así que colócala antes de que la pila se quede sin MF o termine su movimiento ({rule}; un AFV enemigo allí es el objetivo: antes un PAATC, {ruleAfv})',
   'screen.locTask.where': ' (nivel {level})',
   'screen.locTask.labelWhere': '{label}{where}',
   'screen.kindle.notBurnable': '{terrain} no es terreno inflamable (ASLRB B25.1)',
@@ -1239,7 +1239,7 @@ export const screen = {
     'Predesigna el AFV: una tirada To Kill en la tabla HE & Flame (TK 8, ½ a 2 hexágonos, +1 CE, +2 descubierto), sin tener en cuenta el blindaje; igual o por debajo del TK queda destruido (ASLRB C7.5); si no, una tripulación CE sufre un ataque colateral (SK4 4.2, 7.12)',
   'screen.fireWheel.ftAt': 'Lanzallamas contra {vehicle}',
   'screen.fireWheel.ftHexHint':
-    'Un ataque en la IFT contra el hexágono: nunca daña a un AFV con escotillas cerradas, solo a una tripulación CE (SK4 4.2, 7.7)',
+    'Un ataque en la IFT contra el hexágono: nunca daña a un AFV con escotillas cerradas, solo a una tripulación CE ({rule})',
   'screen.fireWheel.atHexHint': 'Resuelve el fuego declarado contra este hexágono',
   'screen.fireWheel.atPillbox': 'Disparar al búnker',
   'screen.fireWheel.atPillboxUnknown': 'Disparar al búnker (contenido desconocido)',
@@ -1255,7 +1255,7 @@ export const screen = {
   'screen.fireWheel.fireHint': 'Marca estas unidades como tiradoras y luego elige el objetivo',
   'screen.fireWheel.rofAgain': 'Volver a disparar {weapons} (ROF)',
   'screen.fireWheel.rofHint':
-    'El arma sola, con el Rate of Fire que conservó; un leader que la dirigió puede volver a dirigirla (SK4 1.2.3)',
+    'El arma sola, con el Rate of Fire que conservó; un leader que la dirigió puede volver a dirigirla ({rule})',
   'screen.fireWheel.ftPinned': 'Una unidad pinned no puede disparar un FT ({rule})',
   'screen.fireWheel.ftBy': 'Disparar lanzallamas ({unit})',
   'screen.fireWheel.ft': 'Disparar lanzallamas',
@@ -1311,9 +1311,9 @@ export const screen = {
   'screen.reaction.ccvLeader': '{ccv} (+1 por el leader)',
   'screen.reaction.ccvLeaderFired': '{ccv} (+1 por el leader) −1 (ya disparó)',
   'screen.reaction.withHint':
-    'Un solo ataque conjunto: primero un PAATC para el {kind}, luego CCV {ccv}: DR < CCV destruye el vehículo, = lo inmoviliza; +2 mientras no esté detenido, −1 si está CE. Ambos quedan marcados como que han disparado (SK4 3.3.4, 3.8)',
+    'Un solo ataque conjunto: primero un PAATC para el {kind}, luego CCV {ccv}: DR < CCV destruye el vehículo, = lo inmoviliza; +2 mientras no esté detenido, −1 si está CE. Ambos quedan marcados como que han disparado ({rule})',
   'screen.reaction.withHintLead':
-    'Un solo ataque conjunto: primero un PAATC para el {kind}, luego CCV {ccv}, liderazgo {lead}: DR < CCV destruye el vehículo, = lo inmoviliza; +2 mientras no esté detenido, −1 si está CE. Ambos quedan marcados como que han disparado (SK4 3.3.4, 3.8)',
+    'Un solo ataque conjunto: primero un PAATC para el {kind}, luego CCV {ccv}, liderazgo {lead}: DR < CCV destruye el vehículo, = lo inmoviliza; +2 mientras no esté detenido, −1 si está CE. Ambos quedan marcados como que han disparado ({rule})',
   'screen.pfWay.notFirePhase': 'No es una fase de fuego',
   'screen.pfWay.vehicleNoBackblast': 'Contra un vehículo · +2 To Hit (sin Backblast)',
   'screen.pfWay.vehicleBackblast': 'Contra un vehículo · asumir el Backblast',
@@ -1422,7 +1422,7 @@ export const screen = {
   'screen.motionFacing.done': 'Fin del giro',
   'screen.motionFacing.doneHint': 'Mantener esta orientación y volver al Defensive First Fire',
   'screen.motionFacing.hint':
-    '{vehicle} está en Motion y ahora puede orientar el casco y la torreta como quiera (SK4 3.3.2.1): haz clic derecho sobre él para elegir un vértice de hexágono para cada uno, o usa Q/E para el casco y A/D para la torreta. En bosque o en un edificio, el primer giro del casco exige un Bog Check.',
+    '{vehicle} está en Motion y ahora puede orientar el casco y la torreta como quiera ({rule}): haz clic derecho sobre él para elegir un vértice de hexágono para cada uno, o usa Q/E para el casco y A/D para la torreta. En bosque o en un edificio, el primer giro del casco exige un Bog Check.',
   'screen.routWire.lowCrawl': 'Low Crawl bajo la alambrada',
   'screen.routWire.withLeaders': 'dr de salida de la alambrada, luego huida con {leaders}',
   'screen.routWire.alone': 'dr de salida de la alambrada, luego huida',
@@ -1755,7 +1755,7 @@ export const screen = {
   'screen.routAsk.warnIn':
     '{unit} terminaría su huida en {hex}: desde allí no podría ir más lejos, y {hex} está junto a {enemy} en {enemyHex}.',
   'screen.routAsk.rule':
-    'Una unidad desmoralizada que termina la Rout Phase adyacente a una unidad enemiga conocida no desmoralizada queda eliminada por no huir (SK1 3.6).',
+    'Una unidad desmoralizada que termina la Rout Phase adyacente a una unidad enemiga conocida no desmoralizada queda eliminada por no huir ({rule}).',
   'screen.routAsk.confirm': 'Huir allí y ser eliminada',
   'screen.endAsk.offBoard': 'fuera del mapa',
   'screen.endAsk.anyway': '{label} de todos modos',
@@ -1793,9 +1793,9 @@ export const screen = {
   'screen.panel.watching': 'Estás viendo esta partida.',
   'screen.panel.theyAct': 'El tablero se actualiza en cuanto actúan.',
   'screen.panel.nowMoving':
-    'Ahora se mueven: {units} en {hex}, que esperaron allí cuando se dividió la pila, con los MF que les quedan (SK1 3.3). Haz clic en un hexágono para seguir moviéndolas; Terminar movimiento las detiene en esta fase.',
+    'Ahora se mueven: {units} en {hex}, que esperaron allí cuando se dividió la pila, con los MF que les quedan ({rule}). Haz clic en un hexágono para seguir moviéndolas; Terminar movimiento las detiene en esta fase.',
   'screen.panel.goingOn':
-    'Solo siguen {units}: el siguiente paso las lleva, y {waiting} esperan en {hex} para moverse después con sus MF restantes (SK1 3.3). Marca todas las unidades para mantener la pila unida.',
+    'Solo siguen {units}: el siguiente paso las lleva, y {waiting} esperan en {hex} para moverse después con sus MF restantes ({rule}). Marca todas las unidades para mantener la pila unida.',
   'screen.hwDraft.title': 'Oleada humana',
   'screen.hwDraft.hint':
     '{leader} dirige. Haz clic en tus hexágonos del mapa para marcar sus unidades (una cadena de tres o más hexágonos adyacentes, con una media de dos MMC por hexágono), en un hexágono enemigo para el objetivo (una unidad debe verlo a 8 hexágonos o menos), y luego en una ficha de dirección de HW para el Hex Grain. Declárala en la rueda del leader (ASLRB A25.23, A25.231).',
@@ -1851,7 +1851,7 @@ export const screen = {
     '{leader}: 2d6 +1 contra su moral; si lo supera, queda pinned durante este turno de jugador.',
   'screen.leaderPtc.take': 'Hacer el 1PTC',
   'screen.acq.hint':
-    'Las unidades que {gun} había adquirido se han separado. Conserva la ficha de objetivo adquirido sobre una de ellas (SK4 6.10): haz clic en un hexágono ámbar, o elige aquí. Las demás dejan de estar adquiridas.',
+    'Las unidades que {gun} había adquirido se han separado. Conserva la ficha de objetivo adquirido sobre una de ellas ({rule}): haz clic en un hexágono ámbar, o elige aquí. Las demás dejan de estar adquiridas.',
   'screen.acq.keep': 'Conservarla en {hex}: {units}',
   'screen.czRtph.hint': {
     one: 'Antes del paso de huida enemigo: {units} ve una unidad enemiga desmoralizada. Una unidad oculta se ignora en la Rout Phase (SK4 8.3.4): quita ahora el "?" para ser una unidad enemiga conocida (DM, huidas forzadas, Interdiction), o consérvalo.',
@@ -2138,13 +2138,13 @@ export const screen = {
   'screen.dcPending.breachVehicle':
     '{placer} está colocando una DC para abrir una brecha en {hex} desde {loc} contra {vehicle}.',
   'screen.dcPending.rule':
-    'Solo se coloca si quien la coloca sigue sin estar desmoralizado ni pinned una vez terminado tu Defensive First Fire (SK4 4.3): dispárale ahora para impedirlo.',
+    'Solo se coloca si quien la coloca sigue sin estar desmoralizado ni pinned una vez terminado tu Defensive First Fire ({rule}): dispárale ahora para impedirlo.',
   'screen.fireLane.hint':
     'Coloca el Fire Lane de {mg}: pasa el puntero por un hexágono con anillo en una fila iluminada para ver su FP, haz clic para elegirlo (L/R elige el lado de un Alternate Hex Grain), y luego ✓ Colocar en el mapa. Clic derecho o Esc lo suelta (ASLRB A9.22, A9.221).',
   'screen.rofResidual.hint':
-    '{weapons} mantuvo su ROF y no queda nada más contra lo que disparar en {hex}. Mantén el ROF (el arma sigue sin marcar y puede volver a disparar en esta fase), o renuncia a él para dejar allí el Residual FP del ataque para la siguiente unidad que entre (SK1 3.3.1).',
+    '{weapons} mantuvo su ROF y no queda nada más contra lo que disparar en {hex}. Mantén el ROF (el arma sigue sin marcar y puede volver a disparar en esta fase), o renuncia a él para dejar allí el Residual FP del ataque para la siguiente unidad que entre ({rule}).',
   'screen.rofResidual.hintYours':
-    'Tu arma mantuvo su ROF y no queda nada más contra lo que disparar en {hex}. Mantén el ROF (el arma sigue sin marcar y puede volver a disparar en esta fase), o renuncia a él para dejar allí el Residual FP del ataque para la siguiente unidad que entre (SK1 3.3.1).',
+    'Tu arma mantuvo su ROF y no queda nada más contra lo que disparar en {hex}. Mantén el ROF (el arma sigue sin marcar y puede volver a disparar en esta fase), o renuncia a él para dejar allí el Residual FP del ataque para la siguiente unidad que entre ({rule}).',
   'screen.pfPanel.title': 'Panzerfaust',
   'screen.pfPanel.aimingAt': 'Apuntando a',
   'screen.pfPanel.aimVehicle': 'un vehículo (HEAT To Kill 31)',
@@ -2203,7 +2203,7 @@ export const screen = {
   'screen.moveComposer.drive':
     'Haz clic en un hexágono verde por delante para avanzar (dentro del arco cubierto del vehículo).',
   'screen.moveComposer.enterHex':
-    'Cuando esté disponible, usa {enterHex} arriba para elegir un destino y gastar más del mínimo al entrar (SK4 3.3.2).',
+    'Cuando esté disponible, usa {enterHex} arriba para elegir un destino y gastar más del mínimo al entrar ({rule}).',
   'screen.moveComposer.turn':
     'Las asas {hull} junto al vehículo giran el casco (1 MP por vértice) y las {turret} la torreta (gratis); o haz clic en un hexágono vecino fuera del arco para girar el casco hacia allí, o pulsa {q}/{e} y {a}/{d}.',
   'screen.moveComposer.hullHandles': 'CASCO',
@@ -2215,17 +2215,17 @@ export const screen = {
   'screen.moveComposer.bff': 'Bounding First Fire',
   'screen.moveComposer.endTheMove': 'terminar el movimiento',
   'screen.moveComposer.delayHow':
-    'Detenido, puede {delay} cualquier número de MP de una vez ({s} para 1 MP, o la fila Demora de arriba); un vehículo que nunca se detiene termina en Motion (SK4 3.3.2).',
+    'Detenido, puede {delay} cualquier número de MP de una vez ({s} para 1 MP, o la fila Demora de arriba); un vehículo que nunca se detiene termina en Motion ({rule}).',
   'screen.moveComposer.mode': 'Modo',
   'screen.moveComposer.assaultHint':
-    'SK1 3.3: como mucho un hexágono, y el movimiento no puede consumir todos los MF de una unidad; sin FFNAM contra ella',
+    '{rule}: como mucho un hexágono, y el movimiento no puede consumir todos los MF de una unidad; sin FFNAM contra ella',
   'screen.moveComposer.doubleTimeHint':
-    'SK1 3.3: +2 MF; las unidades están CX desde el inicio del movimiento',
+    '{rule}: +2 MF; las unidades están CX desde el inicio del movimiento',
   'screen.moveComposer.assault': 'Assault Movement (1 hexágono, 1 MF guardado)',
   'screen.moveComposer.doubleTime': 'Double Time (+2 MF, CX)',
   'screen.moveComposer.mfLeft': 'MF restantes',
   'screen.moveComposer.roadBonus':
-    '(+1 por paso de carretera: todos los lados de hexágono hasta ahora son carretera, SK1 1.1.1)',
+    '(+1 por paso de carretera: todos los lados de hexágono hasta ahora son carretera, {rule})',
   'screen.moveComposer.smoke': 'Smoke',
   'screen.moveComposer.smokeNotTried': 'aún no intentado',
   'screen.moveComposer.smokeTried': 'intentado (una vez por unidad y MPh)',
@@ -2268,10 +2268,10 @@ export const screen = {
   'screen.moveComposer.endItsMove': 'terminar su movimiento',
   'screen.manhandle.push': 'Empujar el Gun a {hex}',
   'screen.manhandle.pushHint':
-    'El Gun conserva su arco cubierto. MF dobles, un DR contra su M# (SK4 6.5)',
+    'El Gun conserva su arco cubierto. MF dobles, un DR contra su M# ({rule})',
   'screen.manhandle.pushTurn': 'Empujar el Gun a {hex} y girarlo',
   'screen.manhandle.pushTurnHint':
-    'Elige su nuevo arco cubierto en el anillo, y luego se hace el empuje: el Gun solo gira si el empuje tiene éxito (SK4 6.5)',
+    'Elige su nuevo arco cubierto en el anillo, y luego se hace el empuje: el Gun solo gira si el empuje tiene éxito ({rule})',
   'screen.manhandle.turnNote': 'empujarlo a {hex} orientado hacia aquí, si el empuje tiene éxito',
   'screen.moveComposer.everyPush': 'Cada empuje aquí: {drms}.',
   'screen.moveComposer.noLaborCx': 'sin DRM de trabajo, CX, ayudante ni munición escasa',
@@ -2313,7 +2313,7 @@ export const screen = {
   'screen.routComposer.refigured':
     'Su destino se recalcula desde aquí (ASLRB A10.51; el registro explica por qué): designa el nuevo, un hexágono iluminado en el mapa (un nivel de edificio por su asa) o desde su rueda.',
   'screen.routComposer.mayStop':
-    'Puede terminar su huida aquí, o seguir directamente hasta otro hexágono de edificio o bosque (SK1 3.6).',
+    'Puede terminar su huida aquí, o seguir directamente hasta otro hexágono de edificio o bosque ({rule}).',
   'screen.routComposer.stopWhy': '{why}. Haz clic en un hexágono ámbar para seguir huyendo.',
   'screen.routComposer.notReachedEnds':
     'No ha llegado a un hexágono de edificio o bosque en el que pueda terminar ({ends}, marcado FIN DE HUIDA): haz clic en un hexágono ámbar para seguir huyendo. Open Ground a la vista de un enemigo capaz de disparar significa Interdiction.',
@@ -2329,7 +2329,7 @@ export const screen = {
     'Las unidades marcadas {must} tienen que irse (en rojo en el mapa). Haz clic en una unidad desmoralizada y luego en un hexágono ámbar para llevarla hexágono a hexágono, o clic derecho en su hexágono. Debe dirigirse al edificio o bosque más cercano (marcado FIN DE HUIDA): el camino lo eliges tú. Pasa el puntero por un hexágono para ver por qué está vedado.',
   'screen.routComposer.mustRout': 'debe huir',
   'screen.routComposer.oneAtATime':
-    '{title} (SK1 3.6; solo un leader puede acompañar a una): la primera seleccionada que pueda entrar en el hexágono en el que haces clic se pone en marcha, y las demás esperan hasta que termine su huida.',
+    '{title} ({rule}; solo un leader puede acompañar a una): la primera seleccionada que pueda entrar en el hexágono en el que haces clic se pone en marcha, y las demás esperan hasta que termine su huida.',
   'screen.routComposer.oneAtATimeTitle': 'Las unidades desmoralizadas huyen de una en una',
   'screen.routComposer.done': 'hecho',
   'screen.routComposer.notOver': 'huyendo — aún no ha terminado',
@@ -2338,11 +2338,11 @@ export const screen = {
   'screen.routComposer.staysMelee': 'se queda — en melé',
   'screen.routComposer.mayRout': 'puede huir',
   'screen.routComposer.escortHint':
-    'Un leader en Good Order puede huir con la unidad: su DRM ayuda en el chequeo de moral de Interdiction, pero muere si falla (SK1 3.6)',
+    'Un leader en Good Order puede huir con la unidad: su DRM ayuda en el chequeo de moral de Interdiction, pero muere si falla ({rule})',
   'screen.routComposer.goesAlong': '{leader} la acompaña',
   'screen.routComposer.noBroken': 'No hay unidades desmoralizadas',
   'screen.routComposer.lowCrawlHint':
-    'Una huida de un hexágono que consume toda la asignación de MF y no puede sufrir Interdiction; aun así debe dirigirse al edificio o bosque más cercano (SK1 3.6)',
+    'Una huida de un hexágono que consume toda la asignación de MF y no puede sufrir Interdiction; aun así debe dirigirse al edificio o bosque más cercano ({rule})',
   'screen.routComposer.lowCrawl': 'Low Crawl',
   'screen.routComposer.lowCrawlOn':
     '— al hacer clic en un hexágono ámbar se hace Low Crawl hasta allí',
@@ -2359,9 +2359,9 @@ export const screen = {
   'screen.ccComposer.arrange':
     'Antes del combate cuerpo a cuerpo en {hex}, puedes arrastrar un leader sobre uno de tus Squads en el panel: ataca y defiende con la unidad con la que está apilado.',
   'screen.ccComposer.declare':
-    'Arrastra tus unidades y sus objetivos a grupos de ataque en el panel, y luego fíjalos. Cada unidad ataca una vez y es atacada una vez (SK1 3.8).',
+    'Arrastra tus unidades y sus objetivos a grupos de ataque en el panel, y luego fíjalos. Cada unidad ataca una vez y es atacada una vez ({rule}).',
   'screen.ccComposer.declareOvr':
-    '{title}, en la MPh: arrastra tus unidades y sus objetivos a grupos de ataque en el panel, y luego fíjalos. Cada unidad ataca una vez y es atacada una vez (SK1 3.8).',
+    '{title}, en la MPh: arrastra tus unidades y sus objetivos a grupos de ataque en el panel, y luego fíjalos. Cada unidad ataca una vez y es atacada una vez ({rule}).',
   'screen.ccComposer.ovrTitle': 'CC de Overrun de infantería (A4.152)',
   'screen.endHint.press': 'Pulsa {label} en la barra superior.',
   'screen.fortList.locations': {

@@ -12,7 +12,7 @@ const counters = (env: QueryEnv) => (env.statics as { counters: Record<string, C
 const PERSONNEL = new Set(['squad', 'hs', 'leader', 'crew', 'hero', 'smc']);
 /** A hex id's column as a number (A..Z, then AA..GG), to weigh steps toward the west edge. */
 const col = (hex: string) => {
-  const m = /^[a-z]+([A-Z]+)\d+$/.exec(hex);
+  const m = /^(?:[a-z]+|\d+)([A-Z]+)\d+$/.exec(hex);
   return m ? (m[1]!.length - 1) * 26 + m[1]!.charCodeAt(0) - 65 : 0;
 };
 const hexOf = (st: GameState, p: Piece | undefined): string | undefined => (p?.loc.kind === 'hex' ? p.loc.hex : undefined);
@@ -32,7 +32,7 @@ function violation(env: QueryEnv, st: GameState, prev: GameState | null): string
     const gun = !!p && defs[p.defId]?.kind === 'gun' && p.tags['capturedFrom'] !== undefined;
     if (n > 0 && p && p.loc.kind !== 'eliminated' && !prisoner && !gun) return `${unit} (${p.defId}, ${JSON.stringify(p.loc)}) holds ${n} CVP of captures but is neither a prisoner nor a captured Gun`;
   }
-  // A26.222: `capturedFrom` on exactly the Guns held by the side other than their own (T24's side ids are its nationalities).
+  // A26.222: `capturedFrom` on exactly the Guns held by the side other than their own (TB24's side ids are its nationalities).
   for (const p of Object.values(st.pieces)) {
     const d = defs[p.defId];
     if (d?.kind !== 'gun' || p.loc.kind === 'eliminated') continue;
@@ -90,7 +90,7 @@ describe('Victory and capture in random play (ASLRB A26.222, A26.23, A20.1, A20.
    * the end's doubled rows; every offered action must be accepted, every game must end with a result, the invariants hold
    * after every action and every Player Turn boundary is clean.
    */
-  it('T24: weighted random play captures and recaptures Guns, exits and escorts prisoners, and doubles at the end', () => {
+  it('TB24: weighted random play captures and recaptures Guns, exits and escorts prisoners, and doubles at the end', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     let engine: Engine | null = null;
@@ -126,7 +126,7 @@ describe('Victory and capture in random play (ASLRB A26.222, A26.23, A20.1, A20.
     const runs: [number, string?][] = [[241], [242], [243, 'gun-capture'], [244, 'gun-capture'], [245, 'gun-capture'], [251, 'prisoner-exit'], [254, 'prisoner-exit'], [255, 'prisoner-exit'], [249, 'escort-off'], [250, 'escort-off']];
     for (const [seed, fixture] of runs) {
       const scenario = scenarioById('asl-testbed-victory')!;
-      const id = `T24 seed ${seed}${fixture ? ` ${fixture}` : ''}`;
+      const id = `TB24 seed ${seed}${fixture ? ` ${fixture}` : ''}`;
       const check = turnBoundaryCheck(id);
       let prev: GameState | null = null;
       const { state, steps } = playRandom(scenario, fixture ? 'fixture-test' : `vc-${seed}`, {
@@ -167,7 +167,7 @@ describe('Victory and capture in random play (ASLRB A26.222, A26.23, A20.1, A20.
       });
       expect(state.result, `${id} reached no result in ${steps} steps`).not.toBeNull();
     }
-    (globalThis as { console?: { log(s: string): void } }).console?.log(`T24 weighted run: ${JSON.stringify(counts)}`);
+    (globalThis as { console?: { log(s: string): void } }).console?.log(`TB24 weighted run: ${JSON.stringify(counts)}`);
     for (const k of ['gunCaptured', 'prisonerExited', 'escort', 'prisonerDoubled']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
   }, slow(1_800_000));
 });

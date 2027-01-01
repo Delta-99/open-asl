@@ -17,7 +17,7 @@ const hexOf = (state: ReturnType<typeof load>['state'], id: string) => {
   return p.loc.kind === 'hex' ? p.loc.hex : p.loc.kind;
 };
 
-describe('T1 Full ASL Test Bed', () => {
+describe('TB1 Full ASL Test Bed', () => {
   const sc = ASL_TESTBED_SCENARIO;
 
   it('fields two leaders, mixed-quality squads and the MG, FT and DC on each side', () => {
@@ -591,7 +591,7 @@ describe('vehicle and fortification fixtures (ASLRB B27.43, B27.52, B9.36, C10.3
     Object.entries(state.pieces).filter(([, p]) => p.defId === def).sort(([a], [b]) => (a < b ? -1 : 1))[n - 1]![0];
   const legalOf = (engine: ReturnType<typeof loadOn>['engine'], s: ReturnType<typeof loadOn>['state'], type: string) => engine.legalActions(s, engine.currentDecision(s)!.owner).filter((a) => a.type === type);
 
-  it('lists the T5 fixtures', () => {
+  it('lists the TB5 fixtures', () => {
     expect(fixturesFor('asl-testbed-vehicles').map((f) => f.id)).toEqual(['trench-tank', 'trench-tank-woods', 'trench-tank-hidden', 'foxhole-car', 'roadblock-armor', 'roadblock-ce', 'gun-push', 'wire-armor', 'mortar-armor', 'overstack-vehicles', 'opp-fire-gun', 'gun-duel', 'gun-duel-squad', 'spray-ife', 'mg-to-kill', 'dm-mortar', 'street-fight', 'street-reaction', 'reaction-pair', 'ord-vertex']);
   });
 

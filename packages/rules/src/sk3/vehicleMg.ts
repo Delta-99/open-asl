@@ -1,7 +1,7 @@
 import { hexOfLoc } from '../common/location';
 import { isFireTargetFor } from '../sk1/known';
 import type { Action, Ctx, DiceRoll, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
-import { defOf, hexOf, statics, swHeldBy } from '../common/pieces';
+import { defOf, hexOf, ruleRef, statics, swHeldBy } from '../common/pieces';
 import { hexPixel } from '../common/map';
 import { PHASE_DECISION } from '../common/turn';
 import { FP, firedAt, isRofShot, type FireAttackCtx, type FireDeclaration, type FireMode, type FireOutcome, type FirePart, type ResolveFireFn } from '../sk1/fire';
@@ -76,6 +76,12 @@ declare module '@asl/engine' {
      * fire phase and Mandatory Fire Group (ASLRB D3.5).
      */
     'vehicle.mgFiredByOther': { ctx: { mg: PieceId }; value: boolean };
+    /**
+     * Whether a vehicle's AAMG is remotely controlled, firing only while its crew is Buttoned Up instead of only while Crew
+     * Exposed. Never in the Starter Kit (SK4 7.8). Full ASL: German Multi-Applicable Vehicle Note O ("The AAMG is remotely
+     * controlled; it can fire only while the AFV is BU, cannot be used by a Rider").
+     */
+    'vehicle.aamgRemote': { ctx: { vehicle: PieceId }; value: boolean };
   }
 }
 
@@ -427,10 +433,14 @@ export function vehicleMgUnavailable(env: QueryEnv, id: PieceId, by?: PieceId, m
   if (pieceOf(env, id).tags[T3.mgDisabled]) return `The ${ft ? 'FT' : kind.toUpperCase()} is disabled`;
   // Who fires it: its crew, or (full ASL) the unit named for it (`vehicleMgBy`), whose own posture then counts, not the crew's.
   const firer = by ?? v.id;
-  const who = env.query('vehicle.mgFirerIllegal', { vehicle: v.id, firer, mg: id, ...(mode ? { mode } : {}) }, firer === v.id ? null : "Only its crew fires a vehicle's MGs (SK4 7.8)");
+  const who = env.query('vehicle.mgFirerIllegal', { vehicle: v.id, firer, mg: id, ...(mode ? { mode } : {}) }, firer === v.id ? null : `Only its crew fires a vehicle's MGs (${ruleRef(env, 'SK4 7.8', 'ASLRB D1.83, A15.23')})`);
   if (who) return who;
   if (firer !== v.id) return null;
-  if (kind === 'aamg' && !isCe(v)) return 'The AAMG fires only while Crew Exposed';
+  if (kind === 'aamg') {
+    if (env.query('vehicle.aamgRemote', { vehicle: v.id }, false)) {
+      if (isCe(v)) return 'The remote-controlled AAMG fires only while Buttoned Up (ASLRB German Vehicle Note O)';
+    } else if (!isCe(v)) return 'The AAMG fires only while Crew Exposed';
+  }
   if (d?.openTopped && !isCe(v) && kind !== 'bmg') return 'A Buttoned Up Open-Topped AFV fires only its bow MG';
   if (kind === 'cmg' && !ft && isCe(v) && (d?.turret === 'RST' || d?.turret === '1MT')) return 'A Restricted Slow Traverse or One Man Turret cannot fire its CMG while Crew Exposed';
   // ASLRB D1.82 (`FIRED_PHASE`): never in the phase the MA fired; a hull RMG (D1.81) is not bound.

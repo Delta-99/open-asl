@@ -6,7 +6,7 @@ import { slow } from '../../../testing/slow';
 import { turnBoundaryCheck } from './randomPlayChecks';
 
 /*
- * T17 Full ASL Test Bed: Concealed vehicles and Guns (ASLRB A12.2, A12.11, A12.121 vehicle row, A12.3, A12.34) and its
+ * TB17 Full ASL Test Bed: Concealed vehicles and Guns (ASLRB A12.2, A12.11, A12.121 vehicle row, A12.3, A12.34) and its
  * fixtures, built as the app builds them, on board u.
  */
 const SC = ASL_TESTBED_CONCEALMENT_VEHICLES_SCENARIO;
@@ -35,8 +35,8 @@ const lost = (events: LoggedEvent[]) => events.filter((e) => e.type === 'sk4.con
 const concealed = (s: GameState, id: string) => s.pieces[id]?.tags['concealed'] === true;
 const geSees = (b: Bed, loc: string) => Object.values(redactState(b.engine, b.s, 'ge').pieces).filter((p) => p.side === 'ru' && p.loc.kind === 'hex' && (p.loc as { hex: string }).hex === loc);
 
-describe('T17: the test bed', () => {
-  it('T15 with a T-34, a second Russian Gun, a PzKpfw IVF2 and a German Gun; one squad-equivalent HIP in Concealment Terrain; woods-road and orchard-road hexes in the setup areas', () => {
+describe('TB17: the test bed', () => {
+  it('TB15 with a T-34, a second Russian Gun, a PzKpfw IVF2 and a German Gun; one squad-equivalent HIP in Concealment Terrain; woods-road and orchard-road hexes in the setup areas', () => {
     const units = (side: string) => SC.forces.filter((f) => f.side === side).flatMap((f) => f.units.flatMap((u) => [u.def, ...(u.withSw ?? [])]));
     expect(units('ru')).toEqual(expect.arrayContaining(['ru.T34M41', 'ru.AT45L', 'ru.AT45L']));
     expect(units('ru').filter((d) => d === 'ru.AT45L')).toHaveLength(2);
@@ -55,7 +55,7 @@ describe('T17: the test bed', () => {
   });
 });
 
-describe('T17 fixtures', () => {
+describe('TB17 fixtures', () => {
   it('cz58-move: the German seat sees one 5/8" "?" with the T-34\'s VCA in L10; starting it in the 12-hex Good Order LOS costs the "?" (Case B)', () => { 
     const b = build('cz58-move');
     const t34 = unit(b.s, 'ru', 'ru.T34M41');

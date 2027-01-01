@@ -1,5 +1,5 @@
 import type { Action, Ctx, Decision, DiceRoll, HexId, Piece, PieceId, QueryEnv, RuleModule, Scalar, SideId } from '@asl/engine';
-import { hasLeftMap, byId, defOf, hexOf, isFixedWeapon, isVehicleDef, otherSide, personnelAt, statics, swHeldBy, unpossessedSwAt } from '../common/pieces';
+import { hasLeftMap, byId, defOf, hexOf, isFixedWeapon, isVehicleDef, otherSide, personnelAt, ruleRef, statics, swHeldBy, unpossessedSwAt } from '../common/pieces';
 import { AP, type PaatcFn } from './advance';
 import { isVisibleTo, knownEnemyOccupantsAt, knownEnemyUnits, visibleEnemyAt } from './known';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -138,7 +138,12 @@ declare module '@asl/engine' {
      */
     'stack.cap': { ctx: { hex: LocId; side: SideId; limit: StackLimit; offboard?: boolean }; value: StackLimit | null };
     /** Why a moving vehicle may not step into `to`, or null (SK3; the Infantry checks do not apply to it). */
-    'vehicle.stepIllegal': { ctx: { ms: MoveState; to: HexId; declared?: number; /** Judge the hex apart from the MP it costs (a hex the vehicle wishes to enter, SK4 3.3.2). */ ignoreMp?: boolean }; value: string | null };
+    'vehicle.stepIllegal': { ctx: { ms: MoveState; to: HexId; declared?: number; /** Judge the hex apart from the MP it costs (a hex the vehicle wishes to enter, SK4 3.3.2). */ ignoreMp?: boolean; /** Full ASL: the Location of `to` entered when it is not its ground (beneath a bridge, ASLRB B6.4); never set in the Starter Kit. */ loc?: LocId }; value: string | null };
+    /**
+     * Whether a moving vehicle may enter the Location `to` that is not its hex's ground: never in the Starter Kit, whose
+     * vehicles always stand at ground level; full ASL beneath a bridge over a Depression (ASLRB B6.4).
+     */
+    'vehicle.locAllowed': { ctx: { ms: MoveState; to: LocId }; value: boolean };
     /** Whether the defender has any legal, plausible Defensive First Fire shot at the moving stack (so it is asked); `hex` is its Location. */
     'move.firstFireAvailable': { ctx: { hex: LocId; units: PieceId[]; side: SideId }; value: boolean };
     /**
@@ -1473,7 +1478,7 @@ export const movementModule: RuleModule = {
           if (holder.side !== env.state.attacker || holder.loc.kind !== 'hex') return 'Not your unit on the map';
           if (isBroken(holder)) return 'A broken unit cannot drop a SW';
           // Held in Melee: no "activity other than CC" (SK1 3.8; ASLRB A11.15); a concealed unit is not held (SK4 8.3).
-          if (holder.tags['concealed'] !== true && inMelee(env, locOf(env.state, holder))) return 'A unit in Melee can do nothing but Close Combat, so it cannot drop a SW (SK1 3.8)';
+          if (holder.tags['concealed'] !== true && inMelee(env, locOf(env.state, holder))) return `A unit in Melee can do nothing but Close Combat, so it cannot drop a SW (${ruleRef(env, 'SK1 3.8', 'ASLRB A11.15')})`;
           if (env.state.phase === 'MPh' && holder.tags[T.moved]) return 'That unit has already moved this phase';
           return null;
         }
@@ -1900,7 +1905,7 @@ function stepIllegal(env: QueryEnv, ms: MoveState, to: LocId, pushing = false, d
   // may keep it where it stands or drop it, but goes no further with it.
   // A dismantled mortar is portaged as a SW (full ASL, ASLRB A9.8, C9.2).
   const gunHolder = !pushing && !ms.manhandle && !ms.vehicle ? ms.units.find((u) => swHeldBy(env.state, u).some((w) => gun(env, w) && !isDismantled(w))) : undefined;
-  if (gunHolder) return `${gunHolder} possesses a Gun, which moves only by manhandling (SK4 6.5): drop it to go on`;
+  if (gunHolder) return `${gunHolder} possesses a Gun, which moves only by manhandling (${ruleRef(env, 'SK4 6.5', 'ASLRB C10.3')}): drop it to go on`;
   if (ms.hex) {
     // Stepping off the map is exiting it: the scenario's exit rules decide, for the whole stack (they check the MF too).
     if (offTo) return ms.halted ? 'The stack has ended its movement' : env.query('move.exitIllegal', { ms, to: toHex }, 'Units may not leave the map');
@@ -1917,9 +1922,9 @@ function stepIllegal(env: QueryEnv, ms: MoveState, to: LocId, pushing = false, d
   if (!offTo && !inPlay(env, toHex)) return 'That hex is not in play';
   // A vehicle (SK3) has rules of its own: its Vehicle Covered Arc, MP costs, Bog, one vehicle per hex.
   if (woods && !woodsRoadChoice(env, ms, to)) return 'Only Infantry entering a Woods-Road (or Orchard-Road) hex along the road choose its woods (or orchard)';
-  if (ms.vehicle && !isGroundLoc(to)) return parseLoc(to).sub === 'cave' ? 'A vehicle may not enter a Cave' : parseLoc(to).sub === 'pb' ? 'No vehicle may occupy a pillbox (ASLRB B30.111)' : 'A vehicle may never occupy an upper building level (ASLRB B23.4)';
+  if (ms.vehicle && !isGroundLoc(to) && !env.query('vehicle.locAllowed', { ms, to }, false)) return parseLoc(to).sub === 'cave' ? 'A vehicle may not enter a Cave' : parseLoc(to).sub === 'pb' ? 'No vehicle may occupy a pillbox (ASLRB B30.111)' : 'A vehicle may never occupy an upper building level (ASLRB B23.4)';
   if (ms.vehicle && openGround) return 'Only Infantry enter a shellhole hex at the Open Ground rate (ASLRB B2.4)';
-  if (ms.vehicle) return env.query('vehicle.stepIllegal', { ms, to: toHex, ...(declared !== undefined ? { declared } : {}) }, null) ?? (mines ? env.query('move.stepIllegal', { ms, to, mines }, mines ? 'No minefield Trail Break in the Starter Kit' : null) : null);
+  if (ms.vehicle) return env.query('vehicle.stepIllegal', { ms, to: toHex, ...(declared !== undefined ? { declared } : {}), ...(isGroundLoc(to) ? {} : { loc: to }) }, null) ?? (mines ? env.query('move.stepIllegal', { ms, to, mines }, mines ? 'No minefield Trail Break in the Starter Kit' : null) : null);
   if (ms.dcPending) return 'Finish the DC placement first';
   if (ms.manhandle && !isGroundLoc(to)) return parseLoc(to).sub === 'cave' ? 'A Gun may not enter a Cave' : parseLoc(to).sub === 'pb' ? 'No Gun may enter or leave a pillbox during play (ASLRB B30.45)' : 'A Gun may not occupy an upper building level (ASLRB B23.423)';
   if (ms.manhandle && !pushing) return 'The stack is manhandling a Gun: push it (double MF, manhandling DR)';
@@ -1942,7 +1947,7 @@ function stepIllegal(env: QueryEnv, ms: MoveState, to: LocId, pushing = false, d
     // Must have the MF (SK1 3.3); full ASL's Minimum Move may enter one hex regardless (ASLRB A4.134).
     if (cost > left && !env.query('move.minimumMoveAllowed', { ms, to, unit: u, cost }, false)) return `${u} lacks the MF (${left}) to enter (${cost})`;
   }
-  const assaultAll = assaultAllMf(ms, cost);
+  const assaultAll = assaultAllMf(env, ms, cost);
   if (assaultAll) return assaultAll;
   // Stacking: three squad-equivalents and four SMC per side, per Location (ASLRB A5.1; "a hex", SK4 2.0, where
   // a hex is one Location), "at any time during the move" (SK4 3.3) and so offboard as well: A2.51 has offboard units
@@ -1992,9 +1997,9 @@ export const offboardOccupants = (env: QueryEnv, hex: HexId, side: SideId, excep
  * Assault Movement is a move of one hex that "does not take all of the unit's MF" (SK1 3.3; ASLRB A4.61): no step and
  * nothing spent in place (Smoke grenades, Recovery, a DC) may bring a unit of the stack to its whole allowance.
  */
-export function assaultAllMf(ms: MoveState, cost: number): string | null {
+export function assaultAllMf(env: QueryEnv, ms: MoveState, cost: number): string | null {
   if (!ms.assault) return null;
-  return ms.units.some((u) => (ms.spent[u] ?? 0) + cost >= (ms.allowance[u] ?? 0)) ? 'Assault Movement may not use all MF (SK1 3.3)' : null;
+  return ms.units.some((u) => (ms.spent[u] ?? 0) + cost >= (ms.allowance[u] ?? 0)) ? `Assault Movement may not use all MF (${ruleRef(env, 'SK1 3.3', 'ASLRB A4.61')})` : null;
 }
 
 /**
@@ -2006,7 +2011,7 @@ export function assaultAllMf(ms: MoveState, cost: number): string | null {
  */
 export function inPlaceIllegal(env: QueryEnv, ms: MoveState, cost: number): string | null {
   if (!env.query('move.assaultInPlaceAllMf', {}, false)) {
-    const all = assaultAllMf(ms, cost);
+    const all = assaultAllMf(env, ms, cost);
     if (all) return all;
   }
   if (mustLeaveBypass(env, ms) && !mustLeaveBypass(env, afterInPlace(env, ms, cost))) return BYPASS_NO_STOP_IN_PLACE;
@@ -2299,6 +2304,18 @@ export const moveInternals = {
   finishStack: (ctx: Ctx) => finishStack(ctx),
   endStack: (ctx: Ctx) => endStack(ctx),
   reAskMover: (ctx: Ctx) => reAskMover(ctx),
+  /**
+   * After the expenditure of a stack halted in place (a "?" or HIP unit met, a minefield, a Search...): its move is over and
+   * the mover asked again, unless something is still to be decided on that expenditure first: the DEFENDER's First Fire, or
+   * whatever a module put before it (Fire Lanes to order, A9.222; a mandatory TPBF, A8.312; an OVR evasion, A4.152). Asked
+   * again over those, the mover's phase decision would bury them; they end the stack themselves once settled.
+   */
+  endHaltedUnlessAsked: (ctx: Ctx) => {
+    const top = ctx.state.decisions[ctx.state.decisions.length - 1];
+    if (!moveState(ctx) || (top && top.kind !== 'phase')) return;
+    finishStack(ctx);
+    reAskMover(ctx);
+  },
   spendInPlace: (ctx: Ctx, ms: MoveState, cost: number, patch: Partial<MoveState>) => spendInPlace(ctx, ms, cost, patch),
   spendInPlaceArmoredAssault: (ctx: Ctx, ms: MoveState, cost: number, patch: Partial<MoveState>) => spendInPlaceArmoredAssault(ctx, ms, cost, patch),
   roadSideTo: (env: QueryEnv, ms: MoveState, to: HexId) => roadSideTo(env, ms, to),
@@ -2722,7 +2739,9 @@ export function shotsLeft(_env: QueryEnv, ms: MoveState, id: PieceId): number {
 export function shotRefusal(env: QueryEnv, ms: MoveState, id: PieceId): string | null {
   if (shotsLeft(env, ms, id) > 0) return null;
   if (shotsLeft(env, { ...ms, firedNow: undefined }, id) > 0) return `${id} has fired on this expenditure's MF already (SK1 3.3.1; ASLRB A8.3, A8.14)`;
-  return `${id} cannot fire again at this location`;
+  // Name the count and the way out: a weapon that kept its ROF is refused here until the stack spends more MF/MP.
+  const n = Math.max(1, Math.floor(ms.mfHere));
+  return `${id} cannot fire again at this location: the moving units spent ${n} MF/MP here, and no unit or weapon fires on them here more times than that; it may fire again if they spend another MF/MP here or move on (SK1 3.3.1; ASLRB A8.3)`;
 }
 
 /**

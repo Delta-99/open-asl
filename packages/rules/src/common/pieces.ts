@@ -5,23 +5,44 @@ import type {
   Piece,
   PieceId,
   QueryEnv,
+  QueryName,
   RuleModule,
   Scalar,
   SideId,
 } from '@asl/engine';
 import type { CounterDef, GunDef, MmcDef, SmcDef, Statics, SwDef, VehicleDef } from './statics';
-import { isAt, locKey, locationAt, type LocId } from './location';
+import { locKey, locationAt, type LocId } from './location';
 import { installDrOriginal } from './dice';
 import { campaignStatics } from '../commercial/campaign/dated';
 
+/** `GameState.ext` key: the side that won the die roll for who moves first (`ScenarioDef.firstSideRoll`, `sk1/firstSideRoll.ts`). */
+export const FIRST_SIDE_EXT = 'sk1.firstSide';
+const rolledViews = new WeakMap<Statics, Map<SideId, Statics>>();
+
 /**
  * The game's statics. In a Campaign Game the scenario is the CG Date's in play (`campaign/dated.ts`): its length, first
- * side and special rules change from one date to the next within one game.
+ * side and special rules change from one date to the next within one game. A card that rolls for who moves first has that
+ * side as `firstSide` once the roll is made (`FIRST_SIDE_EXT`).
  */
 export const statics = (env: { statics: unknown; state?: GameState }): Statics => {
   const s = env.statics as Statics;
-  return s.scenario?.campaign ? campaignStatics(s, env.state) : s;
+  const base = s.scenario?.campaign ? campaignStatics(s, env.state) : s;
+  if (!base.scenario?.firstSideRoll) return base;
+  const rolled = env.state?.ext[FIRST_SIDE_EXT] as SideId | undefined;
+  if (rolled === undefined || rolled === base.scenario.firstSide) return base;
+  let views = rolledViews.get(base);
+  if (!views) rolledViews.set(base, (views = new Map()));
+  let v = views.get(rolled);
+  if (!v) views.set(rolled, (v = { ...base, scenario: { ...base.scenario, firstSide: rolled } }));
+  return v;
 };
+
+/**
+ * A refusal's or log line's rule reference: the Starter Kit's, or in a full ASL game the ASLRB's, so that a full ASL player is
+ * never sent to a Starter Kit rule the ASLRB replaces.
+ */
+export const ruleRef = (env: { statics: unknown; state?: GameState }, sk: string, asl: string): string =>
+  statics(env).scenario.ruleset === 'full-asl' ? asl : sk;
 
 export function defOf(env: { statics: unknown }, piece: Piece): CounterDef {
   const d = statics(env).counters[piece.defId];
@@ -66,26 +87,55 @@ export const isAlive = (p: Piece) => p.loc.kind !== 'eliminated';
  * (always at ground level) these are the occupants of the hex. The `…InHex` variants take every Location
  * of a hex, for the rules that speak of the hex as a whole (one vehicle per hex, Hex Control).
  */
-const inHex = (p: Piece, hex: HexId) => p.loc.kind === 'hex' && p.loc.hex === hex;
 
-function personnelWhere(env: QueryEnv, where: (p: Piece) => boolean, side?: SideId): Piece[] {
-  return Object.values(env.state.pieces).filter((p) => where(p) && (side === undefined || p.side === side) && isPersonnelDef(defOf(env, p)));
+/**
+ * The pieces of a state grouped by where they stand: directly in a Location (`at`), in any Location of a hex (`inHex`), held
+ * by a piece (`held`), each list in the order of `Object.values(pieces)`. A state's pieces never change (a new state has a
+ * new record), so it is worked out once per record.
+ */
+interface PieceIndex {
+  at: Map<LocId, Piece[]>;
+  inHex: Map<HexId, Piece[]>;
+  held: Map<PieceId, Piece[]>;
 }
-function vehiclesWhere(env: QueryEnv, where: (p: Piece) => boolean, side?: SideId, mobileOnly = false): Piece[] {
-  return Object.values(env.state.pieces).filter(
-    (p) => where(p) && (side === undefined || p.side === side) && isVehicleDef(defOf(env, p)) && (!mobileOnly || p.tags['wreck'] !== true),
-  );
+const pieceIndexes = new WeakMap<Record<PieceId, Piece>, PieceIndex>();
+const NO_PIECES: readonly Piece[] = Object.freeze([]);
+function pieceIndex(pieces: Record<PieceId, Piece>): PieceIndex {
+  let ix = pieceIndexes.get(pieces);
+  if (ix) return ix;
+  ix = { at: new Map(), inHex: new Map(), held: new Map() };
+  const push = <K>(m: Map<K, Piece[]>, k: K, p: Piece) => {
+    const l = m.get(k);
+    if (l) l.push(p);
+    else m.set(k, [p]);
+  };
+  for (const p of Object.values(pieces)) {
+    if (p.loc.kind === 'hex') {
+      push(ix.at, locKey(p.loc), p);
+      push(ix.inHex, p.loc.hex, p);
+    } else if (p.loc.kind === 'held') push(ix.held, p.loc.by, p);
+  }
+  pieceIndexes.set(pieces, ix);
+  return ix;
 }
+/** The pieces standing directly in a Location (as `isAt` tells), in `Object.values` order. */
+const piecesAt = (state: GameState, loc: LocId): readonly Piece[] => pieceIndex(state.pieces).at.get(loc) ?? NO_PIECES;
+/** The pieces standing in any Location of a hex, in `Object.values` order. */
+const piecesInHex = (state: GameState, hex: HexId): readonly Piece[] => pieceIndex(state.pieces).inHex.get(hex) ?? NO_PIECES;
+
+const personnelIn = (env: QueryEnv, among: readonly Piece[], side?: SideId): Piece[] => among.filter((p) => (side === undefined || p.side === side) && isPersonnelDef(defOf(env, p)));
+const vehiclesIn = (env: QueryEnv, among: readonly Piece[], side?: SideId, mobileOnly = false): Piece[] =>
+  among.filter((p) => (side === undefined || p.side === side) && isVehicleDef(defOf(env, p)) && (!mobileOnly || p.tags['wreck'] !== true));
 
 /** All personnel (MMC/SMC) directly in a Location. */
-export const personnelAt = (env: QueryEnv, loc: LocId, side?: SideId): Piece[] => personnelWhere(env, (p) => isAt(p, loc), side);
+export const personnelAt = (env: QueryEnv, loc: LocId, side?: SideId): Piece[] => personnelIn(env, piecesAt(env.state, loc), side);
 /** All personnel in every Location of a hex. */
-export const personnelInHex = (env: QueryEnv, hex: HexId, side?: SideId): Piece[] => personnelWhere(env, (p) => inHex(p, hex), side);
+export const personnelInHex = (env: QueryEnv, hex: HexId, side?: SideId): Piece[] => personnelIn(env, piecesInHex(env.state, hex), side);
 
 /** Vehicles directly in a Location (wrecks included unless `mobileOnly`). */
-export const vehiclesAt = (env: QueryEnv, loc: LocId, side?: SideId, mobileOnly = false): Piece[] => vehiclesWhere(env, (p) => isAt(p, loc), side, mobileOnly);
+export const vehiclesAt = (env: QueryEnv, loc: LocId, side?: SideId, mobileOnly = false): Piece[] => vehiclesIn(env, piecesAt(env.state, loc), side, mobileOnly);
 /** Vehicles anywhere in a hex. */
-export const vehiclesInHex = (env: QueryEnv, hex: HexId, side?: SideId, mobileOnly = false): Piece[] => vehiclesWhere(env, (p) => inHex(p, hex), side, mobileOnly);
+export const vehiclesInHex = (env: QueryEnv, hex: HexId, side?: SideId, mobileOnly = false): Piece[] => vehiclesIn(env, piecesInHex(env.state, hex), side, mobileOnly);
 
 /** Personnel and non-wreck vehicles in a Location: the units a side has there. */
 export function unitsAt(env: QueryEnv, loc: LocId, side?: SideId): Piece[] {
@@ -98,17 +148,17 @@ export function unitsInHex(env: QueryEnv, hex: HexId, side?: SideId): Piece[] {
 
 /** Weapons (SW and Guns) lying unpossessed in a Location. */
 export function unpossessedWeaponsAt(env: QueryEnv, loc: LocId): Piece[] {
-  return Object.values(env.state.pieces).filter((p) => isAt(p, loc) && isWeaponDef(defOf(env, p)));
+  return piecesAt(env.state, loc).filter((p) => isWeaponDef(defOf(env, p)));
 }
 /** Weapons lying unpossessed in every Location of a hex. */
 export function unpossessedWeaponsInHex(env: QueryEnv, hex: HexId): Piece[] {
-  return Object.values(env.state.pieces).filter((p) => inHex(p, hex) && isWeaponDef(defOf(env, p)));
+  return piecesInHex(env.state, hex).filter((p) => isWeaponDef(defOf(env, p)));
 }
 /** @deprecated Use `unpossessedWeaponsAt` (it has always meant every weapon lying in the hex). */
 export const unpossessedSwAt = unpossessedWeaponsAt;
 
 export function swHeldBy(state: GameState, holder: PieceId): Piece[] {
-  return Object.values(state.pieces).filter((p) => p.loc.kind === 'held' && p.loc.by === holder);
+  return [...(pieceIndex(state.pieces).held.get(holder) ?? NO_PIECES)];
 }
 
 export function personnelOf(env: QueryEnv, side: SideId): Piece[] {
@@ -143,9 +193,30 @@ export interface PieceEvents {
 }
 
 /** Generic piece/marker events shared by every ruleset. */
+/** The queries every ruleset declares pure (`RuleBuilder.pure`). */
+export const PURE_QUERIES: QueryName[] = [
+  'piece.visibleTo',
+  'piece.knownTo',
+  'piece.fireTarget',
+  'loc.height',
+  'hex.locations',
+  'hex.terrain',
+  'loc.adjacent',
+  'los.trace',
+  'rout.enemyNear',
+  'rout.enemyNode',
+  'control.gains',
+  'control.denies',
+];
+
 export const piecesModule: RuleModule = {
   id: 'common.pieces',
   install(r) {
+    // Pure functions of the state, asked many times over for each one: kept per state by the engine (`RuleBuilder.pure`).
+    // A contribution to one reads only the state, the statics and its context.
+    for (const q of PURE_QUERIES) r.pure(q);
+    // Every hexside obstacle of the map, asked for each LOS traced: one frozen list per state, read by every caller.
+    r.pure('los.hexsides', { shared: true });
     // Every ruleset has the shared `dr.original` procedure (a no-op until a rule such as A14.1 wraps it).
     installDrOriginal(r);
     r.event<PieceEvents['piece.created']>({

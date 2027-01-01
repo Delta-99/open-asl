@@ -2,7 +2,7 @@ import type { HexId, QueryEnv, RuleModule } from '@asl/engine';
 import { adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locOf, locationsOf, parseLoc, type LocId } from '../common/location';
 import { defOf, statics } from '../common/pieces';
 import { acrossSide, mod6, sidePoint } from '../common/hexCorners';
-import { hexPixel } from '../common/map';
+import { GEO, hexPixel } from '../common/map';
 import { heightOf } from '../sk2/elevation';
 import { isMgOrdnance, ordnanceOf } from '../sk2/status';
 import { vehicle } from '../sk3/status';
@@ -47,12 +47,16 @@ function enteredAcrossBuilding(env: QueryEnv, end: LocId, other: LocId): number 
   const h = map.hex(hex);
   const o = map.hex(hexOfLoc(other));
   if (!h || !o || !h.buildingId || parseLoc(end).sub || !terrainOf(env, end).id.startsWith('building')) return null;
-  const c = hexPixel(h.cube);
-  const t = hexPixel(o.cube);
+  // On regular hexes, not map pixels: the board's pixel hexes are slightly wider than regular ones, which would tip a LOS
+  // through a vertex (Z5 to Y7 on board 1, 30° off the hex row) onto one of its two hexsides. In the K LOS course Y7 and
+  // AA7 are seen from 1Z5, and W5 from 1Y8, each LOS entering at a vertex of the building's hexside and open ground.
+  const reg = (p: { x: number; y: number }) => ({ x: (p.x / GEO.px.hexWidth) * 1.5, y: (p.y / GEO.px.hexHeight) * Math.sqrt(3) });
+  const c = reg(hexPixel(h.cube));
+  const t = reg(hexPixel(o.cube));
   const dir = { x: t.x - c.x, y: t.y - c.y };
   const len = Math.hypot(dir.x, dir.y);
   const score = [0, 1, 2, 3, 4, 5].map((k) => {
-    const m = sidePoint(h.cube, k);
+    const m = reg(sidePoint(h.cube, k));
     return ((m.x - c.x) * dir.x + (m.y - c.y) * dir.y) / (Math.hypot(m.x - c.x, m.y - c.y) * len);
   });
   const best = Math.max(...score);
@@ -174,7 +178,8 @@ export const aslLevelsModule: RuleModule = {
         const from = w ? locOf(env.state, w) : null;
         if (!w || !d || !from) return null;
         if (d.latw || d.type === 'ATR' || isMgOrdnance(d)) return null;
-        const aa = d.type === 'AA' || (!!d.vehicle && vehicle(env, w)?.ma?.type === 'AA');
+        // A MA with AA capability by its Vehicle Note ("MA: AA", U.S. Multi-Applicable Vehicle Note AA: the M16 MGMC).
+        const aa = d.type === 'AA' || (!!d.vehicle && !d.sa && (vehicle(env, w)?.ma?.type === 'AA' || !!vehicle(env, w)?.maAa));
         return elevationIllegal(env, from, shot.target, aa || d.type === 'MTR', aa && d.caliber <= 40, d.maMg ? 'A vehicular MG' : 'A Gun');
       },
     });
@@ -195,8 +200,9 @@ export const aslLevelsModule: RuleModule = {
           const from = locOf(env.state, holder ?? p);
           if (!from) continue;
           // "If a vehicle's MA has AA capability, then its CMG does too" (C2.6); so does that MA's IFE.
-          const ma = vehicle(env, holder ?? p)?.ma;
-          const aa = ma?.type === 'AA' && (!mounted || s!.type === 'CMG');
+          const vd = vehicle(env, holder ?? p);
+          const ma = vd?.ma;
+          const aa = (ma?.type === 'AA' || !!vd?.maAa) && (!mounted || s!.type === 'CMG');
           const why = elevationIllegal(env, from, decl.target, aa, aa && (ma?.caliber ?? 99) <= 40, mounted && s!.type === 'FT' ? 'A vehicular FT' : mounted ? 'A vehicular MG' : 'A Gun');
           if (why) return why;
         }

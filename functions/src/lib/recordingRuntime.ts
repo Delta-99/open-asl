@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { RUNTIME_MANIFEST as manifest, recordingLoader, runtimeFile, storedRecording, reconstructRecording, type RecordingRuntime, type RecordingStep } from '@asl/content';
+import { RUNTIME_MANIFEST as manifest, recordingLoader, runtimeFile, storedRecording, reconstructRecording, type RecordingResume, type RecordingRuntime, type RecordingStep } from '@asl/content';
 import type { Action } from '@asl/engine';
 import type { MatchDoc } from '@asl/platform';
 
@@ -35,8 +35,9 @@ export const runtimes = recordingLoader(manifest, async (id) => {
   return await import(`data:text/javascript;base64,${bytes.toString('base64')}`) as Omit<RecordingRuntime, 'id'>;
 });
 
-export async function replayStoredMatch(match: MatchDoc, seed: string, actions: Action[], onStep?: (step: RecordingStep) => void) {
+/** Replay a match's recording, from the start or on from a position the caller trusts (`from`, see `checkpointStore.ts`). */
+export async function replayStoredMatch(match: MatchDoc, seed: string, actions: Action[], onStep?: (step: RecordingStep) => void, from?: RecordingResume) {
   if (!match.recording) throw new Error('Match has no versioned recording header');
   const recording = storedRecording(match.recording, seed, actions);
-  return reconstructRecording(recording, await runtimes.prepare(recording), onStep);
+  return reconstructRecording(recording, await runtimes.prepare(recording), onStep, from);
 }

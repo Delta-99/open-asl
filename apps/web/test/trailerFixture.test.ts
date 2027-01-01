@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fixtureActions, newGame, scenarioById } from '@asl/content';
 import { shotOptions, trailerShotOptions } from '../src/game/ordnance';
 
-/** The T30TR fixture: a PaK 40 sees a Churchill Crocodile side on, its fuel trailer in tow (ASLRB C10.41). */
+/** The TB30TR fixture: a PaK 40 sees a Churchill Crocodile side on, its fuel trailer in tow (ASLRB C10.41). */
 function load() {
   const g = newGame(scenarioById('asl-testbed-transports-trailer')!, 'fixture-test');
   let state = g.state;
@@ -10,7 +10,7 @@ function load() {
   return { engine: g.engine, state };
 }
 
-describe('the "· at the trailer" shot on the T30TR bed (ASLRB C10.41)', () => {
+describe('the "· at the trailer" shot on the TB30TR bed (ASLRB C10.41)', () => {
   it('the PaK 40\'s wheel lists each Vehicle shot again at the trailer, available, with its rule', () => {
     const { engine, state } = load();
     const env = engine.env(state);

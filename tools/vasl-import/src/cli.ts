@@ -15,9 +15,10 @@ import { deflateSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
 import { EXTENSIONS, TO_HIT, toHitKey } from '@asl/content';
 import { buildCounters, gunSlots, pieceInfos, pieceSlots } from './counters';
+import { dropPrivateCounters } from './privateCounters';
 import { parseSharedVehicle, parseVehicleInfo, parseVehicleSvg, sharedSlotInfo, vehicleSlots, CHAPTER_D_FIELDS } from './vehicles';
 import type { CounterDef, MmcDef, VehicleDef } from '@asl/rules';
-import { decodeLosData, deriveBoard } from './boards';
+import { decodeLosData, deriveBoard, vaslBoardName } from './boards';
 import { layeredMarker, layeredSvgMarker, offsetLayeredMarker, rasterizeCounter, skCaveMarker, toWebp } from './raster';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -27,7 +28,8 @@ const genDir = join(root, 'packages/content/src/generated');
 
 const DEFAULTS = {
   vmod: 'https://github.com/vasl-developers/vasl/releases/download/v6.7.3/vasl-6.7.3.vmod',
-  board: (b: string) => `https://raw.githubusercontent.com/vasl-developers/vasl/develop/boards/bdFiles/bd${b}`,
+  // VASL names the numbered geomorphic boards with two digits (bd01, bd22).
+  board: (b: string) => `https://raw.githubusercontent.com/vasl-developers/vasl/develop/boards/bdFiles/bd${vaslBoardName(b)}`,
 };
 
 /** SK1 + SK2 nationalities (British, Allied Minor, Italian), the Japanese, the Chinese of the historical module, the Guns and the markers the client needs. */
@@ -51,8 +53,10 @@ const RCL = { amRCLa: 'am.RCL57', amRCL: 'am.RCL75' };
 /** Radios and Field Phones (ASLRB C1.2, C1.23) of the ETO armies: German, Russian, American, British, Italian, French, Finnish, Axis and Allied Minor, Japanese. */
 const RADIOS = ['ge', 'ru', 'am', 'br', 'it', 'fr', 'fi', 'ax', 'al', 'ja', 'ch'].flatMap((n) => [`${n}radio`, `${n}phone`]);
 /** Vehicles to import (SK3), by VASL piece name; add a card's vehicles here as scenarios are encoded. */
-/** Boards whose committed art is the asl-players.net high-resolution redraw, not VASL's: the import leaves it alone. */
-const REDRAWN_BOARDS = new Set(['m', 'n', 'o', 't', 'u', 'v', 'w', 'x', 'y', 'z']);
+/** Boards whose committed art and LOS raster are not VASL's (the asl-players.net high-resolution redraws, board 22 drawn by Open ASL from VASL's data): the import leaves them alone. */
+const REDRAWN_BOARDS = new Set(['1', '2', '3', '4', '5', '22', 'm', 'n', 'o', 't', 'u', 'v', 'w', 'x', 'y', 'z']);
+/** The numbered geomorphic boards of the full ASL scenarios (their VASL archives bd01 ... bd22). */
+export const ASL_BOARDS = ['1', '2', '3', '4', '5', '22'];
 
 /** Printed text an ASLSK counter carries where VASL's art has another: the Sherman IIA(a)'s MG are 2/4/4, with an AAMG. */
 const SK_TEXT: Record<string, [string, string]> = { sheriiaa: ['>2/4<', '>2/4/4<'] };
@@ -72,7 +76,10 @@ const VEHICLES = ['T-34 M43', 'T-34 M41', 'PzKw VIE', 'PzKw IVF2', 'PzKw IVH', '
   // (British Vehicle Note 38).
   'Churchill Crocodile@br', 'Churchill VII@br',
   // A vehicle of two tons or less an LVT4 may carry as a Passenger (U.S. Vehicle Note 51): the Jeep (1.5 tons, Note 54).
-  'Jeep@am'];
+  'Jeep@am',
+  // The free classic scenarios (A-J, T1-T6): the PzKpfw IVE, StuG IIIB, Buessing-NAG 4500 and the Kfz 1 with its AAMG; the T-34
+  // M40, T-43, T-70, SU-122 and SU-152; the M7 HMC and the M16 MGMC.
+  'PzKw IVE@ge', 'StuG IIIB@ge', 'NAG 4500@ge', 'Kfz 1 MG@ge', 'T-34 M40@ru', 'T-43@ru', 'T-70@ru', 'SU-122@ru', 'SU-152@ru', 'M7 HMC@am', 'M16@am'];
 /**
  * Full ASL vehicles whose art VASL shares between the nationalities (`images/sh/`), from the Russian SW panel (the one whose
  * slots name the images): horse-drawn wagons and sledges (ASLRB D12) and motorcycles by capacity (D15.1). Def id → piece
@@ -168,9 +175,15 @@ const MARKERS = [
   'MS/Scrounge=Scrounged', 'MS/MalfSA', 'MS/DisSA', 'MS/FFminiSA',
   // Full ASL Dug-In AFV (ASLRB D9.54): the Vehicle Crest counter on the AFV.
   'MS/Vcrest',
+  // Full ASL Crest status (ASLRB B20.9): the Crest counter beneath Infantry on the lip of a Depression.
+  'ML/Crest',
   // Full ASL Night and Illuminating Rounds (ASLRB E1, C8.7): the IR counters in red, green and blue and their back, the
   // Gunflash counter (E1.8), the NVR counter and its back with the NVR digits, and the Starshell counters and their back (E1.92).
   'ML/IRred', 'ML/IRgrn', 'ML/IRblu', 'ML/IRback', 'MS/Gunflash', 'MS/NVR', 'MS/NVRb',
+  // Full ASL Night: each army's Cloaking counter (ASLRB E1.4), the "?" of a Cloaked stack.
+  'ge/geqcloak=cloak-ge', 'ru/ruqcloak=cloak-ru', 'am/amqcloak=cloak-am', 'br/brqcloak=cloak-br', 'it/itqcloak=cloak-it', 'al/alqcloak=cloak-al', 'ja/jaqcloak=cloak-ja',
+  // Full ASL Sewer Movement (ASLRB B8.4): the "Sewer ?" counter placed over a stack using Sewer Movement.
+  'ML/_sewer58=Sewer',
   'MS/NVR0', 'MS/NVR1', 'MS/NVR2', 'MS/NVR3', 'MS/NVR4', 'MS/NVR5', 'MS/NVR6', 'MS/NVR7', 'MS/NVR8', 'MS/NVR9',
   'MS/StarR', 'MS/StarG', 'MS/StarB', 'MS/StarBack',
   'ge/geCE3=turret-ce-ge', 'ge/geBU3=turret-bu-ge', 'ru/ruCE3=turret-ce-ru', 'ru/ruBU3=turret-bu-ru', 'ge/geCEnt=ce-ge', 'ge/geBUnt=bu-ge', 'ru/ruCEnt=ce-ru', 'ru/ruBUnt=bu-ru',
@@ -263,7 +276,7 @@ const SVG_LAYERED_MARKERS: Record<string, string[]> = Object.fromEntries(
 );
 
 function args() {
-  const out: { vmod?: string; boards: Record<string, string>; skipArt: boolean; onlyMarkers: boolean; allowUnknown: boolean } = { boards: {}, skipArt: false, onlyMarkers: false, allowUnknown: false };
+  const out: { vmod?: string; boards: Record<string, string>; skipArt: boolean; onlyMarkers: boolean; onlyBoards: boolean; allowUnknown: boolean } = { boards: {}, skipArt: false, onlyMarkers: false, onlyBoards: false, allowUnknown: false };
   const a = process.argv.slice(2);
   for (let i = 0; i < a.length; i++) {
     if (a[i] === '--vmod') out.vmod = a[++i];
@@ -273,10 +286,12 @@ function args() {
     } else if (a[i] === '--skip-art') out.skipArt = true;
     // Markers only: the counters and boards of the committed manifest are kept as they are (the HD counter art is not re-rendered).
     else if (a[i] === '--only-markers') out.onlyMarkers = true;
+    // Boards only: the given boards (all numbered boards when none is given) join the committed boards.json and assets.json; no counter is touched.
+    else if (a[i] === '--only-boards') out.onlyBoards = true;
     // Import even when a counter back carries a note `parseVehicleInfo` does not know (it is listed, not dropped silently).
     else if (a[i] === '--allow-unknown') out.allowUnknown = true;
   }
-  if (Object.keys(out.boards).length === 0) for (const b of ['y', 'z', 'x']) out.boards[b] = DEFAULTS.board(b);
+  if (Object.keys(out.boards).length === 0) for (const b of out.onlyBoards ? ASL_BOARDS : ['y', 'z', 'x']) out.boards[b] = DEFAULTS.board(b);
   return out;
 }
 
@@ -298,8 +313,54 @@ const write = (file: string, data: string | Uint8Array) => {
   writeFileSync(file, data);
 };
 
+/** One board's terrain, LOS rasters and art; returns its boards.json entry and its asset manifest entry. */
+async function importBoard(b: string, p: string, skipArt: boolean) {
+  const zip = unzipSync(await load(p));
+  const los = zip['LOSData'];
+  const gif = zip[`bd${vaslBoardName(b)}.gif`];
+  if (!los || !gif) throw new Error(`board ${b}: missing LOSData or image`);
+  const grid = decodeLosData(los);
+  const data = deriveBoard(b, grid);
+  for (const w of data.warnings.slice(0, 10)) console.log(`  warn: ${w}`);
+  if (data.review.length) console.log(`  ${data.review.length} close calls to check against the art: pnpm --filter @asl/vasl-import run audit`);
+  // Terrain raster (row-major codes), deflated + base64, for pixel LOS; the elevation raster
+  // (int8 + 128) only for boards with hills or depressions, so flat boards' files do not change.
+  const elev = grid.hasHills
+    ? `, elev: '${deflateSync(Uint8Array.from(grid.elevation, (e) => e + 128), { level: 9 }).toString('base64')}'`
+    : '';
+  const source =
+    `export const LOS_${b.toUpperCase()} = { w: ${grid.w}, h: ${grid.h}, data: '${deflateSync(grid.terrain, { level: 9 }).toString('base64')}'${elev} };\n`;
+  // VASL's own raster, half the size of the high-resolution art. The game's (packages/content/src/generated/los-<b>.ts)
+  // is this one with its edges redrawn on that art: redraw it after a change here.
+  write(join(fileURLToPath(new URL('../los', import.meta.url)), `los-${b}.ts`), `// Generated by tools/vasl-import from VASL board ${b} LOSData. Do not edit.\n` + source);
+  // A board with no high-resolution art yet plays on VASL's raster as it is (the LOS tracer scales it to the map).
+  if (!REDRAWN_BOARDS.has(b)) write(join(genDir, `los-${b}.ts`), `// Generated by tools/vasl-import from VASL board ${b} LOSData; no high-resolution redraw yet. Do not edit.\n` + source);
+  const imgOut = `boards/${b}.webp`;
+  // Boards whose art is a high-resolution redraw (NOTICE.md) keep it: only the VASL boards get VASL art.
+  if (!skipArt && !REDRAWN_BOARDS.has(b)) write(join(artDir, imgOut), await toWebp(gif, { lossless: true }));
+  console.log(`board ${b}: ${Object.keys(data.hexes).length} hexes, ${data.roadHexsides.length} road hexsides, ${data.hexsides.length} hexside features, ${new Set(Object.values(data.hexes).map((h) => h.buildingId).filter(Boolean)).size} buildings`);
+  return {
+    board: { hexes: data.hexes, roadHexsides: data.roadHexsides, ...(data.hexsides.length ? { hexsides: data.hexsides } : {}) },
+    asset: { image: imgOut, width: grid.w, height: grid.h, ...(grid.hasHills ? { hasHills: true } : {}) },
+  };
+}
+
 async function main() {
   const opts = args();
+  if (opts.onlyBoards) {
+    const boards = JSON.parse(readFileSync(join(genDir, 'boards.json'), 'utf8')) as Record<string, unknown>;
+    const assets = JSON.parse(readFileSync(join(genDir, 'assets.json'), 'utf8')) as { boards: Record<string, unknown> };
+    for (const [b, p] of Object.entries(opts.boards)) {
+      const { board, asset } = await importBoard(b, p, opts.skipArt);
+      boards[b] = board;
+      assets.boards[b] = asset;
+    }
+    write(join(genDir, 'boards.json'), JSON.stringify(boards) + '\n');
+    // The committed manifest is two-space indented.
+    write(join(genDir, 'assets.json'), JSON.stringify(assets, null, 2) + '\n');
+    console.log(`wrote the boards to ${genDir} and ${artDir}`);
+    return;
+  }
   const vmod = unzipSync(await load(opts.vmod ?? DEFAULTS.vmod));
   const text = (p: string) => (vmod[p] ? new TextDecoder().decode(vmod[p]) : undefined);
   const buildFile = text('buildFile') ?? text('buildFile.xml');
@@ -361,6 +422,8 @@ async function main() {
   }
   for (const [id, image] of Object.entries(SHARED_ART)) result.images[id] = { front: image, dir: 'sh' };
   for (const d of SHARED_DEFS) result.counters[d.id] = d;
+  // Never into the public files, so a markers-only rerun does not add them back as new (`privateCounters.ts`).
+  dropPrivateCounters(result);
   // Every note on a counter back is read or deliberately recognised (`parseVehicleInfo`): an unknown one stops the import.
   if (unknownNotes.length && !opts.allowUnknown) throw new Error(`unrecognised counter-back notes (add them to parseVehicleInfo):\n  ${unknownNotes.join('\n  ')}`);
   console.log(`counters: ${Object.keys(result.counters).length} (${result.warnings.length} warnings)`);
@@ -554,32 +617,9 @@ async function main() {
     return;
   }
   for (const [b, p] of Object.entries(opts.boards)) {
-    const zip = unzipSync(await load(p));
-    const los = zip['LOSData'];
-    const gif = zip[`bd${b}.gif`];
-    if (!los || !gif) throw new Error(`board ${b}: missing LOSData or image`);
-    const grid = decodeLosData(los);
-    const data = deriveBoard(b, grid);
-    for (const w of data.warnings.slice(0, 10)) console.log(`  warn: ${w}`);
-    if (data.review.length) console.log(`  ${data.review.length} close calls to check against the art: pnpm --filter @asl/vasl-import run audit`);
-    boardsOut[b] = { hexes: data.hexes, roadHexsides: data.roadHexsides };
-    // Terrain raster (row-major codes), deflated + base64, for pixel LOS; the elevation raster
-    // (int8 + 128) only for boards with hills, so flat boards' files do not change.
-    const elev = grid.hasHills
-      ? `, elev: '${deflateSync(Uint8Array.from(grid.elevation, (e) => e + 128), { level: 9 }).toString('base64')}'`
-      : '';
-    write(
-      // VASL's own raster, half the size of the high-resolution art. The game's (packages/content/src/generated/los-<b>.ts)
-      // is this one with its edges redrawn on that art: redraw it after a change here.
-      join(fileURLToPath(new URL('../los', import.meta.url)), `los-${b}.ts`),
-      `// Generated by tools/vasl-import from VASL board ${b} LOSData. Do not edit.\n` +
-        `export const LOS_${b.toUpperCase()} = { w: ${grid.w}, h: ${grid.h}, data: '${deflateSync(grid.terrain, { level: 9 }).toString('base64')}'${elev} };\n`,
-    );
-    const imgOut = `boards/${b}.webp`;
-    // Boards whose art is a high-resolution redraw (NOTICE.md) keep it: only the VASL boards get VASL art.
-    if (!opts.skipArt && !REDRAWN_BOARDS.has(b)) write(join(artDir, imgOut), await toWebp(gif, { lossless: true }));
-    manifest.boards[b] = { image: imgOut, width: grid.w, height: grid.h, ...(grid.hasHills ? { hasHills: true } : {}) };
-    console.log(`board ${b}: ${Object.keys(data.hexes).length} hexes, ${data.roadHexsides.length} road hexsides, ${new Set(Object.values(data.hexes).map((h) => h.buildingId).filter(Boolean)).size} buildings`);
+    const { board, asset } = await importBoard(b, p, opts.skipArt);
+    boardsOut[b] = board;
+    manifest.boards[b] = asset;
   }
 
   write(join(genDir, 'counters.json'), JSON.stringify(result.counters, null, 1) + '\n');

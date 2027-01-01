@@ -115,6 +115,86 @@ function glimpsed(views: GameState[], fulls: GameState[]): boolean {
   return false;
 }
 
+/**
+ * A key naming a query's arguments exactly (`ctx`, `base`; the query's own name keys the map it goes in), or null when
+ * one is not plain data (a Set, a Map, a class instance or a function): such a query is not kept. Strings go with their
+ * length, so no two different arguments share a key.
+ */
+function memoKey(ctx: unknown, base: unknown): string | null {
+  const c = plainKey(ctx);
+  if (c === null) return null;
+  const b = plainKey(base);
+  return b === null ? null : c + '|' + b;
+}
+const IS_BASE = Symbol('base');
+const NOT_PLAIN = Symbol('not plain');
+/** A deep copy of plain data (primitives, arrays, plain objects), or `NOT_PLAIN` when there is anything else in it. */
+function copyPlain(v: unknown): unknown {
+  if (v === null || typeof v !== 'object') return typeof v === 'function' || typeof v === 'symbol' ? NOT_PLAIN : v;
+  if (Array.isArray(v)) {
+    const out: unknown[] = new Array(v.length);
+    for (let i = 0; i < v.length; i++) {
+      const x = copyPlain(v[i]);
+      if (x === NOT_PLAIN) return NOT_PLAIN;
+      out[i] = x;
+    }
+    return out;
+  }
+  const proto = Object.getPrototypeOf(v);
+  if (proto !== Object.prototype && proto !== null) return NOT_PLAIN;
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(v)) {
+    const x = copyPlain((v as Record<string, unknown>)[k]);
+    if (x === NOT_PLAIN) return NOT_PLAIN;
+    out[k] = x;
+  }
+  return out;
+}
+/** Freezes plain data all the way down (a shared answer of a pure query), and returns it. */
+function deepFreeze<T>(v: T): T {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const x of Object.values(v)) deepFreeze(x);
+  }
+  return v;
+}
+function plainKey(v: unknown): string | null {
+  switch (typeof v) {
+    case 'string':
+      return 's' + v.length + ':' + v;
+    case 'number':
+      return Object.is(v, -0) ? 'n-0' : 'n' + v;
+    case 'boolean':
+      return v ? 'T' : 'F';
+    case 'undefined':
+      return 'U';
+    case 'object': {
+      if (v === null) return 'N';
+      if (Array.isArray(v)) {
+        let out = '[';
+        for (const x of v) {
+          const k = plainKey(x);
+          if (k === null) return null;
+          out += k + ',';
+        }
+        return out + ']';
+      }
+      const proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) return null;
+      let out = '{';
+      for (const k in v) {
+        if (!Object.prototype.hasOwnProperty.call(v, k)) continue;
+        const x = plainKey((v as Record<string, unknown>)[k]);
+        if (x === null) return null;
+        out += k.length + ':' + k + '=' + x + ',';
+      }
+      return out + '}';
+    }
+    default:
+      return null;
+  }
+}
+
 /** Whether an action may answer a decision of this kind (`ANY_DECISION` answers every kind). */
 const answers = (def: { decisionKinds: string[] }, kind: string) => def.decisionKinds.includes(kind) || def.decisionKinds.includes(ANY_DECISION);
 
@@ -155,11 +235,44 @@ export class Engine {
   env(state: GameState): QueryEnv {
     const pipeline = this.pipeline;
     const statics = this.statics;
+    const pure = this.ruleset.pureQueries;
+    const shared = this.ruleset.sharedQueries;
     let depth = 0;
+    let memo: Map<string, Map<string, unknown>> | undefined;
     const env: QueryEnv = {
       state,
       statics,
-      query: (name, ctx, base) => env.explain(name, ctx, base).value,
+      query: (name, ctx, base) => {
+        let answers: Map<string, unknown> | undefined;
+        // A pure query's answer, kept per state (`RuleBuilder.pure`): each caller gets its own copy, and the caller's own
+        // `base` back when that was the answer.
+        const key = pure?.has(name) ? memoKey(ctx, base) : null;
+        if (key !== null) {
+          memo ??= this.memoOf(state);
+          answers = memo.get(name);
+          if (!answers) memo.set(name, (answers = new Map()));
+          const hit = answers.get(key);
+          if (hit !== undefined || answers.has(key)) {
+            return (hit === IS_BASE ? base : shared?.has(name) ? hit : copyPlain(hit)) as never;
+          }
+        }
+        depth++;
+        try {
+          const v = pipeline.value(name, ctx, base, env, depth);
+          if (key !== null) {
+            if (v === base) answers!.set(key, IS_BASE);
+            else if (shared?.has(name)) {
+              if (copyPlain(v) !== NOT_PLAIN) answers!.set(key, deepFreeze(v));
+            } else {
+              const kept = copyPlain(v);
+              if (kept !== NOT_PLAIN) answers!.set(key, kept);
+            }
+          }
+          return v;
+        } finally {
+          depth--;
+        }
+      },
       explain: (name, ctx, base) => {
         depth++;
         try {
@@ -170,6 +283,14 @@ export class Engine {
       },
     };
     return env;
+  }
+
+  /** The answers to pure queries kept for one state (states are immutable: a new state is a new object). */
+  private readonly memos = new WeakMap<GameState, Map<string, Map<string, unknown>>>();
+  private memoOf(state: GameState): Map<string, Map<string, unknown>> {
+    let m = this.memos.get(state);
+    if (!m) this.memos.set(state, (m = new Map()));
+    return m;
   }
 
   query<Q extends QueryName>(state: GameState, name: Q, ctx: QueryCtx<Q>, base: QueryValue<Q>) {

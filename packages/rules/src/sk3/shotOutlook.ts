@@ -27,7 +27,8 @@ export interface ShotOutlook {
   /** The firer is a Non-Stopped or Motion vehicle: the lower die is added to the DR again (SK4 case 16). */
   nonStopped: boolean;
   /** A Vehicle Target Type shot: the To Kill number and the target's Armor Factors per aspect. */
-  tk?: { target: string; tk: number | null; hull: Record<Facing, number>; turret: Record<Facing, number>; turretType: string; wreck?: true } | null;
+  /** `drCount`: the To Kill DR a hit makes, the lowest used, when more than one (full ASL "4 TK DR", `ordnance.tkDrCount`). */
+  tk?: { target: string; tk: number | null; hull: Record<Facing, number>; turret: Record<Facing, number>; turretType: string; wreck?: true; drCount?: number } | null;
   /**
    * On the Infantry or Area Target Type, the IFT column a hit attacks on with this ammunition (SK4 3.2.4, the To Hit
    * Chart's HE FP columns) and a Critical Hit's (6.1), so the player need not look them up; absent for Smoke and WP.
@@ -81,6 +82,7 @@ export function shotOutlook(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
     const tvd = tv ? vehicle(env, tv) : null;
     const caseK = env.query('ordnance.caseK', { sc, targets: [] }, { present: false, units: [] });
     const tkn = tvd ? toKillNumbers(env, sc) : null;
+    const drCount = tvd ? env.query('ordnance.tkDrCount', sc, 1) : 1;
     const also = env.query('ordnance.alsoAttacks', sc, []);
     // An Original 2 that waits on a subsequent dr (full ASL, ASLRB C3.6, C3.7): read with the dice 1-1.
     const final2 = thn ? 2 + drm.value + env.query('ordnance.thExtra', { sc, dice: [1, 1] as [number, number] }, 0) : 0;
@@ -99,7 +101,7 @@ export function shotOutlook(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, s
       nonStopped,
       ...(also.length ? { also } : {}),
       ...(fp !== null ? { ift: { fp, ch: ammoColumn(env, sc.def, sc.ammo, shot.targetType as 'ITT' | 'ATT', true) } } : {}),
-      ...(shot.targetType === 'VTT' ? { tk: tvd && tkn ? { target: tvd.name, tk: tkn.tk, hull: tkn.hull, turret: tkn.turret, turretType: tvd.turret, ...(tv!.tags['wreck'] === true ? { wreck: true as const } : {}) } : null } : {}),
+      ...(shot.targetType === 'VTT' ? { tk: tvd && tkn ? { target: tvd.name, tk: tkn.tk, hull: tkn.hull, turret: tkn.turret, turretType: tvd.turret, ...(tv!.tags['wreck'] === true ? { wreck: true as const } : {}), ...(drCount > 1 ? { drCount } : {}) } : null } : {}),
       ...(unseen ? { concealedTarget: true as const } : {}),
       ...(shot.deliberateImmobilization ? { deliberateImmobilization: true as const } : {}),
       ...(caseK.present && thn && caseKPerUnit(shot.targetType, sc.ammo) ? { caseKHitOn: thn.th - drm.value - 2 } : {}),

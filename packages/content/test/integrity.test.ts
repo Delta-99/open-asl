@@ -12,6 +12,13 @@ import { withoutSnipers } from './snipers';
  */
 
 const t14 = () => scenarioById('asl-testbed-integrity')!;
+/**
+ * Brackets a card prints above its MMC's BPV: J's German [220] for 21 squads of 4-6-7 (210), G's Russian [202] for eight
+ * 6-2-8 and ten 4-4-7 (166), kept as printed since the card is the scenario's source (A16.1 bases the check on the bracket,
+ * not on a recount). And one below: E's German [176] leaves out the 2-4-7 HS (BPV 4) its SPW 251/sMG brings as an inherent
+ * Passenger (German Vehicle Note 58; Q&A to D5.341), a unit the card's OB does not print.
+ */
+const PRINTED_OVER: Record<string, Record<string, number>> = { 'asl-classic-j': { ge: 10 }, 'asl-classic-g': { ru: 36 }, 'asl-classic-e': { ge: -4 } };
 const bracketOf = (sc: ScenarioDef) => (sc.ssr.find((s) => s.module === BATTLEFIELD_INTEGRITY_MODULE)?.params as { bpv: Record<string, number> } | undefined)?.bpv;
 
 describe('A1.4: BPV', () => {
@@ -30,16 +37,18 @@ describe('the bracket and the ten squad-equivalents (A16 preamble, A16.1)', () =
     expect(withBi.map((s) => s.id)).toContain('asl-testbed-integrity');
     for (const sc of withBi) {
       const counters = staticsFor(sc).counters;
+      const inBracket = (sc.ssr.find((r) => r.module === BATTLEFIELD_INTEGRITY_MODULE)!.params as { inBracket?: Record<string, string[]> }).inBracket ?? {};
       for (const [side, n] of Object.entries(bracketOf(sc)!)) {
-        const atStart = sc.forces.filter((f) => f.side === side && f.setup.kind !== 'enter').flatMap((f) => f.units).reduce((a, u) => a + ((counters[u.def] as { bpv?: number }).bpv ?? 0) * u.count, 0);
-        expect(atStart, `${sc.id} ${side}`).toBe(n);
+        const counted = sc.forces.filter((f) => f.side === side && (f.setup.kind !== 'enter' || (inBracket[side] ?? []).includes(f.id ?? '')));
+        const atStart = counted.flatMap((f) => f.units).reduce((a, u) => a + ((counters[u.def] as { bpv?: number }).bpv ?? 0) * u.count, 0);
+        expect(atStart + (PRINTED_OVER[sc.id]?.[side] ?? 0), `${sc.id} ${side}`).toBe(n);
       }
       for (const s of sc.sides) expect(startingSquadEquivalents(sc, s.side, counters), `${sc.id} ${s.side}`).toBeGreaterThanOrEqual(10);
       expect(battlefieldIntegrityIllegal(sc, counters)).toBeNull();
     }
   });
 
-  it('T14: Russian [82] (base 9), German [97] (base 10), eleven and ten squads; the reinforcements are not in the bracket', () => {
+  it('TB14: Russian [82] (base 9), German [97] (base 10), eleven and ten squads; the reinforcements are not in the bracket', () => {
     const sc = t14();
     expect(ASL_SCENARIOS).toContain(sc);
     expect(bracketOf(sc)).toEqual({ ru: 82, ge: 97 });
@@ -93,7 +102,7 @@ describe('Q4: what the other seat learns of a check (A12.3)', () => {
   }, slow(30_000));
 });
 
-describe('the T14 fixtures (each from a seed whose dice bring it where it stops)', () => {
+describe('the TB14 fixtures (each from a seed whose dice bring it where it stops)', () => {
   const build = (fixture: string, seed: string) => {
     const g = newGame(withoutSnipers(t14()), seed);
     let s = g.state;

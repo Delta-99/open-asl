@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router';
-import { SCENARIO_CATALOG, isPlayable, scenarioById, scenarioName, scenarioNumber } from '@asl/content';
+import { isPlayable, scenarioById, scenarioName, scenarioNumber } from '@asl/content';
+import { SCENARIO_CATALOG } from '../scenarioCatalog';
 import { scenarioRuleset } from '@asl/rules';
 import { COMPUTER_AVAILABLE, rankFor } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';

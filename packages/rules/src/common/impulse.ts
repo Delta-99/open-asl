@@ -114,6 +114,9 @@ export function impulseEnter<S extends ImpulseState>(ctx: Ctx, d: ImpulseDriver<
 /** Gives the mover the phase decision back (the next unit's turn). */
 export function impulseReAsk(ctx: Ctx) {
   const top = ctx.state.decisions[ctx.state.decisions.length - 1];
+  // A CC the step began in the MPh (full ASL: a recapture, ASLRB A20.54; an Infantry OVR, A4.152) is fought first: its
+  // end gives the mover the phase decision back. Asked on top of it, the CC's declaration would be buried.
+  if (top && (top.kind === 'ccDeclare' || top.kind === 'ccArrange')) return;
   if (top?.kind === PHASE_DECISION) ctx.popDecision(top.id);
   if (!ctx.state.result) askPhaseOwner(ctx, ctx.state.attacker);
 }

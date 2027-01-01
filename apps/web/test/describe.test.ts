@@ -33,6 +33,21 @@ describe('game log', () => {
     expect(line.rows?.[0]?.v).toContain('+2 reversed leadership → 6 vs 8');
   });
 
+  it('tells the Tiger\'s mine dischargers (German Vehicle Note 30) and Infantry helping a vehicle out of the bog (Vehicle Note L)', () => {
+    const { engine, state } = makeEngine({ scenario: RU_VS_GE, pieces: [{ id: 'g', def: 'ge.467', side: 'ge', hex: 'yK5' }, { id: 'r', def: 'ru.447', side: 'ru', hex: 'yK5' }] });
+    const lines = describeEvents(engine.env(state), [
+      { seq: 1, type: 'asl.cdws.fired', payload: { vehicle: 'g', usage: 7, dr: 6, effect: true, targets: ['r'], kind: 'M', fp: 12 } },
+      { seq: 2, type: 'asl.footUnbog', payload: { vehicle: 'g', units: ['r'], drm: -2 } },
+      { seq: 3, type: 'asl.footUnbog', payload: { vehicle: 'g', units: ['r', 'g'], drm: -2 } },
+    ] as never);
+    expect(lines.map((l) => l.text)).toEqual([
+      expect.stringMatching(/fires its mine dischargers M7: DR 6: 12 FP on .*German Vehicle Note 30/),
+      // One unit spends, two spend.
+      expect.stringMatching(/^\S.* spends four MF helping .* out of the bog: -2 to the colored dr .*Vehicle Note L/),
+      expect.stringMatching(/, .* spend four MF helping .* out of the bog: -2 to the colored dr .*Vehicle Note L/),
+    ]);
+  });
+
   it('an 8-0 made a Commissar at setup reads as an exchange, not a loss (ASLRB A25.22)', () => {
     const counters = { 'ru.L80': { id: 'ru.L80', nationality: 'ru', kind: 'leader', morale: 8, brokenMorale: 8, leadership: 0, selfRally: true }, 'ru.L90c': { id: 'ru.L90c', nationality: 'ru', kind: 'leader', morale: 9, brokenMorale: 9, leadership: 0, selfRally: true, commissar: true } } as never;
     const { engine, state } = makeEngine({ scenario: RU_VS_GE, counters, pieces: [{ id: 'l', def: 'ru.L90c', side: 'ru', hex: 'yK5' }] });
@@ -208,6 +223,13 @@ describe('game log', () => {
     expect(tk('STUN')).toMatch(/→ STUN$/);
     // A game recorded before the event carried the outcome reads as it did.
     expect(tk()).toMatch(/→ Stun$/);
+  });
+
+  it('several To Kill DR ("4 TK DR", U.S. Vehicle Note 38) are all shown, the lowest used', () => {
+    const { engine, state } = newGame(DEMO_VEHICLES_SCENARIO, 'tk4', { los: 'grid' });
+    const v = Object.values(state.pieces).find((p) => p.defId === 'am.M4A3')!;
+    const line = describeEvents(engine.env(state), [{ seq: 1, type: 'sk3.toKill', payload: { weapon: v.id, target: v.id, ammo: 'AP', ch: false, location: 'hull', facing: 'side', af: 1, tk: 6, modifiedTk: 6, finalTk: 5, dr: [2, 1], drs: [[6, 5], [4, 4], [2, 1], [6, 6]], result: 'kill' } }] as never)[0]!.text;
+    expect(line).toMatch(/; the lowest of 4 To Kill DR \(5\+6=11, 4\+4=8, 1\+2=3, 6\+6=12\) used$/);
   });
 
   it('a Flamethrower To Kill DR equal to the Final TK# reads as eliminated, one below as burning (ASLRB C7.5, C7.6)', () => {

@@ -4,7 +4,7 @@ import { CAPTURED_FROM, ESCORT_EVENT, FIRED_LIGHT, FIRED_LIGHT_WHY, heroChoice, 
 import { ASL_TESTBED_VICTORY_SCENARIO, fixtureActions, newGame } from '../src';
 
 /*
- * T24 Full ASL Test Bed: Victory and capture (ASLRB A26.211-A26.222, A20.5) and its fixtures, built as the app builds them,
+ * TB24 Full ASL Test Bed: Victory and capture (ASLRB A26.211-A26.222, A20.5) and its fixtures, built as the app builds them,
  * on board u: each position has the units, LOS and Locations its flow needs, and the values the ledger books.
  */
 type Bed = { engine: Engine; s: GameState };
@@ -38,7 +38,7 @@ const env = (b: Bed) => b.engine.env(b.s);
 const vp = (b: Bed, id: PieceId) => env(b).query('vp.casualty', { unit: id }, 0);
 const rows = (events: LoggedEvent[]) => events.filter((e) => e.type === 'sk1.casualty').map((e) => e.payload as Casualty);
 
-describe('T24 Full ASL Test Bed: Victory and capture (ASLRB A26.211-A26.23)', () => {
+describe('TB24 Full ASL Test Bed: Victory and capture (ASLRB A26.211-A26.23)', () => {
   const units = (side: string) => SC.forces.filter((f) => f.side === side).flatMap((f) => f.units.flatMap((u) => Array.from({ length: u.count }, () => u.def)));
 
   it('each side has an AFV, an AT Gun and a mortar with their crews and a further leader; the Germans win on Exit VP off the west edge with their CVP losses under 15', () => {

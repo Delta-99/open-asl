@@ -61,6 +61,32 @@ describe('Rout Phase', () => {
     expect(s.pieces['nodm']!.loc).toEqual({ kind: 'hex', hex: 'yA3' });
   });
 
+  it('the must-rout reason is the one the unit was listed for, though the position changes during the step (SK1 3.6)', () => {
+    // The obligation is fixed as the side's step begins (DM placed, rout or be eliminated): the panel must not turn it
+    // into "may rout" because the enemy that made the hex Open Ground no longer could.
+    const { engine, state } = makeEngine({
+      startPhase: 'RtPh',
+      terrain: { yL5: { terrain: 'woods' } },
+      pieces: [
+        { id: 'a1', def: 'am.747', side: 'am', hex: 'yN5', tags: { broken: true } },
+        { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yP5' },
+      ],
+    });
+    const reason = { kind: 'openGround', enemy: 'g1', hex: 'yP5' };
+    expect(pendingRouts(engine.env(state))).toEqual([{ unit: 'a1', must: true, reason, done: false, cannot: null }]);
+    // The enemy gone from the board, a fresh look finds nothing that makes N5 Open Ground; the listed reason stays.
+    const later: GameState = { ...state, pieces: { ...state.pieces, g1: { ...state.pieces['g1']!, loc: { kind: 'eliminated' } } } };
+    expect(pendingRouts(engine.env(later))).toEqual([{ unit: 'a1', must: true, reason, done: false, cannot: null }]);
+    // It routs to the woods in L5; the record goes with the step: once the phase is over no rout state, and no reason, is left.
+    let s = act(engine, later, stepTo(engine, later, 'am', 'a1', 'yM5')!).state;
+    s = act(engine, s, stepTo(engine, s, 'am', 'a1', 'yL5')!).state;
+    if (engine.legalActions(s, 'am').some((a) => a.type === 'rout.stop')) s = act(engine, s, { type: 'rout.stop', unit: 'a1' }).state;
+    s = act(engine, s, { type: 'endPhase' }).state;
+    expect(s.phase).not.toBe('RtPh');
+    expect(pendingRouts(engine.env(s))).toEqual([]);
+    expect(s.ext['sk1.rout']).toBeUndefined();
+  });
+
   it('a broken unit in Open Ground where an enemy could Interdict it must rout (SK1 3.6)', () => {
     const { engine, state } = makeEngine({
       startPhase: 'RtPh',

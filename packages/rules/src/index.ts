@@ -5,6 +5,7 @@ export * from './common/location';
 export * from './common/turn';
 export * from './common/map';
 export * from './common/losHeights';
+export * from './common/depressions';
 export * from './common/hexCorners';
 export * from './common/tagLifecycle';
 export * from './common/victoryObservation';

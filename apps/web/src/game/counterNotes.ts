@@ -2,6 +2,7 @@ import { COUNTERS } from '@asl/content';
 import { smokeDispenserLabel, type CounterDef, type SpecialAmmoDef, type VehicleDef } from '@asl/rules';
 import { defLabel } from './describe';
 import { t, type MessageKey } from '../i18n';
+import { ruleCite } from './ruleCites';
 
 /** The key `table` gives an id from the counter data, if any. */
 const keyIn = <K extends MessageKey>(table: Readonly<Record<string, K>>, id: string): K | undefined => table[id];
@@ -34,7 +35,7 @@ export function latwToHit(th: number[]): string {
 const repairNote = (repair: number) => (repair === 1 ? t('game.counterNotes.repairOne') : t('game.counterNotes.repair', { repair }));
 
 /** What a counter's printed values and markings mean, in the words of the rules. */
-export function counterNotes(d: CounterDef): string[] {
+export function counterNotes(d: CounterDef, fullAsl = false): string[] {
   const label = (id: string) => (COUNTERS[id] ? defLabel(COUNTERS[id]!) : id);
   if (d.kind === 'sw' && d.type === 'MTR' && d.ordnance) {
     // Light Mortar (SK4 4.5): fires on the To Hit Table, Area Target Type only.
@@ -104,7 +105,7 @@ export function counterNotes(d: CounterDef): string[] {
     return n;
   }
   if (d.kind === 'vehicle') return vehicleNotes(d);
-  if (d.kind === 'unknown') return [t('game.counterNotes.unknown')];
+  if (d.kind === 'unknown') return [t('game.counterNotes.unknown', { rule: ruleCite('concealedInspect', fullAsl) })];
   if (d.kind === 'horse') return [t('game.counterNotes.horse', { mf: d.mf })];
   if (d.kind === 'leader') {
     const n = [t('game.counterNotes.morale', { morale: d.morale }), t('game.counterNotes.leadership', { drm: `${d.leadership > 0 ? '+' : ''}${d.leadership}` }), t('game.counterNotes.selfRallies')];
@@ -160,5 +161,11 @@ function vehicleNotes(d: VehicleDef): string[] {
   n.push(t('game.counterNotes.crewMorale', { morale: d.crewMorale }), t('game.counterNotes.ce', { drm: d.ceDrm }));
   // "CE: +3F" (ASLRB D5.31; German Vehicle Note G): the CE DRM through its front Target Facing.
   if (d.ceFrontDrm) n.push(t('game.counterNotes.ceFront', { drm: d.ceFrontDrm }));
+  // U.S. Vehicle Notes 38, V, AA (the M16 MGMC): "CE: +1SRT", "4 TK DR", "[16]TH", "VCA ≤ level NA", "MA: AA".
+  if (d.ceTurretSideRearDrm !== undefined) n.push(t('game.counterNotes.ceTurretSideRear', { drm: d.ceTurretSideRearDrm }));
+  if (d.tkDrCount) n.push(t('game.counterNotes.tkDrCount', { count: d.tkDrCount }));
+  if (d.ma?.type === 'MG' && d.ma.maxRange !== undefined) n.push(t('game.counterNotes.thMaxRange', { range: d.ma.maxRange }));
+  if (d.vcaLevelNa) n.push(t('game.counterNotes.vcaLevelNa'));
+  if (d.maAa) n.push(t('game.counterNotes.maAa'));
   return n;
 }

@@ -3,13 +3,15 @@ import { hexOfLoc, locId, locOf, type LocId } from '../common/location';
 import { byId, defOf, isPersonnelDef, isVehicleDef, otherSide, statics } from '../common/pieces';
 import { PHASE_DECISION } from '../common/turn';
 import { phaseOwner } from '../sk1/firePhases';
+import { weatherOf } from '../sk1/weather';
 import { T } from '../sk1/status';
 import { terrainOf, type LosTrace } from '../sk1/terrain';
 import { orchardsInSeason } from '../sk2/ssr';
 import { isHidden } from '../sk2/status';
 import { friendlyEdges } from '../sk3/recall';
-import { isWreck } from '../sk3/status';
+import { inMotion, isWreck } from '../sk3/status';
 import { isConcealed } from '../sk4/status';
+import { DASHED } from './dash';
 import { OBA_ACCESS_LOST_EVENT, batteryState, obaBattery, obaBatteries, obaDraw, obaStamp, obaStartOpen, setBatteryState, type ObaBatteryDef } from './oba';
 import { actingIllegal, correctIllegal, mistakenFfe, obaStep, seesHexFrom } from './obaMission';
 
@@ -175,7 +177,12 @@ function blastSeven(env: QueryEnv, hex: HexId): HexId[] {
   return [hex, ...map.neighbors(hex)].filter((h) => !!map.hex(h)).sort();
 }
 
-/** E7.3: the Sighting TC DRM vs one unit seen from `from`, and whether it counts as HIP/concealed. */
+/**
+ * E7.3: the Sighting TC DRM vs one unit seen from `from`, and whether it counts as HIP/concealed. Rows with nothing in play
+ * to meet them are not read: Rail Car, boat in water, Dust and Heat Haze (Chapter F), a Convoy or Column (E11), and an
+ * attack by a friendly plane this Player Turn (only Observation Planes fly). A unit whose movement stayed wholly inside a
+ * building, trench or pillbox (E7.3 *) still counts as moved.
+ */
 export function sightingDrm(env: QueryEnv, def: ObaBatteryDef, from: LocId, u: Piece): { drm: number; hidden: boolean; labels: string[] } {
   const loc = locOf(env.state, u)!;
   const labels: string[] = [];
@@ -201,8 +208,11 @@ export function sightingDrm(env: QueryEnv, def: ObaBatteryDef, from: LocId, u: P
     return map.distance(hexOfLoc(pl), hexOfLoc(loc)) <= 4 && trace(env, from, pl).clear;
   });
   if (friend) add(1, 'friendly vehicle/MMC within four hexes');
-  if (isVehicleDef(defOf(env, u))) add(-1, 'vehicular target');
-  if (u.tags[T.moved] === true) add(-1, 'moved this Player Turn');
+  if (weatherOf(env).sky === 'mist') add(1, 'Mist');
+  const vehicular = isVehicleDef(defOf(env, u));
+  if (vehicular) add(-1, 'vehicular target');
+  // Entered a new hex, used VBM or been in Motion this Player Turn; a Dash does not count (E7.3 *).
+  if ((u.tags[T.moved] === true && u.tags[DASHED] !== true) || (vehicular && inMotion(u))) add(-1, 'moved this Player Turn');
   const hidden = isHidden(u) || isConcealed(u);
   if (!hidden) add(-2, 'not concealed/HIP');
   return { drm, hidden, labels };

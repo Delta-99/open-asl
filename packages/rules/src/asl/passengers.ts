@@ -11,6 +11,7 @@ import { BAILED_OUT, phaseKey } from './vehicleKills';
 import { WRECK_BURNING_TAG } from './mgVehicles';
 import { isCz, settle } from './concealment';
 import { T4, isConcealed } from '../sk4/status';
+import { ENTRY_MISSED, type EntryMissedFn } from '../sk1/advance';
 import { MOVE_FINISH, moveInternals, moveState, type MoveFinishFn, type MoveState } from '../sk1/movement';
 import { ROUT_START_SIDE, markRouted, routingSideIdle, type RoutStartSideFn } from '../sk1/rout';
 import { T, fireMarker, ppOf, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc } from '../sk1/status';
@@ -224,9 +225,9 @@ function dropUnaccompaniedSw(ctx: Ctx) {
     const v = ctx.state.pieces[vid];
     const d = v && vehicle(ctx, v);
     if (!v || !d || v.loc.kind !== 'hex' || isWreck(v) || d.unarmored || d.movementType === 'halftrack' || isCarrier(d) || prcOf(ctx, vid).length) continue;
-    const { hex, level } = v.loc;
+    const { hex, level, sub } = v.loc;
     for (const w of sws.sort(byId)) {
-      ctx.emit('piece.moved', { id: w.id, loc: { kind: 'hex', hex, ...(level ? { level } : {}) } });
+      ctx.emit('piece.moved', { id: w.id, loc: { kind: 'hex', hex, ...(level ? { level } : {}), ...(sub ? { sub } : {}) } });
       ctx.emit(SW_LEFT_EVENT, { vehicle: vid, sw: w.id });
     }
   }
@@ -620,6 +621,14 @@ export const aslPassengersModule: RuleModule = {
         setTags(ctx, p.id, { [BAILED_OUT]: phaseKey(ctx), ...(ctx.state.phase === 'MPh' && p.side === ctx.state.attacker ? { [T.moved]: true } : {}) });
       }
       for (const w of weaponsAboard(ctx, id)) ctx.emit('piece.eliminated', { id: w.id, reason: 'SW left in a destroyed vehicle (ASLRB D6.9)' });
+    });
+
+    // A2.5: a vehicle due to enter that never did is eliminated, and its Passengers/Riders (and the SW loose in it) with it:
+    // they were offboard with it and failed to enter too.
+    r.procedure<EntryMissedFn>(ENTRY_MISSED, (next) => (ctx, unit) => {
+      const aboard = [...prcOf(ctx, unit), ...weaponsAboard(ctx, unit)];
+      next?.(ctx, unit);
+      for (const p of aboard) if (ctx.state.pieces[p.id]?.loc.kind === 'aboard') ctx.emit('piece.eliminated', { id: p.id, reason: 'failed to enter' });
     });
 
     // D6.1: "Passengers may remain in their vehicle even while broken or may rout beneath a Stopped vehicle per 5.311"; the

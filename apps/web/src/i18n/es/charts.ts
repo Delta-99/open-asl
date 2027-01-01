@@ -185,12 +185,6 @@ export const charts = {
     'Nunca por ni contra un AFV. Una unidad japonesa de fuerza reducida conserva la CCV de fuerza completa (su valor de combate cuerpo a cuerpo contra un AFV).',
   'charts.hth.results':
     'Los resultados se leen como en la tabla de combate cuerpo a cuerpo: por debajo del Kill # elimina, igual es reducción por bajas.',
-  'charts.hthGurkha.gurkhasLead': 'Gurkhas',
-  'charts.hthGurkha.gurkhas':
-    '{lead} ASL completo: cuando la infantería gurkha no desmoralizada es el ATACANTE en un CC o melé, o en una Ambush, el jugador gurkha puede hacerlo mano a mano (la entrada de la rueda "Mano a mano (Gurkha)"), salvo que todos los gurkhas en él hayan sufrido Ambush, estén pinned o se estén retirando. Sigue siendo mano a mano para ambos bandos mientras dure la melé.',
-  'charts.hthGurkha.drmLead': 'DRM −1',
-  'charts.hthGurkha.drm':
-    '{lead} ASL completo: a cada ataque gurkha mano a mano contra infantería, salvo que todos los gurkhas en él estén pinned o desarmados. Nunca por ni contra un vehículo o el ocupante de un búnker: usan los números de eliminación normales.',
   'charts.ccDrm.title': 'DRM de CC',
   'charts.ccDrm.leader': 'Leader que se suma al ataque de su MMC (no cuando está solo)',
   'charts.ccDrm.broken': 'Atacar unidades desmoralizadas',
@@ -772,22 +766,4 @@ export const charts = {
     'Ambush, declarar, resolver; melé donde queden ambos bandos. Los PIN se retiran al final.',
   'charts.sequence.turnRecordSteps':
     'Los bandos intercambian los papeles de ATACANTE y DEFENSOR; el marcador de turno avanza tras el segundo turno de jugador.',
-  'charts.victoryPoints.title': 'Puntos de victoria (ASL completo)',
-  'charts.victoryPoints.infantryLead': 'Infantería',
-  'charts.victoryPoints.infantry':
-    '{lead} un Squad o crew, dos; un HS, uno; un leader, uno más uno por cada modificador de liderazgo negativo; una reducción, uno.',
-  'charts.victoryPoints.gunsLead': 'Guns',
-  'charts.victoryPoints.guns': '{lead} un Gun no montado en vehículo, dos, también desmontado.',
-  'charts.victoryPoints.vehiclesLead': 'Vehículos',
-  'charts.victoryPoints.vehicles':
-    '{lead} uno, más uno por un MA ni averiado ni inutilizado, más uno por cada cinco de su AF más alto (FRU), más dos por su tripulación inherente.',
-  'charts.victoryPoints.prisonersLead': 'Prisioneros',
-  'charts.victoryPoints.prisoners':
-    '{lead} sus CVP normales para el captor mientras los retenga; se pierden si escapan o son liberados; dobles al final si siguen bajo custodia. Un prisionero abandonado conserva sus CVP pero no se duplican.',
-  'charts.victoryPoints.capturedGunLead': 'Gun capturado',
-  'charts.victoryPoints.capturedGun':
-    '{lead} recuperado por el enemigo: dos CVP para el captor de inmediato, que se pierden si su dueño lo recupera, dobles al final; si se destruye mientras está capturado, el captor conserva los dos normales.',
-  'charts.victoryPoints.exitLead': 'Salida',
-  'charts.victoryPoints.exit':
-    '{lead} los prisioneros que salen por la zona de salida con su guardia son VP de salida del captor, dobles al final. Una guardia en su borde de tablero amigo puede escoltarlos fuera: sin VP, siguen capturados.',
 } satisfies TranslationOf<typeof english>;

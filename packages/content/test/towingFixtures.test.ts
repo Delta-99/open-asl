@@ -5,7 +5,7 @@ import { defOf, defaultSwAssignment, isConcealed, isGunDef, mmc, moveState, piec
 import { withoutSnipers } from './snipers';
 
 /**
- * The towing test bed (T28) and its dev fixtures: limbering in the PFPh (ASLRB C10.2), hooking up and towing (C10.1, C10.11,
+ * The towing test bed (TB28) and its dev fixtures: limbering in the PFPh (ASLRB C10.2), hooking up and towing (C10.1, C10.11,
  * C10.13) and loading the 3.7cm PaK en portee (C10.5, C10.51), played on the real scenario and counters.
  */
 function load(id: string, scenario = 'asl-testbed-towing') {
@@ -25,7 +25,7 @@ const settle = (engine: Engine, s0: GameState) => {
 };
 const unit = (s: GameState, def: string) => Object.values(s.pieces).filter((p) => p.defId === def).sort((a, b) => (a.id < b.id ? -1 : 1));
 
-describe('T28 setup: weapon carriers', () => {
+describe('TB28 setup: weapon carriers', () => {
   it('a crew handed another Gun gives its own Gun to another MMC, never to a leader (the setup accepts only a MMC)', () => {
     const { engine, state } = load('tow-setup');
     const env = engine.env(state);
@@ -40,7 +40,7 @@ describe('T28 setup: weapon carriers', () => {
   });
 });
 
-describe('T28 towing test bed fixtures (ASLRB C10)', () => {
+describe('TB28 towing test bed fixtures (ASLRB C10)', () => {
   it('tow-limber: the INF Gun and the ART may be limbered, the QSU PaK may not', () => {
     const { engine, state } = load('tow-limber');
     const legal = engine.legalActions(state, 'ge').filter((a) => a.type === 'gun.limber').map((a) => state.pieces[a['gun'] as string]!.defId);

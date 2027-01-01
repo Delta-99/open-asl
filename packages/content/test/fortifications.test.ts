@@ -4,7 +4,7 @@ import { defaultFortPlacement, fortCounters, fortPlaceIllegal, fortificationView
 import { ASL_TESTBED_SCENARIO, DEV_FIXTURES, FixtureBuilder, fixtureActions, newGame, testbedForts } from '../src';
 
 /*
- * Fortification counters on the T1 test bed (ASLRB A12.33, B26–B30; the `fortifications` special rule): placed in the
+ * Fortification counters on the TB1 test bed (ASLRB A12.33, B26–B30; the `fortifications` special rule): placed in the
  * Russian setup decision before the units, the units set up beneath and inside them, what each viewer's snapshot holds,
  * the reveal by German LOS as the first Player Turn begins, and play across the turns with units in and on them.
  */

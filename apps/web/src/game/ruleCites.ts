@@ -1,3 +1,6 @@
+import type { QueryEnv } from '@asl/engine';
+import { statics } from '@asl/rules';
+
 /*
  * Rule numbers that player text cites by ruleset: the Starter Kit rule in a Starter Kit game, the ASLRB rule in a full
  * ASL game. A message takes the number as `{rule}`, so its Starter Kit wording stays exactly as it was.
@@ -77,6 +80,8 @@ const CITES = {
   platoonLeave: ['ASLRB D14.23, D14.24', 'ASLRB D14.23, D14.24'],
   /** Platoon Movement by Impulses (full ASL only, ASLRB D14.21, D14.3, D14.31). */
   platoonMove: ['ASLRB D14.21, D14.31', 'ASLRB D14.21, D14.31'],
+  convoy: ['ASLRB E11.2', 'ASLRB E11.2'],
+  convoyLeave: ['ASLRB E11.25, E11.251', 'ASLRB E11.25, E11.251'],
   /** Armored Assault with a platoon (full ASL only, ASLRB D14.33). */
   platoonAa: ['ASLRB D14.33', 'ASLRB D14.33'],
   /** First Fire at a platoon's Impulse end: one stack, one opportunity (full ASL only, ASLRB D14.32). */
@@ -125,9 +130,112 @@ const CITES = {
   woodsRoadRoutWoods: ['SK1 1.1.1', 'ASLRB B13.31, A10.53'],
   /** Along the road of an Orchard-Road hex: FFMO from a firer whose LOS stays on the road (ASLRB B14.6). */
   orchardRoad: ['SK4 1.1.1', 'ASLRB B14.6'],
+  /** A vehicle may declare more than the minimum MP as it enters a hex (ASLRB D2.18). */
+  vehicleEntryMp: ['SK4 3.3.2', 'ASLRB D2.18'],
+  /** The same for a horse-drawn wagon or sledge, in MF (ASLRB D12.1, D2.18). */
+  wagonEntryMp: ['ASLRB D12.1; SK4 3.3.2', 'ASLRB D12.1, D2.18'],
+  /** Delay while stopped, and Motion for a vehicle that never stops (ASLRB D2.17, D2.4). */
+  vehicleDelayMotion: ['SK4 3.3.2', 'ASLRB D2.17, D2.4'],
+  /** Delay: MP spent standing still, counted toward the firer's MP in LOS (ASLRB D2.17). */
+  vehicleDelay: ['SK4 3.3.2.2', 'ASLRB D2.17'],
+  /** A red MP allotment: a Mechanical Reliability DR at each start (ASLRB D2.51). */
+  mechanicalReliability: ['SK4 3.3.2', 'ASLRB D2.51'],
+  /** Assault Movement: one hex, not all its MF, no FFNAM (ASLRB A4.61). */
+  assaultMove: ['SK1 3.3', 'ASLRB A4.61'],
+  /** Barring sequential CC (a vehicle, Infantry OVR), no unit attacks or is attacked more than once per CCPh (ASLRB A11.12). */
+  ccOnce: ['SK1 3.8', 'ASLRB A11.12'],
+  /** A vehicle that starts its Player Turn in Motion must expend at least one MP, if only to stop (ASLRB D2.4). */
+  vehicleMotionMp: ['SK4 3.3.2', 'ASLRB D2.4'],
+  /** A moving vehicle's MGs in Bounding First Fire: halved, again in Motion; each MG by its own arc (ASLRB D3.3, D2.42, D1.81-.83). */
+  bffMgs: ['SK4 3.3.2.2, 7.8', 'ASLRB D3.3, D2.42, D1.81-.83'],
+  /** Rally: optional; a broken unit that stays broken must rout (ASLRB A10.6). */
+  rally: ['SK1 3.1', 'ASLRB A10.6'],
+  /** Desperation Morale: kept or removed at the end of the RPh (ASLRB A10.62). */
+  dm: ['SK1 3.1 g', 'ASLRB A10.62'],
+  /** The Advance Phase: one Location, the only way into CC this Player Turn (ASLRB A4.7). */
+  advance: ['SK1 3.7', 'ASLRB A4.7'],
+  /** Routing: one unit at a time, toward the nearest woods/building, never ending ADJACENT to a Known enemy (ASLRB A10.5). */
+  rout: ['SK1 3.6', 'ASLRB A10.5'],
+  /** A leader routing with a broken unit, and the Interdiction MC they share (ASLRB A10.5, A10.53). */
+  routLeader: ['SK1 3.6', 'ASLRB A10.5, A10.53'],
+  /** Low Crawl: one Location for the whole MF allotment, never Interdicted (ASLRB A10.52). */
+  lowCrawl: ['SK1 3.6', 'ASLRB A10.52'],
+  /** A concealed unit or stack (ASLRB A12.1). */
+  concealed: ['SK4 8.3', 'ASLRB A12.1'],
+  /** A concealed stack's contents may not be inspected (ASLRB A12.16). */
+  concealedInspect: ['SK4 8.3.2', 'ASLRB A12.16'],
+  /** Concealment lost by trying to enter a concealed or hidden enemy's Location (ASLRB A12.15). */
+  concealEntering: ['SK4 8.3.2, ASLRB A12.15', 'ASLRB A12.15'],
+  /** A weapon that keeps its Multiple ROF leaves no Residual FP unless it gives the ROF up (ASLRB A9.2, A8.23). */
+  rofResidual: ['SK1 3.3.1', 'ASLRB A9.2, A8.23'],
+  /** The same for a Spraying Fire attack's two Locations (ASLRB A9.2, A8.24). */
+  rofResidualSpray: ['SK1 3.3.1; ASLRB A8.24', 'ASLRB A9.2, A8.24'],
+  /** A stack that ends its move is a target until another unit moves (ASLRB A8.1). */
+  lastChance: ['SK1 3.3.1', 'ASLRB A8.1'],
+  /** A weapon fires again on its kept ROF; its leader may direct it each time (ASLRB A9.2, A7.53). */
+  rofAgain: ['SK4 1.2.3', 'ASLRB A9.2, A7.53'],
+  /** A weapon marked Final Fire by Subsequent First Fire or FPF fires no more (ASLRB A8.3, A8.31). */
+  rofFinal: ['SK4 1.2.4.1', 'ASLRB A8.3, A8.31'],
+  /** A Fire Group's Locations are each ADJACENT to another of it (ASLRB A7.5). */
+  fireGroup: ['SK1 3.2', 'ASLRB A7.5'],
+  /** A crew, HS or SMC that fires a SW loses its inherent FP; a squad that fires two (ASLRB A7.351, A7.352). */
+  swOwnFp: ['SK1 4.0', 'ASLRB A7.351-.352'],
+  /** A leader who fires a SW gives up his leadership that phase, and one who directed may not fire one (ASLRB A9.12). */
+  leaderSw: ['SK1 4.0', 'ASLRB A9.12'],
+  /** Smoke grenades: the placer's own Location or an ADJACENT one (ASLRB A24.1). */
+  smokeReach: ['SK1 3.3', 'ASLRB A24.1'],
+  /** Part of a moving stack goes on while the rest waits (ASLRB A4.2). */
+  splitMove: ['SK1 3.3', 'ASLRB A4.2'],
+  /** The road bonus: one extra MF for crossing only road hexsides (ASLRB B3.4). */
+  roadBonus: ['SK1 1.1.1', 'ASLRB B3.4'],
+  /** Claiming the orchard of an Orchard-Road hex: no FFMO, no road bonus (ASLRB B14.6, B3.43). */
+  orchardRoadClaim: ['SK4 1.1.1 Roads, ASLRB B3.43', 'ASLRB B14.6, B3.43'],
+  /** A vehicle not in Motion starts (1 MP) before changing its VCA (ASLRB D2.12). */
+  vehicleStart: ['ASLRB D2.12; SK4 3.3', 'ASLRB D2.12'],
+  /** CE and BU: the +1 BU To Hit, the doubled BU road rate, the CE DRM (ASLRB D5.2, D5.3, D5.31). */
+  vehicleCeSetup: ['SK4 7.7', 'ASLRB D5.2, D5.3, D5.31'],
+  /** The RPh: rally, and Recovery of a SW (ASLRB A10.6, A4.44). */
+  rallyNothing: ['SK1 3.1', 'ASLRB A10.6, A4.44'],
+  /** A SMC combining with a MMC in CC attacks with the MMC he is stacked on (ASLRB A11.14). */
+  ccArrange: ['SK1 3.8', 'ASLRB A11.14'],
+  /** An acquired stack that scatters keeps one Acquired counter, on the firer's choice (ASLRB C6.51). */
+  acqScatter: ['SK4 6.10', 'ASLRB C6.51'],
+  /** Acquisition lost when the manning Infantry fire their inherent FP (ASLRB C6.5). */
+  acqLost: ['SK4 6.10', 'ASLRB C6.5'],
+  /** A DC is operably Placed only if its placer survives the Defensive First Fire unbroken and unpinned (ASLRB A23.3). */
+  dcPlaced: ['SK4 4.3', 'ASLRB A23.3'],
+  /** Placing a DC: the entry MF of the target Location, spent in the placer's (ASLRB A23.3). */
+  dcPlace: ['SK1 4.3', 'ASLRB A23.3'],
+  /** A DC Placed in an enemy AFV's Location: a PAATC first (ASLRB A23.3, A11.6). */
+  dcAfv: ['SK4 4.3', 'ASLRB A23.3, A11.6'],
+  /** A DEFENDING vehicle's Motion attempt, and its free VCA/TCA change (ASLRB D2.401). */
+  motionAttempt: ['SK4 3.3.2.1', 'ASLRB D2.401'],
+  /** Pushing a Gun (ASLRB C10.3). */
+  manhandle: ['SK4 6.5', 'ASLRB C10.3'],
+  /** CC Reaction Fire by a MMC with a SMC (ASLRB D7.21, A11.5). */
+  ccReactionWith: ['SK4 3.3.4, 3.8', 'ASLRB D7.21, A11.5'],
+  /** Reinforcements due this turn must enter (ASLRB A2.5; Q&A to A2.5 & A26.221: those that fail to are eliminated). */
+  offboardEntry: ['SK1 3.3', 'ASLRB A2.5'],
+  /** No action by units offboard awaiting entry (ASLRB A2.52). */
+  offboardFire: ['SK4 3.3', 'ASLRB A2.52'],
+  /** Two SMC fire a SW MG at full FP, one alone as Area Fire (ASLRB A9.12). */
+  mgTwoSmc: ['ASLRB A9.12; SK1 4.1', 'ASLRB A9.12'],
+  /** A SW MG beyond 16 hexes (ASLRB A9.4). */
+  mgLong: ['SK1 4.1; ASLRB A9.4', 'ASLRB A9.4'],
+  /** A vehicle's MGs malfunction on an Original CC DR 12 (ASLRB D3.7). */
+  ccMgMalf: ['SK4 7.8; ASLRB D3.7', 'ASLRB D3.7'],
+  /** A FT's IFT attack: an AFV only by predesignation; its Vulnerable PRC by Collateral Attack (ASLRB A22.34, D.8). */
+  ftHex: ['SK4 4.2, 7.7', 'ASLRB A22.34, D.8'],
+  /** Deploying a squad at setup (ASLRB A2.9). */
+  deploySetup: ['SK4 8.4; ASLRB A2.9', 'ASLRB A2.9'],
+  /** A MG's To Kill attack at an AFV: alone, within Normal Range, unhalved (ASLRB A9.6, A9.61). */
+  mgVehicle: ['SK4 4.1', 'ASLRB A9.6, A9.61'],
 } as const;
 
 export type RuleCite = keyof typeof CITES;
 
 /** The rule number `cite` gives in a Starter Kit game, or in a full ASL one. */
 export const ruleCite = (cite: RuleCite, fullAsl: boolean): string => CITES[cite][fullAsl ? 1 : 0];
+
+/** The same, for the ruleset of the game `env` belongs to. */
+export const ruleCiteIn = (env: QueryEnv, cite: RuleCite): string => ruleCite(cite, statics(env).scenario.ruleset === 'full-asl');

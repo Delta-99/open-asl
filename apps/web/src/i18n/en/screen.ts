@@ -47,14 +47,14 @@ export const screen = {
 
   /** A vehicle's declared entry MP (SK4 3.3.2), in the orders panel. */
   'screen.entryMp.enterHex': 'Enter hex',
-  'screen.entryMp.help': 'Declare the total MP for entering the hex without stopping (SK4 3.3.2)',
+  'screen.entryMp.help': 'Declare the total MP for entering the hex without stopping ({rule})',
   'screen.entryMp.destination': 'Destination hex',
   'screen.entryMp.chooseHex': 'Choose hex',
   /** An option of the destination list: `cost` is the least MP the hex can be entered for. */
   'screen.entryMp.option': '{hex} (min. {cost} MP)',
   /** The same for a horse-drawn wagon or sledge, which expends MF (ASLRB D12.1). */
   'screen.entryMp.optionMf': '{hex} (min. {cost} MF)',
-  'screen.entryMp.helpMf': 'Declare the total MF for entering the hex without stopping (ASLRB D12.1; SK4 3.3.2)',
+  'screen.entryMp.helpMf': 'Declare the total MF for entering the hex without stopping ({rule})',
   /** The MF field's placeholder (a wagon or sledge). */
   'screen.entryMp.mf': 'MF',
   'screen.entryMp.total': 'Total entry MP',
@@ -68,6 +68,7 @@ export const screen = {
   /** Why a unit must rout, shown after "Must rout:": `enemy` is the enemy unit, `hex` its hex. */
   'screen.rout.reasonAdjacent': 'adjacent to {enemy} in {hex}',
   'screen.rout.reasonOpenGround': 'in Open Ground in the LOS and range of {enemy} in {hex}',
+  'screen.rout.reasonUnseen': 'a Known enemy unit you may not inspect forces it (ASLRB A10.5, A12.16)',
   'screen.rout.reasonWater': 'IN the Water Obstacle {hex}: a broken unit there must rout out (ASLRB B21.43)',
   'screen.rout.cannotRoutInto': '{unit} cannot rout into {hex}',
   /** Why a unit may not rout into a hex: `why` is the rules' reason. */
@@ -85,6 +86,8 @@ export const screen = {
 
   /** A force's card in the setup tray, when the scenario does not name it: `n` counts from 1. */
   'screen.setup.group': 'Group {n}',
+  /** A unit the balance adds to any one group ("Add one Hero to any German group"): it is placed with whichever it joins. */
+  'screen.setup.joinsAnyGroup': 'Joins any one group',
   'screen.setup.enterBy': 'Enter on Turn {turn}: {where}',
   'screen.setup.missingCarrier': 'No eligible unit can carry {weapon} at {hex}. Nothing moved.',
   'screen.setup.pickFirst': 'Pick a counter in the tray first, then click a green hex',
@@ -108,6 +111,8 @@ export const screen = {
   /** A reserve's units and support weapons (SW) left off the map, and the turn they enter on. */
   'screen.setup.reserveHint':
     '{units} unit(s) and {sw} SW stay in reserve and enter on Turn {turn}',
+  /** A unit that may join any one of several groups (a balance Hero), left unplaced: it waits for a later group's set-up. */
+  'screen.setup.joinLaterHint': '{n} unit(s) left unplaced join a later group and set up in its set-up step',
   'screen.setup.lockIn': 'Lock in these positions',
   'screen.setup.autoPlace': 'Auto-place the rest',
   'screen.setup.autoPlaceAllPlaced':
@@ -148,7 +153,7 @@ export const screen = {
   'screen.setup.porteeFacingHint': 'A Gun en portee has the vehicle\'s VCA or its rear as its Covered Arc (ASLRB C10.53)',
   'screen.setup.deploy': 'Deploy {unit} into two half-squads',
   'screen.setup.deployHint':
-    'Replace this squad with two half-squads: the first keeps its hex and weapons, the second joins the tray (SK4 8.4; ASLRB A2.9)',
+    'Replace this squad with two half-squads: the first keeps its hex and weapons, the second joins the tray ({rule})',
 
   /** A vehicle's malfunctioned Main Armament, on the repair entry. */
   'screen.vehicle.repairMa': '{vehicle} MA',
@@ -224,7 +229,7 @@ export const screen = {
     'Their Rally Phase passes to you: rally your broken units, then Done',
   'screen.yourCall.rallyMalf': 'Their Rally Phase passes to you: repair your weapons, then Done',
   'screen.yourCall.rallyNothing':
-    'Their Rally Phase passes to you: nothing to rally or repair. Pass or recover a weapon if you wish (SK1 3.1), then Done',
+    'Their Rally Phase passes to you: nothing to rally or repair. Pass or recover a weapon if you wish ({rule}), then Done',
   /** `at` is the hex. */
   'screen.yourCall.hwTitle': 'Human Wave Impulse over · {at}',
   /** `hexes` lists the other hexes still to fire at, joined with commas. */
@@ -355,7 +360,7 @@ export const screen = {
   'screen.firePreview.snap':
     'Snap Shot at {hexside}: ½ FP (Area Fire), no TEM, FFNAM or FFMO; traced to both corners of the hexside',
   'screen.firePreview.losLater': 'LOS and hindrances are checked when you fire',
-  'screen.firePreview.firesWeapon': '{unit} fires its weapon, not its own FP (SK1 4.0)',
+  'screen.firePreview.firesWeapon': '{unit} fires its weapon, not its own FP ({rule})',
   'screen.firePreview.heroFiresWeapon': '{unit} fires its weapon, not its own FP (ASLRB A15.23)',
   /** `why` is the rules' reason a weapon stays out of the shot. */
   'screen.firePreview.leftOut': 'Left out: {why}',
@@ -711,7 +716,7 @@ export const screen = {
   'screen.smoke.places': 'dr ≤ {need} places it',
   'screen.smoke.placesUp':
     "dr ≤ {need} places it; then a subsequent dr of 1–3 puts it up there, 4–6 in the stack's own Location (ASLRB A24.1)",
-  'screen.smoke.reach': "{kind} grenades go only into the stack's own hex or the next (SK1 3.3)",
+  'screen.smoke.reach': "{kind} grenades go only into the stack's own hex or the next ({rule})",
 
   /** Full ASL Dash (ASLRB A4.63). */
   'screen.dash.dashing': 'Dashing → {hex}',
@@ -801,6 +806,10 @@ export const screen = {
     'As if the bunker were a trench: one MF, no FFNAM, FFMO or Snap Shot (ASLRB B30.8, B27.54)',
   /** `mf` is the step's cost, or ? when unknown. */
   'screen.moveWheel.intoMf': 'Into {hex} ({mf} MF)',
+  'screen.bridgeMove.onto': 'Onto the bridge ({mp} {unit})',
+  'screen.bridgeMove.ontoHint': 'Along the road onto the bridge, a Location of its own at the road\'s level (ASLRB B6.4)',
+  'screen.bridgeMove.beneath': 'Beneath the bridge ({mp} {unit})',
+  'screen.bridgeMove.beneathHint': 'Down into the Depression beneath the bridge: no LOS to or from the bridge, +1 vs Indirect Fire (ASLRB B6.2, B6.32, B6.4)',
   'screen.moveWheel.groundHint': 'Onto the ground of the hex, outside the pillbox',
   'screen.moveWheel.minimumMoveHint':
     'One hex as the whole MPh, at any cost; it counts the full cost as spent (ASLRB A4.134)',
@@ -837,7 +846,7 @@ export const screen = {
     'Keeps the road bonus. Against Defensive First Fire: -1 FFMO from a firer whose LOS stays on the road in this hex ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': 'Into the orchard ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
-    'Not Open Ground: no FFMO; gives up the road bonus (SK4 1.1.1 Roads, ASLRB B3.43)',
+    'Not Open Ground: no FFMO; gives up the road bonus ({rule})',
   'screen.roadOrWoods.roadRoutHint':
     'Open to Interdiction here, unless the enemy sees the hex through its trees ({rule})',
   'screen.roadOrWoods.roadHint':
@@ -893,20 +902,20 @@ export const screen = {
     'Banzai Impulse over: you may fire at any of the Banzai units (SK4 8.1.8.6), one hex at a time. Now {hex}; to fire at {hexes} first, declare your firers and right-click that hex. Pass when done here.',
   /** `fire` is the bold screen.firstFire.fire. */
   'screen.firstFire.ending':
-    'Enemy units have stopped in {hex} with movement left: your last chance to fire at them there before another unit moves (SK1 3.3.1). Select your firers (shift-click hexes, tick units), then right-click the stack (or press and hold on it): {fire} Or pass.',
+    'Enemy units have stopped in {hex} with movement left: your last chance to fire at them there before another unit moves ({rule}). Select your firers (shift-click hexes, tick units), then right-click the stack (or press and hold on it): {fire} Or pass.',
   /** Follows screen.firstFire.wireExit, mines, roadblock or their likes. */
   'screen.firstFire.select':
     'Select your firers (shift-click hexes, tick units), then right-click the moving stack (or press and hold on it): {fire} Or pass and let them move on.',
   'screen.firstFire.fire': 'Fire!',
   'screen.firstFire.motionHint':
-    'Or a vehicle may try for Motion instead of firing (SK4 3.3.2.1): dr ≤ the MP the mover has spent in its LOS puts it in Motion and lets it change its facing.',
+    'Or a vehicle may try for Motion instead of firing ({rule}): dr ≤ the MP the mover has spent in its LOS puts it in Motion and lets it change its facing.',
   /** `arrow` is a decorative arrow, `mp` the MP the mover has spent in its LOS. */
   'screen.firstFire.motionAttempt': 'Motion attempt: {vehicle} {arrow} dr ≤ {mp}',
   /** As motionAttempt, with the drm to the dr (`drm`, e.g. "+3": a platoon's +n, ASLRB D14.211). */
   'screen.firstFire.motionAttemptDrm': 'Motion attempt: {vehicle} {arrow} dr {drm} ≤ {mp}',
   /** `weapons` lists the weapons that kept ROF, joined by ", ". */
   'screen.firstFire.rofChoice':
-    "{weapons} kept ROF: fire it again (it stays unmarked), or give the ROF up to leave the attack's Residual FP in {hex} instead (SK1 3.3.1). Passing keeps it.",
+    "{weapons} kept ROF: it stays unmarked and may fire again, in {hex} as many times as the MF spent there allow and then at each new MF, or give the ROF up to leave the attack's Residual FP in {hex} instead ({rule}). Passing keeps it.",
 
   /** A list of names: `list` holds all but the last, joined with commas. */
   'screen.list.and': '{list} and {last}',
@@ -958,6 +967,12 @@ export const screen = {
     'A building for rout: the hex and the pillbox in one expenditure, so no Interdiction in this hex; its MF does not count toward the nearest building (ASLRB B30.5, B30.41, A10.531)',
   'screen.routWheel.onTopHint':
     'Through the hex on top of the {name}: open to Interdiction as its terrain says',
+  /** A rout step into a shellhole hex (ASLRB B2.4): `mf` the MF of that entry. */
+  'screen.routWheel.shellhole': 'Rout into the shellhole in {hex} ({mf} MF)',
+  'screen.routWheel.shellholeHint': 'In the shellhole: not Open Ground, so no Interdiction in this hex (ASLRB B2.4)',
+  'screen.routWheel.shellholeOg': 'Rout into {hex} as Open Ground ({mf} MF, may be Interdicted)',
+  'screen.routWheel.shellholeOgHint':
+    'Entered at the Open Ground cost: Open Ground for Interdiction in this hex (ASLRB B2.4, B1.13)',
   /** `loc` is a Location's name (screen.loc). */
   'screen.routWheel.intoLoc': 'Rout into {loc}',
   'screen.routWheel.connectionHint': 'Its sole action this phase: the rout ends there (S70 SSR 2)',
@@ -1003,7 +1018,7 @@ export const screen = {
   'screen.routWheel.withLeaderHint':
     'The leader routs along: his DRM helps the Interdiction MC, but he dies if it fails',
   'screen.routWheel.withLeaderWoundedHint':
-    'The leader routs along: his DRM helps the Interdiction MC, but he dies if it fails; he is wounded, so the two rout only as far as his three MF reach (SK1 3.6)',
+    'The leader routs along: his DRM helps the Interdiction MC, but he dies if it fails; he is wounded, so the two rout only as far as his three MF reach ({rule})',
   'screen.routWheel.withLeaderShortHint':
     'The leader routs along: his DRM helps the Interdiction MC, but he dies if it fails; his SW (or a wound) cost him MF, and the two rout only as far as his MF reach (ASLRB A10.711, A4.42, A17.2)',
   'screen.routWheel.withLeaderBarred': 'Rout with {leader}',
@@ -1015,7 +1030,7 @@ export const screen = {
   'screen.routWheel.lowCrawlHint': 'Click-to-rout uses Low Crawl',
   'screen.routWheel.select': 'Select to rout',
   'screen.routWheel.selectHint':
-    'Select the first broken unit here and a leader to go with it (SK1 3.6: units rout one at a time)',
+    'Select the first broken unit here and a leader to go with it ({rule}: units rout one at a time)',
 
   /** A Location's name, inside a sentence ("Fire at the pillbox"). */
   'screen.loc.cave': 'the Cave in {hex}',
@@ -1082,7 +1097,7 @@ export const screen = {
   /** A moving vehicle's MGs in Bounding First Fire (SK4 3.3.2.2, 7.8). */
   'screen.bff.fireMgs': 'Fire MGs at this hex',
   'screen.bff.fireMgsHint':
-    'Half FP in the MPh, a quarter while not stopped; any MG whose arc misses the target stays silent (SK4 3.3.2.2, 7.8)',
+    'Half FP in the MPh, a quarter while not stopped; any MG whose arc misses the target stays silent ({rule})',
   'screen.bff.cancel': 'Cancel MG fire',
   /** Bounding First Fire (SK4 3.3.2.2): a moving vehicle's MA and MGs. */
   'screen.bff.group': 'Bounding First Fire…',
@@ -1112,6 +1127,8 @@ export const screen = {
   'screen.setupLevel.hill': 'Set up on the hill',
   'screen.setupLevel.outsidePillbox': 'Set up outside the pillbox',
   'screen.setupLevel.ground': 'Set up on the ground',
+  'screen.setupLevel.crest': 'Set up in Crest status facing {facing} (ASLRB A2.9, B20.9)',
+  'screen.setupLevel.inDepression': 'Set up IN the Depression',
   /** `who` is a unit's name or screen.setupLevel.theseUnits; `where` one of the screen.setupLevel.in… / on… phrases. */
   'screen.setupLevel.hint': '{who} {where}; tick units in the stack card to move only some',
   'screen.setupLevel.pickedHint': '{who} {where}. Only this hex changes. All counters are then deselected.',
@@ -1240,7 +1257,7 @@ export const screen = {
   'screen.vehicleSetup.vcaHint': 'Vehicle Covered Arc: {spine} · pick a hexspine on the map',
   'screen.vehicleSetup.tcaHint': 'Turret Covered Arc: {spine} · pick a hexspine on the map',
   'screen.vehicleSetup.ceHint':
-    'CE: the crew sees and fires better (no +1 BU To Hit, road rate ½ MP) but can be hit (+2 DRM); BU: safe from fire except as the AFV is (SK4 7.7)',
+    'CE: the crew sees and fires better (no +1 BU To Hit, road rate ½ MP) but can be hit (+2 DRM); BU: safe from fire except as the AFV is ({rule})',
   /** A vehicle's dug-in switch: lowercase, as it may follow the vehicle's name ("M4A1: not dug in"). */
   'screen.vehicleSetup.notDugIn': 'not dug in',
   'screen.vehicleSetup.digIn': 'Dig in',
@@ -1292,7 +1309,7 @@ export const screen = {
     'A Bog removal attempt: colored × white dr MP to start; colored 5 Mires, 6 Immobilizes (SK4 7.6)',
   'screen.vehicleMove.bogHintFull':
     'A Bog removal attempt: Original colored dr × white dr MP to start; Final colored dr 1-4 frees it, 5 Mires, 6+ Immobilizes; -1 with an assisting AFV, an Armor Leader modifies it (ASLRB D8.3)',
-  'screen.vehicleMove.redMpHint': 'Red MP: a Mechanical Reliability DR each start (SK4 3.3.2)',
+  'screen.vehicleMove.redMpHint': 'Red MP: a Mechanical Reliability DR each start ({rule})',
   'screen.vehicleMove.startHint': 'Then click a green hex ahead; turn the hull to go elsewhere',
   'screen.vehicleMove.stayPut': 'stay put (no start MP)',
   /** Full ASL Excessive Speed Breakdown (ASLRB D2.5). */
@@ -1370,6 +1387,8 @@ export const screen = {
   'screen.towing.reenterHookHint': 'As entering it, and hooking the Gun up too (ASLRB D5.42, C10.11); pick the Gun\'s Covered Arc on the map',
   'screen.passengers.board': 'Board {vehicle}',
   'screen.passengers.boardHint': 'One MF to get in (ASLRB D6.4): they are aboard once the move ends, if still unpinned and in Good Order; the vehicle keeps a quarter of its MP for each MF they have left',
+  'screen.footUnbog.assist': 'Help {vehicle} out of the bog ({mf} MF)',
+  'screen.footUnbog.hint': 'Four MF here, declared as assisting (Vehicle Note L): {drm} to the colored dr of its next Bog Removal DR (-2 for a squad, -1 per crew or HS). Only CX units on foot assist; one squad\'s worth only',
   'screen.passengers.unload': 'Unload Passengers',
   'screen.passengers.unloadRiders': 'Unload Riders',
   'screen.passengers.unloadBoth': 'Unload Passengers and Riders',
@@ -1395,7 +1414,7 @@ export const screen = {
   'screen.vehicleMove.stopHint': 'A stopped vehicle may Delay, and starts again for 1 MP',
   'screen.vehicleMove.stopHintFree': 'A stopped wagon may Delay, and starts again for free (ASLRB D12.1)',
   'screen.vehicleMove.delayHint':
-    'Spend MP standing still: one Defensive First Fire chance for the whole Delay; the MP count toward the Bounding First Fire DRM (SK4 3.3.2.2). S delays 1 MP; the side panel takes any number.',
+    'Spend MP standing still: one Defensive First Fire chance for the whole Delay; the MP count toward the Bounding First Fire DRM ({rule}). S delays 1 MP; the side panel takes any number.',
   'screen.vehicleMove.delay': 'Delay…',
   'screen.vehicleMove.delayMp': '{n} MP',
   'screen.vehicleMove.delayMpHint': 'Delay {n} MP here ({left} left)',
@@ -1408,7 +1427,7 @@ export const screen = {
   'screen.vehicleMove.turretNote': 'free with each MP expenditure',
   'screen.vehicleMove.vcaHint': 'VCA: {spine} · pick a hexspine on the map',
   /** Turn hull greyed for a vehicle not yet started (ASLRB D2.12; SK4 3.3). */
-  'screen.vehicleMove.hullStartFirst': 'Start the vehicle first (1 MP): a vehicle not in Motion pays a start MP before it changes its VCA (ASLRB D2.12; SK4 3.3)',
+  'screen.vehicleMove.hullStartFirst': 'Start the vehicle first (1 MP): a vehicle not in Motion pays a start MP before it changes its VCA ({rule})',
   'screen.vehicleMove.hullStartFirstFree': 'Start the vehicle first (free): a vehicle not in Motion starts before it changes its VCA (ASLRB D2.12, D12.1)',
   'screen.vehicleMove.tcaHint': 'TCA: {spine} · pick a hexspine on the map',
   'screen.vehicleMove.smokeMortar': 'Smoke Mortar (sM{n})',
@@ -1573,7 +1592,7 @@ export const screen = {
   'screen.placeDc.none': 'No adjacent hex the DC may be placed in',
   'screen.placeDc.label': 'Place DC…',
   'screen.placeDc.hint':
-    "Then click an amber hex: an adjacent hex, enemy-held ones included. Placing costs the MF entering it would, spent in this hex, so place it before the stack's MF run out or it ends its move (SK1 4.3; an enemy AFV there is the target: a PAATC first, SK4 4.3)",
+    "Then click an amber hex: an adjacent hex, enemy-held ones included. Placing costs the MF entering it would, spent in this hex, so place it before the stack's MF run out or it ends its move ({rule}; an enemy AFV there is the target: a PAATC first, {ruleAfv})",
 
   /**
    * Full ASL tasks per Location of a hex (Kindling, Mopping Up, Entrenching, fighting a Flame): `where` follows the
@@ -1585,6 +1604,7 @@ export const screen = {
 
   'screen.kindle.notBurnable': '{terrain} is not Burnable Terrain (ASLRB B25.1)',
   'screen.kindle.ablaze': 'The Location is already ablaze',
+  'screen.kindle.na': 'Kindling is NA in this scenario (SSR; ASLRB B25.11)',
   'screen.kindle.needsLeader':
     'Only a unit stacked with a Good Order leader may Kindle, or a SMC alone (ASLRB B25.11)',
   'screen.kindle.noInfantry': 'No unpinned Good Order Infantry here that has not fired this phase',
@@ -1650,7 +1670,7 @@ export const screen = {
   /** `vehicle` is the wrecked vehicle's name. */
   'screen.fireWheel.ftAtWreck': 'Flamethrower at the wreck of {vehicle}',
   'screen.fireWheel.ftHexHint':
-    'An IFT attack on the hex: it never harms a Buttoned Up AFV, only a CE crew (SK4 4.2, 7.7)',
+    'An IFT attack on the hex: it never harms a Buttoned Up AFV, only a CE crew ({rule})',
   'screen.fireWheel.atHexHint': 'Resolve the declared fire against this hex',
   'screen.fireWheel.atPillbox': 'Fire at the pillbox',
   'screen.fireWheel.atPillboxUnknown': 'Fire at the pillbox (contents unknown)',
@@ -1667,7 +1687,7 @@ export const screen = {
   /** `weapons` lists the weapons firing again, joined by " + ". */
   'screen.fireWheel.rofAgain': 'Fire {weapons} again (ROF)',
   'screen.fireWheel.rofHint':
-    'The weapon alone, on the Rate of Fire it kept; a leader who directed it may direct it again (SK4 1.2.3)',
+    'The weapon alone, on the Rate of Fire it kept; a leader who directed it may direct it again ({rule})',
   'screen.fireWheel.ftPinned': 'A pinned unit cannot fire a FT ({rule})',
   'screen.fireWheel.ftBy': 'Fire flamethrower ({unit})',
   'screen.fireWheel.ft': 'Fire flamethrower',
@@ -1733,9 +1753,9 @@ export const screen = {
   'screen.reaction.ccvLeaderFired': '{ccv} (+1 for the leader) −1 (already fired)',
   /** `kind` is screen.reaction.kindSquad, kindHs or kindCrew; `lead` the leader's negative leadership DRM. */
   'screen.reaction.withHint':
-    'One attack together: PAATC first for the {kind}, then CCV {ccv}: DR < CCV destroys the vehicle, = Immobilizes; +2 while it is Non-Stopped, −1 if CE. Both are marked as having fired (SK4 3.3.4, 3.8)',
+    'One attack together: PAATC first for the {kind}, then CCV {ccv}: DR < CCV destroys the vehicle, = Immobilizes; +2 while it is Non-Stopped, −1 if CE. Both are marked as having fired ({rule})',
   'screen.reaction.withHintLead':
-    'One attack together: PAATC first for the {kind}, then CCV {ccv}, {lead} leadership: DR < CCV destroys the vehicle, = Immobilizes; +2 while it is Non-Stopped, −1 if CE. Both are marked as having fired (SK4 3.3.4, 3.8)',
+    'One attack together: PAATC first for the {kind}, then CCV {ccv}, {lead} leadership: DR < CCV destroys the vehicle, = Immobilizes; +2 while it is Non-Stopped, −1 if CE. Both are marked as having fired ({rule})',
 
   /** Full ASL OVR Prevention (ASLRB C5.64, C5.641): a Gun in the Location a vehicle is about to Overrun. */
   'screen.ovrPrevention.title': 'Overrun into {at}: OVR Prevention',
@@ -1902,7 +1922,7 @@ export const screen = {
   'screen.motionFacing.done': 'Done turning',
   'screen.motionFacing.doneHint': 'Keep this facing and go back to Defensive First Fire',
   'screen.motionFacing.hint':
-    '{vehicle} is in Motion and may now point its hull and turret any way it likes (SK4 3.3.2.1): right-click it to pick a hexspine for each, or use Q/E for the hull and A/D for the turret. In woods or a building the first hull turn takes a Bog Check.',
+    '{vehicle} is in Motion and may now point its hull and turret any way it likes ({rule}): right-click it to pick a hexspine for each, or use Q/E for the hull and A/D for the turret. In woods or a building the first hull turn takes a Bog Check.',
 
   /** Full ASL: a broken unit on top of the Wire rolls its Wire Exit dr first (ASLRB B26.4, B26.41). */
   'screen.routWire.lowCrawl': 'Low Crawl beneath the Wire',
@@ -2008,6 +2028,16 @@ export const screen = {
   'screen.obaContact.ir': 'Contact for an IR Fire Mission ({battery})',
   'screen.obaContact.irHint': 'Contact DR ≤ {need}{drm}, declaring an IR Fire Mission: with Access, the Observer fires an IR in place of an AR, three in all, one a phase (E1.931).',
   'screen.ir.mortar': 'Fire IR ({mortar})…',
+  'screen.cloak.remove': 'Remove Cloaking',
+  'screen.cloak.removeHint': 'Take the Cloaking counter off: the units stay concealed beneath a "?"; a Dummy Cloaking counter is removed (E1.4, E1.422).',
+  'screen.cloak.removeN': 'Remove Cloaking counter {n}',
+  'screen.cloak.breakOutGroup': 'Break out of Cloaking…',
+  'screen.cloak.breakOut': 'Break {unit} out',
+  'screen.cloak.breakOutHint': 'The unit leaves its Cloaking counter as a concealed unit beneath a "?" of its own; the counter keeps the rest (E1.422).',
+  'screen.cloak.combine': 'Combine Cloaking counters',
+  'screen.cloak.combineHint': 'The Cloaking counters here become one: their units move and advance together from now on (E1.422).',
+  'screen.starshell.fire': 'Fire a Starshell ({unit})…',
+  'screen.starshell.hint': 'A leader\'s Usage dr ≤ 4, an MMC\'s ≤ 2: pick the hex on the map, then its method. It Illuminates every Location within three hexes (E1.92-E1.923).',
   'screen.ir.mortarHint': 'An IR Usage dr ≤ 4, then its To Hit DR: pick the hex on the map, then its method (E1.931, E1.932).',
   'screen.ir.oba': 'Fire IR…',
   'screen.ir.obaHint': 'IR {n} of the IR Fire Mission\'s three: pick the hex on the map, then its method (E1.931, E1.932).',
@@ -2235,7 +2265,7 @@ export const screen = {
   'screen.routAsk.warnIn':
     '{unit} would end its rout in {hex}: it could go no farther from there, and {hex} is beside {enemy} in {enemyHex}.',
   'screen.routAsk.rule':
-    'A broken unit that ends the Rout Phase adjacent to an unbroken Known Enemy Unit is eliminated for failure to rout (SK1 3.6).',
+    'A broken unit that ends the Rout Phase adjacent to an unbroken Known Enemy Unit is eliminated for failure to rout ({rule}).',
   'screen.routAsk.confirm': 'Rout there and be eliminated',
 
   /** Ending a phase with things left undone; `label` is the end-phase button's. */
@@ -2246,6 +2276,7 @@ export const screen = {
   'screen.side.showWaiting': 'Show the orders panel: the game waits on you',
   'screen.side.show': 'Show the orders panel',
   'screen.side.orders': 'Orders',
+  'screen.side.answerNeeded': 'Orders: your answer is needed',
   'screen.side.lobby': '← Lobby',
   'screen.side.undo': 'Undo',
   'screen.side.askUndo': 'Ask your opponent to take back your last action',
@@ -2281,10 +2312,10 @@ export const screen = {
   'screen.panel.theyAct': 'The board updates as soon as they act.',
   /** `units` lists the units (joined by ", "), `hex` where they are. */
   'screen.panel.nowMoving':
-    'Now moving: {units} in {hex}, who waited there when the stack split, with the MF they have left (SK1 3.3). Click a hex to move them on; End move stops them for this phase.',
+    'Now moving: {units} in {hex}, who waited there when the stack split, with the MF they have left ({rule}). Click a hex to move them on; End move stops them for this phase.',
   /** `units` go on, `waiting` stay in `hex` (both lists joined by ", "). */
   'screen.panel.goingOn':
-    'Only {units} go on: the next step takes them, and {waiting} wait in {hex} to move next with their remaining MF (SK1 3.3). Tick every unit to keep the stack together.',
+    'Only {units} go on: the next step takes them, and {waiting} wait in {hex} to move next with their remaining MF ({rule}). Tick every unit to keep the stack together.',
 
   /** Full ASL Human Wave being drawn up (ASLRB A25.23, A25.231). */
   'screen.hwDraft.title': 'Human Wave',
@@ -2360,7 +2391,7 @@ export const screen = {
 
   /** A Gun's acquired stack scattered (SK4 6.10). */
   'screen.acq.hint':
-    'The units {gun} had acquired have split up. Keep the Acquired Target counter on one of them (SK4 6.10): click an amber hex, or choose here. The others are no longer acquired.',
+    'The units {gun} had acquired have split up. Keep the Acquired Target counter on one of them ({rule}): click an amber hex, or choose here. The others are no longer acquired.',
   /** `units` lists the enemy units in the hex. */
   'screen.acq.keep': 'Keep it in {hex}: {units}',
 
@@ -2486,6 +2517,9 @@ export const screen = {
   'screen.clearance.hero': 'takes part: -1 hero (ASLRB A15.24)',
 
   /** Full ASL Underbelly Hits: `vertex` the three hexes meeting there ("K4-K5-L4"), `rule` its citation. */
+  'screen.climb.upAt': 'Climb up at the {vertex} vertex',
+  'screen.climb.downAt': 'Climb down at the {vertex} vertex',
+  'screen.climb.hint': 'All of the stack\'s MF: the DEFENDER may First Fire at it (Hazardous Movement), then each unit\'s Falling DR moves it a level (≤ 9), leaves it (10–11) or kills it (≥ 12) (ASLRB B11.41)',
   'screen.underbelly.vertex': 'Trace the Underbelly shot to the {vertex} vertex ({rule})',
   'screen.underbelly.hint':
     '{firer} attempts an Underbelly Hit at {vehicle} as it crosses the wall. Pick the vertex of the hexside the shot is traced to, on the map: with no LOS to it the shot misses, and it holds for every later shot at this crossing ({rule})',
@@ -2590,6 +2624,27 @@ export const screen = {
     'Detection revealed only a {who} in {hex}: open its hex menu to overrun it or go back (ASLRB A12.15).',
 
   'screen.ovrPlace.hint': 'Put the {smc} in one of the amber hexes (ASLRB A4.151).',
+
+  /** Full ASL Sewer Movement by SSR (ASLRB B8.4, B8.41). */
+  'screen.sewer.enter': {
+    one: 'Into the sewer',
+    other: 'Into the sewer ({count} units)',
+  },
+  'screen.sewer.enterHint': 'Sewer Movement: all MF; the stack goes beneath a "?" to a Sewer Location within three hexes. A dr of 6–7 loses it, and your opponent picks where it goes (ASLRB B8.41)',
+  'screen.sewer.enterTcHint': 'Sewer Movement without the SSR\'s capability: a leader in the stack takes a 4TC first; on a failure he may do nothing else this phase (ASLRB B8.4)',
+  'screen.sewer.moveOn': 'Move on through the sewer',
+  'screen.sewer.moveOnHint': 'Units in a sewer must move each MPh, to a Sewer Location within three hexes; a lost stack is moved by your opponent (ASLRB B8.41)',
+  /** B8.42: `final` is the Sewer Emergence Final dr so far, `result` what it gives. */
+  'screen.sewerReveal.hint': 'Sewer Emergence beneath {hex}: dr {dr}, Final dr {final} ({result}). You may reveal concealed or hidden units for the asterisked drm (ASLRB B8.42).',
+  /** `units` lists the units revealed; hidden ones are placed on board beneath a "?". */
+  'screen.sewerReveal.reveal': 'Reveal {units}: Final dr {final} ({result})',
+  'screen.sewerReveal.none': 'Reveal nothing',
+  'screen.sewerReveal.emerge': 'may emerge',
+  'screen.sewerReveal.wait': 'cannot emerge this turn',
+  'screen.sewerReveal.discovered': 'discovered',
+  'screen.sewer.destHint': 'Choose the amber hex whose Sewer Location the stack moves to (ASLRB B8.41).',
+  'screen.sewer.lostHint': 'The enemy stack in the sewer at {hex} is lost: choose the amber hex whose Sewer Location it goes to (ASLRB B8.41).',
+  'screen.sewer.chooseAmber': 'Choose one of the amber hexes: a Sewer Location within three hexes (ASLRB B8.41)',
 
   /** Mandatory TPBF (ASLRB A8.312). */
   'screen.tpbf.fallback': 'Mandatory TPBF (A8.312)',
@@ -2733,7 +2788,7 @@ export const screen = {
   'screen.dcPending.breachVehicle':
     '{placer} is placing a DC to Breach {hex} from {loc} against {vehicle}.',
   'screen.dcPending.rule':
-    'It is placed only if the placer is still unbroken and unpinned once your Defensive First Fire is done (SK4 4.3): fire at it now to stop it.',
+    'It is placed only if the placer is still unbroken and unpinned once your Defensive First Fire is done ({rule}): fire at it now to stop it.',
 
   /** Placing a Fire Lane (ASLRB A9.22, A9.221). */
   'screen.fireLane.hint':
@@ -2741,9 +2796,9 @@ export const screen = {
 
   /** A weapon kept ROF with nothing more to fire at (SK1 3.3.1); `weapons` lists them, joined by ", ". */
   'screen.rofResidual.hint':
-    "{weapons} kept its Rate of Fire and there is nothing more to fire at in {hex}. Keep the ROF (the weapon stays unmarked and may fire again this phase), or give it up to leave the attack's Residual FP there for the next unit that enters (SK1 3.3.1).",
+    "{weapons} kept its Rate of Fire and there is nothing more to fire at in {hex}. Keep the ROF (the weapon stays unmarked and may fire again this phase), or give it up to leave the attack's Residual FP there for the next unit that enters ({rule}).",
   'screen.rofResidual.hintYours':
-    "Your weapon kept its Rate of Fire and there is nothing more to fire at in {hex}. Keep the ROF (the weapon stays unmarked and may fire again this phase), or give it up to leave the attack's Residual FP there for the next unit that enters (SK1 3.3.1).",
+    "Your weapon kept its Rate of Fire and there is nothing more to fire at in {hex}. Keep the ROF (the weapon stays unmarked and may fire again this phase), or give it up to leave the attack's Residual FP there for the next unit that enters ({rule}).",
 
   /** The Panzerfaust composer (SK3; SK4 4.4.2, 4.4.3). */
   'screen.pfPanel.title': 'Panzerfaust',
@@ -2817,7 +2872,7 @@ export const screen = {
     'Click a green hex behind to back into (the rear Target Facing; each entry costs a multiple of its MP, ASLRB D2.21-D2.22).',
   'screen.moveComposer.inReverse': 'in Reverse',
   'screen.moveComposer.enterHex':
-    'When available, use {enterHex} above to choose a destination and spend more than the minimum on entry (SK4 3.3.2).',
+    'When available, use {enterHex} above to choose a destination and spend more than the minimum on entry ({rule}).',
   /** `q`, `e`, `a` and `d` are the bold keyboard keys. */
   'screen.moveComposer.turn':
     'The {hull} handles beside the vehicle turn the hull (1 MP per hexspine) and the {turret} ones the turret (free); or click a neighbouring hex outside the arc to turn the hull that way, or press {q}/{e} and {a}/{d}.',
@@ -2835,19 +2890,19 @@ export const screen = {
   'screen.moveComposer.endTheMove': 'end the move',
   /** `s` is the bold keyboard key. */
   'screen.moveComposer.delayHow':
-    'Stopped, it may {delay} any number of MP in one go ({s} for 1 MP, or the Delay row above); a vehicle that never stops ends in Motion (SK4 3.3.2).',
+    'Stopped, it may {delay} any number of MP in one go ({s} for 1 MP, or the Delay row above); a vehicle that never stops ends in Motion ({rule}).',
   'screen.moveComposer.mode': 'Mode',
   'screen.moveComposer.assaultHint':
-    "SK1 3.3: one hex at most, and the move may not take all of a unit's MF; no FFNAM against it",
+    "{rule}: one hex at most, and the move may not take all of a unit's MF; no FFNAM against it",
   'screen.moveComposer.doubleTimeHint':
-    'SK1 3.3: +2 MF; the units are CX from the start of the move',
+    '{rule}: +2 MF; the units are CX from the start of the move',
   'screen.moveComposer.assault': 'Assault Movement (1 hex, 1 MF kept)',
   'screen.moveComposer.doubleTime': 'Double Time (+2 MF, CX)',
   'screen.moveComposer.mfLeft': 'MF left',
   /** A moving motorcycle's Riders' basic MF (ASLRB D15.41). */
   'screen.cycles.basicMfRow': 'Riders\' basic MF',
   'screen.moveComposer.roadBonus':
-    '(+1 for a road step: every hexside so far is a road, SK1 1.1.1)',
+    '(+1 for a road step: every hexside so far is a road, {rule})',
   'screen.moveComposer.smoke': 'Smoke',
   'screen.moveComposer.smokeNotTried': 'not tried yet',
   'screen.moveComposer.smokeTried': 'tried (once per unit per MPh)',
@@ -2898,10 +2953,10 @@ export const screen = {
   'screen.moveComposer.endItsMove': 'end its move',
   /** Pushing a manhandled Gun into the next hex (SK4 6.5); `hex` names it. */
   'screen.manhandle.push': 'Push the Gun into {hex}',
-  'screen.manhandle.pushHint': 'The Gun keeps its Covered Arc. Double MF, a DR against its M# (SK4 6.5)',
+  'screen.manhandle.pushHint': 'The Gun keeps its Covered Arc. Double MF, a DR against its M# ({rule})',
   'screen.manhandle.pushTurn': 'Push the Gun into {hex} and turn it',
   'screen.manhandle.pushTurnHint':
-    'Pick its new Covered Arc on the ring, then the push is made: the Gun turns only if the push succeeds (SK4 6.5)',
+    'Pick its new Covered Arc on the ring, then the push is made: the Gun turns only if the push succeeds ({rule})',
   'screen.manhandle.turnNote': 'push it into {hex} facing this way, if the push succeeds',
   /** `drms` lists the DRM every push takes, joined by ", ". */
   'screen.moveComposer.everyPush': 'Every push here: {drms}.',
@@ -2950,7 +3005,7 @@ export const screen = {
   'screen.routComposer.refigured':
     'Its destination is re-figured from here (ASLRB A10.51; the log says why): designate the new one, a lit hex on the map (a building level by its handle) or from its wheel.',
   'screen.routComposer.mayStop':
-    'It may end its rout here, or go straight on into another building or woods hex (SK1 3.6).',
+    'It may end its rout here, or go straight on into another building or woods hex ({rule}).',
   /** `why` is the reason it may not stop here, without a final period. */
   'screen.routComposer.stopWhy': '{why}. Click an amber hex to rout on.',
   /** `ends` lists the ROUT END hexes it may still reach, joined by screen.dcHover.or. */
@@ -2970,7 +3025,7 @@ export const screen = {
   'screen.routComposer.mustRout': 'must rout',
   /** `title` is the bold screen.routComposer.oneAtATimeTitle. */
   'screen.routComposer.oneAtATime':
-    '{title} (SK1 3.6; only a leader may go with one): the first selected that can step into the hex you click sets off, and the others wait until its rout is over.',
+    '{title} ({rule}; only a leader may go with one): the first selected that can step into the hex you click sets off, and the others wait until its rout is over.',
   'screen.routComposer.oneAtATimeTitle': 'Broken units rout one at a time',
   /** A broken unit's state in the rout list. */
   'screen.routComposer.done': 'done',
@@ -2981,11 +3036,11 @@ export const screen = {
   'screen.routComposer.staysMelee': 'stays — in Melee',
   'screen.routComposer.mayRout': 'may rout',
   'screen.routComposer.escortHint':
-    'A Good Order leader may rout with the unit: his DRM helps the Interdiction MC, but he dies if it fails (SK1 3.6)',
+    'A Good Order leader may rout with the unit: his DRM helps the Interdiction MC, but he dies if it fails ({rule})',
   'screen.routComposer.goesAlong': '{leader} goes along',
   'screen.routComposer.noBroken': 'No broken units',
   'screen.routComposer.lowCrawlHint':
-    'A rout of one hex that takes the whole MF allotment and cannot be Interdicted; it must still head for the nearest building or woods (SK1 3.6)',
+    'A rout of one hex that takes the whole MF allotment and cannot be Interdicted; it must still head for the nearest building or woods ({rule})',
   'screen.routComposer.lowCrawl': 'Low Crawl',
   'screen.routComposer.lowCrawlOn': '— clicking an amber hex Low Crawls there',
 
@@ -3005,10 +3060,10 @@ export const screen = {
   'screen.ccComposer.arrange':
     'Before the Close Combat in {hex}, you may drag a leader onto one of your squads in the panel: he attacks and defends with the unit he is stacked on.',
   'screen.ccComposer.declare':
-    'Drag your units and their targets into attack groups in the panel, then lock them in. Each unit attacks once and is attacked once (SK1 3.8).',
+    'Drag your units and their targets into attack groups in the panel, then lock them in. Each unit attacks once and is attacked once ({rule}).',
   /** `title` is the bold screen.ccComposer.ovrTitle. */
   'screen.ccComposer.declareOvr':
-    '{title}, in the MPh: Drag your units and their targets into attack groups in the panel, then lock them in. Each unit attacks once and is attacked once (SK1 3.8).',
+    '{title}, in the MPh: Drag your units and their targets into attack groups in the panel, then lock them in. Each unit attacks once and is attacked once ({rule}).',
   'screen.ccComposer.ovrTitle': 'Infantry Overrun CC (A4.152)',
 
   /** `label` is the bold top-bar button. */
@@ -3048,6 +3103,8 @@ export const screen = {
   'screen.decisionTitle.czOvr': 'Detection: overrun the SMC or go back?',
   'screen.decisionTitle.ovrEvade': 'Overrun: stay or slip away?',
   'screen.decisionTitle.ovrPlace': 'Overrun: where does the SMC go?',
+  'screen.decisionTitle.sewerReveal': 'Sewer Emergence: reveal units for the drm? (B8.42)',
+  'screen.decisionTitle.sewerDest': 'Sewer Movement: where does the stack go? (B8.41)',
   'screen.decisionTitle.boreSight': 'Bore Sight Locations (C6.42)',
   'screen.decisionTitle.armorLeaders': 'Assign Armor Leaders (D3.41)',
   'screen.decisionTitle.bombard': 'Bombardment: designate the area (C1.81)',
@@ -3223,6 +3280,8 @@ export const screen = {
   'screen.platoonMove.moveAaAssault': 'Move platoon, {units} Armored Assault with {vehicle} (Assault Movement)',
   'screen.platoonMove.moveAaAssaultHint': 'No FFNAM for the Infantry; they and the AFV go one hex at most, never with all their MF ({rule}, A4.61)',
   'screen.platoonMove.act': 'Take up {vehicle} (Impulse {impulse})',
+  /** A platoon member sharing its model with another: `n` is its place in the Convoy's line (or the platoon), from 1. */
+  'screen.platoonMove.nth': '{vehicle} #{n}',
   'screen.platoonMove.actHint': 'Its one MP expenditure this Impulse: start, Stop, Delay, a hex or a VCA change; turret and CE/BU are free ({rule})',
   'screen.platoonMove.endImpulse': 'End Impulse {impulse}',
   'screen.platoonMove.endImpulseHint': 'Every AFV is charged {mp} MP; acted: {acted}. Then the held Bog/Mechanical Reliability DR and the opponent\'s First Fire ({rule})',
@@ -3249,6 +3308,15 @@ export const screen = {
   'screen.platoonWindow.passHint': 'No more First Fire at any AFV of this Impulse (ASLRB D14.32)',
   /** `impulse` is the Impulse number, `at` the AFV and hex. */
   'screen.platoonWindow.callout': 'Platoon Impulse {impulse} over · First Fire at {at}',
+  /** Convoys (ASLRB E11): the Convoy's MPh by Impulses, and leaving it. */
+  'screen.convoy.move': 'Move Convoy by Impulses ({count} vehicles)',
+  'screen.convoy.moveHint': 'The Convoy moves as one multi-hex stack, one expenditure per vehicle each Impulse; one MP more per hex, two MP a road hex at least ({rule})',
+  'screen.convoy.moveLead': 'Move the lead {count} vehicles of the Convoy',
+  'screen.convoy.moveLeadHint': 'The vehicles behind stay a Convoy of their own and enter by the same road hex later ({rule}, E11.7)',
+  'screen.convoy.leave': 'Leave the Convoy',
+  'screen.convoy.leaveHint': 'It moves on its own this MPh; the vehicles ahead and behind it become two Convoys ({rule})',
+  'screen.convoy.leaveNow': 'Leave the Convoy: move {vehicle} on its own',
+  'screen.convoy.leaveNowHint': 'Before the next Impulse: it finishes its MPh alone first, then the Convoy goes on ({rule})',
   'screen.platoonMove.end': "End the platoon's move",
   'screen.platoonMove.endHint': 'Every AFV of the platoon ends its MPh where it is, in Motion unless Stopped; a Stopped platoon first spends its MP left in Delay, one more chance for the opponent to fire ({rule})',
 } as const satisfies Catalog;

@@ -222,9 +222,11 @@ export function horseForMount(ctx: Ctx, units: PieceId[], horse: PieceId): Piece
 /** The units in `loc` left straddling a hexside in Bypass (D.2), with the hexsides each went along. */
 function straddling(env: QueryEnv, loc: LocId): [PieceId, number[]][] {
   const out: [PieceId, number[]][] = [];
-  for (const p of Object.values(env.state.pieces).sort(byId)) {
+  const hex = hexOfLoc(loc);
+  // Only a unit in the hex may straddle one of its hexsides: the rest need not be sorted.
+  for (const p of Object.values(env.state.pieces).filter((q) => q.loc.kind === 'hex' && q.loc.hex === hex).sort(byId)) {
     const pos = straddleOf(p);
-    if (pos && p.loc.kind === 'hex' && locOf(env.state, p) === loc && pos.hex === hexOfLoc(loc)) out.push([p.id, pos.sides]);
+    if (pos && locOf(env.state, p) === loc && pos.hex === hex) out.push([p.id, pos.sides]);
   }
   return out;
 }

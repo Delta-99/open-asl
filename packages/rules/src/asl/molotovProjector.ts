@@ -129,7 +129,7 @@ function resolveVsAfv(ctx: Ctx, sc: ShotCtx, ch: boolean, dice: [number, number]
   prcCollateral(ctx, { vehicle: v, column, originalDr: dr, kind: 'specific', reason: 'Specific Collateral Attack (MOL-Projector, ASLRB C13.54, D.8A)', out: results });
   if (!isCe(pieceOf(ctx, v))) return;
   // The CE DRM of the Target Facing the hit came through (D5.31).
-  const ceDrm = ceDrmOf(ctx, v, { facing });
+  const ceDrm = ceDrmOf(ctx, v, { facing, location, from: sc.hex });
   const res: IftResult = statics(ctx).tables.ift(column, dr + ceDrm);
   ctx.emit('sk3.collateral', { weapon: sc.weapon, target: v, column, dr: roll.dice as [number, number], drm: ceDrm, result: res });
   results[v] = res;

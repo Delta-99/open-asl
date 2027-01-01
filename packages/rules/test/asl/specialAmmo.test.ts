@@ -39,7 +39,9 @@ const AT40LL = { ...GUN, id: 'ge.AT40LL', nationality: 'ge', type: 'AT', caliber
 const AR75 = { ...GUN, id: 'am.AR75', nationality: 'am', type: 'ART', caliber: 75, rof: 2, ammo: { he: true, ap: true }, specialAmmo: [{ kind: 'SMOKE', steps: [{ n: 7 }] }, { kind: 'WP', steps: [{ n: 8 }] }] } as CounterDef;
 /** A Gun with limited HE (C8.8: "HE#"), as an Assault Gun's counter shows it. */
 const HE7 = { ...GUN, id: 'ge.HE7', nationality: 'ge', type: 'AT', caliber: 75, barrel: 'L', rof: 1, ammo: { he: true, ap: true }, specialAmmo: [{ kind: 'HE', steps: [{ n: 7 }] }] } as CounterDef;
-const COUNTERS = { 'ge.HE7': HE7, 'ge.AT37L': AT37L, 'ru.INF76s': INF76, 'ge.AT40LL': AT40LL, 'am.AR75': AR75 };
+/** The German 75L PaK 40: APCR A5²/4³/3⁴, the C8.1 chart's 75L with "—" in 1945. */
+const AT75L = { ...GUN, id: 'ge.AT75L', nationality: 'ge', type: 'AT', caliber: 75, barrel: 'L', rof: 1, ammo: { he: true, ap: true }, specialAmmo: [{ kind: 'APCR', steps: [{ n: 5, from: { year: 1942 } }, { n: 4, from: { year: 1943 } }, { n: 3, from: { year: 1944 } }] }] } as CounterDef;
+const COUNTERS = { 'ge.AT75L': AT75L, 'ge.HE7': HE7, 'ge.AT37L': AT37L, 'ru.INF76s': INF76, 'ge.AT40LL': AT40LL, 'am.AR75': AR75 };
 const SIDES = [
   { side: 'ge', name: 'German', nationality: 'ge', elr: 3 },
   { side: 'ru', name: 'Russian', nationality: 'ru', elr: 3 },
@@ -154,6 +156,29 @@ describe('C8.31 H#[9]: the German 37mm AT and AA Guns\' HEAT (German Ordnance No
     const next = advanceTo(engine, r.state, 'PFPh', 'ge');
     expect(next.pieces.g!.tags['fire']).toBeUndefined();
     expect(illegal(engine, next, { weapon: 'g', target: 'uN5', targetType: 'ITT' })).toBeNull();
+  });
+});
+
+describe('C8.11, C8.91: no APCR past the last year its counter lists', () => {
+  it('the PaK 40 has APCR 3 in 1944 and none in 1945; the Starter Kit carries the last number on', () => {
+    const y44 = bed(geGun('ge.AT75L'), { date: 'December 1944', month: 12 });
+    expect(ammoStatus(y44.engine.env(y44.state), y44.state.pieces.g!, AT75L as GunDef, 'APCR')).toMatchObject({ available: true, depletion: 3 });
+    const y45 = bed(geGun('ge.AT75L'), { date: '14 January 1945', month: 1 });
+    expect(ammoStatus(y45.engine.env(y45.state), y45.state.pieces.g!, AT75L as GunDef, 'APCR')).toMatchObject({ available: false, why: expect.stringMatching(/No APCR in 1945.*through 1944.*C8\.91/) });
+    expect(ammoStatus(y45.engine.env(y45.state), y45.state.pieces.g!, AT75L as GunDef, 'AP')).toMatchObject({ available: true });
+    const sk = bed(geGun('ge.AT75L'), { asl: false, date: '14 January 1945', month: 1 });
+    expect(ammoStatus(sk.engine.env(sk.state), sk.state.pieces.g!, AT75L as GunDef, 'APCR')).toMatchObject({ available: true, depletion: 3 });
+  });
+
+  it('another nationality\'s last number carries on (the Index: a superscript "4" means "starting in 1944")', () => {
+    const RU75 = { ...AT75L, id: 'ru.AT75L', nationality: 'ru' } as CounterDef;
+    const { engine, state } = makeEngine({ board: 'u', scenario: { firstSide: 'ge', sides: SIDES, forces: [], date: 'March 1945', month: 3 }, modules: ASL, counters: { ...COUNTERS, 'ru.AT75L': RU75 }, pieces: [{ id: 'c', def: 'ge.228c', side: 'ru', hex: 'uN9' }, { id: 'g', def: 'ru.AT75L', side: 'ru', heldBy: 'c', tags: { ca: 0 } }, ...far], startPhase: 'PFPh' });
+    expect(ammoStatus(engine.env(state), state.pieces.g!, RU75 as GunDef, 'APCR')).toMatchObject({ available: true, depletion: 3 });
+  });
+
+  it('an undated entry is never past its year', () => {
+    const { engine, state } = bed(geGun('ge.AT40LL'), { date: 'March 1945', month: 3 });
+    expect(ammoStatus(engine.env(state), state.pieces.g!, AT40LL as GunDef, 'APCR')).toMatchObject({ available: true });
   });
 });
 

@@ -1,5 +1,5 @@
 import type { HexId, Piece, PieceId, QueryEnv } from '@asl/engine';
-import { defOf, hexOf, swHeldBy } from '../common/pieces';
+import { defOf, hexOf, ruleRef, swHeldBy } from '../common/pieces';
 import type { GunDef, GunType } from '../common/statics';
 import { gun, pieceOf } from '../sk1/status';
 
@@ -58,10 +58,10 @@ export const firePhaseKey = (env: { state: { turn: number; attacker: string; pha
 
 /**
  * Why a Gun, or the unit manning it, may not fire: it turned the CA without firing this phase (SK4 3.2.4, "at the end of
- * a friendly fire phase"; so a Gun turned mid-PFPh may not fire at the new facing without case 8).
+ * a friendly fire phase"; so a Gun turned mid-PFPh may not fire at the new facing without case 8; ASLRB C3.22).
  */
-export const caTurnedIllegal = (env: { state: { turn: number; attacker: string; phase: string } }, p: Piece): string | null =>
-  p.tags[T2.caTurned] === firePhaseKey(env) ? 'It turned its Covered Arc without firing, which ends its fire this phase (SK4 3.2.4, 3.3.2)' : null;
+export const caTurnedIllegal = (env: { statics: unknown; state: { turn: number; attacker: string; phase: string } }, p: Piece): string | null =>
+  p.tags[T2.caTurned] === firePhaseKey(env) ? `It turned its Covered Arc without firing, which ends its fire this phase (${ruleRef({ statics: env.statics }, 'SK4 3.2.4, 3.3.2', 'ASLRB C3.22')})` : null;
 
 /** The hex a Gun is in (its possessor's when held). */
 export const gunHex = (env: QueryEnv, g: Piece) => hexOf(env.state, g);
@@ -128,6 +128,8 @@ export function ordnanceOf(env: QueryEnv, p: Piece): GunDef | null {
       ...(d.ma.barrel ? { barrel: d.ma.barrel } : {}),
       ...(d.ma.rof ? { rof: d.ma.rof } : {}),
       ...(d.ma.ife ? { ife: d.ma.ife } : {}),
+      // Full ASL: a MG MA's maximum range for To Hit purposes (ASLRB A9.61; the M16 MGMC's "[16]TH"), none in the Starter Kit.
+      ...(d.ma.maxRange !== undefined ? { maxRange: d.ma.maxRange } : {}),
       m: 0,
       targetSize: 'normal',
       mount: d.turret,

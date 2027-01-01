@@ -5,7 +5,7 @@ import { hexNamer, type FireDeclaration } from '@asl/rules';
 import { sprayEntries, sprayRefusal, sprayText } from '../src/game/sprayingFire';
 import { describeEvents } from '../src/game/describe';
 
-/** The T1 test bed with a fixture's actions applied. */
+/** The TB1 test bed with a fixture's actions applied. */
 function load(id: string) {
   const g = newGame(ASL_TESTBED_SCENARIO, 'spray-web');
   let state = g.state;

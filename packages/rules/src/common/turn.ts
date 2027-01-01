@@ -67,6 +67,17 @@ export const gameTurns = (env: QueryEnv) => {
   return env.query('game.turns', {}, { turns: sc.turns, halfFinalTurn: sc.halfFinalTurn });
 };
 
+/**
+ * Whether play has reached `side`'s Player Turn of Game Turn `turn` ("prior to American Player Turn 4", "until the American
+ * Player Turn of Turn 2"): a later Game Turn, or that Game Turn at that side's Player Turn or after it.
+ */
+export function playerTurnReached(env: QueryEnv, at: { turn: number; side: SideId }): boolean {
+  const s = env.state;
+  if (s.turn < 1 || s.turn < at.turn) return false;
+  if (s.turn > at.turn) return true;
+  return s.attacker === at.side || at.side === statics(env).scenario.firstSide;
+}
+
 /** Returns false if the game ended. */
 function nextPlayerTurn(ctx: Ctx): boolean {
   const s = ctx.state;

@@ -8,7 +8,7 @@ import { advanceEntryCost } from '../sk1/advance';
  * of its MF to advance, it becomes CX", SK1 3.7), which stays the default of `advance.cx`.
  * - The cost is the advance's whole cost (`advance.cost`: the overstacking MF included, A5.11: the EX's squad "will have to
  *   become CX because the MF cost of the Location is now four MF"), less what SMOKE adds to the terrain.
- * Not here: the Climbing and Deep Stream exceptions (B11.432, B20.43: not on the boards in play).
+ * - A4.72 "[EXC: ... Deep Stream Entry, B20.43]": `asl/depressions.ts` (`advance.cxAllowed`). Not here: Climbing (B11.432).
  */
 export const aslAdvanceDifficultModule: RuleModule = {
   id: 'asl.advanceDifficult',

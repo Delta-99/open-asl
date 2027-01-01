@@ -12,7 +12,7 @@ describe('Prisoners in random play (ASLRB A20.21, A20.3, A20.22, A20.4, A20.5, A
    * escapes, Massacres, rearms and Scrounging DRs; every offered action must be accepted, every game must end with a result,
    * and every Player Turn boundary must be clean (no capture record outlives its phase, every Guard on the map).
    */
-  it('T12: weighted random play surrenders, refuses, captures, escapes, Massacres, rearms and scrounges', () => {
+  it('TB12: weighted random play surrenders, refuses, captures, escapes, Massacres, rearms and scrounges', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state) => {
@@ -41,7 +41,7 @@ describe('Prisoners in random play (ASLRB A20.21, A20.3, A20.22, A20.4, A20.5, A
     const runs: [number, string?][] = [[181], [182], [183, 'pw-rout-surrender'], [184, 'pw-disrupted'], [185, 'pw-cc-capture'], [186, 'pw-escape'], [187, 'pw-massacre'], [188, 'pw-unarmed'], [189, 'pw-guard'], [190, 'pw-cc-capture'], [191, 'pw-escape'], [192, 'pw-escape'], [193, 'pw-escape'], [194, 'pw-rout-surrender'], [195, 'pw-unarmed'], [196, 'pw-unarmed'], ...[197, 198, 199, 200, 201, 202, 203, 204].map((n): [number, string] => [n, 'pw-escape']), ...[205, 206, 207, 208].map((n): [number, string] => [n, 'pw-unarmed'])];
     for (const [seed, fixture] of runs) {
       const scenario = scenarioById('asl-testbed-prisoners')!;
-      const check = turnBoundaryCheck(`T12 seed ${seed}${fixture ? ` ${fixture}` : ''}`);
+      const check = turnBoundaryCheck(`TB12 seed ${seed}${fixture ? ` ${fixture}` : ''}`);
       const { state, steps } = playRandom(scenario, fixture ? 'fixture-test' : `pw-${seed}`, {
         rand: mulberry(seed),
         maxSteps: 9000,
@@ -72,9 +72,9 @@ describe('Prisoners in random play (ASLRB A20.21, A20.3, A20.22, A20.4, A20.5, A
           check(st, events);
         },
       });
-      expect(state.result, `T12 seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
+      expect(state.result, `TB12 seed ${seed} reached no result in ${steps} steps`).not.toBeNull();
     }
-    (globalThis as { console?: { log(s: string): void } }).console?.log(`T12 weighted run: ${JSON.stringify(counts)}`);
+    (globalThis as { console?: { log(s: string): void } }).console?.log(`TB12 weighted run: ${JSON.stringify(counts)}`);
     for (const k of ['surrender:rout', 'refused', 'captured:surrender', 'captured:cc', 'escapeNtcPassed', 'massacre', 'rearmed', 'scrounge']) expect(counts[k] ?? 0, `${k}: ${JSON.stringify(counts)}`).toBeGreaterThan(0);
   }, slow(1_800_000));
 });

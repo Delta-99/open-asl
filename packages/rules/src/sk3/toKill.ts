@@ -41,6 +41,12 @@ declare module '@asl/engine' {
      * dice rolled.
      */
     'vehicle.tkDice': { ctx: { vehicle: PieceId; weapon: PieceId; ammo: TkAmmo; location: 'hull' | 'turret'; facing: Facing; dice: [number, number] }; value: [number, number] };
+    /**
+     * How many To Kill DR a hit makes, the firer using one of them: one in the Starter Kit. Full ASL: a counter's "4 TK DR"
+     * (U.S. Vehicle Note 38: "Make four To Kill DR when using the 12.7 column of the AP To Kill Table; only one DR (firer's
+     * choice) is used").
+     */
+    'ordnance.tkDrCount': { ctx: ShotCtx; value: number };
   }
 }
 
@@ -76,6 +82,8 @@ export interface ToKillOutcome {
   dr: [number, number];
   /** The dice rolled, when a rule changed what the DR counts (`vehicle.tkDice`; full ASL Schuerzen, ASLRB D11.23). */
   rolled?: [number, number];
+  /** Every To Kill DR made when the hit makes several, the firer using `dr` (`ordnance.tkDrCount`). */
+  drs?: [number, number][];
   result: TkResult;
   shocked?: boolean;
   /** A stun result: what it does to this vehicle (a second stun, or one on a One Man Turret, is a STUN). */
@@ -133,9 +141,16 @@ function resolveToKill(ctx: Ctx, sc: ShotCtx, h: HitInfo, results: Record<PieceI
   const modifiedTk = (tk + (facing === 'rear' ? 1 : 0)) * (h.ch ? 2 : 1);
   const finalTk = modifiedTk - af;
   // A Multiple Hit's chosen To Kill DR was rolled already (full ASL, ASLRB C3.8).
-  const roll = h.effectsDice ? { label: 'To Kill', dice: [...h.effectsDice], total: h.effectsDice[0] + h.effectsDice[1] } : ctx.roll(`To Kill ${target} (${location} ${facing}, Final TK ${finalTk})`);
+  const tkDice = (rolled: [number, number]) => ctx.query('vehicle.tkDice', { vehicle: target, weapon: sc.weapon, ammo, location, facing, dice: rolled }, rolled);
+  const count = h.effectsDice ? 1 : Math.max(1, ctx.query('ordnance.tkDrCount', sc, 1));
+  // Several To Kill DR, the firer using one (full ASL): the lowest Final DR, which no other betters (a Dud only if all are 12).
+  const rolls = Array.from({ length: count }, (_, i) =>
+    h.effectsDice ? { label: 'To Kill', dice: [...h.effectsDice], total: h.effectsDice[0] + h.effectsDice[1] } : ctx.roll(`To Kill ${target} (${location} ${facing}, Final TK ${finalTk}${count > 1 ? `, DR ${i + 1} of ${count}` : ''})`),
+  );
+  const counted = (r: (typeof rolls)[number]) => tkDice(r.dice as [number, number]).reduce((a, b) => a + b, 0);
+  const roll = rolls.reduce((best, r) => (counted(r) < counted(best) ? r : best));
   const rolled = roll.dice as [number, number];
-  const dice = ctx.query('vehicle.tkDice', { vehicle: target, weapon: sc.weapon, ammo, location, facing, dice: rolled }, rolled);
+  const dice = tkDice(rolled);
   const changed = dice[0] !== rolled[0] || dice[1] !== rolled[1];
   const dr = dice[0] + dice[1];
   const mg = sc.def.type === 'MG';
@@ -145,7 +160,7 @@ function resolveToKill(ctx: Ctx, sc: ShotCtx, h: HitInfo, results: Record<PieceI
   else if (dr === finalTk) result = mg ? 'stun' : location === 'hull' ? 'immobilized' : 'shock';
   else if (dr === finalTk + 1 && !mg) result = ammo === 'HE' ? (location === 'hull' ? 'immobilized' : 'shock') : 'possibleShock';
   else result = 'none';
-  const out: ToKillOutcome = { location, facing, af, tk, modifiedTk, finalTk, dr: dice, ...(changed ? { rolled } : {}), result };
+  const out: ToKillOutcome = { location, facing, af, tk, modifiedTk, finalTk, dr: dice, ...(changed ? { rolled } : {}), ...(count > 1 ? { drs: rolls.map((r) => r.dice as [number, number]) } : {}), result };
   const by = `${ammo} hit (${location} ${facing}, TK ${finalTk}, DR ${dr})`;
   // A Possible Shock is settled by the crew's NTC before the result is reported.
   if (result === 'possibleShock') out.shocked = possibleShock(ctx, target, by);
@@ -188,7 +203,7 @@ function resolveToKill(ctx: Ctx, sc: ShotCtx, h: HitInfo, results: Record<PieceI
     const col = collateralCol();
     if (col !== null) {
       // The CE DRM of the Target Facing the hit came through (full ASL, ASLRB D5.31; the counter's in the Starter Kit).
-      const ceDrm = ceDrmOf(ctx, target, { facing });
+      const ceDrm = ceDrmOf(ctx, target, { facing, location, from: sc.hex });
       const final = dr + ceDrm;
       const res = statics(ctx).tables.ift(col, final);
       ctx.emit('sk3.collateral', { weapon: sc.weapon, target, column: col, dr: roll.dice as [number, number], drm: ceDrm, result: res });
@@ -210,7 +225,7 @@ export const toKillModule: RuleModule = {
   summary: 'The To Kill process: hit location and facing, Armor Factors, the AFV Destruction Table, Collateral Attacks.',
   requires: ['sk2.ordnance', 'sk3.vehicleStatus'],
   install(r) {
-    r.event<{ weapon: PieceId; target: PieceId; ammo: TkWeaponAmmo; ch: boolean; location: 'hull' | 'turret'; facing: Facing; af: number; tk: number | null; modifiedTk: number | null; finalTk: number | null; dr: [number, number] | null; rolled?: [number, number]; result: TkResult; shocked?: boolean; stunned?: 'stun' | 'STUN'; explain?: { id: string; label: string }[]; /** DRM to a FT To Kill DR (full ASL, ASLRB C7.344): the DR's Final value is `dr` + `drm`. */ drm?: number; drmExplain?: { id: string; label: string }[] }>({ type: 'sk3.toKill', apply() {} });
+    r.event<{ weapon: PieceId; target: PieceId; ammo: TkWeaponAmmo; ch: boolean; location: 'hull' | 'turret'; facing: Facing; af: number; tk: number | null; modifiedTk: number | null; finalTk: number | null; dr: [number, number] | null; rolled?: [number, number]; drs?: [number, number][]; result: TkResult; shocked?: boolean; stunned?: 'stun' | 'STUN'; explain?: { id: string; label: string }[]; /** DRM to a FT To Kill DR (full ASL, ASLRB C7.344): the DR's Final value is `dr` + `drm`. */ drm?: number; drmExplain?: { id: string; label: string }[] }>({ type: 'sk3.toKill', apply() {} });
     r.event<{ weapon: PieceId; target: PieceId; column: number; dr: [number, number]; drm: number; result: IftResult }>({ type: 'sk3.collateral', apply() {} });
     r.procedure<ResolveHitFn>(OP.resolveHit, (next) => (ctx, sc, hit, targets, results) => {
       if (sc.shot.targetType !== 'VTT') return next!(ctx, sc, hit, targets, results);

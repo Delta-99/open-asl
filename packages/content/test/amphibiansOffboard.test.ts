@@ -6,7 +6,7 @@ import { withoutSnipers } from './snipers';
 
 /*
  * ASLRB D16.8: "DD tanks and unarmored amphibians ... even if listed as part of the setup OB in a scenario—may remain
- * offboard until their owner wishes them to enter during a friendly MPh." The amphibious test bed (T32, board y) with its
+ * offboard until their owner wishes them to enter during a friendly MPh." The amphibious test bed (TB32, board y) with its
  * DD tanks and DUKWs in the American setup OB: a DUKW kept offboard waits out Turn 1 and enters on Turn 2 along the west
  * (friendly) edge; the LVT4, armored, may not be kept back.
  */

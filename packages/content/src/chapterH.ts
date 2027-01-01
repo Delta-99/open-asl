@@ -33,6 +33,8 @@ export interface ChapterHEntry {
   removableArmament?: Cited<NonNullable<VehicleDef['removableArmament']>>;
   /** The armament that may be Removed as a SW, structured (D6.631, D6.83): weapon, SW type, dm, by a Passenger. */
   removable?: Cited<NonNullable<VehicleDef['removable']>>;
+  /** A vehicular MG's range where its Vehicle Note sets one (German Vehicle Note 58: the sMG carriers' CMG has 16). */
+  mgRange?: Cited<NonNullable<VehicleDef['mgRange']>>;
   /**
    * An AAMG whose printed FP is two MG ("4MA&2"): the MA AAMG's FP and each secondary AAMG's (U.S. Multi-Applicable Vehicle
    * Notes E, H, I).
@@ -66,6 +68,10 @@ export interface ChapterHEntry {
   stunRecall?: Cited<true>;
   /** British Vehicle Note 64: the Carrier A's 2 FP BMG MA may be repositioned as a normal MA AAMG (AA counter). */
   bmgAsAamg?: Cited<true>;
+  /** A MG MA's maximum range for To Hit purposes (ASLRB A9.61; the M16 MGMC's "[16]TH", U.S. Vehicle Note 38). */
+  maThMaxRange?: Cited<number>;
+  /** The MA has AA capability ("MA:AA"; U.S. Multi-Applicable Vehicle Note AA), which the counter's MA type does not say. */
+  maAa?: Cited<true>;
   /** Open-Topped where the Listing marks it OT and the counter does not (the NKL-26). */
   openTopped?: Cited<true>;
   /** The Listing's own values for what the counter also prints, to check them against each other. */
@@ -92,7 +98,7 @@ function optionalMaMg(h: ChapterHEntry): Partial<VehicleDef> {
  * The `VehicleDef` fields a vehicle takes from Chapter H (none for a vehicle with no entry). `counter` is the counter's own
  * definition: an ordnance SA printed on it (D1.34) is kept only where the Listing's SA column lists it, with its B#.
  */
-export function chapterHFields(id: string, counter?: Pick<VehicleDef, 'saGun'> & Partial<Pick<VehicleDef, 'mg'>>): Partial<VehicleDef> {
+export function chapterHFields(id: string, counter?: Pick<VehicleDef, 'saGun'> & Partial<Pick<VehicleDef, 'mg' | 'ma'>>): Partial<VehicleDef> {
   const h = CHAPTER_H[id];
   if (!h) return {};
   return {
@@ -106,6 +112,7 @@ export function chapterHFields(id: string, counter?: Pick<VehicleDef, 'saGun'> &
     ...optionalMaMg(h),
     ...(h.removableArmament ? { removableArmament: h.removableArmament.value } : {}),
     ...(h.removable ? { removable: h.removable.value } : {}),
+    ...(h.mgRange ? { mgRange: h.mgRange.value } : {}),
     ...(h.trailerOff ? { trailerOff: h.trailerOff.value } : {}),
     ...(h.riders ? { riders: h.riders.value } : {}),
     ...(h.opTank ? { opTank: true as const } : {}),
@@ -120,6 +127,8 @@ export function chapterHFields(id: string, counter?: Pick<VehicleDef, 'saGun'> &
     ...(h.stunRecall ? { stunRecall: true as const } : {}),
     ...(h.bmgAsAamg ? { bmgAsAamg: true as const } : {}),
     ...(h.openTopped ? { openTopped: true as const } : {}),
+    ...(h.maThMaxRange && counter?.ma ? { ma: { ...counter.ma, maxRange: h.maThMaxRange.value } } : {}),
+    ...(h.maAa ? { maAa: true as const } : {}),
     ...(h.aamgSplit && counter?.mg ? { mg: { ...counter.mg, aamg: h.aamgSplit.value.ma, aamgSecondary: h.aamgSplit.value.secondary } } : {}),
   };
 }

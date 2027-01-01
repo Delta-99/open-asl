@@ -9,9 +9,13 @@ import type { charts } from '../i18n/en/charts';
 
 type ChartsCatalog = typeof charts;
 /** A text of the charts: the key of a charts message that takes no value. */
-export type ChartText = { [K in keyof ChartsCatalog]: ChartsCatalog[K] extends `${string}{${string}` ? never : K }[keyof ChartsCatalog];
+export type ChartText = {
+  [K in keyof ChartsCatalog]: ChartsCatalog[K] extends `${string}{${string}` ? never : K;
+}[keyof ChartsCatalog];
 /** A bulleted line that opens on a bold lead: the key of a charts message whose value is that lead, `{lead}`. */
-export type LeadLine = { [K in keyof ChartsCatalog]: ChartsCatalog[K] extends `${string}{lead}${string}` ? K : never }[keyof ChartsCatalog];
+export type LeadLine = {
+  [K in keyof ChartsCatalog]: ChartsCatalog[K] extends `${string}{lead}${string}` ? K : never;
+}[keyof ChartsCatalog];
 
 /** A DRM row, or a sub-heading row. */
 export type Drm = { group: ChartText } | DrmRow;
@@ -55,16 +59,36 @@ export const FIRE_LISTS: DrmList[] = [
     rows: [
       { v: '±L', label: 'charts.iftDrm.leader', ref: 'SK1 3.2', note: 'charts.iftDrm.leaderNote' },
       { v: '+TEM', label: 'charts.iftDrm.tem', ref: 'SK1 1.1.1' },
-      { v: '+1', label: 'charts.iftDrm.hindrance', ref: 'SK1 2.0', note: 'charts.iftDrm.hindranceNote' },
+      {
+        v: '+1',
+        label: 'charts.iftDrm.hindrance',
+        ref: 'SK1 2.0',
+        note: 'charts.iftDrm.hindranceNote',
+      },
       { v: '+2', label: 'charts.iftDrm.smoke', ref: 'SK1 3.3', note: 'charts.iftDrm.smokeNote' },
       { v: '−1', label: 'charts.iftDrm.ffmo', ref: 'SK1 3.3.1', note: 'charts.iftDrm.ffmoNote' },
       { v: '−1', label: 'charts.iftDrm.ffnam', ref: 'SK1 3.3.1' },
       { v: '+1', label: 'charts.iftDrm.cx', ref: 'SK1 3.3' },
       { v: '−1', label: 'charts.iftDrm.flamethrower', ref: 'SK1 4.2' },
-      { v: '−2', label: 'charts.iftDrm.manhandling', ref: 'SK4 6.5', note: 'charts.iftDrm.manhandlingNote' },
-      { v: '+1', label: 'charts.iftDrm.heightAdvantage', ref: 'SK4 1.1.1', note: 'charts.iftDrm.heightAdvantageNote' },
+      {
+        v: '−2',
+        label: 'charts.iftDrm.manhandling',
+        ref: 'SK4 6.5',
+        note: 'charts.iftDrm.manhandlingNote',
+      },
+      {
+        v: '+1',
+        label: 'charts.iftDrm.heightAdvantage',
+        ref: 'SK4 1.1.1',
+        note: 'charts.iftDrm.heightAdvantageNote',
+      },
       { v: '+2', label: 'charts.iftDrm.emplaced', ref: 'SK4 6.3' },
-      { v: '+2', label: 'charts.iftDrm.gunshield', ref: 'SK4 6.6', note: 'charts.iftDrm.gunshieldNote' },
+      {
+        v: '+2',
+        label: 'charts.iftDrm.gunshield',
+        ref: 'SK4 6.6',
+        note: 'charts.iftDrm.gunshieldNote',
+      },
       { group: 'charts.common.notes' },
       { v: '≥+6', label: 'charts.iftDrm.losBlocked', ref: 'SK1 3.2' },
       { v: '', label: 'charts.iftDrm.ffmoPhases', ref: 'SK1 3.4' },
@@ -84,13 +108,27 @@ export const FIRE_LISTS: DrmList[] = [
       { v: '×½', label: 'charts.fpMods.loneSmc', ref: 'SK1 4.1' },
       { v: '×½', label: 'charts.fpMods.longMg', ref: 'SK1 4.1' },
       { v: '×½', label: 'charts.fpMods.concealed', ref: 'SK4 8.3.2' },
-      { v: '+1', label: 'charts.fpMods.assaultFire', ref: 'SK1 3.5', note: 'charts.fpMods.assaultFireNote' },
+      {
+        v: '+1',
+        label: 'charts.fpMods.assaultFire',
+        ref: 'SK1 3.5',
+        note: 'charts.fpMods.assaultFireNote',
+      },
       { vText: 'charts.fpMods.coweringShift', label: 'charts.fpMods.cowering', ref: 'SK1 3.2' },
-      { vText: 'charts.fpMods.coweringInexperiencedShift', label: 'charts.fpMods.coweringInexperienced', ref: 'SK1 5.4' },
+      {
+        vText: 'charts.fpMods.coweringInexperiencedShift',
+        label: 'charts.fpMods.coweringInexperienced',
+        ref: 'SK1 5.4',
+      },
       { group: 'charts.common.notes' },
       { vText: 'charts.fpMods.columnValue', label: 'charts.fpMods.column', ref: 'SK1 3.2.1' },
       { v: '', label: 'charts.fpMods.halvings', ref: 'SK1 3.2' },
-      { vText: 'charts.fpMods.residualValue', label: 'charts.fpMods.residual', ref: 'SK1 3.3.1', note: 'charts.fpMods.residualNote' },
+      {
+        vText: 'charts.fpMods.residualValue',
+        label: 'charts.fpMods.residual',
+        ref: 'SK1 3.3.1',
+        note: 'charts.fpMods.residualNote',
+      },
       { v: '×½ ×2', label: 'charts.fpMods.fpf', ref: 'SK1 3.3.1', note: 'charts.fpMods.fpfNote' },
     ],
   },
@@ -101,20 +139,48 @@ export const SPECIAL_DR: Bullet[] = [
   { lead: '12', text: 'charts.fireDice.mc12', ref: 'SK1 3.2.1' },
   { lead: '12', text: 'charts.fireDice.rally12', ref: 'SK1 3.1' },
   { lead: '2', text: 'charts.fireDice.newLeader', ref: 'SK1 5.3' },
-  { leadText: 'charts.fireDice.exactPassLead', text: 'charts.fireDice.exactPass', ref: 'SK1 3.2.1' },
+  {
+    leadText: 'charts.fireDice.exactPassLead',
+    text: 'charts.fireDice.exactPass',
+    ref: 'SK1 3.2.1',
+  },
   { leadText: 'charts.fireDice.elrLead', text: 'charts.fireDice.elr', ref: 'SK1 5.1' },
-  { leadText: 'charts.fireDice.rofLead', text: 'charts.fireDice.rof', ref: 'SK1 1.2.4, SK4 1.2.4.1' },
+  {
+    leadText: 'charts.fireDice.rofLead',
+    text: 'charts.fireDice.rof',
+    ref: 'SK1 1.2.4, SK4 1.2.4.1',
+  },
   { leadText: 'charts.fireDice.breakdownLead', text: 'charts.fireDice.breakdown', ref: 'SK1 4.1' },
   { leadText: 'charts.fireDice.removalLead', text: 'charts.fireDice.removal', ref: 'SK1 4.2–4.3' },
   { leadText: 'charts.fireDice.molLead', text: 'charts.fireDice.mol', ref: 'ASLRB A22.6–A22.6111' },
-  { leadText: 'charts.fireDice.thrownDcLead', text: 'charts.fireDice.thrownDc', ref: 'ASLRB A23.6, A23.61–A23.63, A23.4' },
-  { leadText: 'charts.fireDice.setDcLead', text: 'charts.fireDice.setDc', ref: 'ASLRB A23.7–A23.72, B24.75' },
-  { leadText: 'charts.fireDice.dcPositionLead', text: 'charts.fireDice.dcPosition', ref: 'ASLRB A23.5, C7.346' },
+  {
+    leadText: 'charts.fireDice.thrownDcLead',
+    text: 'charts.fireDice.thrownDc',
+    ref: 'ASLRB A23.6, A23.61–A23.63, A23.4',
+  },
+  {
+    leadText: 'charts.fireDice.setDcLead',
+    text: 'charts.fireDice.setDc',
+    ref: 'ASLRB A23.7–A23.72, B24.75',
+  },
+  {
+    leadText: 'charts.fireDice.dcPositionLead',
+    text: 'charts.fireDice.dcPosition',
+    ref: 'ASLRB A23.5, C7.346',
+  },
   { leadText: 'charts.fireDice.ftLead', text: 'charts.fireDice.ft', ref: 'ASLRB A22.3, A22.32' },
-  { leadText: 'charts.fireDice.wpNmcLead', text: 'charts.fireDice.wpNmc', ref: 'ASLRB A24.31, A10.62, A12.14' },
+  {
+    leadText: 'charts.fireDice.wpNmcLead',
+    text: 'charts.fireDice.wpNmc',
+    ref: 'ASLRB A24.31, A10.62, A12.14',
+  },
   { leadText: 'charts.fireDice.wpFireLead', text: 'charts.fireDice.wpFire', ref: 'ASLRB A24.32' },
   { leadText: 'charts.fireDice.repairLead', text: 'charts.fireDice.repair', ref: 'SK1 3.1' },
-  { leadText: 'charts.fireDice.inexperiencedLead', text: 'charts.fireDice.inexperienced', ref: 'SK1 5.4–5.5' },
+  {
+    leadText: 'charts.fireDice.inexperiencedLead',
+    text: 'charts.fireDice.inexperienced',
+    ref: 'SK1 5.4–5.5',
+  },
 ];
 
 // ------------------------------------------------------------------------------------ Close Combat
@@ -138,11 +204,6 @@ export const HTH_RULES: Bullet[] = [
 ];
 
 /** Full ASL: Gurkha Hand-to-Hand CC (ASLRB A25.43, J2.31). */
-export const HTH_GURKHA: Bullet[] = [
-  { leadText: 'charts.hthGurkha.gurkhasLead', text: 'charts.hthGurkha.gurkhas', ref: 'ASLRB A25.43, J2.31' },
-  { leadText: 'charts.hthGurkha.drmLead', text: 'charts.hthGurkha.drm', ref: 'ASLRB A25.43' },
-];
-
 export const CC_LISTS: DrmList[] = [
   {
     title: 'charts.ccDrm.title',
@@ -179,7 +240,12 @@ export const MORALE_LISTS: DrmList[] = [
     ref: 'SK1 3.2.1',
     rows: [
       { v: 'DR ≤ M', label: 'charts.mc.pass', ref: 'SK1 3.2.1' },
-      { vText: 'charts.mc.fail', label: 'charts.mc.break', ref: 'SK1 3.2.1', note: 'charts.mc.breakNote' },
+      {
+        vText: 'charts.mc.fail',
+        label: 'charts.mc.break',
+        ref: 'SK1 3.2.1',
+        note: 'charts.mc.breakNote',
+      },
       { v: '±L', label: 'charts.mc.leader', ref: 'SK1 3.2.1', note: 'charts.mc.leaderNote' },
       { v: 'LLMC', label: 'charts.mc.llmc', ref: 'SK1 3.2.1' },
       { v: 'LLTC', label: 'charts.mc.lltc', ref: 'SK1 3.2.1' },
@@ -202,23 +268,21 @@ export const MORALE_LISTS: DrmList[] = [
 ];
 
 /** The drm the engine applies (packages/content tables.ts leaderCreation). */
-/** Full ASL only: the Commissar (ASLRB A25.22-A25.224). */
+/** The Commissar, shown in the full ASL binder (ASLRB A25.22-A25.224). */
 export const COMMISSAR: Bullet[] = [
-  { leadText: 'charts.commissar.setupLead', text: 'charts.commissar.setup', ref: 'A25.22, A25.224' },
+  {
+    leadText: 'charts.commissar.setupLead',
+    text: 'charts.commissar.setup',
+    ref: 'A25.22, A25.224',
+  },
   { leadText: 'charts.commissar.checksLead', text: 'charts.commissar.checks', ref: 'A25.221' },
   { lead: '+1', text: 'charts.commissar.morale', ref: 'A25.221' },
   { leadText: 'charts.commissar.rallyLead', text: 'charts.commissar.rally', ref: 'A25.222' },
-  { leadText: 'charts.commissar.berserkLead', text: 'charts.commissar.berserk', ref: 'A25.223, A25.221' },
-];
-
-/** Full ASL only: Victory Points, capture and the end of the scenario (ASLRB A26.2-A26.23, A20.1, A20.53). */
-export const VICTORY_POINTS: Bullet[] = [
-  { leadText: 'charts.victoryPoints.infantryLead', text: 'charts.victoryPoints.infantry', ref: 'A26.211' },
-  { leadText: 'charts.victoryPoints.gunsLead', text: 'charts.victoryPoints.guns', ref: 'A26.212' },
-  { leadText: 'charts.victoryPoints.vehiclesLead', text: 'charts.victoryPoints.vehicles', ref: 'A26.212, A26.213' },
-  { leadText: 'charts.victoryPoints.prisonersLead', text: 'charts.victoryPoints.prisoners', ref: 'A26.222, A20.1, A20.53' },
-  { leadText: 'charts.victoryPoints.capturedGunLead', text: 'charts.victoryPoints.capturedGun', ref: 'A26.222' },
-  { leadText: 'charts.victoryPoints.exitLead', text: 'charts.victoryPoints.exit', ref: 'A26.23, A20.53' },
+  {
+    leadText: 'charts.commissar.berserkLead',
+    text: 'charts.commissar.berserk',
+    ref: 'A25.223, A25.221',
+  },
 ];
 
 export const LEADER_CREATION_DRM: Drm[] = [
@@ -243,9 +307,19 @@ export const WOUNDS: DrmList = {
 
 // ------------------------------------------------------------------------------------ Movement & Rout
 
-export const MF_PP: { ref: string; columns: ChartText[]; rows: { pp: string; mf: string[] }[]; foot: ChartText } = {
+export const MF_PP: {
+  ref: string;
+  columns: ChartText[];
+  rows: { pp: string; mf: string[] }[];
+  foot: ChartText;
+} = {
   ref: 'SK1 3.3, 4.0',
-  columns: ['charts.mfPp.alone', 'charts.mfPp.aloneCx', 'charts.mfPp.withLeader', 'charts.mfPp.cxLeader'],
+  columns: [
+    'charts.mfPp.alone',
+    'charts.mfPp.aloneCx',
+    'charts.mfPp.withLeader',
+    'charts.mfPp.cxLeader',
+  ],
   rows: [
     { pp: '≤ 2', mf: ['4', '6', '6', '8'] },
     { pp: '3', mf: ['4', '5', '6', '7'] },
@@ -259,23 +333,47 @@ export const MF_PP: { ref: string; columns: ChartText[]; rows: { pp: string; mf:
 
 export const MOVEMENT: Bullet[] = [
   { leadText: 'charts.movement.mmcLead', text: 'charts.movement.mmc', ref: 'SK1 3.3, 5.4' },
-  { leadText: 'charts.movement.leaderBonusLead', text: 'charts.movement.leaderBonus', ref: 'SK1 3.3' },
-  { leadText: 'charts.movement.doubleTimeLead', text: 'charts.movement.doubleTime', ref: 'SK1 3.3' },
+  {
+    leadText: 'charts.movement.leaderBonusLead',
+    text: 'charts.movement.leaderBonus',
+    ref: 'SK1 3.3',
+  },
+  {
+    leadText: 'charts.movement.doubleTimeLead',
+    text: 'charts.movement.doubleTime',
+    ref: 'SK1 3.3',
+  },
   { leadText: 'charts.movement.roadLead', text: 'charts.movement.road', ref: 'SK1 1.1.1' },
-  { leadText: 'charts.movement.assaultMoveLead', text: 'charts.movement.assaultMove', ref: 'SK1 3.3' },
+  {
+    leadText: 'charts.movement.assaultMoveLead',
+    text: 'charts.movement.assaultMove',
+    ref: 'SK1 3.3',
+  },
   { leadText: 'charts.movement.smokeLead', text: 'charts.movement.smoke', ref: 'SK1 3.3' },
-  { leadText: 'charts.movement.grenadesLead', text: 'charts.movement.grenades', ref: 'ASLRB A24.1, A24.6' },
-  { leadText: 'charts.movement.wpGrenadesLead', text: 'charts.movement.wpGrenades', ref: 'ASLRB A24.3, A25.34, A25.46' },
+  {
+    leadText: 'charts.movement.grenadesLead',
+    text: 'charts.movement.grenades',
+    ref: 'ASLRB A24.1, A24.6',
+  },
+  {
+    leadText: 'charts.movement.wpGrenadesLead',
+    text: 'charts.movement.wpGrenades',
+    ref: 'ASLRB A24.3, A25.34, A25.46',
+  },
   { leadText: 'charts.movement.driftLead', text: 'charts.movement.drift', ref: 'ASLRB A24.61' },
   { leadText: 'charts.movement.stackingLead', text: 'charts.movement.stacking', ref: 'SK1 3.3' },
   { leadText: 'charts.movement.advanceLead', text: 'charts.movement.advance', ref: 'SK1 3.7' },
 ];
 
-/** Full ASL only: the Russian Human Wave (ASLRB A25.23-A25.234, D14.3-D14.32). */
+/** The Russian Human Wave, shown in the full ASL binder (ASLRB A25.23-A25.234, D14.3-D14.32). */
 export const HUMAN_WAVE: Bullet[] = [
   { leadText: 'charts.humanWave.declareLead', text: 'charts.humanWave.declare', ref: 'A25.23' },
   { leadText: 'charts.humanWave.grainLead', text: 'charts.humanWave.grain', ref: 'A25.231' },
-  { leadText: 'charts.humanWave.impulseLead', text: 'charts.humanWave.impulse', ref: 'A25.232, A25.2322, A25.233' },
+  {
+    leadText: 'charts.humanWave.impulseLead',
+    text: 'charts.humanWave.impulse',
+    ref: 'A25.232, A25.2322, A25.233',
+  },
   { leadText: 'charts.humanWave.rangeLead', text: 'charts.humanWave.range', ref: 'A25.2321' },
   { leadText: 'charts.humanWave.fireLead', text: 'charts.humanWave.fire', ref: 'D14.32, A8.312' },
   { leadText: 'charts.humanWave.statusLead', text: 'charts.humanWave.status', ref: 'A25.23' },
@@ -305,12 +403,49 @@ export const TERRAIN_NOTES: Record<string, ChartText> = {
 };
 
 /** `los` as printed, or `losText` when it is a word. */
-export const TERRAIN_EXTRA: { name: ChartText; mf: string; tem: string; los?: string; losText?: ChartText; notes: ChartText }[] = [
-  { name: 'charts.terrainExtra.road', mf: '1', tem: '0', los: '—', notes: 'charts.terrainExtra.roadNotes' },
-  { name: 'charts.terrainExtra.woodsRoad', mf: '1 / 2', tem: '0 / +1', losText: 'charts.terrain.losObstacle', notes: 'charts.terrainExtra.woodsRoadNotes' },
-  { name: 'charts.terrainExtra.orchardRoad', mf: '1', tem: '0', losText: 'charts.terrainExtra.orchardRoadLos', notes: 'charts.terrainExtra.orchardRoadNotes' },
-  { name: 'charts.terrainExtra.hill', mf: '×2', tem: '+1 HA', losText: 'charts.terrain.losObstacle', notes: 'charts.terrainExtra.hillNotes' },
-  { name: 'charts.terrainExtra.smoke', mf: '+1', tem: '—', los: '+2 / +3', notes: 'charts.terrainExtra.smokeNotes' },
+export const TERRAIN_EXTRA: {
+  name: ChartText;
+  mf: string;
+  tem: string;
+  los?: string;
+  losText?: ChartText;
+  notes: ChartText;
+}[] = [
+  {
+    name: 'charts.terrainExtra.road',
+    mf: '1',
+    tem: '0',
+    los: '—',
+    notes: 'charts.terrainExtra.roadNotes',
+  },
+  {
+    name: 'charts.terrainExtra.woodsRoad',
+    mf: '1 / 2',
+    tem: '0 / +1',
+    losText: 'charts.terrain.losObstacle',
+    notes: 'charts.terrainExtra.woodsRoadNotes',
+  },
+  {
+    name: 'charts.terrainExtra.orchardRoad',
+    mf: '1',
+    tem: '0',
+    losText: 'charts.terrainExtra.orchardRoadLos',
+    notes: 'charts.terrainExtra.orchardRoadNotes',
+  },
+  {
+    name: 'charts.terrainExtra.hill',
+    mf: '×2',
+    tem: '+1 HA',
+    losText: 'charts.terrain.losObstacle',
+    notes: 'charts.terrainExtra.hillNotes',
+  },
+  {
+    name: 'charts.terrainExtra.smoke',
+    mf: '+1',
+    tem: '—',
+    los: '+2 / +3',
+    notes: 'charts.terrainExtra.smokeNotes',
+  },
 ];
 
 export const TERRAIN_LISTS: DrmList[] = [
@@ -318,7 +453,12 @@ export const TERRAIN_LISTS: DrmList[] = [
     title: 'charts.hills.title',
     ref: 'SK4 1.1.1',
     rows: [
-      { v: '+1', label: 'charts.hills.heightAdvantage', ref: 'SK4 1.1.1', note: 'charts.hills.heightAdvantageNote' },
+      {
+        v: '+1',
+        label: 'charts.hills.heightAdvantage',
+        ref: 'SK4 1.1.1',
+        note: 'charts.hills.heightAdvantageNote',
+      },
       { v: 'LOS', label: 'charts.hills.blocks', ref: 'SK4 1.1.1' },
       { v: 'LOS', label: 'charts.hills.seeOver', ref: 'SK4 1.1.1' },
       { v: 'LOS', label: 'charts.hills.obstacle', ref: 'SK4 1.1.1' },
@@ -346,7 +486,11 @@ export const TH_KEY: Bullet[] = [
 ];
 
 export const LATW_KEY: Bullet[] = [
-  { leadText: 'charts.latwKey.ownTableLead', text: 'charts.latwKey.ownTable', ref: 'SK4 4.4, 4.4.1' },
+  {
+    leadText: 'charts.latwKey.ownTableLead',
+    text: 'charts.latwKey.ownTable',
+    ref: 'SK4 4.4, 4.4.1',
+  },
   { leadText: 'charts.latwKey.vehicleLead', text: 'charts.latwKey.vehicle', ref: 'SK4 4.4, 7.3' },
   { leadText: 'charts.latwKey.removalLead', text: 'charts.latwKey.removal', ref: 'SK4 4.4.1' },
   { leadText: 'charts.latwKey.piatLead', text: 'charts.latwKey.piat', ref: 'SK4 4.4.5' },
@@ -366,7 +510,12 @@ export const GUN_LISTS: DrmList[] = [
       { v: '+2', label: 'charts.thDrm.captured', ref: 'SK4 5.5' },
       { v: '+1', label: 'charts.thDrm.cx', ref: 'SK4 3.3.1' },
       { v: '+2', label: 'charts.thDrm.intensive', ref: 'SK4 3.2.4' },
-      { v: '+CA', label: 'charts.thDrm.coveredArc', ref: 'SK4 3.2.4', note: 'charts.thDrm.coveredArcNote' },
+      {
+        v: '+CA',
+        label: 'charts.thDrm.coveredArc',
+        ref: 'SK4 3.2.4',
+        note: 'charts.thDrm.coveredArcNote',
+      },
       { v: '+2', label: 'charts.thDrm.latw', ref: 'SK4 4.4.3' },
       { group: 'charts.thDrm.target' },
       { v: '+TEM', label: 'charts.thDrm.tem', ref: 'SK4 3.2.4' },
@@ -402,14 +551,34 @@ export const VEHICLE_LISTS: DrmList[] = [
       { group: 'charts.vehicleThDrm.firing' },
       { v: '+1', label: 'charts.vehicleThDrm.buttonedUp', ref: 'case 13' },
       { v: '+1', label: 'charts.vehicleThDrm.stunned', ref: 'case 15' },
-      { v: '+4/+5/+6', label: 'charts.vehicleThDrm.bounding', ref: 'case 14', note: 'charts.vehicleThDrm.boundingNote' },
-      { v: '×2', label: 'charts.vehicleThDrm.motion', ref: 'case 16', note: 'charts.vehicleThDrm.motionNote' },
-      { v: '+CA', label: 'charts.vehicleThDrm.coveredArc', ref: 'case 8', note: 'charts.vehicleThDrm.coveredArcNote' },
+      {
+        v: '+4/+5/+6',
+        label: 'charts.vehicleThDrm.bounding',
+        ref: 'case 14',
+        note: 'charts.vehicleThDrm.boundingNote',
+      },
+      {
+        v: '×2',
+        label: 'charts.vehicleThDrm.motion',
+        ref: 'case 16',
+        note: 'charts.vehicleThDrm.motionNote',
+      },
+      {
+        v: '+CA',
+        label: 'charts.vehicleThDrm.coveredArc',
+        ref: 'case 8',
+        note: 'charts.vehicleThDrm.coveredArcNote',
+      },
       { group: 'charts.vehicleThDrm.target' },
       { v: '∓1/∓2', label: 'charts.vehicleThDrm.size', ref: 'case 22' },
       { v: '+2', label: 'charts.vehicleThDrm.moving', ref: 'case 24' },
       { v: '+3/+4', label: 'charts.vehicleThDrm.movedLittle', ref: 'case 24' },
-      { v: '−2/−1', label: 'charts.vehicleThDrm.stopped', ref: 'case 25', note: 'charts.vehicleThDrm.stoppedNote' },
+      {
+        v: '−2/−1',
+        label: 'charts.vehicleThDrm.stopped',
+        ref: 'case 25',
+        note: 'charts.vehicleThDrm.stoppedNote',
+      },
       { v: '+2', label: 'charts.vehicleThDrm.crewExposed', ref: 'SK4 7.7' },
       { v: '+1', label: 'charts.vehicleThDrm.sharing', ref: 'SK4 7.6' },
     ],
@@ -424,8 +593,16 @@ export const VEHICLE_LISTS: DrmList[] = [
       { v: 'TK+1', label: 'charts.afvDestruction.plusOne' },
       { group: 'charts.afvDestruction.crewGroup' },
       { v: 'KIA, K', label: 'charts.afvDestruction.stun', ref: 'SK4 7.7' },
-      { vText: 'charts.afvDestruction.mcFailed', label: 'charts.afvDestruction.stunned', ref: 'SK4 7.7' },
-      { vText: 'charts.afvDestruction.ptcFailed', label: 'charts.afvDestruction.buttonedUp', ref: 'SK4 7.7' },
+      {
+        vText: 'charts.afvDestruction.mcFailed',
+        label: 'charts.afvDestruction.stunned',
+        ref: 'SK4 7.7',
+      },
+      {
+        vText: 'charts.afvDestruction.ptcFailed',
+        label: 'charts.afvDestruction.buttonedUp',
+        ref: 'SK4 7.7',
+      },
     ],
   },
   {
@@ -480,26 +657,61 @@ export const VEHICLE_LISTS: DrmList[] = [
 export const TK_KEY: Bullet[] = [
   { leadText: 'charts.tkKey.apLead', text: 'charts.tkKey.ap', ref: 'SK4 7.3' },
   { leadText: 'charts.tkKey.heLead', text: 'charts.tkKey.he', ref: 'SK4 7.3, 7.12' },
-  { leadText: 'charts.tkKey.molLead', text: 'charts.tkKey.mol', ref: 'ASLRB A22.612, C7.21, C7.22' },
+  {
+    leadText: 'charts.tkKey.molLead',
+    text: 'charts.tkKey.mol',
+    ref: 'ASLRB A22.612, C7.21, C7.22',
+  },
   { leadText: 'charts.tkKey.heatLead', text: 'charts.tkKey.heat', ref: 'SK4 4.4, 7.3' },
   { leadText: 'charts.tkKey.areaTargetLead', text: 'charts.tkKey.areaTarget', ref: 'SK4 7.11' },
 ];
 
 export const GUN_PROCESS: Bullet[] = [
-  { leadText: 'charts.gunProcess.infantryTargetLead', text: 'charts.gunProcess.infantryTarget', ref: 'SK4 3.2.4' },
-  { leadText: 'charts.gunProcess.areaTargetLead', text: 'charts.gunProcess.areaTarget', ref: 'SK4 3.2.4' },
-  { leadText: 'charts.gunProcess.criticalHitLead', text: 'charts.gunProcess.criticalHit', ref: 'SK4 6.1' },
+  {
+    leadText: 'charts.gunProcess.infantryTargetLead',
+    text: 'charts.gunProcess.infantryTarget',
+    ref: 'SK4 3.2.4',
+  },
+  {
+    leadText: 'charts.gunProcess.areaTargetLead',
+    text: 'charts.gunProcess.areaTarget',
+    ref: 'SK4 3.2.4',
+  },
+  {
+    leadText: 'charts.gunProcess.criticalHitLead',
+    text: 'charts.gunProcess.criticalHit',
+    ref: 'SK4 6.1',
+  },
   { leadText: 'charts.gunProcess.rofLead', text: 'charts.gunProcess.rof', ref: 'SK4 1.2.4.1' },
-  { leadText: 'charts.gunProcess.intensiveLead', text: 'charts.gunProcess.intensive', ref: 'SK4 3.2.4' },
-  { leadText: 'charts.gunProcess.malfunctionLead', text: 'charts.gunProcess.malfunction', ref: 'SK4 6.12' },
+  {
+    leadText: 'charts.gunProcess.intensiveLead',
+    text: 'charts.gunProcess.intensive',
+    ref: 'SK4 3.2.4',
+  },
+  {
+    leadText: 'charts.gunProcess.malfunctionLead',
+    text: 'charts.gunProcess.malfunction',
+    ref: 'SK4 6.12',
+  },
   { leadText: 'charts.gunProcess.gunHitLead', text: 'charts.gunProcess.gunHit', ref: 'SK4 6.7' },
-  { leadText: 'charts.gunProcess.emplacedLead', text: 'charts.gunProcess.emplaced', ref: 'SK4 6.3–6.4' },
+  {
+    leadText: 'charts.gunProcess.emplacedLead',
+    text: 'charts.gunProcess.emplaced',
+    ref: 'SK4 6.3–6.4',
+  },
 ];
 
 // ------------------------------------------------------------------------------------ Sequence of Play
 
 /** `abbr` names the phase as the rules abbreviate it, and keys its row; `abbrText` is shown instead when it is a word. */
-export const SEQUENCE: { abbr: string; abbrText?: ChartText; name: ChartText; who: ChartText; ref?: string; steps: Bullet[] }[] = [
+export const SEQUENCE: {
+  abbr: string;
+  abbrText?: ChartText;
+  name: ChartText;
+  who: ChartText;
+  ref?: string;
+  steps: Bullet[];
+}[] = [
   {
     abbr: 'RPh',
     name: 'charts.sequence.rally',
@@ -591,8 +803,19 @@ export const SEQUENCE: { abbr: string; abbrText?: ChartText; name: ChartText; wh
  * over- or underlined; or one of the MP backgrounds that say what kind of vehicle it is.
  */
 export type MarkStyle =
-  | 'sq' | 'ring' | 'red' | 'disc' | 'over' | 'under' | 'rof' | 'rofWhite'
-  | 'tracked' | 'truck' | 'ht' | 'ac' | 'sledge';
+  | 'sq'
+  | 'ring'
+  | 'red'
+  | 'disc'
+  | 'over'
+  | 'under'
+  | 'rof'
+  | 'rofWhite'
+  | 'tracked'
+  | 'truck'
+  | 'ht'
+  | 'ac'
+  | 'sledge';
 export interface Mark {
   t: string;
   s?: MarkStyle;
@@ -649,7 +872,13 @@ export const AFV_KEYS: AfvKey[] = [
     n: 3,
     title: 'charts.afvKey.armorTitle',
     ref: 'SK4 7.1',
-    example: { m: [{ t: '8', s: 'red' }, { t: '4', s: 'sq' }], text: 'charts.afvKey.armorExample' },
+    example: {
+      m: [
+        { t: '8', s: 'red' },
+        { t: '4', s: 'sq' },
+      ],
+      text: 'charts.afvKey.armorExample',
+    },
     rows: [
       { m: [{ t: '#' }], label: 'charts.afvKey.af', ref: 'D1.6' },
       { m: [{ t: '#', s: 'red' }], label: 'charts.afvKey.larger', ref: 'D1.7' },
@@ -721,7 +950,12 @@ export const AFV_KEYS: AfvKey[] = [
 ];
 
 /** Turret types (SK4 7.2): the line around the vehicle depiction. */
-export const TURRET_TYPES: { kind: 'NT' | 'T' | 'ST' | 'RST' | '1MT'; name: ChartText; ref: string; text?: ChartText }[] = [
+export const TURRET_TYPES: {
+  kind: 'NT' | 'T' | 'ST' | 'RST' | '1MT';
+  name: ChartText;
+  ref: string;
+  text?: ChartText;
+}[] = [
   { kind: 'NT', name: 'charts.turret.nt', ref: 'D1.33', text: 'charts.turret.ntText' },
   { kind: 'T', name: 'charts.turret.t', ref: 'D1.31', text: 'charts.turret.tText' },
   { kind: 'ST', name: 'charts.turret.st', ref: 'D1.32', text: 'charts.turret.stText' },

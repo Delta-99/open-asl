@@ -4,7 +4,7 @@ import { CREEP_RECORD_DECISION, barrageHexes, batteryState, creepRecordIllegal, 
 import { ASL_TESTBED_BARRAGE_SCENARIO, fixtureActions, fixturesFor, newGame } from '../src';
 
 /*
- * T27C Full ASL Test Bed: Barrages (ASLRB E12), on T27's boards: v above u. The Creeping Barrage is recorded before all
+ * TB27C Full ASL Test Bed: Barrages (ASLRB E12), on TB27's boards: v above u. The Creeping Barrage is recorded before all
  * setup (E12.71), then the Pre-Registered hexes with their Barrage options (C1.73, E12.2). Its fixtures are built as the
  * app builds them.
  */
@@ -17,7 +17,7 @@ const build = (id: string, seed = 'fixture-test'): Bed => {
   return { engine: g.engine, s };
 };
 
-describe('T27C: the test bed', () => {
+describe('TB27C: the test bed', () => {
   it('a German Pre-Registered battery and a German Creeping Barrage, and its fixtures', () => {
     expect(SC.boards.map((x) => x.board)).toEqual(['v', 'u']);
     const oba = SC.ssr.find((r) => r.module === 'oba')!.params as { batteries: { id: string; creeping?: unknown; preRegistered?: number }[] };
@@ -35,7 +35,7 @@ describe('T27C: the test bed', () => {
   });
 });
 
-describe('T27C fixtures', () => {
+describe('TB27C fixtures', () => {
   it('barrage-prereg: the record kept secret, the Pre-Registration asked next', () => {
     const b = build('barrage-prereg');
     expect(b.engine.currentDecision(b.s)!.kind).toBe('asl.oba.preRegister');

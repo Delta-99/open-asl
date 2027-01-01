@@ -280,6 +280,8 @@ export const board = {
   'board.stackPeek.woodsRoad': 'woods road',
   'board.stackPeek.orchardRoad': 'orchard road',
   'board.stackPeek.path': 'path (1 MF into jungle)',
+  'board.stackPeek.factory': 'Factory (B23.74: ground level only; +1 TEM vs fire from inside)',
+  'board.stackPeek.factoryEntrance': 'Vehicular-Sized Entrance (B23.742)',
   /** {tem} is signed, e.g. "+1". */
   'board.stackPeek.tem': '{tem} TEM',
   /** The hex's units are in Bypass of its obstacle: its TEM is not theirs (A4.3). */

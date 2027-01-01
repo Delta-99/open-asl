@@ -3,12 +3,14 @@ import { Link, useSearchParams } from 'react-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { Map as MlMap, NavigationControl, ScaleControl, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type MapGeoJSONFeature } from 'maplibre-gl';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { webgl2Available } from './webgl';
 import { feature } from 'topojson-client';
 import countries from 'world-atlas/countries-110m.json';
 import regionalAtlasUrl from 'world-atlas/countries-50m.json?url';
 import tacticalAtlasUrl from 'world-atlas/countries-10m.json?url';
 import type { FeatureCollection, LineString, Point, Position } from 'geojson';
-import { SCENARIO_CATALOG, THEATERS, ownershipProduct, scenarioById, type ScenarioCatalogEntry, type TheaterId } from '@asl/content';
+import { THEATERS, ownershipProduct, scenarioById, type ScenarioCatalogEntry, type TheaterId } from '@asl/content';
+import { SCENARIO_CATALOG } from '../scenarioCatalog';
 import { balanceText } from './balanceText';
 import { COL, COMPUTER_AVAILABLE, COMPUTER_OPPONENTS, balanceOf, type RulesetId, type ScenarioStatsDoc } from '@asl/platform';
 import { useLobbyRuleset } from './ruleset';
@@ -288,9 +290,13 @@ function NationFilter({ label, emptyLabel, value, choices, onChange }: { label: 
 export function ScenarioExplorer() {
   const mapNode = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
+  // The globe needs WebGL2; without it (or if MapLibre still fails to start) the page keeps its filters and list.
+  const [noGl, setNoGl] = useState(() => !webgl2Available());
   const ruleset = useLobbyRuleset();
   // Each lobby's atlas shows only the scenarios of its ruleset.
   const rulesetCatalog = useMemo(() => SCENARIO_CATALOG.filter((s) => s.rulesetId === ruleset), [ruleset]);
+  // The computer-opponent filter shows in a lobby once the computer plays any of its scenarios.
+  const botOffered = useMemo(() => rulesetCatalog.some((s) => botPlays(s.id)), [rulesetCatalog]);
   const [params, setParams] = useSearchParams();
   // The whole world by default; picking a theater narrows the map, the list, the regions and the nations to it, and
   // picking it again lifts the filter.
@@ -346,12 +352,12 @@ export function ScenarioExplorer() {
       if (month && s.month !== Number(month)) return false;
       if (playableOnly && !canPlay(s)) return false;
       if (hideUnowned && !ownsProduct(owned, s.product)) return false;
-      if (botOnly && ruleset === 'starter-kit' && !botPlays(s.id)) return false;
+      if (botOnly && botOffered && !botPlays(s.id)) return false;
       if (yearFrom && (s.year ?? 0) < Number(yearFrom)) return false;
       if (yearTo && (s.year ?? 9999) > Number(yearTo)) return false;
       return words.every((word) => s.searchText.includes(word));
     }).sort(byScenarioNumber);
-  }, [catalog, search, region, alliedNation, axisNation, product, month, yearFrom, yearTo, playableOnly, botOnly, hideUnowned, owned]);
+  }, [catalog, search, region, alliedNation, axisNation, product, month, yearFrom, yearTo, playableOnly, botOnly, botOffered, hideUnowned, owned]);
   // How many the switch leaves out, so an empty list says why.
   const hiddenUnowned = hideUnowned ? catalog.filter((s) => !ownsProduct(owned, s.product)).length : 0;
 
@@ -374,9 +380,11 @@ export function ScenarioExplorer() {
   }, [theater, search, region, alliedNation, axisNation, product, month, yearFrom, yearTo, playableOnly, botOnly, selectedIds, challenge, setParams]);
 
   useEffect(() => {
-    if (!mapNode.current || mapRef.current) return;
+    if (noGl || !mapNode.current || mapRef.current) return;
     const startView = viewOf(theater);
-    const map = new MlMap({
+    let map: MlMap;
+    try {
+      map = new MlMap({
       container: mapNode.current,
       style: { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources: {}, layers: [{ id: 'void', type: 'background', paint: { 'background-color': '#0d100e' } }] },
       // The whole world, or a chosen theater's own view.
@@ -385,6 +393,10 @@ export function ScenarioExplorer() {
       renderWorldCopies: false,
       attributionControl: { compact: true, customAttribution: t('lobby.scenarioExplorer.attribution', MAP_ATTRIBUTION_LINKS) },
     });
+    } catch {
+      setNoGl(true);
+      return;
+    }
     const attributionTimer = window.setTimeout(() => mapNode.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 5000);
     mapRef.current = map;
     map.addControl(new NavigationControl({ showCompass: true }), 'bottom-right');
@@ -521,7 +533,8 @@ export function ScenarioExplorer() {
       setMapReady(true);
     });
     return () => { window.clearTimeout(attributionTimer); mapRef.current = null; map.remove(); };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noGl]);
 
   useEffect(() => {
     if (!mapReady) return;
@@ -599,7 +612,7 @@ export function ScenarioExplorer() {
         </div>
         <div className="atlas-checks">
           <label className="check-row"><input type="checkbox" checked={playableOnly} onChange={(e) => setPlayableOnly(e.target.checked)} /> {t('lobby.scenarioExplorer.playable')}</label>
-          {COMPUTER_AVAILABLE && ruleset === 'starter-kit' && <label className="check-row" title={t('lobby.scenarioExplorer.botTip', { computer: computerName() })}><input type="checkbox" checked={botOnly} onChange={(e) => setBotOnly(e.target.checked)} /> {t('lobby.scenarioExplorer.botPlays', { computer: computerName() })}</label>}
+          {COMPUTER_AVAILABLE && botOffered && <label className="check-row" title={t('lobby.scenarioExplorer.botTip', { computer: computerName() })}><input type="checkbox" checked={botOnly} onChange={(e) => setBotOnly(e.target.checked)} /> {t('lobby.scenarioExplorer.botPlays', { computer: computerName() })}</label>}
           <label className="check-row" title={t('lobby.collection.showUnownedNote')}><input id="atlas-show-unowned" type="checkbox" checked={!hideUnowned} onChange={(e) => setHideUnowned(!e.target.checked)} /> {t('lobby.collection.showUnowned')}</label>
         </div>
         <p className="atlas-hint">{t('lobby.scenarioExplorer.hint')}</p>
@@ -607,7 +620,7 @@ export function ScenarioExplorer() {
         <div className="atlas-results" aria-label={t('lobby.scenarioExplorer.results')}>{filtered.map((entry) => { const unowned = !ownsProduct(owned, entry.product); return <button key={entry.id} className={[locatedId === entry.id || selectedIds.includes(entry.id) ? 'on' : '', unowned ? 'unowned' : '', entry.campaign ? 'campaign' : ''].filter(Boolean).join(' ')} onClick={() => locateAndOpen(entry)}><b><span className="result-title">{entry.name}</span><span className="result-code">{entry.number}</span></b><small>{entry.campaign && <span className="campaign-tag">{t('lobby.facts.campaignBanner')}</span>}{[entry.place, entry.year].filter(Boolean).join(' · ')}{botPlays(entry.id) && <span className="result-bot">{computerName()}</span>}{unowned && <span className="lock-mark"><LockIcon />{t('lobby.collection.notOwned')}</span>}</small></button>; })}</div>
       </aside>
       <section className="atlas-map-wrap" aria-label={t('lobby.scenarioExplorer.globe')}>
-        <div ref={mapNode} className="atlas-map" />
+        {noGl ? <p className="atlas-no-webgl">{t('lobby.scenarioExplorer.noWebgl')}</p> : <div ref={mapNode} className="atlas-map" />}
         {!!selected.length && <ScenarioAtlasDialog entries={selected} ruleset={ruleset} challenge={challenge} owned={owned} onClose={() => { pendingOpenRef.current = null; setSelectedIds([]); }} />}
       </section>
     </main>

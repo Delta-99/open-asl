@@ -436,7 +436,8 @@ const MONTH: Record<string, number> = { F: 2, M: 3, J: 6, A: 8, S: 9, O: 10, N: 
 
 /** A counter date superscript: "2" → 1942, "J4+E" → June 1944 in Europe, "4+P" → 1944 on, PTO only. */
 export function parseDate(t: string): { from?: { year: number; month?: number }; theater?: 'ETO' | 'PTO' } {
-  const m = /^([A-Z])?(\d)?\+?([EP])?$/.exec(t.trim());
+  // The month letter is never E or P: "P" alone is the theater ("C7^P": canister in the PTO only, U.S. Vehicle Note C).
+  const m = /^([FMJASOND])?(\d)?\+?([EP])?$/.exec(t.trim());
   if (!m) return {};
   return {
     ...(m[2] ? { from: { year: 1940 + Number(m[2]), ...(m[1] && MONTH[m[1]] ? { month: MONTH[m[1]] } : {}) } } : {}),

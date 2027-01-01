@@ -86,9 +86,9 @@ describe('A26.23: prisoners exited with their Guard', () => {
     const t = act(engine, s, { type: 'move.exit', unit: 'g' });
     s = t.state;
     expect(exitedRows(t.events)).toEqual([
-      { unit: 'g', side: 'ge', vp: 2 },
-      { unit: 'c', side: 'ge', vp: 2, prisoner: true, guard: 'g' },
-      { unit: 's', side: 'ge', vp: 2, prisoner: true, guard: 'g' },
+      { unit: 'g', side: 'ge', vp: 2, from: 'uA5', turn: 1, attacker: 'ge' },
+      { unit: 'c', side: 'ge', vp: 2, prisoner: true, guard: 'g', from: 'uA5', turn: 1, attacker: 'ge' },
+      { unit: 's', side: 'ge', vp: 2, prisoner: true, guard: 'g', from: 'uA5', turn: 1, attacker: 'ge' },
     ]);
     expect(exitVp(engine.env(s), 'ge')).toBe(6);
     expect(exitVp(engine.env(s), 'ru')).toBe(0);
@@ -111,8 +111,8 @@ describe('A26.23: prisoners exited with their Guard', () => {
     const { s: end, events } = playTo(engine, s, () => false);
     expect(end.result).not.toBeNull();
     expect(exitedRows(events)).toEqual([
-      { unit: 'c', side: 'ge', vp: 2, prisoner: true, guard: 'g', double: true },
-      { unit: 's', side: 'ge', vp: 2, prisoner: true, guard: 'g', double: true },
+      { unit: 'c', side: 'ge', vp: 2, prisoner: true, guard: 'g', from: 'uA5', turn: 1, attacker: 'ge', double: true },
+      { unit: 's', side: 'ge', vp: 2, prisoner: true, guard: 'g', from: 'uA5', turn: 1, attacker: 'ge', double: true },
     ]);
     expect(exitVp(engine.env(end), 'ge')).toBe(10);
     expect(casualties(engine.env(end), 'ru').filter((c) => c.kind === 'captured').map((c) => [c.unit, c.vp])).toEqual([['c', 2], ['s', 2], ['c', 2], ['s', 2]]);

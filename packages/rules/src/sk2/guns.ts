@@ -160,7 +160,20 @@ function gunVictory(env: QueryEnv, vc: VictoryCondition): boolean | null {
       return personnelInHex(env, hex, vc.side).length > 0 && personnelInHex(env, hex, vc.of).length === 0;
     });
   }
+  if (vc.kind === 'gunsSilenced') return gunsManned(env, vc).length === 0;
   return null;
+}
+
+/**
+ * The Guns that keep a `gunsSilenced` condition from holding: Guns of `of` (its `defs`) that are functioning (not
+ * malfunctioned) and possessed by a Good Order crew of that side ("functioning and possessed by a Good Order 2-2-8").
+ */
+export function gunsManned(env: QueryEnv, vc: Extract<VictoryCondition, { kind: 'gunsSilenced' }>): Piece[] {
+  return gunsOf(env, vc.of).filter((g) => {
+    if ((vc.defs && !vc.defs.includes(g.defId)) || g.tags[T.malf] !== undefined) return false;
+    const by = gunManner(env, g);
+    return !!by && by.side === vc.of && mmc(env, by)?.kind === 'crew' && isGoodOrder(env, by);
+  });
 }
 
 /** End the game at once when an immediate Gun condition holds (SK S13: "win immediately"). */
@@ -236,8 +249,9 @@ export const gunsModule: RuleModule = {
       query: 'hip.allowed',
       layer: 0,
       // SK4 6.3–6.4 (example, p. 22): a non-crew gets neither Emplacement nor Gun HIP.
-      // A paved road also prevents Gun HIP, even with a crew.
-      apply: (_v, { gun, hex, holder }, env) => !hasFeature(env, hex, 'road:paved') && !gunCrewRefusal(env, gun, holder),
+      // A paved road also prevents Gun HIP, even with a crew. HIP is a setup on the map: a Gun set up offboard to enter is never
+      // hidden: HIP is Initial Placement, and "Hidden units may not move" (A12.3, A12.32) onto the map.
+      apply: (_v, { gun, hex, holder }, env) => !!statics(env).map.hex(hexOfLoc(hex)) && !hasFeature(env, hex, 'road:paved') && !gunCrewRefusal(env, gun, holder),
     });
     // A Gun's default post faces the enemy's front and hides where the rules allow (SK4 6.4): what a player would do.
     r.contribute({

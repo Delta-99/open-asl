@@ -50,7 +50,7 @@ export const game = {
   'game.dmChoice.removeOverstackedHint':
     'En surempilement dans un bois ou un bâtiment, l’unité peut y garder son marqueur de moral désespéré (A10.62) : elle le garde sauf si vous le retirez. En moral désespéré, elle peut dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Retiré, le marqueur disparaît à la fin de la phase de ralliement',
   'game.dmChoice.removeHint':
-    'L’unité garde son marqueur de moral désespéré sauf si vous le retirez (SK1 3.1 g) : en moral désespéré, elle peut dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Retiré, le marqueur disparaît à la fin de la phase de ralliement',
+    'L’unité garde son marqueur de moral désespéré sauf si vous le retirez ({rule}) : en moral désespéré, elle peut dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Retiré, le marqueur disparaît à la fin de la phase de ralliement',
   'game.logText.coloredDieKeepsRof': 'dé coloré : {value} : cadence de tir conservée',
   'game.logText.whiteDieKeepsRof': 'dé blanc : {value} : cadence de tir conservée',
   'game.logText.keepsRof': 'cadence de tir conservée',
@@ -489,9 +489,9 @@ export const game = {
       'Un commissaire politique doit rallier {count} unités démoralisées de son emplacement (« Tout rallier », A25.222). Ce n’est pas facultatif : terminer la phase de ralliement fait leurs jets maintenant, sans moral désespéré ; une unité qui échoue est remplacée, réduite ou éliminée.',
   },
   'game.endPhaseGuard.keepDm': {
-    one: '{count} unité démoralisée garde son marqueur de moral désespéré. Hors des bois et des bâtiments, une unité démoralisée peut rester en moral désespéré (SK1 3.1 g) : elle peut ainsi encore dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Pour retirer le marqueur, faites un clic droit sur l’hexagone de l’unité et choisissez « Retirer le marqueur de moral désespéré » (aussi dans le menu de l’unité, dans la pile).',
+    one: '{count} unité démoralisée garde son marqueur de moral désespéré. Hors des bois et des bâtiments, une unité démoralisée peut rester en moral désespéré ({rule}) : elle peut ainsi encore dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Pour retirer le marqueur, faites un clic droit sur l’hexagone de l’unité et choisissez « Retirer le marqueur de moral désespéré » (aussi dans le menu de l’unité, dans la pile).',
     other:
-      '{count} unités démoralisées gardent leur marqueur de moral désespéré. Hors des bois et des bâtiments, une unité démoralisée peut rester en moral désespéré (SK1 3.1 g) : elle peut ainsi encore dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Pour retirer le marqueur, faites un clic droit sur l’hexagone de l’une d’elles et choisissez « Retirer le marqueur de moral désespéré » (aussi dans le menu de l’unité, dans la pile).',
+      '{count} unités démoralisées gardent leur marqueur de moral désespéré. Hors des bois et des bâtiments, une unité démoralisée peut rester en moral désespéré ({rule}) : elle peut ainsi encore dérouter pendant la phase de déroute de ce tour, mais sa prochaine tentative de ralliement se fait à +4. Pour retirer le marqueur, faites un clic droit sur l’hexagone de l’une d’elles et choisissez « Retirer le marqueur de moral désespéré » (aussi dans le menu de l’unité, dans la pile).',
   },
   'game.endPhaseGuard.rallyDmTitle':
     'Des unités démoralisées pourraient encore se rallier, et certaines gardent leur marqueur de moral désespéré',
@@ -500,14 +500,14 @@ export const game = {
     other: 'Des unités démoralisées gardent leur marqueur de moral désespéré',
   },
   'game.endPhaseGuard.offBoardMph': {
-    one: '{count} renfort est encore hors carte. Il peut encore entrer pendant la phase de progression, mais d’un seul hexagone, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée (SK1 3.3).',
+    one: '{count} renfort est encore hors carte. Il peut encore entrer pendant la phase de progression, mais d’un seul hexagone, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée ({rule}).',
     other:
-      '{count} renforts sont encore hors carte. Ils peuvent encore entrer pendant la phase de progression, mais d’un seul hexagone, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée (SK1 3.3).',
+      '{count} renforts sont encore hors carte. Ils peuvent encore entrer pendant la phase de progression, mais d’un seul hexagone, et toute unité qui n’est pas entrée à la fin de ce tour est éliminée ({rule}).',
   },
   'game.endPhaseGuard.motion': {
-    one: '{count} véhicule en mouvement doit dépenser des points de mouvement pendant cette phase, ne serait-ce que pour s’arrêter (SK4 3.3.2).',
+    one: '{count} véhicule en mouvement doit dépenser des points de mouvement pendant cette phase, ne serait-ce que pour s’arrêter ({rule}).',
     other:
-      '{count} véhicules en mouvement doivent dépenser des points de mouvement pendant cette phase, ne serait-ce que pour s’arrêter (SK4 3.3.2).',
+      '{count} véhicules en mouvement doivent dépenser des points de mouvement pendant cette phase, ne serait-ce que pour s’arrêter ({rule}).',
   },
   'game.endPhaseGuard.oppNotFired': {
     one: '{count} unité ou arme désignée pour le tir d’opportunité n’a pas tiré. Elle perd cette possibilité : tous les marqueurs de tir après déplacement sont retirés à la fin de la phase de tir d’exploitation (A3.5, A7.25).',
@@ -515,9 +515,9 @@ export const game = {
       '{count} unités ou armes désignées pour le tir d’opportunité n’ont pas tiré. Elles perdent cette possibilité : tous les marqueurs de tir après déplacement sont retirés à la fin de la phase de tir d’exploitation (A3.5, A7.25).',
   },
   'game.endPhaseGuard.couldAdvance': {
-    one: '{count} unité pourrait encore progresser d’un hexagone (SK1 3.7), et aucune n’a progressé pendant cette phase. La progression est facultative, mais c’est le seul moyen d’engager un combat rapproché ce tour-ci.',
+    one: '{count} unité pourrait encore progresser d’un hexagone ({rule}), et aucune n’a progressé pendant cette phase. La progression est facultative, mais c’est le seul moyen d’engager un combat rapproché ce tour-ci.',
     other:
-      '{count} unités pourraient encore progresser d’un hexagone (SK1 3.7), et aucune n’a progressé pendant cette phase. La progression est facultative, mais c’est le seul moyen d’engager un combat rapproché ce tour-ci.',
+      '{count} unités pourraient encore progresser d’un hexagone ({rule}), et aucune n’a progressé pendant cette phase. La progression est facultative, mais c’est le seul moyen d’engager un combat rapproché ce tour-ci.',
   },
   'game.logEntries.rowCc': 'Combat rappr.',
   'game.logEntries.showModifiersLos':
@@ -526,13 +526,13 @@ export const game = {
   'game.logEntries.showShotLos': 'Afficher la ligne de vue de ce tir sur la carte',
   'game.logEntries.showInterdictionLos': 'Afficher la ligne de vue de l’interdiction sur la carte',
   'game.fireSelection.leaderFinal':
-    'Un chef portant le marqueur de tir final ne peut pas utiliser d’arme de soutien (SK1 4.0)',
+    'Un chef portant le marqueur de tir final ne peut pas utiliser d’arme de soutien ({rule})',
   'game.fireSelection.destroyHintAsl':
-    'Mettre hors d’usage pour que l’ennemi ne puisse pas s’en servir : cela compte comme une utilisation d’arme de soutien, et un héros perd alors sa propre puissance de feu pour cette phase (A9.73, A15.23 ; SK1 4.0)',
+    'Mettre hors d’usage pour que l’ennemi ne puisse pas s’en servir : cela compte comme une utilisation d’arme de soutien, et un héros perd alors sa propre puissance de feu pour cette phase (A9.73, A15.23)',
   'game.fireSelection.offboardNoFire':
-    'Les unités hors carte ne peuvent pas tirer : elles ne peuvent que se déplacer, en phase de mouvement, jusqu’à leur entrée sur la carte (SK4 3.3)',
+    'Les unités hors carte ne peuvent pas tirer : elles ne peuvent que se déplacer, en phase de mouvement, jusqu’à leur entrée sur la carte ({rule})',
   'game.fireSelection.notAdjacent':
-    'Pas adjacent au groupe de tir : chaque hexagone qui tire doit être adjacent à un autre contenant un groupe de combat, un demi-groupe ou un équipage (SK1 3.2). Ajoutez d’abord une pile intermédiaire',
+    'Pas adjacent au groupe de tir : chaque hexagone qui tire doit être adjacent à un autre contenant un groupe de combat, un demi-groupe ou un équipage ({rule}). Ajoutez d’abord une pile intermédiaire',
   'game.heatOfBattle.fanaticHint':
     'L’unité devient fanatique (moral +1, A10.8) et, si elle est démoralisée ou clouée, se rallie ; un nouvel aguerrissement ne lui donne pas de statut supérieur (A15.3)',
   'game.heatOfBattle.exchanged':
@@ -836,7 +836,7 @@ export const game = {
   'game.ordnance.gunHintDepletion':
     '{type} ; {effect} ; facteur de disponibilité {depletion} : le canon en dispose sur un jet original pour toucher inférieur à {depletion}, pour ce seul tir sur {depletion}, jamais au-dessus (et il n’a alors pas tiré)',
   'game.ordnance.mgVehicleHint':
-    'Visez un blindé ennemi sur la ligne « toutes mitrailleuses » de la table pour toucher, dans la portée normale de la mitrailleuse ({range} hexagones) et sans puissance de feu réduite de moitié (SK4 4.1) : un coup au but fait un jet pour détruire (facteur de destruction {tk1} à 1 hexagone, {tk6} à 6) moins le facteur de blindage touché ; pas de coup critique',
+    'Visez un blindé ennemi sur la ligne « toutes mitrailleuses » de la table pour toucher, dans la portée normale de la mitrailleuse ({range} hexagones) et sans puissance de feu réduite de moitié ({rule}) : un coup au but fait un jet pour détruire (facteur de destruction {tk1} à 1 hexagone, {tk6} à 6) moins le facteur de blindage touché ; pas de coup critique',
   'game.ordnance.vehicleHint':
     'Visez un véhicule ennemi : un coup au but fait un jet pour détruire ({ammo}, facteur de destruction {tk1} à 1 hexagone, {tk6} à 6, {tk12} à 12) moins le facteur de blindage touché ; coup critique sur un 2 original',
   'game.ordnance.deliberateImmobilization': 'Véhicule · {ammo} · immobilisation délibérée',
@@ -1027,7 +1027,7 @@ export const game = {
   'game.mgRules.helps':
     '{helper} aide à servir {mg} : puissance de feu complète ; il perd son commandement pour cette phase (A9.12)',
   'game.mgRules.helpsHint':
-    'Deux pions d’un seul homme empilés tirent avec une mitrailleuse à pleine puissance de feu ; seul, un pion d’un seul homme tire avec elle en tir de zone (A9.12 ; SK1 4.1)',
+    'Deux pions d’un seul homme empilés tirent avec une mitrailleuse à pleine puissance de feu ; seul, un pion d’un seul homme tire avec elle en tir de zone ({rule})',
   'game.mgRules.fireLane': 'Tirer + tir rasant ({mg})',
   'game.mgRules.fireLaneWith': 'Tirer + tir rasant ({mg}) avec {helper}',
   'game.mgRules.fireWith': 'Tirer avec {mg} grâce à {helper} (puissance complète)',
@@ -1168,7 +1168,7 @@ export const game = {
     'l’arme de soutien d’une unité clouée ne peut pas conserver sa cadence de tir',
   'game.describe.rofFpf': 'un tir final de protection ne conserve jamais la cadence de tir',
   'game.describe.rofFinal':
-    'elle, ou l’unité qui la sert, porte le marqueur de tir final après un tir initial subséquent ou un tir final de protection : elle ne peut plus tirer (SK4 1.2.4.1)',
+    'elle, ou l’unité qui la sert, porte le marqueur de tir final après un tir initial subséquent ou un tir final de protection : elle ne peut plus tirer ({rule})',
   'game.describe.rofFirstFired':
     'elle portait le marqueur de tir initial : son tir final est un tir de plus, sans cadence de tir (A8.41)',
   'game.describe.gunRofIntensive': 'un tir intensif ne conserve jamais la cadence de tir',
@@ -1300,9 +1300,9 @@ export const game = {
     other: 'contre les unités dissimulées : puissance {fp} → aucune colonne',
   },
   'game.describe.rowAreaMgLong':
-    'contre l’infanterie au-delà de 16 hexagones (SK1 4.1 ; A9.4) : puissance {fp} → colonne {column}',
+    'contre l’infanterie au-delà de 16 hexagones ({rule}) : puissance {fp} → colonne {column}',
   'game.describe.rowAreaMgLongNoColumn':
-    'contre l’infanterie au-delà de 16 hexagones (SK1 4.1 ; A9.4) : puissance {fp} → aucune colonne',
+    'contre l’infanterie au-delà de 16 hexagones ({rule}) : puissance {fp} → aucune colonne',
   'game.describe.setDcTitle': 'Charge posée → {where}',
   'game.describe.setDcText':
     'La charge posée explose en {where} : puissance de feu {fp} → {strength}{area}, jet des deux dés {dr}, modificateur {drm} (sans modificateur de terrain ; A23.71)',
@@ -1797,7 +1797,7 @@ export const game = {
     'un leurre s’est déplacé à découvert sous les yeux d’un ennemi en bon ordre (A12.11)',
   'game.describe.czOpen': 'un leurre en terrain dégagé dans la ligne de vue ennemie (A12.11)',
   'game.describe.acqLostOwnFp':
-    '{unit} perd son pion de cible acquise (son détenteur a tiré avec sa propre puissance de feu, SK4 6.10)',
+    '{unit} perd son pion de cible acquise (son détenteur a tiré avec sa propre puissance de feu, {rule})',
   'game.describe.repairMa': 'Arm. princ.',
   'game.describe.repairMg': 'Mitrailleuse',
   'game.describe.repairRepaired': '{vehicle} répare {weapon} (jet d’un dé {dr} de réparation)',
@@ -2520,6 +2520,11 @@ export const game = {
   'game.describe.stukaAfv': '{vehicle} (jet final {final}) : {result}',
   'game.describe.stukaAfvToKill':
     '{vehicle} (jet final {final}, jet pour détruire {dr} contre {tk}) : {result}',
+  'game.describe.footUnbog': {
+    one: '{units} dépense quatre points de mouvement pour aider {vehicle} à se désenliser : {drm} au dé de couleur de son prochain jet de désenlisement (note de véhicule L)',
+    other: '{units} dépensent quatre points de mouvement pour aider {vehicle} à se désenliser : {drm} au dé de couleur de son prochain jet de désenlisement (note de véhicule L)',
+  },
+  'game.describe.routShellholeOg': '{hex} comme terrain découvert ({mf} points de mouvement, B2.4)',
   'game.describe.vehicleBogCheckBogged':
     '{vehicle}, test d’enlisement en {hex} : jet de deux dés {dr} → enlisé',
   'game.describe.vehicleBogCheckPasses':
@@ -2730,7 +2735,7 @@ export const game = {
   'game.describe.concealLostWhyOpen': 'en terrain dégagé dans une ligne de vue ennemie',
   'game.describe.concealLostWhyEntered': 'une unité ennemie a tenté d’entrer dans son hexagone',
   'game.describe.concealLostWhyEntering':
-    'tentative d’entrer dans un hexagone occupé par un ennemi dissimulé ou caché (SK4 8.3.2, A12.15)',
+    'tentative d’entrer dans un hexagone occupé par un ennemi dissimulé ou caché ({rule})',
   'game.describe.concealLostWhyLeadership': 'usage de son modificateur de commandement',
   'game.describe.concealLostWhyReduced': 'réduction subie (A12.14)',
   'game.describe.concealLostWhyMelee':

@@ -115,4 +115,70 @@ describe('ASLRB D14.212 offboard movement', () => {
     expect(s.pieces['a']!.loc.kind).toBe('hex');
     expect(s.pieces['b']!.loc.kind).toBe('hex');
   });
+
+  it('a member may enter where only an offboard member\'s entry this Impulse brings another beside it; the other enters there; next Player Turn clean', () => {
+    const { engine, s: s0, map, oa, ob } = game();
+    const near = (h: string, k: string) => (map as unknown as { neighbors(h: string): string[] }).neighbors(k).includes(h);
+    // The platoon started, a facing `vca`: each member's move state, and the hexes it may enter apart from the platoon's own
+    // tests (its VCA, the MP).
+    const startedWith = (vca: number) => {
+      const a = s0.pieces['a']!;
+      let s: GameState = { ...s0, pieces: { ...s0.pieces, a: { ...a, tags: { ...a.tags, vca, ca: vca } } } };
+      s = go(engine, s, engine.legalActions(s, 'ru').find((x) => x.type === 'platoon.form')!);
+      s = go(engine, s, { type: 'platoon.move', platoon: platoonOf(engine.env(s), 'a')!.id });
+      for (const v of ['a', 'b']) {
+        s = go(engine, s, { type: 'platoon.act', vehicle: v });
+        if (v === 'b') engine.forceDice(2, 3);
+        s = go(engine, s, { type: 'vmove.start', vehicle: v });
+      }
+      const enterable = (v: string, off: string) => {
+        const ms = platoonMoveState(engine.env(s))!.vms[v]!;
+        return map.offboardNeighbors(off).onboard.filter((h) => !engine.env(s).query('vehicle.stepIllegal', { ms, to: h, ignoreMp: true }, null));
+      };
+      // a's entry hex is not adjacent to b's offboard hex: b, still to act, can enter beside it (D14.212 "partly entered").
+      const pair = enterable('a', oa).flatMap((x) => enterable('b', ob).filter((y) => y !== x && near(y, x) && !map.offboardNeighbors(ob).onboard.includes(x)).map((y) => [x, y] as const))[0];
+      return pair && { s, pair };
+    };
+    const found = [0, 1, 2, 3, 4, 5].map(startedWith).find(Boolean);
+    expect(found).toBeDefined();
+    let s = found!.s;
+    const [inA, inB] = found!.pair;
+    s = go(engine, s, { type: 'platoon.act', vehicle: 'a' });
+    expect(refusal(engine, s, { type: 'move.step', to: inA })).toBeNull();
+    s = go(engine, s, { type: 'move.step', to: inA });
+    s = go(engine, s, { type: 'platoon.act', vehicle: 'b' });
+    // Staying offboard would leave a alone: b enters beside it.
+    expect(refusal(engine, s, { type: 'platoon.impulseEnd' })).toMatch(/D14\.21/);
+    s = go(engine, s, { type: 'move.step', to: inB });
+    expect(s.pieces['b']!.loc).toMatchObject({ kind: 'hex', hex: inB });
+    s = go(engine, s, { type: 'platoon.end' });
+    expect(platoonMoveState(engine.env(s))).toBeFalsy();
+    s = playTo(engine, s, 'ru', 'MPh');
+    expect(playerTurnLeftovers(s)).toEqual([]);
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'platoon.move')).toBe(true);
+  });
+
+  it('a member may not step where an offboard member could close up only by a hex its group may not enter by (A2.5 entry hexes)', () => {
+    const { engine, s: s0, map, ob } = game();
+    // a already on the map in the entry hex beside b's offboard hex, facing south (in); b's group enters only far along the edge.
+    const inB = map.offboardNeighbors(ob).onboard[0]!;
+    const a0 = s0.pieces['a']!;
+    const b0 = s0.pieces['b']!;
+    const far = map.offboard('N').map((o) => map.offboardNeighbors(o.id).onboard).flat().find((h) => h !== inB && !map.offboardNeighbors(ob).onboard.includes(h) && !(map as unknown as { neighbors(h: string): string[] }).neighbors(inB).includes(h))!;
+    let s: GameState = { ...s0, pieces: { ...s0.pieces, a: { ...a0, loc: { kind: 'hex', hex: inB }, tags: { ...Object.fromEntries(Object.entries(a0.tags).filter(([k]) => k !== 'entryTurn')), vca: 3, ca: 3 } }, b: { ...b0, tags: { ...b0.tags, entryHexes: far } } } };
+    s = go(engine, s, engine.legalActions(s, 'ru').find((x) => x.type === 'platoon.form')!);
+    s = go(engine, s, { type: 'platoon.move', platoon: platoonOf(engine.env(s), 'a')!.id });
+    for (const v of ['a', 'b']) {
+      s = go(engine, s, { type: 'platoon.act', vehicle: v });
+      if (v === 'b') engine.forceDice(2, 3);
+      s = go(engine, s, { type: 'vmove.start', vehicle: v });
+    }
+    s = go(engine, s, { type: 'platoon.act', vehicle: 'a' });
+    // a's step inward leaves it two hexes from b's offboard hex; b's neighbor on the map is no entry hex of its group.
+    // A hex with no offboard neighbor, so b cannot close up by moving along the edge either.
+    const m = map as unknown as { neighbors(h: string): string[]; offboardHex(h: string): unknown };
+    const inward = m.neighbors(inB).find((h) => !engine.env(s).query('vehicle.stepIllegal', { ms: moveState(engine.env(s))!, to: h, ignoreMp: true }, null) && m.neighbors(h).length === 6 && !m.neighbors(h).some((n) => m.offboardHex(n)));
+    expect(inward).toBeDefined();
+    expect(refusal(engine, s, { type: 'move.step', to: inward })).toMatch(/close up.*D14\.21/);
+  });
 });

@@ -6,7 +6,7 @@ import { slow } from '../../../testing/slow';
 import { withoutSnipers } from './snipers';
 
 /*
- * Non-interference twins for vehicular Overrun on the Overrun test bed (T29O; ASLRB D7.1, A12.41, C5.64, A12.3). A Known
+ * Non-interference twins for vehicular Overrun on the Overrun test bed (TB29O; ASLRB D7.1, A12.41, C5.64, A12.3). A Known
  * enemy or a visible Gun makes a Location one to Overrun with the entry; a HIP unit does not (A12.41: the entry finds it by
  * the combined PAATC, and only then may "Overrun here" follow). For the German seat and the public:
  * - entering the u C1 woods, where a Russian 4-4-7 hides in one twin and sets up hidden far away in the other, offers the

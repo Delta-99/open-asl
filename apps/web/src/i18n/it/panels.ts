@@ -12,13 +12,13 @@ export const panels = {
   'panels.rofChoice.leaveBoth':
     'Lascia invece {residual} di Residual FP in {hex} e {alsoResidual} in {alsoHex}',
   'panels.rofChoice.declineTitle':
-    'Rinuncia alla cadenza di tiro: {weapon} viene segnato come già sparato e restano {residual} di Residual FP in {hex} (SK1 3.3.1)',
+    'Rinuncia alla cadenza di tiro: {weapon} viene segnato come già sparato e restano {residual} di Residual FP in {hex} ({rule})',
   'panels.rofChoice.declineTitleBoth':
-    'Rinuncia alla cadenza di tiro: {weapon} viene segnato come già sparato e restano {residual} di Residual FP in {hex} e {alsoResidual} in {alsoHex} (SK1 3.3.1; ASLRB A8.24)',
+    'Rinuncia alla cadenza di tiro: {weapon} viene segnato come già sparato e restano {residual} di Residual FP in {hex} e {alsoResidual} in {alsoHex} ({rule})',
   'panels.rofChoice.declineTitleIn':
-    'Rinuncia alla cadenza di tiro: {weapon} viene segnato come già sparato e restano {residual} di Residual FP in {hex} (SK1 3.3.1; ASLRB A8.24)',
+    'Rinuncia alla cadenza di tiro: {weapon} viene segnato come già sparato e restano {residual} di Residual FP in {hex} ({rule})',
   'panels.rofChoice.declineTitleSpray':
-    'Rinuncia alla cadenza di tiro: {weapon} viene segnato come già sparato e restano {residual} di Residual FP (SK1 3.3.1; ASLRB A8.24)',
+    'Rinuncia alla cadenza di tiro: {weapon} viene segnato come già sparato e restano {residual} di Residual FP ({rule})',
   'panels.rofChoice.keep': 'Mantieni il ROF',
   'panels.rofChoice.keepTitle':
     "Mantieni la cadenza di tiro: l'arma resta senza segnalino e può sparare di nuovo in questa fase (P)",
@@ -337,7 +337,7 @@ export const panels = {
   'panels.stackInspector.statusIntensive': 'Intensive Fire',
   'panels.stackInspector.statusEmplaced': 'In postazione',
   'panels.stackInspector.statusHip': 'Nascosto (HIP)',
-  'panels.stackInspector.statusConcealed': 'Occultato (SK4 8.3)',
+  'panels.stackInspector.statusConcealed': 'Occultato ({rule})',
   'panels.stackInspector.statusBanzai': 'Carica Banzai (SK4 8.1.8.6)',
   'panels.stackInspector.statusHumanWave': 'Ondata umana (A25.23)',
   'panels.stackInspector.statusHwRange': 'Pedina di gittata HW (A25.2321)',
@@ -464,7 +464,7 @@ export const panels = {
     one: 'un "?" sopra {count} pedina',
     other: 'un "?" sopra {count} pedine',
   },
-  'panels.stackInspector.cannotInspect': 'non può essere ispezionata (SK4 8.3.2)',
+  'panels.stackInspector.cannotInspect': 'non può essere ispezionata ({rule})',
   'panels.stackInspector.empty': 'Vuoto',
   'panels.stackInspector.caveLocation': 'Location di grotta (+2 TEM)',
   'panels.stackInspector.level': 'Livello {level}',
@@ -855,7 +855,7 @@ export const panels = {
   'panels.closeCombat.hth':
     'Corpo a corpo (ASLRB J2.31): ogni attacco qui usa i numeri di eliminazione rossi finché dura questa mischia; un Gurkha armato e non pinned che attacca fanteria ha -1 (A25.43).',
   'panels.closeCombat.arrangeHint':
-    "Trascina un leader su uno dei tuoi squad: attacca e difende con l'unità su cui è impilato (SK1 3.8).",
+    "Trascina un leader su uno dei tuoi squad: attacca e difende con l'unità su cui è impilato ({rule}).",
   'panels.closeCombat.close': 'Chiudi',
   'panels.closeCombat.leadersArranged': 'Leader disposti',
   'panels.closeCombat.announcementDone': 'Annuncio fatto',

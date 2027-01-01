@@ -19,7 +19,7 @@ export const sendInvite = onCall(async (req) => {
   const { uid } = auth;
   const toUid = requireString(req.data?.toUid, 'toUid');
   if (toUid === uid) throw new HttpsError('invalid-argument', 'You cannot invite yourself.');
-  const { scenario, balance } = prepareScenario(req.data?.scenarioId, req.data?.balance);
+  const { scenario, balance } = prepareScenario(req.data?.scenarioId, req.data?.balance, undefined, { fresh: true });
   requireRuleset(auth, scenario, req.data?.rulesetId);
   await requireOwnership(scenario, uid, [toUid]);
   const fromSide = requireSideChoice(scenario, req.data?.side);

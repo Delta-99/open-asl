@@ -4,6 +4,7 @@ import { MOVE_ENTERED, type MoveEnteredFn } from '../sk1/movement';
 import { terrainOf } from '../sk1/terrain';
 import { applyVehicleEffect } from '../sk3/vehicleStatus';
 import { isBuildingLoc, rubbleLocation } from './rubble';
+import { factoryEntryEffects, isFactoryHex } from './factory';
 
 /*
  * An AFV entering a building (ASLRB B23.41; full ASL only): "Such non-VBM entry of a building hex requires an immediate Bog
@@ -33,6 +34,8 @@ interface Pending {
   vehicle: PieceId;
   hex: HexId;
   colored: number;
+  /** A Factory: no cellar (ASLRB B23.742). */
+  noCellar?: true;
 }
 
 /** Whether `hex` is a building `vehicle` entered with this Bog Check (B23.41: a non-VBM entry). */
@@ -66,7 +69,8 @@ export const BUILDING_RUBBLE_EVENT = 'asl.buildingEntry.rubble';
 /** The rubble drm of a building hex (B23.41): -1 wooden, -1 Single Story House. */
 export function buildingRubbleDrm(env: Parameters<typeof terrainOf>[0], hex: HexId): number {
   const wooden = terrainOf(env, hex).id === 'building-wood' ? 1 : 0;
-  const ssh = (statics(env).map.hex(hex)?.building?.upper ?? 0) === 0 ? 1 : 0;
+  // A Factory has no upper floors (B23.74) but is no Single Story House.
+  const ssh = (statics(env).map.hex(hex)?.building?.upper ?? 0) === 0 && !isFactoryHex(env, hex) ? 1 : 0;
   return -(wooden + ssh);
 }
 
@@ -91,7 +95,10 @@ export const aslBuildingEntryModule: RuleModule = {
       handler(ctx, ev) {
         const { vehicle: vid, hex, dr, why, held } = ev.payload;
         if (held || why !== 'enter' || !isBuildingLoc(ctx, hex)) return;
-        ctx.emit(BUILDING_ENTRY_EXT, { pending: { vehicle: vid, hex, colored: dr[1] } });
+        // A Factory has no cellars, and a move inside it is no entry of the building (B23.742).
+        const fx = factoryEntryEffects(ctx, vid, hex);
+        if (!fx.rubble) return;
+        ctx.emit(BUILDING_ENTRY_EXT, { pending: { vehicle: vid, hex, colored: dr[1], ...(fx.cellar ? {} : { noCellar: true }) } });
       },
     });
     r.procedure<MoveEnteredFn>(MOVE_ENTERED, (next) => (ctx, ms) => {
@@ -99,7 +106,7 @@ export const aslBuildingEntryModule: RuleModule = {
       const pending = ctx.state.ext[BUILDING_ENTRY_EXT] as Pending | undefined;
       if (!pending) return;
       ctx.emit(BUILDING_ENTRY_EXT, { pending: null });
-      buildingEntryEffect(ctx, pending.vehicle, pending.hex, pending.colored, pending.colored === 6);
+      buildingEntryEffect(ctx, pending.vehicle, pending.hex, pending.colored, pending.colored === 6 && !pending.noCellar);
     });
   },
 };

@@ -1,6 +1,8 @@
 import { requireRuntimeRelease, activeRuntimeId } from './lib/runtimeRelease';
-import { replayStoredMatch, runtimes } from './lib/recordingRuntime';
-import { decodeRecordedAction, isTraining } from '@asl/content';
+import { runtimes } from './lib/recordingRuntime';
+import { replayFromCheckpoint, writeCheckpoint } from './lib/checkpointStore';
+import { chainStep, checkpointDue, encodeCheckpoint } from './lib/checkpoint';
+import { decodeRecordedAction, isTraining, type RecordingStep } from '@asl/content';
 import type { Timestamp, Transaction } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
@@ -37,6 +39,8 @@ interface Position {
   room: FullViewMark | null;
   /** The views' LOS answers (Right of Inspection, A12.16), kept with the position from one action to the next. */
   viewMemo: ViewMemo;
+  /** The chain hash of the recorded actions (`actionChain`), which a checkpoint taken after the next one carries. */
+  chain: string;
 }
 const positions = new Map<string, Position>();
 const POSITION_CACHE = 64;
@@ -56,7 +60,7 @@ async function position(matchId: string, match: MatchDoc) {
   if (!match.recording && versionHash !== match.rulesetVersionHash) throw new HttpsError('failed-precondition', 'This match was started under an older ruleset.', { code: 'ruleset-mismatch' });
   const actions = await recording(matchId, match);
   const seed = await seedOf(matchRef(matchId), match);
-  let game = match.recording ? await replayStoredMatch(match, seed, actions) : replayed(scenario, seed, actions);
+  let game = match.recording ? await replayFromCheckpoint(matchRef(matchId), match, seed, actions) : { ...replayed(scenario, seed, actions), chain: '' };
   let migrationId: string | undefined;
   if (match.recording && 'runtimeId' in game && typeof game.runtimeId === 'string' && game.runtimeId !== targetRuntimeId) {
     await runtimes.ensure(targetRuntimeId!);
@@ -141,6 +145,10 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
   // announces or counts down a wait that is not kept (its deadline stays, so a close can still be asked for).
   const opened = next.state.result ? undefined : pos.engine.currentDecision(next.state);
   const atOnce = opened?.kind === CZ_WINDOW && czSecretFree(opened) ? atOnceChoice(pos.engine, next.state, seq, (await ref.collection(COL.seatPrefs).doc(opened.owner).get()).data() as CzPrefs | undefined) : null;
+  // The recording's chain hash with this action, as a cold replay reads it back (`decodeRecordedAction`), and, every
+  // CHECKPOINT_EVERY actions, the position it reaches, stored with it so a cold instance replays only what follows.
+  const chain = before.recording ? chainStep(pos.chain, decodeRecordedAction({ json: JSON.stringify(full) })) : '';
+  const checkpoint = before.recording && checkpointDue(seq) && !next.state.result ? encodeCheckpoint(pos.seed, { actionIndex: seq, runtimeId: pos.runtimeId!, prefix: chain, state: next.state }) : null;
   const writeViews = (tx: Transaction) => {
     if (views) {
       writeSnapshots(tx, ref, views.snapshots);
@@ -169,6 +177,7 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
     }
     tx.set(ref.collection(COL.actions).doc(actionDocId(seq)), actionDoc);
     writeViews(tx);
+    if (checkpoint) writeCheckpoint(tx, ref, checkpoint);
     // The presentation clock, read in this transaction so that no two commits move it back.
     const at = Date.now();
     const clock = presentationClock(match.playbackEnd, at, timing);
@@ -183,7 +192,7 @@ async function playAction(matchId: string, before: MatchDoc, pos: Omit<Position,
     return null;
   });
   const viewSeqs = views ? Object.fromEntries(views.snapshots.map((v) => [v.viewer, v.eventSeq])) : {};
-  const after = { runtimeId: pos.runtimeId, seed: pos.seed, engine: pos.engine, state: next.state, viewSeqs, room: room?.mark ?? null, viewMemo: pos.viewMemo };
+  const after = { runtimeId: pos.runtimeId, seed: pos.seed, engine: pos.engine, state: next.state, viewSeqs, room: room?.mark ?? null, viewMemo: pos.viewMemo, chain };
   remember(matchId, { count: seq, ...after });
   if (atOnce && !scored) await playAction(matchId, { ...before, actionCount: seq }, after, { type: 'cz.window', choice: atOnce });
   // The report follows from the completion marker (`writeAarOnMatchCompleted`); the player already sees the result on their own board.
@@ -314,7 +323,7 @@ export const requestUndo = onCall(REPLAYS, async (req) => {
   if (seq !== before.actionCount || seq < 1) throw new HttpsError('failed-precondition', 'The position has moved on.', { code: 'stale' });
   const actions = await recording(matchId, before);
   if (actions[actions.length - 1]?.side !== side) throw new HttpsError('failed-precondition', 'Only your own last action can be taken back, before the other side has answered it.');
-  if (await revealedByLast(before, await seedOf(matchRef(matchId), before), actions)) throw new HttpsError('failed-precondition', 'That action rolled dice or showed you something hidden: it cannot be taken back.', { code: 'revealed' });
+  if (await revealedByLast(matchId, before, await seedOf(matchRef(matchId), before), actions)) throw new HttpsError('failed-precondition', 'That action rolled dice or showed you something hidden: it cannot be taken back.', { code: 'revealed' });
   const id = `${seq}-${Date.now()}`;
   const ref = matchRef(matchId);
   await db.runTransaction(async (tx) => {
@@ -336,12 +345,13 @@ const REVEALING = new Set(['dice.rolled', 'sk4.concealment.lost', 'asl.cz.dummyR
  * footnote 18: the referee reports what the player may see, and a take-back after seeing it would undo the secret). The
  * Starter Kit's undo is unchanged.
  */
-async function revealedByLast(match: MatchDoc, seed: string, actions: Action[]): Promise<boolean> {
+async function revealedByLast(matchId: string, match: MatchDoc, seed: string, actions: Action[]): Promise<boolean> {
   const { scenario } = prepareMatchScenario(match);
   if (scenario.ruleset !== 'full-asl' || !usesViews(match)) return false;
   if (match.recording) {
     let revealed = false;
-    await replayStoredMatch(match, seed, actions, (step) => { if (step.actionIndex === actions.length - 1) revealed = step.events.some((e) => REVEALING.has(e.type)); });
+    const onStep = (step: RecordingStep) => { if (step.actionIndex === actions.length - 1) revealed = step.events.some((e) => REVEALING.has(e.type)); };
+    await replayFromCheckpoint(matchRef(matchId), match, seed, actions, { onStep, max: actions.length - 1 });
     return revealed;
   }
   const back = replayed(scenario, seed, actions.slice(0, -1));
@@ -386,7 +396,7 @@ export const answerUndo = onCall(REPLAYS, async (req) => {
   if (allow) {
     const actions = await recording(matchId, before);
     const { scenario } = prepareMatchScenario(before);
-    back = before.recording ? await replayStoredMatch(before, seed, actions.slice(0, -1)) : replayed(scenario, seed, actions.slice(0, -1));
+    back = before.recording ? await replayFromCheckpoint(ref, before, seed, actions.slice(0, -1)) : replayed(scenario, seed, actions.slice(0, -1));
     if (usesViews(before)) backSeqs = await viewSeqsBefore(ref, undo.seq, viewersOf(before, back.state.sides), back.state.seq);
     if (usesRoom(before)) {
       const was = await roomMarkOf(ref);
@@ -410,7 +420,7 @@ export const answerUndo = onCall(REPLAYS, async (req) => {
     tx.update(ref, { summary, actionCount: seq, deadline: deadlineAfter(match, back.engine, back.state, seq), undo: { ...match.undo, status: 'allowed' }, updatedAt: now() });
   });
   positions.delete(matchId);
-  if (back && !before.recording) remember(matchId, { count: undo.seq - 1, seed, viewSeqs: backSeqs, room: backRoom?.back ?? null, viewMemo: viewMemo(), ...back });
+  if (back && !before.recording) remember(matchId, { count: undo.seq - 1, seed, viewSeqs: backSeqs, room: backRoom?.back ?? null, viewMemo: viewMemo(), chain: '', ...back });
   return { undone: allow };
 });
 

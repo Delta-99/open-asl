@@ -269,8 +269,8 @@ export const aslHalftracksModule: RuleModule = {
         if (!v || !d || d.unarmored || d.movementType === 'halftrack' || isCarrier(d) || v.loc.kind !== 'hex' || prcOf(ctx, vid).length) return;
         const left = weaponsAboard(ctx, vid);
         if (!left.length) return;
-        const { hex, level } = v.loc;
-        for (const w of left) ctx.emit('piece.moved', { id: w.id, loc: { kind: 'hex', hex, ...(level ? { level } : {}) } });
+        const { hex, level, sub } = v.loc;
+        for (const w of left) ctx.emit('piece.moved', { id: w.id, loc: { kind: 'hex', hex, ...(level ? { level } : {}), ...(sub ? { sub } : {}) } });
         ctx.emit('asl.halftracks.swLeft', { vehicle: vid, weapons: left.map((w) => w.id) });
       },
     });

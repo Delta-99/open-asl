@@ -82,7 +82,7 @@ export function sharedSlotInfo(buildFile: string, name: string, image: string): 
 /** The `VehicleDef` fields the counter back gives the Chapter D rules (`CounterBackNotes`, and the front's Chapter D values). */
 export const CHAPTER_D_FIELDS = [
   'gyro', 'schuerzen', 'radioless', 'radiolessNote', 'mineDischargers', 'crewMoralePrinted', 'stallOn12', 'reverseCost', 'aamgNotVca', 'aamgVcaOnly', 'rmgMount',
-  'paysNtTcaDrm', 'twoTkDr', 'ceFrontDrm', 'alwaysCe', 'infantryCrew', 'maNotRemovable', 'maDismantled', 'carriedSw', 'loadCostX2',
+  'paysNtTcaDrm', 'twoTkDr', 'tkDrCount', 'vcaLevelNa', 'ceTurretSideRearDrm', 'ceFrontDrm', 'alwaysCe', 'infantryCrew', 'maNotRemovable', 'maDismantled', 'carriedSw', 'loadCostX2',
   'wreckCheck', 'redThBefore', 'counterNotes', 'waterMp', 'partiallyArmored', 'saGun', 'ft', 'trailerAf',
 ] as const;
 
@@ -144,7 +144,7 @@ type Dispenser = NonNullable<VehicleDef['smoke']>[number];
 export type CounterBackNotes = Pick<
   VehicleDef,
   | 'gyro' | 'schuerzen' | 'radioless' | 'radiolessNote' | 'mineDischargers' | 'crewMoralePrinted' | 'stallOn12' | 'reverseCost'
-  | 'aamgNotVca' | 'paysNtTcaDrm' | 'twoTkDr' | 'ceFrontDrm' | 'alwaysCe' | 'infantryCrew' | 'maNotRemovable' | 'maDismantled'
+  | 'aamgNotVca' | 'paysNtTcaDrm' | 'twoTkDr' | 'tkDrCount' | 'vcaLevelNa' | 'ceTurretSideRearDrm' | 'ceFrontDrm' | 'alwaysCe' | 'infantryCrew' | 'maNotRemovable' | 'maDismantled'
   | 'carriedSw' | 'loadCostX2' | 'wreckCheck' | 'redThBefore' | 'counterNotes' | 'trailerAf'
 >;
 
@@ -230,6 +230,12 @@ export function parseVehicleInfo(info: string): { cs?: number; csRed?: boolean; 
     else if (/^Pays NT TCA DRM$/i.test(tok)) back.paysNtTcaDrm = true;
     else if (/^2 TK DR\b/.test(tok)) back.twoTkDr = true;
     else if (/^CE:\s*\+(\d)F$/.test(tok)) back.ceFrontDrm = Number(/\+(\d)/.exec(tok)![1]);
+    // The M16 MGMC's (U.S. Vehicle Notes 38, V): "4 TK DR" four To Kill DR on the MA's 12.7 column, the firer using one;
+    // "VCA <=level NA" no MA/CMG fire within the VCA at the same or a lower level [EXC: CC]; "CE:+1SRT" a +1 CE DRM through
+    // the turret's side/rear Target Facing.
+    else if (/^([3-9]) TK DR$/.test(tok)) back.tkDrCount = Number(tok[0]);
+    else if (/^VCA <=\s*level NA$/i.test(tok)) back.vcaLevelNa = true;
+    else if (/^CE:\s*\+(\d)SRT$/i.test(tok)) back.ceTurretSideRearDrm = Number(/\+(\d)/.exec(tok)![1]);
     else if (/^Always CE$/i.test(tok)) back.alwaysCe = true;
     else if (/^Inf Crew$/i.test(tok)) back.infantryCrew = true;
     // "Trailer AF:6": the AF of the trailer it tows (ASLRB C10.41; British Vehicle Note 38, the Churchill Crocodile).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule, TraceEntry } from '@asl/engine';
-import { CZ_DEF, CZ_DEF_ID, VBM, fortCounters, sideToward, statics, type FortPlacement, VBM_REFUSED_EVENT, aslConcealmentModules, aslCoreModules, buildAttack, redactState, shotContext, moveState, piecesModule, playerTurnLeftovers, turnModule, vbmOf, type HexTerrainSpec } from '../../src';
+import { CZ_DEF, CZ_DEF_ID, PLATOONS_EXT, VBM, aslConvoyModule, vbmCost, vbmOptions, fortCounters, sideToward, statics, type FortPlacement, VBM_REFUSED_EVENT, aslConcealmentModules, aslCoreModules, buildAttack, redactState, shotContext, moveState, piecesModule, playerTurnLeftovers, turnModule, vbmOf, type HexTerrainSpec } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -446,5 +446,72 @@ describe('ASLRB D2.34, A11.8: Street Fighting vs a vehicle in Bypass from the ob
     expect(labels(state, 'cc.drm', { attackers: ['q'], targets: ['v'], side: 'ru' })).not.toContain('-1 Street Fighting Ambush (vehicle in Bypass)');
     const out = game({ hex: 'uE4', pieces: [{ id: 'q', def: 'ru.447', side: 'ru', hex: 'uE4' }] });
     expect(labels({ ...out.state, phase: 'CCPh' }, 'cc.drm', { attackers: ['q'], targets: ['v'], side: 'ru' })).not.toContain('-1 Street Fighting Ambush (vehicle in Bypass)');
+  });
+});
+
+describe('ASLRB E11.2 a Convoy vehicle in VBM', () => {
+  // E11.2: "one extra MP (as if towing a Gun) per hex entered (or per hexside if using VBM)".
+  it('pays its extra MP per hexside moved along in Bypass, not per hex entered', () => {
+    const g = makeEngine({
+      board: 'u',
+      terrain: MAP,
+      scenario: GE_FIRST,
+      modules: [...ASL, aslConvoyModule, blind],
+      startPhase: 'MPh',
+      dice: Array(400).fill(3),
+      pieces: [{ id: 'v', def: 'ru.T34M43', side: 'ge', hex: 'uE5', tags: { vca: 5, ca: 5 } } as PieceSpec, { id: 'r', def: 'ru.447', side: 'ru', hex: 'uI10' }],
+    });
+    const s0 = act(g.engine, g.state, { type: 'vmove.start', vehicle: 'v' }).state;
+    const convoy = (s: GameState): GameState => ({ ...s, ext: { ...s.ext, [PLATOONS_EXT]: { next: 2, list: { P1: { id: 'P1', side: 'ge', members: ['v'], convoy: true, line: ['v'] } } } } });
+    const cost = (s: GameState) => {
+      const env = g.engine.env(s);
+      const ms = moveState(env)! as Parameters<typeof vbmOptions>[1];
+      const o = vbmOptions(env, ms, s.pieces['v']!)[0]!;
+      return { o, mp: vbmCost(env, ms, s.pieces['v']!, o) };
+    };
+    // Into E4's Bypass (a new hex): 2 x 1 Open Ground; in Convoy one more, once.
+    expect(cost(s0).mp).toBe(2);
+    expect(cost(convoy(s0)).o.newHex).toBe(true);
+    expect(cost(convoy(s0)).mp).toBe(3);
+    // Along a second hexside of the same hex (no hex entered): one more again for the Convoy vehicle.
+    let s = act(g.engine, s0, { type: 'move.step', to: 'uE4', bypass: ['uD4'] }).state;
+    s = act(g.engine, s, { type: 'vmove.turn', vca: 0 }).state;
+    expect(cost(s)).toMatchObject({ o: { newHex: false }, mp: 2 });
+    expect(cost(convoy(s)).mp).toBe(3);
+    // A hex entered outright (no VBM) is one extra MP per hex, as before.
+    const env = g.engine.env(convoy(s0));
+    expect(env.query('vehicle.extraMp', { vehicle: 'v', hex: 'uD3' }, 0)).toBe(1);
+    expect(env.query('vehicle.extraMp', { vehicle: 'v', hex: 'uD3', vbm: true }, 0)).toBe(0);
+    expect(g.engine.env(s0).query('vehicle.vbmSideMp', { vehicle: 'v' }, 0)).toBe(0);
+  });
+});
+
+describe('ASLRB E11.22 a Convoy vehicle may not re-enter its last previously-occupied hex', () => {
+  // Out of the woods hex E4 into E5, then turned to VCA 5: the E4-D4 hexside lies straight ahead, a Bypass step back into E4.
+  const backToE4 = (inConvoy: boolean) => {
+    const g = makeEngine({
+      board: 'u',
+      terrain: MAP,
+      scenario: GE_FIRST,
+      modules: [...ASL, aslConvoyModule, blind],
+      startPhase: 'MPh',
+      dice: Array(400).fill(3),
+      pieces: [{ id: 'v', def: 'ru.T34M43', side: 'ge', hex: 'uE4', tags: { vca: 2, ca: 2 } } as PieceSpec, { id: 'r', def: 'ru.447', side: 'ru', hex: 'uI10' }],
+    });
+    const convoy = (s: GameState): GameState => (inConvoy ? { ...s, ext: { ...s.ext, [PLATOONS_EXT]: { next: 2, list: { P1: { id: 'P1', side: 'ge', members: ['v'], convoy: true, line: ['v'] } } } } } : s);
+    let s = convoy(act(g.engine, g.state, { type: 'vmove.start', vehicle: 'v' }).state);
+    s = act(g.engine, s, { type: 'move.step', to: 'uE5' }).state;
+    s = act(g.engine, s, { type: 'vmove.turn', vca: 5 }).state;
+    return { engine: g.engine, s };
+  };
+
+  it('not in Bypass either: the VBM step back into the hex it just left is neither offered nor accepted', () => {
+    const free = backToE4(false);
+    expect(bypassSteps(free.engine, free.s)).toEqual(['uE4>uD4']);
+    const { engine, s } = backToE4(true);
+    expect(bypassSteps(engine, s)).toEqual([]);
+    expect(why(engine, s, { type: 'move.step', to: 'uE4', bypass: ['uD4'] })).toMatch(/re-enter the hex it last occupied.*E11\.22/);
+    // Straight on into D4 stays open.
+    expect(engine.legalActions(s, 'ge').some((a) => a.type === 'move.step' && a['to'] === 'uD4' && !a['bypass'])).toBe(true);
   });
 });

@@ -57,6 +57,8 @@ export const PRODUCTS: ProductDef[] = [
   { id: 'sk-bp2', name: 'ASL Starter Kit Bonus Pack #2', short: 'SK BP2', series: 'starter-kit', publisher: MMP },
   /** Scenario cards MMP publishes free at mmpgamers.com/aslsk-downloads-ezp-6. */
   { id: 'sk-dl', name: 'ASL Starter Kit downloads (free from MMP)', short: 'SK DL', series: 'starter-kit', publisher: MMP },
+  /** The classic ASL scenario cards (A-J, T1-T6) MMP publishes free, played under the full ASL rules. */
+  { id: 'asl-classic', name: 'ASL Classic Scenarios', short: 'ASL Classic', series: 'other', publisher: MMP },
   // Historical modules
   { id: 'dae', name: 'Decision at Elst', short: 'DaE', series: 'historical', publisher: MMP, year: 2014, ownership: 'verified', status: 'coming-soon', buyUrl: 'https://mmpgamers.com/decision-at-elst-p-13', contents: { scenarios: 4, campaignGames: 1 } },
   // The historical modules installed with this build (`extensions.ts`).

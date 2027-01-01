@@ -227,7 +227,7 @@ export class FixtureBuilder {
 }
 
 /**
- * Test bed (T1) setups. Russians: the 9-1 with the MMG and HMG squads in the K4-K5 stone building, the
+ * Test bed (TB1) setups. Russians: the 9-1 with the MMG and HMG squads in the K4-K5 stone building, the
  * 4-5-8s and the LMG in the village, the 7-0 and a Conscript squad on the hill. Germans: in the woods east
  * of hexrow S, the 9-2 with the assault engineers (FT, DC) opposite the P2-P3 stone building.
  */
@@ -285,7 +285,7 @@ function testbedSetupWith(
 }
 
 /**
- * The movement test bed (T7) setup: the test bed's, with Russian (`ru`) and German (`ge`) units moved ("def" or "def#n"
+ * The movement test bed (TB7) setup: the test bed's, with Russian (`ru`) and German (`ge`) units moved ("def" or "def#n"
  * to a hex) and `hidden` Russian defs set up under the HIP rule.
  */
 function movementSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, hidden: string[] = []) {
@@ -293,9 +293,9 @@ function movementSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: R
 }
 
 /**
- * The stacking test bed (T8) setup: the test bed's, with Russian (`ru`) and German (`ge`) units moved ("def" or "def#n" to
- * a hex; the T8 additions by "def#n") and `hidden` Russian defs set up under the HIP rule. Russians set up in O6 or N10
- * begin broken (T8).
+ * The stacking test bed (TB8) setup: the test bed's, with Russian (`ru`) and German (`ge`) units moved ("def" or "def#n" to
+ * a hex; the TB8 additions by "def#n") and `hidden` Russian defs set up under the HIP rule. Russians set up in O6 or N10
+ * begin broken (TB8).
  */
 function stackingSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, hidden: string[] = []) {
   testbedSetupWith(f, TESTBED_FORTIFIED, ru, hidden, ge);
@@ -422,7 +422,7 @@ function revealP3(f: FixtureBuilder) {
 }
 
 /**
- * The fire test bed (T2): the test bed setup with the Russian 9-1 and a 4-5-8 (MMG) in L3, the Flame's house, and the 5-2-7
+ * The fire test bed (TB2): the test bed setup with the Russian 9-1 and a 4-5-8 (MMG) in L3, the Flame's house, and the 5-2-7
  * in N3 beside the M3 Blaze; K4 is rubble, so the 4-4-7 that would stand there goes to K5.
  */
 function fireSetup(f: FixtureBuilder) {
@@ -440,7 +440,7 @@ function fireSetupNoFortify(f: FixtureBuilder, moved: Record<string, string>) {
 
 
 /**
- * The minefield test beds (T1, T3): the counters of `testbedForts` (and `extra`) down, the Russians away from the eastern
+ * The minefield test beds (TB1, TB3): the counters of `testbedForts` (and `extra`) down, the Russians away from the eastern
  * minefields (the 4-4-7 #3 where `ru447` says), and the Germans where `germans` says ("def#n": hex), the rest as usual.
  */
 function minesSetup(f: FixtureBuilder, germans: Record<string, string>, opts: { ru447?: string; ru447b?: string; ru527?: string; hidden?: string[]; extra?: FortPlacement[]; forts?: (base: FortPlacement[]) => FortPlacement[] } = {}) {
@@ -466,7 +466,7 @@ function minesSetup(f: FixtureBuilder, germans: Record<string, string>, opts: { 
 const NINE_TWO = ['ge.L92', 'ge.838', 'ge.548'];
 
 /**
- * The pillbox test bed (T4) counters: the 1+3+5 pillbox in P6 facing east (its Covered Arc through Q6 and Q7 toward the
+ * The pillbox test bed (TB4) counters: the 1+3+5 pillbox in P6 facing east (its Covered Arc through Q6 and Q7 toward the
  * German side), open unless `hidden`, with the trench in O7; `bunker` puts the second trench in P6 itself (a bunker,
  * ASLRB B30.8), else it goes to L4, away from it; `at` moves the pillbox.
  */
@@ -479,9 +479,9 @@ function pillboxForts(opts: { hidden?: boolean; bunker?: boolean; at?: string } 
 }
 
 /**
- * The pillbox test bed (T4) setup: the counters of `pillboxForts`, the Russians as in the test bed (the 45L AT Gun's crew in
+ * The pillbox test bed (TB4) setup: the counters of `pillboxForts`, the Russians as in the test bed (the 45L AT Gun's crew in
  * L7) with `ru` moving some ("def#n": Location) and `beneath` naming the ones set up beneath their hex's trench; the Germans
- * as in the test bed (the PzKpfw IVF2 in T6, the PSW 234/1 in U7) with `ge` moving some.
+ * as in the test bed (the PzKpfw IVF2 in TB6, the PSW 234/1 in U7) with `ge` moving some.
  */
 function pillboxSetup(f: FixtureBuilder, forts: FortPlacement[], ru: Record<string, string> = {}, ge: Record<string, string> = {}, opts: { beneath?: string[]; guns?: Record<string, number> } = {}) {
   const id = (side: SideId, key: string) => f.unit(side, key.split('#')[0]!, Number(key.split('#')[1] ?? 1));
@@ -539,7 +539,7 @@ export function drive(f: FixtureBuilder, vehicle: PieceId, path: HexId[], end = 
 }
 
 /**
- * The vehicle test bed (T5) counters: an open 1S foxhole in O10, open trenches in P6 and N10 (woods), a second trench
+ * The vehicle test bed (TB5) counters: an open 1S foxhole in O10, open trenches in P6 and N10 (woods), a second trench
  * hidden instead in L10 (woods) when `hiddenTrench`, Wire in P9 (open), and the roadblock on the O9–P8 hexside (open).
  */
 function vehicleForts(f: FixtureBuilder, opts: { hiddenTrench?: boolean; wire?: boolean } = {}): FortPlacement[] {
@@ -554,7 +554,7 @@ function vehicleForts(f: FixtureBuilder, opts: { hiddenTrench?: boolean; wire?: 
 }
 
 /**
- * The vehicle test bed (T5) setup: the counters of `vehicleForts`, the Russians as in the test bed (the T-34 M41 in M10, the
+ * The vehicle test bed (TB5) setup: the counters of `vehicleForts`, the Russians as in the test bed (the T-34 M41 in M10, the
  * 45L AT Gun's crew in L7) with `ru` moving some ("def#n": Location) and `beneath` naming the ones set up beneath their hex's
  * trench or foxhole; the Germans as in the test bed (the PzKpfw IVF2 in T6, the PSW 234/1 in U7, the 4-6-8 with the
  * Mortar in T4) with `ge` moving some.
@@ -572,7 +572,7 @@ function vehicleSetup(f: FixtureBuilder, forts: FortPlacement[], ru: Record<stri
 }
 
 /**
- * The Deploy test bed (T6) setup: the test bed's Russians and Germans as usual, the two Russian 2-2-6 HS where `hs` says
+ * The Deploy test bed (TB6) setup: the test bed's Russians and Germans as usual, the two Russian 2-2-6 HS where `hs` says
  * (with `beneath` naming the ones set up beneath their hex's entrenchment), the 7-0 where `l70` says, and the counters
  * `forts` down first. The German reinforcement group (the 8-1 and three 4-6-7) waits to enter on Turn 2.
  */
@@ -610,7 +610,7 @@ function deploySetup(f: FixtureBuilder, opts: { hs?: [string, string]; l70?: str
 }
 
 /**
- * T28 setup: the Russians where the engine puts them; the Germans with each Gun beside the vehicle that may move it (the
+ * TB28 setup: the Russians where the engine puts them; the Germans with each Gun beside the vehicle that may move it (the
  * PaK's crew with the first Opel in C5, the INF Gun's with the second in C4, the 10.5cm ART's with the SdKfz 7 in D3) and
  * the 2cm FlaK in D4, every unit unconcealed.
  */
@@ -626,7 +626,7 @@ function towingSetup(f: FixtureBuilder, more: Record<PieceId, HexId> = {}, sw: R
 }
 
 /**
- * T29 setup: the Russians where the engine puts them, but the KV-1 in K1 (VCA 5), the first T-34 M41 in Q1 and the second in S2; the Germans on
+ * TB29 setup: the Russians where the engine puts them, but the KV-1 in K1 (VCA 5), the first T-34 M41 in Q1 and the second in S2; the Germans on
  * board v's north road, the PzKpfw IVH platoon in I2, J1 and K2, the StuG IIIG in L1, the PzKpfw IIIN in M2, the Marder
  * III(t)H in N1, the PzKpfw III(Fl) in O2, the SPW 251/1 with the 9-1 and a 4-6-7 in H2, the other 4-6-7s in I1 (with the
  * 8-1); every unit unconcealed. The Russian 9-1
@@ -653,7 +653,7 @@ function assignArmorLeaders(f: FixtureBuilder, into: Record<SideId, PieceId>): v
 }
 
 /**
- * T30 setup: the Germans on board w with a 4-6-7 in each armored halftrack's hex (the SPW 251/1s in Q8 and Q9, the SPW
+ * TB30 setup: the Germans on board w with a 4-6-7 in each armored halftrack's hex (the SPW 251/1s in Q8 and Q9, the SPW
  * 251/sMG in O8 with its 2-4-7 HS Passenger, German Vehicle Note 58), the SPW 250/1 in N8, the SPW 251/10 in A2 with the 8-0
  * as its Passenger (beneath a BU counter, SSR 1), a 4-6-7 and the 8-1 riding the PzKpfw IVH in W8 (D6.2) and a squad beside
  * the Opel in X8; the British where the engine puts them; every unit unconcealed.
@@ -682,7 +682,7 @@ function transportsSetup(
 }
 
 /**
- * T30D setup: the Germans where the engine puts them; the Russians on board x with a 4-4-7 and the 8-1 riding each T-34 M43
+ * TB30D setup: the Germans where the engine puts them; the Russians on board x with a 4-4-7 and the 8-1 riding each T-34 M43
  * (D6.2: any nationality from 1943; the first T-34 in R2, the second in S3) and a 4-4-7 with the LMG in the M3A1 halftrack in
  * Q2; every unit unconcealed.
  */
@@ -694,7 +694,7 @@ function transports1943Setup(f: FixtureBuilder): void {
 }
 
 /**
- * T31 setup: the Russians on board t's north road, the wagons in L2 and K2 (the 45mm AT Gun and its crew with the second), the
+ * TB31 setup: the Russians on board t's north road, the wagons in L2 and K2 (the 45mm AT Gun and its crew with the second), the
  * squads and leaders in N2 and O2; the Germans where the engine puts them; every unit unconcealed.
  */
 function cavalrySetup(f: FixtureBuilder): void {
@@ -703,7 +703,7 @@ function cavalrySetup(f: FixtureBuilder): void {
   f.setup('ge', {}, {}, { noCz: 'all' });
 }
 
-/** T31C: each Russian unit beside its Horse on board t's north edge, the Germans on board x in its open ground to the north. */
+/** TB31C: each Russian unit beside its Horse on board t's north edge, the Germans on board x in its open ground to the north. */
 function cavalryChargeSetup(f: FixtureBuilder): void {
   const ru = (def: string, n = 1) => f.unit('ru', def, n);
   const ge = (def: string, n = 1) => f.unit('ge', def, n);
@@ -731,7 +731,7 @@ function cavalryChargeSetup(f: FixtureBuilder): void {
   f.setup('ge', { [ge('ge.L81')]: 'xP7', [ge('ge.467', 1)]: 'xP7', [ge('ge.467', 2)]: 'xL8', [ge('ge.467', 3)]: 'xR7', [ge('ge.467', 4)]: 'xT5' }, {}, { noCz: 'all' });
 }
 
-/** T31C with every Russian unit set up mounted (A13.1): each squad on its squad Horse, a leader with it, the HS on its HS Horse. */
+/** TB31C with every Russian unit set up mounted (A13.1): each squad on its squad Horse, a leader with it, the HS on its HS Horse. */
 function cavalryMountedSetup(f: FixtureBuilder): void {
   const ru = (def: string, n = 1) => f.unit('ru', def, n);
   const ge = (def: string, n = 1) => f.unit('ge', def, n);
@@ -756,7 +756,7 @@ function cavalryMountedSetup(f: FixtureBuilder): void {
 }
 
 /**
- * T31G: the Russians mounted as in `cavalryMountedSetup`; the Germans on board x: the 8-1 and the MMG 4-6-7 in P7, the 37mm AT
+ * TB31G: the Russians mounted as in `cavalryMountedSetup`; the Germans on board x: the 8-1 and the MMG 4-6-7 in P7, the 37mm AT
  * Gun's crew with the LMG 4-6-7 in L8, a 4-6-7 in R7, the 9-1 and a 4-6-7 mounted on a squad Horse in T5, a 4-6-7 mounted on
  * the other in V5 (A13.1). Every unit unconcealed.
  */
@@ -801,7 +801,7 @@ function cavalryGermanSetup(f: FixtureBuilder): void {
 }
 
 /**
- * T32L: the Germans where the engine puts them; the Americans on the west bank: the LVT4 Stopped in `lvtHex` with the 57mm AT
+ * TB32L: the Germans where the engine puts them; the Americans on the west bank: the LVT4 Stopped in `lvtHex` with the 57mm AT
  * Gun and its crew, the Jeep in `jeepHex` beside it (one vehicle per side per hex at setup), both facing VCA 3 (south, from `jeepHex` into `lvtHex`), the rest where the engine puts
  * them. Every unit unconcealed.
  */
@@ -815,7 +815,7 @@ function waterCargoSetup(f: FixtureBuilder, lvtHex: HexId, jeepHex: HexId): void
 }
 
 /**
- * T33 (and its variants): the Germans with the units named ("def#n" to a hex), the Russians with theirs; the rest where the
+ * TB33 (and its variants): the Germans with the units named ("def#n" to a hex), the Russians with theirs; the rest where the
  * engine puts them; `vca` turns the vehicles named ("def#n") to a VCA (0 north, clockwise); every unit unconcealed.
  */
 function winterSetup(f: FixtureBuilder, ge: Record<string, HexId>, ru: Record<string, HexId> = {}, vca: Record<string, number> = {}): void {
@@ -831,7 +831,7 @@ function winterSetup(f: FixtureBuilder, ge: Record<string, HexId>, ru: Record<st
 }
 
 /**
- * T30M setup: the Russians on board t's north road, the 4-4-7 with the squad bicycle and the 8-1 in N2, a 4-4-7 in `target`
+ * TB30M setup: the Russians on board t's north road, the 4-4-7 with the squad bicycle and the 8-1 in N2, a 4-4-7 in `target`
  * (K1 unless given) and the LMG squad in W2; the Germans on board t's road, the 9-1 and a 4-6-7 beside a squad cycle in S3,
  * the LMG 4-6-7 beside the squad sidecar in R3, the 8-1 and a 4-6-7 beside the other squad cycle in U3, and a 4-6-7 on foot
  * in N3 beside the bicyclists; every unit unconcealed.
@@ -869,7 +869,7 @@ function mountCycle(f: FixtureBuilder, units: PieceId[], cycle: PieceId): void {
   f.settle(side);
 }
 
-/** T30M German Turn 1: each motorcycle troop mounts its machine where it stands (D15.41). */
+/** TB30M German Turn 1: each motorcycle troop mounts its machine where it stands (D15.41). */
 function cyclesMountAll(f: FixtureBuilder): void {
   const ge = (def: string, n = 1) => f.unit('ge', def, n);
   f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -879,7 +879,7 @@ function cyclesMountAll(f: FixtureBuilder): void {
 }
 
 /**
- * T29 setups for its start-state SSRs (SSR 4-10): the units named ("def" or "def#n" to a hex) where given, the rest where the
+ * TB29 setups for its start-state SSRs (SSR 4-10): the units named ("def" or "def#n" to a hex) where given, the rest where the
  * engine puts them; `face` turns a vehicle's VCA (and turret) toward a hex, or to a hexspine; `tow` hooks the 45mm AT Gun up
  * to the ZIS-5 in its crew's hex (C10.1, C11.3); `ce` sets up the turned vehicles named there CE. Every unit unconcealed; the
  * Armor Leaders go where a timeout puts them.
@@ -1627,7 +1627,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-pillbox',
     title: 'Pillbox: going in',
     description:
-      'Russian Turn 1 Movement Phase on the pillbox test bed. The empty 1+3+5 pillbox in P6 faces east (its Covered Arc through Q6 and Q7); the German 4-6-7 with the MMG moved up to R5, in that arc. The Russian 4-4-7 in O6 (broken: T4 sets up O6 broken) cannot move; the 4-4-7 in N7 walks into O7 or P6 (one MF, the German may fire), then right-clicks P6 for Into the pillbox (one MF more, another First Fire chance, the unit already inside when it comes, ASLRB B30.4, B30.33). A pillbox already holding enemy Infantry, or one with an enemy outside it in the hex, is refused with its rule (B30.44, B30.42).',
+      'Russian Turn 1 Movement Phase on the pillbox test bed. The empty 1+3+5 pillbox in P6 faces east (its Covered Arc through Q6 and Q7); the German 4-6-7 with the MMG moved up to R5, in that arc. The Russian 4-4-7 in O6 (broken: TB4 sets up O6 broken) cannot move; the 4-4-7 in N7 walks into O7 or P6 (one MF, the German may fire), then right-clicks P6 for Into the pillbox (one MF more, another First Fire chance, the unit already inside when it comes, ASLRB B30.4, B30.33). A pillbox already holding enemy Infantry, or one with an enemy outside it in the hex, is refused with its rule (B30.44, B30.42).',
     build(f) {
       pillboxSetup(f, pillboxForts());
       f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -1640,7 +1640,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed',
     title: 'Pillbox: hidden, with hidden contents',
     description:
-      'German Turn 1 Movement Phase on T1. The Russian 1+3+5 pillbox in O3 set up hidden, and the 4-5-8 inside set up hidden with it (ASLRB B30.7): neither is on the German board. No German sees O3 yet (the P2-P3 house screens it). Walk the 4-6-7 in T4 to S4, R4, Q4 and P4: from P4 a Good Order German sees O3, an Open Ground hex, and the pillbox is revealed (A12.33); its contents stay hidden, the counter showing nothing inside.',
+      'German Turn 1 Movement Phase on TB1. The Russian 1+3+5 pillbox in O3 set up hidden, and the 4-5-8 inside set up hidden with it (ASLRB B30.7): neither is on the German board. No German sees O3 yet (the P2-P3 house screens it). Walk the 4-6-7 in T4 to S4, R4, Q4 and P4: from P4 a Good Order German sees O3, an Open Ground hex, and the pillbox is revealed (A12.33); its contents stay hidden, the counter showing nothing inside.',
     build(f) {
       fortsSetup(f);
       f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -1675,7 +1675,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-pillbox',
     title: 'Pillbox: a broken unit inside',
     description:
-      'German Turn 1 Rout Phase on the pillbox test bed. The Russian 4-5-8 set up broken inside the O6 pillbox (T4: O6 begins broken); the German 4-6-7 walked to P6, beside it in its Covered Arc. It is never forced to rout (B30.5) and may stay although a Known enemy is ADJACENT (Q&A to A10.5 and B30.5). In the next Russian Rally Phase it rallies at -1 for the pillbox and keeps no DM (A10.61, A10.62).',
+      'German Turn 1 Rout Phase on the pillbox test bed. The Russian 4-5-8 set up broken inside the O6 pillbox (TB4: O6 begins broken); the German 4-6-7 walked to P6, beside it in its Covered Arc. It is never forced to rout (B30.5) and may stay although a Known enemy is ADJACENT (Q&A to A10.5 and B30.5). In the next Russian Rally Phase it rallies at -1 for the pillbox and keeps no DM (A10.61, A10.62).',
     build(f) {
       pillboxSetup(f, pillboxForts({ at: 'uO6' }), { 'ru.458#2': 'uO6:pb' });
       f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -1962,6 +1962,29 @@ export const DEV_FIXTURES: DevFixture[] = [
     },
   },
   {
+    id: 'shellhole-rout',
+    scenarioId: 'asl-testbed-shellholes',
+    title: 'Shellholes: a rout through a shellhole hex as Open Ground (B2.4, B1.13, A10.51)',
+    description:
+      'German Turn 1 Rout Phase on the shellhole test bed. The Russian 4-4-7 in D4 began play broken (SSR); the F4 and E6 buildings are two hexes away, one of the ways through the E5 shellhole hex. Select it and click E5: the rout may enter it for two MF (in the shellhole) or for one MF as Open Ground, which leaves it open to Interdiction there (B2.4: "it may be subject to FFMO (or Interdiction in the RtPh)"; B1.13). The nearest building is figured with the cheaper entry (A10.51). The log names the hex as entered as Open Ground.',
+    build(f) {
+      movementSetup(f, { 'ru.447#3': 'uD4' });
+      f.until('RtPh', { turn: 1, attacker: 'ge' });
+      f.passVolBreaks();
+    },
+  },
+  {
+    id: 'foot-unbog',
+    scenarioId: 'asl-testbed-motion-unbog',
+    title: 'Vehicle Note L: Infantry help a bogged Kfz 1 out',
+    description:
+      'German Turn 1 Movement Phase on TB29U. The Kfz 1 in vH3 began play bogged (SSR 11), with a Good Order 4-6-7 in its hex. Start the squad with Double Time (it takes a CX counter, A4.5), then right-click the hex and choose "Help Kfz 1 MG out of the bog (4 MF)": the squad spends four MF there, each a chance for Defensive First Fire, and may go on with what is left. Then start the Kfz 1: its Bog Removal DR takes -2 on the colored dr (German Vehicle Note L; D8.3). A squad not CX, or a second assist, is refused with the reason.',
+    build(f) {
+      statesSetup(f, {}, { 'ge.kfz12': 'vH3', 'ge.467#1': 'vH3' });
+      f.until('MPh', { turn: 1, attacker: 'ge' });
+    },
+  },
+  {
     id: 'double-time-late',
     scenarioId: 'asl-testbed-movement',
     title: 'Movement: Double Time during the move (A4.5)',
@@ -2092,7 +2115,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-stacking',
     title: 'Stacking: a rout into an overstacked building (A10.51, A5.11)',
     description:
-      'German Turn 1 Rout Phase. The Russian 4-4-7 set up broken in O6 (T8); a German 4-4-7 walked to P6, beside it. It must rout: the N6 building holds three Russian squads, yet it is a shelter "even if overstacked" (ASLRB A10.51), reckoned at 3 MF with the overstacking MF (Q&A to A5.11 and A10.51), as near as N7 and O8. Routing into N6 costs 3 MF and the rout may end there.',
+      'German Turn 1 Rout Phase. The Russian 4-4-7 set up broken in O6 (TB8); a German 4-4-7 walked to P6, beside it. It must rout: the N6 building holds three Russian squads, yet it is a shelter "even if overstacked" (ASLRB A10.51), reckoned at 3 MF with the overstacking MF (Q&A to A5.11 and A10.51), as near as N7 and O8. Routing into N6 costs 3 MF and the rout may end there.',
     build(f) {
       stackingSetup(f, { 'ru.447#3': 'uO6', 'ru.458#2': 'uN6', 'ru.447#2': 'uN6', 'ru.426#2': 'uN6' }, { 'ge.447#1': 'uS5' });
       f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -2106,7 +2129,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-stacking',
     title: 'Stacking: keeping DM in an overstacked woods (A10.62)',
     description:
-      'Russian Turn 1 Rally Phase. The Russian 4-4-7 set up broken in O10 (T8) and kept its DM in the open; a German 4-4-7 walked to P10 beside it, and it routed into the N10 woods, which three Russian squads already held ("even if overstacked", ASLRB A10.51). In woods a broken unit\'s DM comes off at the end of the RPh, but an overstacked one "may also opt to retain its DM status" (A10.62): the 4-4-7 offers Keep DM (overstacked). A squad in woods that is not overstacked has no such choice.',
+      'Russian Turn 1 Rally Phase. The Russian 4-4-7 set up broken in O10 (TB8) and kept its DM in the open; a German 4-4-7 walked to P10 beside it, and it routed into the N10 woods, which three Russian squads already held ("even if overstacked", ASLRB A10.51). In woods a broken unit\'s DM comes off at the end of the RPh, but an overstacked one "may also opt to retain its DM status" (A10.62): the 4-4-7 offers Keep DM (overstacked). A squad in woods that is not overstacked has no such choice.',
     build(f) {
       stackingSetup(f, { 'ru.447#3': 'uO10', 'ru.447#2': 'uN10', 'ru.426#1': 'uN10', 'ru.426#2': 'uN10' }, { 'ge.447#1': 'uS9' });
       f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -3404,7 +3427,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-cavalry-german',
     title: 'German Cavalry: a mounted squad Deploys in the RPh (A1.31, A13.32)',
     description:
-      'German Turn 1 Rally Phase on the German Cavalry test bed (T31G). The 9-1 and a 4-6-7 ride a squad Horse in xT5, a 4-6-7 the other in xV5. Right-click xT5 and Deploy the squad with the 9-1: on a passed NTC the squad Horse is split, the new HS on a HS Horse of its own, both still mounted (A13.32).',
+      'German Turn 1 Rally Phase on the German Cavalry test bed (TB31G). The 9-1 and a 4-6-7 ride a squad Horse in xT5, a 4-6-7 the other in xV5. Right-click xT5 and Deploy the squad with the 9-1: on a passed NTC the squad Horse is split, the new HS on a HS Horse of its own, both still mounted (A13.32).',
     build(f) {
       cavalryGermanSetup(f);
       f.until('RPh', { turn: 1, attacker: 'ge' });
@@ -3415,7 +3438,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-cavalry-german',
     title: 'Cavalry Charge into a Gun: the crew\'s OVR Prevention (A13.351, C5.64)',
     description:
-      'Russian Turn 1 Movement Phase on the German Cavalry test bed (T31G), every Russian unit mounted on board t\'s north edge. The German 37mm AT Gun and its crew hold xL8 with the LMG 4-6-7. Start a mounted stack and Charge xL8: as it enters, the crew must fire the Gun at it first as OVR Prevention (an Infantry Target Type shot; its To Hit DR a NMC for the crew), then the squad\'s FPF, then the Charge attack.',
+      'Russian Turn 1 Movement Phase on the German Cavalry test bed (TB31G), every Russian unit mounted on board t\'s north edge. The German 37mm AT Gun and its crew hold xL8 with the LMG 4-6-7. Start a mounted stack and Charge xL8: as it enters, the crew must fire the Gun at it first as OVR Prevention (an Infantry Target Type shot; its To Hit DR a NMC for the crew), then the squad\'s FPF, then the Charge attack.',
     build(f) {
       cavalryGermanSetup(f);
       f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -3426,7 +3449,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-water-cargo',
     title: 'Amphibious cargo: load a Gun or a Jeep on the LVT4 (U.S. Vehicle Note 51)',
     description:
-      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (T32L). The LVT4 stands Stopped on the west bank in yH5 with the 57mm AT Gun and its crew; the Jeep waits in yH4 beside it. Make the LVT4 CE, then load the Gun from the LVT4\'s wheel (half its MP, as hooking it up), or move the Jeep into yH5 and drive it aboard (¼ of its MP + CoT + stop). The LVT4 then swims into a pond with its cargo, which may not attack.',
+      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (TB32L). The LVT4 stands Stopped on the west bank in yH5 with the 57mm AT Gun and its crew; the Jeep waits in yH4 beside it. Make the LVT4 CE, then load the Gun from the LVT4\'s wheel (half its MP, as hooking it up), or move the Jeep into yH5 and drive it aboard (¼ of its MP + CoT + stop). The LVT4 then swims into a pond with its cargo, which may not attack.',
     build(f) {
       waterCargoSetup(f, 'yH5', 'yH4');
       f.until('MPh', { turn: 1, attacker: 'am' });
@@ -3437,7 +3460,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-water-cargo',
     title: 'Amphibious cargo: a DUKW swims in with a squad aboard (D16.8, D6.1)',
     description:
-      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (T32L). The swimming force set up offboard on the west edge with a 6-6-6 as the Passenger of the first DUKW, which waits opposite yA5, the road\'s Open Ground entry hex (no woods Bog Check on entry). Enter the DUKW at yA5 (its squad comes with it), drive east to the ponds of yM9, yN8 and yN9, swim in and unload the squad on the far bank.',
+      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (TB32L). The swimming force set up offboard on the west edge with a 6-6-6 as the Passenger of the first DUKW, which waits opposite yA5, the road\'s Open Ground entry hex (no woods Bog Check on entry). Enter the DUKW at yA5 (its squad comes with it), drive east to the ponds of yM9, yN8 and yN9, swim in and unload the squad on the far bank.',
     build(f) {
       waterCargoSetup(f, 'yH5', 'yH4');
       f.until('RPh', { turn: 1, attacker: 'am' });
@@ -3455,7 +3478,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-snow',
     title: 'Ground Snow: a truck on the road (E3.72)',
     description:
-      'German Turn 1 Movement Phase on the Winter test bed (T33). The Opel truck stands on board x\'s road in K2 facing L1 (the road runs J1-K2-L1-M2): drive it along the road at the Ground Snow rates (at least one MP per road hex, one more MP per hexside for a non-tracked vehicle, E3.72), then off the road into the open.',
+      'German Turn 1 Movement Phase on the Winter test bed (TB33). The Opel truck stands on board x\'s road in K2 facing L1 (the road runs J1-K2-L1-M2): drive it along the road at the Ground Snow rates (at least one MP per road hex, one more MP per hexside for a non-tracked vehicle, E3.72), then off the road into the open.',
     build(f) {
       winterSetup(f, { 'ge.opel': 'xK2' }, {}, { 'ge.opel': 1 });
       f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -3466,7 +3489,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-deep-snow',
     title: 'Deep Snow: Infantry and a tank at a Drift (E3.752)',
     description:
-      'German Turn 1 Movement Phase on the Deep Snow test bed (T33D). A 4-6-7 stands in xCC4 beside the CC4-CC5 Drift and another in xCC3 (walk it into CC4 first: the crossing is then refused), the PzKpfw IIIN in xFF6 facing the FF5-FF6 Drift. Crossing a Drift takes all of a unit\'s MF/MP (refused once it has spent any), and the tank takes a Bog Check with the Deep Snow DRM as it crosses; the Drift is a hedge for fire and Wall Advantage, and never Bypassed.',
+      'German Turn 1 Movement Phase on the Deep Snow test bed (TB33D). A 4-6-7 stands in xCC4 beside the CC4-CC5 Drift and another in xCC3 (walk it into CC4 first: the crossing is then refused), the PzKpfw IIIN in xFF6 facing the FF5-FF6 Drift. Crossing a Drift takes all of a unit\'s MF/MP (refused once it has spent any), and the tank takes a Bog Check with the Deep Snow DRM as it crosses; the Drift is a hedge for fire and Wall Advantage, and never Bypassed.',
     build(f) {
       winterSetup(f, { 'ge.467#2': 'xCC4', 'ge.467#3': 'xCC3', 'ge.pziiin': 'xFF6' }, {}, { 'ge.pziiin': 0 });
       f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -3477,7 +3500,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-deep-snow',
     title: 'Aerosans: a Woods-Road hex, woods, and an overstacked hex (D17, A5.11)',
     description:
-      'Russian Turn 1 Movement Phase on the Deep Snow test bed (T33D). The first NKL-26 stands on the road in tC4: enter the Woods-Road hex tC5 along the road (2 MP, or declare 4 MP to avoid the Wreck Check, D17.22), or try the woods of tD4 (refused, D17.2). The 8-1 and three 4-4-7s set up in tC3 and the fourth 4-4-7 has just walked in, overstacking it: the second NKL-26 in tD2 pays one MP more per squad over the limit to enter it (A5.11).',
+      'Russian Turn 1 Movement Phase on the Deep Snow test bed (TB33D). The first NKL-26 stands on the road in tC4: enter the Woods-Road hex tC5 along the road (2 MP, or declare 4 MP to avoid the Wreck Check, D17.22), or try the woods of tD4 (refused, D17.2). The 8-1 and three 4-4-7s set up in tC3 and the fourth 4-4-7 has just walked in, overstacking it: the second NKL-26 in tD2 pays one MP more per squad over the limit to enter it (A5.11).',
     build(f) {
       winterSetup(f, {}, { 'ru.NKL26#1': 'tC4', 'ru.NKL26#2': 'tD2', 'ru.L81': 'tC3', 'ru.447#1': 'tC3', 'ru.447#2': 'tC3', 'ru.447#3': 'tC3', 'ru.447#4': 'tC2' }, { 'ru.NKL26#1': 3, 'ru.NKL26#2': 4 });
       f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -3490,7 +3513,7 @@ export const DEV_FIXTURES: DevFixture[] = [
     scenarioId: 'asl-testbed-mud',
     title: 'Mud: no SMOKE outside a building (E3.734)',
     description:
-      'German Turn 1 Movement Phase on the Mud test bed (T33M). The 8-0 and the 4-6-7s stand in the open of xK2 and xL1, the PzKpfw IIIN beside them in xM2. Start a squad\'s move: its smoke grenade placement is greyed with E3.734\'s reason, as is the tank\'s smoke dispenser; a vehicle entering a hex chances the secret Bog DR (D8.23).',
+      'German Turn 1 Movement Phase on the Mud test bed (TB33M). The 8-0 and the 4-6-7s stand in the open of xK2 and xL1, the PzKpfw IIIN beside them in xM2. Start a squad\'s move: its smoke grenade placement is greyed with E3.734\'s reason, as is the tank\'s smoke dispenser; a vehicle entering a hex chances the secret Bog DR (D8.23).',
     build(f) {
       winterSetup(f, { 'ge.L80': 'xK2', 'ge.467#1': 'xK2', 'ge.467#2': 'xL1', 'ge.467#3': 'xL1', 'ge.pziiin': 'xM2' }, {}, { 'ge.pziiin': 1 });
       f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -3531,7 +3554,7 @@ export const DEV_FIXTURES: DevFixture[] = [
 ];
 
 /**
- * The Close Combat test bed (T11) setup: every unit placed away from the front (the Russians in hexrows C and D, the
+ * The Close Combat test bed (TB11) setup: every unit placed away from the front (the Russians in hexrows C and D, the
  * Germans in FF and GG), but those `ru` and `ge` name ("def" or "def#n" to a hex); `hidden` names German "def#n" set up
  * under SSR 4.
  */
@@ -3546,7 +3569,7 @@ function ccSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<
 }
 
 /**
- * Rout test bed setups (T1): the test bed's, with the Germans not named in `ge` far to the east (out of LOS and Normal
+ * Rout test bed setups (TB1): the test bed's, with the Germans not named in `ge` far to the east (out of LOS and Normal
  * Range of the village) and the K4-K5 house fortified instead of P2-P3, so that the Russian units routing round the P2-P3
  * house meet no fortification.
  */
@@ -3587,7 +3610,7 @@ function defendOnce(f: FixtureBuilder, unit: PieceId, path: HexId | HexId[], dec
   f.settle(side);
 }
 
-/** The T1 positions for the Encirclement fixtures: the Russian 4-5-8 and 9-1 in the P5 building, German squads walked to P4, P6 and Q5. */
+/** The TB1 positions for the Encirclement fixtures: the Russian 4-5-8 and 9-1 in the P5 building, German squads walked to P4, P6 and Q5. */
 function encircleSetup(f: FixtureBuilder) {
   testbedSetupWith(f, TESTBED_FORTIFIED, { 'ru.458#2': 'uP5', 'ru.L91': 'uP5', 'ru.426#1': 'uL6' }, [], { 'ge.447#1': 'uS4', 'ge.447#2': 'uS6', 'ge.548': 'uS5' });
   f.until('MPh', { turn: 1, attacker: 'ge' });
@@ -3597,7 +3620,7 @@ function encircleSetup(f: FixtureBuilder) {
 }
 
 /**
- * The British test bed (T9) setup: the British in the village, the Germans east of hexrow S; `br` and `ge` move units
+ * The British test bed (TB9) setup: the British in the village, the Germans east of hexrow S; `br` and `ge` move units
  * ("def" or "def#n" to a hex).
  */
 function britishSetup(f: FixtureBuilder, br: Record<string, string> = {}, ge: Record<string, string> = {}) {
@@ -3617,7 +3640,7 @@ function britishSetup(f: FixtureBuilder, br: Record<string, string> = {}, ge: Re
 }
 
 /**
- * The Morale test bed (T10) setup: the Russians in hexrows C and D, the Germans in hexrows EE-GG (each out of the other's
+ * The Morale test bed (TB10) setup: the Russians in hexrows C and D, the Germans in hexrows EE-GG (each out of the other's
  * Normal Range); `ru` and `ge` move units ("def" or "def#n" to a hex).
  */
 function moraleSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}) {
@@ -3638,7 +3661,7 @@ function moraleSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Rec
 
 /** The dev fixtures of a scenario. */
 /**
- * T12 (Prisoners) setups: every unit placed, the defaults far apart (Russians on hexrows C–E, Germans on FF–GG), the ones
+ * TB12 (Prisoners) setups: every unit placed, the defaults far apart (Russians on hexrows C–E, Germans on FF–GG), the ones
  * named in `ru`/`ge` ("def#n") where named.
  */
 function pwSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}) {
@@ -3745,7 +3768,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T13 (Heat of Battle) setups: P2 and P3 fortified (SSR 1), every unit placed, the defaults far apart (Russians on hexrows
+ * TB13 (Heat of Battle) setups: P2 and P3 fortified (SSR 1), every unit placed, the defaults far apart (Russians on hexrows
  * C–E, Germans on FF–GG), the ones named in `ru`/`ge` ("def#n") where named; `sw` gives a SW ("def#n") to another holder.
  */
 function hobSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, sw: Record<string, string> = {}) {
@@ -3758,7 +3781,7 @@ function hobSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record
 }
 
 /**
- * The T13 firing line: Russian stacks in the open on P6, P8, P9 and P10 (the Fanatic 4-5-8s with a 9-1 in P8, the three
+ * The TB13 firing line: Russian stacks in the open on P6, P8, P9 and P10 (the Fanatic 4-5-8s with a 9-1 in P8, the three
  * Conscripts without a leader in P9), each beside German stacks on hexrow Q, with more Germans on hexrow R.
  */
 function hobLineSetup(f: FixtureBuilder) {
@@ -3936,7 +3959,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T14 (Battlefield Integrity) setups: every unit placed, the defaults far apart, the ones named in `ru`/`ge` ("def#n")
+ * TB14 (Battlefield Integrity) setups: every unit placed, the defaults far apart, the ones named in `ru`/`ge` ("def#n")
  * where named. The firing line: Russian stacks in the open on P6, P8, P9 and P10, German stacks three hexes off on S6–S10.
  */
 function biSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, t34Known = false) {
@@ -3951,7 +3974,7 @@ function biSetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<
 }
 
 /**
- * A Prep Fire Phase of `side` in T14: every unit and SW of the side fires alone, at the nearest enemy stack it may, one
+ * A Prep Fire Phase of `side` in TB14: every unit and SW of the side fires alone, at the nearest enemy stack it may, one
  * attack after another. Stops (true) as soon as `stop` holds for the events so far of an attack, or a decision of a kind
  * in `stopAt` is pending; other decisions are passed (Battle Hardening accepted, a regain attempted). False when every
  * unit has fired without either: the dice decide.
@@ -4001,7 +4024,7 @@ function biPrepFire(f: FixtureBuilder, side: SideId, stop: (events: GameEvent[])
 const checks = (evs: GameEvent[]) => evs.filter((e) => e.type === 'asl.integrity.check');
 
 /**
- * T14 fire from the first PFPh to the end of Game Turn `lastTurn`: in every Prep, Defensive and Advancing Fire Phase the
+ * TB14 fire from the first PFPh to the end of Game Turn `lastTurn`: in every Prep, Defensive and Advancing Fire Phase the
  * firing side's stacks fire as Fire Groups (`biPrepFire`); everything else is passed. Stops (true) where `stop` or `stopAt`
  * does; false at the end: the dice decide.
  */
@@ -4120,7 +4143,7 @@ export const fixturesFor = (scenarioId: string): DevFixture[] => DEV_FIXTURES.fi
 
 /** The actions that build `fixtureId` from `state`, a game with no action yet. */
 /**
- * T15 concealment setups (ASLRB A12.12): the Russians put a 4-4-7 beneath a "?" with two Dummies over it in the P4
+ * TB15 concealment setups (ASLRB A12.12): the Russians put a 4-4-7 beneath a "?" with two Dummies over it in the P4
  * orchard (three "?" over one squad), a Dummy stack of two "?" in the P5 building, and the 9-1 with a 4-5-8 under a
  * "?" in the P3 building; the Germans set up a 4-6-7 in the S3 woods and the rest where the engine puts them.
  */
@@ -4239,7 +4262,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T16 setups (ASLRB A12.152-A12.154): every unit placed by name, so nothing stands where a fixture does not want it. The
+ * TB16 setups (ASLRB A12.152-A12.154): every unit placed by name, so nothing stands where a fixture does not want it. The
  * Russians not named wait on hexrow C, the Germans not named on hexrow GG (17 or more hexes from the Russians named); the
  * Fortified Location is `fortified` (one, exactly); `forts` are the Russian fortification counters (none by default).
  */
@@ -4283,7 +4306,7 @@ function searchSetup(f: FixtureBuilder, o: SearchSetup) {
   f.setup('ge', geAt, {}, { concealed: [], dummies: {}, noCz: Object.keys(geAt).sort() });
 }
 
-/** T16: the German 4-6-7 goes S3-R3-Q4 (and on to `on`) in Turn 1 and the fixture stops at the German Turn 2 MPh. */
+/** TB16: the German 4-6-7 goes S3-R3-Q4 (and on to `on`) in Turn 1 and the fixture stops at the German Turn 2 MPh. */
 function toQ4(f: FixtureBuilder, on: string[] = []) {
   f.until('MPh', { turn: 1, attacker: 'ge' });
   f.move([f.unit('ge', 'ge.467', 3)], ['uR3', 'uQ4', ...on]);
@@ -4291,7 +4314,7 @@ function toQ4(f: FixtureBuilder, on: string[] = []) {
 }
 
 /**
- * T16: Germans walk from S3 along the road into the I3-I5 building: Turn 1 to O2, Turn 2 to K3, Turn 3 by J3 into `into`
+ * TB16: Germans walk from S3 along the road into the I3-I5 building: Turn 1 to O2, Turn 2 to K3, Turn 3 by J3 into `into`
  * (one stack per entry), and the fixture stops at the German Turn 4 PFPh.
  */
 function intoI(f: FixtureBuilder, into: [PieceId[], string | string[]][], after?: () => void) {
@@ -4407,7 +4430,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T17 setups (ASLRB A12.2, A12.11, A12.3, A12.34): every unit placed by name, the Russians not named on hexrow C (then D),
+ * TB17 setups (ASLRB A12.2, A12.11, A12.3, A12.34): every unit placed by name, the Russians not named on hexrow C (then D),
  * the Germans not named on hexrow GG (then FF), 17 or more hexes from the Russians named and out of their LOS where a
  * fixture says so. Units decline the non-OB "?" unless `concealed` names them; `vca` faces vehicles; `guns` gives each Gun
  * (by "def#n") its Covered Arc and HIP.
@@ -4816,7 +4839,7 @@ function sniperStart(f: FixtureBuilder) {
   f.until('PFPh', { turn: 1, attacker: 'ge' });
 }
 /**
- * The T13 firing line (Russian stacks in the open on hexrow P, German stacks beside them on Q), the German Turn 1 PFPh: the
+ * The TB13 firing line (Russian stacks in the open on hexrow P, German stacks beside them on Q), the German Turn 1 PFPh: the
  * German fire brings many Russian MCs, whose DR of 7 calls for the German Sniper against Russians that have neither fired
  * nor moved, so a Sniper Check is often theirs to make (A14.1, A14.4).
  */
@@ -4859,7 +4882,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-hob',
     title: 'Snipers: a Sniper Check that pins the Sniper (A14.4, A14.31)',
     description:
-      `The T13 firing line (Russians in the open on hexrow P, Germans beside them on Q): the fire goes on until a Sniper Check will roll a Final DR of 3. When every eligible unit making it does, the fixture stops at the Check window: JOIN CHECK on every unit, then SNIPER CHECK · DRM. Otherwise it stops just after the Check the units that roll the 3 made. Either way the Sniper is pinned (its counter turns to its red-on-white face, the HUD marks it PINNED, the card and the log say SNIPER PINNED) and the units become TI. ${SNIPER_DICE}`,
+      `The TB13 firing line (Russians in the open on hexrow P, Germans beside them on Q): the fire goes on until a Sniper Check will roll a Final DR of 3. When every eligible unit making it does, the fixture stops at the Check window: JOIN CHECK on every unit, then SNIPER CHECK · DRM. Otherwise it stops just after the Check the units that roll the 3 made. Either way the Sniper is pinned (its counter turns to its red-on-white face, the HUD marks it PINNED, the card and the log say SNIPER PINNED) and the units become TI. ${SNIPER_DICE}`,
     build(f) {
       sniperLineStart(f);
       sought(f, seekCheck(f, 'pinned'), 'Sniper Check that pins');
@@ -4973,7 +4996,7 @@ export function fixtureActions(engine: Engine, state: GameState, fixtureId: stri
 }
 
 /**
- * T18 setups (ASLRB A22): the vehicle test bed's counters and positions (`vehicleSetup`), the Russian 2-2-6 in O2 unless
+ * TB18 setups (ASLRB A22): the vehicle test bed's counters and positions (`vehicleSetup`), the Russian 2-2-6 in O2 unless
  * `ru` names it, with `ru` and `ge` moving units ("def#n": Location) and `vca`/`ce` facing the AFVs and putting their
  * crews Exposed.
  */
@@ -5208,7 +5231,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T19 setups (ASLRB A23.6, A23.7): the vehicle test bed's counters and positions as T18's, the added DC holders (the Russian
+ * TB19 setups (ASLRB A23.6, A23.7): the vehicle test bed's counters and positions as TB18's, the added DC holders (the Russian
  * 4-4-7 and the 8-1 in O3, the 2-2-6s in O2 and O4, the German 4-6-7 in U3 and the 2-4-7 in U5) unless `ru`/`ge` move them, `sw`
  * giving a weapon to another unit, and `setDc` the Russians' Set DC by special rule (A23.7), placed before their units.
  */
@@ -5309,7 +5332,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T20 setups (ASLRB A24, A25.34): every unit placed by name ("def#n" to a Location), the Americans not named on hexrow C and
+ * TB20 setups (ASLRB A24, A25.34): every unit placed by name ("def#n" to a Location), the Americans not named on hexrow C and
  * the Germans not named on hexrows GG and FF, far from it all. No unit is under a "?" but the German units in `concealed`, and
  * the German Dummy stacks of `dummies` (A12.11). `ce` puts a German AFV's crew Exposed; `ca` turns each side's Mortar and `face`
  * a German AFV toward a hex. Both Mortars set up in the open (not hidden).
@@ -5503,7 +5526,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T21 Full ASL Test Bed: Russians (ASLRB A25.11, A25.2-A25.234). The Germans set up first on/between hexrows C and Q, the
+ * TB21 Full ASL Test Bed: Russians (ASLRB A25.11, A25.2-A25.234). The Germans set up first on/between hexrows C and Q, the
  * Russians on/between R and GG, and the Russians move first. Units not named go where the helper puts them: the Germans down
  * hexrow C (far from the fighting), the Russians down hexrows GG and FF. No "?" unless named.
  */
@@ -5534,7 +5557,7 @@ function russiansSetup(f: FixtureBuilder, o: RussiansSetup = {}) {
   RU_T21.forEach(([def, n], i) => (ruAt[byKey(f, 'ru', key(def, n))] = o.ru?.[key(def, n)] ?? (i < 10 ? `uGG${i + 1}` : `uFF${i - 9}`)));
   f.setup('ru', ruAt, {}, { noCz: 'all', commissars: (o.commissars ?? []).map((k) => byKey(f, 'ru', k)) });
 }
-/** The Human Wave chain of the T21 fixtures: four hexes of `col` (rows 6-9), two MMC each, the 9-1 and the 8-1 in its middle. */
+/** The Human Wave chain of the TB21 fixtures: four hexes of `col` (rows 6-9), two MMC each, the 9-1 and the 8-1 in its middle. */
 const hwChain = (col: string): Record<string, string> => ({
   'ru.447#6': `u${col}6`, 'ru.447#2': `u${col}6`,
   'ru.447#3': `u${col}7`, 'ru.447#4': `u${col}7`, 'ru.L91#1': `u${col}7`,
@@ -5629,7 +5652,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T22 Full ASL Test Bed: British and Italians (ASLRB A25.43, A25.44, A25.6-A25.64, A25.9). The Italians set up first on/between
+ * TB22 Full ASL Test Bed: British and Italians (ASLRB A25.43, A25.44, A25.6-A25.64, A25.9). The Italians set up first on/between
  * hexrows Q and GG, the British and Greeks on/between C and P, and the British move first. Units not named: the Italians down
  * hexrow GG, the British down hexrow C. No "?".
  */
@@ -5709,7 +5732,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T23 Full ASL Test Bed: Late War (ASLRB A25.01, A25.1-A25.13, A25.31, A25.9). The Germans set up first on/between hexrows C and
+ * TB23 Full ASL Test Bed: Late War (ASLRB A25.01, A25.1-A25.13, A25.31, A25.9). The Germans set up first on/between hexrows C and
  * P, the Americans on/between Q and GG, and the Americans move first. Units not named: the Germans down hexrow C, the Americans
  * down hexrow GG. No "?".
  */
@@ -5776,7 +5799,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T24 Full ASL Test Bed: Victory and capture (ASLRB A26.211-A26.222, A20.5). The Russians set up first on/between hexrows C
+ * TB24 Full ASL Test Bed: Victory and capture (ASLRB A26.211-A26.222, A20.5). The Russians set up first on/between hexrows C
  * and P, the Germans on/between S and GG, and the Germans move first. Units not named: the Russians on the hill's open
  * hexes of hexrows C to E, the Germans down hexrows GG and FF. No "?" and no HIP unless a fixture asks (SSR 3). Russian
  * units set up in P1 begin as prisoners of a German unit set up in S1 (SSR 1), those in P10 of one in GG10 (SSR 2).
@@ -5799,7 +5822,7 @@ function gunsInView(f: FixtureBuilder, side: SideId): Record<string, unknown> {
 /** The crew possessing the weapon of `def` on `side` (the crews' order of battle does not follow their weapons'). */
 const crewOf = (f: FixtureBuilder, side: SideId, def: string): PieceId => (f.state.pieces[f.sw(side, def)]!.loc as { by: PieceId }).by;
 /**
- * The T24 setup: `ru` and `ge` map "def#n" to a hex, `crews` a crew's weapon def ("ge.AT50L") to the hex of the crew
+ * The TB24 setup: `ru` and `ge` map "def#n" to a hex, `crews` a crew's weapon def ("ge.AT50L") to the hex of the crew
  * possessing it.
  */
 function victorySetup(f: FixtureBuilder, ru: Record<string, string> = {}, ge: Record<string, string> = {}, crews: Record<string, string> = {}, cz: { hidden?: string[]; concealed?: string[]; dummies?: Record<HexId, number> } = {}) {
@@ -6045,7 +6068,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T26 Ordnance (ASLRB C2-C6, C13): the Germans set up on board u's west half with a Gun of every class, the Americans enter
+ * TB26 Ordnance (ASLRB C2-C6, C13): the Germans set up on board u's west half with a Gun of every class, the Americans enter
  * wholly along the east edge on Turn 1. `ordnanceSetup` places the Germans (each crew with its Gun, every Gun's Covered Arc
  * facing east, `ca` overriding it), the default hexes on hexrows C and D out of the way; the Americans set up offboard as
  * the engine places them, to enter in their Turn 1 MPh.
@@ -6053,7 +6076,7 @@ DEV_FIXTURES.push(
 const GE_T26: [string, number][] = [['ge.L91', 1], ['ge.L81', 1], ['ge.228c', 1], ['ge.228c', 2], ['ge.228c', 3], ['ge.228c', 4], ['ge.228c', 5], ['ge.228c', 6], ['ge.228c', 7], ['ge.468', 1], ['ge.467', 1], ['ge.467', 2], ['ge.447', 1], ['ge.pzivj', 1], ['ge.psw2341', 1], ['ge.stuh42', 1], ['ge.228c', 8], ['ge.228c', 9], ['ge.opel', 1], ['ge.sdkfz7', 1], ['ge.247h', 1]];
 /** Where the transports and their HS set up unless a fixture says otherwise: Open Ground, the HS beside the truck. */
 const GE_T26_TRANSPORT: Record<string, HexId> = { 'ge.opel#1': 'uF7', 'ge.sdkfz7#1': 'uF8', 'ge.247h#1': 'uF7' };
-/** T26's German Guns, each with the crew (`ge.228c#n`) that holds it. */
+/** TB26's German Guns, each with the crew (`ge.228c#n`) that holds it. */
 const GE_T26_GUNS: [string, string][] = [['ge.AT75L', 'ge.228c#1'], ['ge.AT50L', 'ge.228c#2'], ['ge.INF75', 'ge.228c#3'], ['ge.AR105', 'ge.228c#4'], ['ge.AA20L4', 'ge.228c#5'], ['ge.AA37L8', 'ge.228c#6'], ['ge.MTR81s', 'ge.228c#7'], ['ge.RCL75s', 'ge.228c#8'], ['ge.RCL105', 'ge.228c#9']];
 
 /** The hexspine (0-5) whose Covered Arc from `from` takes in every hex of `inArc` and none of `outArc`. */
@@ -6236,7 +6259,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T27 Full ASL Test Bed: Artillery (ASLRB C1). The Russians set up first on board u, the Germans on board v (hexes numbered
+ * TB27 Full ASL Test Bed: Artillery (ASLRB C1). The Russians set up first on board u, the Germans on board v (hexes numbered
  * 1-8), and the Germans move first. The German 9-2 holds the radio of the 105mm battery in the L7 building; the 8-1 holds
  * the Field Phone of the 81mm battalion mortar battery in the E7 woods, hidden with a 4-6-7 (SSR 2); the Russian 9-1 holds the radio
  * of the 122mm battery in the I4 stone building; the Russian 76mm battery has an Offboard Observer at GG5.
@@ -6572,10 +6595,10 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T27B Full ASL Test Bed: Bombardment and Rocket OBA (ASLRB C1.8, C1.9): T27's setup; the German player's pre-game
+ * TB27B Full ASL Test Bed: Bombardment and Rocket OBA (ASLRB C1.8, C1.9): TB27's setup; the German player's pre-game
  * Bombardment comes after the Sniper counters are placed; the Russian radio calls a 120+mm Rocket OBA battery.
  */
-/** T27's setup, then every pre-game step but the Bombardment's area (the Sniper counters go where the rule first allows). */
+/** TB27's setup, then every pre-game step but the Bombardment's area (the Sniper counters go where the rule first allows). */
 function bombardSetup(f: FixtureBuilder) {
   artillerySetup(f);
   for (let guard = 0; guard < 20 && f.decision.kind !== BOMBARD_DECISION; guard++) f.pass();
@@ -6622,7 +6645,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T27C Full ASL Test Bed: Barrages (ASLRB E12): T27's setup. Before all setup the German player records his Creeping
+ * TB27C Full ASL Test Bed: Barrages (ASLRB E12): TB27's setup. Before all setup the German player records his Creeping
  * Barrage (E12.71), then the 105mm battery's two Pre-Registered hexes and their Barrage options (C1.73, E12.2).
  */
 /** The Creeping Barrage record: its Pre-Registered hex in board v's row 9 (south of the German setup), aimed at the south edge. */
@@ -6760,7 +6783,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T27N Full ASL Test Bed: Artillery at Night (ASLRB E1, E1.93, C8.7): T27's setup at Base NVR 3, with the Russian 82mm mortar
+ * TB27N Full ASL Test Bed: Artillery at Night (ASLRB E1, E1.93, C8.7): TB27's setup at Base NVR 3, with the Russian 82mm mortar
  * (IR) and its crew and a squad in uE1, three hexes from the German 8-1 with the Field Phone of the IR-capable 81mm battery
  * and a squad in vE8.
  */
@@ -6824,7 +6847,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T29O (Overrun, ASLRB D7): the Russians' positions away from the north edge of board u (the AFVs and the ZIS-5 on hexrow 10,
+ * TB29O (Overrun, ASLRB D7): the Russians' positions away from the north edge of board u (the AFVs and the ZIS-5 on hexrow 10,
  * the rest on hexrow 9), each fixture moving the ones it uses ("def#n": hex).
  */
 const OVR_RU_BASE: Record<string, HexId> = {
@@ -6845,7 +6868,7 @@ const OVR_RU_BASE: Record<string, HexId> = {
 };
 
 /**
- * T29O setup: the three foxholes (`foxholes`, by default uU2, uV2 and uS1; B27.1) and the Russians at `OVR_RU_BASE` moved by
+ * TB29O setup: the three foxholes (`foxholes`, by default uU2, uV2 and uS1; B27.1) and the Russians at `OVR_RU_BASE` moved by
  * `ru`, `beneath` naming the ones beneath their hex's foxhole, `hidden` the one set up HIP (A12.3), `concealed` the ones
  * taking a "?" (A12.12; every other unit declines it); `gunCa` turns the 45L toward a hex. The Germans where the engine puts
  * them, moved by `ge`, `face` turning a German AFV toward a hex. The Armor Leaders go where a timeout puts them.
@@ -7007,7 +7030,7 @@ DEV_FIXTURES.push(
 );
 
 /*
- * T21R Full ASL Test Bed: Radioless Armor (ASLRB D14): T21 with three T-34 M41 onboard, two entering on Turn 2 and a German
+ * TB21R Full ASL Test Bed: Radioless Armor (ASLRB D14): TB21 with three T-34 M41 onboard, two entering on Turn 2 and a German
  * 50L AT Gun. The Germans set up first, down hexrow C unless named (the Gun's crew too); the Russians down hexrows GG, FF and
  * EE unless named. `platoons` are formed at setup (D14.2); no "?" unless named; `geOnly` stops at the Russian setup.
  */
@@ -7422,7 +7445,7 @@ DEV_FIXTURES.push({
 });
 
 /**
- * T31G with one German Horse left unattended: the Russians mounted as in `cavalryGermanSetup` but for the fourth 4-4-7, on
+ * TB31G with one German Horse left unattended: the Russians mounted as in `cavalryGermanSetup` but for the fourth 4-4-7, on
  * foot in tQ1; the Germans as there, but the 4-6-7 of xV5 on foot in xR7 and its squad Horse alone in xQ8.
  */
 function cavalryHorseCaptureSetup(f: FixtureBuilder): void {
@@ -7470,7 +7493,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-cavalry-german',
     title: 'Capture an enemy Horse (A4.44, A13.7)',
     description:
-      'Russian Turn 2 Movement Phase on the German Cavalry test bed (T31G). A German squad Horse stands alone in xQ8; a Russian 4-4-7 on foot walked up to xQ9 beside it in the Russian Turn 1 MPh. Start the 4-4-7, enter xQ8 (an unmounted enemy Horse bars no entry) and capture the Horse for one MF: it is yours on a Final dr below 6. The log names the Horse by the side it was taken from.',
+      'Russian Turn 2 Movement Phase on the German Cavalry test bed (TB31G). A German squad Horse stands alone in xQ8; a Russian 4-4-7 on foot walked up to xQ9 beside it in the Russian Turn 1 MPh. Start the 4-4-7, enter xQ8 (an unmounted enemy Horse bars no entry) and capture the Horse for one MF: it is yours on a Final dr below 6. The log names the Horse by the side it was taken from.',
     build(f) {
       cavalryHorseCaptureSetup(f);
       f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -7483,7 +7506,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-deep-snow-wa',
     title: 'Wall Advantage over a Drift, claimed by choice (E3.752, B9.32)',
     description:
-      'The German Wall Advantage choice at the end of the Russian Turn 1 Rally Phase on the Drift Wall Advantage test bed (T33DW). A 4-6-7 holds the wooden building of xDD4 beside the CC4-DD4 Drift. A Drift is a hedge, and a building\'s +2 TEM is more than its +1, so Wall Advantage is the squad\'s to claim or not (B9.323): "Claim Wall Advantage" names the Drift.',
+      'The German Wall Advantage choice at the end of the Russian Turn 1 Rally Phase on the Drift Wall Advantage test bed (TB33DW). A 4-6-7 holds the wooden building of xDD4 beside the CC4-DD4 Drift. A Drift is a hedge, and a building\'s +2 TEM is more than its +1, so Wall Advantage is the squad\'s to claim or not (B9.323): "Claim Wall Advantage" names the Drift.',
     build(f) {
       winterSetup(f, { 'ge.467#2': 'xDD4' });
       f.until('RPh', { turn: 1, attacker: 'ru' });
@@ -7498,7 +7521,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-water-cargo',
     title: 'LVT4: its rear unarmored to Defensive First Fire after unloading (U.S. Vehicle Note 51)',
     description:
-      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (T32L). The LVT4 stands Stopped and CE in yL2 with a 6-6-6 aboard, its rear toward yQ2, where the German MMG 4-6-7 and the 75mm AT Gun wait. Unload the squad: until the MPh ends the LVT4\'s rear Target Facing is unarmored to Defensive First Fire through it, so the MMG attacks it on the ★ Vehicle line (A7.308) and a Gun hit uses the unarmored To Kill (C7.31). Next Player Turn the rear is armored again.',
+      'American Turn 1 Movement Phase on the Amphibious Cargo test bed (TB32L). The LVT4 stands Stopped and CE in yL2 with a 6-6-6 aboard, its rear toward yQ2, where the German MMG 4-6-7 and the 75mm AT Gun wait. Unload the squad: until the MPh ends the LVT4\'s rear Target Facing is unarmored to Defensive First Fire through it, so the MMG attacks it on the ★ Vehicle line (A7.308) and a Gun hit uses the unarmored To Kill (C7.31). Next Player Turn the rear is armored again.',
     build(f) {
       const am = (def: string, n = 1) => f.unit('am', def, n);
       const ge = (def: string, n = 1) => f.unit('ge', def, n);
@@ -7515,7 +7538,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T29: drive the German PzKpfw III(Fl) toward `to` over Open Ground, as far as its MP take it each German MPh, stopping
+ * TB29: drive the German PzKpfw III(Fl) toward `to` over Open Ground, as far as its MP take it each German MPh, stopping
  * where it ends, until it stands beside `to`. Returns the German turn it arrived in.
  */
 function approachOver(f: FixtureBuilder, to: HexId): number {
@@ -7544,7 +7567,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-motion',
     title: 'Vehicular FT: the PzKpfw III(Fl) beside a Russian squad (D1.8, A22)',
     description:
-      'German Turn 2 Prep Fire Phase on the Vehicles in Motion test bed (T29). In the German MPh the PzKpfw III(Fl) drove from vK4 over Open Ground up to the Russian 4-4-7 in uK1 and stopped beside it. Right-click uK1 with the III(Fl) selected: its FT fires at range 1 (no To Hit; the squad attacked on the IFT, A22.3), at full FP since the tank is stopped.',
+      'German Turn 2 Prep Fire Phase on the Vehicles in Motion test bed (TB29). In the German MPh the PzKpfw III(Fl) drove from vK4 over Open Ground up to the Russian 4-4-7 in uK1 and stopped beside it. Right-click uK1 with the III(Fl) selected: its FT fires at range 1 (no To Hit; the squad attacked on the IFT, A22.3), at full FP since the tank is stopped.',
     build(f) {
       statesSetup(f, { 'ru.447#3': 'uK1' }, { 'ge.pziiifl': 'vK4' });
       const turn = approachOver(f, 'uK1');
@@ -7556,7 +7579,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-motion',
     title: 'No stop in an enemy AFV\'s hex it cannot hurt (D2.6)',
     description:
-      'German Movement Phase on the Vehicles in Motion test bed (T29). The PzKpfw III(Fl) drove from vK4 up to the Russian KV-1 and has now entered its hex, uL1, with MP left. The III(Fl) cannot destroy or Shock the KV-1 with an Original DR of 5 there, so Stop and End are greyed with D2.6\'s reason and it must drive on out (or Bypass the far side).',
+      'German Movement Phase on the Vehicles in Motion test bed (TB29). The PzKpfw III(Fl) drove from vK4 up to the Russian KV-1 and has now entered its hex, uL1, with MP left. The III(Fl) cannot destroy or Shock the KV-1 with an Original DR of 5 there, so Stop and End are greyed with D2.6\'s reason and it must drive on out (or Bypass the far side).',
     build(f) {
       statesSetup(f, { 'ru.KV1M41': 'uL1' }, { 'ge.pziiifl': 'vK4' });
       const turn = approachOver(f, 'uL1');
@@ -7572,7 +7595,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-motion',
     title: 'Into woods at all its MP: no ESB after it (D2.7, D2.5)',
     description:
-      'Russian Turn 1 Movement Phase on the Vehicles in Motion test bed (T29). The first T-34 M41 in uU2 has started its move, the uU3 woods straight ahead. Enter uU3 choosing "all MP": the move ends there, and the Excessive Speed Breakdown entry is greyed, "Entered at all its MP: no further movement, even by ESB (ASLRB D2.7)".',
+      'Russian Turn 1 Movement Phase on the Vehicles in Motion test bed (TB29). The first T-34 M41 in uU2 has started its move, the uU3 woods straight ahead. Enter uU3 choosing "all MP": the move ends there, and the Excessive Speed Breakdown entry is greyed, "Entered at all its MP: no further movement, even by ESB (ASLRB D2.7)".',
     build(f) {
       statesSetup(f, { 'ru.T34M41#1': 'uU2' }, {}, { 'ru.T34M41#1': 'uU3' });
       f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -7585,7 +7608,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-motion',
     title: 'Small Arms through the Marder\'s open rear (D1.22, A7.308)',
     description:
-      'Russian Turn 2 Prep Fire Phase on the Vehicles in Motion test bed (T29). The Marder III(t)H stands in vM4 facing north; in Turn 1 a Russian 4-4-7 walked up from uM1 to vM8, behind it. Right-click vM4 with the squad: its Small Arms attack the Marder through its unarmored rear Target Facing, on the ★ Vehicle line of the IFT (D1.22).',
+      'Russian Turn 2 Prep Fire Phase on the Vehicles in Motion test bed (TB29). The Marder III(t)H stands in vM4 facing north; in Turn 1 a Russian 4-4-7 walked up from uM1 to vM8, behind it. Right-click vM4 with the squad: its Small Arms attack the Marder through its unarmored rear Target Facing, on the ★ Vehicle line of the IFT (D1.22).',
     build(f) {
       statesSetup(f, { 'ru.447#3': 'uM1' }, { 'ge.mardiiih': 'vM4' }, { 'ge.mardiiih': 'vM1' });
       f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -7600,7 +7623,7 @@ DEV_FIXTURES.push({
   scenarioId: 'asl-testbed-deep-snow',
   title: 'An NKL-26 AAMG may not fire into its rear VCA (Russian Vehicle Note 47.2, D1.83)',
   description:
-    'Russian Turn 1 Prep Fire Phase on the Deep Snow test bed (T33D). The first NKL-26 stands in tK1 facing south, its rear toward the German 4-6-7 in the xK10 woods. Its AAMG may not fire into its rear VCA: the vehicle\'s "Fire MGs" at xK10 is greyed with the reason, "turn the hull first, paying Case A (Russian Vehicle Note 47.2)".',
+    'Russian Turn 1 Prep Fire Phase on the Deep Snow test bed (TB33D). The first NKL-26 stands in tK1 facing south, its rear toward the German 4-6-7 in the xK10 woods. Its AAMG may not fire into its rear VCA: the vehicle\'s "Fire MGs" at xK10 is greyed with the reason, "turn the hull first, paying Case A (Russian Vehicle Note 47.2)".',
   build(f) {
     const map = statics(f.engine.env(f.state)).map;
     winterSetup(f, { 'ge.467#2': 'xK10' }, { 'ru.NKL26#1': 'tK1' }, { 'ru.NKL26#1': nearestSpine(map.hex('tK1')!.cube, 0, map.hex('tK5')!.cube) ?? 3 });
@@ -7784,7 +7807,7 @@ DEV_FIXTURES.push({
   scenarioId: 'asl-testbed-transports',
   title: 'The SPW 251/sMG\'s "CMG: VCA Only" (D1.82, German Vehicle Note 58)',
   description:
-    'German Turn 1 Prep Fire Phase on the Transports test bed (T30). The SPW 251/sMG stands in wO8 facing north, away from the British on board x, its 2-4-7 HS aboard. Its CMG fires only within the Vehicle Covered Arc wherever the turret points: "Fire MGs" at a British hex to the south is greyed with that reason (D1.82); turning the hull (Case A) brings them into its VCA.',
+    'German Turn 1 Prep Fire Phase on the Transports test bed (TB30). The SPW 251/sMG stands in wO8 facing north, away from the British on board x, its 2-4-7 HS aboard. Its CMG fires only within the Vehicle Covered Arc wherever the turret points: "Fire MGs" at a British hex to the south is greyed with that reason (D1.82); turning the hull (Case A) brings them into its VCA.',
   build(f) {
     const map = statics(f.engine.env(f.state)).map;
     const ge = (def: string, n = 1) => f.unit('ge', def, n);
@@ -7801,7 +7824,7 @@ DEV_FIXTURES.push({
   scenarioId: 'asl-testbed-transports',
   title: 'Close Combat against a truck: -3 vs an unarmored vehicle (A11.5, D6.7)',
   description:
-    'British Close Combat Phase on the Transports test bed (T30). The German Opel truck stands alone in wQ10; a British 4-5-8 walked up beside it and advanced into its hex in the APh. Attack the truck in the Close Combat panel: the attack card shows "-3 vs unarmored vehicle" with the other vehicle DRM.',
+    'British Close Combat Phase on the Transports test bed (TB30). The German Opel truck stands alone in wQ10; a British 4-5-8 walked up beside it and advanced into its hex in the APh. Attack the truck in the Close Combat panel: the attack card shows "-3 vs unarmored vehicle" with the other vehicle DRM.',
   build(f) {
     const sq = f.unit('br', 'br.458', 4);
     transportsSetup(f, { 'ge.opel': 'wQ10' });
@@ -7829,7 +7852,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-motion-dug-in',
     title: "An Armored Cupola's CMG lays a Fire Lane (A9.22, D9.5)",
     description:
-      'Russian Turn 1 Movement Phase on the Entrenched Armor test bed (T29D). The German Armored Cupola stands in vI4 (SSR 13), its CMG manned by its Infantry crew; the Russian 4-4-7 in uI1 is about to walk up column I, the Hex Grain that runs straight to it. Move the 4-4-7 to vI10, vI9 and vI8: once it is within the CMG\'s Normal Range, the German Defensive First Fire with the cupola\'s CMG offers "Fire Lane" along that grain (an Armored Cupola\'s MG may lay one, though a Dug-In tank\'s may not; Q&A to A9.22 & D9.5).',
+      'Russian Turn 1 Movement Phase on the Entrenched Armor test bed (TB29D). The German Armored Cupola stands in vI4 (SSR 13), its CMG manned by its Infantry crew; the Russian 4-4-7 in uI1 is about to walk up column I, the Hex Grain that runs straight to it. Move the 4-4-7 to vI10, vI9 and vI8: once it is within the CMG\'s Normal Range, the German Defensive First Fire with the cupola\'s CMG offers "Fire Lane" along that grain (an Armored Cupola\'s MG may lay one, though a Dug-In tank\'s may not; Q&A to A9.22 & D9.5).',
     build(f) {
       statesSetup(f, { 'ru.447#3': 'uI1', 'am.M3MT': 'uW1' }, { 'ge.cupola.pzivh': 'vI4', 'ge.pzivh#2': 'vC4' }, { 'ge.cupola.pzivh': 'vI5' });
       f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -8044,7 +8067,7 @@ DEV_FIXTURES.push({
   scenarioId: 'asl-testbed-transports-trailer',
   title: 'A PaK 40 fires at the Churchill Crocodile\'s trailer (ASLRB C10.41)',
   description:
-    'German Turn 1 Prep Fire Phase on the T30TR test bed. The 75mm PaK 40 in w R9 has the Churchill Crocodile in x R3 in its Covered Arc, side on: its wheel lists each Vehicle Target Type shot again "· at the trailer" (+3 To Hit; only through a side Target Facing). A hit on the trailer is resolved against its own AF 6; an immobilized trailer stops the Churchill until it disconnects it (British Vehicle Note 38). A rear hull hit, or a miss by one followed by a dr of 1, strikes the trailer too.',
+    'German Turn 1 Prep Fire Phase on the TB30TR test bed. The 75mm PaK 40 in w R9 has the Churchill Crocodile in x R3 in its Covered Arc, side on: its wheel lists each Vehicle Target Type shot again "· at the trailer" (+3 To Hit; only through a side Target Facing). A hit on the trailer is resolved against its own AF 6; an immobilized trailer stops the Churchill until it disconnects it (British Vehicle Note 38). A rear hull hit, or a miss by one followed by a dr of 1, strikes the trailer too.',
   build(f) {
     const map = statics(f.engine.env(f.state)).map;
     const cube = (h: HexId) => map.hex(h)!.cube;
@@ -8057,12 +8080,12 @@ DEV_FIXTURES.push({
   },
 });
 
-// ---------------------------------------------------------------- T27T: OP tanks (ASLRB H1.46)
+// ---------------------------------------------------------------- TB27T: OP tanks (ASLRB H1.46)
 const BR_T27T: [string, string][] = [
   ['br.L91#1', 'uI4'], ['br.457#1', 'uI4'], ['br.457#2', 'uK5'], ['br.457#3', 'uM5'], ['br.447#1', 'uQ6'], ['br.447#2', 'uN6'],
 ];
 const GE_T27T: [string, string][] = [['ge.L91#1', 'vL7'], ['ge.467#1', 'vL7'], ['ge.467#2', 'vR7'], ['ge.467#3', 'vE7'], ['ge.467#4', 'vF7']];
-/** T27T's setup: the infantry where the lists put them, each OP tank where the engine sets it up by default. */
+/** TB27T's setup: the infantry where the lists put them, each OP tank where the engine sets it up by default. */
 function opTankSetup(f: FixtureBuilder) {
   const at = (side: SideId, list: [string, string][]) => Object.fromEntries(list.map(([k, hex]) => [byKey(f, side, k), hex])) as Record<PieceId, HexId>;
   f.setup('br', at('br', BR_T27T), {}, { noCz: 'all' });
@@ -8098,7 +8121,7 @@ DEV_FIXTURES.push(
 const unitsAt = (f: FixtureBuilder, side: SideId, units: Record<string, HexId>) => Object.fromEntries(Object.entries(units).map(([k, hex]) => [byKey(f, side, k), hex])) as Record<PieceId, HexId>;
 
 /**
- * T30DP: the units named ("def#n" to a hex) where given, the rest where the engine puts them; `aboard` names the Passengers of
+ * TB30DP: the units named ("def#n" to a hex) where given, the rest where the engine puts them; `aboard` names the Passengers of
  * the German SPW 251/1 and of the Russian M3A1 halftrack (set up in their vehicle's hex). Every unit unconcealed.
  */
 function paxSetup(f: FixtureBuilder, ge: Record<string, HexId>, ru: Record<string, HexId>, aboard: { ge?: string[]; ru?: string[] } = {}): void {
@@ -8113,7 +8136,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-transports-1943-pax',
     title: 'A Passenger Throws a DC from a halftrack (A23.6, D6.1)',
     description:
-      'German Turn 1 Prep Fire Phase on the T30DP test bed. The SPW 251/1 stands in w Q10 with a 4-6-7 and its DC aboard as Passengers, CE (D6.62); a Russian 4-4-7 stands in the open in x Q1, ADJACENT. Right-click x Q1: "Throw DC" offers the Passenger as thrower, its hint giving the thrower\'s own penalties for throwing from a vehicle.',
+      'German Turn 1 Prep Fire Phase on the TB30DP test bed. The SPW 251/1 stands in w Q10 with a 4-6-7 and its DC aboard as Passengers, CE (D6.62); a Russian 4-4-7 stands in the open in x Q1, ADJACENT. Right-click x Q1: "Throw DC" offers the Passenger as thrower, its hint giving the thrower\'s own penalties for throwing from a vehicle.',
     build(f) {
       paxSetup(f, { 'ge.spw2511#1': 'wQ10', 'ge.467#4': 'wQ10' }, { 'ru.447#4': 'xQ1' }, { ge: ['ge.467#4'] });
       f.until('PFPh', { turn: 1, attacker: 'ge' });
@@ -8124,7 +8147,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-transports-1943-pax',
     title: 'A leader observes for his battery from a CE halftrack (C1.6, D6.62)',
     description:
-      'German Turn 1 Prep Fire Phase on the T30DP test bed. The German 9-1 with the radio of a 100+mm battery is a Passenger of the SPW 251/1 in w Q8, its Passengers CE. Right-click the halftrack (or the 9-1): "Radio Contact" is offered, an Observer in an AFV must be CE to spot (C1.6). Button the Passengers Up in the German MPh: from the next Prep Fire Phase the call is greyed with that reason until they are CE again.',
+      'German Turn 1 Prep Fire Phase on the TB30DP test bed. The German 9-1 with the radio of a 100+mm battery is a Passenger of the SPW 251/1 in w Q8, its Passengers CE. Right-click the halftrack (or the 9-1): "Radio Contact" is offered, an Observer in an AFV must be CE to spot (C1.6). Button the Passengers Up in the German MPh: from the next Prep Fire Phase the call is greyed with that reason until they are CE again.',
     build(f) {
       paxSetup(f, { 'ge.spw2511#1': 'wQ8', 'ge.L91#1': 'wQ8' }, {}, { ge: ['ge.L91#1'] });
       f.until('PFPh', { turn: 1, attacker: 'ge' });
@@ -8135,7 +8158,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-transports-1943-pax',
     title: 'No room for the inherent BAZ: the M3A1 is full (U.S. Vehicle Note Z, D6.1)',
     description:
-      'Russian Turn 1 Prep Fire Phase on the T30DP test bed. The Lend-Lease M3A1 in x Q2 carries a 4-4-7 and a 2-3-7 as Passengers: 15 PP, all of its capacity. Its inherent BAZ "must remain inherent if the vehicle currently has no unused PP": "fire the inherent BAZ" on its wheel is greyed with that reason. Unload the half-squad in the MPh and it may take counter form in a later phase.',
+      'Russian Turn 1 Prep Fire Phase on the TB30DP test bed. The Lend-Lease M3A1 in x Q2 carries a 4-4-7 and a 2-3-7 as Passengers: 15 PP, all of its capacity. Its inherent BAZ "must remain inherent if the vehicle currently has no unused PP": "fire the inherent BAZ" on its wheel is greyed with that reason. Unload the half-squad in the MPh and it may take counter form in a later phase.',
     build(f) {
       paxSetup(f, {}, { 'am.M3A1ht#1': 'xQ2', 'ru.447#4': 'xQ2', 'ru.237h#1': 'xQ2' }, { ru: ['ru.447#4', 'ru.237h#1'] });
       f.until('PFPh', { turn: 1, attacker: 'ru' });
@@ -8144,7 +8167,7 @@ DEV_FIXTURES.push(
 );
 
 /**
- * T33DC: the Germans with the units named ("def#n" to a hex) and `wire` an open Wire counter in that hex; the Russian Cavalry
+ * TB33DC: the Germans with the units named ("def#n" to a hex) and `wire` an open Wire counter in that hex; the Russian Cavalry
  * mounted: the 4-4-7 with the DC on the first squad Horse in `dcHex`, the other on the second in `driftHex`; the rest where the
  * engine puts them. Every unit unconcealed.
  */
@@ -8161,7 +8184,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-deep-snow-cavalry',
     title: 'Cavalry at a Drift in Deep Snow: no Gallop off a plowed road; the crossing takes ALL its MF (E3.733, D2.7, E3.752)',
     description:
-      'Russian Turn 1 Movement Phase on the T33DC test bed. A mounted 4-4-7 waits in x CC5, beside the CC4-CC5 Drift, in Deep Snow with no plowed road. Start it: "Gallop" is greyed, "In Deep Snow Cavalry Gallops only across plowed road hexsides (ASLRB E3.733)". Cross into CC4: the Drift takes ALL its MF (E3.752), so its move ends there (D2.7: further movement is NA, even by a Gallop). The next MPh it moves on at its normal MF.',
+      'Russian Turn 1 Movement Phase on the TB33DC test bed. A mounted 4-4-7 waits in x CC5, beside the CC4-CC5 Drift, in Deep Snow with no plowed road. Start it: "Gallop" is greyed, "In Deep Snow Cavalry Gallops only across plowed road hexsides (ASLRB E3.733)". Cross into CC4: the Drift takes ALL its MF (E3.752), so its move ends there (D2.7: further movement is NA, even by a Gallop). The next MPh it moves on at its normal MF.',
     build(f) {
       snowCavalrySetup(f, {}, 'xK8', 'xCC5');
       f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -8172,7 +8195,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-deep-snow-cavalry',
     title: 'Cavalry may not enter Wire (B26.42)',
     description:
-      'Russian Turn 1 Movement Phase on the T33DC test bed. The German Wire counter lies open in x CC6; a mounted 4-4-7 waits beside it in x CC5. Start it: the step into CC6 is refused, "Cavalry may not enter a Wire Location (ASLRB B26.42)"; on foot it could enter (B26.4).',
+      'Russian Turn 1 Movement Phase on the TB33DC test bed. The German Wire counter lies open in x CC6; a mounted 4-4-7 waits beside it in x CC5. Start it: the step into CC6 is refused, "Cavalry may not enter a Wire Location (ASLRB B26.42)"; on foot it could enter (B26.4).',
     build(f) {
       snowCavalrySetup(f, {}, 'xK8', 'xCC5', 'xCC6');
       f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -8183,7 +8206,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-deep-snow-cavalry',
     title: 'Mounted Cavalry Throws a DC (A23.6, A13.4)',
     description:
-      'Russian Turn 1 Prep Fire Phase on the T33DC test bed. A mounted 4-4-7 with a DC stands in x K8, ADJACENT to a German 4-6-7 in the open in x K7. Right-click x K7: "Throw DC" offers the Cavalry squad as thrower, its hint giving the penalties it throws with while mounted.',
+      'Russian Turn 1 Prep Fire Phase on the TB33DC test bed. A mounted 4-4-7 with a DC stands in x K8, ADJACENT to a German 4-6-7 in the open in x K7. Right-click x K7: "Throw DC" offers the Cavalry squad as thrower, its hint giving the penalties it throws with while mounted.',
     build(f) {
       snowCavalrySetup(f, { 'ge.467#2': 'xK7' }, 'xK8', 'xCC5');
       f.until('PFPh', { turn: 1, attacker: 'ru' });
@@ -8196,7 +8219,7 @@ DEV_FIXTURES.push({
   scenarioId: 'asl-testbed-demolition-wreck',
   title: 'Flame and a Thrown DC at a wreck with enemy units in its Location (D10.1, A22, A22.6, A23.6)',
   description:
-    'Russian Turn 2 Prep Fire Phase on the T19W test bed. The PSW 234/1 in u S5 began play a wreck, not burning (SSR 6); German units stand in its Location. In the Russian Turn 1 MPh the 4-4-7 with the DC walked to u R5 and the 4-4-7 with the FT to u R4, both ADJACENT to S5; each may also make a MOL Check (SSR 5). Right-click S5: the wreck may be attacked as a vehicle by the FT, by a MOL and by a Thrown DC ("Throw DC at the wreck of PSW 234/1"), besides the plain attacks on the German units there.',
+    'Russian Turn 2 Prep Fire Phase on the TB19W test bed. The PSW 234/1 in u S5 began play a wreck, not burning (SSR 6); German units stand in its Location. In the Russian Turn 1 MPh the 4-4-7 with the DC walked to u R5 and the 4-4-7 with the FT to u R4, both ADJACENT to S5; each may also make a MOL Check (SSR 5). Right-click S5: the wreck may be attacked as a vehicle by the FT, by a MOL and by a Thrown DC ("Throw DC at the wreck of PSW 234/1"), besides the plain attacks on the German units there.',
   build(f) {
     demolitionSetup(f, { 'ru.447#4': 'uP5', 'ru.447#5': 'uP4' }, { 'ge.psw2341': 'uS5' });
     f.until('MPh', { turn: 1, attacker: 'ru' });
@@ -8211,7 +8234,7 @@ DEV_FIXTURES.push({
   scenarioId: 'asl-testbed-motion',
   title: 'The Marder III(t)H\'s CE DRM by Target Facing: +3 through its front from 1943 (D5.31, German Vehicle Note G)',
   description:
-    'Russian Turn 1 Prep Fire Phase on the Vehicles in Motion test bed (T29, June 1944). The Marder III(t)H stands CE in v T4 facing south: the Russian 4-4-7 with the MMG in u W1 sees its front Target Facing, the 4-4-7 with the LMG in u Y1 its side. Fire each MG at v T4: through the front its gunshield gives the crew +3 instead of the normal +2 CE DRM (German Vehicle Note G); through the side the normal +2 applies.',
+    'Russian Turn 1 Prep Fire Phase on the Vehicles in Motion test bed (TB29, June 1944). The Marder III(t)H stands CE in v T4 facing south: the Russian 4-4-7 with the MMG in u W1 sees its front Target Facing, the 4-4-7 with the LMG in u Y1 its side. Fire each MG at v T4: through the front its gunshield gives the crew +3 instead of the normal +2 CE DRM (German Vehicle Note G); through the side the normal +2 applies.',
   build(f) {
     statesSetup(f, { 'ru.447#1': 'uW1', 'ru.447#2': 'uY1' }, { 'ge.mardiiih': 'vT4' }, { 'ge.mardiiih': 3 }, false, ['ge.mardiiih']);
     f.until('PFPh', { turn: 1, attacker: 'ru' });
@@ -8219,7 +8242,7 @@ DEV_FIXTURES.push({
 });
 
 /**
- * T32LA: the Germans with the units named ("def#n" to a hex), the Americans likewise, each American vehicle named in `vca`
+ * TB32LA: the Germans with the units named ("def#n" to a hex), the Americans likewise, each American vehicle named in `vca`
  * turned to that VCA; the rest where the engine puts them. Every unit unconcealed.
  */
 function afvCargoSetup(f: FixtureBuilder, ge: Record<string, HexId>, am: Record<string, HexId>, vca: Record<string, number>): void {
@@ -8235,7 +8258,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-water-cargo-afv',
     title: 'An AFV of ≤ 4 tons drives aboard the LVT4; one over 4 tons may not (U.S. Vehicle Note 51)',
     description:
-      'American Turn 1 Movement Phase on the T32LA test bed. The LVT4 stands Stopped on the west bank in y H5 facing south; the 4-ton Carrier A waits in y H4 facing it, and the bare M5(a) halftrack (8.5 tons) in y H6 facing north. Make the LVT4 CE; move the Carrier into H5 and drive it aboard (30 PP of the LVT\'s capacity, ¼ of its MP + CoT + stop). The M5(a)\'s "Drive aboard" is refused: the LVT4 carries only a vehicle of ≤ 4 tons.',
+      'American Turn 1 Movement Phase on the TB32LA test bed. The LVT4 stands Stopped on the west bank in y H5 facing south; the 4-ton Carrier A waits in y H4 facing it, and the bare M5(a) halftrack (8.5 tons) in y H6 facing north. Make the LVT4 CE; move the Carrier into H5 and drive it aboard (30 PP of the LVT\'s capacity, ¼ of its MP + CoT + stop). The M5(a)\'s "Drive aboard" is refused: the LVT4 carries only a vehicle of ≤ 4 tons.',
     build(f) {
       afvCargoSetup(f, {}, { 'am.LVT4#1': 'yH5', 'br.carra#1': 'yH4', 'br.m5a#2': 'yH6' }, { 'am.LVT4#1': 3, 'br.carra#1': 3, 'br.m5a#2': 0 });
       f.until('MPh', { turn: 1, attacker: 'am' });
@@ -8246,7 +8269,7 @@ DEV_FIXTURES.push(
     scenarioId: 'asl-testbed-water-cargo-afv',
     title: 'The M5(a), armed with its optional MA and bare (British Vehicle Note I, D1.84, D5.1)',
     description:
-      'American Turn 1 Prep Fire Phase on the T32LA test bed. The first M5(a) in y J2 was set up with its optional MA, a U.S. .30-cal MMG as its 4 FP AAMG (ROF 1): it has an Inherent crew (CS# 5) and may fire it at the German 4-6-7 in y Q3, seven hexes away. The second, in y I3, has none: an unarmed vehicle with only a Driver, it has no fire to offer, no crew to Abandon it and no armament to Remove.',
+      'American Turn 1 Prep Fire Phase on the TB32LA test bed. The first M5(a) in y J2 was set up with its optional MA, a U.S. .30-cal MMG as its 4 FP AAMG (ROF 1): it has an Inherent crew (CS# 5) and may fire it at the German 4-6-7 in y Q3, seven hexes away. The second, in y I3, has none: an unarmed vehicle with only a Driver, it has no fire to offer, no crew to Abandon it and no armament to Remove.',
     build(f) {
       afvCargoSetup(f, { 'ge.467#2': 'yQ3' }, { 'br.m5a#1': 'yJ2', 'br.m5a#2': 'yI3' }, {});
       f.until('PFPh', { turn: 1, attacker: 'am' });

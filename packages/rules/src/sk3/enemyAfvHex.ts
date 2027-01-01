@@ -1,5 +1,5 @@
 import type { Piece, PieceId, QueryEnv } from '@asl/engine';
-import { defOf, statics, swHeldBy, vehiclesInHex } from '../common/pieces';
+import { defOf, ruleRef, statics, swHeldBy, vehiclesInHex } from '../common/pieces';
 import type { GunDef } from '../common/statics';
 import type { MoveState } from '../sk1/movement';
 import { mgAsOrdnance, ordnanceOf } from '../sk2/status';
@@ -104,5 +104,5 @@ export function enemyAfvStopBar(env: QueryEnv, ms: MoveState, p: Piece): string 
   if (!afvs.length) return null;
   const from = ms.from ?? null;
   if (afvs.every((t) => env.query('vehicle.killsOnFive', { vehicle: p.id, target: t.id, from }, canKillOrShockOnFive(env, p, t, from)))) return null;
-  return 'A vehicle may not stop or end its MPh in Motion in an enemy AFV\'s hex unless, from where it entered, it could destroy or Shock that AFV with an Original To Kill DR of 5 using non-depletable ammunition (SK4 3.3.2)';
+  return 'A vehicle may not stop or end its MPh in Motion in an enemy AFV\'s hex unless, from where it entered, it could destroy or Shock that AFV with an Original To Kill DR of 5 using non-depletable ammunition (' + ruleRef(env, 'SK4 3.3.2', 'ASLRB D2.6') + ')';
 }

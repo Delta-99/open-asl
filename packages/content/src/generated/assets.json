@@ -1949,6 +1949,49 @@
     },
     "am.Jeep": {
       "front": "counters/Jeep.webp"
+    },
+    "ge.pzive": {
+      "front": "counters/pzive.webp",
+      "back": "counters/pziveb.webp"
+    },
+    "ge.stgiiib": {
+      "front": "counters/stgiiib.webp",
+      "back": "counters/stgiiibb.webp"
+    },
+    "ge.nag4500": {
+      "front": "counters/nag4500.webp",
+      "back": "counters/nag4500b.webp"
+    },
+    "ge.kfz12": {
+      "front": "counters/kfz12.webp"
+    },
+    "ru.T34M40": {
+      "front": "counters/T34M40.webp",
+      "back": "counters/T34M40b.webp"
+    },
+    "ru.T43": {
+      "front": "counters/T43.webp",
+      "back": "counters/T43b.webp"
+    },
+    "ru.T70": {
+      "front": "counters/T70.webp",
+      "back": "counters/T70b.webp"
+    },
+    "ru.SU122": {
+      "front": "counters/SU122.webp",
+      "back": "counters/SU122b.webp"
+    },
+    "ru.SU152": {
+      "front": "counters/SU152.webp",
+      "back": "counters/SU152b.webp"
+    },
+    "am.M7HMC": {
+      "front": "counters/M7HMC.webp",
+      "back": "counters/M7HMCb.webp"
+    },
+    "am.M16MGMC": {
+      "front": "counters/M16MGMC.webp",
+      "back": "counters/M16MGMCb.webp"
     }
   },
   "markers": {
@@ -2201,6 +2244,7 @@
     "VBM5": "markers/VBM5.webp",
     "VBM6": "markers/VBM6.webp",
     "Vcrest": "markers/Vcrest.webp",
+    "Crest": "markers/Crest.webp",
     "HD1": "markers/HD1.webp",
     "HD2": "markers/HD2.webp",
     "HD3": "markers/HD3.webp",
@@ -2215,9 +2259,51 @@
     "DriftO3": "markers/DriftO3.webp",
     "DriftO4": "markers/DriftO4.webp",
     "DriftO5": "markers/DriftO5.webp",
-    "DriftO6": "markers/DriftO6.webp"
+    "DriftO6": "markers/DriftO6.webp",
+    "cloak-ge": "markers/cloak-ge.webp",
+    "cloak-ru": "markers/cloak-ru.webp",
+    "cloak-am": "markers/cloak-am.webp",
+    "cloak-br": "markers/cloak-br.webp",
+    "cloak-it": "markers/cloak-it.webp",
+    "cloak-al": "markers/cloak-al.webp",
+    "cloak-ja": "markers/cloak-ja.webp",
+    "Sewer": "markers/Sewer.webp"
   },
   "boards": {
+    "1": {
+      "image": "boards/1.webp",
+      "width": 1800,
+      "height": 645
+    },
+    "2": {
+      "image": "boards/2.webp",
+      "width": 1800,
+      "height": 645,
+      "hasHills": true
+    },
+    "3": {
+      "image": "boards/3.webp",
+      "width": 1800,
+      "height": 645,
+      "hasHills": true
+    },
+    "4": {
+      "image": "boards/4.webp",
+      "width": 1800,
+      "height": 645
+    },
+    "5": {
+      "image": "boards/5.webp",
+      "width": 1800,
+      "height": 645,
+      "hasHills": true
+    },
+    "22": {
+      "image": "boards/22.webp",
+      "width": 1800,
+      "height": 645,
+      "hasHills": true
+    },
     "t": {
       "image": "boards/t.webp",
       "width": 1800,

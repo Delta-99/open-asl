@@ -154,6 +154,37 @@ describe('ASLRB D14.21 requirements, D14.31 MP, ESB and Minimum Move', () => {
   });
 });
 
+describe('ASLRB D14.21, D2.3 a Bypass step is a member\'s expenditure like any other', () => {
+  it('a member may not Bypass Non-Stopped after another has Stopped this Impulse; the platoon still Stops and moves again next Player Turn', () => {
+    const { engine, state } = platoonGame({ terrain: { uE3: { terrain: 'woods' }, uD3: { terrain: 'woods' }, uF3: { terrain: 'woods' } } });
+    let s = go(engine, state, { type: 'platoon.move', platoon: 'p1' }).state;
+    for (const v of ['a', 'b', 'c']) {
+      s = go(engine, s, { type: 'platoon.act', vehicle: v }).state;
+      if (v === 'c') engine.forceDice(2, 3);
+      s = go(engine, s, { type: 'vmove.start', vehicle: v }).state;
+    }
+    // b Stops first: the others can still Stop this Impulse.
+    s = go(engine, s, { type: 'platoon.act', vehicle: 'b' }).state;
+    s = go(engine, s, { type: 'vmove.stop' }).state;
+    s = go(engine, s, { type: 'platoon.act', vehicle: 'a' }).state;
+    const ms = moveState(engine.env(s))!;
+    const bypass = engine.env(s).query('move.bypassSteps', { ms }, []);
+    expect(bypass.length).toBeGreaterThan(0);
+    // Any step Non-Stopped would leave a with another status than b at the Impulse's end: refused, the Bypass as the plain step.
+    for (const b of bypass) expect(refusal(engine, s, { type: 'move.step', to: b.to, bypass: b.bypass })).toMatch(/Stopped\/Non-Stopped status.*D14\.21/);
+    expect(engine.legalActions(s, 'ru').some((x) => x.type === 'move.step')).toBe(false);
+    s = go(engine, s, { type: 'vmove.stop' }).state;
+    s = go(engine, s, { type: 'platoon.act', vehicle: 'c' }).state;
+    s = go(engine, s, { type: 'vmove.stop' }).state;
+    s = go(engine, s, { type: 'platoon.end' }).state;
+    expect(platoonMoveState({ state: s } as never)).toBeUndefined();
+    s = playTo(engine, s, 'ru', 'MPh');
+    expect(s.turn).toBe(2);
+    expect(playerTurnLeftovers(s)).toEqual([]);
+    expect(engine.legalActions(s, 'ru').some((a) => a.type === 'platoon.move')).toBe(true);
+  });
+});
+
 describe('ASLRB D14.21 one Bog DR for the platoon, D14.22 the last member alone', () => {
   it('two members enter woods in one Impulse: one Bog DR at its end, each with its own DRM; both would bog and Random Selection bogs one; the other goes on alone this MPh', () => {
     const { engine, state } = platoonGame({ pieces: [tank('a', 'uE5'), tank('b', 'uE6')], members: ['a', 'b'], terrain: { uE4: { terrain: 'woods' }, uE5: { terrain: 'woods' } } });

@@ -37,7 +37,7 @@ function deployed(scenario: ScenarioDef, id: string, act: (f: FixtureBuilder) =>
 }
 
 describe('A2.9: Deployment at setup', () => {
-  it('T1: the Germans may deploy one of their seven squads before setup, not two; the Russians none (A25.2)', () => {
+  it('TB1: the Germans may deploy one of their seven squads before setup, not two; the Russians none (A25.2)', () => {
     const f = fixture(ASL_TESTBED_SCENARIO, 'deploy-setup');
     expect(f.decision).toMatchObject({ kind: 'setup', owner: 'ge' });
     const env = f.engine.env(f.state);
@@ -78,7 +78,7 @@ describe('A2.9: Deployment at setup', () => {
     expect(check(f, { type: 'setup.deploy', unit: f.unit('ge', 'ge.447', 1) })).toBe('10% of 7 squads, rounded up: 1, plus SSR 9 (A2.9)');
   });
 
-  it('T6: the entering group of three squads may deploy one at its offboard setup, its count not reduced by a Deployment in an earlier RPh', () => {
+  it('TB6: the entering group of three squads may deploy one at its offboard setup, its count not reduced by a Deployment in an earlier RPh', () => {
     const f = fixture(ASL_TESTBED_DEPLOY_SCENARIO, 'deploy-offboard');
     expect(f.decision).toMatchObject({ kind: 'offboardSetup', owner: 'ge' });
     const env = f.engine.env(f.state);

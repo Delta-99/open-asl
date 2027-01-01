@@ -12,6 +12,7 @@ import { ownCzNote, qmarkArt, standInNote } from '../game/cz58Entries';
 import { fortMarker } from '../panels/FortTray';
 import { identCss } from './ident';
 import { pieceLabel } from '../game/describe';
+import { vcGroupOf } from '../game/vcGroup';
 import { StunCase } from '../game/StunCase';
 import { grenadeChits, smoke58Chits } from '../game/smoke';
 import { HexArt, type ArtPlacement } from './HexArt';
@@ -427,7 +428,7 @@ export function vehicleSheet(env: QueryEnv, p: Piece, d: VehicleDef): [string, s
 const isFixedMg = (d: { kind: string; fixed?: boolean }) => d.kind === 'sw' && !!d.fixed;
 
 /** A road or similar feature of a hex, in words: `road:dirt` is a dirt road. */
-const FEATURE_NAME = { 'road:dirt': 'board.stackPeek.dirtRoad', 'road:paved': 'board.stackPeek.pavedRoad', 'road:offboard': 'board.stackPeek.road', 'woods-road': 'board.stackPeek.woodsRoad', 'orchard-road': 'board.stackPeek.orchardRoad', path: 'board.stackPeek.path' } as const satisfies Record<string, MessageKey>;
+const FEATURE_NAME = { 'road:dirt': 'board.stackPeek.dirtRoad', 'road:paved': 'board.stackPeek.pavedRoad', 'road:offboard': 'board.stackPeek.road', 'woods-road': 'board.stackPeek.woodsRoad', 'orchard-road': 'board.stackPeek.orchardRoad', path: 'board.stackPeek.path', factory: 'board.stackPeek.factory', 'factory-stairwell': 'board.stackPeek.factoryEntrance' } as const satisfies Record<string, MessageKey>;
 type FeatureName = (typeof FEATURE_NAME)[keyof typeof FEATURE_NAME];
 
 /**
@@ -784,6 +785,11 @@ export function StackPeek({ env, hex, at, bounds, placements, rotation, interact
           <span>
             {crew && <CrewPill crew={crew} />}
             {pieceLabel(env, p)}{defOf(env, p).kind === 'gun' ? ` · ${t('board.stackPeek.gun', { ident: String(gunIdent(env, p)) })}` : ''}
+            {(() => {
+              // The victory conditions' group of forces it counts for ("a unit of each company in the same building").
+              const g = vcGroupOf(env, p);
+              return g ? <span className="peek-vc-group" title={t('panels.stackInspector.vcGroupTitle', { group: g })}> · {g}</span> : null;
+            })()}
           </span>
           {st.length > 0 && <StatusLine st={st} />}
         </span>

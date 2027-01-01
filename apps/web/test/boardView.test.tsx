@@ -6,7 +6,7 @@ import { Assets, Texture } from 'pixi.js';
 import { DEMO_VEHICLES_SCENARIO, newGame } from '@asl/content';
 import * as printedArt from '../src/board/printedTankArt';
 import type { Statics } from '@asl/rules';
-import { makeEngine } from '../../../packages/rules/test/fixtures';
+import { GE_VS_BR, makeEngine } from '../../../packages/rules/test/fixtures';
 import type { BoardFx } from '../src/fx/useGameFx';
 
 /**
@@ -142,7 +142,12 @@ async function mount(props: Partial<Parameters<typeof BoardView>[0]> = {}) {
   document.body.appendChild(host);
   root = createRoot(host);
   const render = (p: Partial<Parameters<typeof BoardView>[0]>) =>
-    act(() => root!.render(<BoardView state={state} statics={statics} placements={placements} overlay={{}} onHexClick={noop} {...props} {...p} />));
+    act(() => {
+      // The board's env is the engine's over the state it draws.
+      const shown = p.state ?? props.state ?? state;
+      const env = p.env ?? (p.state || !props.env ? engine.env(shown) : props.env);
+      root!.render(<BoardView state={state} statics={statics} placements={placements} overlay={{}} onHexClick={noop} {...props} {...p} env={env} />);
+    });
   await render({});
   await settle();
   return render;
@@ -227,7 +232,8 @@ it('shows the classic TCA when the rotating marker fails to load (SK4 3.2.4)', a
     return front;
   });
   const tank = { id: 'tank', defId: 'am.M4A3', side: 'am', loc: { kind: 'hex' as const, hex: 'yM2' }, tags: { vca: 1, ca: 2 } };
-  await mount({ statics: game.engine.statics as Statics, state: { ...game.state, pieces: { tank } } });
+  const shown = { ...game.state, pieces: { tank } };
+  await mount({ statics: game.engine.statics as Statics, state: shown, env: game.engine.env(shown) });
   expect(load).toHaveBeenCalledWith(expect.stringContaining('tca-bu.svg'));
   expect(pixi.graphics.some(g => g.calls.join(',').includes('moveTo,lineTo,stroke,moveTo,lineTo,stroke,circle,fill,stroke'))).toBe(true);
 });
@@ -240,7 +246,8 @@ it('draws a turreted vehicle again after the map is rotated (SK4 3.2.4)', async 
   vi.spyOn(Assets, 'load').mockImplementation(async () => new Texture());
   // Turret turned off the hull's front: the rotating marker shows and the counter takes its turned face.
   const tank = { id: 'tank', defId: 'am.M4A3', side: 'am', loc: { kind: 'hex' as const, hex: 'yM2' }, tags: { vca: 1, ca: 2, tca: 3 } };
-  const props = { statics: game.engine.statics as Statics, state: { ...game.state, pieces: { tank } } };
+  const shown = { ...game.state, pieces: { tank } };
+  const props = { statics: game.engine.statics as Statics, state: shown, env: game.engine.env(shown) };
   const render = await mount({ ...props, rotation: 0 });
   // The first setup recorded the turret (the board's controls re-aim it on every redraw).
   expect(warn).not.toHaveBeenCalledWith('[board] setup failed', expect.anything());
@@ -291,7 +298,7 @@ describe('board art that never arrives', () => {
       const host = document.createElement('div');
       document.body.appendChild(host);
       root = createRoot(host);
-      await act(async () => root!.render(<BoardView state={state} statics={statics} placements={placements} overlay={{}} onHexClick={noop} />));
+      await act(async () => root!.render(<BoardView state={state} statics={statics} env={engine.env(state)} placements={placements} overlay={{}} onHexClick={noop} />));
       await act(async () => await vi.advanceTimersByTimeAsync(10_000));
       // The counters were drawn: their art was asked for after the board art stalled.
       expect(asked).toContain(counterImage('am.747', false)!);
@@ -309,7 +316,7 @@ describe('board art that never arrives', () => {
       }) as never);
       root = createRoot(host);
       const before = asked.length;
-      await act(async () => root!.render(<BoardView state={state} statics={statics} placements={placements} overlay={{}} onHexClick={noop} />));
+      await act(async () => root!.render(<BoardView state={state} statics={statics} env={engine.env(state)} placements={placements} overlay={{}} onHexClick={noop} />));
       await act(async () => await vi.advanceTimersByTimeAsync(1000));
       const again = asked.slice(before).filter(isBoard);
       expect(again.length).toBe(1);
@@ -379,5 +386,37 @@ describe('a handle on the map is not the hex beneath it', () => {
     fire('pointerup', at);
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(clicked).toEqual([]);
+  });
+});
+
+describe('a captured Gun on the board', () => {
+  // A side holding a Gun of a nationality it does not field (SK1 5.5) wears a captured badge. Drawing it once asked the
+  // rules engine through a hand-built env with no queries, so every redraw failed and the counters after it vanished.
+  it('is drawn with its badge, and the redraw goes through for every counter', async () => {
+    const failures: unknown[] = [];
+    const onRejection = (e: unknown) => failures.push(e);
+    process.on('unhandledRejection', onRejection);
+    const error = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => failures.push(a));
+    try {
+      const game = makeEngine({
+        scenario: GE_VS_BR,
+        pieces: [
+          { id: 'crew', def: 'br.228c', side: 'br', hex: 'yN5' },
+          // A German Gun the British crew recovered: it changed side and is captured.
+          { id: 'gun', def: 'ge.AT75L', side: 'br', heldBy: 'crew' },
+          { id: 'g1', def: 'ge.467', side: 'ge', hex: 'yP5' },
+        ],
+      });
+      const shown = game.state;
+      const render = await mount({ statics: game.engine.statics as Statics, state: shown, env: game.engine.env(shown) });
+      // A second state, as each action brings, redraws again.
+      const next = { ...shown, pieces: { ...shown.pieces } };
+      await render({ statics: game.engine.statics as Statics, state: next, env: game.engine.env(next) });
+      await settle();
+      expect(failures).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onRejection);
+      error.mockRestore();
+    }
   });
 });

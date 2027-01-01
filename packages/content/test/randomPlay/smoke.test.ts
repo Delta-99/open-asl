@@ -19,7 +19,7 @@ import { withoutSnipers } from '../snipers';
  */
 describe('SMOKE and WP in random play (ASLRB A24, A25.34)', () => {
   it(
-    'T20: weighted random play throws Smoke and WP grenades, fires ordnance Smoke and WP, and keeps every drift with its source',
+    'TB20: weighted random play throws Smoke and WP grenades, fires ordnance Smoke and WP, and keeps every drift with its source',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string, n = 1) => n && (counts[k] = (counts[k] ?? 0) + n);

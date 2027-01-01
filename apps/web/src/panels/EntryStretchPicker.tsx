@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Action, Decision, HexId, QueryEnv, SideId } from '@asl/engine';
-import { ENTRY_STRETCH_DECISION, entryStretchIllegal, entryStretchParams, statics } from '@asl/rules';
+import { ENTRY_STRETCH_DECISION, entryStretchIllegal, entryStretchIndex, entryStretchParams, statics } from '@asl/rules';
 import { hexNamer } from '../game/describe';
 import { t } from '../i18n';
 
@@ -31,7 +31,9 @@ export interface EntryStretchUi {
 export function useEntryStretchPicker({ env, decision, owner, run, plain }: Args): EntryStretchUi {
   const hexLabel = hexNamer(env);
   const choosing = owner && decision?.kind === ENTRY_STRETCH_DECISION ? decision : null;
-  const p = entryStretchParams(env);
+  // A card may give several groups a choice each: the decision names the one it asks about.
+  const index = entryStretchIndex(choosing);
+  const p = entryStretchParams(env, index);
   const [option, setOption] = useState<number | null>(null);
   useEffect(() => setOption(null), [choosing?.id]);
   const highlights = new Map<HexId, 'pick' | 'chosen'>();
@@ -51,7 +53,7 @@ export function useEntryStretchPicker({ env, decision, owner, run, plain }: Args
   };
   // A card whose choices are single hexes ("any one west edge hex") reads as a hex, not a stretch.
   const single = p.options.every((o) => o.hexes.length === 1);
-  const blocked = option === null ? t(single ? 'panels.entryStretchPicker.chooseHex' : 'panels.entryStretchPicker.chooseStretch') : plain(entryStretchIllegal(env, choosing.owner, option));
+  const blocked = option === null ? t(single ? 'panels.entryStretchPicker.chooseHex' : 'panels.entryStretchPicker.chooseStretch') : plain(entryStretchIllegal(env, choosing.owner, option, index));
   const entries = forces.map((f) => t('panels.entryStretchPicker.force', { group: f.group ?? t('panels.entryStretchPicker.reinforcements'), entry: f.setup.kind === 'enter' ? (f.setup.description ?? '') : '' })).join(' · ');
   const panel = (
     <div className="composer entry-groups">

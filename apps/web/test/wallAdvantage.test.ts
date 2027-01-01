@@ -22,7 +22,7 @@ describe('the Wall Advantage entries of a hex (ASLRB B9.32)', () => {
 });
 
 /*
- * A Drift is a hedge for Wall Advantage (ASLRB E3.752): on the T33DW bed's `deep-snow-drift-wa` fixture the German 4-6-7 in
+ * A Drift is a hedge for Wall Advantage (ASLRB E3.752): on the TB33DW bed's `deep-snow-drift-wa` fixture the German 4-6-7 in
  * the building of xDD4 beside the CC4-DD4 Drift chooses WA at the end of the Russian RPh. Its entry names the Drift, and
  * the claim has its own log line.
  */

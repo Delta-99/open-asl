@@ -6,7 +6,7 @@ import { withoutSnipers } from './snipers';
 
 /**
  * The Chapter D test beds: vehicles in motion (T29, boards v and u), transports (T30, boards w and x) and horse-drawn
- * transport (T31, boards x and t) and motorcycles and bicycles (T30M, boards x and t), with their dev fixtures, played
+ * transport (TB31, boards x and t) and motorcycles and bicycles (TB30M, boards x and t), with their dev fixtures, played
  * on the real scenarios and counters.
  */
 function load(scenario: string, fixture: string) {
@@ -25,25 +25,26 @@ const piecesOf = (s: GameState, def: string) =>
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 
 const BEDS = [
-  { id: 'asl-testbed-motion', number: 'T29', boards: ['v', 'u'], fixtures: [['motion-start', 'ge'], ['motion-russian', 'ru']] },
-  { id: 'asl-testbed-motion-dug-in', number: 'T29D', boards: ['v', 'u'], fixtures: [] },
-  { id: 'asl-testbed-motion-overrun', number: 'T29O', boards: ['v', 'u'], fixtures: [] },
-  { id: 'asl-testbed-transports', number: 'T30', boards: ['w', 'x'], fixtures: [['transports-british', 'br'], ['transports-german', 'ge'], ['transports-captured', 'ge']] },
-  { id: 'asl-testbed-transports-1943', number: 'T30D', boards: ['w', 'x'], fixtures: [['transports-1943-riders', 'ru'], ['transports-1943-entry', 'ru']] },
+  { id: 'asl-testbed-motion', number: 'TB29', boards: ['v', 'u'], fixtures: [['motion-start', 'ge'], ['motion-russian', 'ru']] },
+  { id: 'asl-testbed-motion-dug-in', number: 'TB29D', boards: ['v', 'u'], fixtures: [] },
+  { id: 'asl-testbed-motion-overrun', number: 'TB29O', boards: ['v', 'u'], fixtures: [] },
+  { id: 'asl-testbed-motion-unbog', number: 'TB29U', boards: ['v', 'u'], fixtures: [['foot-unbog', 'ge']] },
+  { id: 'asl-testbed-transports', number: 'TB30', boards: ['w', 'x'], fixtures: [['transports-british', 'br'], ['transports-german', 'ge'], ['transports-captured', 'ge']] },
+  { id: 'asl-testbed-transports-1943', number: 'TB30D', boards: ['w', 'x'], fixtures: [['transports-1943-riders', 'ru'], ['transports-1943-entry', 'ru']] },
   // Its fixture stops in the Prep Fire Phase: tested below.
-  { id: 'asl-testbed-transports-trailer', number: 'T30TR', boards: ['w', 'x'], fixtures: [] },
-  { id: 'asl-testbed-cavalry', number: 'T31', boards: ['x', 't'], fixtures: [['cavalry-wagons', 'ru'], ['cavalry-german', 'ge']] },
-  { id: 'asl-testbed-cavalry-charge', number: 'T31C', boards: ['x', 't'], fixtures: [['cavalry-charge', 'ru'], ['cavalry-mounted', 'ru']] },
-  { id: 'asl-testbed-cavalry-german', number: 'T31G', boards: ['x', 't'], fixtures: [['cavalry-gun-prevention', 'ru']] },
-  { id: 'asl-testbed-water-cargo', number: 'T32L', boards: ['y'], fixtures: [['water-lvt-cargo', 'am'], ['water-dukw-passengers', 'am']] },
+  { id: 'asl-testbed-transports-trailer', number: 'TB30TR', boards: ['w', 'x'], fixtures: [] },
+  { id: 'asl-testbed-cavalry', number: 'TB31', boards: ['x', 't'], fixtures: [['cavalry-wagons', 'ru'], ['cavalry-german', 'ge']] },
+  { id: 'asl-testbed-cavalry-charge', number: 'TB31C', boards: ['x', 't'], fixtures: [['cavalry-charge', 'ru'], ['cavalry-mounted', 'ru']] },
+  { id: 'asl-testbed-cavalry-german', number: 'TB31G', boards: ['x', 't'], fixtures: [['cavalry-gun-prevention', 'ru']] },
+  { id: 'asl-testbed-water-cargo', number: 'TB32L', boards: ['y'], fixtures: [['water-lvt-cargo', 'am'], ['water-dukw-passengers', 'am']] },
   // Its fixtures start in Turn 2: tested below.
-  { id: 'asl-testbed-cycles', number: 'T30M', boards: ['x', 't'], fixtures: [] },
-  { id: 'asl-testbed-op-tank', number: 'T27T', boards: ['v', 'u'], fixtures: [['op-tank-observer', 'ge']] },
+  { id: 'asl-testbed-cycles', number: 'TB30M', boards: ['x', 't'], fixtures: [] },
+  { id: 'asl-testbed-op-tank', number: 'TB27T', boards: ['v', 'u'], fixtures: [['op-tank-observer', 'ge']] },
   // Their fixtures stop in a Prep Fire Phase: tested in chapterDFixtures.test.ts.
-  { id: 'asl-testbed-demolition-wreck', number: 'T19W', boards: ['u'], fixtures: [] },
-  { id: 'asl-testbed-transports-1943-pax', number: 'T30DP', boards: ['w', 'x'], fixtures: [] },
-  { id: 'asl-testbed-water-cargo-afv', number: 'T32LA', boards: ['y'], fixtures: [['lvt-afv-cargo', 'am']] },
-  { id: 'asl-testbed-deep-snow-cavalry', number: 'T33DC', boards: ['x', 't'], fixtures: [['drift-gallop', 'ru'], ['wire-cavalry', 'ru']] },
+  { id: 'asl-testbed-demolition-wreck', number: 'TB19W', boards: ['u'], fixtures: [] },
+  { id: 'asl-testbed-transports-1943-pax', number: 'TB30DP', boards: ['w', 'x'], fixtures: [] },
+  { id: 'asl-testbed-water-cargo-afv', number: 'TB32LA', boards: ['y'], fixtures: [['lvt-afv-cargo', 'am']] },
+  { id: 'asl-testbed-deep-snow-cavalry', number: 'TB33DC', boards: ['x', 't'], fixtures: [['drift-gallop', 'ru'], ['wire-cavalry', 'ru']] },
 ] as const;
 
 describe('Chapter D test beds', () => {
@@ -63,7 +64,7 @@ describe('Chapter D test beds', () => {
     }
   });
 
-  it('T29 gives one PzKpfw IVH its optional AAMG (ASLRB D1.84), the other two none, and the AAMG fires as a vehicle MG', () => {
+  it('TB29 gives one PzKpfw IVH its optional AAMG (ASLRB D1.84), the other two none, and the AAMG fires as a vehicle MG', () => {
     const g = newGame(withoutSnipers(scenarioById('asl-testbed-motion')!), 'optional-aamg');
     const tanks = piecesOf(g.state, 'ge.pzivh');
     expect(tanks).toHaveLength(3);
@@ -98,7 +99,7 @@ describe('Chapter D test beds', () => {
         expect(f.state.turn).toBe(2);
       });
 
-  it('T29 motion-start: the panzer platoon on board v\'s north road', () => {
+  it('TB29 motion-start: the panzer platoon on board v\'s north road', () => {
     const { state } = load('asl-testbed-motion', 'motion-start');
     expect(piecesOf(state, 'ge.pzivh').map((p) => hexOf(state, p.id))).toEqual(['vI2', 'vJ1', 'vK2']);
     expect(hexOf(state, piecesOf(state, 'ge.stgiiig')[0]!.id)).toBe('vL1');
@@ -107,7 +108,7 @@ describe('Chapter D test beds', () => {
     expect(piecesOf(state, 'am.M3MT')).toHaveLength(1);
   });
 
-  it('T29: each side\'s 9-1 Armor Leader in its AFV, secret from the enemy; one T-34 M41 with an Inexperienced Crew (ASLRB D3.4-D3.45)', () => {
+  it('TB29: each side\'s 9-1 Armor Leader in its AFV, secret from the enemy; one T-34 M41 with an Inexperienced Crew (ASLRB D3.4-D3.45)', () => {
     const { engine, state } = load('asl-testbed-motion', 'motion-start');
     const kv = piecesOf(state, 'ru.KV1M41')[0]!.id;
     const pz = piecesOf(state, 'ge.pzivh')[0]!.id;
@@ -121,7 +122,7 @@ describe('Chapter D test beds', () => {
     expect(piecesOf(state, 'ru.ShermanIII')).toHaveLength(1);
   });
 
-  it('T29: the 45mm AT Gun starts in tow behind the ZIS-5 (ASLRB C10.1); the Germans field a SPW 251/1', () => {
+  it('TB29: the 45mm AT Gun starts in tow behind the ZIS-5 (ASLRB C10.1); the Germans field a SPW 251/1', () => {
     const { state } = load('asl-testbed-motion', 'motion-start');
     const zis = piecesOf(state, 'ru.ZIS5')[0]!;
     const gun = piecesOf(state, 'ru.AT45L')[0]!;
@@ -130,14 +131,14 @@ describe('Chapter D test beds', () => {
     expect(piecesOf(state, 'ge.spw2511')).toHaveLength(1);
   });
 
-  it('T29D adds the dig-in election and a Russian trench to T29', () => {
+  it('TB29D adds the dig-in election and a Russian trench to TB29', () => {
     const sc = scenarioById('asl-testbed-motion-dug-in')!;
     expect(sc.ssr.map((x) => x.module)).toEqual(['gyrostabilizers', 'inexperienced-crews', 'schuerzen', 'set-up-vehicle-state', 'set-up-vehicle-state', 'set-up-vehicle-state', 'set-up-vehicle-state', 'set-up-prisoners', 'set-up-vehicle-state', 'set-up-immobilized', 'dig-in', 'fortifications', 'armored-cupola']);
     const g = newGame(withoutSnipers(sc), 't29d');
     expect(g.state.result ?? null).toBeNull();
   });
 
-  it('T29O adds three Russian foxholes and one HIP Russian unit to T29 (ASLRB D7: Overrun into entrenchments and hidden units)', () => {
+  it('TB29O adds three Russian foxholes and one HIP Russian unit to TB29 (ASLRB D7: Overrun into entrenchments and hidden units)', () => {
     const base = scenarioById('asl-testbed-motion')!;
     const sc = scenarioById('asl-testbed-motion-overrun')!;
     expect(sc.ssr.slice(0, base.ssr.length)).toEqual(base.ssr);
@@ -150,7 +151,7 @@ describe('Chapter D test beds', () => {
     expect(g.state.result ?? null).toBeNull();
   });
 
-  it('T29D\'s German Armored Cupola: a PzKpfw IVH turret, AF 8 all round, small, Immobile, its Infantry crew\'s Morale (ASLRB D9.5-D9.53)', () => {
+  it('TB29D\'s German Armored Cupola: a PzKpfw IVH turret, AF 8 all round, small, Immobile, its Infantry crew\'s Morale (ASLRB D9.5-D9.53)', () => {
     const sc = scenarioById('asl-testbed-motion-dug-in')!;
     const def = staticsFor(sc).counters['ge.cupola.pzivh'] as VehicleDef;
     expect(def).toMatchObject({ kind: 'vehicle', mp: 0, targetSize: 'small', crewMorale: 8, af: { hull: { front: 8, side: 8, rear: 8 }, turret: { front: 8, side: 8, rear: 8 } }, armoredCupola: { crew: 'ge.228c' } });
@@ -164,12 +165,12 @@ describe('Chapter D test beds', () => {
     expect(Object.values(g.state.pieces).filter((p) => p.loc.kind === 'held' && p.loc.by === cupola!.id).map((p) => p.defId)).toEqual(['ge.cupola.pzivh.cmg']);
   });
 
-  it('T30 transports-german: a 4-6-7 in each SPW 251/1\'s and the SPW 251/sMG\'s hex', () => {
+  it('TB30 transports-german: a 4-6-7 in each SPW 251/1\'s and the SPW 251/sMG\'s hex', () => {
     const { state } = load('asl-testbed-transports', 'transports-german');
     for (const def of ['ge.spw2511', 'ge.spw251mg']) for (const v of piecesOf(state, def)) expect(Object.values(state.pieces).some((p) => p.defId === 'ge.467' && hexOf(state, p.id) === hexOf(state, v.id)), def).toBe(true);
   });
 
-  it('T30 transports-german: the HS starts in the SPW 251/sMG (German Note 58), Riders on the PzKpfw IVH, the 8-0 in the SPW 251/10 under BU (D6.1-D6.3, D6.62)', () => {
+  it('TB30 transports-german: the HS starts in the SPW 251/sMG (German Note 58), Riders on the PzKpfw IVH, the 8-0 in the SPW 251/10 under BU (D6.1-D6.3, D6.62)', () => {
     const { engine, state } = load('asl-testbed-transports', 'transports-german');
     const at = (def: string) => piecesOf(state, def)[0]!;
     expect(at('ge.247h').loc).toEqual({ kind: 'aboard', by: at('ge.spw251mg').id });
@@ -184,7 +185,7 @@ describe('Chapter D test beds', () => {
     expect(f.state.pieces[at('ge.247h').id]!.loc).toMatchObject({ kind: 'aboard' });
   });
 
-  it('T30 transports-captured: the SPW 250/1 Abandoned with its crew holding the Removed AAMG (SSR 2); the 9-1 the captured truck\'s Driver (SSR 3); into Turn 2', () => {
+  it('TB30 transports-captured: the SPW 250/1 Abandoned with its crew holding the Removed AAMG (SSR 2); the 9-1 the captured truck\'s Driver (SSR 3); into Turn 2', () => {
     const { engine, state } = load('asl-testbed-transports', 'transports-captured');
     const at = (def: string) => piecesOf(state, def)[0]!;
     const spw = at('ge.spw2501');
@@ -207,7 +208,7 @@ describe('Chapter D test beds', () => {
     expect(f.state.pieces[at('ge.L91').id]!.loc).toMatchObject({ kind: 'aboard', as: 'crew' });
   });
 
-  it('T30: the default German setup puts the 2-4-7 HS aboard the SPW 251/sMG (German Note 58); an overloaded or misplaced setup aboard is refused (D6.1, D6.3)', () => {
+  it('TB30: the default German setup puts the 2-4-7 HS aboard the SPW 251/sMG (German Note 58); an overloaded or misplaced setup aboard is refused (D6.1, D6.3)', () => {
     const g = newGame(withoutSnipers(scenarioById('asl-testbed-transports')!), 'setup-aboard');
     const dflt = g.engine.legalActions(g.state, 'ge').find((a) => a.type === 'setup.place') as unknown as { placements: Record<string, string>; aboard?: Record<string, { vehicle: string }> } & Record<string, unknown>;
     const [hs] = piecesOf(g.state, 'ge.247h');
@@ -228,7 +229,7 @@ describe('Chapter D test beds', () => {
     expect(why({ placements: { ...dflt.placements, [squads[0]!]: dflt.placements[opel!.id]! }, aboard: { ...dflt.aboard, [squads[0]!]: { vehicle: opel!.id, rider: true } } })).toMatch(/Riders/);
   });
 
-  it('T30: after a 4-6-7 deploys into two 2-4-7 HS at setup, every setup offered is one the validator accepts: the HS put aboard the SPW 251/sMG fits its #PP with its SW (German Note 58, D6.1, A1.31)', () => {
+  it('TB30: after a 4-6-7 deploys into two 2-4-7 HS at setup, every setup offered is one the validator accepts: the HS put aboard the SPW 251/sMG fits its #PP with its SW (German Note 58, D6.1, A1.31)', () => {
     const g = newGame(withoutSnipers(scenarioById('asl-testbed-transports')!), 'setup-aboard-deploy');
     const deploys = g.engine.legalActions(g.state, 'ge').filter((a) => a.type === 'setup.deploy');
     expect(deploys.length).toBeGreaterThan(0);
@@ -243,7 +244,7 @@ describe('Chapter D test beds', () => {
     }
   });
 
-  it('T30D transports-1943-riders: Russian Riders on the T-34s and a squad in the Lend-Lease M3A1 (D6.2, 1943)', () => {
+  it('TB30D transports-1943-riders: Russian Riders on the T-34s and a squad in the Lend-Lease M3A1 (D6.2, 1943)', () => {
     const { state } = load('asl-testbed-transports-1943', 'transports-1943-riders');
     const [t1, t2] = piecesOf(state, 'ru.T34M43');
     const [ht] = piecesOf(state, 'am.M3A1ht');
@@ -253,7 +254,7 @@ describe('Chapter D test beds', () => {
     expect(aboard(ht!.id).filter((p) => p.defId === 'ru.447')).toHaveLength(1);
   });
 
-  it('T30D note-z-bazooka: the M3A1\'s inherent BAZ in counter form, a BAZ 43 held by the halftrack and free to fire (U.S. Vehicle Note Z)', () => {
+  it('TB30D note-z-bazooka: the M3A1\'s inherent BAZ in counter form, a BAZ 43 held by the halftrack and free to fire (U.S. Vehicle Note Z)', () => {
     const { engine, state } = load('asl-testbed-transports-1943', 'note-z-bazooka');
     const [ht] = piecesOf(state, 'am.M3A1ht');
     const baz = Object.values(state.pieces).find((p) => p.loc.kind === 'held' && p.loc.by === ht!.id && p.tags['inherentForm'] === ht!.id)!;
@@ -263,7 +264,7 @@ describe('Chapter D test beds', () => {
     expect(engine.env(state).query('ordnance.weaponIllegal', { weapon: baz.id, mode: 'prep', side: 'ru' }, null)).toBeNull();
   });
 
-  it('T30TR trailer-target: the PaK 40 sees the Churchill Crocodile side on; a shot at its trailer is legal, and play goes on into the next Player Turn (ASLRB C10.41)', () => {
+  it('TB30TR trailer-target: the PaK 40 sees the Churchill Crocodile side on; a shot at its trailer is legal, and play goes on into the next Player Turn (ASLRB C10.41)', () => {
     const { engine, state } = load('asl-testbed-transports-trailer', 'trailer-target');
     expect(state).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ge' });
     const gun = piecesOf(state, 'ge.AT75L')[0]!.id;
@@ -283,7 +284,7 @@ describe('Chapter D test beds', () => {
     expect(f.state.pieces[gun]!.tags['fire']).toBeUndefined();
   });
 
-  it('T30D transports-1943-riders: the M3A1\'s AAMG is a 4 FP MA and a 2 FP secondary; its Passenger fires the secondary, the crew the MA (U.S. Vehicle Notes E, I)', () => {
+  it('TB30D transports-1943-riders: the M3A1\'s AAMG is a 4 FP MA and a 2 FP secondary; its Passenger fires the secondary, the crew the MA (U.S. Vehicle Notes E, I)', () => {
     const d = COUNTERS['am.M3A1ht'] as VehicleDef;
     expect(d.mg).toMatchObject({ aamg: 4, aamgSecondary: [2] });
     expect(d.removable?.map((r) => [r.weapon, r.sw, !!r.dm])).toEqual([['AAMG', 'HMG50', true], ['AAMG2', 'MMG', true], ['carried', 'BAZ', false]]);
@@ -298,7 +299,7 @@ describe('Chapter D test beds', () => {
     expect(why(pax.id)).toBeNull();
   });
 
-  it('T30D transports-1943-entry: the entering squad comes on as a Rider of its T-34 (D6.2, D6.3), and rides with it into the next Player Turn', () => {
+  it('TB30D transports-1943-entry: the entering squad comes on as a Rider of its T-34 (D6.2, D6.3), and rides with it into the next Player Turn', () => {
     const { engine, state } = load('asl-testbed-transports-1943', 'transports-1943-entry');
     const t3 = piecesOf(state, 'ru.T34M43').find((p) => p.loc.kind === 'offboard')!;
     const riders = Object.values(state.pieces).filter((p) => p.loc.kind === 'aboard' && p.loc.by === t3.id);
@@ -314,7 +315,7 @@ describe('Chapter D test beds', () => {
     expect(s.pieces[riders[0]!.id]!.loc).toEqual({ kind: 'aboard', by: t3.id, as: 'rider' });
   });
 
-  it('T31C cavalry-charge: a squad mounts its Horse, may Charge a German Location in LOS with the Gallop declared with it', () => {
+  it('TB31C cavalry-charge: a squad mounts its Horse, may Charge a German Location in LOS with the Gallop declared with it', () => {
     const { engine, state } = load('asl-testbed-cavalry-charge', 'cavalry-charge');
     const submit = (s: GameState, a: Record<string, unknown>) => engine.submit(s, { ...a, side: 'ru', decisionId: engine.currentDecision(s)!.id } as never).state;
     const geAnswers = (s: GameState) => {
@@ -340,7 +341,7 @@ describe('Chapter D test beds', () => {
     expect(s.pieces[horse]!.tags['cavGallop']).toBe(4);
   });
 
-  it('T31C cavalry-mounted: the Russians set up mounted (A13.1); a squad Charges at once', () => {
+  it('TB31C cavalry-mounted: the Russians set up mounted (A13.1); a squad Charges at once', () => {
     const { engine, state } = load('asl-testbed-cavalry-charge', 'cavalry-mounted');
     const mounted = Object.values(state.pieces).filter((p) => p.side === 'ru' && p.tags['cav.horse']);
     expect(mounted.map((p) => p.defId).sort()).toEqual(['ru.237h', 'ru.447', 'ru.447', 'ru.447', 'ru.447', 'ru.L81', 'ru.L91']);
@@ -350,7 +351,7 @@ describe('Chapter D test beds', () => {
     expect(engine.legalActions(s, 'ru').some((a) => a.type === 'cav.charge')).toBe(true);
   });
 
-  it('T31C setup: a unit sets up mounted only on a Horse of its setup in its own hex, within the Horse\'s capacity (A13.1, A13.32)', () => {
+  it('TB31C setup: a unit sets up mounted only on a Horse of its setup in its own hex, within the Horse\'s capacity (A13.1, A13.32)', () => {
     const { engine, state } = newGame(withoutSnipers(scenarioById('asl-testbed-cavalry-charge')!), 'mounted-setup');
     let s = state;
     while (engine.currentDecision(s)?.owner !== 'ru' || engine.currentDecision(s)?.kind !== 'setup') {
@@ -377,7 +378,7 @@ describe('Chapter D test beds', () => {
     ['cycles-bicycle-melee', 'MPh', 'ru'],
     ['cycles-deploy', 'RPh', 'ge'],
   ] as const)
-    it(`T30M ${fixture}: reaches the ${side} ${phase} of Turn 2, and play goes on into the next Player Turn with the Riders still mounted`, () => {
+    it(`TB30M ${fixture}: reaches the ${side} ${phase} of Turn 2, and play goes on into the next Player Turn with the Riders still mounted`, () => {
       const { engine, state } = load('asl-testbed-cycles', fixture);
       expect(state).toMatchObject({ phase, turn: 2, attacker: side });
       const f = new FixtureBuilder(engine, state);
@@ -396,7 +397,7 @@ describe('Chapter D test beds', () => {
       }
     });
 
-  it('T30M cycles-deploy: the mounted squad Deploys with its Riding leader; on a passed NTC its cycle becomes a HS cycle and a second HS cycle carries the other HS, both mounted, and they ride on next MPh (ASLRB D15.44)', () => {
+  it('TB30M cycles-deploy: the mounted squad Deploys with its Riding leader; on a passed NTC its cycle becomes a HS cycle and a second HS cycle carries the other HS, both mounted, and they ride on next MPh (ASLRB D15.44)', () => {
     const outcomes = new Set<boolean>();
     for (const seed of ['fixture-test', 'cycles-2', 'cycles-3', 'cycles-4', 'cycles-5', 'cycles-6']) {
       const g = newGame(withoutSnipers(scenarioById('asl-testbed-cycles')!), seed);
@@ -434,13 +435,13 @@ describe('Chapter D test beds', () => {
     expect([...outcomes].sort()).toEqual([false, true]);
   });
 
-  it('T31 cavalry-wagons: the wagons on board t\'s north road', () => {
+  it('TB31 cavalry-wagons: the wagons on board t\'s north road', () => {
     const { state } = load('asl-testbed-cavalry', 'cavalry-wagons');
     expect(piecesOf(state, 'x.wagon').map((p) => hexOf(state, p.id))).toEqual(['tL2', 'tK2']);
   });
 });
 
-describe('T29 start-state SSRs and their fixtures (D5.311, D5.341, D8.2, D8.3, D8.5, D10.1, D10.5, B13.421, C7.6)', () => {
+describe('TB29 start-state SSRs and their fixtures (D5.311, D5.341, D8.2, D8.3, D8.5, D10.1, D10.5, B13.421, C7.6)', () => {
   const vehicleAt = (s: GameState, def: string) => piecesOf(s, def)[0]!;
   it('states-crew-broken: the Marder\'s crew is broken inside it; in the RtPh it takes counter form beneath, and the next Player Turn begins', () => {
     const { engine, state } = load('asl-testbed-motion', 'states-crew-broken');
@@ -552,7 +553,7 @@ describe('T29 start-state SSRs and their fixtures (D5.311, D5.341, D8.2, D8.3, D
     expect(engine.legalActions(state, 'ge').some((a) => JSON.stringify(a).includes(w.id) && /scroung/i.test(a.type))).toBe(true);
   });
 
-  it('T27T: each OP tank carries its battery\'s radio; Radio Contact is offered to the PzKpfw IV OP in the German PFPh, and taken it is the Observer (H1.461, H1.462)', () => {
+  it('TB27T: each OP tank carries its battery\'s radio; Radio Contact is offered to the PzKpfw IV OP in the German PFPh, and taken it is the Observer (H1.461, H1.462)', () => {
     const { engine, state } = load('asl-testbed-op-tank', 'op-tank-call');
     expect(state).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ge' });
     const pz = piecesOf(state, 'ge.pzivj')[0]!;
@@ -566,14 +567,14 @@ describe('T29 start-state SSRs and their fixtures (D5.311, D5.341, D8.2, D8.3, D
     expect(s.pieces[pz.id]!.tags['fire']).toBe('prep');
   });
 
-  it('T27T: the Cromwell OP\'s MA is a 4 FP CMG with ROF 1 and no 75mm Gun; it keeps its BMG and has a 4 FP AAMG (H1.464, H1.4641)', () => {
+  it('TB27T: the Cromwell OP\'s MA is a 4 FP CMG with ROF 1 and no 75mm Gun; it keeps its BMG and has a 4 FP AAMG (H1.464, H1.4641)', () => {
     const d = staticsFor(scenarioById('asl-testbed-op-tank')!).counters['br.cromivop'] as VehicleDef;
     expect(d).toMatchObject({ kind: 'vehicle', nationality: 'br', turret: 'T', mg: { bmg: 2, cmg: 4, aamg: 4 }, maMg: { mg: 'cmg', rof: 1 } });
     expect(d.ma).toBeUndefined();
     expect(ASSETS.counters['br.cromivop']).toEqual(ASSETS.counters['br.cromiv']);
   });
 
-  it('T27T op-tank-observer: the PzKpfw IV OP\'s Observer leaves it as an 8-0 (H1.461)', () => {
+  it('TB27T op-tank-observer: the PzKpfw IV OP\'s Observer leaves it as an 8-0 (H1.461)', () => {
     const { engine, state } = load('asl-testbed-op-tank', 'op-tank-observer');
     const pz = piecesOf(state, 'ge.pzivj')[0]!;
     expect(engine.legalActions(state, 'ge').some((a) => a.type === OP_LEAVE_ACTION && a['vehicle'] === pz.id)).toBe(true);

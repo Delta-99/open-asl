@@ -41,7 +41,8 @@ import { reversing } from './reverse';
  *   hex's TEM, the LOS Hindrance up to the vertex, no wall TEM or HD (B9.42: no wall/hedge TEM from any of the three
  *   hexsides at the target vertex).
  * - D4.33: only once the crossing's Bog DR (if any) is passed: a vehicle that bogs never crosses.
- * - D4.34 (Breach) and the gully/stream exit: neither a Breach nor a gully/stream exists in the engine.
+ * - The gully/stream exit (`asl/depressions.ts`): the crossing out of the Depression hex up its bank, the same window.
+ * - D4.34 (Breach): no Breach exists in the engine.
  * - Q&A [VFTT 2 Feb 1998] to D4.3: a normal shot and an Underbelly shot by the same weapon at the same crossing, in either
  *   order. The shots a weapon has there are those of any Defensive First Fire at an expenditure: one per MP of it (A8.3).
  * TH range and Covered Arc stay the AFV's hex's (C.5C: a shot traced to a vertex keeps its target Location's range and CA).
@@ -58,17 +59,17 @@ export interface UbHitEvent {
   af: number;
 }
 
-/** The crossing open to an Underbelly Hit now: an AFV crossing a wall or bocage hexside (D4.3), its Bog DR passed (D4.33). */
+/** The crossing open to an Underbelly Hit now: an AFV crossing a wall or bocage hexside or leaving a gully/stream (D4.3), its Bog DR passed (D4.33). */
 export function underbellyCrossing(env: QueryEnv): CrossingRecord | null {
   const ms = moveState(env);
   const rec = ms?.vehicle ? crossingNow(env, ms.units[0]!) : null;
-  return rec && rec.afv && (rec.kind === 'wall' || rec.kind === 'bocage') ? rec : null;
+  return rec && rec.afv && (rec.kind === 'wall' || rec.kind === 'bocage' || rec.kind === 'depression') ? rec : null;
 }
 
 /** Why `sc` may not be an Underbelly Hit attempt (D4.3), or null. */
 export function underbellyIllegal(env: QueryEnv, sc: ShotCtx): string | null {
   const rec = underbellyCrossing(env);
-  if (!rec) return 'An Underbelly Hit is attempted only at an AFV crossing a wall or bocage hexside (ASLRB D4.3)';
+  if (!rec) return 'An Underbelly Hit is attempted only at an AFV crossing a wall or bocage hexside or leaving a gully/stream (ASLRB D4.3)';
   if (sc.mode !== 'first' && sc.mode !== 'subsequentFirst') return 'An Underbelly Hit is a Defensive First Fire shot (ASLRB D4.3)';
   if (sc.shot.targetType !== 'VTT' || sc.targetVehicle !== rec.vehicle || hexOfLoc(sc.target) !== rec.from) return 'An Underbelly Hit is aimed at the crossing AFV on the Vehicle Target Type (ASLRB D4.3)';
   if (sc.def.type === 'MG' || sc.def.type === 'MTR') return 'Only ordnance on the Vehicle Target Type or a LATW To Hit Table attempts an Underbelly Hit (ASLRB D4.3)';

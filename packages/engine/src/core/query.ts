@@ -93,6 +93,8 @@ const MAX_QUERY_DEPTH = 32;
 export class QueryPipeline {
   private byQuery = new Map<string, Contribution[]>();
   private suppressions: Suppression[] = [];
+  /** The suppressions of each contribution id, in registration order (what `run` scans for each contribution it applies). */
+  private suppressing = new Map<string, Suppression[]>();
 
   constructor(contributions: Contribution[], suppressions: Suppression[]) {
     for (const c of contributions) {
@@ -107,10 +109,22 @@ export class QueryPipeline {
       );
     }
     this.suppressions = suppressions;
+    for (const s of suppressions) {
+      const list = this.suppressing.get(s.target);
+      if (list) list.push(s);
+      else this.suppressing.set(s.target, [s]);
+    }
   }
 
   has(query: string): boolean {
     return this.byQuery.has(query);
+  }
+
+  /** The suppression that switches contribution `c` off here, if any: the first registered whose `when` holds. */
+  private suppressor<Q extends QueryName>(c: Contribution<Q>, ctx: QueryCtx<Q>, env: QueryEnv): Suppression | undefined {
+    const list = this.suppressing.get(c.id);
+    if (!list) return undefined;
+    return list.find((s) => !s.when || (s.when as Suppression<Q>['when'])!(ctx, env));
   }
 
   run<Q extends QueryName>(
@@ -128,9 +142,7 @@ export class QueryPipeline {
     let value = base;
     for (const c of list) {
       if (c.when && !c.when(ctx, env)) continue;
-      const sup = this.suppressions.find(
-        (s) => s.target === c.id && (!s.when || (s.when as Suppression<Q>['when'])!(ctx, env)),
-      );
+      const sup = this.suppressor(c, ctx, env);
       if (sup) {
         trace.push({ id: c.id, label: labelOf(c, ctx, env), ref: c.ref, before: value, after: value, suppressedBy: sup.id });
         continue;
@@ -143,6 +155,25 @@ export class QueryPipeline {
       }
     }
     return { value, trace };
+  }
+
+  /**
+   * `run`'s value alone: the same contributions, `when`s and suppressions in the same order, without the trace (its
+   * labels and `secret` flags are for `explain`, and are pure functions of the same arguments).
+   */
+  value<Q extends QueryName>(name: Q, ctx: QueryCtx<Q>, base: QueryValue<Q>, env: QueryEnv, depth: number): QueryValue<Q> {
+    if (depth > MAX_QUERY_DEPTH) {
+      throw new Error(`Query recursion too deep while evaluating "${name}"`);
+    }
+    const list = this.byQuery.get(name) as Contribution<Q>[] | undefined;
+    if (!list) return base;
+    let value = base;
+    for (const c of list) {
+      if (c.when && !c.when(ctx, env)) continue;
+      if (this.suppressing.has(c.id) && this.suppressor(c, ctx, env)) continue;
+      value = c.apply(value, ctx, env);
+    }
+    return value;
   }
 }
 

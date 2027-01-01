@@ -197,11 +197,7 @@ export const aslWoodsTbModule: RuleModule = {
           ctx.emit('sk1.move.state', { state: { ...now, vehicle: { ...now.vehicle!, stopped: true, started: false, freeStop: false } } });
           moveInternals.spendInPlace(ctx, moveState(ctx) ?? ms, cost, { halted: true });
           moveInternals.afterMfExpenditure(ctx);
-          const after = moveState(ctx);
-          if (after && ctx.state.decisions[ctx.state.decisions.length - 1]?.kind !== 'firstFire') {
-            moveInternals.finishStack(ctx);
-            moveInternals.reAskMover(ctx);
-          }
+          moveInternals.endHaltedUnlessAsked(ctx);
           return;
         }
       }

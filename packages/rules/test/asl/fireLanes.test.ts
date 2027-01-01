@@ -483,3 +483,27 @@ describe('a Fire Lane and a unit in Bypass (ASLRB A9.222, A4.3, A4.34; Q&A [K33]
     expect(r.state.pieces['mmg']!.tags['fire']).toBe('first');
   });
 });
+
+describe('A lane whose MG is lost before it is placed (ASLRB A9.22, A9.223; C2.2401)', () => {
+  it('a Gun Duel return shot that kills the MG crew after the attack leaves no lane to place, and the move goes on', () => {
+    // The T-34 moves K9 to K8; the German MMG First Fires at it declaring a lane (DR 4+6, no effect); the T-34's Gun Duel
+    // shot comes second and hits the German squad's hex (TH 1+1, a Critical Hit: 24 column, DR 2+3, KIA; the MMG's
+    // survival dr 1 destroys it). The lane's MG and crew are gone before its placement.
+    const tank: PieceSpec = { id: 't', def: 'ru.T34M43', side: 'ru', hex: 'uK9', tags: { vca: 0, ca: 0 } };
+    const { engine, state } = game([...german([tank]).filter((p) => p.id !== 'r1'), { id: 'gfar', def: 'ge.467', side: 'ge', hex: 'uY1' }], [4, 6, 1, 1, 1, 2, 3, 1, 5, 5, 5, 5, 5, 5, 5, 5]);
+    let s = act(engine, state, { type: 'vmove.start', vehicle: 't' }).state;
+    s = passAll(engine, s);
+    s = act(engine, s, { type: 'move.step', to: 'uK8' }).state;
+    expect(engine.currentDecision(s)?.kind).toBe('firstFire');
+    s = act(engine, s, { type: 'defFire', decl: { units: ['g'], sw: ['mmg'], target: 'uK8', fireLane: ['mmg'] } }).state;
+    const duel = engine.currentDecision(s);
+    expect(duel?.kind).toBe('gunDuel');
+    const shot = engine.legalActions(s, 'ru').find((a) => a.type === 'gunDuel.declare' && (a['shot'] as { target: string }).target === 'uK5');
+    expect(shot).toBeDefined();
+    const r = act(engine, s, shot!);
+    expect(r.state.pieces['mmg']?.loc.kind).toBe('eliminated');
+    expect(engine.currentDecision(r.state)?.kind).not.toBe('fireLane');
+    expect(r.events.some((e) => e.type === 'asl.fireLane.none' && (e.payload as { mg: string }).mg === 'mmg')).toBe(true);
+    expect(engine.legalActions(r.state, engine.currentDecision(r.state)!.owner).length).toBeGreaterThan(0);
+  });
+});

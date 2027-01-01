@@ -15,7 +15,8 @@ import { statics } from '../common/pieces';
  * the chart's change for the range, to 79 hexes and beyond (where the chart says NA, no To Kill is possible: the shot is
  * refused). The numbers up to 24 hexes are the Starter Kit's own (a test holds them equal). A MG, 12.7mm or ATR keeps its
  * Starter Kit row: "must be within Normal Range" (C7.31 note @), which no such weapon reaches beyond 24 hexes. HEAT and HE
- * have no Case D. The German 28LL/40LL (C7.32: always the APCR table) are not in the counter set.
+ * have no Case D. The German 28LL/40LL (C7.32: always the APCR table) are not in the counter set. Where the charts give a Gun a
+ * Basic TK# the Starter Kit table lacks or prints otherwise, the chart's is used (`chartBasic`).
  */
 
 /** The C7.31 range bands (the last open-ended): 0-1, 2, 3-6, 7-12, 13-18, 19-24, 25-30 … 73-78, 79+. */
@@ -47,10 +48,28 @@ export function caseD(ammo: 'AP' | 'APCR' | 'APDS', caliber: number, range: numb
 /** The 7-12 hex band, where Case D changes nothing: the Starter Kit cell there is the Basic TK#. */
 const BASIC_RANGE = 7;
 
+/**
+ * The Basic TK# the C7.31/C7.32 charts give where the Starter Kit table has no row for the Gun or prints another 7-12 hex
+ * cell: the British 25-pounder (the light-blue "88", C7.31) 13 and a 105mm Gun 14 firing AP; the 47L firing APCR 13 (C7.32
+ * lists it with the 45LL; the Starter Kit row, shared with the 50, has 14).
+ */
+function chartBasic(def: Pick<GunDef, 'caliber'> & Partial<Pick<GunDef, 'nationality' | 'barrel'>>, ammo: string): number | undefined {
+  const size = `${def.caliber}${def.barrel ?? ''}`;
+  if (ammo === 'AP' && size === '88' && def.nationality === 'br') return 13;
+  if (ammo === 'AP' && size === '105') return 14;
+  if (ammo === 'APCR' && size === '47L') return 13;
+  return undefined;
+}
+
 /** The full ASL TK# of a Gun's ammunition at `range` (Basic TK# plus Case D), or null when none. */
-export function fullTkNumber(tkAt: (range: number) => number | null, def: Pick<GunDef, 'type' | 'caliber'>, ammo: string, range: number): number | null {
+export function fullTkNumber(
+  tkAt: (range: number) => number | null,
+  def: Pick<GunDef, 'type' | 'caliber'> & Partial<Pick<GunDef, 'nationality' | 'barrel'>>,
+  ammo: string,
+  range: number,
+): number | null {
   if (def.type === 'MG' || def.type === 'ATR' || (ammo !== 'AP' && ammo !== 'APCR' && ammo !== 'APDS')) return tkAt(range);
-  const basic = tkAt(BASIC_RANGE);
+  const basic = chartBasic(def, ammo) ?? tkAt(BASIC_RANGE);
   if (basic === null) return null;
   const d = caseD(ammo, def.caliber, range);
   return d === null ? null : basic + d;

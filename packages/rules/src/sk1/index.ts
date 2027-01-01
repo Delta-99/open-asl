@@ -45,6 +45,7 @@ export * from './forceRules';
 export * from './losFirepower';
 export * from './areaVp';
 export * from './vpTally';
+export * from './vcKinds';
 export * from './commissar';
 export * from './terrainCost';
 export * from './embankmentRailroad';
@@ -81,3 +82,5 @@ export const sk1CoreModules: RuleModule[] = [
   scenarioModule,
 ];
 export * from './shotOdds';
+export * from './noEntryBefore';
+export * from './firstSideRoll';

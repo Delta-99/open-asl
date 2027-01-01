@@ -5,7 +5,7 @@ import { turnBoundaryCheck } from './randomPlayChecks';
 import { slow } from '../../../testing/slow';
 
 /*
- * T26 Ordnance (ASLRB C2-C6, C13) and its fixtures, built as the app builds them, on board u.
+ * TB26 Ordnance (ASLRB C2-C6, C13) and its fixtures, built as the app builds them, on board u.
  */
 type Bed = { engine: Engine; s: GameState };
 const SC = ASL_TESTBED_ORDNANCE_SCENARIO;
@@ -24,7 +24,7 @@ const hexOf = (s: GameState, id: string) => {
   return p.loc.kind === 'hex' ? p.loc.hex : p.loc.kind === 'held' ? (s.pieces[p.loc.by]!.loc as { hex: string }).hex : p.loc.kind;
 };
 
-describe('T26 Full ASL Test Bed: Ordnance', () => {
+describe('TB26 Full ASL Test Bed: Ordnance', () => {
   it('fields a Gun of every class, the LATW and Closed-, Open-Topped and non-turreted AFVs; the Americans enter wholly from offboard', () => {
     const defs = (side: string) => SC.forces.filter((f) => f.side === side).flatMap((f) => f.units.flatMap((u) => [u.def, ...(u.withSw ?? [])]));
     expect(defs('ge')).toEqual(expect.arrayContaining(['ge.AT75L', 'ge.AT50L', 'ge.INF75', 'ge.AR105', 'ge.AA20L4', 'ge.AA37L8', 'ge.MTR81s', 'ge.MTR', 'ge.PSK', 'ge.ATR', 'ge.PF', 'ge.pzivj', 'ge.psw2341', 'ge.stuh42']));
@@ -48,7 +48,7 @@ describe('T26 Full ASL Test Bed: Ordnance', () => {
   });
 });
 
-describe('T26 recoilless rifles (ASLRB C12, C11.3)', () => {
+describe('TB26 recoilless rifles (ASLRB C12, C11.3)', () => {
   it('fields the German RCL Guns and the U.S. RCL SW; a RCL is never Emplaced', () => {
     const defs = (side: string) => SC.forces.filter((f) => f.side === side).flatMap((f) => f.units.flatMap((u) => [u.def, ...(u.withSw ?? [])]));
     expect(defs('ge')).toEqual(expect.arrayContaining(['ge.RCL75s', 'ge.RCL105']));
@@ -126,7 +126,7 @@ describe('gun-duel-squad (vehicle test bed): a Gun Duel against a squad\'s fire,
   });
 });
 
-describe('T26 fixtures: moving and acquired targets', () => {
+describe('TB26 fixtures: moving and acquired targets', () => {
   it('ord-moving: on any match seed, the German DFF window opens on the M4A3 that spent two MP entering the CC10 brush; the Gun may fire, plain or credited one MP (C6.17)', () => {
     for (const seed of ['fixture-test', 'a', 'b']) {
       const g = newGame(SC, seed);
@@ -187,7 +187,7 @@ describe('T26 fixtures: moving and acquired targets', () => {
 
   it('ord-tk-results: a full ASL To Kill result came up; play goes on into the next Player Turns with every new tag cleared or lasting', () => {
     const b = build('ord-tk-results');
-    const check = turnBoundaryCheck('T26 ord-tk-results');
+    const check = turnBoundaryCheck('TB26 ord-tk-results');
     const burning = Object.values(b.s.pieces).filter((p) => p.tags['burning'] === true);
     for (const p of burning) expect(p.tags['wreck']).toBe(true);
     let s = b.s;
@@ -208,7 +208,7 @@ describe('T26 fixtures: moving and acquired targets', () => {
   });
 });
 
-describe('T26 transports (ASLRB D6.4, D6.5)', () => {
+describe('TB26 transports (ASLRB D6.4, D6.5)', () => {
   it('ord-passengers: the Opel and the HS with its LMG share F7 in the German Turn 1 MPh; the HS is offered to board, and the truck keeps 21 MP', () => {
     const b = build('ord-passengers');
     expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual(['MPh', 1, 'ge']);

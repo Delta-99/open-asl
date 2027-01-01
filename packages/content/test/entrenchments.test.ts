@@ -4,7 +4,7 @@ import { entrenchers, fortCounters, fortificationView, moveState, parseLabor, re
 import { ASL_TESTBED_SCENARIO, FixtureBuilder, fixtureActions, newGame } from '../src';
 
 /*
- * Foxholes and trenches in play on the T1 test bed (ASLRB B27, A4.8, B24.8): Entrenching in the Russian PFPh and what
+ * Foxholes and trenches in play on the TB1 test bed (ASLRB B27, A4.8, B24.8): Entrenching in the Russian PFPh and what
  * it does to the diggers across the Player Turns, the separate MF in and out of a foxhole with the German's First Fire,
  * a move along the connecting trenches, and what the other seat learns of a hidden foxhole and the unit beneath it.
  */

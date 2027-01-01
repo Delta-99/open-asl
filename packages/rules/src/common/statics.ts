@@ -351,7 +351,10 @@ export interface VehicleDef extends CounterBase {
     ammo: { he: boolean; ap: boolean };
     specialAmmo?: SpecialAmmoDef[];
     noIntensive?: boolean;
-    /** Full ASL: the most hexes it may fire to (an ATR MA's "[12]TH", ASLRB British Vehicle Note Q). */
+    /**
+     * Full ASL: the most hexes it may fire to (an ATR MA's "[12]TH", ASLRB British Vehicle Note Q); a MG MA's maximum range
+     * for To Hit purposes (A9.61; the M16 MGMC's "[16]TH", U.S. Vehicle Note 38), its IFE keeping the IFT's ranges.
+     */
     maxRange?: number;
   };
   /**
@@ -370,6 +373,11 @@ export interface VehicleDef extends CounterBase {
    * repaired, disabled and Removed on its own ("4MA&2" on the counter; ASLRB U.S. Multi-Applicable Vehicle Notes H, I).
    */
   mg: { bmg?: number; bmgFixed?: boolean; cmg?: number; aamg?: number; rmg?: number; rmgClock?: number; aamgSecondary?: number[] };
+  /**
+   * Full ASL: a vehicular MG's range where its Vehicle Note gives one other than the normal (BMG/AAMG/RMG 8, CMG 12): the SPW
+   * 251/sMG's CMG "has a range of 16 (like its infantry SW counterpart)" (German Vehicle Note 58).
+   */
+  mgRange?: Partial<Record<'bmg' | 'cmg' | 'aamg' | 'rmg', number>>;
   /** "CMG: VCA Only" (or "MG: VCA only") on the counter back: that CMG may not attack in CC (ASLRB D1.82, A11.62). */
   cmgVcaOnly?: true;
   /** The MA is one of the vehicle's MGs (the Light Tank Mk VIB prints "*CMG" with a ROF box): that MG fires with the MA's ROF. */
@@ -526,6 +534,23 @@ export interface VehicleDef extends CounterBase {
   paysNtTcaDrm?: true;
   /** "2 TK DR" on the counter back (Light Tank Mk VIB): its MA and CMG each make a To Kill DR (British Vehicle Note 1). */
   twoTkDr?: true;
+  /**
+   * "4 TK DR" on the counter back (U.S. Vehicle Note 38, the M16 MGMC): the MA makes this many To Kill DR on its column of
+   * the AP To Kill Table, "only one DR (firer's choice) is used".
+   */
+  tkDrCount?: number;
+  /**
+   * "VCA ≤ level NA" on the counter back (U.S. Multi-Applicable Vehicle Note V): "Neither the MA nor CMG may fire at a target
+   * that lies within the VCA and is also at the same or a lower level than the firer [EXC: during CC]".
+   */
+  vcaLevelNa?: true;
+  /**
+   * "CE: +1SRT" on the counter back (U.S. Vehicle Note 38): the crew's CE DRM is this much only "when being fired on through
+   * the turret's side/rear Target Facing" (ASLRB D5.31).
+   */
+  ceTurretSideRearDrm?: number;
+  /** "MA: AA" (its Multi-Applicable Vehicle Note AA): the MA has AA capability, and so its CMG (ASLRB C2.6). */
+  maAa?: true;
   /** "CE: +3F" on the counter back: a gunshield makes its CE DRM +3 against an attack through its front (U.S. Vehicle Notes). */
   ceFrontDrm?: number;
   /** "Always CE" on the counter back: it may never be BU (ASLRB D6.8 Carriers). */
@@ -770,6 +795,8 @@ export interface LosAtOptions {
   rubbled?: Record<HexId, { hex: number; art?: number }>;
   /** Full ASL: hexside obstacles to test the thread against (B9.2, B29.2). None in the Starter Kit. */
   hexsides?: HexsideObstacle[];
+  /** Only whether the LOS is clear is wanted: a blocked thread is not traced again to see if it is blocked only just (`near`). */
+  clearOnly?: boolean;
 }
 
 export interface LosResult {
@@ -818,7 +845,7 @@ export interface GameMap {
   neighbors(id: HexId): HexId[];
   distance(a: HexId, b: HexId): number;
   /** Center-dot to center-dot LOS against permanent terrain only (counters such as Smoke are rules-level). */
-  los(from: HexId, to: HexId): LosResult;
+  los(from: HexId, to: HexId, opts?: { clearOnly?: boolean }): LosResult;
   /**
    * Intervening hexes (not `from`/`to`) along the straight line between two centre dots, one entry per
    * step: two hexes where the line runs exactly along their common hexside. For counters (Smoke).
@@ -839,6 +866,13 @@ export interface GameMap {
   offboardNeighbors(id: HexId): { onboard: HexId[]; offboard: HexId[] };
   /** Hexside terrain between two adjacent hexes (walls, hedges, bocage, rowhouse walls, cliffs); none on boards t–z. */
   hexside?(a: HexId, b: HexId): { kind: 'wall' | 'hedge' | 'bocage' | 'rowhouse' | 'cliff' }[] | undefined;
+  /**
+   * The Depression hexsides of a Depression hex (ASLRB A6.3: "a hexside along which a Depression is drawn"): bit k for
+   * hexside k (`hexCorners.ts`); 0 for any other hex.
+   */
+  depressionSides?(hex: HexId): number;
+  /** The cliff hexsides of the map (ASLRB B11.1), each with its higher hex `a` and that hex's hexside `k` toward `b`. */
+  cliffSides?(): readonly { a: HexId; b: HexId; k: number }[];
   /** Every printed wall, hedge and bocage hexside of the map (ASLRB B9.1, B9.51); none on boards t–z. */
   hexsideFeatures?(): readonly { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' }[];
   /** The hexsides of a woods/building hex open to Bypass (ASLRB A4.3): bit k for hexside k (`hexCorners.ts`); 0 otherwise. */
@@ -1013,7 +1047,7 @@ export interface ScenarioDef {
    * carries its card's facts (title, dateline, designer, sides) but no forces or victory data.
    */
   status?: 'playable' | 'coming-soon';
-  /** Kept from players until ready: out of the lobby and atlas, refused by the production server (the emulator plays it). */
+  /** Kept from players: out of the lobby and atlas in production and refused by the production server; a build against the emulators lists and plays it (the test beds, a demo not ready yet). */
   devOnly?: true;
   needs?: string[];
   /** `columns` limits the playable hexrows of a board, e.g. ['A', 'V']. */
@@ -1048,11 +1082,22 @@ export interface ScenarioDef {
   ec?: Ec;
   firstSide: SideId;
   /**
+   * "Roll Die to Determine Who Moves First" (Turn Record Chart): one dr as the set-up ends, seen by both players, so each
+   * sets up without knowing who moves first (`sk1/firstSideRoll.ts`); the side it gives is then `firstSide`. Until then
+   * `firstSide` is the card's first-listed side, and nothing played may depend on it.
+   */
+  firstSideRoll?: true;
+  /**
    * `san`: the side's Sniper Activation Number (ASLRB A14.1), as the card prints it, never more than 7. In full ASL a SAN
    * of 2 or more gives the side a Sniper (A14.01, `asl/sniper.ts`); the Starter Kit has none (a card's sniper is the
    * `sniper-attack` SSR).
    */
   sides: (SideSetup & { name: string; setupFirst?: boolean; san?: number })[];
+  /**
+   * "Simultaneous Set Up" (Turn Record Chart): neither side sees where the other's units are placed until both have set up
+   * (ASLRB A2.9; online the server shows a side's placed units to the other only once the setup is over).
+   */
+  simultaneousSetup?: true;
   /** How the card names a nationality's units when it differs from the counter set's name, e.g. { al: 'Greek' }. */
   nationalityNames?: Record<string, string>;
   forces: ScenarioForce[];
@@ -1083,6 +1128,19 @@ export interface ScenarioDef {
   credit?: string;
   /** The card's victory conditions, word for word. `victory` is the engine's reading of them. */
   victoryText?: string;
+  /**
+   * "Any other result is a draw" (B): when conditions of both sides hold at game end the game is a draw (by default the first
+   * met in card order wins).
+   */
+  victoryTies?: 'draw';
+  /** "Any other result is an American victory" (I): the winner when no condition holds, whatever conditions each side has. */
+  defaultWinner?: SideId;
+  /**
+   * A combined scenario (C: "Victory is based upon satisfying the Victory Conditions of ASL Scenarios A and B"): each part is
+   * the conditions of `victory` at those indexes, judged as a scenario of its own (a win for one side or a draw); the side
+   * with more parts won wins, a draw otherwise; a side winning every part has a decisive ("double") victory.
+   */
+  victoryParts?: { label: string; of: number[]; ties?: 'draw'; defaultWinner?: SideId }[];
   /** Where and when the action takes place, as the card's dateline gives them, e.g. "Vierville, France" and "7 June 1944". */
   place?: string;
   date?: string;
@@ -1120,6 +1178,12 @@ export interface ScenarioBalance {
     /** "Change the number of buildings in the Victory Conditions to 8 instead of 9" (S26): the `atLeast` of victory condition `index`. */
     | { op: 'setVictoryAtLeast'; index: number; atLeast: number }
     | { op: 'addUnits'; force: string; def: string; count: number }
+    /**
+     * "Add one Hero to any German group" (ASLRB A15.2's hero as a balance): a force of its own that joins one of `forces`
+     * (`ScenarioForce.joinsAnyOf`): its units set up with the group the player places them with, in that group's setup
+     * step and area. `group` names it in the setup tray.
+     */
+    | { op: 'addUnitsToAnyForce'; forces: string[]; def: string; count: number; group?: string }
     /** Take `count` counters of a def out of a force (ones carrying no SW first). */
     | { op: 'removeUnits'; force: string; def: string; count: number }
     /** Replace `count` counters of one def in a force with another def (units, or the SW they carry). */
@@ -1138,6 +1202,8 @@ export interface ScenarioBalance {
     | { op: 'removeSw'; force: string; sw: string; count: number }
     /** Delete the scenario's special rule at `index` (0-based, as numbered on the card minus one). */
     | { op: 'removeSsr'; index: number }
+    /** Add a special rule ("Allow Sewer Movement by Russian units": the `sewers` module with the granted sides, ASLRB B8.1). */
+    | { op: 'addSsr'; module: string; params?: Record<string, unknown>; text?: string }
     /** Move an entering force's entry turn ("The Turn 4 reinforcements enter on Turn 3"). */
     /** `noRoll`: the force no longer rolls to enter (LMA7 balance: "the reinforcements arrive from the first turn"). */
     /** `orLater`: the force may now enter "on/after" that turn (a balance moving reinforcements earlier, on/after). */
@@ -1152,6 +1218,12 @@ export interface ScenarioBalance {
     | { op: 'patchSsr'; index: number; params: Record<string, unknown> }
     /** Merge fields into the victory condition at `index` (S31: "Delete 'and same hex fire counts triple'" → `{ tpbf: false }`). */
     | { op: 'patchVictory'; index: number; params: Record<string, unknown> }
+    /** "Increase the U.S. ELR to 4", "Lower Russian ELR to 2": the side's ELR (ASLRB A19.1). */
+    | { op: 'setElr'; side: SideId; elr: number }
+    /** "Add one Russian 8-1 armor leader to the Russian OB": an Armor Leader (ASLRB D3.4) for a force's AFV. */
+    | { op: 'addArmorLeader'; force: string; def: string }
+    /** "Replace the 9-1 armor leader with a 10-2 armor leader": one of a force's Armor Leaders exchanged. */
+    | { op: 'swapArmorLeader'; force: string; from: string; to: string }
   )[];
 }
 
@@ -1168,8 +1240,17 @@ export interface ScenarioForce {
   /**
    * "Set up last": the force is placed in a second setup decision of its side, after every side's
    * first (S16: the Free French 2nd Company sets up after the Germans, who set up after the 3rd).
+   * A number places the forces of both sides in numbered steps, lowest first, each step of a side its own decision ("Elements
+   * of the 308th Rifle Division set up first ... 389th Infantry Division set up second ... 295th Rifle Division set up
+   * last": 1, 2, 3); a force without one is in step 0, before every numbered step, and 'last' after all of them.
    */
-  setupStage?: 'last';
+  setupStage?: 'last' | number;
+  /**
+   * "Add one Hero to any German group": the forces (by id) this one joins, one of them, the player's pick. Its units set up
+   * with the group they are placed with, in that group's setup step and area: offered in the earliest of the groups'
+   * steps, and a unit left unplaced there waits for the next of them (placed by the last). `setupStage` is the earliest.
+   */
+  joinsAnyOf?: string[];
   /** Counter def id → count. */
   units: { def: string; count: number; withSw?: string[] }[];
   /**
@@ -1184,6 +1265,17 @@ export interface ScenarioForce {
   armorLeaders?: string[];
   /** Concealment counters the card gives this force (SK4 8.3: "a concealment counter provided in its OB"): one per stack set up in Concealment Terrain. */
   concealment?: number;
+  /**
+   * Full ASL: weapons of these defs the card's OB shows on their dm side ("dm HMG"): they start the scenario dismantled, the
+   * owner's option of ASLRB A9.8 taken by the card.
+   */
+  dm?: string[];
+  /**
+   * Full ASL: "The dm .50-cal HMG must set up as a Passenger in the Jeep" (SSR): the force's unpossessed weapons of `defs`
+   * start aboard its vehicle of def `vehicle` in their hex, loose in it (ASLRB D6.4: an unarmored vehicle may hold a SW with
+   * no Passenger beside it). A fixed setup only.
+   */
+  aboard?: { defs: string[]; vehicle: string };
   /** The setup instruction mandates concealment, regardless of terrain or enemy LOS (e.g. S68). */
   setupConcealed?: boolean;
   /** Setup constraint, e.g. on board in listed hexes / rows, or entering on a turn. */
@@ -1206,6 +1298,11 @@ export interface ScenarioForce {
         hexes: HexId[];
         description?: string;
         constraints?: SetupConstraint[];
+        /**
+         * Full ASL: the units set up at this building level of the listed hexes (a card's "3M2 (2nd Level)": `level: 2`;
+         * ASLRB B23.421). The Location must exist; the setup is refused anywhere else in those hexes.
+         */
+        level?: number;
         /** Vehicles of a fixed setup: their Vehicle Covered Arc (hexspine 0-5, default 0), whether they start Crew Exposed, and whether they start in Motion (SK3). */
         vca?: number;
         ce?: boolean;
@@ -1220,6 +1317,21 @@ export interface ScenarioForce {
         description?: string;
         provisional?: 'drBelowTurn' | { drAtMost: Record<number, number> } | 'ssr' | { drBelowTurnTimes: number };
         mfSpent?: number;
+        /**
+         * "Prior to German setup, the Russians must set up for entry from offmap along hexrows 5I/5Q/5Y in the order they
+         * will enter. All Russian units enter on Turn 1 on hexes 5I10/5Q10/5Y10 respectively": the force is set up offboard
+         * in the setup phase, in its side's setup step (not as its entry turn's RPh begins, ASLRB A2.51), one column behind
+         * each of `hexes`, in the order its units are placed (`SetupAction.queue`). Each unit enters only on its column's hex,
+         * only after every unit ahead of it in that column has, and with `mpPerHex` (default 1) MP/MF already expended for
+         * each unit ahead of it: the offboard road hexes it crosses (A2.51: "the standard road movement rate").
+         */
+        queue?: { mpPerHex?: number };
+        /**
+         * "German armor may delay entry one game turn and thereafter enter on any southern or eastern mapboard edge hex"
+         * (SSR): a unit that has not entered by the end of its APh on its entry turn is due again the next Player Turn (up to
+         * `turns` Game Turns late), then entering along any hex of `edges` (set up offboard there anew, ASLRB A2.51).
+         */
+        delayEntry?: { turns: number; edges: string[] };
         /** Vehicles enter "having already expended" that many MP, or half their MP allowance ('half'). */
         mpSpent?: number | 'half';
         /**
@@ -1312,7 +1424,13 @@ export type VictoryCondition =
    * the card does ("building hexes on board z") for the briefing and the map. `atEndOfTurn`: the
    * card's "win automatically at the end of Game Turn 4 if ...": judged then only, not at game end.
    */
-  | { kind: 'controlHexes'; side: SideId; hexes: HexId[]; atLeast: number; immediate?: boolean; hexesLabel?: string; atEndOfTurn?: number }
+  /**
+   * `meleeNeutral`: "A hex containing a Melee is controlled by neither player" (B): such a hex counts for nobody.
+   * `allLocations`: the card names Locations ("Control all stone building locations on board 3", D): a hex counts only
+   * when `side` Controls every building Location in it, its ground Location and each level (A26.11), not the hex alone
+   * (A26.13: Hex Control is gained at ground level only).
+   */
+  | { kind: 'controlHexes'; side: SideId; hexes: HexId[]; atLeast: number; immediate?: boolean; hexesLabel?: string; atEndOfTurn?: number; meleeNeutral?: boolean; allLocations?: boolean }
   /** `side` wins by exiting `vp` victory points off `edge`, through `hexes` of it when the card limits the stretch. */
   /** `leaderVp`: the card values every exited leader at this ("each half-squad and leader is worth 1VP"), whatever its leadership. */
   /**
@@ -1325,13 +1443,15 @@ export type VictoryCondition =
    * malfunctioned").
    */
   /** `afvVpAtLeast`: so many of the VP must come from exited AFV (S30: "at least 6 VP of which must be from exited armor"). */
-  | { kind: 'exitVp'; side: SideId; edge: string; hexes?: HexId[]; vp: number; immediate?: boolean; leaderVp?: number; afvVp?: { ma: number; noMa: number }; vehicleVp?: Record<string, number | { ma: number; noMa: number }>; afvVpAtLeast?: number }
+  /** `excludePrisoners`: "Exiting ≥ 20 VP (excluding prisoners)": the rows of prisoners exited with their Guard (A26.23) count nothing. */
+  | { kind: 'exitVp'; side: SideId; edge: string; hexes?: HexId[]; vp: number; immediate?: boolean; leaderVp?: number; afvVp?: { ma: number; noMa: number }; vehicleVp?: Record<string, number | { ma: number; noMa: number }>; afvVpAtLeast?: number; excludePrisoners?: boolean }
   /**
    * `side` wins by exiting infantry: `hsEquivalents` half-squad equivalents (a squad counts 2) and
    * `smc` leaders, through the scenario's exit rules. `perEnemyHsExit` raises the half-squad
    * requirement by that much for every enemy half-squad equivalent that has exited.
    */
-  | { kind: 'exitForce'; side: SideId; hsEquivalents: number; smc: number; perEnemyHsExit?: number; immediate?: boolean }
+  /** `from`: only units that exited from these hexes count, the enemy's too ("exited ... from Q10. For every German HS-equivalent that exits via Q10 ..."). */
+  | { kind: 'exitForce'; side: SideId; hsEquivalents: number; smc: number; perEnemyHsExit?: number; immediate?: boolean; from?: HexId[] }
   /** `side` wins at game end if no Good Order enemy unit (MMC only when `mmcOnly`) is in any of the hexes (whole buildings when `buildings`). */
   /**
    * `unbroken`: the card says "no unbroken enemy" (a unit in Melee still counts) rather than Good Order.
@@ -1339,7 +1459,8 @@ export type VictoryCondition =
    */
   /** `atMost`: "≤ 1 Good Order American MMC in any Level 1 hex" (S64 SSR 4) allows that many; none by default. */
   /** `allUnits`: any enemy unit counts, Good Order or not ("no Japanese units on/adjacent to ...", S67). */
-  | { kind: 'noGoodOrderEnemyIn'; side: SideId; hexes: HexId[]; buildings?: boolean; mmcOnly?: boolean; unbroken?: boolean; hexesLabel?: string; atMost?: number; allUnits?: boolean }
+  /** `ownPresent`: and `side` has such a unit there itself ("If only one player has an unbroken unit in the building at game end, that player is the winner", B). */
+  | { kind: 'noGoodOrderEnemyIn'; side: SideId; hexes: HexId[]; buildings?: boolean; mmcOnly?: boolean; unbroken?: boolean; hexesLabel?: string; atMost?: number; allUnits?: boolean; ownPresent?: boolean }
   /**
    * `side` wins at game end if at least `atLeast` of the `areas` hold no Good Order enemy unit (LMA7: "no Good Order German
    * unit on 3 of the 4 hills of each board": one condition per board). `areasLabel` names the areas the card's way
@@ -1359,8 +1480,12 @@ export type VictoryCondition =
    * `atEndOfPhase`: judged only as that phase of `side`'s own Player Turn ends, and never at game end (LMA5: "at the
    * end of any of his MPh"); the side wins then and there.
    */
-  | { kind: 'all'; side: SideId; of: VictoryCondition[]; immediate?: boolean; atEndOfPhase?: string }
-  | { kind: 'any'; side: SideId; of: VictoryCondition[]; immediate?: boolean; atEndOfPhase?: string }
+  /**
+   * `atEndOfPlayerTurn`: judged as each Player Turn ends, either side's ("win at the end of any Player Turn if ..."), and at
+   * game end; the side wins then and there.
+   */
+  | { kind: 'all'; side: SideId; of: VictoryCondition[]; immediate?: boolean; atEndOfPhase?: string; atEndOfPlayerTurn?: true }
+  | { kind: 'any'; side: SideId; of: VictoryCondition[]; immediate?: boolean; atEndOfPhase?: string; atEndOfPlayerTurn?: true }
   /**
    * `side` has a unit (MMC or SMC, in any state) of every group in the same building (LMA5: "a unit of each company in
    * the same building"). Each group lists the scenario forces whose units count, and names them the card's way.
@@ -1453,4 +1578,48 @@ export type VictoryCondition =
   /** `leaders`: at least that many of the counted units are leaders (S66: "including ≥ 1 leader"). */
   /** `immediate`: the card says the side wins immediately on having the VP there (judged throughout, not only at game end). */
   | { kind: 'goodOrderVp'; side: SideId; hexes: HexId[]; vp: number; hexesLabel?: string; leaders?: number; immediate?: boolean }
+  /**
+   * `side` Controls at least `margin` more of `taken` (buildings the enemy held at the start) than the enemy Controls of
+   * `held` (`side`'s own starting buildings): "Control ≥ 2 more buildings initially occupied by the Germans than they lose of
+   * their own initially-held stone buildings to German Control". `takenLabel`/`heldLabel` name the sets the card's way.
+   */
+  | { kind: 'controlSwing'; side: SideId; taken: string[]; held: string[]; margin: number; takenLabel?: string; heldLabel?: string }
+  /**
+   * `side`'s unbroken Infantry on the map outnumber the enemy's at least `ratio` to 1 ("a favorable 3:1 ratio (Russian to
+   * German) of unbroken squad-equivalents"; ASLRB A5.5: a squad is one, a HS or crew ½). `measure: 'squads'` counts squads
+   * alone ("a favorable 3:1 ratio of unbroken squads").
+   */
+  | { kind: 'squadRatio'; side: SideId; ratio: number; measure?: 'squadEquivalents' | 'squads' }
+  /**
+   * `side` has eliminated at least `margin` more CVP than it has lost ("amassing ≥ 20 CVP more than the Germans", ASLRB
+   * A26.2): the enemy's Casualty VP less its own.
+   */
+  | { kind: 'cvpLead'; side: SideId; margin: number; immediate?: boolean }
+  /**
+   * `side` has a path of contiguous road hexes from one of `from` to one of `to` (road hexsides, ASLRB B3.1) with no Good
+   * Order enemy MMC on or ADJACENT to any hex of it ("clearing a path of contiguous road hexes from the east edge of Board 2 to
+   * the west edge of Board 4 free of Good Order German MMC on/ADJACENT-to any hex of the road"). `fromLabel`/`toLabel` name
+   * the ends the card's way.
+   */
+  | { kind: 'roadPath'; side: SideId; from: HexId[]; to: HexId[]; fromLabel?: string; toLabel?: string }
+  /**
+   * `side` has exited at least `atLeast` of its AFV with a functioning MA off `edge` (through `hexes` when listed): "exiting
+   * ≥ seven AFV with functioning MA off the west edge". With `noEnemyMobileAfvIn`, only an AFV that exited in a Player Turn
+   * during which no mobile enemy AFV was on those hexes counts ("provided there are no mobile German AFV on board 2 during the
+   * Player Turn in which the Russian AFV exits"): judged as that Player Turn begins and again as the AFV exits (`boardLabel`
+   * names the area).
+   */
+  | { kind: 'exitAfv'; side: SideId; edge: string; hexes?: HexId[]; atLeast: number; immediate?: boolean; noEnemyMobileAfvIn?: HexId[]; boardLabel?: string }
+  /**
+   * `side` ends with more VP than the enemy, each side scoring `perAfv` for every enemy AFV eliminated, Immobilized or
+   * Abandoned and `perExit` for every friendly AFV with a functioning MA exited through its `exits` hexes (T2: "Both sides
+   * receive one VP for each enemy AFV eliminated/Immobilized/Abandoned. The Russians receive two VP for each friendly AFV with
+   * functioning MA exiting from 22A6 or 4A6").
+   */
+  | { kind: 'afvVpRace'; side: SideId; perAfv: number; perExit: number; exits: Partial<Record<SideId, HexId[]>> }
+  /**
+   * No Gun of `of` (its `defs`, or every one) is functioning (neither malfunctioned nor disabled) and possessed by a Good Order
+   * crew: "Provided that neither German Gun is functioning and possessed by a Good Order 2-2-8".
+   */
+  | { kind: 'gunsSilenced'; side: SideId; of: SideId; defs?: string[] }
   | { kind: 'custom'; side: SideId; module: string; params?: Record<string, unknown> };

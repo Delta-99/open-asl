@@ -170,6 +170,18 @@ export const aslVictoryModule: RuleModule = {
   summary: 'VP values of Guns and vehicles, a Recalled vehicle destroyed on the map, and the capture of Guns.',
   requires: ['sk1.scenario', 'asl.prisoners'],
   install(r) {
+    // "AFV with functioning MA" (victory conditions): a MG or FT MA reads that weapon (A26.212's reading of a working MA).
+    r.contribute({
+      id: 'asl.victory.maFunctioning',
+      query: 'vehicle.maFunctioning',
+      ref: 'ASLRB A26.212',
+      layer: 10,
+      apply(v, { unit }, env) {
+        const p = env.state.pieces[unit];
+        const d = p && vehicle(env, p);
+        return p && d ? maWorks(env, p, d) : v;
+      },
+    });
     r.contribute({
       id: 'asl.victory.vp',
       query: 'vp.casualty',

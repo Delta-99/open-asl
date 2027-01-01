@@ -1,5 +1,5 @@
 import { cubeDistance, type Action, type Ctx, type HexId, type Piece, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
-import { redactUnseenMembers } from '../sk1/known';
+import { hiddenFrom, redactUnseenMembers } from '../sk1/known';
 import { byId, statics } from '../common/pieces';
 import { noteOriginalDr } from '../common/dice';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -54,6 +54,10 @@ export const PLATOON_EVENT = {
   impulse: 'asl.platoon.impulse',
   /** One Bog/Mechanical Reliability/Stall DR for the platoon, and its Random Selection (ASLRB D14.21). */
   check: 'asl.platoon.check',
+  /** A Convoy vehicle exited the playing area as part of its Convoy (ASLRB E11.8). */
+  convoyExit: 'asl.convoy.exit',
+  /** A Convoy split at its Gaps (ASLRB E11.21): the Convoys made, lead first, and the vehicles left alone. */
+  convoySplit: 'asl.convoy.split',
 } as const;
 
 export interface PlatoonRecord {
@@ -65,6 +69,17 @@ export interface PlatoonRecord {
   gap?: true;
   /** The hex a member exited the playing area from: the others exit there or beside it (ASLRB D14.22 EX). */
   exitedVia?: HexId;
+  /**
+   * A Convoy (ASLRB E11.1), not an AFV platoon: its vehicles move by Impulses as one multi-hex stack (E11.2) with the
+   * platoon machinery, but its line, Gaps and leaving are E11's (`asl/convoy.ts`).
+   */
+  convoy?: true;
+  /** A Convoy's vehicles from its "lead" to its "rear" (ASLRB E11.1, E11.21). */
+  line?: PieceId[];
+  /** The road hex a Convoy enters the map by: "along any single road hex" (the card's SSR; ASLRB E11.7). */
+  entryHex?: HexId;
+  /** A Convoy some of whose vehicles have exited the playing area: its last vehicle is still in that Convoy (ASLRB E11.8). */
+  exited?: true;
 }
 export interface PlatoonsExt {
   next: number;
@@ -314,11 +329,128 @@ export function leavePlatoon(ctx: Ctx, vehicleId: PieceId, reason: PlatoonLeftRe
   const pl = platoonOf(ctx, vehicleId);
   if (!pl) return;
   ctx.emit(PLATOON_EVENT.left, { platoon: pl.id, vehicle: vehicleId, reason } satisfies PlatoonLeftEvent);
-  settle(ctx, { ...pl, members: pl.members.filter((m) => m !== vehicleId) });
+  // A Convoy vehicle eliminated, Immobilized or leaving is a Gap in its line wherever the others stand (ASLRB E11.21).
+  if (pl.convoy) settleConvoy(ctx, { ...pl, members: pl.members.filter((m) => m !== vehicleId) }, reason === 'exited' ? null : vehicleId);
+  else settle(ctx, { ...pl, members: pl.members.filter((m) => m !== vehicleId) });
+}
+
+/** A Convoy's line, lead first (ASLRB E11.1): its `line` order, members only. */
+export const convoyLine = (pl: PlatoonRecord): PieceId[] => (pl.line ?? pl.members).filter((m) => pl.members.includes(m));
+
+/**
+ * A Convoy's line cut at each Gap (ASLRB E11.1, E11.21): two vehicles next to each other in the line more than one hex
+ * apart (each in the hex of, or adjacent to, the next; an offboard vehicle by its offboard hex). `at`: places in place of
+ * where they stand.
+ */
+export function convoySegments(env: QueryEnv, line: readonly PieceId[], at: Record<PieceId, HexId | null> = {}): PieceId[][] {
+  const map = statics(env).map;
+  const cube = (h: HexId | null | undefined) => (h ? (map.hex(h) ?? map.offboardHex(h))?.cube : undefined);
+  const where = (id: PieceId) => (id in at ? at[id] : env.state.pieces[id] ? standing(env, env.state.pieces[id]!) : null);
+  const out: PieceId[][] = [];
+  let cur: PieceId[] = [];
+  for (const id of line) {
+    const prev = cur[cur.length - 1];
+    if (prev) {
+      const a = cube(where(prev));
+      const b = cube(where(id));
+      if (!a || !b || cubeDistance(a, b) > 1) {
+        out.push(cur);
+        cur = [];
+      }
+    }
+    cur.push(id);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/**
+ * A Convoy that lost a vehicle (`gap`), or whose line a move broke (judged between Impulses): each part of its line between
+ * Gaps is a Convoy of its own, the "lead" part keeping the record (ASLRB E11.21); a part of one vehicle is no Convoy (E11.1,
+ * E11.255) [EXC: the last vehicle of a Convoy whose others exited stays in it, E11.8]. Splits are told (`asl.convoy.split`).
+ */
+export function settleConvoy(ctx: Ctx, pl: PlatoonRecord, gap?: PieceId | null) {
+  const ext = platoonsExt(ctx);
+  const { [pl.id]: _old, ...rest } = ext.list;
+  const raw = pl.line ?? pl.members;
+  const cut = gap ? raw.indexOf(gap) : -1;
+  const keep = (l: readonly PieceId[]) => l.filter((m) => pl.members.includes(m));
+  // At a vehicle lost or leaving, the line is cut there only: where the others stand mid-Impulse is no Gap yet (the Impulse's
+  // end judges that, `platoonMove`).
+  // An exit (`null`) is no Gap: the rest of the line follows it off.
+  const parts = gap === null ? [convoyLine(pl)].filter((l) => l.length) : cut >= 0 ? [keep(raw.slice(0, cut)), keep(raw.slice(cut + 1))].filter((l) => l.length) : convoySegments(ctx, convoyLine(pl));
+  let next = ext.next;
+  const list: Record<string, PlatoonRecord> = { ...rest };
+  const made: { platoon: string; line: PieceId[] }[] = [];
+  const alone: PieceId[] = [];
+  parts.forEach((line, i) => {
+    if (line.length < 2 && !(parts.length === 1 && pl.exited)) {
+      alone.push(...line);
+      return;
+    }
+    // The lead part keeps the record; a part behind a Gap is a new Convoy (the rear one moves after it, E11.21).
+    const id = i === 0 ? pl.id : `P${next++}`;
+    // A new Convoy keeps the entry hex of its parent (E11.7); only the lead part is the one some of whose vehicles exited.
+    const rec: PlatoonRecord = { ...pl, id, members: [...line].sort(), line };
+    if (made.length) delete rec.exited;
+    list[id] = rec;
+    made.push({ platoon: id, line });
+  });
+  saveExt(ctx, { next, list });
+  if (parts.length > 1 || alone.length) ctx.emit(PLATOON_EVENT.convoySplit, { platoon: pl.id, convoys: made, alone });
+  if (!made.some((m) => m.platoon === pl.id)) ctx.emit(PLATOON_EVENT.dissolved, { platoon: pl.id, members: alone, reason: 'alone' } satisfies PlatoonDissolvedEvent);
+}
+
+/**
+ * A Convoy's vehicles moved in parts (some, none or all of a Convoy entering this Turn; those that cannot move left behind):
+ * `moving` keeps the record (`pl.id`), each other part of the line is a Convoy of its own, or no Convoy if one vehicle
+ * (ASLRB E11.1, E11.21).
+ */
+export function splitConvoyFor(ctx: Ctx, id: string, moving: readonly PieceId[]) {
+  const pl = platoonsExt(ctx).list[id];
+  if (!pl?.convoy) return;
+  const line = convoyLine(pl);
+  const parts: PieceId[][] = [];
+  let cur: PieceId[] = [];
+  let inMoving: boolean | null = null;
+  for (const m of line) {
+    const mv = moving.includes(m);
+    if (inMoving !== null && mv !== inMoving) {
+      parts.push(cur);
+      cur = [];
+    }
+    inMoving = mv;
+    cur.push(m);
+  }
+  if (cur.length) parts.push(cur);
+  if (parts.length < 2) return;
+  const ext = platoonsExt(ctx);
+  let next = ext.next;
+  const list = { ...ext.list };
+  const made: { platoon: string; line: PieceId[] }[] = [];
+  const alone: PieceId[] = [];
+  for (const part of parts) {
+    const own = part.every((m) => moving.includes(m));
+    if (!own && part.length < 2) {
+      alone.push(...part);
+      continue;
+    }
+    const pid = own ? pl.id : `P${next++}`;
+    const rec: PlatoonRecord = { ...pl, id: pid, members: [...part].sort(), line: part };
+    if (!own) delete rec.exited;
+    list[pid] = rec;
+    made.push({ platoon: pid, line: part });
+  }
+  saveExt(ctx, { next, list });
+  ctx.emit(PLATOON_EVENT.convoySplit, { platoon: pl.id, convoys: made, alone });
 }
 
 /** Put platoon `pl` (its members already pruned) back, or end it. */
 function settle(ctx: Ctx, pl: PlatoonRecord) {
+  if (pl.convoy) {
+    settleConvoy(ctx, pl);
+    return;
+  }
   const ext = platoonsExt(ctx);
   const { [pl.id]: _old, ...rest } = ext.list;
   const ownMph = ctx.state.phase === 'MPh' && ctx.state.attacker === pl.side;
@@ -398,6 +530,24 @@ function radiolessCheck(ctx: Ctx, id: PieceId): boolean {
 const firingVehicles = (env: QueryEnv, ids: PieceId[]): Piece[] =>
   ids.map((id) => env.state.pieces[id]).flatMap((p) => (p ? [vehicleOfPart(env, p)].filter((v): v is Piece => !!v) : []));
 
+/** `PLATOONS_EXT` for `viewer`: the other side's records cut to the members he sees, those with none left out. */
+export function redactPlatoonRecords(ext: PlatoonsExt, viewer: SideId | null, env: QueryEnv): PlatoonsExt {
+  const theirs = Object.values(ext.list).filter((r) => r.side !== viewer);
+  if (!theirs.length) return ext;
+  const hidden = hiddenFrom(env, env.state, viewer);
+  const list: Record<string, PlatoonRecord> = {};
+  for (const [id, rec] of Object.entries(ext.list)) {
+    if (rec.side === viewer) {
+      list[id] = rec;
+      continue;
+    }
+    const members = rec.members.filter((m) => !hidden.has(m));
+    if (!members.length) continue;
+    list[id] = members.length === rec.members.length ? rec : { ...rec, members, ...(rec.line ? { line: rec.line.filter((m) => !hidden.has(m)) } : {}) };
+  }
+  return { ...ext, list };
+}
+
 export const aslPlatoonsModule: RuleModule = {
   id: 'asl.platoons',
   ref: 'ASLRB D14.1, D14.2, D14.22-D14.24',
@@ -414,9 +564,14 @@ export const aslPlatoonsModule: RuleModule = {
     r.event<PlatoonLeftEvent>({ type: PLATOON_EVENT.left, apply() {} });
     r.event<PlatoonDissolvedEvent>({ type: PLATOON_EVENT.dissolved, apply() {} });
     r.event<PlatoonNtcEvent>({ type: PLATOON_EVENT.ntc, apply() {} });
+    r.event<{ platoon: string; vehicle: PieceId; edge: string | null }>({ type: PLATOON_EVENT.convoyExit, apply() {} });
+    r.event<{ platoon: string; convoys: { platoon: string; line: PieceId[] }[]; alone: PieceId[] }>({ type: PLATOON_EVENT.convoySplit, apply() {} });
     // A platoon formed, left or ended is told to the other side with the members he sees (a member beneath a stack he may
     // not inspect, A12.16, or under a "?", A12.1, left out); a line about one unseen AFV alone is not told.
     r.redact({ id: 'asl.platoons.redact', events: [PLATOON_EVENT.formed, PLATOON_EVENT.left, PLATOON_EVENT.dissolved, PLATOON_EVENT.ntc], redactEvent: redactUnseenMembers });
+    // The records as the other side may read them: only the members he sees, and no record of which he sees none (a
+    // Convoy waiting offboard to enter, a platoon whose AFV are all concealed or out of view, A12.1): nothing of it is told.
+    r.redact({ id: 'asl.platoons.redactExt', ext: PLATOONS_EXT, redactExt: (slice, viewer, env) => redactPlatoonRecords(slice as PlatoonsExt, viewer, env) });
 
     // ---------------------------------------------------------------- forming at setup (D14.2, D14.212)
     r.contribute({
@@ -528,6 +683,11 @@ export const aslPlatoonsModule: RuleModule = {
         for (const pl of Object.values(ext.list).sort((a, b) => (a.id < b.id ? -1 : 1))) {
           const out = pl.members.map((m) => [m, memberFit(ctx, ctx.state.pieces[m])] as const).filter(([, why]) => why);
           if (!out.length) continue;
+          // A Convoy: each one lost is a Gap in its line (ASLRB E11.21).
+          if (pl.convoy) {
+            for (const [m, why] of out) leavePlatoon(ctx, m, why!);
+            continue;
+          }
           for (const [m, why] of out) ctx.emit(PLATOON_EVENT.left, { platoon: pl.id, vehicle: m, reason: why! } satisfies PlatoonLeftEvent);
           settle(ctx, { ...pl, members: pl.members.filter((m) => !out.some(([o]) => o === m)) });
         }
@@ -538,6 +698,16 @@ export const aslPlatoonsModule: RuleModule = {
       const gone = ms.units.filter((u) => platoonOf(ctx, u));
       for (const u of gone) {
         const pl = platoonOf(ctx, u)!;
+        // A Convoy's vehicles exit one by one along its road, no D14.22 EX hex (ASLRB E11.8: `asl/convoy.ts` counts them).
+        if (pl.convoy) {
+          const map = statics(ctx).map;
+          const edge = (['N', 'E', 'S', 'W'] as const).find((e) => map.offboard(e).some((o) => o.id === to)) ?? null;
+          ctx.emit(PLATOON_EVENT.convoyExit, { platoon: pl.id, vehicle: u, edge });
+          const ext = platoonsExt(ctx);
+          saveExt(ctx, { ...ext, list: { ...ext.list, [pl.id]: { ...pl, exited: true } } });
+          leavePlatoon(ctx, u, 'exited');
+          continue;
+        }
         const via = ms.hex && statics(ctx).map.hex(ms.hex) ? ms.hex : pl.exitedVia;
         const ext = platoonsExt(ctx);
         saveExt(ctx, { ...ext, list: { ...ext.list, [pl.id]: { ...pl, ...(via ? { exitedVia: via } : {}) } } });
@@ -553,6 +723,14 @@ export const aslPlatoonsModule: RuleModule = {
       handler(ctx, ev) {
         if (ev.payload.phase === 'MPh') {
           for (const pl of platoonsOf(ctx, ev.payload.attacker)) {
+            // The last vehicle of a Convoy whose others exited is a lone vehicle once its MPh is over (ASLRB E11.1, E11.255).
+            if (pl.convoy && pl.members.length < 2) {
+              const ext = platoonsExt(ctx);
+              const { [pl.id]: _gone, ...rest } = ext.list;
+              saveExt(ctx, { ...ext, list: rest });
+              ctx.emit(PLATOON_EVENT.dissolved, { platoon: pl.id, members: pl.members, reason: 'alone' } satisfies PlatoonDissolvedEvent);
+              continue;
+            }
             if (!pl.gap) continue;
             const ext = platoonsExt(ctx);
             const { [pl.id]: _old, ...rest } = ext.list;

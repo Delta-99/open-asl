@@ -19,7 +19,7 @@ import { withoutSnipers } from '../snipers';
  */
 describe('Thrown and Set Demolition Charges in random play (ASLRB A23.6, A23.7)', () => {
   it(
-    'T19: weighted random play Throws, Sets and detonates DC, clears and finds Set DC, and keeps every Set DC with its record',
+    'TB19: weighted random play Throws, Sets and detonates DC, clears and finds Set DC, and keeps every Set DC with its record',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string, n = 1) => n && (counts[k] = (counts[k] ?? 0) + n);

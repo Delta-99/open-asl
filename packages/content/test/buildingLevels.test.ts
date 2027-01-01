@@ -23,6 +23,7 @@ describe('building levels table (ASLRB B23.21–23)', () => {
 
   it('a building is a Two Story House exactly when it is multi-hex (no stairwell is drawn on boards t–z)', () => {
     for (const [board, table] of Object.entries(BUILDING_LEVELS)) {
+      if (/^\d+$/.test(board)) continue;
       for (const [id, b] of Object.entries(table)) {
         expect(b.kind, `${board} ${id}`).toBe(b.hexes.length > 1 ? 'two' : 'single');
         expect(b.stairwells, id).toBeUndefined();
@@ -49,6 +50,30 @@ describe('building levels table (ASLRB B23.21–23)', () => {
     expect(upper('n')).toEqual([]);
     expect(upper('o')).toEqual([]);
     for (const board of ['m', 'n', 'o']) for (const b of Object.values(BUILDING_LEVELS[board] ?? {})) expect(b.note, board).toBeUndefined();
+  });
+
+  it('boards 1–5 and 22: a building with a stairwell symbol is a Multi-Story Building, else multi-hex is a Two Story House (B23.21–23)', () => {
+    for (const board of ['1', '2', '3', '4', '5', '22']) {
+      for (const [id, b] of Object.entries(BUILDING_LEVELS[board] ?? {})) {
+        expect(b.kind, id).toBe(b.stairwells?.length ? 'multi' : b.hexes.length > 1 ? 'two' : 'single');
+        for (const s of b.stairwells ?? []) expect(b.hexes, id).toContain(s);
+      }
+    }
+    const map = buildMap([{ board: '1', x: 0, y: 0 }]);
+    // B23.21's Single Story House, B23.22's Two Story House, B23.23's Multi-Story Building (its stairwell in U3).
+    expect(map.hex('1D4')?.building).toBeUndefined();
+    expect(map.hex('1F1')?.building).toEqual({ upper: 1, stairwell: 'inherent' });
+    expect(map.hex('1G1')?.obstacleHeight).toBe(1.5);
+    expect(map.hex('1U3')?.building).toEqual({ upper: 2, stairwell: 'printed' });
+    expect(map.hex('1T2')?.building).toEqual({ upper: 2 });
+    expect(map.hex('1T2')?.obstacleHeight).toBe(2.5);
+    // B23.421's 1X3 and W4: one nine-hex Multi-Story Building, its stairwells in X3 and X5.
+    const x3 = BUILDING_LEVELS['1']![map.hex('1X3')!.buildingId!]!;
+    expect([...x3.hexes].sort()).toEqual(['1W4', '1W5', '1X2', '1X3', '1X4', '1X5', '1Y3', '1Y4', '1Y5']);
+    expect(x3.stairwells).toEqual(['1X3', '1X5']);
+    expect(Object.values(BUILDING_LEVELS['22']!).filter((b) => b.kind === 'multi').map((b) => b.stairwells)).toEqual([['22F4', '22G6', '22H4'], ['22W8']]);
+    expect(Object.values(BUILDING_LEVELS['3']!).filter((b) => b.kind === 'multi').map((b) => b.hexes)).toEqual([['3M2', '3N1', '3N2']]);
+    for (const board of ['2', '4', '5']) expect(Object.values(BUILDING_LEVELS[board]!).some((b) => b.kind === 'multi'), board).toBe(false);
   });
 
   it('full ASL: a Two Story House hex has level 1; the Starter Kit keeps every hex at ground level', () => {

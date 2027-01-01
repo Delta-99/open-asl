@@ -125,8 +125,8 @@ export { BYPASS_CZ, aslBypassModule, bypassable, bypassCorners, bypassTargets, p
 export { aslFieldPromotionModule } from './fieldPromotion';
 export { aslEntrenchmentsModule, ENTRENCH_EXT, entrenchedVehiclesAt, isEntrenchedVehicle, ENTRENCH_KINDS, beneathIllegal, connectedTrenches, entrenchDirectorIllegal, entrenchDrm, entrenchHexIllegal, entrenchLabor, entrenchIllegal, entrenchUnitIllegal, entrenchedAt, entrenchers, entrenchmentKnownTo, entrenchmentMf, entrenchmentMoveIllegal, entrenchmentName, entrenchmentRoom, isEntrenched, stackEntrenchment, type EntKind, type EntrenchAction, type EntrenchAttempt, type EntrenchmentMoveAction } from './entrenchments';
 export { aslLaborModule, isTi, laborLoc, tiIllegal, tiUnits } from './labor';
-export { aslFireModule, BLAZE_ESCAPE_DECISION, FIRE_EXT, FIRE_PROC, blazeAt, blazeLocations, blazeSmokeLevels, inBlazeSmoke, burnable, clearanceDrm, clearers, directlyAttached, escapeDestinations, extinguishIllegal, fireAt, fireLocations, fireNumbers, fireState, fireView, flamesAt, forfeitControl, isAblaze, kindleIllegal, kindlers, kindlingDrm, laborTag, parseLabor, placeBlaze, placeFlame, removeFlames, spreadDrm, spreadTargets, type BlazeRecord, type FireLoc, type FireSource, type FlameRecord, type KindleAction, type KindleAttempt, type KindleMolFn, type TryFlameFn, type TryFlameOpts } from './fire';
-export { aslRubbleModule, RUBBLE_EXT, fallingRubble, isBuildingLoc, isRubbled, rubbleAt, rubbleLocation, rubbleState, rubbleView, rubbledHeights, rubbleClearable, tbThrough, trailBreaks, trailBreaksAt, TB_EXT, type RubbleRecord } from './rubble';
+export { aslFireModule, BLAZE_ESCAPE_DECISION, FIRE_EXT, FIRE_PROC, blazeAt, blazeLocations, blazeSmokeLevels, inBlazeSmoke, burnable, clearanceDrm, clearers, directlyAttached, escapeDestinations, extinguishIllegal, fireAt, fireLocations, fireNumbers, fireState, fireView, flamesAt, forfeitControl, isAblaze, kindleIllegal, kindlers, kindlingDrm, KINDLING_NA_MODULE, KINDLING_NA_REASON, kindlingNa, laborTag, parseLabor, placeBlaze, placeFlame, removeFlames, spreadDrm, spreadTargets, type BlazeRecord, type FireLoc, type FireSource, type FlameRecord, type KindleAction, type KindleAttempt, type KindleMolFn, type TryFlameFn, type TryFlameOpts } from './fire';
+export { aslRubbleModule, RUBBLE_EXT, FALLING_RUBBLE_NA_MODULE, fallingRubble, fallingRubbleNa, isBuildingLoc, isRubbled, rubbleAt, rubbleLocation, rubbleState, rubbleView, rubbledHeights, rubbleClearable, tbThrough, trailBreaks, trailBreaksAt, TB_EXT, type RubbleRecord } from './rubble';
 export { aslSmokeGrenadesModule, grenadeGoesUp, grenadeLocRefusal, placeGrenade, smokeEntryIllegal, smokeTargets, smokeWindRefusal, type SmokeTarget } from './smokeGrenades';
 export { aslWpModule, WP_FLAME_EXT, wpFiresPossible, wpFlameDrm, wpArmy, wpFlameLocs, wpNmc, wpRefusal, type WpNmcOpts } from './wp';
 export { aslSmokeDriftModule, driftChains, driftSources, placeDrift, syncDrift, OFFBOARD_SOURCE, type DriftSource, type OffboardSmokeSource } from './smokeDrift';
@@ -154,9 +154,9 @@ export { PB_DC_FROM, arcSpine, aslPillboxesModule, caOfSpine, bunkerMove, bunker
 export { PILLBOX_TERRAIN } from './pillboxTerrain';
 export { toHitCasesModule } from './toHitCases';
 export { caseJCredit, caseJModule } from './caseJ';
-export { SHELLHOLE_EVENT, SHELLHOLE_EXT, aslShellholesModule, hasShellhole, isShellholeHex, noShellholeTem, ogStepIllegal, placeShellhole, shellholeIllegal, shellholes } from './shellholes';
+export { OPEN_GROUND_MF, SHELLHOLE_EVENT, SHELLHOLE_EXT, aslShellholesModule, hasShellhole, isShellholeHex, noShellholeTem, ogStepIllegal, placeShellhole, shellholeIllegal, shellholes } from './shellholes';
 export { BOMBARD_ACTION, BOMBARD_AREA_EVENT, BOMBARD_CHECK_EVENT, BOMBARD_DECISION, BOMBARD_DONE_EVENT, BOMBARD_EXT, BOMBARD_FIRE_EVENT, BOMBARD_MODULE, BOMBARD_SPARED_EVENT, aslBombardmentModule, areaCoords, areaHexes, bombardArea, bombardAreas, bombardIllegal, bombardParams, bombardState, bombardTemDrm, resolveBombardment, sparedCoords, type BombardAction, type BombardArea, type BombardCheck, type BombardParams, type BombardState, type Half } from './bombardment';
-export { BORE_SIGHT_DECISION, BORE_SIGHT_EXT, BORE_SIGHT_REVEALED_EVENT, BORE_SIGHT_SET_EVENT, BORE_SIGHT_LOST_EVENT, BORE_SIGHT_DONE_EVENT, BORE_SIGHT_CLEARED_EVENT, CASE_M_IFT, CASE_M_TH, boreSightIllegal, boreSightModule, boreSightOf, boreSightRange, boreSightState, boreSightWeapons, caseMRecord, scenarioDefender, type BoreSightAction, type BoreSightClearAction, type BoreSightDoneAction, type BoreSightSetAction, type BoreSightRecord, type BoreSightState } from './boreSight';
+export { BORE_SIGHTING_NA_MODULE, boreSightingNa, BORE_SIGHT_DECISION, BORE_SIGHT_EXT, BORE_SIGHT_REVEALED_EVENT, BORE_SIGHT_SET_EVENT, BORE_SIGHT_LOST_EVENT, BORE_SIGHT_DONE_EVENT, BORE_SIGHT_CLEARED_EVENT, CASE_M_IFT, CASE_M_TH, boreSightIllegal, boreSightModule, boreSightOf, boreSightRange, boreSightState, boreSightWeapons, caseMRecord, scenarioDefender, type BoreSightAction, type BoreSightClearAction, type BoreSightDoneAction, type BoreSightSetAction, type BoreSightRecord, type BoreSightState } from './boreSight';
 export { c3BasicTh, c3ToHit, c4Mods, toHitTableModule } from './toHitTable';
 export { caseD, fullTkNumber, toKillTableModule } from './toKillTable';
 export { aslVehicleKillsModule, vehicleCrewDef } from './vehicleKills';
@@ -186,7 +186,7 @@ export { PAX_BU, PAX_CE_CHANGED, PAX_DM_EVENT, aslHalftracksModule, elevationOve
 export { CARRIER_HS, CARRIER_NEVER_BU, aslCarriersModule, carrierHsCrews, carrierHsDeploys, isCarrier, isCarrierPiece } from './carriers';
 export { TRAILER_EVENT, aslTrailersModule, disconnectIllegal, hasTrailer, type TrailerAction } from './trailers';
 export { CARRIED_REMOVED, REMOVAL_EVENT, REMOVED_FROM, RESTORED_REASON, RESTORE_EVENT, aslRemovalModule, carriedAt, passengerRemovalIllegal, removablesOf, removalIllegal, type Removable, type RemovableKey, type RemovalAction } from './removal';
-export { DASH_EVENT, aslDashModule, dashAt, dashGeometryIllegal, dashHalves, dashIllegal, dashOptions, dashQualifiesFor, dashShot, dashStartIllegal, roadSidesOf, type DashAction } from './dash';
+export { DASH_EVENT, DASHED, aslDashModule, dashAt, dashGeometryIllegal, dashHalves, dashIllegal, dashOptions, dashQualifiesFor, dashShot, dashStartIllegal, roadSidesOf, type DashAction } from './dash';
 export { aslAdvanceDifficultModule } from './advanceDifficult';
 export { aslFirstFireSwModule } from './firstFireSw';
 export { aslFollowUpModule } from './followUp';
@@ -209,7 +209,8 @@ export { ANZAC, ANZAC_MODULE, EARLY_WAR_DOCTRINE_MODULE, ELITE_FORMATION_MODULE,
 export { COMMISSAR_MUST_RALLY, COMMISSAR_SUBSTITUTES, aslCommissarModule, commissarCandidates, commissarDateOk, commissarDue, commissarMustRally, commissarSetupIllegal, commissarSubIllegal, isCommissar, isCommissarCounter, presidingCommissar, type CommissarSetupAction } from './commissar';
 export { aslDesperationMoraleModule } from './desperationMorale';
 export { AMMO_SHORTAGE_EVENT, AMMO_SHORTAGE_MODULE, NO_LANE_SHORTAGE, aslAmmoShortageModule, ammoShortage, type AmmoShortageEvent, type AmmoShortageParams } from './ammoShortage';
-export { FANATIC, FANATIC_MODULE, aslFanaticModule, fanaticBySsr, isFanatic, type FanaticParams } from './fanatic';
+export { FANATIC, FANATIC_HERE, FANATIC_MODULE, aslFanaticModule, fanaticBySsr, isFanatic, type FanaticParams } from './fanatic';
+export { PREGAME_TC_EVENT, PREGAME_TC_MODULE, PREGAME_TC_TAG, aslPregameTcModule, pregameTcParams, type PregameTcEvent, type PregameTcParams, type PregameTcRow } from './pregameTc';
 export { VB_BLAZE, VB_FAILURE_TO_ROUT, VB_SURRENDER, VB_MELEE, VB_NO_BROKEN_SIDE, VB_NO_ENEMY, VOL_BREAK_DECISION, VOL_BREAK_EVENT, VOL_BREAK_EXT, aslVolBreakModule, normalRange, volBreakEnabler, volBreakIllegal, volBreakStep, volBreakers, type VolBreakAction, type VolBreakEvent, type VolBreakState } from './volBreak';
 export { DISRUPTED, DISRUPTED_EVENT, DISRUPTED_NO_LOW_CRAWL, DISRUPTED_NO_SELF_RALLY, DISRUPTED_ROUT, ELR_SPLIT_EVENT, NOT_DISRUPTED_EVENT, aslDisruptionModule, aslElr, ELR_UNDERSCORED_MODULE, massacreBonus, replacementOf, ssrUnderscoredElr, underscoredReplacement, withMassacre, disruptedMayRout, isDisrupted, underlined, type DisruptedEvent, type ElrSplitEvent, type ElrUnderscoredParams, type NotDisruptedEvent } from './disruption';
 export * from './prisoners';
@@ -271,6 +272,7 @@ export { aslFreshIdModule, freshId, freshNumber } from './freshId';
 export * from './inspection';
 export * from './armorLeaders';
 export * from './inherentDriver';
+export * from './crewMorale';
 export { STREET_FROM, aslStreetFightingModule, streetBuildings, streetFromOf, streetReactionIllegal, streetReactors } from './streetFighting';
 export { aslWireModule, WIRE_DROP_DECISION, WIRE_EXT, WIRE_LAST_EXT, lastWireExit, onWire, ownHiddenWire, removeWire, setWirePos, stackWire, wireExitIllegal, wireKnownTo, type RoutWireAction, type WireDropAction, type WireExitAction, type WireExitResult, type WireRoll } from './wire';
 
@@ -321,6 +323,7 @@ import { aslSecondaryArmamentModule } from './secondaryArmament';
 import { aslVehicularFtModule } from './vehicularFt';
 import { aslPartialArmorModule } from './partialArmor';
 import { aslCeFacingModule } from './ceFacing';
+import { aslMgMaNotesModule } from './mgMaNotes';
 import { aslDugInModule } from './dugIn';
 import { aslHdManeuverModule } from './hdManeuver';
 import { aslMotionAttemptModule } from './motionAttempt';
@@ -333,7 +336,7 @@ import { aslInherentDriverModule } from './inherentDriver';
  */
 export const aslConcealmentModules: RuleModule[] = [concealmentModule, czWindowModule, aslConcealmentModule, aslSearchModule, aslMopUpModule, aslHipFullModule, aslCz58Module];
 
-export const aslCoreModules: RuleModule[] = [aslFreshIdModule, aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslVertexAimModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslSmokeDriftModule, aslSmokeGrenadesModule, aslWpModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslCzDetectModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, toHitCasesModule, caseJModule, deliberateImmobilizationModule, aslShellholesModule, aslBombardmentModule, aslHdManeuverModule, boreSightModule, toHitTableModule, toKillTableModule, criticalHitsModule, multipleHitsModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslPassengersModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFirstFireSwModule, aslSpottersModule, aslFollowUpModule, aslSprayingFireModule, aslMgDirectionModule, aslMgVehiclesModule, aslVehicleKillsModule, aslTrucksModule, aslPrcModule, aslRidersModule, aslHalftracksModule, aslCarriersModule, aslRemovalModule, aslTrailersModule, aslWreckBlazeModule, aslSwSelfDestructionModule, aslDismantledModule, aslFieldOfFireModule, aslFireLanesModule, aslCoweringModule, aslFpfModule, aslEncirclementModule, aslLeaderLossModule, aslDesperationMoraleModule, aslDisruptionModule, aslPrisonersModule, aslSurrenderModule, aslVolBreakModule, aslRoutModule, aslFanaticModule, aslAmmoShortageModule, aslStealthModule, aslCloseCombatModule, aslWithdrawalModule, aslStreetFightingModule, aslCaptureModule, aslGuardsModule, aslEscapeModule, aslHeatOfBattleModule, aslHeroesModule, aslBerserkModule, aslCommissarModule, aslChargeModule, aslWoundsModule, aslSniperModule, aslSniperTargetModule, aslSniperResolveModule, aslSniperCheckModule, aslDrNeededModule, aslControlViewModule, aslInspectionModule, aslFlamethrowerModule, aslMolotovAfvModule, aslMolotovModule, aslDcPositionModule, aslDcThrownModule, aslDcSetModule, aslDcDetonateModule, aslHumanWaveModule, aslNationalityModule, aslVictoryModule, aslEscortModule, aslControlArmedModule, aslSmcGunsModule, aslRclModule, aslLatwModule, aslPanzerfaustModule, aslAtmmModule, aslMolotovProjectorModule, gunRulesModule, aslLowAmmoModule, gunDuelModule, aslSpecialAmmoModule, aslCanisterModule, aslGunTargetsModule, aslLimberModule, aslTowingModule, aslVehicleColumnsModule, aslVehicleMgArcsModule, aslReverseModule, aslEsbModule, aslVbmModule, aslVbmFireModule, aslVehicleMinimumMoveModule, aslVcaSpinesModule, aslMotionAttemptModule, aslSecondaryArmamentModule, aslVehicularFtModule, aslPartialArmorModule, aslCeFacingModule, aslDugInModule, aslArmorLeadersModule, aslHexsideTerrainModule, aslUnderbellyModule, aslInherentDriverModule];
+export const aslCoreModules: RuleModule[] = [aslFreshIdModule, aslLocationsModule, aslLevelsModule, aslLosModule, aslRandomSelectionModule, aslFieldPromotionModule, aslLeaderCreationModule, aslSwRepairModule, aslTerrainModule, aslBypassModule, aslVertexAimModule, aslSnapShotModule, aslTpbfModule, aslFortifiedModule, aslWindModule, aslLaborModule, aslFireModule, aslSmokeDriftModule, aslSmokeGrenadesModule, aslWpModule, aslRubbleModule, aslFortificationsModule, aslEntrenchmentsModule, aslWireModule, aslWallAdvantageModule, aslRoadblocksModule, aslClearanceModule, aslVoluntaryRoutModule, aslCzDetectModule, aslMinesModule, aslPillboxesModule, aslHullDownModule, aslHullDownChoiceModule, toHitCasesModule, caseJModule, deliberateImmobilizationModule, aslShellholesModule, aslBombardmentModule, aslHdManeuverModule, boreSightModule, toHitTableModule, toKillTableModule, criticalHitsModule, multipleHitsModule, aslManhandleModule, setupDeployModule, aslDeployModule, aslMinimumMoveModule, aslDoubleTimeModule, aslAfphLimitsModule, aslDashModule, aslPassengersModule, aslInfantryOvrModule, aslOverstackingModule, aslAdvanceDifficultModule, aslOpportunityFireModule, aslFirstFireSwModule, aslSpottersModule, aslFollowUpModule, aslSprayingFireModule, aslMgDirectionModule, aslMgVehiclesModule, aslVehicleKillsModule, aslTrucksModule, aslPrcModule, aslRidersModule, aslHalftracksModule, aslCarriersModule, aslRemovalModule, aslTrailersModule, aslWreckBlazeModule, aslSwSelfDestructionModule, aslDismantledModule, aslFieldOfFireModule, aslFireLanesModule, aslCoweringModule, aslFpfModule, aslEncirclementModule, aslLeaderLossModule, aslDesperationMoraleModule, aslDisruptionModule, aslPrisonersModule, aslSurrenderModule, aslVolBreakModule, aslRoutModule, aslFanaticModule, aslAmmoShortageModule, aslStealthModule, aslCloseCombatModule, aslWithdrawalModule, aslStreetFightingModule, aslCaptureModule, aslGuardsModule, aslEscapeModule, aslHeatOfBattleModule, aslHeroesModule, aslBerserkModule, aslCommissarModule, aslChargeModule, aslWoundsModule, aslSniperModule, aslSniperTargetModule, aslSniperResolveModule, aslSniperCheckModule, aslDrNeededModule, aslControlViewModule, aslInspectionModule, aslFlamethrowerModule, aslMolotovAfvModule, aslMolotovModule, aslDcPositionModule, aslDcThrownModule, aslDcSetModule, aslDcDetonateModule, aslHumanWaveModule, aslNationalityModule, aslVictoryModule, aslEscortModule, aslControlArmedModule, aslSmcGunsModule, aslRclModule, aslLatwModule, aslPanzerfaustModule, aslAtmmModule, aslMolotovProjectorModule, gunRulesModule, aslLowAmmoModule, gunDuelModule, aslSpecialAmmoModule, aslCanisterModule, aslGunTargetsModule, aslLimberModule, aslTowingModule, aslVehicleColumnsModule, aslVehicleMgArcsModule, aslReverseModule, aslEsbModule, aslVbmModule, aslVbmFireModule, aslVehicleMinimumMoveModule, aslVcaSpinesModule, aslMotionAttemptModule, aslSecondaryArmamentModule, aslVehicularFtModule, aslPartialArmorModule, aslCeFacingModule, aslMgMaNotesModule, aslDugInModule, aslArmorLeadersModule, aslHexsideTerrainModule, aslUnderbellyModule, aslInherentDriverModule];
 export { LIMBER_EVENT, LIMBER_TURN, aslLimberModule, isGunCrew, isLimbered, limberFireBar, limberIllegal, neverMoves, type LimberAction } from './limber';
 export { ABANDONED_TURN, ABANDON_EVENT, CREWED, CREW_ENTERED, IN_TOW, MPH_MF, PORTEE, PORTEE_EVENT, PORTEE_REAR, PORTEE_TRY, PUSH_ON, REENTER, REENTER_EVENT, TOW_EVENT, TOW_HOOK, TOW_UNHOOK, UNHOOKED, abandonIllegal, aslTowingModule, quickDismountIllegal, hookCost, hookIllegal, hookSmcGroups, isInTow, porteeGunOf, porteeIllegal, reenterIllegal, setupTowIllegal, towBarred, towedGunOf, unhookIllegal, unhookSmcGroups, type TowAction, type TowEvent } from './towing';
 export { aslVehicleColumnsModule, columnTerrainMp, vehicleColumn, type VehicleColumn } from './vehicleColumns';
@@ -352,6 +355,10 @@ export { VBM, VBM_REFUSED_EVENT, VBM_STEP_EVENT, aslVbmModule, hexAhead, sideAlo
 export { VBM_LAST_FIRED, aslVbmFireModule, bypassArea, bypassChange, bypassFacings, bypassGeometry, bypassHitFacing, bypassPoint, bypassTca, vbmLosPoint, type BypassPoint } from './vbmFire';
 export { REVERSE_EVENT, REVERSE_MOTION, aslReverseModule, inReverseMotion, reverseFactor, reverseIllegal, reversing } from './reverse';
 export * from './night';
+export { NO_MOVE, NO_MOVE_OFF, NO_MOVE_ON, defenderSquadEquivalents, nightDefenderUnit, nightHipQuota, noMoveRefusal, seesKnownEnemy } from './nightPlay';
+export { CLOAK_COMBINE_ACTION, CLOAK_COMBINE_EVENT, CLOAK_EVENT, CLOAK_SPLIT_ACTION, CLOAK_SPLIT_EVENT, UNCLOAK_ACTION, cloakCombine, cloakCombineIllegal, cloakCzAt, cloakLocs, cloakSplit, cloakSplitIllegal, cloakedAt, cloaksAt, cloaksOf, uncloak, uncloakIllegal, usesCloaking, type CloakCombineAction, type CloakSplitAction, type UncloakAction } from './nightCloaking';
+export { JITTER_EVENT, STRAY_EVENT, strayExempt, strayNext, strays } from './nightStraying';
+export { STARSHELL_ACTION, STARSHELL_EVENT, STARSHELL_RANGE, starshellHexes, starshellIllegal, starshellTargets, starshellUnitIllegal, type StarshellAction, type StarshellMethod } from './starshells';
 export * from './ir';
 export * from './plane';
 export { SCHUERZEN_MODULE, SZ_LOST, SZ_LOST_EVENT, aslSchuerzenModule, fitted as schuerzenFitted, hasSchuerzen, schuerzenDated, szLostEntering, szProtects, type SchuerzenParams, type SzLostEvent } from './schuerzen';
@@ -477,7 +484,7 @@ export { PAX_RECOVER_TRIED, aslPassengerRecoveryModule, passengerMfSpent, passen
 // The Close Defense Weapon System, sN (A11.622, D13.34).
 import { aslCdwsModule } from './cdws';
 aslCoreModules.push(aslCdwsModule);
-export { CDWS_ARMED, CDWS_EVENT, CDWS_FIRED, aslCdwsModule, cdwsIllegal, cdwsTargets, cdwsUsage, type CdwsAction, type CdwsEvent } from './cdws';
+export { CDWS_ARMED, CDWS_EVENT, CDWS_FIRED, aslCdwsModule, cdwsIllegal, cdwsTargets, cdwsUsage, cdwsWeapon, type CdwsAction, type CdwsEvent, type CdwsWeapon } from './cdws';
 
 // SMC as a vehicle's crew (A21.21, A21.22, D5.343, D5.41).
 import { aslSmcCrewModule } from './smcCrewRules';
@@ -545,8 +552,13 @@ export { PLATOONS_EXT, PLATOON_EVENT, PLATOON_MOVE_EXT, RADIOLESS_NTC, aslPlatoo
 
 // Platoon Movement by Impulses (D14.21, D14.3-D14.33).
 import { aslPlatoonMoveModule } from './platoonMove';
+
 aslCoreModules.push(aslPlatoonMoveModule);
-export { PLATOON_MOVE, aslPlatoonMoveModule, impulseEndIllegal, platoonActIllegal, platoonEndIllegal, platoonMoveIllegal, platoonMoveState, platoonMovers, platoonMoving, platoonPassIllegal, platoonReqsUnmet, platoonWindowIllegal, platoonWindowsPending, type HeldCheck, type PlatoonActAction, type PlatoonEndAction, type PlatoonImpulseEndAction, type PlatoonMoveAction, type PlatoonMoveState, type PlatoonPassAction, type PlatoonWindowAction } from './platoonMove';
+export { PLATOON_MOVE, PLATOON_WAITING_EXT, aslPlatoonMoveModule, convoyLeaveIllegal, platoonWaiting, type ConvoyLeaveAction, impulseEndIllegal, platoonActIllegal, platoonEndIllegal, platoonMoveIllegal, platoonMoveState, platoonMovers, platoonMoving, platoonPassIllegal, platoonReqsUnmet, platoonWindowIllegal, platoonWindowsPending, type HeldCheck, type PlatoonActAction, type PlatoonEndAction, type PlatoonImpulseEndAction, type PlatoonMoveAction, type PlatoonMoveState, type PlatoonPassAction, type PlatoonWindowAction } from './platoonMove';
+
+// Convoys (E11), by SSR.
+export { CONVOY_EXIT_VC, CONVOY_EXT, CONVOY_MODULE, CONVOY_TAG, aslConvoyModule, convoyExitBest, convoyExitTally, convoyExt, convoyLeadOf, convoyLeaveReason, convoyOf, convoyParams, convoySetupIllegal, isConvoyVehicle, type ConvoyExitVcParams, type ConvoyExt, type ConvoyParams } from './convoy';
+export { convoyLine, convoySegments } from './platoons';
 
 // Vehicular smoke dispensers beyond SK4 7.5: PRC fire bars them, a counter's two dispensers (D13.1, D13.2).
 import { aslVehicleSmokeModule } from './vehicleSmoke';
@@ -618,3 +630,38 @@ export { CARGO_EVENT, LVT_CARGO, LVT_PENDING, LVT_VEHICLE_PP, aslLvt4CargoModule
 import { aslTrailerToHitModule } from './trailerToHit';
 aslCoreModules.push(aslTrailerToHitModule);
 export { TRAILER_HIT_EVENT, TRAILER_IMMOB, aslTrailerToHitModule, hullFacingTo, trailerState, trailerTargetIllegal, type TrailerHitEvent } from './trailerToHit';
+// Marsh (B16).
+import { aslMarshModule } from './marsh';
+aslCoreModules.push(aslMarshModule);
+export { aslMarshModule, isMarsh, marshStepIllegal, marshWeaponIllegal } from './marsh';
+// Factories (B23.74-B23.743).
+import { aslFactoryModule } from './factory';
+aslCoreModules.push(aslFactoryModule);
+export { FACTORY, FACTORY_ENTERED, FACTORY_EXIT_EVENT, FACTORY_STAIRWELL, aslFactoryModule, entranceOpenTo, factoryBuildingHex, factoryHexside, factoryRubbled, factoryTemApplies, isFactoryHex, isVehicularEntrance, sameFactory, withinFactory } from './factory';
+
+// Sewers by SSR (B8.1-B8.5): installed by the scenario's `sewers` SSR module, never as a core module.
+export { SEWERS_MODULE, SEWER_DEST, SEWER_DEST_DECISION, SEWER_REVEAL, SEWER_REVEAL_DECISION, revealOptions, type SewerRevealAction, type SewerRevealQuestion, SEWER_EXT, SEWER_MOVE, SEWER_RANGE, aslSewersModule, emergenceDrm, hasSewer, inSewer, isDiscovered, isManholeHex, isSewerLoc, manholeOpen, sewerDestinations, sewerFireIllegal, sewerLoc, sewerMoveIllegal, sewerStacksToMove, sewerState, sewersActive, sewersParams, type EmergenceResult, type SewerDestAction, type SewerDestQuestion, type SewerMoveAction, type SewerState, type SewersParams } from './sewers';
+
+// Chapter H Vehicle Notes (German K, O, Q; Russian J).
+import { aslVehicleNotesModule } from './vehicleNotes';
+aslCoreModules.push(aslVehicleNotesModule);
+export { SD_SPENT, aslVehicleNotesModule, noteQCmgRefusal, remoteAamg } from './vehicleNotes';
+
+// Infantry assisting a bogged Low Ground Pressure vehicle (Vehicle Note L).
+import { aslFootUnbogModule } from './footUnbog';
+aslCoreModules.push(aslFootUnbogModule);
+export { FOOT_UNBOG, FOOT_UNBOG_EVENT, FOOT_UNBOG_MF, aslFootUnbogModule, footUnbogDrm, footUnbogIllegal, footUnbogNote, footUnbogTargets, type FootUnbogAction } from './footUnbog';
+
+// Gullies, streams and the printed bridges over them (B6, B19, B20); cliffs (B11).
+import { aslDepressionsModule } from './depressions';
+import { aslCliffsModule } from './cliffs';
+aslCoreModules.push(aslDepressionsModule, aslCliffsModule);
+export { CLIFF_CROSS, CLIFF_VEHICLE, aslCliffsModule, cliffFireIllegal, isCliffHexside } from './cliffs';
+// Climbing a cliff hexside (B11.4-B11.434).
+import { aslClimbingModule } from './climbing';
+aslCoreModules.push(aslClimbingModule);
+export { CLIMB_DR_EVENT, CLIMB_EVENT, aslClimbingModule, climbCorner, climbIllegal, climbLoc, climbOf, climbOptions, climbVertex, climbingAt, cliffBetween, fallingDrm, isClimbLoc, isClimbing, type ClimbAction, type ClimbDr, type ClimbPos } from './climbing';
+import { aslCrestModule } from './crest';
+aslCoreModules.push(aslCrestModule);
+export { CREST_DROP_EVENT, CREST_ENTRY, aslCrestModule, crestDirOf, crestDirs, crestLoc, crestLocs, crestTem, depressionGroup, frontSides, inCrest, inCrestFront, isCrestLoc, protectedSides } from './crest';
+export { BENEATH, STREAM_MODULE, alongBridgeRoad, aslDepressionsModule, beneathLoc, bridgeTem, depressionExit, depressionMf, inDepression, inWetStream, isBeneathLoc, isBridgeOverDepression, isDepression, isGully, onBridge, streamDepth, vehicleDepressionMp, vehicleWaysInto, type StreamDepth, type StreamParams } from './depressions';

@@ -1,5 +1,6 @@
 import type { HexId, PieceId } from '@asl/engine';
 import { t, tx } from '../i18n';
+import { ruleCite } from '../game/ruleCites';
 
 export interface RofChoiceItem {
   sw: PieceId;
@@ -35,16 +36,17 @@ const leaveText = (c: RofChoiceItem) => {
 };
 
 /** The decline button's tooltip: what giving up the ROF leaves, and where. */
-const declineTitle = (c: RofChoiceItem) => {
+const declineTitle = (c: RofChoiceItem, fullAsl: boolean) => {
   const also = c.also;
-  if (!also) return t('panels.rofChoice.declineTitle', { weapon: c.label, residual: c.residual, hex: c.targetName });
+  if (!also) return t('panels.rofChoice.declineTitle', { weapon: c.label, residual: c.residual, hex: c.targetName, rule: ruleCite('rofResidual', fullAsl) });
+  const rule = ruleCite('rofResidualSpray', fullAsl);
   switch (sprayCase(c)) {
     case 'both':
-      return t('panels.rofChoice.declineTitleBoth', { weapon: c.label, residual: c.residual, hex: c.targetName, alsoResidual: also.residual, alsoHex: also.name });
+      return t('panels.rofChoice.declineTitleBoth', { weapon: c.label, residual: c.residual, hex: c.targetName, alsoResidual: also.residual, alsoHex: also.name, rule });
     case 'second':
-      return t('panels.rofChoice.declineTitleIn', { weapon: c.label, residual: also.residual, hex: also.name });
+      return t('panels.rofChoice.declineTitleIn', { weapon: c.label, residual: also.residual, hex: also.name, rule });
     default:
-      return t('panels.rofChoice.declineTitleSpray', { weapon: c.label, residual: c.residual });
+      return t('panels.rofChoice.declineTitleSpray', { weapon: c.label, residual: c.residual, rule });
   }
 };
 
@@ -54,7 +56,7 @@ const declineTitle = (c: RofChoiceItem) => {
  * on the map while the defender is still deciding, beside the dice: firing the weapon again or passing
  * keeps the ROF, so the choice costs nothing unless it is taken.
  */
-export function RofChoice({ choices, onDecline, onFire, onKeep }: { choices: RofChoiceItem[]; onDecline(sw: PieceId): void; onFire(c: RofChoiceItem): void; onKeep: (() => void) | null }) {
+export function RofChoice({ choices, onDecline, onFire, onKeep, fullAsl = false }: { choices: RofChoiceItem[]; onDecline(sw: PieceId): void; onFire(c: RofChoiceItem): void; onKeep: (() => void) | null; fullAsl?: boolean }) {
   return (
     <div className="rof-choice" role="group" aria-label={t('panels.rofChoice.group')}>
       {choices.map((c) => (
@@ -70,7 +72,7 @@ export function RofChoice({ choices, onDecline, onFire, onKeep }: { choices: Rof
           <button
             className="rof-choice-decline"
             onClick={() => onDecline(c.sw)}
-            title={declineTitle(c)}
+            title={declineTitle(c, fullAsl)}
           >
             {leaveText(c)}
           </button>

@@ -1189,6 +1189,12 @@
    ],
    "cite": "H-ge 58 (25919-25922)"
   },
+  "mgRange": {
+   "value": {
+    "cmg": 16
+   },
+   "cite": "H-ge 58 (25923)"
+  },
   "letters": {
    "value": [
     "C",
@@ -4642,6 +4648,570 @@
    {
     "what": "WP available from June 1944 (\"WP6J4+\")",
     "cite": "H-br W (31908-31909)"
+   }
+  ]
+ },
+ "ge.pzive": {
+  "note": {
+   "section": "ge",
+   "n": "21",
+   "line": 25698
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ge listing 25403"
+  },
+  "weight": {
+   "value": 21,
+   "cite": "H-ge listing 25403"
+  },
+  "letters": {
+   "value": [
+    "N",
+    "R"
+   ],
+   "cite": "H-ge listing 25403 (\"21,N,R†\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "T",
+   "ta": "-F",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "6",
+   "mp": "14",
+   "af": "6/3",
+   "cite": "H-ge listing 25403"
+  }
+ },
+ "ge.stgiiib": {
+  "note": {
+   "section": "ge",
+   "n": "33",
+   "line": 25815
+  },
+  "vehicleClass": {
+   "value": "AG",
+   "cite": "H-ge listing 25415"
+  },
+  "weight": {
+   "value": 20,
+   "cite": "H-ge listing 25415"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ge listing 25415 (Notes \"33†\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): AG is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 2,
+   "cite": "D2.5 (14832): German (g) +2"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "NT",
+   "ta": "",
+   "ppTow": "",
+   "sD": "7",
+   "cs": "4",
+   "mp": "14",
+   "af": "6/3",
+   "cite": "H-ge listing 25415"
+  }
+ },
+ "ge.kfz12": {
+  "note": {
+   "section": "ge",
+   "n": "94",
+   "line": 26318
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-ge listing 25593"
+  },
+  "weight": {
+   "value": 1,
+   "cite": "H-ge listing 25593"
+  },
+  "letters": {
+   "value": [
+    "L",
+    "N"
+   ],
+   "cite": "H-ge listing 25593 (\"94†,L†,N\")"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "9 PP/T10",
+   "sD": "",
+   "cs": "2† (armed: CS#, an inherent crew)",
+   "mp": "30t",
+   "af": "★",
+   "gp": "L†",
+   "size": "+2",
+   "ma": "AAMG",
+   "rof": "1",
+   "aamg": "Opt3†",
+   "unarmored": true,
+   "cite": "H-ge listing 25593 + image p.339"
+  },
+  "other": [
+   {
+    "what": "The counter with the AAMG is the Kfz 1 armed with its optional AAMG (Listing \"Opt3†\"); armed, it has an Inherent crew and a CS# rather than a cs# (D5.6)",
+    "cite": "H-ge 94 (26323-26326)"
+   },
+   {
+    "what": "Low Ground Pressure (D1.41); CX squad may assist unbogging (-2 colored dr)",
+    "cite": "H-ge L (26392-26398)"
+   }
+  ]
+ },
+ "ge.nag4500": {
+  "note": {
+   "section": "ge",
+   "n": "96",
+   "line": 26338
+  },
+  "vehicleClass": {
+   "value": "tr",
+   "cite": "H-ge listing 25596"
+  },
+  "weight": {
+   "value": 10.5,
+   "cite": "H-ge listing 25596"
+  },
+  "letters": {
+   "value": [
+    "N"
+   ],
+   "cite": "H-ge listing 25596"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "",
+   "ta": "",
+   "ppTow": "29 PP/T2",
+   "sD": "",
+   "cs": "7 (italic: cs, passengers only)",
+   "mp": "24t",
+   "af": "★",
+   "gp": "H",
+   "unarmored": true,
+   "cite": "H-ge listing 25596 + image p.339 (AF ★ = unarmored)"
+  }
+ },
+ "ru.T70": {
+  "note": {
+   "section": "ru",
+   "n": "5",
+   "line": 26839
+  },
+  "vehicleClass": {
+   "value": "Tt",
+   "cite": "H-ru listing 26773"
+  },
+  "weight": {
+   "value": 9,
+   "cite": "H-ru listing 26773"
+  },
+  "letters": {
+   "value": [
+    "C"
+   ],
+   "cite": "H-ru listing 26773 (\"5,C†\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): Tt (tankettes are excluded) is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "radioFrom": {
+   "value": {
+    "year": 1943
+   },
+   "cite": "H-ru C (27285-27286): no radio in scenarios set prior to 1943; radio-equipped as of 1943"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "1MT",
+   "ta": "",
+   "ppTow": "",
+   "sD": "",
+   "cs": "2",
+   "mp": "14",
+   "af": "6/4",
+   "gp": "L",
+   "radiolessMark": "®†",
+   "cite": "H-ru listing 26773"
+  },
+  "other": [
+   {
+    "what": "No radio in scenarios before 1943 (D14); radio-equipped from 1943",
+    "cite": "H-ru C (27285-27286)"
+   }
+  ]
+ },
+ "ru.T34M40": {
+  "note": {
+   "section": "ru",
+   "n": "13",
+   "line": 26949
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ru listing 26782"
+  },
+  "weight": {
+   "value": 26.5,
+   "cite": "H-ru listing 26782"
+  },
+  "letters": {
+   "value": [
+    "M"
+   ],
+   "cite": "H-ru listing 26782 (\"13,M\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "RST",
+   "ta": "-F",
+   "ppTow": "",
+   "sD": "",
+   "cs": "5",
+   "mp": "17",
+   "af": "11/6",
+   "gp": "L",
+   "radiolessMark": "®",
+   "cite": "H-ru listing 26782"
+  },
+  "other": [
+   {
+    "what": "Radioless with no dated Vehicle Note: no radio in any scenario (D14.1)",
+    "cite": "H-ru listing 26782 (\"®\", Notes \"13,M\")"
+   },
+   {
+    "what": "Mechanical Reliability DR of 11 = stall/transmission trouble; Delay MP = second DR",
+    "cite": "H-ru M (27315-27336)"
+   }
+  ]
+ },
+ "ru.T43": {
+  "note": {
+   "section": "ru",
+   "n": "17",
+   "line": 27008
+  },
+  "vehicleClass": {
+   "value": "MT",
+   "cite": "H-ru listing 26786"
+  },
+  "weight": {
+   "value": 32,
+   "cite": "H-ru listing 26786"
+  },
+  "letters": {
+   "value": [
+    "C",
+    "M"
+   ],
+   "cite": "H-ru listing 26786 (\"17,C†,M\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): MT is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "radioFrom": {
+   "value": {
+    "year": 1943
+   },
+   "cite": "H-ru C (27285-27286): no radio in scenarios set prior to 1943; radio-equipped as of 1943"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": true,
+   "openTopped": false,
+   "gt": "RST",
+   "ta": "-F/+SR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "5",
+   "mp": "15",
+   "af": "14/6",
+   "radiolessMark": "®†",
+   "cite": "H-ru listing 26786"
+  },
+  "other": [
+   {
+    "what": "No radio in scenarios before 1943 (D14); radio-equipped from 1943",
+    "cite": "H-ru C (27285-27286)"
+   },
+   {
+    "what": "Mechanical Reliability DR of 11 = stall/transmission trouble; Delay MP = second DR",
+    "cite": "H-ru M (27315-27336)"
+   }
+  ]
+ },
+ "ru.SU122": {
+  "note": {
+   "section": "ru",
+   "n": "32",
+   "line": 27111
+  },
+  "vehicleClass": {
+   "value": "AG",
+   "cite": "H-ru listing 26806"
+  },
+  "weight": {
+   "value": 31,
+   "cite": "H-ru listing 26806"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ru listing 26806 (Notes \"32\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): AG is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "NT",
+   "ta": "-F",
+   "ppTow": "",
+   "sD": "",
+   "cs": "5",
+   "mp": "16",
+   "af": "11/6",
+   "gp": "L",
+   "cite": "H-ru listing 26806"
+  }
+ },
+ "ru.SU152": {
+  "note": {
+   "section": "ru",
+   "n": "33",
+   "line": 27119
+  },
+  "vehicleClass": {
+   "value": "AG",
+   "cite": "H-ru listing 26807"
+  },
+  "weight": {
+   "value": 45.5,
+   "cite": "H-ru listing 26807"
+  },
+  "letters": {
+   "value": [],
+   "cite": "H-ru listing 26807 (Notes \"33†\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): AG is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 1,
+   "cite": "D2.5 (14831): Russian (r) +1"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": false,
+   "gt": "NT",
+   "ta": "+FSR",
+   "ppTow": "",
+   "sD": "",
+   "cs": "6",
+   "mp": "13",
+   "af": "8/6",
+   "cite": "H-ru listing 26807"
+  }
+ },
+ "am.M16MGMC": {
+  "note": {
+   "section": "am",
+   "n": "38",
+   "line": 28978
+  },
+  "vehicleClass": {
+   "value": "AA",
+   "cite": "H-us listing p.378 (H32) (Type \"AAht\")"
+  },
+  "weight": {
+   "value": 9,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "maThMaxRange": {
+   "value": 16,
+   "cite": "H-us 38 (28928-28929)"
+  },
+  "maAa": {
+   "value": true,
+   "cite": "H-us AA (29333-29334)"
+  },
+  "letters": {
+   "value": [
+    "V",
+    "AA"
+   ],
+   "cite": "H-us listing p.378 (H32) (\"38†, V†, AA†1\")"
+  },
+  "riders": {
+   "value": "smcOnly",
+   "cite": "D6.2 (15335-15342): AAht is not a Rider class; may carry one SMC (+2 PP) as a Rider within the time frames"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830) U.S. 0 [if a halftrack counts as \"tracked\" for D2.5]"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "T",
+   "ta": "+F",
+   "ppTow": "",
+   "sD": "",
+   "cs": "4",
+   "mp": "19 (bold)",
+   "af": "0",
+   "ma": "T12.7†",
+   "rof": "3 (24)†",
+   "aamg": "†1",
+   "partiallyArmored": false,
+   "cite": "H-us listing p.378 (H32)"
+  },
+  "other": [
+   {
+    "what": "Four To Kill DR on the 12.7 column of the AP To Kill Table, the firer using one (\"4 TK Dr\")",
+    "cite": "H-us 38 (28925-28927)"
+   },
+   {
+    "what": "Maximum range 16 hexes for To Hit purposes (A9.61; \"[16]TH\")",
+    "cite": "H-us 38 (28928-28929)"
+   },
+   {
+    "what": "CE DRM only +1 when fired on through the turret's side/rear Target Facing (\"CE: +1SrT\")",
+    "cite": "H-us 38 (28921-28923)"
+   },
+   {
+    "what": "MA (IFE) is one weapon for malfunction/repair; may not be Scrounged or removed; may not fire within the VCA at the same or a lower level [EXC: CC] (\"VCA ≤ level NA\")",
+    "cite": "H-us V (29303-29309)"
+   },
+   {
+    "what": "MA has AA capability (\"MA:AA\")",
+    "cite": "H-us AA (29333-29334)"
+   }
+  ]
+ },
+ "am.M7HMC": {
+  "note": {
+   "section": "am",
+   "n": "44",
+   "line": 29021
+  },
+  "vehicleClass": {
+   "value": "SPA",
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "weight": {
+   "value": 23,
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "letters": {
+   "value": [
+    "C",
+    "N"
+   ],
+   "cite": "H-us listing p.379 (H33) (\"44†, C†1, N\")"
+  },
+  "riders": {
+   "value": "class",
+   "cite": "D6.2 (15335-15342): SPA is a Rider class (max 14 PP; Russians from 1942, all from 1943)"
+  },
+  "esbDrm": {
+   "value": 0,
+   "cite": "D2.5 (14830): U.S. 0"
+  },
+  "listing": {
+   "gyro": false,
+   "schuerzen": false,
+   "radioless": false,
+   "openTopped": true,
+   "gt": "NT",
+   "ta": "-F",
+   "ppTow": "",
+   "sD": "",
+   "cs": "7",
+   "mp": "14",
+   "af": "3/1",
+   "gp": "L",
+   "ma": "B105",
+   "rof": "1",
+   "aamg": "4",
+   "am": "H7;C7P†1",
+   "s": "7;WP8",
+   "cite": "H-us listing p.379 (H33)"
+  },
+  "other": [
+   {
+    "what": "105mm canister (24 FP) in the PTO only (\"C7P\")",
+    "cite": "H-us C (29249-29256)"
    }
   ]
  }

@@ -170,12 +170,6 @@ export const charts = {
   'charts.hth.noAfv':
     'AFVによる、またはAFVへの格闘戦はない。戦力減少状態の日本軍ユニットは完全戦力時のCCV (対AFVの白兵戦値) を保持する。',
   'charts.hth.results': '結果は白兵戦表と同じように読む: キル値未満で除去、同値で戦力低下。',
-  'charts.hthGurkha.gurkhasLead': 'グルカ',
-  'charts.hthGurkha.gurkhas':
-    '{lead} フルASL: 混乱していないグルカ歩兵がCC/乱戦の攻撃側である場合、またはAmbushした場合、グルカ側プレイヤーはそれを格闘戦にできる (ホイールの「格闘戦 (グルカ)」)。ただし参加するグルカがすべてAmbushされたか、PIN状態か、離脱中なら不可。乱戦が続く間、両陣営とも格闘戦のまま。',
-  'charts.hthGurkha.drmLead': '−1 DRM',
-  'charts.hthGurkha.drm':
-    '{lead} フルASL: 歩兵に対するグルカの格闘戦攻撃それぞれに適用。ただし参加するグルカがすべてPIN状態か非武装なら除く。車両やトーチカ内のユニットによる、またはそれらへの攻撃には適用せず、通常のキル値を使う。',
   'charts.ccDrm.title': 'CC DRM',
   'charts.ccDrm.leader': '自分のMMCの攻撃に加わるleader (単独時は除く)',
   'charts.ccDrm.broken': '混乱ユニットを攻撃',
@@ -728,22 +722,4 @@ export const charts = {
   'charts.sequence.closeCombatSteps': 'Ambush、宣言、解決。両陣営が残れば乱戦。PINは最後に除去。',
   'charts.sequence.turnRecordSteps':
     '両陣営は攻撃側と防御側を交代する。2番目のプレイヤーターンの後、ターンマーカーを進める。',
-  'charts.victoryPoints.title': '勝利ポイント (フルASL)',
-  'charts.victoryPoints.infantryLead': '歩兵',
-  'charts.victoryPoints.infantry':
-    '{lead} Squadまたはcrewは2、HSは1、leaderは1 + 負の指揮修正1につき1。戦力低下は1。',
-  'charts.victoryPoints.gunsLead': 'Gun',
-  'charts.victoryPoints.guns': '{lead} 非車両のGunは2、分解状態でも同じ。',
-  'charts.victoryPoints.vehiclesLead': '車両',
-  'charts.victoryPoints.vehicles':
-    '{lead} 1、MAが故障も使用不能もしていなければ+1、最も厚いAFの5ごとに+1 (端数切り上げ)、固有のcrewに+2。',
-  'charts.victoryPoints.prisonersLead': '捕虜',
-  'charts.victoryPoints.prisoners':
-    '{lead} 捕らえている間、通常のCVPが捕獲側に入る。脱走または解放されると失う。終了時にまだ監視下にあれば2倍。放置された捕虜はCVPを保持するが2倍にはならない。',
-  'charts.victoryPoints.capturedGunLead': '捕獲されたGun',
-  'charts.victoryPoints.capturedGun':
-    '{lead} 敵に回収された場合: 捕獲側に即座に2 CVP、所有者が回収し返すと失い、終了時に2倍。捕獲中に破壊されれば、捕獲側は通常の2を保持。',
-  'charts.victoryPoints.exitLead': '退出',
-  'charts.victoryPoints.exit':
-    '{lead} 監視役とともに退出エリアから出た捕虜は捕獲側の退出VPとなり、終了時に2倍。Friendly Board Edgeにいる監視役は捕虜を連れてマップ外へ出られる: VPなし、捕虜のまま。',
 } satisfies TranslationOf<typeof english>;

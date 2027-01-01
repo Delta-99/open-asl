@@ -5,7 +5,7 @@ import { newGame, scenarioById, staticsFor } from '../src';
 import { withoutSnipers } from './snipers';
 
 /*
- * T21R, the radioless-armor test bed (ASLRB D14.1, D14.2, D14.212, D14.23): 20 September 1942, five T-34 M41 radioless by
+ * TB21R, the radioless-armor test bed (ASLRB D14.1, D14.2, D14.212, D14.23): 20 September 1942, five T-34 M41 radioless by
  * Russian Vehicle Note C ("no radio in scenarios set prior to 1943"), three onboard and two entering on Turn 2; no Early
  * War Doctrine (A25.212); a German 50L AT Gun and its crew.
  */
@@ -43,7 +43,7 @@ function until(engine: Engine, s0: GameState, pred: (s: GameState) => boolean): 
   return s;
 }
 
-describe('T21R radioless armor test bed (D14)', () => {
+describe('TB21R radioless armor test bed (D14)', () => {
   it('has three T-34 M41 onboard and two entering on Turn 2, no Early War Doctrine, and a German 50L AT Gun', () => {
     const sc = SC();
     expect(sc.date).toBe('20 September 1942');

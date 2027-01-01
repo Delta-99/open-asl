@@ -232,11 +232,7 @@ function infantryExit(ctx: Ctx, ms: MoveState, to: LocId, cost: number, extra?: 
   if (left.length === ms.units.length) {
     moveInternals.spendInPlace(ctx, now, cost, { halted: true });
     moveInternals.afterMfExpenditure(ctx);
-    const after = moveState(ctx);
-    if (after && ctx.state.decisions[ctx.state.decisions.length - 1]?.kind !== 'firstFire') {
-      moveInternals.finishStack(ctx);
-      moveInternals.reAskMover(ctx);
-    }
+    moveInternals.endHaltedUnlessAsked(ctx);
     return null;
   }
   if (left.length) {
@@ -854,11 +850,7 @@ function vehicleExit(ctx: Ctx, ms: MoveState, to: LocId, cost: number, go: () =>
   if (ms.mineTbIn) dropTb(ctx, from, ms.mineTbIn);
   moveInternals.spendInPlace(ctx, moveState(ctx) ?? ms, cost, { halted: true });
   moveInternals.afterMfExpenditure(ctx);
-  const after = moveState(ctx);
-  if (after && ctx.state.decisions[ctx.state.decisions.length - 1]?.kind !== 'firstFire') {
-    moveInternals.finishStack(ctx);
-    moveInternals.reAskMover(ctx);
-  }
+  moveInternals.endHaltedUnlessAsked(ctx);
 }
 
 /** A vehicle has entered a minefield hex: a Dummy is found, the attacks unless along a TB; a fully-tracked AFV that goes on makes a partial TB (B28.61). */

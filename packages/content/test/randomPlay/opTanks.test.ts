@@ -7,13 +7,13 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /**
- * Weighted random play of OP tanks (ASLRB H1.461, C1.6): T27T from the start, weighted toward each OP tank calling its
+ * Weighted random play of OP tanks (ASLRB H1.461, C1.6): TB27T from the start, weighted toward each OP tank calling its
  * battery, its Observer leaving it as a leader and re-entering it. Every Player Turn boundary is checked clean (each tag
  * listed and gone when it should be).
  */
 describe('OP tanks in weighted random play (ASLRB H1.461)', () => {
   it(
-    'T27T: the OP tanks call their batteries; their Observers leave and re-enter them',
+    'TB27T: the OP tanks call their batteries; their Observers leave and re-enter them',
     () => {
       const scenario = withoutSnipers(scenarioById('asl-testbed-op-tank')!);
       const counts: Record<string, number> = {};

@@ -16,10 +16,18 @@ import { vulnerablePrcOf } from './prc';
  *   (`cc.snTargets`).
  * - Q&A to A11.622: no Armor Leader, Stun or CC DRM; 16 FP even in Motion; halved against concealed units, the 8 column
  *   (`cc.snColumn`).
+ * - German Vehicle Note 30: the PzKpfw VIE's mine dischargers ("M7" on the counter back) are "used (in CC/melee only) just
+ *   like a sN, but with 12 FP and no smoke placement ability" (`cc.cdwsWeapon`): the same attack on the 12 column (the 6
+ *   halved), Usage Number 7. They are no smoke dispenser, so they neither use nor are barred by the sD's Player Turn use
+ *   (D13.2); the Tiger may dispense smoke in its MPh and fire them in the CCPh.
  * - D13.2/D13.34: it is the dispenser's use for the Player Turn; Q&A A11.622 & D7.213: not during CC Reaction Fire.
+ * - "A Close Defense Weapon System attack cannot be combined with any other form of FP": it is an attack of its own, not the
+ *   vehicle's only one. A11.622's example has the PzIVJ fire its sN, then attack again with its CMG in the same CCPh
+ *   (A11.62: CMG, RMG and AAMG FP in one or more CC attacks), so the Starter Kit's bar on any other attack is lifted
+ *   (`cc.cdwsEndsVehicleCc`).
  */
 
-export { CDWS_ARMED, CDWS_EVENT, CDWS_FIRED, cdwsIllegal, cdwsTargets, cdwsUsage, type CdwsAction, type CdwsEvent } from '../sk3/snCc';
+export { CDWS_ARMED, CDWS_EVENT, CDWS_FIRED, cdwsIllegal, cdwsTargets, cdwsUsage, cdwsWeapon, type CdwsAction, type CdwsEvent, type CdwsWeapon } from '../sk3/snCc';
 
 /** Every unarmored unit in the AFV's Location, friendly ones too, and every Vulnerable PRC there (A11.622). */
 function unarmoredInLocation(env: QueryEnv, vehicleId: PieceId): PieceId[] {
@@ -37,15 +45,28 @@ function unarmoredInLocation(env: QueryEnv, vehicleId: PieceId): PieceId[] {
 
 export const aslCdwsModule: RuleModule = {
   id: 'asl.cdws',
-  ref: 'ASLRB A11.622, D13.34',
-  summary: 'The Close Defense Weapon System (sN) in full ASL: armed by an attack on its Personnel Escort too; every unarmored unit and Vulnerable PRC in its Location; halved vs concealed units.',
+  ref: 'ASLRB A11.622, D13.34; German Vehicle Note 30',
+  summary: 'The Close Defense Weapon System (sN) in full ASL: armed by an attack on its Personnel Escort too; every unarmored unit and Vulnerable PRC in its Location; halved vs concealed units; the Tiger’s mine dischargers (German Vehicle Note 30) fire the same way with 12 FP.',
   install(r) {
+    // German Vehicle Note 30: mine dischargers where the counter has no sN.
+    r.contribute({
+      id: 'asl.cdws.mineDischargers',
+      query: 'cc.cdwsWeapon',
+      ref: 'German Vehicle Note 30',
+      apply(v, { vehicle: id }, env) {
+        const p = env.state.pieces[id];
+        const n = p && vehicle(env, p)?.mineDischargers;
+        return v ?? (n ? { kind: 'M' as const, usage: n, fp: 12, dispenser: false } : null);
+      },
+    });
+    r.contribute({ id: 'asl.cdws.otherAttacks', query: 'cc.cdwsEndsVehicleCc', ref: 'ASLRB A11.622 EX, A11.62', apply: () => false });
     r.contribute({ id: 'asl.cdws.targets', query: 'cc.snTargets', ref: 'ASLRB A11.622', apply: (_v, { vehicle: id }, env) => unarmoredInLocation(env, id) });
     r.contribute({
       id: 'asl.cdws.concealed',
       query: 'cc.snColumn',
       ref: 'Q&A to ASLRB A11.622',
-      apply: (v, { unit }, env) => (env.state.pieces[unit] && isConcealed(env.state.pieces[unit]!) ? Math.min(v, 8) : v),
+      // Halved: the sN's 16 FP to the 8 column, the mine dischargers' 12 (German Vehicle Note 30) to the 6.
+      apply: (v, { unit }, env) => (env.state.pieces[unit] && isConcealed(env.state.pieces[unit]!) ? v / 2 : v),
     });
     r.contribute({
       id: 'asl.cdws.escort',

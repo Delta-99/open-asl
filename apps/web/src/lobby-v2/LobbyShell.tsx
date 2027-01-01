@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router';
-import { isRulesetId, rankFor } from '@asl/platform';
+import { FULL_ASL_RELEASED, isRulesetId, rankFor } from '@asl/platform';
 import { useMember, signOut } from '../auth/AuthProvider';
 import { Avatar } from '../profile/Avatar';
 import { Emblem } from '../ui/Emblem';
@@ -62,7 +62,7 @@ export function LobbyShell() {
         </div>
       </header>
       <div className="ruleset-ribbon">
-        <span>{t('lobby.lobbyShell.ruleset')}</span><b>{rulesetName(ruleset)}</b>{ruleset === 'full-asl' && <small className="ruleset-dev">{t('lobby.lobbyShell.inDevelopment')}</small>}
+        <span>{t('lobby.lobbyShell.ruleset')}</span><b>{rulesetName(ruleset)}</b>{ruleset === 'full-asl' && !FULL_ASL_RELEASED && <small className="ruleset-dev">{t('lobby.lobbyShell.inDevelopment')}</small>}
         <Link to="/app?change=1">{t('lobby.lobbyShell.change')}</Link>
       </div>
       {settings && <SettingsPanel fx={fx} onFx={setFx} weatherFx={weatherFx} onWeatherFx={setWeatherFx} callStrip={callStrip} onCallStrip={setCallStrip} stackCard={stackCard} onStackCard={setStackCard} followAction={followAction} onFollowAction={setFollowAction} onClose={() => setSettings(false)} />}

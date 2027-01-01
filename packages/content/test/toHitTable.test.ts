@@ -49,6 +49,13 @@ describe('the C3 To Hit Table plus C4 against the Starter Kit chart (ASLRB C3.3,
     // L barrel; full ASL follows C4.12 (one more on the Modified TH# at 13-24 hexes).
     // An ATR Main Armament (the Carrier B's BATR, British Vehicle Note Q) is on C3's table (C13.2), whose black Vehicle number
     // at 7-12 hexes is 9 where the chart's ATR row prints 8 (below).
+    // A Gun whose own row the chart lacks borrows its caliber's row for Target Types and FP (`toHitRow`): the T-34 M40's 76
+    // the 76L row, the SU-152's 152 the 152* row. Full ASL applies only its own barrel's C4.1 modification, so beyond 12 hexes
+    // it is one off the borrowed row, and never at 12 hexes or less.
+    const borrowed = new Set(['ru.T34M40', 'ru.SU152']);
+    const off = mismatches.filter((m) => borrowed.has(m.split(' ')[0]!));
+    expect(off.filter((m) => { const [, , r] = m.split(' '); const d = Math.abs(Number(/C3\+C4 (-?\d+)/.exec(m)![1]) - Number(/chart (-?\d+)/.exec(m)![1])); return Number(r!.replace(/:$/, '')) <= 12 || d !== 1; })).toEqual([]);
+    mismatches.splice(0, mismatches.length, ...mismatches.filter((m) => !borrowed.has(m.split(' ')[0]!)));
     const atrMa = new Set([...defs.values()].filter((d) => d.type === 'ATR').map((d) => d.id));
     expect(mismatches.filter((m) => atrMa.has(m.split(' ')[0]!))).toEqual([7, 8, 9, 10, 11, 12].map((r) => `br.carrb VTT ${r}: chart 8, C3+C4 9`));
     mismatches.splice(0, mismatches.length, ...mismatches.filter((m) => !atrMa.has(m.split(' ')[0]!)));

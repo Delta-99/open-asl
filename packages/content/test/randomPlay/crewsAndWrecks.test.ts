@@ -6,7 +6,7 @@ import { isSearchOption, isSpray, turnBoundaryCheck, withoutOpp } from '../rando
 import { slow } from '../../../../testing/slow';
 
 /*
- * Weighted random play of crews in and out of their vehicles on the T29 test bed (ASLRB D5.311, D5.34, D5.341, D5.41,
+ * Weighted random play of crews in and out of their vehicles on the TB29 test bed (ASLRB D5.311, D5.34, D5.341, D5.41,
  * D5.411, D5.42, D10.5): fire at the vehicles (the Marder's open rear, the halftracks' and trucks' crews through their unarmored facings,
  * Snipers on), crews abandoning their vehicles (wrecking them, malfunctioning their weapons or scrounging them as they go) and re-crewing
  * them, and Infantry scrounging wrecks and Abandoned vehicles in the RPh. Every Player Turn boundary is checked clean (`crewBroken`,

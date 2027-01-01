@@ -117,6 +117,11 @@ export const vehicleById = (env: QueryEnv, id: PieceId): Piece => {
 
 export const isWreck = (p: Piece) => p.tags[T3.wreck] === true;
 export const isCe = (p: Piece) => p.tags[T3.ce] === true;
+/**
+ * Whether vehicle `v`'s crew mans its AAMG now: only while Crew Exposed (SK4 7.8; ASLRB D1.83), or only while Buttoned Up for
+ * a remote-controlled AAMG (`vehicle.aamgRemote`: full ASL German Multi-Applicable Vehicle Note O).
+ */
+export const aamgManned = (env: QueryEnv, v: Piece): boolean => (env.query('vehicle.aamgRemote', { vehicle: v.id }, false) ? !isCe(v) : isCe(v));
 export const inMotion = (p: Piece) => p.tags[T3.motion] === true;
 export const isMovingTarget = (p: Piece) => p.tags[T3.movingTarget] === true;
 export const isImmobile = (p: Piece) => p.tags[T3.immob] === true || p.tags[T3.bog] !== undefined || isWreck(p);

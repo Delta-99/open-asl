@@ -209,7 +209,7 @@ export function PhaseWheel({ cue, phases, sideName, level, onDone }: Props) {
           </div>
           {/* The Defensive Fire Phase is the DEFENDER's (SK1 3.4), within the ATTACKER's player turn. */}
           <div className={defensive ? `who side-${cue.defender}` : 'who'}>{sideName(defensive ? cue.defender : cue.side)}</div>
-          <div className="what">{cue.kind === 'setup' ? (cue.reinforcements ? t('fx.phaseWheel.setUpReinforcements') : t('fx.phaseWheel.setUpForces')) : cue.kind === 'playerTurn' ? t('fx.phaseWheel.playerTurn') : phaseName}</div>
+          <div className="what">{cue.kind === 'setup' ? t(cue.reinforcements ? (cue.theirs ? 'fx.phaseWheel.theirReinforcements' : 'fx.phaseWheel.setUpReinforcements') : cue.theirs ? 'fx.phaseWheel.theirForces' : 'fx.phaseWheel.setUpForces') : cue.kind === 'playerTurn' ? t('fx.phaseWheel.playerTurn') : phaseName}</div>
           <div className={defensive ? `rule side-${cue.defender}` : 'rule'} />
           {cue.kind === 'playerTurn' && <div className="sub">{t('fx.phaseWheel.beginsWith', { phase: phaseName })}</div>}
           {defensive && <div className="sub">{t('fx.phaseWheel.sidePlayerTurn', { side: sideName(cue.side) })}</div>}

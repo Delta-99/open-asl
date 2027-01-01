@@ -5,8 +5,8 @@ import { newGame, scenarioById } from '../src';
 import { withoutSnipers } from './snipers';
 
 /*
- * Aerosans on the winter test beds (ASLRB D17.2): on T33's Ground Snow the NKL-26 starts and enters Open Ground for 1 MP
- * (no snow surcharge); in T33M's Mud it may not start, and is offered no start.
+ * Aerosans on the winter test beds (ASLRB D17.2): on TB33's Ground Snow the NKL-26 starts and enters Open Ground for 1 MP
+ * (no snow surcharge); in TB33M's Mud it may not start, and is offered no start.
  */
 const owner = (e: Engine, s: GameState) => e.currentDecision(s)!.owner;
 const defPass = (e: Engine, s0: GameState) => {
@@ -30,7 +30,7 @@ function toRussianMph(id: string) {
 }
 
 describe('Aerosans on the winter test beds (D17.2)', () => {
-  it('T33 Ground Snow: the NKL-26 starts and enters Open Ground for 1 MP', () => {
+  it('TB33 Ground Snow: the NKL-26 starts and enters Open Ground for 1 MP', () => {
     const { engine, s: s0, nkl } = toRussianMph('asl-testbed-snow');
     let s = defPass(engine, engine.submit(s0, engine.legalActions(s0, 'ru').find((a) => a.type === 'vmove.start' && a['vehicle'] === nkl)!).state);
     expect(moveState(engine.env(s))!.spent[nkl]).toBe(1);
@@ -41,7 +41,7 @@ describe('Aerosans on the winter test beds (D17.2)', () => {
     expect(moveState(engine.env(s))!.spent[nkl]).toBe(2);
   });
 
-  it('T33M Mud: no start for the NKL-26', () => {
+  it('TB33M Mud: no start for the NKL-26', () => {
     const { engine, s, nkl } = toRussianMph('asl-testbed-mud');
     expect(engine.legalActions(s, 'ru').some((a) => a.type === 'vmove.start' && a['vehicle'] === nkl)).toBe(false);
     const d = engine.currentDecision(s)!;

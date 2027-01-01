@@ -12,6 +12,8 @@ import { isCaveLoc } from '../sk4/caves';
 import type { PfShot } from '../sk3/panzerfaust';
 import { isRubbled } from './rubble';
 
+import { factoryBuildingHex } from './factory';
+
 /*
  * Light Anti-Tank Weapons fired from restrictive terrain, and their height limits (ASLRB C13.8, C13.81, C13.61, C5.34, C12.23):
  *
@@ -20,8 +22,8 @@ import { isRubbled } from './rubble';
  *   floor of a building (but not from pillbox, sewer, or vehicle) is allowed by unpinned units using Opportunity fire or applying
  *   the Case C3 To Hit DRM (5.34) ...]". So `ordnance.backblastAt` answers: the ground floor of a building or ground-level rubble,
  *   the choice of Case C3's +2 or the Desperation attack (as the Starter Kit's building hex); an upper building level or a cave,
- *   the Desperation attack only (a pillbox: `asl/pillboxes.ts`); a rooftop, no Backblast at all. No Factory, sewer or Passenger
- *   is in play. A PTO hut keeps the Starter Kit answer (SK4 8.2.1).
+ *   the Desperation attack only (a pillbox: `asl/pillboxes.ts`); a rooftop or an unrubbled Factory Location (B23.74), no
+ *   Backblast penalty at all. No sewer or Passenger is in play. A PTO hut keeps the Starter Kit answer (SK4 8.2.1).
  * - C5.34: an Opportunity Firer takes neither the +2 nor the Desperation attack from the ground floor; a pinned one may not
  *   (the exception is for "unpinned units"), so Desperation is its only way. The +2 for both conditions (+4) stays as the
  *   Starter Kit has it; predesignated Desperation waives the building's +2 alone.
@@ -46,6 +48,8 @@ export function latwBackblastAt(env: QueryEnv, loc: LocId, v: 'choice' | 'desper
   if (isCaveLoc(loc)) return 'desperation';
   if (sub) return v;
   const hex = statics(env).map.hex(hexOfLoc(loc));
+  // "[EXC: Factory and rooftop]": no Backblast penalty in an unrubbled Factory Location (C13.8; B23.74).
+  if (level === 0 && factoryBuildingHex(env, hexOfLoc(loc))) return null;
   const building = !!hex?.buildingId || terrainOf(env, loc).id.startsWith('building');
   if (level > 0 && (building || isRubbled(env, loc))) return 'desperation';
   if (level === 0 && (isRubbled(env, loc) || terrainOf(env, loc).id.startsWith('rubble'))) return v ?? 'choice';

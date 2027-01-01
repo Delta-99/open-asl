@@ -6,7 +6,7 @@ import { withoutSnipers } from './snipers';
 
 /*
  * Radioless AFV and platoons on the real counters and test beds (ASLRB D14.1, D14.2, D14.23, D14.24): T21 (20 September
- * 1942) with its lone T-34 M41, radioless by Russian Vehicle Note C, and T29 (June 1944) whose T-34s have their radio and whose
+ * 1942) with its lone T-34 M41, radioless by Russian Vehicle Note C, and TB29 (June 1944) whose T-34s have their radio and whose
  * three PzKpfw IVH form a radio-equipped platoon at setup.
  */
 

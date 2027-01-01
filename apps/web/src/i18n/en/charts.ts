@@ -215,12 +215,6 @@ export const charts = {
   'charts.hth.results':
     'Results read as on the Close Combat Table: below the Kill # eliminates, equal is Casualty Reduction.',
 
-  'charts.hthGurkha.gurkhasLead': 'Gurkhas',
-  'charts.hthGurkha.gurkhas':
-    '{lead} full ASL: when unbroken Gurkha Infantry are the ATTACKER in a CC/Melee, or Ambush, the Gurkha player may make it Hand-to-Hand (the wheel entry "Hand-to-Hand (Gurkha)"), unless every Gurkha in it was Ambushed, is pinned or is withdrawing. It stays Hand-to-Hand for both sides while the Melee lasts.',
-  'charts.hthGurkha.drmLead': '−1 DRM',
-  'charts.hthGurkha.drm':
-    '{lead} full ASL: to each Gurkha Hand-to-Hand attack vs Infantry, unless every Gurkha in it is pinned or Unarmed. Never by or vs a vehicle or a pillbox occupant: they use the normal Kill Numbers.',
 
   'charts.ccDrm.title': 'CC DRM',
   'charts.ccDrm.leader': 'Leader adding to his MMC’s attack (not when alone)',
@@ -882,17 +876,4 @@ export const charts = {
   'charts.sequence.turnRecordSteps':
     'Sides swap ATTACKER and DEFENDER; the turn marker moves on after the second player turn.',
 
-  'charts.victoryPoints.title': 'Victory Points (full ASL)',
-  'charts.victoryPoints.infantryLead': 'Infantry',
-  'charts.victoryPoints.infantry': '{lead} a squad or crew two, a HS one, a leader one plus one per negative leadership modifier; a Reduction one.',
-  'charts.victoryPoints.gunsLead': 'Guns',
-  'charts.victoryPoints.guns': '{lead} a non-vehicular Gun two, dismantled too.',
-  'charts.victoryPoints.vehiclesLead': 'Vehicles',
-  'charts.victoryPoints.vehicles': '{lead} one, plus one for a MA neither malfunctioned nor disabled, plus one per five of its strongest AF (FRU), plus two for its inherent crew.',
-  'charts.victoryPoints.prisonersLead': 'Prisoners',
-  'charts.victoryPoints.prisoners': '{lead} their normal CVP to the captor while held; lost if they escape or are freed; double at the end if still under guard. An abandoned prisoner keeps its CVP but is not doubled.',
-  'charts.victoryPoints.capturedGunLead': 'Captured Gun',
-  'charts.victoryPoints.capturedGun': '{lead} Recovered by the enemy: two CVP to the captor at once, lost if its owner Recovers it, double at the end; destroyed while captured, the captor keeps the normal two.',
-  'charts.victoryPoints.exitLead': 'Exit',
-  'charts.victoryPoints.exit': '{lead} prisoners leaving through the exit area with their Guard are the captor’s Exit VP, double at the end. A Guard on its Friendly Board Edge may escort them off: no VP, still captured.',
 } as const satisfies Catalog;

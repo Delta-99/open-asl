@@ -12,13 +12,13 @@ export const panels = {
   'panels.rofChoice.leaveBoth':
     'Laisser plutôt une puissance de feu résiduelle de {residual} en {hex} et de {alsoResidual} en {alsoHex}',
   'panels.rofChoice.declineTitle':
-    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir et une puissance de feu résiduelle de {residual} reste en {hex} (SK1 3.3.1)',
+    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir et une puissance de feu résiduelle de {residual} reste en {hex} ({rule})',
   'panels.rofChoice.declineTitleBoth':
-    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une puissance de feu résiduelle de {residual} en {hex} et de {alsoResidual} en {alsoHex} (SK1 3.3.1 ; A8.24)',
+    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une puissance de feu résiduelle de {residual} en {hex} et de {alsoResidual} en {alsoHex} ({rule})',
   'panels.rofChoice.declineTitleIn':
-    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une puissance de feu résiduelle de {residual} en {hex} (SK1 3.3.1 ; A8.24)',
+    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une puissance de feu résiduelle de {residual} en {hex} ({rule})',
   'panels.rofChoice.declineTitleSpray':
-    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une puissance de feu résiduelle de {residual} (SK1 3.3.1 ; A8.24)',
+    'Renoncer à la cadence de tir : {weapon} reçoit un marqueur de tir, et il reste une puissance de feu résiduelle de {residual} ({rule})',
   'panels.rofChoice.keep': 'Garder la cadence',
   'panels.connectionBox.title': 'Emplacement de connexion',
   'panels.connectionBox.empty':
@@ -475,7 +475,7 @@ export const panels = {
   'panels.closeCombat.hth':
     'Corps à corps (J2.31) : chaque attaque ici utilise les facteurs de destruction rouges tant que dure cette mêlée ; un Gurkha armé, non cloué, qui attaque de l’infanterie a -1 (A25.43).',
   'panels.closeCombat.arrangeHint':
-    'Glissez un chef sur l’un de vos groupes de combat : il attaque et défend avec l’unité sur laquelle il est empilé (SK1 3.8).',
+    'Glissez un chef sur l’un de vos groupes de combat : il attaque et défend avec l’unité sur laquelle il est empilé ({rule}).',
   'panels.closeCombat.leadersArranged': 'Chefs placés',
   'panels.closeCombat.ccv': 'Val. combat {ccv}',
   'panels.closeCombat.drm': 'Modif. {drm}',

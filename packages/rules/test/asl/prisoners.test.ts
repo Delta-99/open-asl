@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Ctx, Engine, GameEvent, GameState, RuleModule } from '@asl/engine';
 import { P as MP, type FailMcFn } from '../../src/sk1/morale';
-import { aslCoreModules, aslElr, facesNoQuarter, guardRoom, heldCvp, piecesModule, turnModule, type CounterDef, type HexTerrainSpec, type ScenarioDef } from '../../src';
+import { aslConcealmentModules, aslCoreModules, aslElr, facesNoQuarter, guardRoom, heldCvp, piecesModule, redactState, turnModule, type CounterDef, type HexTerrainSpec, type ScenarioDef } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -90,6 +90,17 @@ describe('A20.21: surrender in the RtPh', () => {
     expect(s.pieces['r1']).toMatchObject({ defId: 'x.unarmed', loc: { kind: 'hex', hex: 'uL8' }, tags: { wasDef: 'ru.447' } });
     expect(s.pieces['r1']!.tags['broken']).toBeUndefined();
     for (const u of ['r2', 'r3', 'r4']) expect(s.pieces[u]!.loc).toEqual({ kind: 'guarded', by: 'l' });
+  });
+
+  it('a freed excess leader leaves the surrender: the decision goes on to the next unit or ends (A20.21)', () => {
+    // A German HS may guard 10 US#: three squads (9) and one leader (1) fill it, so the other leader is excess and freed.
+    const { engine, state } = game([ru('r1', 'uL8'), ru('r2', 'uL8'), ru('r3', 'uL8'), ru('l1', 'uL8', 'ru.L81'), ru('ldr', 'uL8', 'ru.L81'), { id: 'g', def: 'ge.247', side: 'ge', hex: 'uM8' }]);
+    let s = act(engine, state, { type: 'surrender.accept', to: 'g', units: ['r1', 'r2', 'r3', 'l1'] }).state;
+    expect(decision(engine, s)).toMatchObject({ kind: 'asl.surrender', data: { units: ['ldr'] } });
+    expect(legalOf(engine, s).map((a) => a.type)).toEqual(['surrender.free']);
+    s = act(engine, s, { type: 'surrender.free', unit: 'ldr' }).state;
+    expect(engine.currentDecision(s)?.kind).not.toBe('asl.surrender');
+    expect(s.pieces['ldr']!.loc).toEqual({ kind: 'hex', hex: 'uL8' });
   });
 
   it('a crew becomes an Unarmed HS, worth its crew CVP of two by side record (A20.51, A20.5, A26.211); a broken leader is no longer broken (Q&A to A20.5)', () => {
@@ -197,5 +208,46 @@ describe('Across turns: a surrender played into the next Player Turn (A20.5, A20
     expect(s.pieces['a']!.loc).toMatchObject({ hex: 'uN8' });
     expect(s.pieces['r']!.loc).toEqual({ kind: 'guarded', by: 'a' });
     for (const p of Object.values(s.pieces)) for (const t of ['escaping', 'escapeFrom', 'scroungeReady']) expect(p.tags[t], `${p.id} ${t}`).toBeUndefined();
+  });
+});
+
+describe('A20.5 with A12.1: a prisoner whose Guard its owner may not see', () => {
+  const withGuard = (guardTags: PieceSpec['tags'], conceal: boolean, others: PieceSpec[] = [ge('c', 'uM8'), ru('w', 'uK4', 'ru.447', {})]) => {
+    const g = makeEngine({ board: 'u', scenario: RU_VS_GE, modules: [...ASL, ...(conceal ? aslConcealmentModules : [])], startPhase: 'RtPh', pieces: [ge('b', 'uK8', 'ge.467', guardTags), ...others], counters: COUNTERS });
+    const s: GameState = { ...g.state, pieces: { ...g.state.pieces, r: { id: 'r', defId: 'x.unarmed', side: 'ru', loc: { kind: 'guarded', by: 'b' }, tags: { prisoner: true, wasDef: 'ru.447' } } } };
+    return { engine: g.engine, s };
+  };
+
+  it('beneath a "?": the Russian sees his prisoner above the "?", never the Guard\'s id; the German sees the truth', () => {
+    const { engine, s } = withGuard({ concealed: true }, true);
+    const ru = redactState(engine, s, 'ru');
+    expect(ru.pieces['b']).toBeUndefined();
+    const by = (ru.pieces['r']!.loc as { by: string }).by;
+    expect(by).not.toBe('b');
+    expect(ru.pieces[by]).toMatchObject({ defId: '?', loc: { kind: 'hex', hex: 'uK8' } });
+    expect(redactState(engine, s, 'ge').pieces['r']!.loc).toEqual({ kind: 'guarded', by: 'b' });
+  });
+
+  it('a hidden Guard with no stand-in: the prisoner is left out with it', () => {
+    const { engine, s } = withGuard({ hip: true }, false);
+    const ru = redactState(engine, s, 'ru');
+    expect(ru.pieces['b']).toBeUndefined();
+    expect(ru.pieces['r']).toBeUndefined();
+    expect(JSON.stringify(ru.pieces)).not.toContain('"by":"b"');
+  });
+
+  it('beneath the top counter of a stack the Russian may not inspect (A12.16): named by the stand-in for the counters beneath', () => {
+    // No Russian unit on the board, so none has LOS to the stack; the Guard lies beneath the other German squad.
+    const { engine, s } = withGuard({}, true, [ge('a', 'uK8', 'ge.467', { onTop: 1 })]);
+    const ru = redactState(engine, s, 'ru');
+    expect(ru.pieces['b']).toBeUndefined();
+    const by = (ru.pieces['r']!.loc as { by: string }).by;
+    expect(by).not.toBe('b');
+    expect(ru.pieces[by]).toMatchObject({ defId: '?', loc: { kind: 'hex', hex: 'uK8' } });
+  });
+
+  it('a seen Guard: unchanged', () => {
+    const { engine, s } = withGuard({}, true);
+    expect(redactState(engine, s, 'ru').pieces['r']!.loc).toEqual({ kind: 'guarded', by: 'b' });
   });
 });

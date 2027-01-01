@@ -80,7 +80,7 @@ export const game = {
   'game.dmChoice.removeOverstackedHint':
     '森林または建物でスタック超過している場合、そこでDMを維持できます (ASLRB A10.62): 除去しない限り維持されます。DMがあればこのターンのRout Phaseに敗走できますが、次の回復の試みは+4です。除去すればRally Phase終了時に外れます',
   'game.dmChoice.removeHint':
-    '除去しない限りDMは維持されます (SK1 3.1 g): DMがあればこのターンのRout Phaseに敗走できますが、次の回復の試みは+4です。除去すればRally Phase終了時に外れます',
+    '除去しない限りDMは維持されます ({rule}): DMがあればこのターンのRout Phaseに敗走できますが、次の回復の試みは+4です。除去すればRally Phase終了時に外れます',
   'game.logText.coloredDie': '色付きダイス: {value}',
   'game.logText.coloredDieKeepsRof': '色付きダイス: {value}: ROF維持',
   'game.logText.whiteDie': '白ダイス: {value}',
@@ -376,7 +376,7 @@ export const game = {
   'game.counterNotes.gunSmall': '小型目標',
   'game.counterNotes.gunLarge': '大型目標',
   'game.counterNotes.gunshield': '防盾',
-  'game.counterNotes.unknown': '隠蔽状態の敵スタック: その駒は確認できない (SK4 8.3.2)',
+  'game.counterNotes.unknown': '隠蔽状態の敵スタック: その駒は確認できない ({rule})',
   'game.counterNotes.morale': '士気値 {morale}',
   'game.counterNotes.leadership': '指揮DRM {drm}',
   'game.counterNotes.selfRallies': '自己回復可',
@@ -650,11 +650,11 @@ export const game = {
   },
   'game.endPhaseGuard.notRallied': {
     other:
-      '混乱ユニット{count}個がこのターンにまだ回復を試みていません。回復の試みは任意です (SK1 3.1) が、混乱したままのユニットは射撃・移動・前進ができず、敵から離れるように敗走しなければなりません。',
+      '混乱ユニット{count}個がこのターンにまだ回復を試みていません。回復の試みは任意です ({rule}) が、混乱したままのユニットは射撃・移動・前進ができず、敵から離れるように敗走しなければなりません。',
   },
   'game.endPhaseGuard.keepDm': {
     other:
-      '混乱ユニット{count}個がDM駒を保持しています。森と建物の外では混乱ユニットはDMを保持できる (SK1 3.1 g) ので、このターンのRout Phaseに敗走できますが、次の回復の試みは+4になります。外すには、いずれかのユニットのヘクスを右クリックして「DMを除去」を選んでください(スタック内のユニット自身のメニューにもあります)。',
+      '混乱ユニット{count}個がDM駒を保持しています。森と建物の外では混乱ユニットはDMを保持できる ({rule}) ので、このターンのRout Phaseに敗走できますが、次の回復の試みは+4になります。外すには、いずれかのユニットのヘクスを右クリックして「DMを除去」を選んでください(スタック内のユニット自身のメニューにもあります)。',
   },
   'game.endPhaseGuard.endRphRoll': 'Rally Phaseを終えてロールしますか?',
   'game.endPhaseGuard.endRph': 'それでもRally Phaseを終えますか?',
@@ -664,7 +664,7 @@ export const game = {
   'game.endPhaseGuard.dmTitle': { other: '混乱ユニットがDMを保持しています' },
   'game.endPhaseGuard.offBoardMph': {
     other:
-      '増援{count}個がまだマップ外にいます。Advance Phaseにも進入できますが1ヘクスのみで、このターン終了までに進入しなかったユニットは除去されます (SK1 3.3)。',
+      '増援{count}個がまだマップ外にいます。Advance Phaseにも進入できますが1ヘクスのみで、このターン終了までに進入しなかったユニットは除去されます ({rule})。',
   },
   'game.endPhaseGuard.offBoardLater': {
     other:
@@ -673,7 +673,7 @@ export const game = {
   'game.endPhaseGuard.notMoved': { other: 'マップ上のユニット{count}個がまだ移動していません。' },
   'game.endPhaseGuard.motion': {
     other:
-      'Motion状態の車両{count}両は、停止するだけでもこのフェイズにMPを消費しなければなりません (SK4 3.3.2)。',
+      'Motion状態の車両{count}両は、停止するだけでもこのフェイズにMPを消費しなければなりません ({rule})。',
   },
   'game.endPhaseGuard.endMph': 'それでもMovement Phaseを終えますか?',
   'game.endPhaseGuard.notEnteredTitle': '増援が進入していません',
@@ -687,13 +687,13 @@ export const game = {
   'game.endPhaseGuard.eliminatedTitle': '増援が除去されます',
   'game.endPhaseGuard.offBoardAph': {
     other:
-      '増援{count}個がまだマップ外にいます。進入できるのはこれが最後のフェイズです: 進入ターンのAdvance Phase終了までに進入しなかったユニットは除去されます (SK1 3.3)。',
+      '増援{count}個がまだマップ外にいます。進入できるのはこれが最後のフェイズです: 進入ターンのAdvance Phase終了までに進入しなかったユニットは除去されます ({rule})。',
   },
   'game.endPhaseGuard.endAphLose': 'Advance Phaseを終えて、それらを失いますか?',
   'game.endPhaseGuard.noAdvanceTitle': '前進したユニットがありません',
   'game.endPhaseGuard.couldAdvance': {
     other:
-      'ユニット{count}個がまだ1ヘクス前進でき (SK1 3.7)、このフェイズに前進したものはありません。前進は任意ですが、このターンに白兵戦に入る唯一の方法です。',
+      'ユニット{count}個がまだ1ヘクス前進でき ({rule})、このフェイズに前進したものはありません。前進は任意ですが、このターンに白兵戦に入る唯一の方法です。',
   },
   'game.endPhaseGuard.endAphNoAdvance': '前進せずにAdvance Phaseを終えますか?',
   'game.session.restoreFailed': '保存したゲームを復元できませんでした: {error}',
@@ -720,13 +720,13 @@ export const game = {
   'game.logEntries.hideLos': 'LOSを隠す',
   'game.logEntries.showShotLos': 'この射撃のLOSをマップに表示',
   'game.logEntries.showInterdictionLos': 'InterdictionのLOSをマップに表示',
-  'game.fireSelection.leaderFinal': 'Final Fire駒の付いたleaderはSWを使えません (SK1 4.0)',
+  'game.fireSelection.leaderFinal': 'Final Fire駒の付いたleaderはSWを使えません ({rule})',
   'game.fireSelection.destroyHintAsl':
-    '敵に使われないよう破壊します: SWの使用とみなされるので、ヒーローはこのフェイズに自分のFPを失います (ASLRB A9.73, A15.23; SK1 4.0)',
+    '敵に使われないよう破壊します: SWの使用とみなされるので、ヒーローはこのフェイズに自分のFPを失います (ASLRB A9.73, A15.23)',
   'game.fireSelection.offboardNoFire':
-    'マップ外のユニットは射撃できません: マップに進入するまで、MPhに移動する以外は何もできません (SK4 3.3)',
+    'マップ外のユニットは射撃できません: マップに進入するまで、MPhに移動する以外は何もできません ({rule})',
   'game.fireSelection.notAdjacent':
-    'Fire Groupに隣接していません: 各射撃ヘクスは、squad・HS・crewのいる別のヘクスに隣接していなければなりません (SK1 3.2)。先に間にスタックを加えてください',
+    'Fire Groupに隣接していません: 各射撃ヘクスは、squad・HS・crewのいる別のヘクスに隣接していなければなりません ({rule})。先に間にスタックを加えてください',
   'game.heatOfBattle.hero': 'ヒーロー {numbers}',
   'game.heatOfBattle.woundedHero': '負傷ヒーロー {numbers}',
   'game.heatOfBattle.hardenFanatic': 'Battle Hardening: Fanatic (A15.3, A10.8)',
@@ -1119,7 +1119,7 @@ export const game = {
   'game.ordnance.gunHintDepletion':
     '{type}。{effect}。枯渇数{depletion}: オリジナルTH DRが{depletion}未満ならGunはこの弾を持っており、{depletion}ならこの射撃のみ、それを超えれば持っていません(その場合は射撃していないことになります)',
   'game.ordnance.mgVehicleHint':
-    'All MGのTo Hit行で敵AFV1両を狙います。MGの通常射程({range}ヘクス)内で、FPが半減されないこと (SK4 4.1): 命中すると、命中箇所の装甲値を引いたTo Killをロール(1ヘクスでTK {tk1}、6ヘクスで{tk6})。クリティカルヒットなし',
+    'All MGのTo Hit行で敵AFV1両を狙います。MGの通常射程({range}ヘクス)内で、FPが半減されないこと ({rule}): 命中すると、命中箇所の装甲値を引いたTo Killをロール(1ヘクスでTK {tk1}、6ヘクスで{tk6})。クリティカルヒットなし',
   'game.ordnance.vehicleHint':
     '敵車両1両を狙う: 命中すると、命中箇所の装甲値を引いたTo Killをロール({ammo} 1ヘクスでTK {tk1}、6で{tk6}、12で{tk12})。オリジナル2でクリティカルヒット',
   'game.ordnance.deliberateImmobilization': 'Vehicle · {ammo} · 意図的Immobilization',
@@ -1317,7 +1317,7 @@ export const game = {
   'game.mgRules.helps':
     '{helper}が{mg}の射撃を補助: FP全力。彼はこのフェイズ指揮能力を失います (A9.12)',
   'game.mgRules.helpsHint':
-    'SMC 2人が同じスタックにいれば1丁のMGを全FPで射撃できます。SMC単独ではArea Fireになります (ASLRB A9.12; SK1 4.1)',
+    'SMC 2人が同じスタックにいれば1丁のMGを全FPで射撃できます。SMC単独ではArea Fireになります ({rule})',
   'game.mgRules.fireLane': '射撃 + Fire Lane ({mg})',
   'game.mgRules.fireLaneWith': '{helper}と射撃 + Fire Lane ({mg})',
   'game.mgRules.fireWith': '{helper}と{mg}を射撃 (全FP)',
@@ -1469,7 +1469,7 @@ export const game = {
   'game.describe.rofFpf': 'Final Protective FireではROFは維持されない',
   'game.describe.rofAfph': 'Advancing Fire PhaseにはROFはない',
   'game.describe.rofFinal':
-    'それまたは操作ユニットがSubsequent First FireまたはFPFでFinal Fire駒を付けられたため、再び射撃できない (SK4 1.2.4.1)',
+    'それまたは操作ユニットがSubsequent First FireまたはFPFでFinal Fire駒を付けられたため、再び射撃できない ({rule})',
   'game.describe.rofFirstFired':
     'First Fire駒が付いていたため、Final FireはROFなしの追加1射のみ (ASLRB A8.41)',
   'game.describe.gunRofIntensive': 'Intensive FireではROFは維持されない',
@@ -1639,9 +1639,9 @@ export const game = {
   'game.describe.rowAreaConcealed': { other: '隠蔽ユニットに対して: {fp} FP → {column}列' },
   'game.describe.rowAreaConcealedNoColumn': { other: '隠蔽ユニットに対して: {fp} FP → 列なし' },
   'game.describe.rowAreaMgLong':
-    '16ヘクス超の歩兵に対して (SK1 4.1; ASLRB A9.4): {fp} FP → {column}列',
+    '16ヘクス超の歩兵に対して ({rule}): {fp} FP → {column}列',
   'game.describe.rowAreaMgLongNoColumn':
-    '16ヘクス超の歩兵に対して (SK1 4.1; ASLRB A9.4): {fp} FP → 列なし',
+    '16ヘクス超の歩兵に対して ({rule}): {fp} FP → 列なし',
   'game.describe.setDcTitle': '設置DC → {where}',
   'game.describe.setDcText':
     '設置DCが{where}で起爆: {fp} FP → {strength}{area}、DR {dr}、DRM {drm} (TEMなし; ASLRB A23.71)',
@@ -2202,7 +2202,7 @@ export const game = {
   'game.describe.czRemoved': '「?」を除去 ({why})',
   'game.describe.pieceEliminated': '{unit}を除去 ({reason})',
   'game.describe.acqLost': '{unit}は捕捉目標駒を失う',
-  'game.describe.acqLostOwnFp': '{unit}は捕捉目標駒を失う (所有者が自身のFPで射撃した, SK4 6.10)',
+  'game.describe.acqLostOwnFp': '{unit}は捕捉目標駒を失う (所有者が自身のFPで射撃した, {rule})',
   'game.describe.swMalfunctions': '{weapon}が故障',
   'game.describe.swMalfunctionsFixed': '{vehicle}の{weapon}が故障',
   'game.describe.repairMa': 'MA',
@@ -3003,6 +3003,10 @@ export const game = {
     '{vehicle}のBog脱出: 色付きダイス {colored} × 白ダイス {white}{mod} → Mired',
   'game.describe.vehicleUnbogImmobilized':
     '{vehicle}のBog脱出: 色付きダイス {colored} × 白ダイス {white}{mod} → Immobilized',
+  'game.describe.footUnbog': {
+    other: '{units}は4 MFを使い{vehicle}のBog脱出を助ける: 次のBog Removal DRの色付きdrに{drm} (Vehicle Note L)',
+  },
+  'game.describe.routShellholeOg': '{hex}をOpen Groundとして ({mf} MF、ASLRB B2.4)',
   'game.describe.vehicleCeExposed': '{vehicle}がCE (乗員露出) に',
   'game.describe.vehicleCeButtonsUp': '{vehicle}がBU (ハッチ閉鎖)',
   'game.describe.gunCaToFire': { other: '{gun}が射撃のため{count}ヘクススパイン旋回' },
@@ -3197,7 +3201,7 @@ export const game = {
   'game.describe.concealLostWhyOpen': '敵のLOS内のOpen Groundにいる',
   'game.describe.concealLostWhyEntered': '敵ユニットがそのヘクスへの進入を試みた',
   'game.describe.concealLostWhyEntering':
-    '隠蔽または隠匿された敵のいるヘクスに進入しようとした (SK4 8.3.2, ASLRB A12.15)',
+    '隠蔽または隠匿された敵のいるヘクスに進入しようとした ({rule})',
   'game.describe.concealLostWhyCa': 'Gunまたは車両のCAを変更した',
   'game.describe.concealLostWhyTransfer': '兵器を受け取った',
   'game.describe.concealLostWhyDeploy': '分割した',

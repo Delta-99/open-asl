@@ -60,7 +60,7 @@ describe('vehicle MG fire in weighted random play', () => {
         });
       }
       expect(counts['aamg'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);
-      // The StuG IIIG's restricted AAMG and the optional AAMG are T29's; T30's SPW 251/sMG seldom has a target in range.
+      // The StuG IIIG's restricted AAMG and the optional AAMG are TB29's; TB30's SPW 251/sMG seldom has a target in range.
       if (id === 'asl-testbed-motion') {
         expect((counts['aamg:restricted'] ?? 0) + (counts['aamg:restricted:turn'] ?? 0), JSON.stringify(counts)).toBeGreaterThan(0);
         expect(counts['aamg:optional'] ?? 0, JSON.stringify(counts)).toBeGreaterThan(0);

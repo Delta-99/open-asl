@@ -3,7 +3,7 @@ import { leaderName, pieceLabel, type ScenarioDef } from '@asl/rules';
 import { ALL_SCENARIOS, DEMO_SCENARIO, applyBalance, newGame } from '../src';
 
 describe('curated leader names', () => {
-  it('names only the first leader of each listed nationality and rating across every scenario and balance option', () => {
+  it('assigns leader names by original slot across every scenario and balance option', () => {
     for (const base of ALL_SCENARIOS) {
       for (const scenario of [base, ...(base.balance ?? []).filter((b) => !b.unavailable).map((b) => applyBalance(base, [b.side]))]) {
         if (!scenario.forces.length) continue;
@@ -20,18 +20,36 @@ describe('curated leader names', () => {
           ['br.L91', `${scenario.nationalityNames?.br ?? 'British'} 9-1 leader (Sgt Reddell)`],
           ['ge.L70', 'German 7-0 leader (Wily)'],
           ['ge.L81', 'German 8-1 leader (Xavier)'],
-          ['ge.L91', 'German 9-1 leader (Marell)'],
+          ['ge.L91', 'German 9-1 leader (Marell)', 'German 9-1 leader (Obl Stuwahrt)'],
           ['ru.L80', 'Russian 8-0 leader (Owlx)'],
           ['ru.L81', 'Russian 8-1 leader (Kluykov)'],
-        ].flatMap(([defId, label]) => {
-          const first = pieces.find((p) => p.defId === defId);
-          if (!first) return [];
-          expect(pieceLabel(env, first), scenario.id).toBe(label);
-          return [first.id];
+        ].flatMap(([defId, ...labels]) => {
+          const leaders = pieces.filter((p) => p.defId === defId).slice(0, labels.length);
+          return leaders.map((p, i) => {
+            expect(pieceLabel(env, p), scenario.id).toBe(labels[i]);
+            return p.id;
+          });
         });
         expect(pieces.filter((p) => leaderName(env, p)).map((p) => p.id).sort(), scenario.id).toEqual(expected.sort());
       }
     }
+  });
+
+  it('keeps both German 9-1 names on their original counters across losses and rating changes', () => {
+    const scenario: ScenarioDef = { ...DEMO_SCENARIO, forces: [
+      { side: 'ge', units: [{ def: 'ge.L91', count: 1 }], setup: { kind: 'enter', turn: 2, edge: 'S' } },
+      { side: 'ge', units: [{ def: 'ge.L91', count: 2 }], setup: { kind: 'enter', turn: 3, edge: 'S' } },
+    ] };
+    const { engine, state } = newGame(scenario, 'leader-names', { los: 'grid' });
+    const env = engine.env(state);
+    const [first, second, third] = Object.values(state.pieces);
+    expect(leaderName(env, first)).toBe('Marell');
+    expect(leaderName(env, second)).toBe('Obl Stuwahrt');
+    expect(leaderName(env, third)).toBeUndefined();
+    const changed = { ...second!, defId: 'ge.L81' };
+    const afterLoss = engine.env({ ...state, pieces: { [changed.id]: changed, [third!.id]: third! } });
+    expect(pieceLabel(afterLoss, changed)).toBe('German 8-1 leader (Obl Stuwahrt)');
+    expect(leaderName(afterLoss, third)).toBeUndefined();
   });
 
   it.each([

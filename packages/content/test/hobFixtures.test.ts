@@ -6,7 +6,7 @@ import { turnBoundaryCheck } from './randomPlayChecks';
 import { slow } from '../../../testing/slow';
 
 /*
- * The Heat of Battle test bed (T13) and its fixtures (ASLRB A15.1, A15.21, A15.23, A15.24, A15.3, A15.4, A15.43, A15.432,
+ * The Heat of Battle test bed (TB13) and its fixtures (ASLRB A15.1, A15.21, A15.23, A15.24, A15.3, A15.4, A15.43, A15.432,
  * A15.5, A17.2, B23.922), built as the app builds them. The fire fixtures stop on what the dice give, so each is built from
  * the first seed whose dice reach it.
  */
@@ -52,12 +52,12 @@ const fireOk = (b: Built, decl: Record<string, unknown>) =>
     decisionId: b.engine.currentDecision(b.s)!.id,
   } as Action);
 
-describe('T13 Heat of Battle test bed', () => {
+describe('TB13 Heat of Battle test bed', () => {
   it('is T1 with touching setup areas, a 4-2-6 and a 9-1 more for the Russians, an 8-1, a hero, an SS 6-5-8 and a 4-3-6 more for the Germans', () => {
     const t13 = scenarioById('asl-testbed-hob')!;
     expect(ASL_SCENARIOS).toContain(t13);
     expect(t13).toMatchObject({
-      number: 'T13',
+      number: 'TB13',
       ruleset: 'full-asl',
       victory: [{ kind: 'eliminateCvp', side: 'ge', cvp: 12 }],
     });
@@ -95,7 +95,7 @@ describe('T13 Heat of Battle test bed', () => {
   });
 });
 
-describe('T13 Heat of Battle fixtures', () => {
+describe('TB13 Heat of Battle fixtures', () => {
   it('hob-fire: the German PFPh fire reaches an Original 2; its Heat of Battle DR, DRM and results follow the table (A15.1)', () => {
     const b = reaching('hob-fire', (x) => x.events.some((e) => e.type === 'asl.hob'));
     expect(b.s.phase).toBe('PFPh');
@@ -370,7 +370,7 @@ describe('T13 Heat of Battle fixtures', () => {
   }, 60_000);
 });
 
-describe('T13 ground Location Control fixture', () => {
+describe('TB13 ground Location Control fixture', () => {
   it('hob-ground-control: the 4-6-7 advanced into the P3 ground level beneath the Russian 4-4-7 upstairs: the ground Location is German, the hex Russian (A26.11)', () => {
     const b = build('hob-ground-control');
     expect([b.s.turn, b.s.attacker, b.s.phase]).toEqual([1, 'ge', 'APh']);

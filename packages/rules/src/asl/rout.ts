@@ -46,6 +46,25 @@ export function isArmed(env: QueryEnv, p: Piece): boolean {
  * weighs, and each would otherwise list them anew. A state is never changed in place, so the answer stays good for it.
  */
 const knownMemo = new WeakMap<object, Map<string, Piece[]>>();
+/** `knownEnemiesById` with each unit's rout node (`rout.enemyNode`), kept per state and side. */
+const nodesMemo = new WeakMap<object, Map<string, { e: Piece; el: LocId }[]>>();
+function knownEnemyNodesById(env: QueryEnv, side: string): { e: Piece; el: LocId }[] {
+  let m = nodesMemo.get(env.state);
+  if (!m) nodesMemo.set(env.state, (m = new Map()));
+  let v = m.get(side);
+  if (!v) m.set(side, (v = knownEnemiesById(env, side).map((e) => ({ e, el: env.query('rout.enemyNode', { loc: locOf(env.state, e)! }, hexOf(env.state, e)!) }))));
+  return v;
+}
+/** Whether rout node `to` is ADJACENT to (or is) the enemy node `el` (`rout.enemyNear`), kept per state. */
+const nearMemo = new WeakMap<object, Map<string, boolean>>();
+function routNear(env: QueryEnv, to: LocId, el: LocId): boolean {
+  let m = nearMemo.get(env.state);
+  if (!m) nearMemo.set(env.state, (m = new Map()));
+  const k = `${to}>${el}`;
+  let v = m.get(k);
+  if (v === undefined) m.set(k, (v = env.query('rout.enemyNear', { a: to, b: el }, el === to || statics(env).map.distance(hexOfLoc(el), hexOfLoc(to)) === 1)));
+  return v;
+}
 function knownEnemiesById(env: QueryEnv, side: string): Piece[] {
   let m = knownMemo.get(env.state);
   if (!m) knownMemo.set(env.state, (m = new Map()));
@@ -138,12 +157,10 @@ export const aslRoutModule: RuleModule = {
       apply(v, { unit, from, to, seen }, env) {
         if (v) return v;
         const side = pieceOf(env, unit).side;
-        for (const e of knownEnemiesById(env, side)) {
-          const el = env.query('rout.enemyNode', { loc: locOf(env.state, e)! }, hexOf(env.state, e)!);
+        for (const { e, el } of knownEnemyNodesById(env, side)) {
           if (el === from) continue;
           // ADJACENT first: the LOS traces are asked only of an enemy unit the step would come beside.
-          const near = env.query('rout.enemyNear', { a: to, b: el }, el === to || statics(env).map.distance(hexOfLoc(el), hexOfLoc(to)) === 1);
-          if (!near) continue;
+          if (!routNear(env, to, el)) continue;
           if (!seen.has(el) && !hasLos(env, from, el)) continue;
           if (hasLos(env, to, el)) return `Cannot move ADJACENT to the Known ${pieceLabel(env, e)} in ${hexName(env, el)} (ASLRB A10.51: a routing unit may never move ADJACENT to a Known enemy unit)`;
         }

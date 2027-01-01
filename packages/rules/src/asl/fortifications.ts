@@ -269,8 +269,24 @@ export function concealmentTerrainAt(env: QueryEnv, hex: HexId): boolean {
 const isBuildingHex = (env: QueryEnv, hex: HexId) => !!statics(env).map.hex(hex)?.buildingId || terrainOf(env, hex).id.startsWith('building');
 const pavedRoad = (env: QueryEnv, hex: HexId) => hasFeature(env, hex, 'road:paved');
 const anyRoad = (env: QueryEnv, hex: HexId) => (statics(env).map.hex(hex)?.features ?? []).some((f) => f.startsWith('road:'));
-/** Terrain that takes no entrenchment, Wire or pillbox on any board (B26.1, B27.1, B28.1, B30.1): none of it is on boards t–z. */
-const waterLike = (env: QueryEnv, hex: HexId) => /marsh|water|stream|crag|bridge|runway|sewer/.test(terrainOf(env, hex).id) || isWaterObstacle(env, hex);
+/** Terrain that takes no entrenchment or pillbox (B27.1, B30.1): marsh, water, stream, crag, bridge, runway, sewer. */
+const waterLike = (env: QueryEnv, hex: HexId) => /marsh|water|stream|crag|bridge|runway|sewer/.test(terrainOf(env, hex).id) || isWaterObstacle(env, hex) || hasStream(env, hex) || hasBridge(env, hex);
+/** A stream hex (B20.1): printed as a feature on the numbered boards (22K2…). */
+const hasStream = (env: QueryEnv, hex: HexId) => (statics(env).map.hex(hex)?.features ?? []).some((f) => f === 'stream' || f.startsWith('stream:'));
+/** A bridge hex (B6.1): a `bridge:` feature over a gully or stream (5Y8, 22K2). */
+const hasBridge = (env: QueryEnv, hex: HexId) => (statics(env).map.hex(hex)?.features ?? []).some((f) => f === 'bridge' || f.startsWith('bridge:'));
+/**
+ * Where Wire may not go (B26.1): "any terrain except buildings, rubble, sewers, marsh, or Water Obstacles (unless frozen)".
+ * A stream takes Wire unless deep or flooded (B20.5); a crag takes it (B17.5), a runway too (B7.5). Buildings and rubble
+ * are refused by the caller.
+ */
+const noWire = (env: QueryEnv, hex: HexId) => /marsh|sewer|stream-deep|deep-stream/.test(terrainOf(env, hex).id) || isWaterObstacle(env, hex);
+/**
+ * Where a minefield may not go (B28.1): "a bridge, paved road, runway [EXC: Non-hidden A-T Mines; 28.53], sewer, marsh, crag,
+ * Interior Building Hex, rubble, or Water Obstacle hex"; a shallow stream takes one (B20.5). The paved road, Interior
+ * Building Hex and rubble are the caller's.
+ */
+const noMines = (env: QueryEnv, hex: HexId) => /marsh|sewer|crag|runway|stream-deep|deep-stream/.test(terrainOf(env, hex).id) || isWaterObstacle(env, hex) || hasBridge(env, hex);
 /** A frozen Water Obstacle hex (ASLRB B21.6): Wire and unhidden mines are the only Fortifications allowed there. */
 const iceHex = (env: QueryEnv, hex: HexId) => !!printedWater(env, hex) && isFrozen(env, hex);
 
@@ -312,7 +328,7 @@ export function counterTerrainIllegal(env: QueryEnv, c: FortPlacement): string |
   if (building && c.kind !== 'mines') return `${hex} is a building hex: only a minefield may go there (ASLRB B23.5)`;
   switch (c.kind) {
     case 'wire':
-      if (rubble || waterLike(env, hex)) return `Wire cannot be set up in ${hex} (ASLRB B26.1)`;
+      if (rubble || noWire(env, hex)) return `Wire cannot be set up in ${hex} (ASLRB B26.1)`;
       return null;
     case 'foxhole':
     case 'trench':
@@ -334,7 +350,7 @@ export function counterTerrainIllegal(env: QueryEnv, c: FortPlacement): string |
         if (m.known && m.at) return 'Known minefield factors cannot be exchanged for A-T mines (ASLRB B28.45)';
       }
       if (interiorBuildingHex(env, hex)) return `${hex} is an Interior Building Hex: no minefield (ASLRB B28.1)`;
-      if (rubble || waterLike(env, hex)) return `A minefield cannot be placed in ${hex} (ASLRB B28.1)`;
+      if (rubble || noMines(env, hex)) return `A minefield cannot be placed in ${hex} (ASLRB B28.1, B20.5)`;
       if (iceHex(env, hex) && c.hidden) return `${hex} is ice: mines there are placed unhidden (ASLRB B21.6)`;
       // A-P mines never on a paved road; A-T mines may, but in full view (B28.53).
       if (pavedRoad(env, hex)) {

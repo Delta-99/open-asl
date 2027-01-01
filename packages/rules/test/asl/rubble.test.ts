@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, LoggedEvent, RuleModule } from '@asl/engine';
 import {
+  FALLING_RUBBLE_NA_MODULE,
   FORTIFIED_MODULE,
+  fallingRubbleNa,
+  rubbleState,
   aslCoreModules,
   blazeAt,
   controlState,
@@ -136,6 +139,18 @@ describe('Rubble creation by HE (B24.11)', () => {
     expect(rubbleAt(env, to)).toEqual({ from: 0, kind: 'stone' });
     // No Flame roll: rubble takes precedence (B24.6).
     expect(events(t, 'asl.fire.attackFlame')).toHaveLength(0);
+  });
+
+  it('with the SSR "Falling rubble (B24.12) is NA" the same rubble makes no Falling Rubble DR, and the next hex is untouched', () => {
+    const p = probe();
+    // As above to the rubble; no die is left for a Falling Rubble DR, and none is asked for.
+    const { engine, state } = game(pieces(p.engine, p.state), { dice: [2, 1, 1, 1, 1], scenario: { ssr: [{ module: FALLING_RUBBLE_NA_MODULE }] } });
+    const t = act(engine, state, shot('uK4'));
+    expect(events(t, 'asl.rubble')[0]).toMatchObject({ hex: 'uK4', from: 0, kind: 'stone', by: 'he' });
+    expect(events(t, 'asl.rubble.falling')).toHaveLength(0);
+    const env = engine.env(t.state);
+    expect(fallingRubbleNa(env)).toBe(true);
+    expect(Object.keys(rubbleState(env))).toEqual(['uK4']);
   });
 
   it('one Original DR against both levels of a house: one rubble dr, for the level picked by Random Selection (B24.11)', () => {

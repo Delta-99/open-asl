@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { announceOptions, aslCcState, ccStateOf, streetBuildings, withdrawDestinations } from '@asl/rules';
 import { fixtureActions, newGame, scenarioById } from '../src';
 
-/* The Close Combat test bed (T11) and the vehicle test bed's Street Fighting fixtures (ASLRB A11.2, A11.16, A11.4, A11.8), built as the app builds them. */
+/* The Close Combat test bed (TB11) and the vehicle test bed's Street Fighting fixtures (ASLRB A11.2, A11.16, A11.4, A11.8), built as the app builds them. */
 
 const build = (scenarioId: string, id: string, seed = 'fixture-test') => {
   const g = newGame(scenarioById(scenarioId)!, seed);
@@ -12,8 +12,8 @@ const build = (scenarioId: string, id: string, seed = 'fixture-test') => {
 };
 const unit = (s: ReturnType<typeof build>['s'], side: string, def: string, n = 1) => Object.values(s.pieces).filter((p) => p.side === side && p.defId === def).sort((a, b) => (a.id < b.id ? -1 : 1))[n - 1]!.id;
 
-describe('T11 Close Combat fixtures', () => {
-  it('T11 is T1 with an 8-1, the Stealthy 8-3-8 and the Lax 4-5-8s', () => {
+describe('TB11 Close Combat fixtures', () => {
+  it('TB11 is TB1 with an 8-1, the Stealthy 8-3-8 and the Lax 4-5-8s', () => {
     const { s } = build('asl-testbed-cc', 'cc-ambush');
     expect(s.pieces[unit(s, 'ge', 'ge.838')]!.tags['stealthy']).toBe(true);
     expect(s.pieces[unit(s, 'ru', 'ru.458', 1)]!.tags['lax']).toBe(true);
@@ -46,7 +46,7 @@ describe('T11 Close Combat fixtures', () => {
   }, 60_000);
 });
 
-describe('T5 Street Fighting fixtures', () => {
+describe('TB5 Street Fighting fixtures', () => {
   it('street-fight: the 4-6-7 in P5 may advance onto the T-34 in the P4 road, a Street Fighting hex', () => {
     const { engine, s } = build('asl-testbed-vehicles', 'street-fight');
     expect(s.phase).toBe('APh');

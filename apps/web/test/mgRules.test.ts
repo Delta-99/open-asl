@@ -142,7 +142,7 @@ describe('Fire Lanes drawn and offered (ASLRB A9.21, A9.22, A9.221, A9.222, A9.2
     expect(d!.chips).toEqual([{ hex: 'uQ7', fp: 8 }, { hex: 'uR6', fp: 4 }, { hex: 'uS6', fp: 4 }, { hex: 'uT5', fp: 4 }]);
     // The HMG in its building has a fixed arc, but laying the lane it fires no more this MPh: no wedge over the lane (A9.22).
     expect(typeof r.state.pieces[hmg]!.tags['mgCa']).toBe('number');
-    expect(mgFieldsOfFire(r.state, engine.statics as never)).toEqual([]);
+    expect(mgFieldsOfFire(engine.env(r.state))).toEqual([]);
     // The hover preview takes the next letter and draws the same lane in amber.
     const p = lanePreviews(engine.env(s), hexNamer(engine.env(s))).find((o) => o.grain === 'hex' && o.to === 'uT5')!;
     expect(previewDrawing(p, nextLaneId(engine.env(s)))).toMatchObject({ id: 'A', from: 'uP7', end: 'uT5', fp: 4, preview: true, path: d!.path, chips: d!.chips });
@@ -233,21 +233,21 @@ describe('Fire Lanes drawn and offered (ASLRB A9.21, A9.22, A9.221, A9.222, A9.2
   it('a shot by a MMG in a building fixes its Field of Fire, drawn as a wedge on its hex until the phase ends (A9.21)', () => {
     const { engine, state } = load('field-of-fire');
     const mmg = unit(state, 'ru', 'ru.MMG');
-    expect(mgFieldsOfFire(state, engine.statics as never)).toEqual([]);
+    expect(mgFieldsOfFire(engine.env(state))).toEqual([]);
     // Colored dr 1: ROF kept, so it may fire again, inside the arc of this shot.
     engine.forceDice(5, 1);
     const s = submit(engine, state, { type: 'fire', decl: { units: [], sw: [mmg], target: 'uS6' } }).state;
     const ca = s.pieces[mmg]!.tags['mgCa'];
     expect(typeof ca).toBe('number');
     expect(s.pieces[mmg]!.tags['fire']).toBeUndefined();
-    expect(mgFieldsOfFire(s, engine.statics as never)).toEqual([{ weapon: mmg, hex: 'uP7', spine: ca, nat: 'ru' }]);
+    expect(mgFieldsOfFire(engine.env(s))).toEqual([{ weapon: mmg, hex: 'uP7', spine: ca, nat: 'ru' }]);
     const next = submit(engine, s, { type: 'endPhase' }).state;
-    expect(mgFieldsOfFire(next, engine.statics as never)).toEqual([]);
+    expect(mgFieldsOfFire(engine.env(next))).toEqual([]);
     // ROF lost (colored dr 6): marked Prep Fire, it fires no more this phase, so no wedge.
     engine.forceDice(5, 6);
     const spent = submit(engine, state, { type: 'fire', decl: { units: [], sw: [mmg], target: 'uS6' } }).state;
     expect(spent.pieces[mmg]!.tags['fire']).toBe('prep');
-    expect(mgFieldsOfFire(spent, engine.statics as never)).toEqual([]);
+    expect(mgFieldsOfFire(engine.env(spent))).toEqual([]);
   });
 });
 

@@ -7,7 +7,7 @@ import { makeEngine, type PieceSpec } from '../fixtures';
 import { testFire } from './helpers';
 
 /*
- * The ground the Search and Mopping Up tests stand on: a stretch of board u laid out as the T16 test bed has it. I3-I5 is a
+ * The ground the Search and Mopping Up tests stand on: a stretch of board u laid out as the TB16 test bed has it. I3-I5 is a
  * three-hex Two Story House (u-B11), P2-P3 a two-hex one (u-B27), P5 a Single Story House, P4 and Q3 orchards, S3 woods;
  * K1-K5 a five-hex house (u-B99) for the two-hex reach; everything else Open Ground.
  */

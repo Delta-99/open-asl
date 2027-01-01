@@ -14,7 +14,7 @@ import { moveState } from '../sk1/moveState';
 import { doubleTiming, type MoveState } from '../sk1/movement';
 import { T, gun, isBroken, isGoodOrder, isPinned, mmc, pieceOf, setTags, smc, sw, wounds } from '../sk1/status';
 import { personnelAt } from '../common/pieces';
-import { FANATIC, isFanatic } from './fanatic';
+import { FANATIC } from './fanatic';
 import { DISRUPTED } from './disruption';
 import { HEROIC, HOB_EFFECT, isHeroDef, isHeroLike, isHeroic, type HobEffectFn, type HobEvent } from './heatOfBattle';
 import { ccLeadership } from '../sk1/closeCombat';
@@ -98,7 +98,7 @@ export function createHero(ctx: Ctx, unit: PieceId, ev: HobEvent) {
   // before this DR's Battle Hardening (applied after this).
   const keep = [T.fire, T.cx, T.moved, 'ti', 'bff', 'opp'];
   const tags = Object.fromEntries(keep.filter((k) => p.tags[k] !== undefined).map((k) => [k, p.tags[k]!]));
-  if (isFanatic(p)) tags[FANATIC] = true;
+  if (p.tags[FANATIC] === true) tags[FANATIC] = true;
   ctx.emit('piece.created', { piece: { id, defId, side: p.side, loc: at.loc, tags: { ...tags, [T.stackedOn]: unit } } });
   ctx.emit(HERO_CREATED_EVENT, { hero: id, from: unit, defId } satisfies HeroCreatedEvent);
   // Created while its MMC moves: he moves with it, the SMC's MF less what the MMC spent (Q&A to A4.5 & A15.21: 8 - 3 = 5).

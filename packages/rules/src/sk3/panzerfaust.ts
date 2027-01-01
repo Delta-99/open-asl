@@ -198,7 +198,9 @@ declare module '@asl/engine' {
 }
 
 /** Whether `p` is where a PF firer may be: on the map, or (full ASL) aboard a vehicle as `pf.fromAboard` allows. */
-const pfFirerPlaced = (env: QueryEnv, p: Piece): boolean => p.loc.kind === 'hex' || (p.loc.kind === 'aboard' && env.query('pf.fromAboard', { unit: p.id }, false));
+/** On the map: in a hex, or aboard a vehicle that is in one (a Passenger of a vehicle still offboard to enter fires nothing). */
+const pfFirerPlaced = (env: QueryEnv, p: Piece): boolean =>
+  p.loc.kind === 'hex' || (p.loc.kind === 'aboard' && hexOf(env.state, p) !== null && env.query('pf.fromAboard', { unit: p.id }, false));
 
 const tryKey = (env: QueryEnv) => `${env.state.turn}:${env.state.attacker}:${env.state.phase}`;
 

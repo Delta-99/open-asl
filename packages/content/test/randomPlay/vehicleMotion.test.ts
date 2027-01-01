@@ -7,7 +7,7 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /*
- * Weighted random play of vehicle movement on the T29 test bed (ASLRB D2.2-D2.24): the tanks start in Reverse often, back
+ * Weighted random play of vehicle movement on the TB29 test bed (ASLRB D2.2-D2.24): the tanks start in Reverse often, back
  * through the rear hexes, change direction and end their MPh in Reverse Motion, try Excessive Speed Breakdown (D2.5), and
  * turn their hulls by more than one hexspine, one hexspine at a time (D2.11);
  * every Player Turn boundary is checked clean.

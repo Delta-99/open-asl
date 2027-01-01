@@ -232,6 +232,13 @@ export class SniperTimeline {
         this.queue.push(card);
         return { beats: [], card };
       }
+      // E1.76: the automatic Sniper attack dr a captured MG fired at night calls for (its card shows the Sniper's SAN).
+      case 'asl.sniper.mistaken': {
+        const side = p['side'] as SideId;
+        const card = this.card(env, side, (env.state.ext[SNIPER_EXT] as SniperState | undefined)?.sides[side]?.san ?? 0);
+        this.queue.push(card);
+        return { beats: [], card };
+      }
       case 'asl.sniper.pinnedForfeit': {
         // A14.31: a pinned Sniper forfeits the attack; the SAN is still marked on its roll.
         const card = this.card(env, p['side'] as SideId, p['total'] as number);

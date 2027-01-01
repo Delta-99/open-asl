@@ -1,5 +1,5 @@
 import type { Action, Ctx, Decision, HexId, Location, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
-import { byId, defOf, hexOf, isFixedWeapon, otherSide, personnelAt, statics, swHeldBy, unpossessedSwAt } from '../common/pieces';
+import { byId, defOf, hexOf, isFixedWeapon, otherSide, personnelAt, ruleRef, statics, swHeldBy, unpossessedSwAt } from '../common/pieces';
 import { locOf } from '../common/location';
 import { PHASE_DECISION, PHASE_DONE, askPhaseOwner, type PhaseDoneFn } from '../common/turn';
 import { capturedUseExempt } from './forceRules';
@@ -183,7 +183,7 @@ const selfRallyCapable = (env: QueryEnv, unit: PieceId): boolean => {
  * Full ASL adds the pillbox and trench Locations and lifts the woods/building refusal for an overstacked unit (A10.62).
  */
 /** The refusal of the DM choice to a unit in woods or a building (SK1 3.1 g; ASLRB A10.62). */
-export const DM_IN_SHELTER = 'In woods or a building: its DM comes off at the end of the RPh (SK1 3.1 g)';
+export const dmInShelter = (env: QueryEnv): string => `In woods or a building: its DM comes off at the end of the RPh (${ruleRef(env, 'SK1 3.1 g', 'ASLRB A10.62')})`;
 
 export function dmChoiceIllegal(env: QueryEnv, side: string, unit: PieceId): string | null {
   const p = env.state.pieces[unit];
@@ -193,9 +193,9 @@ export function dmChoiceIllegal(env: QueryEnv, side: string, unit: PieceId): str
   if (!loc) return 'Not on the map';
   const persists = env.query('rally.dmPersists', { unit }, null);
   if (persists) return persists;
-  if (adjacentToKnownEnemy(env, side, loc)) return 'Adjacent to a Known enemy unit: it keeps its DM (SK1 3.1 g)';
+  if (adjacentToKnownEnemy(env, side, loc)) return `Adjacent to a Known enemy unit: it keeps its DM (${ruleRef(env, 'SK1 3.1 g', 'ASLRB A10.62')})`;
   // In woods or a building the DM comes off: the base answer, which a rule may lift (full ASL A10.62: overstacked there).
-  return env.query('rally.dmKeepIllegal', { unit }, terrainOf(env, hexOf(env.state, p)!).routShelter ? DM_IN_SHELTER : null);
+  return env.query('rally.dmKeepIllegal', { unit }, terrainOf(env, hexOf(env.state, p)!).routShelter ? dmInShelter(env) : null);
 }
 
 /** Whether `unit`'s DM counter stays on at the end of this RPh: beside a Known enemy, or kept by its owner's choice (the default). */
@@ -210,7 +210,7 @@ export function dmStaysOn(env: QueryEnv, unit: PieceId): boolean {
   return !dmChoiceIllegal(env, p.side, unit) && p.tags[T.dmRemove] !== true;
 }
 
-const IN_MELEE = 'A unit in Melee can do nothing but Close Combat, so it cannot rally (SK1 3.8)';
+const inMeleeRefusal = (env: QueryEnv): string => `A unit in Melee can do nothing but Close Combat, so it cannot rally (${ruleRef(env, 'SK1 3.8', 'ASLRB A11.15')})`;
 
 /** Why `unit` of `side` may not attempt Self-Rally now, or null. */
 export function selfRallyIllegal(env: QueryEnv, side: string, unit: PieceId): string | null {
@@ -221,7 +221,7 @@ export function selfRallyIllegal(env: QueryEnv, side: string, unit: PieceId): st
   const loc = locOf(env.state, p);
   // "Locked in Melee and may not conduct any activity other than CC" (SK1 3.8; ASLRB A11.15). Q&A to A10.6 & A11.15: a
   // broken unit is rallied in Melee "only via HOB". A leader held there rallies no one either (`leaderCannotRally`).
-  if (p.loc.kind === 'hex' && inMelee(env, loc)) return IN_MELEE;
+  if (p.loc.kind === 'hex' && inMelee(env, loc)) return inMeleeRefusal(env);
   const never = env.query('rally.selfIllegal', { unit }, null);
   if (never) return never;
   // Full ASL A10.63 (SK1 3.1e is silent): no self-rally in a Location with a Good Order friendly leader;
@@ -248,9 +248,9 @@ function leaderCannotRally(env: QueryEnv, l: Piece): string | null {
   if (!smc(env, l)) return 'Rally needs a Good Order leader';
   // SK1 3.1 f: "If the only leader present in a stack of broken units is himself broken, he may attempt to rally the
   // other units only if he self rallies first."
-  if (isBroken(l)) return 'A broken leader must be rallied before he may rally others (SK1 3.1)';
+  if (isBroken(l)) return `A broken leader must be rallied before he may rally others (${ruleRef(env, 'SK1 3.1', 'ASLRB A10.7')})`;
   // SK1 glossary: "Good Order: An Infantry unit that is neither broken nor marked with a Melee counter."
-  if (!isGoodOrder(env, l)) return 'A leader in Melee is not in Good Order, so he cannot rally others (SK1 3.1, glossary)';
+  if (!isGoodOrder(env, l)) return `A leader in Melee is not in Good Order, so he cannot rally others (${ruleRef(env, 'SK1 3.1, glossary', 'ASLRB A10.7, A11.15')})`;
   return null;
 }
 

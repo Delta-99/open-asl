@@ -456,6 +456,8 @@ export const lobby = {
   'lobby.scenarioExplorer.botTip': 'Scenarios {computer} can play',
   'lobby.scenarioExplorer.botPlays': '{computer} can play',
   'lobby.scenarioExplorer.hint': 'Click a pin on the map, or a scenario below, to open its card.',
+  /** In place of the globe when the browser cannot draw WebGL2. */
+  'lobby.scenarioExplorer.noWebgl': 'The map needs WebGL2, which this browser does not offer. Pick a scenario from the list to open its card.',
   /** How many scenarios the filters leave: `n` is the number, in bold. */
   'lobby.scenarioExplorer.count': '{n} scenarios',
   'lobby.scenarioExplorer.clear': 'Clear',

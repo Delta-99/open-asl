@@ -1,3 +1,4 @@
+import { BOARD_PREFIX_RE } from '@asl/rules';
 import type { Action, Engine, GameState, PieceId, QueryEnv } from '@asl/engine';
 import {
   dashIllegal,
@@ -25,6 +26,7 @@ import {
   type MoveState,
 } from '@asl/rules';
 import { listOr, t } from '../i18n';
+import { ruleCiteIn } from './ruleCites';
 
 /*
  * The wheel entries and labels of the full ASL movement options (ASLRB A4.134, A4.5, A4.63, A4.15, A4.151, A8.312): what
@@ -90,7 +92,7 @@ export function shortName(env: QueryEnv, id: PieceId): string {
   return pieceLabel(env, p).replace(/^\S+ /, '').replace(/ leader$/, '');
 }
 const names = (env: QueryEnv, ids: PieceId[]) => ids.map((u) => shortName(env, u)).join(', ');
-const hexName = (h: string) => hexOfLoc(h).replace(/^[a-z]+(?=[A-Z])/, '');
+const hexName = (h: string) => hexOfLoc(h).replace(BOARD_PREFIX_RE, '');
 
 /**
  * The label of a step that is a Minimum Move for some of the stack (A4.134), or null. `units` are the units that take the
@@ -222,7 +224,7 @@ export function vehicleStartTexts(env: QueryEnv, vehicle: string): { start: stri
     startLower: t(free ? 'screen.vehicleMove.startLowerFree' : 'screen.vehicleMove.startLower'),
     reverse: t(free ? 'screen.vehicleMove.reverseFree' : 'screen.vehicleMove.reverse'),
     stayPutHint: t(free ? 'screen.vehicleMove.stayPutHintFree' : statics(env).scenario.ruleset === 'full-asl' ? 'screen.vehicleMove.stayPutHintAsl' : 'screen.vehicleMove.stayPutHint'),
-    hullStartFirst: t(free ? 'screen.vehicleMove.hullStartFirstFree' : 'screen.vehicleMove.hullStartFirst'),
+    hullStartFirst: free ? t('screen.vehicleMove.hullStartFirstFree') : t('screen.vehicleMove.hullStartFirst', { rule: ruleCiteIn(env, 'vehicleStart') }),
     stopHint: t(free ? 'screen.vehicleMove.stopHintFree' : 'screen.vehicleMove.stopHint'),
   };
 }

@@ -7,7 +7,7 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /*
- * Weighted random play of vehicle Secondary Armament and vehicular FT on the T29 test bed (ASLRB D1.34, D1.8, D3.6, D1.22):
+ * Weighted random play of vehicle Secondary Armament and vehicular FT on the TB29 test bed (ASLRB D1.34, D1.8, D3.6, D1.22):
  * the M3 Medium's bow 75 SA, the PzKpfw III(Fl)'s turret FT, and Small Arms at the Marder III(t)H. The SA and FT fire often;
  * every Player Turn boundary is checked clean.
  */

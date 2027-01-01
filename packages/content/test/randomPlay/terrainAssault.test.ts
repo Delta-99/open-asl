@@ -7,7 +7,7 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /*
- * Weighted random play of Armored Assault (ASLRB D9.31) and woods Trail Breaks (B13.421) on the T29 test bed: Infantry
+ * Weighted random play of Armored Assault (ASLRB D9.31) and woods Trail Breaks (B13.421) on the TB29 test bed: Infantry
  * beneath their AFV move with it often, stop or split off on the way, and the tanks drive through board u's woods,
  * leaving Trail Breaks (Infantry are drawn to friendly AFV hexes so they begin a later MPh beneath one); every Player Turn boundary is checked clean (the `armoredAssaulted` tag gone when the next
  * Player Turn begins).

@@ -55,7 +55,7 @@ class Play {
 }
 
 describe('Chapter D fixtures', () => {
-  it('T31G cavalry-german-deploy: a mounted German squad may Deploy in its RPh (A1.31, A13.32)', () => {
+  it('TB31G cavalry-german-deploy: a mounted German squad may Deploy in its RPh (A1.31, A13.32)', () => {
     const p = load('asl-testbed-cavalry-german', 'cavalry-german-deploy');
     expect(p.s).toMatchObject({ phase: 'RPh', turn: 1, attacker: 'ge' });
     const sq = p.id('ge.467', 4);
@@ -65,7 +65,7 @@ describe('Chapter D fixtures', () => {
     expect(p.legal('ge').some((a) => a.type === 'rally.deploy' && a['unit'] === sq)).toBe(true);
   });
 
-  it('T31G cavalry-gun-prevention: Cavalry Charging the Gun\'s Location meets the crew\'s OVR Prevention first (A13.351, C5.64)', () => {
+  it('TB31G cavalry-gun-prevention: Cavalry Charging the Gun\'s Location meets the crew\'s OVR Prevention first (A13.351, C5.64)', () => {
     const p = load('asl-testbed-cavalry-german', 'cavalry-gun-prevention');
     expect(p.s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'ru' });
     expect(p.hex(p.id('ge.228c'))).toBe('xL8');
@@ -85,7 +85,7 @@ describe('Chapter D fixtures', () => {
     expect(seen).toContain(CAV_PREVENTION);
   });
 
-  it('T32L water-lvt-cargo: the CE LVT4 loads its Gun; the Jeep drives into its hex and aboard (U.S. Vehicle Note 51)', () => {
+  it('TB32L water-lvt-cargo: the CE LVT4 loads its Gun; the Jeep drives into its hex and aboard (U.S. Vehicle Note 51)', () => {
     const p = load('asl-testbed-water-cargo', 'water-lvt-cargo');
     expect(p.s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'am' });
     const [lvt, jeep] = [p.id('am.LVT4'), p.id('am.Jeep')];
@@ -99,7 +99,7 @@ describe('Chapter D fixtures', () => {
     expect(p.legal('am').some((a) => a.type === 'lvt.driveOn' && a['lvt'] === lvt)).toBe(true);
   });
 
-  it('T32L water-dukw-passengers: a DUKW waits offboard with a squad aboard, to enter with it (D16.8, D6.1)', () => {
+  it('TB32L water-dukw-passengers: a DUKW waits offboard with a squad aboard, to enter with it (D16.8, D6.1)', () => {
     const p = load('asl-testbed-water-cargo', 'water-dukw-passengers');
     expect(p.s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'am' });
     const dukw = p.id('am.DUKW');
@@ -110,13 +110,13 @@ describe('Chapter D fixtures', () => {
     expect(p.legal('am').filter((a) => a.type === 'move.step' && !String(a['to']).includes('#')).map((a) => a['to'])).toEqual(['yA5']);
   });
 
-  it('T33 snow-truck-road: the truck on the road faces along it', () => {
+  it('TB33 snow-truck-road: the truck on the road faces along it', () => {
     const p = load('asl-testbed-snow', 'snow-truck-road');
     p.act('ge', { type: 'vmove.start', vehicle: p.id('ge.opel') });
     expect(p.legal('ge').some((a) => a.type === 'move.step' && a['to'] === 'xL1')).toBe(true);
   });
 
-  it('T33D deep-snow-drift: a fresh squad crosses the Drift, one that has spent MF may not (E3.752); the tank faces its Drift', () => {
+  it('TB33D deep-snow-drift: a fresh squad crosses the Drift, one that has spent MF may not (E3.752); the tank faces its Drift', () => {
     const p = load('asl-testbed-deep-snow', 'deep-snow-drift');
     const s0 = p.s;
     p.act('ge', { type: 'move.start', units: [p.id('ge.467', 2)] });
@@ -130,7 +130,7 @@ describe('Chapter D fixtures', () => {
     expect(p.why('ge', { type: 'move.step', to: 'xFF5' })).toBeNull();
   });
 
-  it('T33D deep-snow-aerosan: the Woods-Road hex along the road, no woods (D17.2), an overstacked hex ahead (A5.11)', () => {
+  it('TB33D deep-snow-aerosan: the Woods-Road hex along the road, no woods (D17.2), an overstacked hex ahead (A5.11)', () => {
     const p = load('asl-testbed-deep-snow', 'deep-snow-aerosan');
     expect(Object.values(p.s.pieces).filter((x) => x.side === 'ru' && p.hex(x.id) === 'tC3' && x.defId === 'ru.447')).toHaveLength(4);
     const s0 = p.s;
@@ -142,7 +142,7 @@ describe('Chapter D fixtures', () => {
     expect(p.legal('ru').some((a) => a.type === 'move.step' && a['to'] === 'tC3')).toBe(true);
   });
 
-  it('T33M mud-smoke: no Smoke grenades in Mud outside a building, nor the tank\'s smoke dispenser (E3.734)', () => {
+  it('TB33M mud-smoke: no Smoke grenades in Mud outside a building, nor the tank\'s smoke dispenser (E3.734)', () => {
     const p = load('asl-testbed-mud', 'mud-smoke');
     const tank = p.id('ge.pziiin');
     expect(p.engine.env(p.s).query('vehicle.smokeIllegal', { vehicle: tank, defending: false }, null as string | null)).toMatch(/E3\.734/);
@@ -151,7 +151,7 @@ describe('Chapter D fixtures', () => {
     expect(p.why('ge', { type: 'move.smoke', unit: sq, target: 'xK2' })).toMatch(/E3\.734/);
   });
 
-  it('T30M cycles-recombine: two HS cycles Deployed in an earlier RPh may Recombine with their Riders (D15.44, A1.32)', () => {
+  it('TB30M cycles-recombine: two HS cycles Deployed in an earlier RPh may Recombine with their Riders (D15.44, A1.32)', () => {
     const p = load('asl-testbed-cycles', 'cycles-recombine');
     expect(p.s).toMatchObject({ phase: 'RPh', attacker: 'ge' });
     expect(p.legal('ge').some((a) => a.type === 'cycle.ridersRecombine')).toBe(true);
@@ -168,7 +168,7 @@ const inHex = (p: Play, def: string, hex: string) =>
 const decls = (p: Play, side: string) => p.legal(side).flatMap((a) => (a.type === 'fire' ? [a['decl'] as Record<string, unknown>] : []));
 
 describe('Chapter D fixtures: positions no other fixture reaches', () => {
-  it('T30DP dc-passenger: a Passenger of the CE SPW 251/1 may Throw its DC at the ADJACENT 4-4-7 (A23.6, D6.62)', () => {
+  it('TB30DP dc-passenger: a Passenger of the CE SPW 251/1 may Throw its DC at the ADJACENT 4-4-7 (A23.6, D6.62)', () => {
     const p = load('asl-testbed-transports-1943-pax', 'dc-passenger');
     expect(p.s).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ge' });
     const [spw, sq] = [inHex(p, 'ge.spw2511', 'wQ10'), inHex(p, 'ge.467', 'wQ10')];
@@ -189,7 +189,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(p.legal('ge').some((a) => a.type === 'vmove.start' && a['vehicle'] === spw)).toBe(true);
   });
 
-  it('T30DP obs-halftrack: the 9-1 Passenger with the radio calls his battery from the CE halftrack, not once it is Buttoned Up (C1.6, D6.62)', () => {
+  it('TB30DP obs-halftrack: the 9-1 Passenger with the radio calls his battery from the CE halftrack, not once it is Buttoned Up (C1.6, D6.62)', () => {
     const p = load('asl-testbed-transports-1943-pax', 'obs-halftrack');
     expect(p.s).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ge' });
     const spw = inHex(p, 'ge.spw2511', 'wQ8');
@@ -211,7 +211,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(p.why('ge', { type: 'asl.oba.contact', battery: 'ge-105' })).toMatch(/must be CE to spot \(ASLRB C1\.6\)/);
   });
 
-  it('T30DP bazooka-no-room: the M3A1 full with a 4-4-7 and a 2-3-7, its inherent BAZ may not take counter form (U.S. Vehicle Note Z)', () => {
+  it('TB30DP bazooka-no-room: the M3A1 full with a 4-4-7 and a 2-3-7, its inherent BAZ may not take counter form (U.S. Vehicle Note Z)', () => {
     const p = load('asl-testbed-transports-1943-pax', 'bazooka-no-room');
     expect(p.s).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ru' });
     const ht = inHex(p, 'am.M3A1ht', 'xQ2');
@@ -220,7 +220,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(p.why('ru', { type: 'inherentSw.form', vehicle: ht })).toMatch(/No unused PP capacity.*U\.S\. Vehicle Note Z/);
   });
 
-  it('T33DC drift-gallop: Gallop is greyed in Deep Snow off a plowed road; the Drift crossing takes ALL its MF and ends its move (E3.733, D2.7, E3.752)', () => {
+  it('TB33DC drift-gallop: Gallop is greyed in Deep Snow off a plowed road; the Drift crossing takes ALL its MF and ends its move (E3.733, D2.7, E3.752)', () => {
     const p = load('asl-testbed-deep-snow-cavalry', 'drift-gallop');
     expect(p.s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'ru' });
     const [sq, horse] = [inHex(p, 'ru.447', 'xCC5'), inHex(p, 'x.horse3', 'xCC5')];
@@ -235,7 +235,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(p.s.pieces[horse]!.tags['cavGallop']).toBeUndefined();
   });
 
-  it('T33DC wire-cavalry: the mounted squad may not enter the open Wire beside it (B26.42)', () => {
+  it('TB33DC wire-cavalry: the mounted squad may not enter the open Wire beside it (B26.42)', () => {
     const p = load('asl-testbed-deep-snow-cavalry', 'wire-cavalry');
     const sq = inHex(p, 'ru.447', 'xCC5');
     p.act('ru', { type: 'move.start', units: [sq] });
@@ -243,7 +243,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(p.why('ru', { type: 'move.step', to: 'xBB5' })).toBeNull();
   });
 
-  it('T33DC dc-cavalry: the mounted 4-4-7 may Throw its DC at the ADJACENT German 4-6-7 (A23.6)', () => {
+  it('TB33DC dc-cavalry: the mounted 4-4-7 may Throw its DC at the ADJACENT German 4-6-7 (A23.6)', () => {
     const p = load('asl-testbed-deep-snow-cavalry', 'dc-cavalry');
     expect(p.s).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ru' });
     const sq = inHex(p, 'ru.447', 'xK8');
@@ -251,7 +251,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(decls(p, 'ru').some((d) => d['dcThrow'] === sq && d['target'] === 'xK7')).toBe(true);
   });
 
-  it('T19W wreck-flame: the FT, a MOL and a Thrown DC may each attack the wreck though German units share its Location (D10.1, A22, A22.6, A23.6)', () => {
+  it('TB19W wreck-flame: the FT, a MOL and a Thrown DC may each attack the wreck though German units share its Location (D10.1, A22, A22.6, A23.6)', () => {
     const p = load('asl-testbed-demolition-wreck', 'wreck-flame');
     expect(p.s).toMatchObject({ phase: 'PFPh', turn: 2, attacker: 'ru' });
     const wreck = inHex(p, 'ge.psw2341', 'uS5');
@@ -266,7 +266,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(vsWreck.some((d) => d['mol'] === dcSq)).toBe(true);
   });
 
-  it('T32LA lvt-afv-cargo: the 4-ton Carrier drives aboard the CE LVT4; the 8.5-ton M5(a) may not (U.S. Vehicle Note 51)', () => {
+  it('TB32LA lvt-afv-cargo: the 4-ton Carrier drives aboard the CE LVT4; the 8.5-ton M5(a) may not (U.S. Vehicle Note 51)', () => {
     const p = load('asl-testbed-water-cargo-afv', 'lvt-afv-cargo');
     expect(p.s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'am' });
     const [lvt, carrier, m5a] = [inHex(p, 'am.LVT4', 'yH5'), inHex(p, 'br.carra', 'yH4'), inHex(p, 'br.m5a', 'yH6')];
@@ -292,7 +292,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(p.why('am', { type: 'lvt.driveOn', lvt })).toMatch(/≤ 4 tons \(U\.S\. Vehicle Note 51\)/);
   });
 
-  it('T32LA m5a: the armed M5(a) has a crew and fires its AAMG at the 4-6-7; the bare one is unarmed, with only a Driver (British Vehicle Note I)', () => {
+  it('TB32LA m5a: the armed M5(a) has a crew and fires its AAMG at the 4-6-7; the bare one is unarmed, with only a Driver (British Vehicle Note I)', () => {
     const p = load('asl-testbed-water-cargo-afv', 'm5a');
     expect(p.s).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'am' });
     const env = p.engine.env(p.s);
@@ -306,7 +306,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     expect(decls(p, 'am').some((d) => (d['sw'] as string[]).includes(aamg.id) && d['target'] === 'yQ3')).toBe(true);
   });
 
-  it('T29 marder-ce: the CE Marder III(t)H\'s crew takes +3 through its front Target Facing in 1944, +2 through its side (D5.31, German Vehicle Note G)', () => {
+  it('TB29 marder-ce: the CE Marder III(t)H\'s crew takes +3 through its front Target Facing in 1944, +2 through its side (D5.31, German Vehicle Note G)', () => {
     const p = load('asl-testbed-motion', 'marder-ce');
     expect(p.s).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ru' });
     const marder = inHex(p, 'ge.mardiiih', 'vT4');
@@ -321,7 +321,7 @@ describe('Chapter D fixtures: positions no other fixture reaches', () => {
     }
   });
 
-  it('T26 hero-repair: the hero Rider may repair the malfunctioned AAMG in the RPh; the squad Rider and the BU crew may not (D3.7, A15.23)', () => {
+  it('TB26 hero-repair: the hero Rider may repair the malfunctioned AAMG in the RPh; the squad Rider and the BU crew may not (D3.7, A15.23)', () => {
     const p = load('asl-testbed-ordnance', 'hero-repair');
     expect(p.s).toMatchObject({ phase: 'RPh', turn: 2, attacker: 'ge' });
     const tank = inHex(p, 'ge.pzivj', 'uP1');

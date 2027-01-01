@@ -623,12 +623,12 @@ export const aslPrisonersModule: RuleModule = {
         else delete d.ext[CHOICES_EXT];
       },
     });
-    r.on({
+    // Asked once the action has resolved, on top of whatever it left to decide (not under decisions it pushed later).
+    r.afterAction({
       id: 'asl.prisoners.choices.ask',
-      event: 'decision.pushed',
       priority: 5,
-      handler(ctx) {
-        if (ctx.state.result || ctx.state.phase === 'setup') return;
+      run(ctx) {
+        if (ctx.state.result || ctx.state.phase === 'setup' || !ctx.state.decisions.length) return;
         if (ctx.state.decisions.some((x) => PRISONER_INTERRUPTS.includes(x.kind))) return;
         const c = choicesOf(ctx);
         const g = (c.guard ?? []).find((x) => guardChoiceLive(ctx, x));

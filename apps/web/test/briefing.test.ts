@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTERS, scenarioById } from '@asl/content';
 import { counterNotes } from '../src/game/counterNotes';
-import { describeVictory, monthConditions, setupRule, setupRuleNow } from '../src/panels/Briefing';
+import { describeVictory, monthConditions, setupRule, setupRuleNow, sideCounterCount } from '../src/panels/Briefing';
 
 describe('victory conditions in words', () => {
   it('names buildings by the hexes the card uses, never by engine ids', () => {
@@ -21,6 +21,23 @@ describe('immediate control victories', () => {
   it('says so, naming the building as the card does', () => {
     const s31 = scenarioById('sk-s31')!;
     expect(describeVictory(s31.victory[0]!, s31)).toBe('The Italians win immediately if they control all of the buildings at EE7.');
+  });
+});
+
+describe('Convoy exit victory (ASLRB E11)', () => {
+  it('words the card\'s "exit ≥ 10 vehicles off the west edge in one or two Convoys", not "special victory conditions"', () => {
+    const g = scenarioById('asl-classic-g')!;
+    expect(describeVictory(g.victory[0]!, g)).toBe('The Germans win immediately if they have exited at least 10 vehicles off the west edge in one or two Convoys.');
+  });
+});
+
+describe('order of battle counter count', () => {
+  it('counts every counter the side sets up, its SW included, as the set-up tray does (a vehicle\'s own MGs are part of it)', () => {
+    const a = scenarioById('asl-classic-a')!;
+    const units = a.forces.filter((f) => f.side === 'ge').reduce((n, f) => n + f.units.reduce((m, u) => m + u.count, 0), 0);
+    const sw = a.forces.filter((f) => f.side === 'ge').reduce((n, f) => n + f.units.reduce((m, u) => m + u.count * (u.withSw ?? []).filter((d) => !(COUNTERS[d] as { fixed?: boolean } | undefined)?.fixed).length, 0), 0);
+    expect(sw).toBeGreaterThan(0);
+    expect(sideCounterCount(a, 'ge')).toBe(units + sw);
   });
 });
 

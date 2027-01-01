@@ -27,3 +27,12 @@ describe('functions that replay or start a game have the memory for it', () => {
     });
   }
 });
+
+describe('scoring a finished game against the computer or at one screen replays it whole', () => {
+  it('has a whole vCPU and the time of a long Full ASL recording (~2 min for 2,900 actions on one vCPU)', () => {
+    const endpoint = (matches.completeHotseatMatch as unknown as { __endpoint: { availableMemoryMb?: number; timeoutSeconds?: number; cpu?: number } }).__endpoint;
+    expect(endpoint.availableMemoryMb).toBe(1024);
+    expect(endpoint.cpu).toBe(1);
+    expect(endpoint.timeoutSeconds).toBe(540);
+  });
+});

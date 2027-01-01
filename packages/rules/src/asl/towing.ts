@@ -633,8 +633,8 @@ const hasPending = (env: QueryEnv) => Object.values(env.state.pieces).some((p) =
 
 function placeOnFoot(ctx: Ctx, v: Piece, units: PieceId[]) {
   if (v.loc.kind !== 'hex') return;
-  const { hex, level } = v.loc;
-  for (const u of [...units].sort()) ctx.emit('piece.moved', { id: u, loc: { kind: 'hex', hex, ...(level ? { level } : {}) } });
+  const { hex, level, sub } = v.loc;
+  for (const u of [...units].sort()) ctx.emit('piece.moved', { id: u, loc: { kind: 'hex', hex, ...(level ? { level } : {}), ...(sub ? { sub } : {}) } });
   ctx.emit('asl.passengers.unloaded', { vehicle: v.id, units: [...units].sort() });
 }
 

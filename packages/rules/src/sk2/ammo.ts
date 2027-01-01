@@ -1,5 +1,5 @@
 import type { Piece, PieceId, QueryEnv } from '@asl/engine';
-import { defOf, statics } from '../common/pieces';
+import { defOf, ruleRef, statics } from '../common/pieces';
 import { scenarioRuleset, type AmmoKind, type GunDef, type SpecialAmmoDef } from '../common/statics';
 
 declare module '@asl/engine' {
@@ -101,7 +101,7 @@ export function skHeatDateDenied(env: QueryEnv, nationality: string): string | n
   const { year, month } = scenarioDate(env);
   if (year === undefined) return null;
   if (year > from.year || (year === from.year && month >= from.month)) return null;
-  return `No HEAT before ${from.month}/${String(from.year).slice(2)} for this nationality (SK4 6.2)`;
+  return `No HEAT before ${from.month}/${String(from.year).slice(2)} for this nationality (${ruleRef(env, 'SK4 6.2', 'ASLRB C8.3')})`;
 }
 
 /** The counter's limitation entry for an ammo kind, if it lists one. */
@@ -126,7 +126,7 @@ export function ammoStatus(env: QueryEnv, g: Piece, def: GunDef, kind: AmmoKind)
     if (early) return { kind, available: false, why: early };
   }
   const listed = specialAmmoOf(def, kind);
-  if (listed && def.latw && !env.query('ammo.latwSpecial', { gun: g.id, kind }, false)) return { kind, available: false, why: `The ${def.type} fires HEAT only (SK4 4.4)` };
+  if (listed && def.latw && !env.query('ammo.latwSpecial', { gun: g.id, kind }, false)) return { kind, available: false, why: `The ${def.type} fires HEAT only (${ruleRef(env, 'SK4 4.4', 'ASLRB C13.9')})` };
   if (listed) {
     const at = depletionAt(env, listed);
     if (at === null) return { kind, available: false, why: `No ${AMMO_NAME[kind]} at this date` };

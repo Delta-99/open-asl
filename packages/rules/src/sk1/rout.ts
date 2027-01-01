@@ -1,9 +1,9 @@
 import { stackCap } from './movement';
 import type { Action, Ctx, Decision, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
-import { byId, hexOf, otherSide, personnelAt, statics, swHeldBy } from '../common/pieces';
+import { byId, hexOf, otherSide, personnelAt, ruleRef, statics, swHeldBy } from '../common/pieces';
 import { LEVEL_CHANGE_MF, adjacentLocs, hexOfLoc, isGroundLoc, levelOfLoc, locOf, locationAt, locationsOf, parseLoc, type LocId } from '../common/location';
 import { PHASE_DECISION, PHASE_DONE, askPhaseOwner, type PhaseDoneFn } from '../common/turn';
-import { hasLos, knownEnemyOccupantsAt, knownEnemyUnits } from './known';
+import { hasLos, isVisibleTo, knownEnemyOccupantsAt, knownEnemyUnits } from './known';
 import { P as MP, eliminate, type AfterOriginalTwoFn, type CasualtyFn, type CheckOutcome, type FlushFn } from './morale';
 import {
   T,
@@ -55,6 +55,11 @@ declare module '@asl/engine' {
      * so no Interdictor could apply it (SK4 7.4 wreck/friendly AFV cover; ASLRB Index "Open Ground", A10.531).
      */
     'rout.openGroundCovered': { ctx: { side: SideId; hex: HexId }; value: boolean };
+    /**
+     * Full ASL: whether `unit` may rout into `to` at the Open Ground cost of its hex rather than its own (ASLRB B2.4: a shellhole
+     * hex for one MF, "subject to ... Interdiction in the RtPh in that hex"). False in the Starter Kit.
+     */
+    'rout.openGroundEntry': { ctx: { unit: PieceId; from: LocId; to: LocId }; value: boolean };
     /** Full ASL: a rout step into `to` that goes straight beneath its entrenchment (ASLRB B27.41): the step's whole cost, a refusal, or null where there is none. */
     'rout.beneath': { ctx: { unit: PieceId; from: HexId; to: LocId }; value: { cost: number } | string | null };
     /**
@@ -154,8 +159,9 @@ export type RoutAction =
    * `woods`: into a Woods-Road hex along the road, but into its woods (woods MF, not out on the road; SK1 1.1.1).
    * `to` is the Location entered: a hex id at ground level; in full ASL it may be the level above or below in the
    * unit's own hex (the stairs) or the same floor of an adjacent hex of its building (see `stairStepCheck`).
+   * `openGround` (full ASL): into a shellhole hex at the Open Ground cost, open to Interdiction there (ASLRB B2.4).
    */
-  | (Action & { type: 'rout.step'; unit: PieceId; to: LocId; lowCrawl?: boolean; leaders?: PieceId[]; woods?: boolean; beneath?: true })
+  | (Action & { type: 'rout.step'; unit: PieceId; to: LocId; lowCrawl?: boolean; leaders?: PieceId[]; woods?: boolean; beneath?: true; openGround?: true })
   /** Full ASL: designate the rout's destination (ASLRB A10.51), before its first step or after a re-figure. */
   | (Action & { type: 'rout.designate'; unit: PieceId; to: LocId })
   /** End the rout in a hex it may end in (a legal shelter) rather than going on into another shelter hex. */
@@ -169,6 +175,11 @@ interface RoutState {
   side: SideId;
   /** Units that must rout this RtPh (eliminated at the end of their side's step if they don't). */
   mustRout: PieceId[];
+  /**
+   * Why each unit of `mustRout` had to rout when it was listed (SK1 3.6; ASLRB A10.5): the obligation is fixed then and
+   * the unit placed under DM, so the panel names the reason it was given even if the position changes during the step.
+   */
+  reasons?: Record<PieceId, RoutReason>;
   done: PieceId[];
   /** Leaders who have routed along with a broken unit this RtPh: they stay with it (SK1 3.6). */
   escorted?: PieceId[];
@@ -225,14 +236,18 @@ function interdictors(env: QueryEnv, side: SideId, hex: HexId, from?: HexId): Pi
  * enters a Woods-Road hex along the road, and is out in the open there (SK1 1.1.1 Woods-Road) to an
  * enemy whose LOS does not cross a green woods symbol in the hex.
  */
-export function interdicted(env: QueryEnv, side: SideId, hex: HexId, from?: HexId, onRoad = false): Piece[] {
-  const open = env.query('hex.openGround', { hex }, false);
+export function interdicted(env: QueryEnv, side: SideId, loc: LocId, fromLoc?: LocId, onRoad = false, asOpen = false): Piece[] {
+  // A ground-level sub-Location (beneath a bridge, ASLRB B6.4) is judged by its hex, and seen at its own height.
+  const hex = hexOfLoc(loc);
+  const from = fromLoc === undefined ? undefined : hexOfLoc(fromLoc);
+  // Full ASL `asOpen`: a shellhole hex entered at the Open Ground cost is Open Ground for that step (ASLRB B2.4, B1.13).
+  const open = asOpen || env.query('hex.openGround', { hex }, false);
   if (!open && !onRoad) return [];
   if (env.query('rout.openGroundCovered', { side, hex }, false)) return [];
   return interdictors(env, side, hex, from).filter((e) => {
     // From the interdictor's Location (its height in full ASL). FFMO must hypothetically apply: no Hindrance.
     const eh = locOf(env.state, e)!;
-    const los = env.query('los.trace', { from: eh, to: hex }, { clear: true, hindrance: 0, parts: [] });
+    const los = env.query('los.trace', { from: eh, to: loc }, { clear: true, hindrance: 0, parts: [] });
     return los.clear && los.hindrance === 0 && (open || !los.woods?.includes(hex));
   });
 }
@@ -255,6 +270,10 @@ export interface RoutStep {
   byFrom?: LocId[];
   /** Full ASL: the Location entered, when it is not the hex itself (a building level up or down the stairs; ASLRB A10.51). */
   loc?: LocId;
+  /** Full ASL: a shellhole hex entered at the Open Ground cost, and so open to Interdiction (ASLRB B2.4). */
+  openGround?: true;
+  /** With `openGround`: the MF that step cost (two uphill, ASLRB B10.4). */
+  mf?: number;
   /**
    * Full ASL: the destination was re-figured on entering (ASLRB A10.51): the Known enemy unit that came into view and
    * prevented the old one, or that the old one turned out to be ADJACENT to.
@@ -268,8 +287,12 @@ export interface RoutDesignation {
   to: LocId;
 }
 
-/** Why a broken unit must rout. */
-export type RoutReason = { kind: 'adjacent' | 'openGround'; enemy: PieceId; hex: HexId } | { kind: 'water'; hex: HexId; enemy?: undefined };
+/**
+ * Why a broken unit must rout. `unseen`: only in what its owner is told (`pendingRouts`), when the enemy that forces it is one
+ * he may not see or inspect (full ASL A12.16: beneath the top counter of a stack out of the LOS of all his Good Order ground
+ * units), so he learns that the unit must rout but not which enemy unit or weapon makes it.
+ */
+export type RoutReason = { kind: 'adjacent' | 'openGround'; enemy: PieceId; hex: HexId } | { kind: 'water'; hex: HexId; enemy?: undefined } | { kind: 'unseen'; hex?: undefined; enemy?: undefined };
 
 /**
  * Must this broken unit rout (SK1 3.6)? Yes when it is adjacent to an unbroken Known Enemy Unit,
@@ -293,7 +316,7 @@ export function routRequirement(env: QueryEnv, unit: Piece): RoutReason | null {
     if (enemyNear(env, node, eh, eh === node || nodeDistance(env, eh, node) === 1) && hasLos(env, node, eh)) return { kind: 'adjacent', enemy: e.id, hex: hexOfLoc(eh) };
   }
   // A building level above the ground is never Open Ground (full ASL; the Starter Kit has none).
-  if (levelOfLoc(node) > 0 || !env.query('hex.openGround', { hex: node }, false)) return null;
+  if (levelOfLoc(node) > 0 || !env.query('hex.openGround', { hex: hexOfLoc(node) }, false)) return null;
   if (env.query('rout.exemptOpenGround', { unit: unit.id }, false)) return null;
   const by = env.query('rout.openGroundBy', { unit: unit.id, loc: node }, undefined);
   const e = by === undefined ? interdicted(env, unit.side, node).sort(byId)[0] : by ? pieceOf(env, by) : undefined;
@@ -309,7 +332,26 @@ export function pendingRouts(env: QueryEnv): { unit: PieceId; must: boolean; rea
   return Object.values(env.state.pieces)
     .filter((p) => p.side === st.side && p.loc.kind === 'hex' && isBroken(p))
     .sort(byId)
-    .map((p) => ({ unit: p.id, must: st.mustRout.includes(p.id), reason: st.mustRout.includes(p.id) ? routRequirement(env, p) : null, done: st.done.includes(p.id), cannot: routBarred(env, p) }));
+    .map((p) => {
+      const must = st.mustRout.includes(p.id);
+      return { unit: p.id, must, reason: must ? toldReason(env, p, st.reasons?.[p.id]) : null, done: st.done.includes(p.id), cannot: routBarred(env, p) };
+    });
+}
+
+/**
+ * Why `unit` must rout, as its owner may be told: the reason it was listed for (fixed as the side's step starts, A10.5),
+ * else the requirement judged now. The enemy unit that forces it is named only when he may see and inspect it (A12.16),
+ * otherwise `unseen`. In his own redacted view that enemy is not there at all, so the reason is `unseen` too.
+ */
+function toldReason(env: QueryEnv, unit: Piece, listed: RoutReason | undefined): RoutReason {
+  const r = listed ?? routRequirement(env, unit);
+  if (!r) return { kind: 'unseen' };
+  // Only the water reason names no enemy; an Open Ground or ADJACENT reason without one comes from a view that holds no
+  // such enemy (its id scrubbed from a recorded reason), so it is not named.
+  if (!r.enemy) return r.kind === 'water' ? r : { kind: 'unseen' };
+  const e = env.state.pieces[r.enemy];
+  const shown = !!e && isVisibleTo(env, e, unit.side) && env.query('piece.inspectableBy', { piece: e.id, viewer: unit.side }, true);
+  return shown ? r : { kind: 'unseen' };
 }
 
 /** Why a broken unit may not rout at all this RtPh: not under DM, or in Melee. */
@@ -404,7 +446,16 @@ function routNeighbours(env: QueryEnv, node: LocId): LocId[] {
 }
 const nodeDistance = (env: QueryEnv, a: LocId, b: LocId) => statics(env).map.distance(hexOfLoc(a), hexOfLoc(b));
 /** Whether node `a` is beside the Known enemy at node `b` by the rout rules: `dflt` (the hexes), unless a rule says otherwise (full ASL: ADJACENT per Location, A.8). */
-const enemyNear = (env: QueryEnv, a: LocId, b: LocId, dflt: boolean) => env.query('rout.enemyNear', { a, b }, dflt);
+const enemyNearMemo = new WeakMap<object, Map<string, boolean>>();
+function enemyNear(env: QueryEnv, a: LocId, b: LocId, dflt: boolean): boolean {
+  // Kept per state, as `routLos`: a rout planner asks it for every enemy at every step it weighs.
+  let m = enemyNearMemo.get(env.state);
+  if (!m) enemyNearMemo.set(env.state, (m = new Map()));
+  const k = `${a}>${b}>${dflt ? 1 : 0}`;
+  let v = m.get(k);
+  if (v === undefined) m.set(k, (v = env.query('rout.enemyNear', { a, b }, dflt)));
+  return v;
+}
 /** The rout node of a Known enemy unit: its hex, unless a rule makes its Location one of its own (full ASL: a building level, a pillbox). */
 const enemyNode = (env: QueryEnv, e: Piece): LocId => env.query('rout.enemyNode', { loc: locOf(env.state, e)! }, hexOf(env.state, e)!);
 
@@ -423,8 +474,14 @@ function routLos(env: QueryEnv, a: LocId, b: LocId): boolean {
 }
 
 /** The rout nodes Known enemy units stand at (their hexes in the Starter Kit; full ASL a pillbox is its own node). */
-const enemyHexes = (env: QueryEnv, side: SideId) =>
-  [...new Set(knownEnemyUnits(env, side).map((e) => enemyNode(env, e)))].sort();
+const enemyHexesMemo = new WeakMap<object, Map<SideId, readonly LocId[]>>();
+function enemyHexes(env: QueryEnv, side: SideId): LocId[] {
+  let m = enemyHexesMemo.get(env.state);
+  if (!m) enemyHexesMemo.set(env.state, (m = new Map()));
+  let v = m.get(side);
+  if (!v) m.set(side, (v = [...new Set(knownEnemyUnits(env, side).map((e) => enemyNode(env, e)))].sort()));
+  return [...v];
+}
 
 /** Rout nodes of Known enemy units in LOS of the given node; full ASL only those a router may not close on (armed, `rout.directs`). */
 const knownEnemyHexes = (env: QueryEnv, side: SideId, node: LocId) => enemyHexes(env, side).filter((eh) => routLos(env, node, eh));
@@ -502,6 +559,23 @@ export function routStepStrands(env: QueryEnv, unit: PieceId, to: LocId, o: { le
 /** The MF of a rout up or down the stairs of its hex to `to` (full ASL, ASLRB B23.4; the Starter Kit has no levels). */
 const stairsMf = (env: QueryEnv, unit: PieceId, to: LocId): number => env.query('rout.stairsMf', { unit, to }, LEVEL_CHANGE_MF);
 
+/**
+ * The MF of entering `to` at its Open Ground cost (full ASL, ASLRB B2.4: a shellhole hex for one MF, doubled up a Crest
+ * Line like any COT), or null where that entry is not offered or saves nothing (along a road it is the road rate anyway).
+ */
+function openGroundStepCost(env: QueryEnv, unit: PieceId, from: LocId, to: LocId): number | null {
+  if (hexOfLoc(from) === hexOfLoc(to) || !env.query('rout.openGroundEntry', { unit, from, to }, false)) return null;
+  const og = (env.query('move.cost', { unit, from: hexOfLoc(from), to: hexOfLoc(to), viaRoad: false, openGround: true }, 1) + env.query('rout.enterMf', { unit, to }, 0)) * env.query('rout.stepFactor', { unit, from }, 1);
+  return og < routStepCost(env, unit, from, to) ? og : null;
+}
+
+/** For planning a rout (the nearest shelter in MF, A10.51): the cheapest way into `to`, its Open Ground entry included. */
+function planStepCost(env: QueryEnv, unit: PieceId, from: LocId, to: LocId): number {
+  const c = routStepCost(env, unit, from, to);
+  const og = openGroundStepCost(env, unit, from, to);
+  return og === null ? c : Math.min(c, og);
+}
+
 function routStepCost(env: QueryEnv, unit: PieceId, from: LocId, to: LocId, woods = false): number {
   // Full ASL: the stairs within a hex (ASLRB B23.4: one MF, more into SMOKE, out of an Encircled Location, overstacked).
   if (hexOfLoc(from) === hexOfLoc(to) && levelOfLoc(from) !== levelOfLoc(to) && !parseLoc(from).sub && !parseLoc(to).sub) return stairsMf(env, unit, to);
@@ -519,7 +593,13 @@ function routStepCost(env: QueryEnv, unit: PieceId, from: LocId, to: LocId, wood
  * refusal), else the terrain's, plus what leaving the entrenchment the unit stands beneath costs (B27.41: combined with
  * the next hex in the RtPh). Neither in-hex cost counts toward the nearest shelter (A10.5), so `planRout` never sees them.
  */
-function beneathOrStepCost(env: QueryEnv, unit: PieceId, from: LocId, toLoc: LocId, woods: boolean, beneath: boolean): number | string {
+function beneathOrStepCost(env: QueryEnv, unit: PieceId, from: LocId, toLoc: LocId, woods: boolean, beneath: boolean, openGround = false): number | string {
+  if (openGround) {
+    if (woods || beneath) return 'A shellhole hex entered at the Open Ground cost is entered neither into woods nor beneath an entrenchment';
+    const og = openGroundStepCost(env, unit, from, toLoc);
+    if (og === null) return 'Only Infantry may rout into a shellhole hex at the Open Ground cost, where it saves MF (ASLRB B2.4)';
+    return og + env.query('rout.exitCost', { unit, from, to: hexOfLoc(toLoc), toLoc }, 0);
+  }
   if (beneath) {
     const b = env.query('rout.beneath', { unit, from, to: toLoc }, null);
     if (b === null) return 'No entrenchment to rout beneath there';
@@ -556,7 +636,7 @@ function stepIllegal(env: QueryEnv, side: SideId, from: LocId, toLoc: LocId, see
   for (const eh of all) {
     if (!directing.has(eh)) continue;
     const watching = seen.has(eh) || (look && routLos(env, from, eh));
-    if (watching && nodeDistance(env, to, eh) < nodeDistance(env, from, eh)) return `Cannot rout toward the enemy in ${hexName(env, hexOfLoc(eh))} (SK1 3.6: no step that shortens the range to a Known enemy unit in its LOS, even a broken one)`;
+    if (watching && nodeDistance(env, to, eh) < nodeDistance(env, from, eh)) return `Cannot rout toward the enemy in ${hexName(env, hexOfLoc(eh))} (${ruleRef(env, 'SK1 3.6', 'ASLRB A10.51')}: no step that shortens the range to a Known enemy unit in its LOS, even a broken one)`;
     if (enemyNear(env, from, eh, nodeDistance(env, from, eh) === 1) && enemyNear(env, toLoc, eh, nodeDistance(env, to, eh) === 1) && !env.query('rout.oneHexAnyWay', { unit }, false)) return `Cannot rout from one hex adjacent to ${hexName(env, hexOfLoc(eh))} to another`;
   }
   return env.query('rout.newAdjacencyIllegal', { unit, from, to: toLoc, seen }, null);
@@ -663,7 +743,7 @@ function planShelters(env: QueryEnv, unitId: PieceId, o: { start: LocId; from: L
     for (const n of routNeighbours(env, h).sort()) {
       if (avoid.has(hexOfLoc(n))) continue;
       if (stepIllegal(env, side, h, n, seen, unitId, o.look ?? true)) continue;
-      const nc = c + routStepCost(env, unitId, h, n) + (levelOfLoc(h) ? 0 : env.query('rout.planLeaveMf', { unit: unitId, hex: h, start: h === start && h === from }, 0));
+      const nc = c + planStepCost(env, unitId, h, n) + (levelOfLoc(h) ? 0 : env.query('rout.planLeaveMf', { unit: unitId, hex: h, start: h === start && h === from }, 0));
       if (nc > mf) continue;
       const old = cost.get(n);
       if (old === undefined || nc < old) {
@@ -1003,7 +1083,7 @@ function reachableEnds(env: QueryEnv, v: RoutView, first = false, look = true, s
       if (reached && !isShelter(env, n)) continue;
       if (stepIllegal(env, v.side, h, n, seen, v.unit)) continue;
       if (safe && levelOfLoc(n) === 0 && interdicted(env, v.side, n, h).length > 0) continue;
-      const nc = c + routStepCost(env, v.unit, h, n);
+      const nc = c + planStepCost(env, v.unit, h, n);
       if (nc > v.mf) continue;
       const nr = reached || arrives(env, v, h, n);
       const ni = insideAfter(env, { ...v, inside }, h, n);
@@ -1054,7 +1134,7 @@ function mfToward(env: QueryEnv, v: RoutView, from: LocId, dest: LocId, look = t
     if (h === dest) return cost.get(h)!;
     for (const n of routNeighbours(env, h).sort()) {
       if (stepIllegal(env, v.side, h, n, seen, v.unit, look)) continue;
-      const nc = cost.get(h)! + routStepCost(env, v.unit, h, n);
+      const nc = cost.get(h)! + planStepCost(env, v.unit, h, n);
       if (nc > v.mf) continue;
       if (!cost.has(n) || nc < cost.get(n)!) {
         cost.set(n, nc);
@@ -1068,7 +1148,7 @@ function mfToward(env: QueryEnv, v: RoutView, from: LocId, dest: LocId, look = t
 export const DESIGNATE_FIRST = 'Designate the destination first (ASLRB A10.51: at the start of its rout a routing unit must designate its destination)';
 
 /** Why the rout may not step into `to` next (null when it may). */
-function stepCheck(env: QueryEnv, v: RoutView, toLoc: LocId, lowCrawl: boolean, woods = false, beneath = false): string | null {
+function stepCheck(env: QueryEnv, v: RoutView, toLoc: LocId, lowCrawl: boolean, woods = false, beneath = false, openGround = false): string | null {
   // A pinned broken unit cannot rout (SK4 8.2.1: a hut collapsing pins even a broken unit, "unable to rout").
   if (isPinned(pieceOf(env, v.unit))) return 'A pinned unit cannot rout';
   // Full ASL: from where it stands the unit may first have to get free (ASLRB B26.41: off the Wire).
@@ -1081,6 +1161,7 @@ function stepCheck(env: QueryEnv, v: RoutView, toLoc: LocId, lowCrawl: boolean, 
   const err = stepIllegal(env, v.side, v.at, toLoc, seen, v.unit);
   if (err) return err;
   if (woods && (lowCrawl || !woodsRoadStep(env, v.at, toLoc))) return 'Only a Woods-Road hex entered along the road offers its woods';
+  if (openGround && lowCrawl) return 'A Low Crawl is never interdicted: no Open Ground entry (ASLRB B2.4, A10.52)';
   const anyWay = env.query('rout.oneHexAnyWay', { unit: v.unit }, false);
   if (anyWay && !lowCrawl) return 'A routing unit may only Low Crawl one hex';
   if (lowCrawl) {
@@ -1096,17 +1177,17 @@ function stepCheck(env: QueryEnv, v: RoutView, toLoc: LocId, lowCrawl: boolean, 
     if (endsBesideEnemy(env, v.side, toLoc)) return 'Low Crawl may not end beside an unbroken Known enemy unit';
     return null;
   }
-  const cost = beneathOrStepCost(env, v.unit, v.at, toLoc, woods, beneath);
+  const cost = beneathOrStepCost(env, v.unit, v.at, toLoc, woods, beneath, openGround);
   if (typeof cost === 'string') return cost;
   if (v.spent + cost > v.mf) return `Not enough MF (${v.mf}) for that rout path`;
   if (v.reached && !isShelter(env, toLoc)) return `Rout must stop in ${v.at}`;
   if (v.reached && v.visited?.has(toLoc)) return `Having reached shelter, a rout goes on only into another building or woods Location (ASLRB A10.51), not back into ${hexName(env, toLoc)}`;
   const diverted = beneath && !!v.way && levelOfLoc(toLoc) === 0 && interdicted(env, v.side, toLoc, v.at).length > 0;
   if (!finishReachable(env, afterStep(env, v, toLoc, cost, diverted))) {
-    if (!v.plan.sheltered) return 'With no building or woods in reach, the rout must end in a hex not beside an unbroken Known enemy unit (SK1 3.6)';
+    if (!v.plan.sheltered) return `With no building or woods in reach, the rout must end in a hex not beside an unbroken Known enemy unit (${ruleRef(env, 'SK1 3.6', 'ASLRB A10.51')})`;
     return headingRefusal(env, v, toLoc, v.dest ? `Rout must head for its designated destination, ${hexName(env, v.dest)} (ASLRB A10.51)` : 'Rout must head for the nearest legal building or woods hex');
   }
-  if (!onShortestWay(env, v, toLoc)) return headingRefusal(env, v, toLoc, 'Rout must take the fewest MF to the nearest legal building or woods hex (SK1 3.6)');
+  if (!onShortestWay(env, v, toLoc)) return headingRefusal(env, v, toLoc, `Rout must take the fewest MF to the nearest legal building or woods hex (${ruleRef(env, 'SK1 3.6', 'ASLRB A10.51')})`);
   return null;
 }
 
@@ -1124,7 +1205,7 @@ function stepCheck(env: QueryEnv, v: RoutView, toLoc: LocId, lowCrawl: boolean, 
 function onShortestWay(env: QueryEnv, v: RoutView, toLoc: LocId): boolean {
   if (v.designates || !v.plan.sheltered || v.reached || v.inside) return true;
   if (v.at !== v.start && v.plan.destinations.has(v.at) && isShelter(env, toLoc)) return true;
-  const cost = routStepCost(env, v.unit, v.at, toLoc);
+  const cost = planStepCost(env, v.unit, v.at, toLoc);
   return [...v.plan.destinations, ...knownShelters(env, v)].some((d) => {
     const here = mfToward(env, v, v.at, d, false);
     return Number.isFinite(here) && cost + mfToward(env, v, toLoc, d, false) <= here;
@@ -1155,13 +1236,13 @@ function headingRefusal(env: QueryEnv, v: RoutView, to: LocId, base: string): st
   const destMf = Math.min(...dests.map((d) => mfOf(d) ?? Infinity));
   if (toMf !== undefined && Number.isFinite(toMf) && destMf < toMf && isShelter(env, to) && !enemyAdjacent(env, v.side, to)) {
     const away = fromStart ? `${toMf} MF from ${hexName(env, v.start)}, where the rout began,` : `${toMf} MF away`;
-    return `${base} (${names}): ${hexName(env, to)} is a building or woods hex too, but ${away} against ${destMf} for ${names} (SK1 3.6: nearest in MF)${via}`;
+    return `${base} (${names}): ${hexName(env, to)} is a building or woods hex too, but ${away} against ${destMf} for ${names} (${ruleRef(env, 'SK1 3.6', 'ASLRB A10.51')}: nearest in MF)${via}`;
   }
   for (const e of knownEnemyUnits(env, v.side).sort(byId)) {
     const eh = enemyNode(env, e);
     if (seen.has(eh) || !routLos(env, to, eh)) continue;
     if (!dests.some((d) => nodeDistance(env, d, eh) < nodeDistance(env, to, eh))) continue;
-    return `${base}: from ${hexName(env, to)} the ${pieceLabel(env, e)} in ${hexName(env, hexOfLoc(eh))} would be in its LOS, and ${names} is closer to it (SK1 3.6: no rout toward a Known enemy unit in its LOS, even a broken one)${via}`;
+    return `${base}: from ${hexName(env, to)} the ${pieceLabel(env, e)} in ${hexName(env, hexOfLoc(eh))} would be in its LOS, and ${names} is closer to it (${ruleRef(env, 'SK1 3.6', 'ASLRB A10.51')}: no rout toward a Known enemy unit in its LOS, even a broken one)${via}`;
   }
   return `${base} (${names})${via}`;
 }
@@ -1178,7 +1259,7 @@ function stopRefusal(env: QueryEnv, v: RoutView, base: string): string {
   const planned = reachable.filter((h) => v.plan.destinations.has(h));
   const ends = planned.length ? planned : reachable;
   const here = isShelter(env, v.at)
-    ? `; ${hexName(env, v.at)} is not it (SK1 3.6: the nearest in MF and not adjacent to an enemy unit, unless that one is no farther from a Known enemy unit than the start)`
+    ? `; ${hexName(env, v.at)} is not it (${ruleRef(env, 'SK1 3.6', 'ASLRB A10.51')}: the nearest in MF and not adjacent to an enemy unit, unless that one is no farther from a Known enemy unit than the start)`
     : '';
   return `${base} (${ends.map(hexNamer(env)).join(' or ')})${here}`;
 }
@@ -1237,8 +1318,31 @@ export function designateIllegal(env: QueryEnv, unit: PieceId, to: LocId): strin
   }
   const opts = routDesignations(env, unit);
   if (opts.some((o) => o.to === to)) return null;
-  if (opts.length === 0) return 'There is no destination to designate: it goes to the one building or woods Location it can, or (none in reach) to any Location the rout restrictions allow (ASLRB A10.51)';
+  if (opts.length === 0) {
+    // The one legal destination is taken without asking, but designating it is still designating it: the owner's view
+    // may show more than one (a Known enemy unit beneath a top counter he may not inspect, A12.16), and his answer must
+    // find the rout he is owed there.
+    const lone = loneDestination(env, unit);
+    if (lone === to) return null;
+    if (lone) return destinationRefusal(env, unit, to, [{ to: lone, mf: destinationMf(env, unit, lone) }]);
+    return 'There is no destination to designate: it goes to the one building or woods Location it can, or (none in reach) to any Location the rout restrictions allow (ASLRB A10.51)';
+  }
   return destinationRefusal(env, unit, to, opts);
+}
+
+/** Full ASL: the one legal destination the rout of `unit` makes for now without a designation (A10.51), if any. */
+function loneDestination(env: QueryEnv, unit: PieceId): LocId | undefined {
+  const act = routState(env)?.active;
+  const v = act?.unit === unit ? activeView(env, act) : freshView(env, unit);
+  return v.designates && v.plan.sheltered && !v.undesignated ? v.dest : undefined;
+}
+
+/** The MF from where `unit` stands to destination `to` on its rout plan. */
+function destinationMf(env: QueryEnv, unit: PieceId, to: LocId): number {
+  const act = routState(env)?.active;
+  if (act?.unit !== unit) return planRout(env, unit).cost.get(to) ?? 0;
+  const v = activeView(env, act);
+  return (refigurePlan(env, act, v).cost.get(to) ?? v.spent) - v.spent;
 }
 
 /** Why a Location is not among the legal destinations `opts`, in the words of A10.51. */
@@ -1262,7 +1366,10 @@ function destinationRefusal(env: QueryEnv, unit: PieceId, to: LocId, opts: RoutD
   for (const e of knownEnemyUnits(env, v.side).sort(byId)) {
     const eh = enemyNode(env, e);
     if (!directing.has(eh) || !seen.has(eh)) continue;
-    if (nodeDistance(env, to, eh) < nodeDistance(env, v.at, eh)) return `Toward the Known ${pieceLabel(env, e)} in ${hexName(env, hexOfLoc(eh))} (ASLRB A10.51: no rout that decreases the range to a Known armed enemy unit in its LOS)`;
+    if (nodeDistance(env, to, eh) >= nodeDistance(env, v.at, eh)) continue;
+    // A unit beneath the top counter of a stack the router's owner may not inspect is verified, not shown (A12.16).
+    const who = env.query('view.uninspected', { viewer: v.side }, new Set<PieceId>()).has(e.id) ? 'a Known armed enemy unit' : `the Known ${pieceLabel(env, e)}`;
+    return `Toward ${who} in ${hexName(env, hexOfLoc(eh))} (ASLRB A10.51: no rout that decreases the range to a Known armed enemy unit in its LOS)`;
   }
   return `Not reachable by legal rout steps within ${v.mf} MF this RtPh (ASLRB A10.51)`;
 }
@@ -1380,11 +1487,11 @@ function stepActionIllegal(env: QueryEnv, a: RoutAction & { type: 'rout.step' })
     if (a.leaders?.length) return 'Leaders join a rout at its first hex';
     const u = env.state.pieces[a.unit];
     if (!u || u.side !== a.side) return 'Not your unit to rout';
-    return stepCheck(env, activeView(env, act), a.to, false, !!a.woods, !!a.beneath);
+    return stepCheck(env, activeView(env, act), a.to, false, !!a.woods, !!a.beneath, !!a.openGround);
   }
   const err = startIllegal(env, st, a);
   if (err) return err;
-  return stepCheck(env, freshView(env, a.unit, a.leaders ?? []), a.to, !!a.lowCrawl, !!a.woods, !!a.beneath);
+  return stepCheck(env, freshView(env, a.unit, a.leaders ?? []), a.to, !!a.lowCrawl, !!a.woods, !!a.beneath, !!a.openGround);
 }
 
 /** Legal next steps for a unit: fresh (normal and Low Crawl) or continuing its rout. */
@@ -1404,6 +1511,8 @@ function stepOptions(env: QueryEnv, st: RoutState, unitId: PieceId): Omit<RoutAc
     if (!act && !stepCheck(env, v, n, true)) out.push({ type: 'rout.step', unit: unitId, to: n, lowCrawl: true });
     // Full ASL: straight beneath the entrenchment of the hex entered (ASLRB B27.41), where a module offers it.
     if (env.query('rout.beneath', { unit: unitId, from: v.at, to: n }, null) !== null && !stepCheck(env, v, n, false, false, true)) out.push({ type: 'rout.step', unit: unitId, to: n, beneath: true });
+    // Full ASL: into a shellhole hex at the Open Ground cost, open to Interdiction there (ASLRB B2.4).
+    if (openGroundStepCost(env, unitId, v.at, n) !== null && !stepCheck(env, v, n, false, false, false, true)) out.push({ type: 'rout.step', unit: unitId, to: n, openGround: true });
   }
   return out;
 }
@@ -1529,6 +1638,17 @@ export const routModule: RuleModule = {
       next!(ctx, decision);
     });
 
+    // A rout under way whose unit left the map by an interrupt after its step (full ASL: a Heat of Battle Surrender on the
+    // Interdiction MC, ASLRB A15.5, taken prisoner once the captor accepts, A20.21) is over: the unit routs no further.
+    r.afterAction({
+      id: 'sk1.rout.activeGone',
+      run(ctx) {
+        const act = routState(ctx)?.active;
+        if (!act || ctx.state.pieces[act.unit]?.loc.kind === 'hex') return;
+        finishRout(ctx, act, false, false);
+      },
+    });
+
     r.action<RoutAction & { type: 'rout.step' }>({
       type: 'rout.step',
       decisionKinds: [PHASE_DECISION],
@@ -1543,11 +1663,11 @@ export const routModule: RuleModule = {
         let act = st.active?.unit === a.unit ? st.active : beginRout(ctx, a.unit, a.leaders ?? []);
         act = recordDesignation(ctx, act);
         const v = activeView(ctx, act);
-        const costOrWhy = a.lowCrawl ? v.mf : beneathOrStepCost(ctx, a.unit, v.at, a.to, !!a.woods, !!a.beneath);
+        const costOrWhy = a.lowCrawl ? v.mf : beneathOrStepCost(ctx, a.unit, v.at, a.to, !!a.woods, !!a.beneath, !!a.openGround);
         const cost = typeof costOrWhy === 'string' ? 0 : costOrWhy;
         const diverted = !!a.beneath && !!act.way && levelOfLoc(a.to) === 0 && interdicted(ctx, v.side, a.to, v.at).length > 0;
         const stairs = hexOfLoc(a.to) === hexOfLoc(v.at) && levelOfLoc(a.to) !== levelOfLoc(v.at);
-        const r = enterHex(ctx, act, a.to, cost, !!a.lowCrawl, true, !stairs && !a.woods && woodsRoadStep(ctx, v.at, hexOfLoc(a.to)), !!a.beneath, diverted);
+        const r = enterHex(ctx, act, a.to, cost, !!a.lowCrawl, true, !stairs && !a.woods && woodsRoadStep(ctx, v.at, hexOfLoc(a.to)), !!a.beneath, diverted, !!a.openGround);
         act = r.act;
         let over = r.over;
         if (!over) {
@@ -1690,13 +1810,16 @@ function eligibleRouters(env: QueryEnv, st: RoutState): Piece[] {
 function startSide(ctx: Ctx, side: SideId) {
   // Units that must rout are placed under DM.
   const must: PieceId[] = [];
+  const reasons: Record<PieceId, RoutReason> = {};
   for (const p of Object.values(ctx.state.pieces).filter((x) => x.side === side && isBroken(x)).sort(byId)) {
-    if (mustRout(ctx, p)) {
+    const why = routRequirement(ctx, p);
+    if (why) {
       must.push(p.id);
+      reasons[p.id] = why;
       if (!hasDm(p)) setTags(ctx, p.id, { [T.dm]: true });
     }
   }
-  let st: RoutState = { side, mustRout: must, done: [] };
+  let st: RoutState = { side, mustRout: must, ...(must.length ? { reasons } : {}), done: [] };
   ctx.emit('sk1.rout.state', { state: st });
   // A unit that must rout but has no legal rout at all is eliminated at once (failure to rout),
   // rather than leaving the player a step that cannot be completed.
@@ -1732,12 +1855,18 @@ function newlyBroken(ctx: Ctx, st: RoutState): Piece[] {
  * rout at all is eliminated at once, as at the start of the step, and its own Leader Loss checks may break more.
  * Nothing is emitted when no unit broke, so recordings without such a break keep their decision ids.
  */
+const freshReasons = (ctx: Ctx, fresh: Piece[]): Record<PieceId, RoutReason> =>
+  Object.fromEntries(fresh.flatMap((p) => {
+    const why = routRequirement(ctx, p);
+    return why ? [[p.id, why]] : [];
+  }));
+
 function enlistBroken(ctx: Ctx) {
   for (let st = routState(ctx); st; st = routState(ctx)) {
     const fresh = newlyBroken(ctx, st);
     if (fresh.length === 0) return;
     for (const p of fresh) if (!hasDm(p)) setTags(ctx, p.id, { [T.dm]: true });
-    ctx.emit('sk1.rout.state', { state: { ...st, mustRout: [...st.mustRout, ...fresh.map((p) => p.id)] } });
+    ctx.emit('sk1.rout.state', { state: { ...st, mustRout: [...st.mustRout, ...fresh.map((p) => p.id)], reasons: { ...st.reasons, ...freshReasons(ctx, fresh) } } });
     for (const { id } of fresh) {
       const now = routState(ctx)!;
       if (ctx.state.pieces[id]?.loc.kind !== 'hex' || now.done.includes(id)) continue;
@@ -1871,7 +2000,7 @@ function recordDesignation(ctx: Ctx, act: ActiveRout): ActiveRout {
  * Low Crawl, a pin, the unit's loss, or a hex it turns out it cannot enter (SK2 HIP). `diverted` (full ASL): beneath an
  * entrenchment where Interdiction could have fallen, which may end the rout short of its destination (ASLRB A10.51).
  */
-function enterHex(ctx: Ctx, act: ActiveRout, toLoc: LocId, cost: number, lowCrawl: boolean, record = true, onRoad = false, beneath = false, diverted = false): { act: ActiveRout; over: boolean; alive: boolean } {
+function enterHex(ctx: Ctx, act: ActiveRout, toLoc: LocId, cost: number, lowCrawl: boolean, record = true, onRoad = false, beneath = false, diverted = false, openGround = false): { act: ActiveRout; over: boolean; alive: boolean } {
   const side = pieceOf(ctx, act.unit).side;
   const from = nodeOf(ctx, pieceOf(ctx, act.unit))!;
   const to = toLoc;
@@ -1926,12 +2055,15 @@ function enterHex(ctx: Ctx, act: ActiveRout, toLoc: LocId, cost: number, lowCraw
   // Beneath the entrenchment of the hex entered (full ASL, ASLRB B27.41) the foxhole "nullifies any Interdiction in that hex".
   if (beneath) step = { ...step, interdiction: 'entrenched' };
   else if (!lowCrawl) {
-    // A building level is never Open Ground (full ASL; the Starter Kit has none).
-    const by = levelOfLoc(to) ? [] : interdicted(ctx, side, to, from, onRoad);
+    // A building level is never Open Ground (full ASL; the Starter Kit has none). A shellhole hex entered at the Open
+    // Ground cost is (ASLRB B2.4, B1.13).
+    if (openGround) step = { ...step, openGround: true, mf: cost };
+    // A unit an attack on entering left unbroken (below) routs no more: no Interdiction (A10.53 is of a routing unit).
+    const by = levelOfLoc(to) || !isBroken(pieceOf(ctx, act.unit)) ? [] : interdicted(ctx, side, to, from, onRoad, openGround);
     const byIds = by.map((e) => e.id).sort();
     step = {
       ...step,
-      interdiction: by.length ? 'checked' : !levelOfLoc(to) && (ctx.query('hex.openGround', { hex: to }, false) || onRoad) && !ctx.query('rout.openGroundCovered', { side, hex: to }, false) ? 'none' : 'notOpen',
+      interdiction: by.length ? 'checked' : !levelOfLoc(to) && (openGround || ctx.query('hex.openGround', { hex: hexOfLoc(to) }, false) || onRoad) && !ctx.query('rout.openGroundCovered', { side, hex: hexOfLoc(to) }, false) ? 'none' : 'notOpen',
       ...(by.length ? { by: byIds, byFrom: byIds.map((id) => locOf(ctx.state, pieceOf(ctx, id))!) } : {}),
     };
     if (by.length > 0) {
@@ -1949,11 +2081,12 @@ function enterHex(ctx: Ctx, act: ActiveRout, toLoc: LocId, cost: number, lowCraw
         }
       }
       if (outcome === 'pinned') over = true;
-      // Full ASL: a Heat of Battle result after the NMC's Original 2 can leave it unbroken (Battle Hardened, heroic,
-      // berserk): its rout ends where it stands (Q&A to A10.5, A15. & B28.412). Never in the Starter Kit.
-      if (ctx.state.pieces[act.unit]?.loc.kind === 'hex' && !isBroken(pieceOf(ctx, act.unit))) over = true;
     }
   }
+  // Full ASL: a Heat of Battle result after an Original 2 on the Interdiction NMC, or on a MC from an attack on entering
+  // (a minefield, an FFE), can leave it unbroken (Battle Hardened, heroic; berserk, "automatically rallied", A15.4): its
+  // rout ends where it stands (Q&A to A10.5, A15. & B28.412). Never in the Starter Kit.
+  if (ctx.state.pieces[act.unit]?.loc.kind === 'hex' && !isBroken(pieceOf(ctx, act.unit))) over = true;
   // The step rides on the state event: a new event would shift the decision ids of recorded games.
   if (record) ctx.emit('sk1.rout.state', { state: { ...routState(ctx)!, active: next }, step });
   return { act: next, over, alive };

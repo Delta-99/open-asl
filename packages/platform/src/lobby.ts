@@ -7,19 +7,37 @@ export type MatchVisibility = 'public' | 'private';
 
 export interface RulesetInfo { id: RulesetId; name: string; enabled: boolean; description: string }
 
-/** The rulesets as production players see them: Full ASL is still coming soon. */
-export const RULESETS: ReadonlyArray<RulesetInfo> = [
-  { id: 'starter-kit', name: 'Starter Kit', enabled: true, description: 'Fast, focused ASL Starter Kit play.' },
-  { id: 'full-asl', name: 'Full ASL', enabled: false, description: 'The complete rulebook — coming soon.' },
-];
+/**
+ * Full ASL's release switch. While false, the full-asl ruleset is open only behind the development gate (a local build
+ * against the emulators, or an account with the `admin` custom claim) and players see it as coming soon. Set it true to
+ * open Full ASL to everyone: the lobby (`rulesetsFor`, the web's `useFullAslGate`) and the server's check
+ * (`fullAslOpen` in functions/src/lib/scenarios.ts) all read it.
+ */
+export const FULL_ASL_RELEASED: boolean = true;
+
+const STARTER_KIT: RulesetInfo = { id: 'starter-kit', name: 'Starter Kit', enabled: true, description: 'Fast, focused ASL Starter Kit play.' };
+const CLOSED: ReadonlyArray<RulesetInfo> = [STARTER_KIT, { id: 'full-asl', name: 'Full ASL', enabled: false, description: 'The complete rulebook — coming soon.' }];
+const OPEN: ReadonlyArray<RulesetInfo> = [STARTER_KIT, { id: 'full-asl', name: 'Full ASL', enabled: true, description: 'The complete rulebook.' }];
+const IN_DEVELOPMENT: ReadonlyArray<RulesetInfo> = [STARTER_KIT, { id: 'full-asl', name: 'Full ASL', enabled: true, description: 'The complete rulebook — in development. Chapter A arrives a step at a time.' }];
+
+/** The rulesets as production players see them: Full ASL coming soon until it is released. */
+export const RULESETS: ReadonlyArray<RulesetInfo> = FULL_ASL_RELEASED ? OPEN : CLOSED;
 
 /**
- * The rulesets a player may enter. Full ASL opens only behind the development gate (`fullAsl`): a
- * local build against the emulators, or an account with the `admin` custom claim. The server checks
- * the same gate before it creates a Full ASL match or post (functions/src/lib/scenarios.ts).
+ * Whether Full ASL is open to a caller: to everyone once released (`FULL_ASL_RELEASED`), else only on the emulators or to
+ * an account with the `admin` custom claim.
  */
-export function rulesetsFor(fullAsl: boolean): ReadonlyArray<RulesetInfo> {
-  return fullAsl ? RULESETS.map((r) => (r.id === 'full-asl' ? { ...r, enabled: true, description: 'The complete rulebook — in development. Chapter A arrives a step at a time.' } : r)) : RULESETS;
+export const fullAslOpenTo = (caller: { emulator: boolean; admin: boolean }, released: boolean = FULL_ASL_RELEASED): boolean =>
+  released || caller.emulator || caller.admin;
+
+/**
+ * The rulesets a player may enter. Before release Full ASL opens only behind the development gate (`fullAsl`): a local
+ * build against the emulators, or an account with the `admin` custom claim. Once released it is open to everyone. The
+ * server checks the same gate before it creates a Full ASL match or post (functions/src/lib/scenarios.ts).
+ */
+export function rulesetsFor(fullAsl: boolean, released: boolean = FULL_ASL_RELEASED): ReadonlyArray<RulesetInfo> {
+  if (released) return OPEN;
+  return fullAsl ? IN_DEVELOPMENT : CLOSED;
 }
 
 export const isRulesetId = (v: unknown): v is RulesetId => RULESETS.some((r) => r.id === v);

@@ -1,3 +1,4 @@
+import { BOARD_PREFIX_RE } from '@asl/rules';
 import type { GameState, HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
 import {
   attackFp,
@@ -245,7 +246,7 @@ export function shotCheck(base: QueryEnv, engine: { env(s: GameState): QueryEnv 
       if (!los.clear) blind.set(loc, los.blockedBy ?? t('superSpectator.checks.blocked'));
     }
     if (blind.size) {
-      for (const [loc, why] of blind) leftOut.push(t('superSpectator.checks.noLosFrom', { hex: hexOfLoc(loc).replace(/^[a-z]+/, ''), reason: why }));
+      for (const [loc, why] of blind) leftOut.push(t('superSpectator.checks.noLosFrom', { hex: hexOfLoc(loc).replace(BOARD_PREFIX_RE, ''), reason: why }));
       attack = { ...attack, parts: attack.parts.filter((p) => !blind.has(partLoc(env, p))) };
     }
     for (const f of shotFirers(base, base.state, spec.firers)) if (f.out) leftOut.push(t('superSpectator.checks.firerOut', { unit: f.label, reason: f.out }));

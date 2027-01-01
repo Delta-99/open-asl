@@ -3,7 +3,7 @@ import { VB_NO_ENEMY, volBreakIllegal, VOL_BREAK_DECISION } from '@asl/rules';
 import { fixtureActions, fixturesFor, newGame, scenarioById } from '../src';
 import { slow } from '../../../testing/slow';
 
-/* The Morale test bed (T10) fixtures (ASLRB A10.41, A10.8, A19.12, A19.13, A19.131), built as the app builds them. */
+/* The Morale test bed (TB10) fixtures (ASLRB A10.41, A10.8, A19.12, A19.13, A19.131), built as the app builds them. */
 
 const build = (id: string, seed = 'fixture-test') => {
   const g = newGame(scenarioById('asl-testbed-morale')!, seed);
@@ -13,7 +13,7 @@ const build = (id: string, seed = 'fixture-test') => {
 };
 const unit = (s: ReturnType<typeof build>['s'], side: string, def: string, n = 1) => Object.values(s.pieces).filter((p) => p.side === side && p.defId === def).sort((a, b) => (a.id < b.id ? -1 : 1))[n - 1]!.id;
 
-describe('T10 Morale fixtures', () => {
+describe('TB10 Morale fixtures', () => {
   it('lists them', () => {
     expect(fixturesFor('asl-testbed-morale').map((f) => f.id)).toEqual(['vol-break', 'disrupted', 'underscored', 'fanatic', 'ammo-shortage', 'ammo-lane', 'plus-one-leader']);
   });

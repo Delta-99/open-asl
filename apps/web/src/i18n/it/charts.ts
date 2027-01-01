@@ -183,12 +183,6 @@ export const charts = {
     "Mai da parte di o contro un AFV. Un'unità giapponese a forza ridotta mantiene la CCV della forza piena (il suo valore di combattimento ravvicinato contro un AFV).",
   'charts.hth.results':
     'I risultati si leggono come sulla Close Combat Table: sotto il Kill # elimina, uguale è riduzione per perdite.',
-  'charts.hthGurkha.gurkhasLead': 'Gurkha',
-  'charts.hthGurkha.gurkhas':
-    "{lead} ASL completo: quando la fanteria gurkha non demoralizzata è l'ATTACCANTE in un CC/mischia, o tende un'Ambush, il giocatore gurkha può renderlo corpo a corpo (la voce della ruota \"Corpo a corpo (Gurkha)\"), a meno che ogni Gurkha coinvolto non abbia subito un'Ambush, sia pinned o si stia ritirando. Resta corpo a corpo per entrambi gli schieramenti finché dura la mischia.",
-  'charts.hthGurkha.drmLead': '−1 DRM',
-  'charts.hthGurkha.drm':
-    "{lead} ASL completo: a ogni attacco gurkha corpo a corpo contro fanteria, a meno che ogni Gurkha coinvolto non sia pinned o disarmato. Mai da parte di o contro un veicolo o l'occupante di una casamatta: usano i normali numeri di eliminazione.",
   'charts.ccDrm.title': 'DRM di CC',
   'charts.ccDrm.leader': "Leader che si aggiunge all'attacco della sua MMC (non quando è da solo)",
   'charts.ccDrm.broken': 'Attacco a unità demoralizzate',
@@ -771,22 +765,4 @@ export const charts = {
     'Ambush, dichiarazione, risoluzione; mischia dove restano entrambi gli schieramenti. I pin sono rimossi alla fine.',
   'charts.sequence.turnRecordSteps':
     'Gli schieramenti si scambiano i ruoli di ATTACCANTE e DIFENSORE; il segnalino del turno avanza dopo il secondo turno del giocatore.',
-  'charts.victoryPoints.title': 'Victory Point (ASL completo)',
-  'charts.victoryPoints.infantryLead': 'Fanteria',
-  'charts.victoryPoints.infantry':
-    '{lead} uno squad o crew due, una HS uno, un leader uno più uno per ogni modificatore di comando negativo; una riduzione uno.',
-  'charts.victoryPoints.gunsLead': 'Gun',
-  'charts.victoryPoints.guns': '{lead} un Gun non veicolare due, anche smontato.',
-  'charts.victoryPoints.vehiclesLead': 'Veicoli',
-  'charts.victoryPoints.vehicles':
-    '{lead} uno, più uno per un MA né guasto né fuori uso, più uno ogni cinque del suo AF più forte (FRU), più due per il suo crew intrinseco.',
-  'charts.victoryPoints.prisonersLead': 'Prigionieri',
-  'charts.victoryPoints.prisoners':
-    '{lead} i loro normali CVP a chi li ha catturati finché li detiene; persi se fuggono o vengono liberati; doppi alla fine se ancora sotto guardia. Un prigioniero abbandonato mantiene i suoi CVP ma non è raddoppiato.',
-  'charts.victoryPoints.capturedGunLead': 'Gun catturato',
-  'charts.victoryPoints.capturedGun':
-    '{lead} recuperato dal nemico: due CVP subito a chi lo cattura, persi se il proprietario lo recupera, doppi alla fine; se distrutto mentre è catturato, chi lo ha catturato mantiene i normali due.',
-  'charts.victoryPoints.exitLead': 'Uscita',
-  'charts.victoryPoints.exit':
-    "{lead} i prigionieri che escono attraverso l'area d'uscita con la loro guardia sono Exit VP di chi li ha catturati, doppi alla fine. Una guardia sul proprio bordo amico può scortarli fuori: nessun VP, restano catturati.",
 } satisfies TranslationOf<typeof english>;

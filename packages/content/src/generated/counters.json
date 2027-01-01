@@ -10926,5 +10926,627 @@
   "bicycle": {
    "size": 3
   }
+ },
+ "ge.pzive": {
+  "id": "ge.pzive",
+  "nationality": "ge",
+  "name": "PzKw IVE",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 14,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 6,
+    "side": 3,
+    "rear": 3
+   },
+   "turret": {
+    "front": 4,
+    "side": 3,
+    "rear": 3
+   }
+  },
+  "turret": "T",
+  "targetSize": "normal",
+  "ma": {
+   "type": "AT",
+   "caliber": 75,
+   "barrel": "*",
+   "rof": 1,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 9
+      }
+     ]
+    },
+    {
+     "kind": "HEAT",
+     "steps": [
+      {
+       "n": 6
+      }
+     ]
+    },
+    {
+     "kind": "AP",
+     "steps": [
+      {
+       "n": 7
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "bmg": 3,
+   "cmg": 5
+  },
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 7
+   }
+  ],
+  "cs": 6,
+  "note": 21,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.stgiiib": {
+  "id": "ge.stgiiib",
+  "nationality": "ge",
+  "name": "StuG IIIB",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 14,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 6,
+    "side": 3,
+    "rear": 3
+   },
+   "turret": {
+    "front": 6,
+    "side": 3,
+    "rear": 3
+   }
+  },
+  "turret": "NT",
+  "targetSize": "small",
+  "ma": {
+   "type": "AT",
+   "caliber": 75,
+   "barrel": "*",
+   "rof": 1,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 9
+      }
+     ]
+    },
+    {
+     "kind": "HEAT",
+     "steps": [
+      {
+       "n": 6
+      }
+     ]
+    },
+    {
+     "kind": "AP",
+     "steps": [
+      {
+       "n": 7
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {},
+  "smoke": [
+   {
+    "kind": "sD",
+    "n": 7
+   }
+  ],
+  "cs": 4,
+  "note": 33,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.nag4500": {
+  "id": "ge.nag4500",
+  "nationality": "ge",
+  "name": "NAG 4500",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "truck",
+  "unarmored": true,
+  "pp": 29,
+  "tow": 2,
+  "mp": 24,
+  "groundPressure": "high",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "mg": {},
+  "cs": 7,
+  "csPassengersOnly": true,
+  "note": 96,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ge.kfz12": {
+  "id": "ge.kfz12",
+  "nationality": "ge",
+  "name": "Kfz 1 MG",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "truck",
+  "unarmored": true,
+  "pp": 9,
+  "tow": 10,
+  "mp": 30,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "NT",
+  "targetSize": "verySmall",
+  "mg": {
+   "aamg": 3
+  },
+  "maMg": {
+   "mg": "aamg",
+   "rof": 1
+  },
+  "cs": 2,
+  "note": 94,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ru.T34M40": {
+  "id": "ru.T34M40",
+  "nationality": "ru",
+  "name": "T-34 M40",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 17,
+  "redMp": true,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 11,
+    "side": 6,
+    "rear": 6
+   },
+   "turret": {
+    "front": 8,
+    "side": 6,
+    "rear": 6
+   }
+  },
+  "turret": "RST",
+  "targetSize": "normal",
+  "ma": {
+   "type": "AT",
+   "caliber": 76,
+   "ammo": {
+    "he": true,
+    "ap": true
+   }
+  },
+  "mg": {
+   "bmg": 2,
+   "cmg": 4
+  },
+  "cs": 5,
+  "note": 13,
+  "radioless": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0,
+  "stallOn11": true
+ },
+ "ru.T43": {
+  "id": "ru.T43",
+  "nationality": "ru",
+  "name": "T-43",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 15,
+  "redMp": true,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 14,
+    "side": 6,
+    "rear": 6
+   },
+   "turret": {
+    "front": 11,
+    "side": 8,
+    "rear": 8
+   }
+  },
+  "turret": "RST",
+  "targetSize": "normal",
+  "ma": {
+   "type": "AT",
+   "caliber": 76,
+   "barrel": "L",
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "APCR",
+     "steps": [
+      {
+       "n": 4,
+       "from": {
+        "year": 1942
+       }
+      },
+      {
+       "n": 5,
+       "from": {
+        "year": 1943
+       }
+      },
+      {
+       "n": 6,
+       "from": {
+        "year": 1944
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "bmg": 2,
+   "cmg": 4
+  },
+  "cs": 5,
+  "note": 17,
+  "radioless": true,
+  "radiolessNote": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0,
+  "stallOn11": true
+ },
+ "ru.T70": {
+  "id": "ru.T70",
+  "nationality": "ru",
+  "name": "T-70",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 14,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 6,
+    "side": 4,
+    "rear": 4
+   },
+   "turret": {
+    "front": 6,
+    "side": 4,
+    "rear": 4
+   }
+  },
+  "turret": "1MT",
+  "targetSize": "small",
+  "ma": {
+   "type": "AT",
+   "caliber": 45,
+   "barrel": "L",
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "specialAmmo": [
+    {
+     "kind": "APCR",
+     "steps": [
+      {
+       "n": 4,
+       "from": {
+        "year": 1942
+       }
+      },
+      {
+       "n": 5,
+       "from": {
+        "year": 1943
+       }
+      },
+      {
+       "n": 6,
+       "from": {
+        "year": 1944
+       }
+      },
+      {
+       "n": 7,
+       "from": {
+        "year": 1945
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "mg": {
+   "cmg": 2
+  },
+  "cs": 2,
+  "note": 5,
+  "radioless": true,
+  "radiolessNote": true,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ru.SU122": {
+  "id": "ru.SU122",
+  "nationality": "ru",
+  "name": "SU-122",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 16,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 11,
+    "side": 6,
+    "rear": 6
+   },
+   "turret": {
+    "front": 8,
+    "side": 6,
+    "rear": 6
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "ma": {
+   "type": "AT",
+   "caliber": 122,
+   "ammo": {
+    "he": true,
+    "ap": false
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 8
+      }
+     ]
+    },
+    {
+     "kind": "HEAT",
+     "steps": [
+      {
+       "n": 9
+      }
+     ]
+    }
+   ],
+   "noIntensive": true
+  },
+  "mg": {},
+  "cs": 5,
+  "note": 32,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "ru.SU152": {
+  "id": "ru.SU152",
+  "nationality": "ru",
+  "name": "SU-152",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 13,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 8,
+    "side": 6,
+    "rear": 6
+   },
+   "turret": {
+    "front": 11,
+    "side": 8,
+    "rear": 8
+   }
+  },
+  "turret": "NT",
+  "targetSize": "large",
+  "ma": {
+   "type": "AT",
+   "caliber": 152,
+   "b": 10,
+   "lowAmmo": true,
+   "ammo": {
+    "he": true,
+    "ap": true
+   },
+   "noIntensive": true
+  },
+  "mg": {},
+  "cs": 6,
+  "note": 33,
+  "ceDrm": 2,
+  "crewMorale": 8,
+  "cvp": 0
+ },
+ "am.M7HMC": {
+  "id": "am.M7HMC",
+  "nationality": "am",
+  "name": "M7 HMC",
+  "kind": "vehicle",
+  "tracked": true,
+  "mp": 14,
+  "groundPressure": "low",
+  "af": {
+   "hull": {
+    "front": 3,
+    "side": 1,
+    "rear": 1
+   },
+   "turret": {
+    "front": 2,
+    "side": 1,
+    "rear": 1
+   }
+  },
+  "turret": "NT",
+  "targetSize": "normal",
+  "ma": {
+   "type": "AT",
+   "caliber": 105,
+   "rof": 1,
+   "ammo": {
+    "he": true,
+    "ap": false
+   },
+   "specialAmmo": [
+    {
+     "kind": "SMOKE",
+     "steps": [
+      {
+       "n": 7
+      }
+     ]
+    },
+    {
+     "kind": "WP",
+     "steps": [
+      {
+       "n": 8
+      }
+     ]
+    },
+    {
+     "kind": "HEAT",
+     "steps": [
+      {
+       "n": 7
+      }
+     ]
+    },
+    {
+     "kind": "CANISTER",
+     "steps": [
+      {
+       "n": 7
+      }
+     ],
+     "theater": "PTO"
+    }
+   ]
+  },
+  "mg": {
+   "aamg": 4
+  },
+  "cs": 7,
+  "note": 44,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
+ },
+ "am.M16MGMC": {
+  "id": "am.M16MGMC",
+  "nationality": "am",
+  "name": "M16",
+  "kind": "vehicle",
+  "tracked": false,
+  "movementType": "halftrack",
+  "mp": 19,
+  "redMp": true,
+  "groundPressure": "normal",
+  "af": {
+   "hull": {
+    "front": 0,
+    "side": 0,
+    "rear": 0
+   },
+   "turret": {
+    "front": 1,
+    "side": 0,
+    "rear": 0
+   }
+  },
+  "turret": "T",
+  "targetSize": "small",
+  "ma": {
+   "type": "MG",
+   "caliber": 12.7,
+   "rof": 3,
+   "ife": 24,
+   "ammo": {
+    "he": true,
+    "ap": true
+   }
+  },
+  "mg": {},
+  "cs": 4,
+  "note": 38,
+  "tkDrCount": 4,
+  "vcaLevelNa": true,
+  "ceTurretSideRearDrm": 1,
+  "maNotRemovable": true,
+  "openTopped": true,
+  "ceDrm": 2,
+  "crewMorale": 7,
+  "cvp": 0
  }
 }

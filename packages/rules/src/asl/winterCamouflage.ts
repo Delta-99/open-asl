@@ -16,9 +16,10 @@ import type {} from '../sk4/concealment';
  *   Hindrance DRM when fired upon beyond eight hexes if Infantry, or beyond 16 hexes otherwise [EXC: OBA, Residual FP, Fire
  *   Lane] unless it already qualifies for a positive TEM other than SMOKE. Such a unit also receives a -1 drm to its
  *   Concealment dr (A12.122)." By the `winter-camouflage` SSR (`{ side?, defs? }`), or `unit.winterCamo` (Aerosans, D17.4).
- * Not built: Falling Snow starting, stopping and intensifying on the Wind Change DR (E3.71: no scenario in the game has a
- * snowfall that changes), and the Winter Camouflage Assault Movement/advance into Open Ground without loss of "?" (the
- * concealment-loss rules have no range-based Open Ground case to exempt: A12.14 loses "?" by LOS alone).
+ * - E3.71: Falling Snow stops on a Wind Change DR ≤ 3, starts again on one ≥ 10 and grows heavier on one ≥ 10 while falling
+ *   (`snowfallChange`).
+ * - E3.712: Winter Camouflaged units Assault Moving or advancing into Open Ground keep their "?" at any range
+ *   (`concealment.openExempt`).
  */
 
 declare module '@asl/engine' {

@@ -416,11 +416,7 @@ function finishSearch(ctx: Ctx, ms: MoveState, searched: HexId[], leftOut: HexId
 /** After the Casualty dr: Residual FP and the First Fire at the Search MF (A8.2, A8.1); the move then ends. */
 function afterSearch(ctx: Ctx) {
   moveInternals.afterMfExpenditure(ctx);
-  const after = moveState(ctx);
-  if (after && ctx.state.decisions[ctx.state.decisions.length - 1]?.kind !== 'firstFire') {
-    moveInternals.finishStack(ctx);
-    moveInternals.reAskMover(ctx);
-  }
+  moveInternals.endHaltedUnlessAsked(ctx);
 }
 
 /** Every way to leave `n` of `hexes` out (the legal list of the `searchHexes` decision). */

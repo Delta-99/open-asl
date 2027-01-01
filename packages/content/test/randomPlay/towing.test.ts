@@ -7,7 +7,7 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /**
- * Weighted random play of Gun movement (ASLRB C10.1-C10.13, C10.2, C10.5, D5.41, D5.42) on the towing test bed (T28), from
+ * Weighted random play of Gun movement (ASLRB C10.1-C10.13, C10.2, C10.5, D5.41, D5.42) on the towing test bed (TB28), from
  * its hook-up and portee fixtures and from the start: weighted toward limbering, hooking up, driving with the Gun in tow,
  * unhooking, loading and unloading the PaK en portee, abandoning a vehicle and retaking it. Every Player Turn boundary is
  * checked clean (each tag listed and gone when it should be), and after every action a Gun in tow or en portee rides in a
@@ -15,7 +15,7 @@ import { withoutSnipers } from '../snipers';
  */
 describe('Towing and En Portee in weighted random play (ASLRB C10, D5.41, D5.42)', () => {
   it(
-    'T28: Guns are limbered, hooked up, towed and unhooked; the PaK goes en portee and comes off; trucks are abandoned and retaken',
+    'TB28: Guns are limbered, hooked up, towed and unhooked; the PaK goes en portee and comes off; trucks are abandoned and retaken',
     () => {
       const scenario = withoutSnipers(scenarioById('asl-testbed-towing')!);
       const counts: Record<string, number> = {};

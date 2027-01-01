@@ -32,7 +32,7 @@ import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
 import { P as MP, currentElr, eliminate, type CasualtyFn } from '../../src/sk1/morale';
 import { forceAbandon } from '../../src/asl/crewCarryover';
-import { COUNTERS, act, makeEngine, type PieceSpec } from '../fixtures';
+import { COUNTERS, act, makeEngine, playTo, type PieceSpec } from '../fixtures';
 
 /*
  * Battlefield Integrity (ASLRB A16): the Integrity Base and Casualty Tally (A16.1, A16.11, A16.12), the Integrity Check and
@@ -161,6 +161,32 @@ describe('A16.1: the Integrity Base and the Casualty Tally', () => {
     const checks = ev<IntegrityCheckEvent>(t.events, 'asl.integrity.check');
     expect(checks.map((c) => c.cases.find((x) => x.id === 'A')!.drm)).toEqual([1, 2]);
     expect(rec(engine, t.state)).toMatchObject({ tally: 1, losses: 2 });
+  });
+});
+
+describe('A16.12: reinforcements raise the Integrity Base when received', () => {
+  it('a group whose entry hexes are fixed before its RPh is received then; a group inside the bracket adds nothing; each counts once, into the next Player Turn', () => {
+    // Force 0 is a reinforcement group outside the [82]; force 1 is one the card's bracket already counts.
+    const forces = [
+      { id: 'ru-t1', side: 'ru', units: [], setup: { kind: 'enter', turn: 1, edge: 'E' } },
+      { id: 'ru-in', side: 'ru', units: [], setup: { kind: 'enter', turn: 1, edge: 'E' } },
+    ];
+    const scenario = { ...GE_RU, forces, ssr: [{ ...SSR[0]!, params: { bpv: { ru: 82, ge: 97 }, inBracket: { ru: ['ru-in'] } } }] } as unknown as Partial<ScenarioDef>;
+    const g = game([ru('a', 'ru.458', 'uJ1'), ru('b', 'ru.447', 'uJ2'), ru('c', 'ru.458', 'uJ3'), ru('x', 'ru.447')], { scenario });
+    const map = (g.engine.env(g.state) as unknown as { statics: { map: { offboard(e: string): { id: string }[] } } }).statics.map;
+    const off = map.offboard('E').map((h) => h.id);
+    const offboard = (id: string, force: number, hex: string) => {
+      const p = g.state.pieces[id]!;
+      return { ...p, loc: { kind: 'offboard' as const, edge: 'E', hex }, tags: { ...p.tags, entryTurn: 1, force } };
+    };
+    // Each group already has its entry hexes (a single entry hex or a queue picked before the RPh); c's is in the bracket.
+    let s: GameState = { ...g.state, pieces: { ...g.state.pieces, a: offboard('a', 0, off[0]!), b: offboard('b', 0, off[1]!), c: offboard('c', 1, off[2]!) } };
+    s = playTo(g.engine, s, 'ru', 'RPh');
+    // 9 + 10% (FRU) of 11 + 7: 11. Not c's 11 (A16.1 counts it in the bracket).
+    expect(rec(g.engine, s)).toMatchObject({ base: 11, received: ['a', 'b'] });
+    s = playTo(g.engine, s, 'ru', 'RPh');
+    expect(s.turn).toBe(2);
+    expect(rec(g.engine, s)).toMatchObject({ base: 11, received: ['a', 'b'] });
   });
 });
 

@@ -22,14 +22,26 @@ const press = (key: string) => act(() => void window.dispatchEvent(new KeyboardE
 const cells = (sel: string) => [...host.querySelectorAll(sel)].map((e) => e.textContent?.trim());
 
 describe('chart binder', () => {
-  it('the Sequence section adds the Victory Points card under the full ASL rules only (ASLRB A26.21-A26.23)', () => {
-    act(() => root.render(createElement(ChartsDialog, { onClose: () => {} })));
-    press('9');
-    expect(host.textContent).not.toContain('Victory Points (full ASL)');
+  it('shows the ASLRB chapter-divider charts in a full ASL game, with no Starter Kit chart on any page', () => {
     act(() => root.render(createElement(ChartsDialog, { onClose: () => {}, fullAsl: true })));
-    press('9');
-    expect(host.textContent).toContain('Victory Points (full ASL)');
-    expect(host.textContent).toContain('An abandoned prisoner keeps its CVP but is not doubled.');
+    const tabs = [...host.querySelectorAll('.ch-tab .ch-tab-name')].map((e) => e.textContent);
+    expect(tabs).toEqual(['Infantry Fire', 'Close Combat', 'Infantry', 'Armies & SW', 'Terrain', 'Ordnance', 'To Kill & OBA', 'Vehicles', 'Miscellaneous', 'Sequence']);
+    for (const key of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']) {
+      press(key);
+      const page = host.querySelector('.ch-page-body')?.textContent ?? '';
+      expect(page.length, `section ${key}`).toBeGreaterThan(100);
+      expect(page, `section ${key}`).not.toMatch(/\bSK[1-4]\b/);
+    }
+    press('1');
+    expect(host.textContent).toContain('Infantry Fire Table (IFT)');
+    // The IFT's numbers are the same in both rulebooks: the full ASL card is drawn from the same engine table.
+    expect(cells('.ch-ift tbody tr:first-child td')).toEqual(['1KIA', '2KIA', '2KIA', '3KIA', '3KIA', '3KIA', '4KIA', '4KIA', '5KIA', '6KIA', '7KIA']);
+  });
+
+  it('keeps the Starter Kit binder in a Starter Kit game', () => {
+    act(() => root.render(createElement(ChartsDialog, { onClose: () => {} })));
+    expect(host.querySelectorAll('.ch-tab')).toHaveLength(9);
+    expect(host.textContent).not.toContain('Infantry Fire Table (IFT)');
   });
 
   it('draws the IFT from the engine table', () => {
@@ -94,6 +106,11 @@ describe('chart binder', () => {
     expect([...row!.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['10', '8', '8', '7']);
     const tk = [...host.querySelectorAll('.ch-tk tbody tr')].find((tr) => tr.querySelector('th')?.textContent === '76L (Russian)');
     expect([...tk!.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['14(17)', '13(16)', '13(15)', '13(14)', '13(13)', '12(11)']);
+    // The 76 and the 152 rows are full ASL's (ASLRB C7.31, in the full ASL binder); the Starter Kit chart does not print them.
+    const guns = [...host.querySelectorAll('.ch-tk tbody tr th')].map((th) => th.textContent);
+    expect(guns).toContain('152*');
+    expect(guns).not.toContain('76');
+    expect(guns).not.toContain('152');
   });
 });
 

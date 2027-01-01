@@ -183,6 +183,12 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** Why `vehicle` may not use VBM at all, or null: a DD tank with screens erect (ASLRB D16.12), an Aerosan (D17.21). */
     'vehicle.vbmIllegal': { ctx: { vehicle: PieceId }; value: string | null };
+    /**
+     * MP a vehicle pays for each hexside it moves along in VBM, on top of the step's cost (ASLRB E11.2: a Convoy vehicle's
+     * extra MP "per hexside if using VBM"); 0 by default. A rule that charges it so leaves `vehicle.extraMp` alone when that
+     * query's `vbm` is set.
+     */
+    'vehicle.vbmSideMp': { ctx: { vehicle: PieceId }; value: number };
   }
 }
 
@@ -231,7 +237,7 @@ export function vbmCost(env: QueryEnv, ms: Moving, p: Piece, o: VbmOption): numb
   const climb = o.newHex && ms.hex && levelOf(env, o.to) > levelOf(env, ms.hex) ? 4 : 0;
   const smoke = inSmoke(env, o.to) ? 1 : 0;
   // Penalties for entering the hex itself (Wire B26.44, overstacking A5.11) once, on the first hexside.
-  const extra = o.newHex ? env.query('vehicle.extraMp', { vehicle: p.id, hex: o.to }, 0) : 0;
+  const extra = (o.newHex ? env.query('vehicle.extraMp', { vehicle: p.id, hex: o.to, vbm: true }, 0) : 0) + env.query('vehicle.vbmSideMp', { vehicle: p.id }, 0);
   return env.query('vehicle.stepEntryCost', { ms, to: o.to }, 2 * (og + climb + smoke) + extra);
 }
 

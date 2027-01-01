@@ -41,10 +41,10 @@ declare module '@asl/engine' {
     /**
      * The CE DRM `vehicle`'s Vulnerable crew takes from an attack (SK4 7.7: the counter's, usually +2): `attack` for an IFT
      * attack, `from` the hex of a firer when there is no IFT attack (a Thrown DC, a MOL), `facing` the Target Facing an
-     * ordnance hit came through. Full ASL varies it by the Target Facing fired through (ASLRB D5.31; German Note G "CE: +3"),
+     * ordnance hit came through (`location` the aspect it struck). Full ASL varies it by the Target Facing fired through (ASLRB D5.31; German Note G "CE: +3"),
      * and lowers an Open-Topped AFV's by Elevation Effects (D5.31, D6.61).
      */
-    'vehicle.ceDrm': { ctx: { vehicle: PieceId; attack?: FireAttackCtx; from?: HexId; facing?: Facing }; value: number };
+    'vehicle.ceDrm': { ctx: { vehicle: PieceId; attack?: FireAttackCtx; from?: HexId; facing?: Facing; location?: 'hull' | 'turret' }; value: number };
     /**
      * The parts of an IFT attack a Buttoned Up Open-Topped crew is vulnerable to (SK4 7.13 "fire from its own hex"): by
      * default all of them when every part fires from its hex, else none; full ASL takes the parts that do (A7.211).

@@ -12,13 +12,13 @@ export const panels = {
   'panels.rofChoice.leaveBoth':
     '代わりに{hex}にResidual FP {residual}、{alsoHex}に{alsoResidual}を残す',
   'panels.rofChoice.declineTitle':
-    'ROFを放棄: {weapon}は射撃済みとなり、{hex}にResidual FP {residual}が残ります (SK1 3.3.1)',
+    'ROFを放棄: {weapon}は射撃済みとなり、{hex}にResidual FP {residual}が残ります ({rule})',
   'panels.rofChoice.declineTitleBoth':
-    'ROFを放棄: {weapon}は射撃済みとなり、{hex}にResidual FP {residual}、{alsoHex}に{alsoResidual}が残ります (SK1 3.3.1; ASLRB A8.24)',
+    'ROFを放棄: {weapon}は射撃済みとなり、{hex}にResidual FP {residual}、{alsoHex}に{alsoResidual}が残ります ({rule})',
   'panels.rofChoice.declineTitleIn':
-    'ROFを放棄: {weapon}は射撃済みとなり、{hex}にResidual FP {residual}が残ります (SK1 3.3.1; ASLRB A8.24)',
+    'ROFを放棄: {weapon}は射撃済みとなり、{hex}にResidual FP {residual}が残ります ({rule})',
   'panels.rofChoice.declineTitleSpray':
-    'ROFを放棄: {weapon}は射撃済みとなり、Residual FP {residual}が残ります (SK1 3.3.1; ASLRB A8.24)',
+    'ROFを放棄: {weapon}は射撃済みとなり、Residual FP {residual}が残ります ({rule})',
   'panels.rofChoice.keep': 'ROF維持',
   'panels.rofChoice.keepTitle':
     'ROFを維持: 兵器はマーカーなしのままで、このフェイズにもう一度射撃できます (P)',
@@ -307,7 +307,7 @@ export const panels = {
   'panels.stackInspector.statusIntensive': 'Intensive Fire',
   'panels.stackInspector.statusEmplaced': 'Emplaced',
   'panels.stackInspector.statusHip': '隠匿 (HIP)',
-  'panels.stackInspector.statusConcealed': '隠蔽状態 (SK4 8.3)',
+  'panels.stackInspector.statusConcealed': '隠蔽状態 ({rule})',
   'panels.stackInspector.statusBanzai': 'Banzai Charge (SK4 8.1.8.6)',
   'panels.stackInspector.statusHumanWave': '人海突撃 (A25.23)',
   'panels.stackInspector.statusHwRange': 'HW Range駒 (A25.2321)',
@@ -421,7 +421,7 @@ export const panels = {
   'panels.stackInspector.countersHigh': { other: '高さ駒 {count}個分(「?」を含む)' },
   'panels.stackInspector.notKnown': '既知のユニットではないため調べられません (ASLRB A12.11)',
   'panels.stackInspector.oneOver': { other: '駒 {count}個の上に「?」1つ' },
-  'panels.stackInspector.cannotInspect': '調べられません (SK4 8.3.2)',
+  'panels.stackInspector.cannotInspect': '調べられません ({rule})',
   'panels.stackInspector.empty': '空',
   'panels.stackInspector.caveLocation': '洞窟Location(+2 TEM)',
   'panels.stackInspector.level': '{level}階',
@@ -796,7 +796,7 @@ export const panels = {
   'panels.closeCombat.hth':
     '格闘戦 (ASLRB J2.31): この乱戦が続く間、ここでの全攻撃は赤のキル値を使います。武装しpinnedでないグルカが歩兵を攻撃する場合は-1 (A25.43)。',
   'panels.closeCombat.arrangeHint':
-    'leaderを自軍のSquadにドラッグしてください: leaderはスタックしたユニットと共に攻撃・防御します (SK1 3.8)。',
+    'leaderを自軍のSquadにドラッグしてください: leaderはスタックしたユニットと共に攻撃・防御します ({rule})。',
   'panels.closeCombat.close': '閉じる',
   'panels.closeCombat.leadersArranged': 'leader割り当て完了',
   'panels.closeCombat.announcementDone': '宣言完了',

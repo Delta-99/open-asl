@@ -20,7 +20,7 @@ export const screen = {
   },
   'screen.fortLeft.dummies': { other: 'ダミー地雷原駒 {count}個' },
   'screen.entryMp.enterHex': 'ヘクスに進入',
-  'screen.entryMp.help': '停止せずにヘクスへ進入する合計MPを宣言します (SK4 3.3.2)',
+  'screen.entryMp.help': '停止せずにヘクスへ進入する合計MPを宣言します ({rule})',
   'screen.entryMp.destination': '目的ヘクス',
   'screen.entryMp.chooseHex': 'ヘクスを選択',
   'screen.entryMp.option': '{hex}(最低 {cost} MP)',
@@ -99,7 +99,7 @@ export const screen = {
     'en porteeのGunは車両のVCAまたは後面を射界とします (ASLRB C10.53)',
   'screen.setup.deploy': '{unit}をHalf-Squad 2つに分割',
   'screen.setup.deployHint':
-    'このSquadをHalf-Squad 2つに置き換えます: 1つ目はヘクスと兵器を保持し、2つ目はトレイに入ります (SK4 8.4; ASLRB A2.9)',
+    'このSquadをHalf-Squad 2つに置き換えます: 1つ目はヘクスと兵器を保持し、2つ目はトレイに入ります ({rule})',
   'screen.vehicle.repairMa': '{vehicle} MA',
   'screen.vehicle.repairHint': 'drが1で修理、6で恒久的に使用不能 ({rule})',
   'screen.vehicle.chooseHint': 'この {vehicle} に命令する(スタックの一番上に来ます)',
@@ -149,7 +149,7 @@ export const screen = {
   'screen.yourCall.rallyMalf':
     '相手のRally Phaseがあなたに回ってきました: 兵器を修理してから「完了」',
   'screen.yourCall.rallyNothing':
-    '相手のRally Phaseがあなたに回ってきました: 回復・修理するものはありません。必要なら兵器の受け渡しや回収を行い (SK1 3.1)、「完了」',
+    '相手のRally Phaseがあなたに回ってきました: 回復・修理するものはありません。必要なら兵器の受け渡しや回収を行い ({rule})、「完了」',
   'screen.yourCall.hwTitle': '人海突撃インパルス終了 · {at}',
   'screen.yourCall.hwOthers':
     'ここのHWユニットを射撃するか、先に {hexes} に向かいます(右クリック)。パスで先へ進みます',
@@ -236,7 +236,7 @@ export const screen = {
   'screen.firePreview.snap':
     '{hexside} にスナップショット: ½ FP(Area Fire)、TEM・FFNAM・FFMOなし。ヘクスサイドの両端の角に引く',
   'screen.firePreview.losLater': 'LOSとHindranceは射撃時に判定します',
-  'screen.firePreview.firesWeapon': '{unit} は自身のFPではなく兵器を射撃します (SK1 4.0)',
+  'screen.firePreview.firesWeapon': '{unit} は自身のFPではなく兵器を射撃します ({rule})',
   'screen.firePreview.heroFiresWeapon': '{unit} は自身のFPではなく兵器を射撃します (ASLRB A15.23)',
   'screen.firePreview.leftOut': '除外: {why}',
   'screen.firePreview.leftOutUnit': '除外: {unit}({why})',
@@ -475,7 +475,7 @@ export const screen = {
   'screen.smoke.placesUp':
     'dr ≤ {need} で配置。続くdrが1–3なら上階に、4–6ならスタック自身のLocationに置かれます (ASLRB A24.1)',
   'screen.smoke.reach':
-    '{kind}手榴弾はスタック自身のヘクスか隣接ヘクスにのみ投擲できます (SK1 3.3)',
+    '{kind}手榴弾はスタック自身のヘクスか隣接ヘクスにのみ投擲できます ({rule})',
   'screen.dash.dashing': 'Dash中 → {hex}',
   'screen.dash.to': '{hex} へDash',
   'screen.dash.clickRoad':
@@ -553,7 +553,7 @@ export const screen = {
     '道路ボーナスを維持。Defensive First Fireに対しては、このヘクスでLOSが道路上に留まる射撃者から-1 FFMO ({rule} Orchard-Road)',
   'screen.roadOrWoods.orchard': '果樹園へ({mf} MF)',
   'screen.roadOrWoods.orchardHint':
-    'Open Groundではない: FFMOなし。道路ボーナスは失います (SK4 1.1.1 Roads, ASLRB B3.43)',
+    'Open Groundではない: FFMOなし。道路ボーナスは失います ({rule})',
   'screen.roadOrWoods.roadRoutHint':
     'ここではInterdictionを受け得ます。敵が木々越しにヘクスを見ている場合を除く ({rule})',
   'screen.roadOrWoods.roadHint':
@@ -591,15 +591,15 @@ export const screen = {
   'screen.firstFire.banzaiOverOthers':
     'Banzaiインパルス終了: どのBanzaiユニットにも1ヘクスずつ射撃できます (SK4 8.1.8.6)。現在は {hex}。先に {hexes} を射撃するには、射撃ユニットを宣言してそのヘクスを右クリック。ここが終わったらパス。',
   'screen.firstFire.ending':
-    '敵ユニットが移動力を残して {hex} で停止しました: 他のユニットが移動する前に、そこで射撃する最後の機会です (SK1 3.3.1)。射撃ユニットを選び(Shiftクリックでヘクス、チェックでユニット)、スタックを右クリック(または長押し): {fire} またはパス。',
+    '敵ユニットが移動力を残して {hex} で停止しました: 他のユニットが移動する前に、そこで射撃する最後の機会です ({rule})。射撃ユニットを選び(Shiftクリックでヘクス、チェックでユニット)、スタックを右クリック(または長押し): {fire} またはパス。',
   'screen.firstFire.select':
     '射撃ユニットを選び(Shiftクリックでヘクス、チェックでユニット)、移動中のスタックを右クリック(または長押し): {fire} またはパスして移動を続けさせます。',
   'screen.firstFire.fire': '射撃!',
   'screen.firstFire.motionHint':
-    'または車両は射撃の代わりにMotionを試みられます (SK4 3.3.2.1): 移動側がそのLOS内で消費したMP以下のdrでMotionになり、向きを変えられます。',
+    'または車両は射撃の代わりにMotionを試みられます ({rule}): 移動側がそのLOS内で消費したMP以下のdrでMotionになり、向きを変えられます。',
   'screen.firstFire.motionAttempt': 'Motion試行: {vehicle} {arrow} dr ≤ {mp}',
   'screen.firstFire.rofChoice':
-    '{weapons} はROFを維持: 再度射撃する(マークされないまま)か、ROFを放棄してその攻撃のResidual FPを {hex} に残します (SK1 3.3.1)。パスすると維持します。',
+    '{weapons} はROFを維持: マークされないまま再度射撃できます({hex} ではそこで消費されたMFの回数まで、その後は新たなMFごと)。または、ROFを放棄してその攻撃のResidual FPを {hex} に残します ({rule})。パスすると維持します。',
   'screen.list.and': '{list}、{last}',
   'screen.beneath.enter': '{hex} に進入',
   'screen.beneath.enterMf': '{hex} に進入({mf} MF)',
@@ -680,7 +680,7 @@ export const screen = {
   'screen.routWheel.withLeaderHint':
     'leaderも共に敗走: そのDRMはInterdictionの士気チェックを助けますが、失敗するとleaderは死亡します',
   'screen.routWheel.withLeaderWoundedHint':
-    'leaderも共に敗走: そのDRMはInterdictionの士気チェックを助けますが、失敗するとleaderは死亡します。負傷しているため、2つは彼の3 MFが届く範囲までしか敗走できません (SK1 3.6)',
+    'leaderも共に敗走: そのDRMはInterdictionの士気チェックを助けますが、失敗するとleaderは死亡します。負傷しているため、2つは彼の3 MFが届く範囲までしか敗走できません ({rule})',
   'screen.routWheel.withLeaderShortHint':
     'leaderも共に敗走: そのDRMはInterdictionの士気チェックを助けますが、失敗するとleaderは死亡します。SW(または負傷)でMFが減っているため、2つは彼のMFが届く範囲までしか敗走できません (ASLRB A10.711, A4.42, A17.2)',
   'screen.routWheel.withLeaderBarred': '{leader} と共に敗走',
@@ -691,7 +691,7 @@ export const screen = {
   'screen.routWheel.lowCrawlHint': 'クリックでの敗走にLow Crawlを使う',
   'screen.routWheel.select': '敗走するユニットを選択',
   'screen.routWheel.selectHint':
-    'ここで最初の混乱したユニットと、同行するleaderを選びます(SK1 3.6: ユニットは1つずつ敗走)',
+    'ここで最初の混乱したユニットと、同行するleaderを選びます({rule}: ユニットは1つずつ敗走)',
   'screen.loc.cave': '{hex} の洞窟',
   'screen.loc.connection': 'Connection Location',
   'screen.loc.pillbox': 'トーチカ',
@@ -737,7 +737,7 @@ export const screen = {
   'screen.gun.cancel': '射撃を取り消す',
   'screen.bff.fireMgs': 'このヘクスにMGを射撃',
   'screen.bff.fireMgsHint':
-    'MPh中はFP半減、停止していなければ1/4。射界が目標を外れるMGは射撃しません (SK4 3.3.2.2, 7.8)',
+    'MPh中はFP半減、停止していなければ1/4。射界が目標を外れるMGは射撃しません ({rule})',
   'screen.bff.cancel': 'MG射撃を取り消す',
   'screen.bff.group': 'Bounding First Fire…',
   'screen.bff.groupHint':
@@ -850,7 +850,7 @@ export const screen = {
   'screen.vehicleSetup.vcaHint': '車両射界: {spine} · マップ上でヘクススパインを選択',
   'screen.vehicleSetup.tcaHint': '砲塔射界: {spine} · マップ上でヘクススパインを選択',
   'screen.vehicleSetup.ceHint':
-    'CE: crewの視界と射撃が向上する(BUのTo Hit +1なし、道路移動率½ MP)が、被弾し得る(+2 DRM)。BU: AFVと同じ場合を除き射撃から安全 (SK4 7.7)',
+    'CE: crewの視界と射撃が向上する(BUのTo Hit +1なし、道路移動率½ MP)が、被弾し得る(+2 DRM)。BU: AFVと同じ場合を除き射撃から安全 ({rule})',
   'screen.vehicleSetup.notDugIn': '非壕内',
   'screen.vehicleSetup.digIn': '壕に入れる',
   'screen.vehicleSetup.digInHint':
@@ -875,7 +875,7 @@ export const screen = {
   'screen.vehicleMove.startLower': '発進 (1 MP)',
   'screen.vehicleMove.bogHint':
     'Bog脱出の試み: 色付き×白のdrのMPで発進。色付き5でMire、6でImmobilized (SK4 7.6)',
-  'screen.vehicleMove.redMpHint': '赤MP: 発進のたびにMechanical Reliability DR (SK4 3.3.2)',
+  'screen.vehicleMove.redMpHint': '赤MP: 発進のたびにMechanical Reliability DR ({rule})',
   'screen.vehicleMove.startHint': '次に前方の緑のヘクスをクリック。別方向へ行くには車体を旋回',
   'screen.vehicleMove.stayPut': 'その場に留まる(発進MPなし)',
   'screen.towing.withSmc': '({units} と共に)',
@@ -935,7 +935,7 @@ export const screen = {
   'screen.vehicleMove.stop': '停止 (1 MP)',
   'screen.vehicleMove.stopHint': '停止した車両はDelayでき、1 MPで再発進します',
   'screen.vehicleMove.delayHint':
-    '静止したままMPを消費: Delay全体でDefensive First Fireの機会は1回。そのMPはBounding First FireのDRMに数えます (SK4 3.3.2.2)。Sで1 MPのDelay。サイドパネルでは任意の数を指定できます。',
+    '静止したままMPを消費: Delay全体でDefensive First Fireの機会は1回。そのMPはBounding First FireのDRMに数えます ({rule})。Sで1 MPのDelay。サイドパネルでは任意の数を指定できます。',
   'screen.vehicleMove.delay': 'Delay…',
   'screen.vehicleMove.delayMp': '{n} MP',
   'screen.vehicleMove.delayMpHint': 'ここで {n} MP Delay(残り {left})',
@@ -1068,7 +1068,7 @@ export const screen = {
   'screen.placeDc.none': 'DCを配置できる隣接ヘクスがありません',
   'screen.placeDc.label': 'DCを配置…',
   'screen.placeDc.hint':
-    '次に琥珀色のヘクスをクリック: 敵が占拠しているものを含む隣接ヘクス。配置にはそこへ進入するのと同じMFをこのヘクスで消費するので、スタックのMFが尽きる前か移動を終える前に配置してください(SK1 4.3。そこに敵AFVがいればそれが目標: 先にPAATC、SK4 4.3)',
+    '次に琥珀色のヘクスをクリック: 敵が占拠しているものを含む隣接ヘクス。配置にはそこへ進入するのと同じMFをこのヘクスで消費するので、スタックのMFが尽きる前か移動を終える前に配置してください({rule}。そこに敵AFVがいればそれが目標: 先にPAATC、{ruleAfv})',
   'screen.locTask.where': '({level}階)',
   'screen.locTask.labelWhere': '{label}{where}',
   'screen.kindle.notBurnable': '{terrain} はBurnable Terrainではありません (ASLRB B25.1)',
@@ -1123,7 +1123,7 @@ export const screen = {
     'AFVを事前指定: HE & 炎表でTo Killロール(TK 8、2ヘクスで½、CE +1、オープントップ +2)、装甲は無視。TK以下で撃破 (ASLRB C7.5)、そうでなければCEのcrewが付随攻撃を受けます (SK4 4.2, 7.12)',
   'screen.fireWheel.ftAt': '{vehicle} に火炎放射器',
   'screen.fireWheel.ftHexHint':
-    'ヘクスへのIFT攻撃: ハッチ閉鎖のAFVには害がなく、CEのcrewのみに効きます (SK4 4.2, 7.7)',
+    'ヘクスへのIFT攻撃: ハッチ閉鎖のAFVには害がなく、CEのcrewのみに効きます ({rule})',
   'screen.fireWheel.atHexHint': '宣言した射撃をこのヘクスに対して解決',
   'screen.fireWheel.atPillbox': 'トーチカを射撃',
   'screen.fireWheel.atPillboxUnknown': 'トーチカを射撃(内部不明)',
@@ -1138,7 +1138,7 @@ export const screen = {
   'screen.fireWheel.fireHint': 'これらのユニットを射撃中としてマークし、次に目標を選びます',
   'screen.fireWheel.rofAgain': '{weapons} を再射撃 (ROF)',
   'screen.fireWheel.rofHint':
-    '維持したROFで兵器のみが射撃。それを指揮したleaderは再び指揮できます (SK4 1.2.3)',
+    '維持したROFで兵器のみが射撃。それを指揮したleaderは再び指揮できます ({rule})',
   'screen.fireWheel.ftPinned': 'pinnedのユニットはFTを射撃できません ({rule})',
   'screen.fireWheel.ftBy': '火炎放射器を射撃 ({unit})',
   'screen.fireWheel.ft': '火炎放射器を射撃',
@@ -1192,9 +1192,9 @@ export const screen = {
   'screen.reaction.ccvLeader': '{ccv}(leaderで+1)',
   'screen.reaction.ccvLeaderFired': '{ccv}(leaderで+1)−1(射撃済み)',
   'screen.reaction.withHint':
-    '1回の共同攻撃: 先に{kind}がPAATC、次にCCV {ccv}: DR < CCVで車両を撃破、=でImmobilized。Non-Stopped中は+2、CEなら−1。両方とも射撃済みとしてマークされます (SK4 3.3.4, 3.8)',
+    '1回の共同攻撃: 先に{kind}がPAATC、次にCCV {ccv}: DR < CCVで車両を撃破、=でImmobilized。Non-Stopped中は+2、CEなら−1。両方とも射撃済みとしてマークされます ({rule})',
   'screen.reaction.withHintLead':
-    '1回の共同攻撃: 先に{kind}がPAATC、次にCCV {ccv}、リーダーシップ {lead}: DR < CCVで車両を撃破、=でImmobilized。Non-Stopped中は+2、CEなら−1。両方とも射撃済みとしてマークされます (SK4 3.3.4, 3.8)',
+    '1回の共同攻撃: 先に{kind}がPAATC、次にCCV {ccv}、リーダーシップ {lead}: DR < CCVで車両を撃破、=でImmobilized。Non-Stopped中は+2、CEなら−1。両方とも射撃済みとしてマークされます ({rule})',
   'screen.pfWay.notFirePhase': '射撃フェイズではありません',
   'screen.pfWay.vehicleNoBackblast': '車両に · To Hit +2(Backblastなし)',
   'screen.pfWay.vehicleBackblast': '車両に · Backblastを受ける',
@@ -1299,7 +1299,7 @@ export const screen = {
   'screen.motionFacing.done': '旋回終了',
   'screen.motionFacing.doneHint': 'この向きのままDefensive First Fireに戻る',
   'screen.motionFacing.hint':
-    '{vehicle}はMotion状態にあり、車体と砲塔を自由な向きに変えられます (SK4 3.3.2.1)。右クリックでそれぞれのヘクススパインを選ぶか、車体はQ/E、砲塔はA/Dを使ってください。森林または建物内では、最初の車体旋回でBog Checkを行います。',
+    '{vehicle}はMotion状態にあり、車体と砲塔を自由な向きに変えられます ({rule})。右クリックでそれぞれのヘクススパインを選ぶか、車体はQ/E、砲塔はA/Dを使ってください。森林または建物内では、最初の車体旋回でBog Checkを行います。',
   'screen.routWire.lowCrawl': '鉄条網の下へLow Crawl',
   'screen.routWire.withLeaders': '鉄条網脱出dr、その後{leaders}と共に敗走',
   'screen.routWire.alone': '鉄条網脱出dr、その後敗走',
@@ -1625,7 +1625,7 @@ export const screen = {
   'screen.routAsk.warnIn':
     '{unit}は{hex}で敗走を終えることになります: そこから先へは進めず、{hex}は{enemyHex}の{enemy}に隣接しています。',
   'screen.routAsk.rule':
-    '未混乱の既知の敵ユニットに隣接してRout Phaseを終えた混乱ユニットは、敗走失敗で除去されます (SK1 3.6)。',
+    '未混乱の既知の敵ユニットに隣接してRout Phaseを終えた混乱ユニットは、敗走失敗で除去されます ({rule})。',
   'screen.routAsk.confirm': 'そこへ敗走して除去される',
   'screen.endAsk.offBoard': '盤外',
   'screen.endAsk.anyway': 'それでも{label}',
@@ -1662,9 +1662,9 @@ export const screen = {
   'screen.panel.watching': 'この対局を観戦中です。',
   'screen.panel.theyAct': '相手が行動するとすぐに盤面が更新されます。',
   'screen.panel.nowMoving':
-    '移動中: {hex}の{units}。スタックが分かれたときにそこで待機していたユニットで、残りのMFで移動します (SK1 3.3)。ヘクスをクリックして移動を続けてください。「移動終了」でこのフェイズの移動を止めます。',
+    '移動中: {hex}の{units}。スタックが分かれたときにそこで待機していたユニットで、残りのMFで移動します ({rule})。ヘクスをクリックして移動を続けてください。「移動終了」でこのフェイズの移動を止めます。',
   'screen.panel.goingOn':
-    '{units}のみが進みます: 次の一歩で移動し、{waiting}は{hex}で待機し、残りのMFで次に移動します (SK1 3.3)。スタックをまとめるには全ユニットにチェックを入れてください。',
+    '{units}のみが進みます: 次の一歩で移動し、{waiting}は{hex}で待機し、残りのMFで次に移動します ({rule})。スタックをまとめるには全ユニットにチェックを入れてください。',
   'screen.hwDraft.title': '人海突撃',
   'screen.hwDraft.hint':
     '{leader}が率います。マップ上の自分のヘクスをクリックしてユニットにチェックを入れ (隣接する3ヘクス以上の連鎖、1ヘクス平均2 MMC)、敵ヘクスをクリックして目標に (いずれかのユニットが8ヘクス以内で視認できること)、最後にHW Direction駒でHex Grainを選びます。leaderのホイールで宣言してください (ASLRB A25.23, A25.231)。',
@@ -1710,7 +1710,7 @@ export const screen = {
     '{leader}: 2d6 +1 を士気と比較。上回るとこのプレイヤーターンはpinnedになります。',
   'screen.leaderPtc.take': '1PTCを受ける',
   'screen.acq.hint':
-    '{gun}が捕捉していたユニットが分かれました。目標捕捉マーカーをそのうち1つに残してください (SK4 6.10): 琥珀色のヘクスをクリックするか、ここで選びます。他のユニットは捕捉されなくなります。',
+    '{gun}が捕捉していたユニットが分かれました。目標捕捉マーカーをそのうち1つに残してください ({rule}): 琥珀色のヘクスをクリックするか、ここで選びます。他のユニットは捕捉されなくなります。',
   'screen.acq.keep': '{hex}に残す: {units}',
   'screen.czRtph.hint': {
     other:
@@ -1978,13 +1978,13 @@ export const screen = {
   'screen.dcPending.breachVehicle':
     '{placer}が{vehicle}に対して、{loc}から{hex}に突破口を開くためにDCを設置しようとしています。',
   'screen.dcPending.rule':
-    '設置者があなたのDefensive First Fire終了後もまだ混乱もpinnedもしていない場合にのみ設置されます (SK4 4.3): 阻止するなら今射撃してください。',
+    '設置者があなたのDefensive First Fire終了後もまだ混乱もpinnedもしていない場合にのみ設置されます ({rule}): 阻止するなら今射撃してください。',
   'screen.fireLane.hint':
     '{mg}のFire Laneを配置: 光っているグレイン上の輪付きヘクスをポイントするとFPが表示され、クリックで選択 (L/RでAlternate Hex Grainの側を選択)、その後マップ上の ✓ 配置。右クリックまたはEscで取りやめます (ASLRB A9.22, A9.221)。',
   'screen.rofResidual.hint':
-    '{weapons}はRate of Fireを維持しましたが、{hex}にはもう射撃する対象がありません。ROFを維持する (武器はマーカーなしのままで、このフェイズ再度射撃可能) か、放棄して攻撃のResidual FPを次に進入するユニットのために残すかを選んでください (SK1 3.3.1)。',
+    '{weapons}はRate of Fireを維持しましたが、{hex}にはもう射撃する対象がありません。ROFを維持する (武器はマーカーなしのままで、このフェイズ再度射撃可能) か、放棄して攻撃のResidual FPを次に進入するユニットのために残すかを選んでください ({rule})。',
   'screen.rofResidual.hintYours':
-    'あなたの武器はRate of Fireを維持しましたが、{hex}にはもう射撃する対象がありません。ROFを維持する (武器はマーカーなしのままで、このフェイズ再度射撃可能) か、放棄して攻撃のResidual FPを次に進入するユニットのために残すかを選んでください (SK1 3.3.1)。',
+    'あなたの武器はRate of Fireを維持しましたが、{hex}にはもう射撃する対象がありません。ROFを維持する (武器はマーカーなしのままで、このフェイズ再度射撃可能) か、放棄して攻撃のResidual FPを次に進入するユニットのために残すかを選んでください ({rule})。',
   'screen.pfPanel.title': 'Panzerfaust',
   'screen.pfPanel.aimingAt': '狙う対象',
   'screen.pfPanel.aimVehicle': '車両 (HEAT To Kill 31)',
@@ -2042,7 +2042,7 @@ export const screen = {
   'screen.moveComposer.stoppedTitle': '停止中:',
   'screen.moveComposer.drive': '前方の緑のヘクスをクリックして前進 (車両射界内)。',
   'screen.moveComposer.enterHex':
-    '使用可能な場合は、上の{enterHex}で目的地を選び、進入時に最低限より多くを消費できます (SK4 3.3.2)。',
+    '使用可能な場合は、上の{enterHex}で目的地を選び、進入時に最低限より多くを消費できます ({rule})。',
   'screen.moveComposer.turn':
     '車両の横の{hull}ハンドルで車体を旋回 (ヘクススパインごとに1 MP)、{turret}ハンドルで砲塔を旋回 (無料)。または射界外の隣接ヘクスをクリックして車体をその方向へ旋回するか、{q}/{e}と{a}/{d}を押してください。',
   'screen.moveComposer.hullHandles': '車体',
@@ -2054,15 +2054,15 @@ export const screen = {
   'screen.moveComposer.bff': 'Bounding First Fire',
   'screen.moveComposer.endTheMove': '移動終了',
   'screen.moveComposer.delayHow':
-    '停止中は、任意のMPを一度に{delay}できます ({s}で1 MP、または上の待機欄)。一度も停止しなかった車両はMotion状態で終わります (SK4 3.3.2)。',
+    '停止中は、任意のMPを一度に{delay}できます ({s}で1 MP、または上の待機欄)。一度も停止しなかった車両はMotion状態で終わります ({rule})。',
   'screen.moveComposer.mode': 'モード',
   'screen.moveComposer.assaultHint':
-    'SK1 3.3: 最大1ヘクス、ユニットのMFをすべて使う移動は不可。FFNAMを受けません',
-  'screen.moveComposer.doubleTimeHint': 'SK1 3.3: MF +2。ユニットは移動開始時からCX',
+    '{rule}: 最大1ヘクス、ユニットのMFをすべて使う移動は不可。FFNAMを受けません',
+  'screen.moveComposer.doubleTimeHint': '{rule}: MF +2。ユニットは移動開始時からCX',
   'screen.moveComposer.assault': 'Assault Movement (1ヘクス、1 MF残す)',
   'screen.moveComposer.doubleTime': 'Double Time (MF +2、CX)',
   'screen.moveComposer.mfLeft': '残りMF',
-  'screen.moveComposer.roadBonus': '(道路移動で+1: ここまでのヘクスサイドがすべて道路、SK1 1.1.1)',
+  'screen.moveComposer.roadBonus': '(道路移動で+1: ここまでのヘクスサイドがすべて道路、{rule})',
   'screen.moveComposer.smoke': 'Smoke',
   'screen.moveComposer.smokeNotTried': '未試行',
   'screen.moveComposer.smokeTried': '試行済み (MPhにつき1ユニット1回)',
@@ -2094,10 +2094,10 @@ export const screen = {
     '{gun}を人力移動中: 緑のヘクスをクリックして、現在の向きまたは新しい向きでそこへ押します (MF 2倍、M{m}に対するDR)。スタックを右クリックして{end}。',
   'screen.moveComposer.endItsMove': '移動終了',
   'screen.manhandle.push': 'Gunを{hex}へ押す',
-  'screen.manhandle.pushHint': 'Gunは射界を維持します。MF 2倍、M#に対するDR (SK4 6.5)',
+  'screen.manhandle.pushHint': 'Gunは射界を維持します。MF 2倍、M#に対するDR ({rule})',
   'screen.manhandle.pushTurn': 'Gunを{hex}へ押して旋回',
   'screen.manhandle.pushTurnHint':
-    'リング上で新しい射界を選ぶと押し込みを行います: 押し込みが成功した場合のみGunは旋回します (SK4 6.5)',
+    'リング上で新しい射界を選ぶと押し込みを行います: 押し込みが成功した場合のみGunは旋回します ({rule})',
   'screen.manhandle.turnNote': '押し込みが成功したら、この向きで{hex}へ押す',
   'screen.moveComposer.everyPush': 'ここでの各押し込み: {drms}。',
   'screen.moveComposer.noLaborCx': 'Labor、CX、補助、弾薬不足のDRMなし',
@@ -2137,7 +2137,7 @@ export const screen = {
   'screen.routComposer.refigured':
     '目的地はここから再計算されます (ASLRB A10.51。理由はログに表示): 新しい目的地を、マップ上の光っているヘクス (建物のレベルはハンドル) またはホイールから指定してください。',
   'screen.routComposer.mayStop':
-    'ここで敗走を終えるか、そのまま別の建物または森林ヘクスへ進めます (SK1 3.6)。',
+    'ここで敗走を終えるか、そのまま別の建物または森林ヘクスへ進めます ({rule})。',
   'screen.routComposer.stopWhy': '{why}。琥珀色のヘクスをクリックして敗走を続けてください。',
   'screen.routComposer.notReachedEnds':
     '終了できる建物または森林ヘクス ({ends}、ROUT END表示) にまだ到達していません: 琥珀色のヘクスをクリックして敗走を続けてください。射撃可能な敵から見えるOpen GroundではInterdictionを受けます。',
@@ -2153,7 +2153,7 @@ export const screen = {
     '{must}と表示されたユニットは敗走しなければなりません (マップ上で赤)。混乱ユニットをクリックしてから琥珀色のヘクスをクリックすると1ヘクスずつ進みます。またはヘクスを右クリックしてください。最寄りの建物または森林 (ROUT END表示) を目指さなければなりませんが、経路は自由に選べます。ヘクスをポイントすると進入できない理由が表示されます。',
   'screen.routComposer.mustRout': '敗走必須',
   'screen.routComposer.oneAtATime':
-    '{title} (SK1 3.6。同行できるのはleaderのみ): 選択したユニットのうち、クリックしたヘクスへ進める最初のユニットが出発し、他はその敗走が終わるまで待ちます。',
+    '{title} ({rule}。同行できるのはleaderのみ): 選択したユニットのうち、クリックしたヘクスへ進める最初のユニットが出発し、他はその敗走が終わるまで待ちます。',
   'screen.routComposer.oneAtATimeTitle': '混乱ユニットは1つずつ敗走します',
   'screen.routComposer.done': '完了',
   'screen.routComposer.notOver': '敗走中 — 未完了',
@@ -2162,11 +2162,11 @@ export const screen = {
   'screen.routComposer.staysMelee': '留まる — 乱戦中',
   'screen.routComposer.mayRout': '敗走可能',
   'screen.routComposer.escortHint':
-    'Good Orderのleaderはユニットと共に敗走できます: そのDRMはInterdiction MCを助けますが、失敗するとleaderは死亡します (SK1 3.6)',
+    'Good Orderのleaderはユニットと共に敗走できます: そのDRMはInterdiction MCを助けますが、失敗するとleaderは死亡します ({rule})',
   'screen.routComposer.goesAlong': '{leader}が同行',
   'screen.routComposer.noBroken': '混乱ユニットなし',
   'screen.routComposer.lowCrawlHint':
-    'MF割当をすべて使う1ヘクスの敗走で、Interdictionを受けません。それでも最寄りの建物または森林を目指さなければなりません (SK1 3.6)',
+    'MF割当をすべて使う1ヘクスの敗走で、Interdictionを受けません。それでも最寄りの建物または森林を目指さなければなりません ({rule})',
   'screen.routComposer.lowCrawl': 'Low Crawl',
   'screen.routComposer.lowCrawlOn': '— 琥珀色のヘクスをクリックするとそこへLow Crawl',
   'screen.advanceComposer.hint':
@@ -2182,9 +2182,9 @@ export const screen = {
   'screen.ccComposer.arrange':
     '{hex}での白兵戦の前に、パネルでleaderを自軍Squadの上にドラッグできます: leaderはスタックしているユニットと共に攻撃・防御します。',
   'screen.ccComposer.declare':
-    'パネルで自軍ユニットとその目標を攻撃グループにドラッグし、確定してください。各ユニットは1回攻撃し、1回攻撃されます (SK1 3.8)。',
+    'パネルで自軍ユニットとその目標を攻撃グループにドラッグし、確定してください。各ユニットは1回攻撃し、1回攻撃されます ({rule})。',
   'screen.ccComposer.declareOvr':
-    '{title}、MPh中: パネルで自軍ユニットとその目標を攻撃グループにドラッグし、確定してください。各ユニットは1回攻撃し、1回攻撃されます (SK1 3.8)。',
+    '{title}、MPh中: パネルで自軍ユニットとその目標を攻撃グループにドラッグし、確定してください。各ユニットは1回攻撃し、1回攻撃されます ({rule})。',
   'screen.ccComposer.ovrTitle': '歩兵オーバーランCC (A4.152)',
   'screen.endHint.press': '上部バーの{label}を押してください。',
   'screen.fortList.locations': { other: '{side}の陣地化Location' },

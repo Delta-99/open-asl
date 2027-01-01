@@ -128,6 +128,7 @@ export function GunComposer({ gunLabel, mannedBy, targetType, ammo, depletion, i
                   ? t('panels.gunComposer.hullTurretAf', { front: preview.tk.hull.front, side: preview.tk.hull.side, rear: preview.tk.hull.rear, turretFront: preview.tk.turret.front, turretSide: preview.tk.turret.side, turretRear: preview.tk.turret.rear })
                   : t('panels.gunComposer.hullAf', { front: preview.tk.hull.front, side: preview.tk.hull.side, rear: preview.tk.hull.rear })}
               </div>
+              {preview.tk.tk !== null && preview.tk.drCount !== undefined && <div className="muted">{t('panels.gunComposer.tkDrCount', { count: preview.tk.drCount })}</div>}
               {preview.tk.tk !== null && (
                 <div className="muted">
                   {preview.tk.wreck

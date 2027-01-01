@@ -1,8 +1,8 @@
 import { cubeEquals, type Action, type Ctx, type HexId, type Piece, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
 import { isFireTargetFor, redactUnseenMembers } from '../sk1/known';
-import { byId, hexOf, statics, swHeldBy, vehiclesInHex } from '../common/pieces';
+import { byId, hexOf, ruleRef, statics, swHeldBy, vehiclesInHex } from '../common/pieces';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
-import { hexOfLoc } from '../common/location';
+import { hexOfLoc, isGroundLoc, type LocId, type SubLoc } from '../common/location';
 import { mpText } from '../common/mpText';
 import type { VehicleDef } from '../common/statics';
 import {
@@ -91,7 +91,7 @@ declare module '@asl/engine' {
     /** The dr a Motion Status attempt by `vehicle` must make now: MF/MP the mover has spent in its LOS this MPh (SK4 3.3.2.1). */
     'vehicle.motionMp': { ctx: { vehicle: PieceId }; value: number };
     /** MP for `vehicle` to enter `hex` by its terrain, off a road and outside a building (an SSR may change it, S28 wetland). */
-    'vehicle.terrainMp': { ctx: { vehicle: PieceId; hex: HexId }; value: number };
+    'vehicle.terrainMp': { ctx: { vehicle: PieceId; hex: HexId; /** Full ASL: the Location entered when not the hex's ground (beneath a bridge, ASLRB B6.4). */ loc?: LocId }; value: number };
     /** Why the moving vehicle may not stop, Delay or end its move while it could go on (a Recalled AFV, SK4 7.10), or null. */
     'vehicle.mustMoveOn': { ctx: { ms: MoveState }; value: string | null };
     /**
@@ -99,7 +99,7 @@ declare module '@asl/engine' {
      * full ASL's Wire (ASLRB B26.43) and plowed road hexsides (E3.7331); a hexside crossed on the way (a hedge).
      * 0 in the Starter Kit.
      */
-    'vehicle.extraMp': { ctx: { vehicle: PieceId; hex: HexId; from?: HexId }; value: number };
+    'vehicle.extraMp': { ctx: { vehicle: PieceId; hex: HexId; from?: HexId; /** Full ASL: the step is along a hexside in VBM (ASLRB D2.3). */ vbm?: boolean }; value: number };
     /**
      * Whether `side`'s vehicles may end the MPh sharing a hex: no in the Starter Kit ("each side may have only one
      * non-wrecked vehicle in each hex at the end of the MPh", SK4 3.3.2); full ASL allows it with penalties (ASLRB A5.2).
@@ -113,6 +113,8 @@ declare module '@asl/engine' {
      * Starter Kit's values are the default: Fully Tracked 1, Armored Car 3; ½ MP along a road, 1 if Buttoned Up (SK4 1.1.1).
      */
     'vehicle.columnMp': { ctx: { vehicle: PieceId; hex: HexId; kind: 'offboard' | 'roadOg' | 'road' }; value: number };
+    /** The MP a vehicle pays for the vehicles and wrecks already in the hex it enters (`others`; SK4 3.3.2, ASLRB D2.14). */
+    'vehicle.crowdMp': { ctx: { vehicle: PieceId; hex: HexId; others: PieceId[] }; value: number };
     /**
      * The hexspine whose two hexes the moving vehicle may enter (SK4 3.3.2: its VCA); full ASL Reverse Movement turns it to
      * the rear Target Facing (ASLRB D2.22).
@@ -300,7 +302,7 @@ export const closeTerrain = (env: QueryEnv, hex: HexId | null) => !!hex && !!sta
  * into higher terrain (+2 via road), +1 per vehicle or wreck already there (+2 via road, doubled in
  * woods), +1 into Smoke. `Infinity` where the vehicle cannot go.
  */
-export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to: HexId, opts: { viaRoad: boolean; all?: boolean; remaining?: number; fresh?: boolean } = { viaRoad: false }): number {
+export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to: HexId, opts: { viaRoad: boolean; all?: boolean; remaining?: number; fresh?: boolean; loc?: LocId } = { viaRoad: false }): number {
   const d = moverDef(env, p)!;
   const map = statics(env).map;
   if (map.offboardHex(to) && !map.hex(to)) return env.query('vehicle.columnMp', { vehicle: p.id, hex: to, kind: 'offboard' }, d.tracked ? 1 : 3);
@@ -308,7 +310,9 @@ export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to
   // A hut is a building the vehicle enters at its own rate (the PTO module's `vehicle.terrainMp`), not at half its MP. A
   // building hex rubbled at ground level (full ASL) is rubble, not a building (ASLRB B24.4).
   const building = isBuildingHex(env, to) && !isHutHex(env, to) && !isRubbleHex(env, to);
-  const alongRoad = opts.viaRoad && (isRoadHex(env, to) || isWoodsRoad(env, to));
+  // A Location other than the hex's ground (full ASL: beneath a bridge, ASLRB B6.4) is never reached along its road.
+  const sub = !!opts.loc && !isGroundLoc(opts.loc);
+  const alongRoad = !sub && opts.viaRoad && (isRoadHex(env, to) || isWoodsRoad(env, to));
   // Roads a rule treats as Open Ground (SSR): along one, the vehicle pays the Open Ground rate, also through woods.
   const roadRate = env.query('move.roadRate', {}, true);
   const road = alongRoad && roadRate;
@@ -330,11 +334,11 @@ export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to
   // Stone rubble (S35 SSR 1: "vehicles pay ½ of their MP allotment and risk Bog with a +3 DRM").
   else if (t.startsWith('rubble')) cost = d.mp / 2;
   else cost = Infinity;
-  if (!alongRoad && !building) cost = env.query('vehicle.terrainMp', { vehicle: p.id, hex: to }, cost);
+  if (!alongRoad && !building) cost = env.query('vehicle.terrainMp', { vehicle: p.id, hex: to, ...(sub ? { loc: opts.loc! } : {}) }, cost);
   if (!Number.isFinite(cost)) return cost;
   // From offboard too: an offboard hex is at level 0 (ASLRB A2.51).
   if (from && (map.hex(from) || map.offboardHex(from)) && levelOf(env, to) > levelOf(env, from)) {
-    const viaRoadUp = opts.viaRoad && roadRate;
+    const viaRoadUp = !sub && opts.viaRoad && roadRate;
     cost = env.query('vehicle.uphillMp', { vehicle: p.id, cost, levels: levelOf(env, to) - levelOf(env, from), road: viaRoadUp }, cost + (viaRoadUp ? 2 : 4));
   }
   // Full ASL's extra MP (snow, wire, a foxhole, overstacking, a towed Gun) come after the climb: a wagon's doubling for
@@ -344,8 +348,10 @@ export function vehicleEntryCost(env: QueryEnv, p: Piece, from: HexId | null, to
   // onboard until" it loses HIP; ASLRB A12.3 "by written side record rather than placing them on board"), so it adds
   // nothing to the cost of the entry that finds it.
   // Full ASL: a motorcycle neither pays nor causes it (ASLRB D15.42, `vehicle.entryCrowds`).
-  const others = vehiclesInHex(env, to).filter((v) => v.id !== p.id && !(v.side !== p.side && v.tags[T2.hip] === true) && env.query('vehicle.entryCrowds', { mover: p.id, other: v.id }, true)).length;
-  if (others) cost += others * (road ? 2 : 1) * (t === 'woods' ? 2 : 1);
+  const crowd = vehiclesInHex(env, to).filter((v) => v.id !== p.id && !(v.side !== p.side && v.tags[T2.hip] === true) && env.query('vehicle.entryCrowds', { mover: p.id, other: v.id }, true));
+  const others = crowd.length;
+  // Full ASL: a Convoy doubles it (ASLRB E11.23, `vehicle.crowdMp`); the Starter Kit has no Convoys.
+  if (others) cost += env.query('vehicle.crowdMp', { vehicle: p.id, hex: to, others: crowd.map((v) => v.id) }, others * (road ? 2 : 1) * (t === 'woods' ? 2 : 1));
   if (inSmoke(env, to)) cost += 1;
   return cost;
 }
@@ -382,15 +388,18 @@ const entryTerrain = (env: QueryEnv, to: HexId, alongRoad: boolean): 'woods' | '
 };
 
 /** The cost of the moving vehicle's step into `to` (`declared`: more MP than needed, SK4 3.3.2; the woods "all MP" choice is a declaration of all that is left). */
-function vehicleStepCost(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId, declared?: number): number {
+function vehicleStepCost(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, toLoc: LocId, declared?: number): number {
   const p = pieceOf(env, ms.units[0]!);
   const from = ms.hex ?? null;
   const left = remaining(ms);
-  const viaRoad = !!(from ?? ms.off) && moveInternals.roadSideTo(env, ms, to);
+  // Full ASL: beneath a bridge (ASLRB B6.4), a Location of the hex reached along no road.
+  const to = hexOfLoc(toLoc);
+  const loc = isGroundLoc(toLoc) ? undefined : toLoc;
+  const viaRoad = !loc && !!(from ?? ms.off) && moveInternals.roadSideTo(env, ms, to);
   // Onto the map from offboard: the step comes from the vehicle's offboard hex (its Crest Line, SK4 1.1.1).
   const fromHex = from ?? ms.off ?? null;
   const all = declared !== undefined && declared >= left;
-  let cost = env.query('vehicle.stepEntryCost', { ms, to }, vehicleEntryCost(env, p, fromHex, to, { viaRoad, all, remaining: left, fresh: allMpOpen(ms) }));
+  let cost = env.query('vehicle.stepEntryCost', { ms, to }, vehicleEntryCost(env, p, fromHex, to, { viaRoad, all, remaining: left, fresh: allMpOpen(ms), ...(loc ? { loc } : {}) }));
   if (minimumMoveStep(env, ms, to, cost)) cost = left;
   if (declared !== undefined && declared > cost) cost = declared;
   return cost;
@@ -405,11 +414,13 @@ function minimumMoveStep(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveSt
   return env.query('vehicle.minimumMove', { ms, to, cost }, sk);
 }
 /** Whether the moving vehicle's step into `to` would be a Minimum Move (its entry cost before the Minimum Move rule). */
-export function isMinimumMoveInto(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId): boolean {
+export function isMinimumMoveInto(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, toLoc: LocId): boolean {
   const p = pieceOf(env, ms.units[0]!);
   const fromHex = ms.hex ?? ms.off ?? null;
-  const viaRoad = !!fromHex && moveInternals.roadSideTo(env, ms, to);
-  const cost = env.query('vehicle.stepEntryCost', { ms, to }, vehicleEntryCost(env, p, fromHex, to, { viaRoad, remaining: remaining(ms), fresh: allMpOpen(ms) }));
+  const to = hexOfLoc(toLoc);
+  const loc = isGroundLoc(toLoc) ? undefined : toLoc;
+  const viaRoad = !loc && !!fromHex && moveInternals.roadSideTo(env, ms, to);
+  const cost = env.query('vehicle.stepEntryCost', { ms, to }, vehicleEntryCost(env, p, fromHex, to, { viaRoad, remaining: remaining(ms), fresh: allMpOpen(ms), ...(loc ? { loc } : {}) }));
   return minimumMoveStep(env, ms, to, cost);
 }
 
@@ -417,7 +428,7 @@ export function isMinimumMoveInto(env: QueryEnv, ms: MoveState & { vehicle: Vehi
 const nonTrackedName = (d: Pick<VehicleDef, 'movementType'>): string => (d.movementType === 'truck' ? 'A truck' : d.movementType === 'halftrack' ? 'A halftrack' : 'An Armored Car');
 
 /** Why the moving vehicle may not step into `to` (SK4 3.3.2, 1.1.1). */
-function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId, declared?: number, ignoreMp = false): string | null {
+function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState }, to: HexId, declared?: number, ignoreMp = false, loc?: LocId): string | null {
   const p = pieceOf(env, ms.units[0]!);
   const d = moverDef(env, p)!;
   const v = ms.vehicle;
@@ -439,7 +450,7 @@ function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMov
       if (isCe(p)) return 'A Crew Exposed AFV may not enter a building: Button Up first';
     }
   }
-  const cost = vehicleStepCost(env, ms, to, declared);
+  const cost = vehicleStepCost(env, ms, loc ?? to, declared);
   const woods = vehicleEntryTerrain(env, ms, to) === 'woods';
   if (woods && !d.tracked && !allMpOpen(ms)) return `${nonTrackedName(d)} enters woods only at all its MP, as its one hex of the MPh: it has already moved (SK4 1.1.1; ASLRB B13.41, D2.7)`;
   if (!Number.isFinite(cost)) return 'The vehicle cannot enter that terrain';
@@ -448,7 +459,7 @@ function vehicleStepIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMov
   const left = remaining(ms);
   // A declared expenditure above the terrain's rate (SK4 3.3.2) is not open in woods or a building: the Bog Check DRM
   // follows the choice the rule offers, not the MP spent (SK4 1.1.1, 7.6; ASLRB B13.41-.42, B23.41).
-  const fixed = declared !== undefined && declared > vehicleStepCost(env, ms, to) ? vehicleEntryTerrain(env, ms, to) : null;
+  const fixed = declared !== undefined && declared > vehicleStepCost(env, ms, loc ?? to) ? vehicleEntryTerrain(env, ms, to) : null;
   if (fixed === 'building') return 'A building costs half the printed MP: no more may be declared (SK4 1.1.1; ASLRB B23.41)';
   if (woods && !allMpOpen(ms)) {
     if (fixed === 'woods') return 'All MP into woods is open only as the first hex of the MPh: having moved, the vehicle pays half its MP allotment (SK4 1.1.1; ASLRB D2.7)';
@@ -484,9 +495,15 @@ function wishIllegal(env: QueryEnv, ms: MoveState & { vehicle: VehicleMoveState 
   const cands = ms.hex ? map.neighbors(ms.hex) : moveInternals.offboardTargets(env, ms);
   if (!cands.includes(to)) return 'Name an adjacent hex the vehicle wishes to enter';
   const barred = env.query('vehicle.stepIllegal', { ms, to, ignoreMp: true }, null);
-  if (barred) return barred;
-  const cost = vehicleStepCost(env, ms, to);
   const left = remaining(ms);
+  if (barred) {
+    // Full ASL: a hex entered only at another of its Locations (beneath a bridge, ASLRB B6.4) is judged by that way in.
+    const ways = env.query('vehicle.otherStepCosts', { ms, to }, []);
+    if (!ways.length) return barred;
+    const fits = ways.filter((c) => c <= left);
+    return fits.length ? `It has the ${Math.min(...fits)} MP to enter ${to} another way (${left} left): move on, stop (1 MP) or spend them all` : null;
+  }
+  const cost = vehicleStepCost(env, ms, to);
   if (cost <= left) return `It has the ${cost} MP to enter ${to} (${left} left): move on, stop (1 MP) or spend them all`;
   // Another way into that hex it can still pay for (full ASL: in Bypass, Q&A to D2.1 & D2.4).
   const other = env.query('vehicle.otherStepCosts', { ms, to }, []).filter((c) => c <= left);
@@ -684,6 +701,8 @@ export function openVehicleMove(ctx: Ctx, p: Piece, d: VehicleDef, opts: { def?:
     units: [p.id],
     started: [p.id],
     hex: p.loc.kind === 'hex' ? p.loc.hex : null,
+    // Full ASL: beneath a bridge (ASLRB B6.4), the vehicle's Location; the Starter Kit's vehicles are always on the ground.
+    ...(p.loc.kind === 'hex' && p.loc.sub ? { sub: p.loc.sub as SubLoc } : {}),
     off: p.loc.kind === 'offboard' ? (p.loc.hex ?? null) : null,
     allowance: { [p.id]: opts.def ? d.mp : ctx.query('unit.mf', { unit: p.id, stack: [p.id], doubleTime: false }, d.mp) },
     spent: { [p.id]: entrySpent(ctx, p, d.mp) },
@@ -906,7 +925,7 @@ export const vehicleMoveModule: RuleModule = {
       query: 'vehicle.stepIllegal',
       layer: 0,
       // A concealed vehicle coming on is hidden in the other side's redacted view (A12.2, SK4 8.3): no step of it to judge.
-      apply: (_v, { ms, to, declared, ignoreMp }, env) => (env.state.pieces[ms.units[0]!] ? vehicleStepIllegal(env, ms as MoveState & { vehicle: VehicleMoveState }, to, declared, !!ignoreMp) : 'The moving vehicle is not in view'),
+      apply: (_v, { ms, to, declared, ignoreMp, loc }, env) => (env.state.pieces[ms.units[0]!] ? vehicleStepIllegal(env, ms as MoveState & { vehicle: VehicleMoveState }, to, declared, !!ignoreMp, loc) : 'The moving vehicle is not in view'),
     });
     // Bog Check DRM (ASLSK chart p.3): ground pressure, entering woods/a building at half MP, higher terrain.
     type BogCtx = { vehicle: PieceId; hex: HexId; halfMp: boolean; crossing?: HexId };
@@ -936,7 +955,7 @@ export const vehicleMoveModule: RuleModule = {
       // (Q&A [K33] to D2.15, D2.24 & D8.21: no +3 into woods; a stone building's +4 still applies).
       // Into Bypass of the hex (full ASL VBM): neither, the obstacle is not entered (ASLRB D2.3).
       const bypass = ctx.query('vehicle.inBypass', { vehicle: ms.units[0]!, hex }, false);
-      const minimum = !bypass && cost >= remaining(ms) && isMinimumMoveInto(ctx, ms as MoveState & { vehicle: VehicleMoveState }, hex);
+      const minimum = !bypass && cost >= remaining(ms) && isMinimumMoveInto(ctx, ms as MoveState & { vehicle: VehicleMoveState }, to);
       const allMp = !bypass && vehicleEntryTerrain(ctx, ms, hex) === 'woods' && allMpOpen(ms) && cost >= remaining(ms) && !minimum;
       const v = extra?.vehicle ?? ms.vehicle;
       next?.(ctx, ms, to, cost, woods, { ...extra, vehicle: { ...v, freeStop: allMp, ...(minimum ? { minimumMove: true } : {}) } });
@@ -1852,13 +1871,14 @@ function ceIllegal(env: QueryEnv, id: PieceId, ce: boolean): string | null {
   const d = p && vehicle(env, p);
   if (!p || !d) return 'Not a vehicle';
   if (p.side !== env.state.attacker) return 'Not your vehicle';
+  if (p.loc.kind === 'eliminated') return 'The vehicle is out of play';
   if (env.state.phase !== 'MPh' && env.state.phase !== 'APh') return 'CE/BU changes in your Movement or Advance Phase';
   if (isWreck(p)) return 'A wreck has no crew';
   const never = env.query(ce ? 'vehicle.cannotCe' : 'vehicle.cannotBu', { vehicle: id }, null);
   if (never) return never;
   // "A 1MT AFV that has been Stunned is automatically Recalled and may not become CE for the remainder of its time onboard"
   // (SK4 7.10; ASLRB D1.322): the Stun counter, fresh or flipped to +1, stays with it for the rest of the game.
-  if (ce && d.turret === '1MT' && p.tags[T3.stun] !== undefined) return `A One Man Turret AFV that has been ${stunWord(p, 'Stunned')} may not become CE again (SK4 7.10)`;
+  if (ce && d.turret === '1MT' && p.tags[T3.stun] !== undefined) return `A One Man Turret AFV that has been ${stunWord(p, 'Stunned')} may not become CE again (${ruleRef(env, 'SK4 7.10', 'ASLRB D1.322')})`;
   if (!crewCanAct(p)) return isAbandoned(p) ? abandonedReason('change its CE status') : p.tags[T3.crewBroken] === true ? crewBrokenReason('change its CE status') : p.tags[T3.shock] ? 'A Shocked crew stays Buttoned Up' : `A ${stunWord(p, 'Stunned')} crew stays Buttoned Up`;
   if (isCe(p) === ce) return ce ? 'Already Crew Exposed' : 'Already Buttoned Up';
   if (p.tags[T3.ceChanged] === `${env.state.turn}:${env.state.attacker}:${env.state.phase}`) return 'CE/BU may change once per phase';

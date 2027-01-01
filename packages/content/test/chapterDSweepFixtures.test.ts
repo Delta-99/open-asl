@@ -33,7 +33,7 @@ const submit = (engine: Engine, s: GameState, side: string, a: Record<string, un
 };
 
 describe('Chapter D sweep fixtures', () => {
-  it('T31G cavalry-horse-capture: a 4-4-7 on foot beside an unattended German Horse enters its hex and may capture it (A4.44, A13.7)', () => {
+  it('TB31G cavalry-horse-capture: a 4-4-7 on foot beside an unattended German Horse enters its hex and may capture it (A4.44, A13.7)', () => {
     const { engine, s } = load('asl-testbed-cavalry-german', 'cavalry-horse-capture');
     expect(s).toMatchObject({ phase: 'MPh', turn: 2, attacker: 'ru' });
     const sq = idOf(s, 'ru.447', 'ru', 4);
@@ -47,7 +47,7 @@ describe('Chapter D sweep fixtures', () => {
     expect(engine.legalActions(t, 'ru').some((a) => a.type === 'cav.capture' && a['unit'] === sq && a['horse'] === horse)).toBe(true);
   });
 
-  it('T33DW deep-snow-drift-wa: the German squad in the DD4 building may claim Wall Advantage over the Drift, or not (E3.752, B9.323)', () => {
+  it('TB33DW deep-snow-drift-wa: the German squad in the DD4 building may claim Wall Advantage over the Drift, or not (E3.752, B9.323)', () => {
     const { engine, s } = load('asl-testbed-deep-snow-wa', 'deep-snow-drift-wa');
     const d = engine.currentDecision(s)!;
     expect([d.kind, d.owner, s.phase, s.turn, s.attacker]).toEqual(['waRph', 'ge', 'RPh', 1, 'ru']);
@@ -61,7 +61,7 @@ describe('Chapter D sweep fixtures', () => {
     expect(t.pieces[sq]!.tags['wa']).toBeTruthy();
   });
 
-  it('T32L water-lvt-rear: the LVT4 Stopped and CE in yL2, rear toward the German MMG and Gun in yQ2; unloading opens the ramp', () => {
+  it('TB32L water-lvt-rear: the LVT4 Stopped and CE in yL2, rear toward the German MMG and Gun in yQ2; unloading opens the ramp', () => {
     const { engine, s } = load('asl-testbed-water-cargo', 'water-lvt-rear');
     expect(s).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'am' });
     const lvt = idOf(s, 'am.LVT4', 'am');
@@ -158,7 +158,7 @@ describe('Chapter D sweep fixtures: T29 movement and targets', () => {
   });
 });
 
-describe('Chapter D sweep fixtures: T33D aerosan AAMG', () => {
+describe('Chapter D sweep fixtures: TB33D aerosan AAMG', () => {
   it('deep-snow-aerosan-aamg: the NKL-26 AAMG may not fire into its rear VCA; the shot turns the hull first (Russian Vehicle Note 47.2)', () => {
     const { engine, s } = load('asl-testbed-deep-snow', 'deep-snow-aerosan-aamg');
     expect(s).toMatchObject({ phase: 'PFPh', turn: 1, attacker: 'ru' });

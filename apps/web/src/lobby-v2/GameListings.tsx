@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Timestamp, collection, getDocs, limit, onSnapshot, orderBy, query, startAfter, where, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { Link, useNavigate } from 'react-router';
-import { SCENARIO_CATALOG, scenarioById, type ScenarioCatalogEntry } from '@asl/content';
+import { scenarioById, type ScenarioCatalogEntry } from '@asl/content';
+import { SCENARIO_CATALOG } from '../scenarioCatalog';
 import { COL, RANDOM_SIDE, bookableStarts, defaultScenarioDuration, hasBookableStart, formatLeft, rankFor, type Competition, type GameListingDoc, type MatchVisibility, type PublicProfileDoc, type RulesetId } from '@asl/platform';
 import { api, db } from '../firebase';
 import { callError } from './ownership';

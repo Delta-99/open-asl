@@ -83,6 +83,7 @@
 .atlas-results small { color: var(--ops-muted); font-size: 13px; }
 .atlas-map-wrap { position: relative; min-width: 0; background: var(--bg); }
 .atlas-map { position: absolute; inset: 0; }
+.atlas-no-webgl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 2rem; text-align: center; color: var(--muted, #9a9a8a); }
 .atlas-map .maplibregl-canvas { outline: none; }
 .atlas-map .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 16px 16px 0 0; }
 .atlas-map .maplibregl-ctrl-group:not(:empty) { overflow: hidden; background: rgba(19,24,20,.96); border: 1px solid var(--brass); box-shadow: 0 5px 18px rgba(0,0,0,.72), 0 0 0 1px rgba(0,0,0,.65); }

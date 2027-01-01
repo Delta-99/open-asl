@@ -6,11 +6,11 @@ import { berserkMarker, heroicMarker, woundMarker, woundedHeroFace } from '../ga
 import { gurkhaHthMarkers } from '../game/gurkha';
 import { Application, Assets, Color, Container, Graphics, Rectangle, Sprite, Text, Texture, UPDATE_PRIORITY } from 'pixi.js';
 import { cubeDistance, cubeNeighbors, type GameState, type HexId, type Piece, type PieceId, type QueryEnv, type SideId } from '@asl/engine';
-import { GEO, sheetBounds, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, isCaptured, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, isOrdnance, ordnanceOf, SMOKE12, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey, smoke12Counters, hullRmg } from '@asl/rules';
-import { SHELLHOLE_EXT, vbmOf } from '@asl/rules';
+import { GEO, sheetBounds, leaderName, rmgSpine, stunLabel, coveredArc, defOf, gun as gunDef, gunHex, hexOf as hexOfPiece, inCoveredArc, capturedByNationality, isWeaponDef, isWreck, spineDirections, swHeldBy, tcaOf, vcaOf, vehicle as vehicleDef, type MapHex, type ObjectiveArea, type Statics, acquisitionOf, gunIdents, isOrdnance, ordnanceOf, SMOKE12, SMOKE58, stackOrder, hexOfLoc, levelOfLoc, locKey, smoke12Counters, hullRmg } from '@asl/rules';
+import { SHELLHOLE_EXT, inPlay, vbmOf } from '@asl/rules';
 import { hdChits } from '../game/hdUi';
 import { redrawnShellholeMarkersOf } from './shellholeMarkers';
-import { CAVE_GONE, CZ5_DEF_ID, CZ_CA, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, hexPixel, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
+import { CAVE_GONE, CZ5_DEF_ID, CZ_CA, CZ_DEF_ID, UNKNOWN_DEF_ID, cavesParams, caveLoc, cornerOffset, crestDirOf, hexPixel, isBeneathLoc, isCaveLoc, isPillboxLoc, moveState, pillboxCaHexsides, pillboxLoc, shownFireMarker, sideToward, smokeGrenades } from '@asl/rules';
 import { clipPolygonToRect, mapClipRect, playableBounds, playableRect, printedRect, segmentInRect, type CropPlacement } from './crop';
 import { assetUrl, banzaiMarker, boardLayers, counterFace, counterImage, cxMarker, loadTurrets, markerImage, splitTurret } from '../game/assets';
 import { qmarkArt } from '../game/cz58Entries';
@@ -249,6 +249,12 @@ export interface HexControl {
 interface Props {
   state: GameState;
   statics: Statics;
+  /**
+   * The rules engine's env over `state`. Rules helpers the board calls may ask the engine's queries (`env.query`), so
+   * the board never builds a bare `{ state, statics }` for them: a helper that starts asking one would throw on every
+   * redraw and blank the counters drawn after it.
+   */
+  env: QueryEnv;
   placements: Placement[];
   overlay: BoardOverlay;
   /** `ctrl` is Ctrl (or ⌘ on a Mac) held: a ping, not a selection; `at` is the exact point clicked, in map pixels. */
@@ -461,10 +467,17 @@ const BYPASS_PILE = '#bypass';
 const VBM_PILE = '#vbm';
 /** The pile key suffix of the units drawn on the hexside they crossed, for a Snap Shot (full ASL). */
 const SNAP_PILE = '#snap';
-/** How far the piles of a hex with an upper building level move apart: the upper one up-right, the ground one down-left (full ASL). */
+/** How far a cave's pile and its hill hex's pile, or a pillbox's and the hex's, move apart (S70 caves; full ASL B30.1). */
 const LEVEL_SHIFT = 12;
+/**
+ * How far the piles of a hex with an upper building level move apart (full ASL): the ground one down-left by the base, the
+ * upper one up-right by the base and a little more for each level above the first. Kept small so a pile on an upper level
+ * stays over its own hex, where a click lands on it, not on the neighbouring hex.
+ */
+const UPPER_SHIFT = 6;
+const UPPER_SHIFT_PER_LEVEL = 4;
 /** Extra edge of the Level counter left showing under the pile on it. */
-const LEVEL_PEEK = 5;
+const LEVEL_PEEK = 3;
 const STACK_MAX_STEPS = 3;
 /**
  * The screen offset of each counter of a hex's stack, bottom first. A counter larger than the one
@@ -688,11 +701,11 @@ const TAB_STYLE: Record<VehicleTab['tone'], { fill: number; stroke: number; text
  * state that hampers it (Bog and Mired SK4 3.3.2; Immobilized 7.2; Low Ammo 7.6; Shock, UK, Stun and Recall 7.10; a
  * malfunctioned or disabled MA or MG 7.10). Motion and the fire markers stay counters.
  */
-export function vehicleTabs(env: { state: GameState; statics: Statics }, p: Piece): VehicleTab[] {
+export function vehicleTabs(env: QueryEnv, p: Piece): VehicleTab[] {
   const tags = p.tags;
   if (tags['vca'] === undefined || tags['wreck']) return [];
   const out: VehicleTab[] = [];
-  const openTopped = !!vehicleDef(env as QueryEnv, p)?.openTopped;
+  const openTopped = !!vehicleDef(env, p)?.openTopped;
   if (!!tags['ce'] !== openTopped) out.push(tags['ce'] ? { text: t('board.boardView.tabCe'), tone: 'ce' } : { text: t('board.boardView.tabBu'), tone: 'bu' });
   if (tags['bog'] === 'bogged') out.push({ text: t('board.boardView.tabBog'), tone: 'bad' });
   if (tags['bog'] === 'mired') out.push({ text: t('board.boardView.tabMired'), tone: 'bad' });
@@ -705,7 +718,7 @@ export function vehicleTabs(env: { state: GameState; statics: Statics }, p: Piec
   if (tags['maDisabled']) out.push({ text: t('board.boardView.tabMa'), tone: 'out' });
   else if (tags['malf']) out.push({ text: t('board.boardView.tabMa'), tone: 'bad' });
   for (const w of swHeldBy(env.state, p.id)) {
-    const d = defOf(env as unknown as QueryEnv, w);
+    const d = defOf(env, w);
     if (d.kind !== 'sw' || !d.fixed) continue;
     if (w.tags['mgDisabled']) out.push({ text: d.type, tone: 'out' });
     else if (w.tags['malf']) out.push({ text: d.type, tone: 'bad' });
@@ -800,9 +813,10 @@ function drawWedge(g: Graphics, statics: Statics, t: ViewTransform, h: MapHex, s
   }
 }
 
-function drawCoveredArcs(g: Graphics, s: GameState, statics: Statics, hexOf: (id: HexId) => MapHex | undefined, t: ViewTransform, shown: (p: Piece, at: HexId) => boolean, picked: (id: PieceId) => boolean = () => false, reach = 4) {
+function drawCoveredArcs(g: Graphics, env: QueryEnv, hexOf: (id: HexId) => MapHex | undefined, t: ViewTransform, shown: (p: Piece, at: HexId) => boolean, picked: (id: PieceId) => boolean = () => false, reach = 4) {
   g.clear();
-  const env = { state: s, statics };
+  const s = env.state;
+  const statics = env.statics as Statics;
   const idents = gunIdents(s, env);
   const wedge = (h: MapHex, spine: number, nat: string, dashed: boolean) => drawWedge(g, statics, t, h, spine, nat, dashed, reach);
   for (const p of Object.values(s.pieces)) {
@@ -816,24 +830,24 @@ function drawCoveredArcs(g: Graphics, s: GameState, statics: Statics, hexOf: (id
       if (h && shown(p, p.loc.hex)) wedge(h, (typeof p.tags['vca'] === 'number' && p.defId === CZ5_DEF_ID ? p.tags['vca'] : p.tags[CZ_CA]) as number, nat, false);
       continue;
     }
-    const veh = vehicleDef(env as never, p);
-    if (!veh && !gunDef(env as never, p)) continue;
+    const veh = vehicleDef(env, p);
+    if (!veh && !gunDef(env, p)) continue;
     if (veh && isWreck(p)) continue;
-    const at = veh ? hexOfPiece(s, p) : gunHex(env as never, p);
+    const at = veh ? hexOfPiece(s, p) : gunHex(env, p);
     const h = at ? hexOf(at) : undefined;
     if (!at || !h) continue;
     if (shown(p, at)) {
-      const nat = defOf(env as never, p).nationality;
+      const nat = defOf(env, p).nationality;
       if (veh) {
         // The hull's arc, and the turret's dashed over it when it points elsewhere (SK4 3.2.4).
         const vca = vcaOf(p);
-        const tca = tcaOf(env as never, p);
+        const tca = tcaOf(env, p);
         wedge(h, vca, nat, false);
         if (veh.turret !== 'NT' && tca !== vca) wedge(h, tca, nat, true);
         // A selected Rear MG of a turreted AFV: its own arc, dashed (the rear of the turret, or where the counter puts it: ASLRB
         // D1.82, SK4 Japanese Vehicle Notes "4:00 from MA"; a hull RMG the rear of the hull, D1.81).
-        const rmg = veh.turret !== 'NT' ? swHeldBy(s, p.id).find((w) => (defOf(env as never, w) as { type?: string }).type === 'RMG') : undefined;
-        if (rmg && picked(rmg.id)) wedge(h, hullRmg(env as never, p) ? (vca + 3) % 6 : rmgSpine(veh, tca), nat, true);
+        const rmg = veh.turret !== 'NT' ? swHeldBy(s, p.id).find((w) => (defOf(env, w) as { type?: string }).type === 'RMG') : undefined;
+        if (rmg && picked(rmg.id)) wedge(h, hullRmg(env, p) ? (vca + 3) % 6 : rmgSpine(veh, tca), nat, true);
       } else wedge(h, coveredArc(p), nat, false);
     }
   }
@@ -984,6 +998,24 @@ function drawControl(g: Graphics, control: Record<HexId, SideId>, statics: Stati
 }
 
 /** Hexes out of play: a dark wash over the board art (drawn after the fortified layer is cleared). */
+/**
+ * The hex at a map-space point among the hex centres, or null when the point is off every hex. A staging hex (`<hex>~`,
+ * the offboard ring of a playing area a card or SSR draws inside the map) sits on the map hex under it, at the same
+ * centre: where that map hex is out of play, the staging hex is the one in the game there (units enter from it).
+ */
+export function pickHex(centers: readonly { id: HexId; x: number; y: number }[], x: number, y: number, inPlayHex: (hex: HexId) => boolean): HexId | null {
+  let best: HexId | null = null;
+  let bd = Infinity;
+  for (const c of centers) {
+    const d = ((x - c.x) / GEO.px.hexWidth) ** 2 * 2.25 + ((y - c.y) / GEO.px.hexHeight) ** 2 * 3;
+    if (d < bd || (d === bd && best !== null && c.id === `${best}~` && !inPlayHex(best))) {
+      bd = d;
+      best = c.id;
+    }
+  }
+  return bd < 1.2 ? best : null;
+}
+
 function drawOutOfPlay(g: Graphics, hexes: HexId[], hexOf: (id: HexId) => MapHex | undefined, t: ViewTransform) {
   for (const id of hexes) {
     const h = hexOf(id);
@@ -1270,13 +1302,13 @@ const placementsUnused: Placement[] = [];
  * (its counter never shows them: the MGs are part of it, and a malfunctioned MA leaves its face as it is). A wreck's
  * weapons went with it (SK4 7.4: a wreck is an eliminated vehicle), so they are never counted.
  */
-export function hiddenMalfunctions(env: { state: { pieces: Record<string, Piece> }; statics: unknown }, stack: Piece[]): number {
+export function hiddenMalfunctions(env: QueryEnv, stack: Piece[]): number {
   const s = env.state;
   return (
-    stack.slice(0, -1).filter((p) => p.tags['malf'] === true && isWeaponDef(defOf(env as never, p))).length +
+    stack.slice(0, -1).filter((p) => p.tags['malf'] === true && isWeaponDef(defOf(env, p))).length +
     stack
-      .filter((p) => vehicleDef(env as never, p) && !isWreck(p))
-      .reduce((n, v) => n + (v.tags['malf'] === true ? 1 : 0) + Object.values(s.pieces).filter((x) => x.loc.kind === 'held' && x.loc.by === v.id && isFixedMg(defOf(env as never, x)) && x.tags['malf'] === true).length, 0)
+      .filter((p) => vehicleDef(env, p) && !isWreck(p))
+      .reduce((n, v) => n + (v.tags['malf'] === true ? 1 : 0) + Object.values(s.pieces).filter((x) => x.loc.kind === 'held' && x.loc.by === v.id && isFixedMg(defOf(env, x)) && x.tags['malf'] === true).length, 0)
   );
 }
 
@@ -1389,6 +1421,7 @@ function unitBadges(p: Piece, captured: boolean): string[] {
 export function BoardView({
   state,
   statics,
+  env: stateEnv,
   placements,
   overlay,
   onHexClick,
@@ -1531,8 +1564,8 @@ export function BoardView({
   const [artMissing, setArtMissing] = useState(false);
   /** Floating result texts still on screen, per hex: a new one starts at the counter and pushes these up. */
   const liveTexts = useRef(new Map<string, FloatText[]>());
-  const latest = useRef({ state, overlay, control, fortified, outOfPlay, fortifications });
-  latest.current = { state, overlay, control, fortified, outOfPlay, fortifications };
+  const latest = useRef({ state, env: stateEnv, overlay, control, fortified, outOfPlay, fortifications });
+  latest.current = { state, env: stateEnv, overlay, control, fortified, outOfPlay, fortifications };
   /** The roadblock bar under the pointer, whose card is shown beside it (ASLRB B29.2). */
   const barTip = useRef<{ key: string | null; layer: Container | null }>({ key: null, layer: null });
   /** The hex under the pointer: a Gun there shows its Covered Arc. */
@@ -1541,12 +1574,12 @@ export function BoardView({
   function drawArcs() {
     const L = layers.current;
     if (!L) return;
-    const { state: s, overlay: o } = latest.current;
-    drawCoveredArcs(L.ca, s, statics, anyHex, xf.current, (p, at) =>
+    const { state: s, env: arcEnv, overlay: o } = latest.current;
+    drawCoveredArcs(L.ca, arcEnv, anyHex, xf.current, (p, at) =>
       at === hoverHex.current || at === o.selectedHex || !!o.selectedPieces?.has(p.id) || (p.loc.kind === 'held' && !!o.selectedPieces?.has(p.loc.by)),
       (id) => !!o.selectedPieces?.has(id));
     // Full ASL Field of Fire (ASLRB A9.21): a SW MMG/HMG whose arc a shot has fixed this phase, always shown while it lasts.
-    for (const f of mgFieldsOfFire(s, statics)) {
+    for (const f of mgFieldsOfFire(arcEnv)) {
       const h = anyHex(f.hex);
       if (h) drawWedge(L.ca, statics, xf.current, h, f.spine, f.nat, true, 3, 0.14);
     }
@@ -3038,19 +3071,8 @@ export function BoardView({
   /** Hex under a view-space point (picking runs in map space, where hexes are axis-aligned). */
   function hexAt(vx: number, vy: number): HexId | null {
     const { x, y } = xf.current.toMap(vx, vy);
-    const dead = new Set(latest.current.outOfPlay);
-    let best: HexId | null = null;
-    let bd = Infinity;
-    for (const c of centers.current) {
-      const d = ((x - c.x) / GEO.px.hexWidth) ** 2 * 2.25 + ((y - c.y) / GEO.px.hexHeight) ** 2 * 3;
-      // A staging hex (`<hex>~`, the offboard ring of a playing area an SSR shrinks) sits on the out-of-play map hex
-      // under it, at the same centre: the staging hex is the one in the game there.
-      if (d < bd || (d === bd && best !== null && dead.has(best) && c.id === `${best}~`)) {
-        bd = d;
-        best = c.id;
-      }
-    }
-    return bd < 1.2 ? best : null;
+    const { env } = latest.current;
+    return pickHex(centers.current, x, y, (hex) => inPlay(env, hex));
   }
 
   /** Fit the whole map to the pane. */
@@ -3630,14 +3652,13 @@ export function BoardView({
     const L = layers.current;
     if (!L) return;
     const token = ++redrawToken.current;
-    const { state: s, overlay: o, control: ctl, fortified: fort, outOfPlay: dead } = latest.current;
-    const env = { state: s, statics };
+    const { state: s, env, overlay: o, control: ctl, fortified: fort, outOfPlay: dead } = latest.current;
     // A "?" stand-in has no nationality of its own: it wears its side's.
     const natOf = (p: Piece) => {
       const d = defOf(env, p);
       return d.kind === 'unknown' ? (statics.scenario.sides.find((x) => x.side === p.side)?.nationality ?? d.nationality) : d.nationality;
     };
-    const moving = moveState(env as unknown as QueryEnv)?.units[0];
+    const moving = moveState(env)?.units[0];
     const bare = hideMarkersRef.current;
     const showTurretArt = turretArtworkRef.current;
     const fullAslCz = statics.scenario.ruleset === 'full-asl';
@@ -3648,7 +3669,7 @@ export function BoardView({
       return ms.includes('final') ? 'final' : ms[0];
     };
     // Full ASL: the Vehicle Crest counter on a Dug-In AFV (ASLRB D9.54).
-    const markersOf = (p: Piece) => (bare ? [] : [...unitMarkers(p, natOf(p), moving, fullAslCz, mgFire(p)), ...(fullAslCz ? hdChits(env as QueryEnv, p).filter((c) => c.over).map((c) => c.marker) : []), ...(o.extraMarkers?.get(p.id) ?? [])]);
+    const markersOf = (p: Piece) => (bare ? [] : [...unitMarkers(p, natOf(p), moving, fullAslCz, mgFire(p)), ...(fullAslCz ? hdChits(env, p).filter((c) => c.over).map((c) => c.marker) : []), ...(o.extraMarkers?.get(p.id) ?? [])]);
     drawControl(L.control, ctl, statics, anyHex, center);
     drawFortified(L.fort, L.fortLabels, fort, anyHex, xf.current);
     drawOutOfPlay(L.fort, dead, anyHex, xf.current);
@@ -3664,7 +3685,7 @@ export function BoardView({
     for (const p of Object.values(s.pieces)) {
       if (p.loc.kind === 'eliminated') continue;
       urls.push(counterImage(p.defId, false), counterImage(p.defId, true), faceOf(p, natOf(p), bigQmark(p, fullAslCz)));
-      const vehicle = vehicleDef(env as QueryEnv, p);
+      const vehicle = vehicleDef(env, p);
       if (showTurretArt && vehicle && vehicle.turret !== 'NT' && !isWreck(p)) urls.push(turretMarker(p));
       const split = splitTurret(p.defId);
       if (split) urls.push(split.hull, split.turret);
@@ -3674,7 +3695,7 @@ export function BoardView({
     for (const c of sniperCounters(s, statics.scenario.sides)) urls.push(markerImage(c.art));
     for (const lane of o.fireLanes ?? []) urls.push(markerImage(laneCounterMarker(lane) ?? `RFP${String(Math.min(12, lane.fp)).padStart(2, '0')}`));
     for (const f of fortifications) urls.push(markerImage(f.marker));
-    const driftsDrawn = statics.scenario.ruleset === 'full-asl' ? driftArt(env as unknown as QueryEnv) : [];
+    const driftsDrawn = statics.scenario.ruleset === 'full-asl' ? driftArt(env) : [];
     for (const d of driftsDrawn) urls.push(markerImage(d.marker));
     if (o.declaredFire) for (const m of new Set(o.declaredFire.units.values())) urls.push(markerImage(m));
     await preload(urls);
@@ -3769,9 +3790,9 @@ export function BoardView({
         L.highlights.poly(poly).stroke({ color, width: 4, alpha: 1 });
       };
       for (const p of Object.values(s.pieces)) {
-        const a = isOrdnance(env as never, p) ? acquisitionOf(p) : null;
+        const a = isOrdnance(env, p) ? acquisitionOf(p) : null;
         if (!a || p.loc.kind === 'eliminated') continue;
-        const at = vehicleDef(env as never, p) ? hexOfPiece(s, p) : gunHex(env as never, p);
+        const at = vehicleDef(env, p) ? hexOfPiece(s, p) : gunHex(env, p);
         if (!at || at === a.hex) continue;
         const sel = o.selectedPieces;
         const firerSelected = !!sel?.has(p.id) || (p.loc.kind === 'held' && !!sel?.has(p.loc.by)) || o.selectedHex === at;
@@ -3798,10 +3819,13 @@ export function BoardView({
       byHex.set(at, [...(byHex.get(at) ?? []), p]);
     }
     const leveledHexes = new Set([...byHex.keys()].filter((k) => k.includes(':')).map(hexOfLoc));
+    // Full ASL: beneath a bridge over a Depression (ASLRB B6.4) is a pile down and to the left, the bridge's own pile (the
+    // hex's ground Location, at the road's level) up and to the right.
+    const bridgeHexes = new Set([...byHex.keys()].filter((k) => isBeneathLoc(k)).map(hexOfLoc));
     // S70 caves: a standing cave is its own pile down and to the left, under its Cave counter ("place units IN a Cave
     // Location under the Cave counter"), the hill hex's pile up and to the right; a cave eliminated shows the counter's
     // Open Ground side with the hex's pile.
-    const caves = cavesParams(env as never);
+    const caves = cavesParams(env);
     const caveHexes = new Map((caves?.caves ?? []).map((h) => [h, s.hexMarkers[h]?.[CAVE_GONE] === true] as const));
     for (const [h, gone] of caveHexes) if (!gone) leveledHexes.add(h);
     // Counters still sliding: note where they are on screen so the new slide carries on from
@@ -3839,7 +3863,7 @@ export function BoardView({
     const idents = gunIdents(s, env);
     const acquired = new Map<HexId, { level: number; area: boolean; letter: string }[]>();
     for (const p of Object.values(s.pieces).sort((a, b) => (a.id < b.id ? -1 : 1))) {
-      if (!isOrdnance(env as never, p)) continue;
+      if (!isOrdnance(env, p)) continue;
       const a = acquisitionOf(p);
       if (!a) continue;
       const list = acquired.get(a.hex) ?? [];
@@ -3908,8 +3932,14 @@ export function BoardView({
           : onSide && k !== null
           ? (() => { const m = hexCenter(h, placements); const a = cornerOffset(k); const b = cornerOffset((k + 1) % 6); return xf.current.toView(m.x + (a.x + b.x) / 2, m.y + (a.y + b.y) / 2); })()
           : onCorner && byp && !onSide && key.endsWith(BYPASS_PILE) ? (() => { const m = hexCenter(h, placements); const off = cornerOffset(byp.at); return xf.current.toView(m.x + off.x, m.y + off.y); })() : null;
-      const c0 = cornerAt ?? center(h);
-      const shift = onCorner || !leveledHexes.has(h.id) ? 0 : caveHex ? (inCave ? -LEVEL_SHIFT : LEVEL_SHIFT) : inPillbox ? LEVEL_SHIFT : level ? LEVEL_SHIFT * level : -LEVEL_SHIFT;
+      // Full ASL Crest status (ASLRB B20.91): its pile stands toward the hexside its Crest counter faces, on that counter.
+      const crestK = crestDirOf(hex);
+      const crestAt =
+        crestK !== null && !cornerAt
+          ? (() => { const m = hexCenter(h, placements); const a = cornerOffset(crestK); const b = cornerOffset((crestK + 1) % 6); return xf.current.toView(m.x + 0.28 * (a.x + b.x), m.y + 0.28 * (a.y + b.y)); })()
+          : null;
+      const c0 = cornerAt ?? crestAt ?? center(h);
+      const shift = onCorner || crestAt || !leveledHexes.has(h.id) ? 0 : caveHex ? (inCave ? -LEVEL_SHIFT : LEVEL_SHIFT) : inPillbox ? LEVEL_SHIFT : level ? UPPER_SHIFT + UPPER_SHIFT_PER_LEVEL * (level - 1) : bridgeHexes.has(h.id) && !isBeneathLoc(hex) ? UPPER_SHIFT : pillboxHere ? -LEVEL_SHIFT : -UPPER_SHIFT;
       const c = { x: c0.x + shift, y: c0.y - shift };
       // Roomier hexes: the pile is drawn as ever and then shrunk toward its hex centre (`pin`).
       const pin = (x: number, y: number) => ({ x: c0.x + (x - c0.x) * K, y: c0.y + (y - c0.y) * K });
@@ -3925,7 +3955,7 @@ export function BoardView({
       stack.push(...list.filter((p) => isWeaponDef(defOf(env, p)) && p.tags['dcSet'] !== true));
       const people = list.filter((p) => !isWeaponDef(defOf(env, p)));
       // A side's Infantry lie under its vehicle (A5.3: only riders go on top; its MGs are part of it, not counters), its "?" under its Known units.
-      let personnel = personnelStack(env as never, people, o.selectedPieces);
+      let personnel = personnelStack(env, people, o.selectedPieces);
       // Units beneath a foxhole, trench or Wire counter are drawn under it, the others on top (ASLRB B27.1, B26.4).
       const entrenchment = !onCorner && !inPillbox ? fortByHex.get(h.id)?.find((f) => f.kind === 'foxhole' || f.kind === 'trench' || f.kind === 'ditch' || f.kind === 'wire') : undefined;
       const beneath = (p: Piece) => p.loc.kind === 'hex' && !!p.loc.pos && (!!p.loc.pos.ent || p.loc.pos.wire === 'beneath');
@@ -4046,6 +4076,9 @@ export function BoardView({
         }
         for (const f of fortChits) fortCounter(f);
       };
+      // The Crest counter beneath the units in Crest status, its "Crest" edge toward the hexside it faces (hexside 4 is the
+      // top of an unturned hex).
+      if (crestK !== null && fullAslCz && stack.length) fortCounter({ marker: 'Crest', turn: (((crestK - 4) * 60) % 360 + 360) % 360 } as never, 0.3);
       for (const p of stack) {
         if (p.tags['dcSet'] === true) drawChits();
         if (entrenchment && !entrenchmentDrawn && drawnUnits >= beneathCount) {
@@ -4053,7 +4086,7 @@ export function BoardView({
           entrenchmentDrawn = true;
         }
         // Full ASL: the HD counter beneath the AFV, turned to its Crest Line hexsides (ASLRB D4.221).
-        if (fullAslCz) for (const chit of hdChits(env as QueryEnv, p).filter((c) => !c.over)) fortCounter({ marker: chit.marker, turn: chit.angle } as never, chit.shift);
+        if (fullAslCz) for (const chit of hdChits(env, p).filter((c) => !c.over)) fortCounter({ marker: chit.marker, turn: chit.angle } as never, chit.shift);
         drawnUnits++;
         const d = defOf(env, p);
         const size = sizeOf(d, bigQmark(p, fullAslCz));
@@ -4129,7 +4162,7 @@ export function BoardView({
         }
         const recognition = leaderName(env, p);
         if (recognition) {
-          const placement = leaderNamePlacement(url === counterImage(p.defId, true));
+          const placement = leaderNamePlacement(url === counterImage(p.defId, true), recognition);
           // Counter text survives zoom without a redraw. Rasterize for the maximum 4x counter
           // scale (hex-room scaling cancels out) and the screen's pixel density.
           const name = new Text({ text: recognition, resolution: 4 * (window.devicePixelRatio || 1), style: { fontFamily: 'Arial', fontSize: size * placement.fontSize, fontWeight: 'bold', fill: 0x111111 } });
@@ -4165,13 +4198,13 @@ export function BoardView({
               }
               turretViews.current.set(p.id, { art, factors,
                 fitBarrel: markerView ? angle => markerView.fitBarrel(angle - turn, dx + size / 2, dy + size / 2) : undefined,
-                facing: tcaOf(env as QueryEnv, p), hull: vcaOf(p), cube: hexCube,
+                facing: tcaOf(env, p), hull: vcaOf(p), cube: hexCube,
                 base: faces.current.get(p.id)?.sprite ?? null, aligned: tex, turned: printed?.hull ?? tex });
             } else {
-              art.rotation = spineAngle(hexCube, tcaOf(env as QueryEnv, p)) + xf.current.angle;
+              art.rotation = spineAngle(hexCube, tcaOf(env, p)) + xf.current.angle;
             }
           } else {
-            const ang = spineAngle(hexCube, tcaOf(env as never, p)) + xf.current.angle;
+            const ang = spineAngle(hexCube, tcaOf(env, p)) + xf.current.angle;
             const cx = size / 2;
             const cy = size / 2;
             const len = size * 0.58;
@@ -4229,13 +4262,13 @@ export function BoardView({
         // targets (a Light Mortar, SK4 6.10), whose Acquired Target counter carries the same letter.
         if (
           d.kind === 'gun' ||
-          (d.kind === 'vehicle' && !isWreck(p) && (acquisitionOf(p) || personnel.some((q) => q.id !== p.id && vehicleDef(env as never, q) && !isWreck(q)))) ||
-          (d.kind === 'sw' && !!ordnanceOf(env as never, p) && !!acquisitionOf(p))
+          (d.kind === 'vehicle' && !isWreck(p) && (acquisitionOf(p) || personnel.some((q) => q.id !== p.id && vehicleDef(env, q) && !isWreck(q)))) ||
+          (d.kind === 'sw' && !!ordnanceOf(env, p) && !!acquisitionOf(p))
         ) {
           const letter = gunIdents(s, env).get(p.id);
           if (letter) box.addChild(identBadge(letter, 9, 9, 8));
         }
-        const badges = d.kind === 'gun' ? unitBadges(p, isCaptured(env as never, p)) : [...(!bare && qmarkCovered(markersOf(p)) ? ['?'] : []), ...(o.onRoad?.has(p.id) ? ['ROAD'] : []), ...(o.assaultMoving?.has(p.id) ? ['AM'] : []), ...(o.inBypass?.has(p.id) ? ['BYP'] : []), ...(o.snap?.units.has(p.id) ? ['SNAP'] : []), ...(o.smokeTried?.has(p.id) ? ['SMK'] : []), ...(typeof p.tags['wa'] === 'string' ? ['WA'] : []), ...(clearingUnits(s).has(p.id) ? ['TASK'] : []), ...(o.extraBadges?.get(p.id) ?? [])];
+        const badges = d.kind === 'gun' ? unitBadges(p, capturedByNationality(env, p)) : [...(!bare && qmarkCovered(markersOf(p)) ? ['?'] : []), ...(o.onRoad?.has(p.id) ? ['ROAD'] : []), ...(o.assaultMoving?.has(p.id) ? ['AM'] : []), ...(o.inBypass?.has(p.id) ? ['BYP'] : []), ...(o.snap?.units.has(p.id) ? ['SNAP'] : []), ...(o.smokeTried?.has(p.id) ? ['SMK'] : []), ...(typeof p.tags['wa'] === 'string' ? ['WA'] : []), ...(clearingUnits(s).has(p.id) ? ['TASK'] : []), ...(o.extraBadges?.get(p.id) ?? [])];
         // The top counter of a stack this seat may not inspect: a closed eye and the stack's height (full ASL A12.16).
         const notInspected = uninspected.get(p.id);
         if (notInspected) box.addChild(uninspectedChip(notInspected.height));

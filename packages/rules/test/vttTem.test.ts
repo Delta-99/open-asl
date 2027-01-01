@@ -64,7 +64,8 @@ describe('TEM on the Vehicle Target Type (case 17)', () => {
       const r = los(from, to);
       return to === 'yM4' ? { ...r, woods: ['yM4'] } : r;
     };
-    expect(applied(explain(engine, state, 'yM4'), 'sk2.th.tem')).toBe(true);
+    // `los.trace` is kept per state (a pure query), so the patched LOS is asked of a fresh copy of the state.
+    expect(applied(explain(engine, { ...state }, 'yM4'), 'sk2.th.tem')).toBe(true);
   });
 
   it('Height Advantage gives a vehicle on higher ground +1 (ASLRB B10.31 "any unit")', () => {

@@ -62,45 +62,93 @@ export function decodeLosData(raw: Uint8Array): LosGrid {
   return { widthHexes, heightHexes, w, h, terrain, elevation, hasHills };
 }
 
-/** VASL terrain codes (SharedBoardMetadata.xml) relevant to SK boards. */
+/** A board's name in VASL's archives: the numbered geomorphic boards have two digits (board 1 is bd01), the lettered ones their letter. */
+export const vaslBoardName = (board: string) => (/^\d+$/.test(board) ? board.padStart(2, '0') : board);
+
+/**
+ * Manhole symbols (ASLRB B8.1: "any hex marked with a black circle"), read from the board art: VASL's LOSData does not
+ * carry them. The other Manhole Locations, paved road hexes where roads cross three hexsides (B8.1 EX: 1Y9), follow from the
+ * roads. Board 1's include AA5, B8.1's example.
+ */
+export const MANHOLES: Record<string, string[]> = {
+  '1': ['E4', 'H5', 'K5', 'L7', 'N4', 'Q3', 'Q6', 'T2', 'T4', 'T7', 'U3', 'V2', 'W4', 'W5', 'X2', 'X4', 'Y3', 'Y5', 'Y7', 'Z7', 'AA5'],
+  '22': ['C4', 'F3', 'F5', 'H4', 'H9', 'I7', 'J2', 'K7', 'K10', 'M2', 'N8', 'P8', 'P9', 'U4', 'W8', 'X5', 'X8', 'Z1', 'Z3', 'AA6', 'DD7', 'EE8'],
+};
+
+/** VASL terrain codes (SharedBoardMetadata.xml) found on the imported boards. */
 export const CODES = {
   open: 0,
+  shellholes: 15,
   grain: 24,
   brush: 25,
+  gully: 30,
+  dryStream: 31,
+  shallowStream: 32,
+  deepStream: 33,
   stone: 40,
   stone1: 41,
+  stone2: 42,
+  stone3: 43,
   wood: 50,
   wood1: 51,
+  wood2: 52,
+  wood3: 53,
   woods: 60,
   forest: 61,
   orchard: 63,
   orchardOut: 64,
   dirtRoad: 65,
   pavedRoad: 66,
+  wall: 72,
+  hedge: 73,
+  bocage: 74,
+  cliff: 75,
+  stoneBridge1: 82,
+  woodenBridge1: 83,
+  stoneBridge: 84,
+  woodenBridge: 85,
   multipleWood: 203,
   multipleStone: 206,
 } as const;
 
-const BUILDING = new Set<number>([CODES.stone, CODES.stone1, CODES.wood, CODES.wood1, CODES.multipleWood, CODES.multipleStone]);
+const STONE = new Set<number>([CODES.stone, CODES.stone1, CODES.stone2, CODES.stone3, CODES.multipleStone]);
+const BUILDING = new Set<number>([...STONE, CODES.wood, CODES.wood1, CODES.wood2, CODES.wood3, CODES.multipleWood]);
 const ROAD = new Set<number>([CODES.dirtRoad, CODES.pavedRoad]);
+/** Depressions (ASLRB A6.3): a gully (B19) and the streams (B20), dry, shallow or deep by SSR (B20.4). */
+const STREAM = new Set<number>([CODES.dryStream, CODES.shallowStream, CODES.deepStream]);
+/** Bridges (ASLRB B6): stone or wooden, drawn over a gully or stream. */
+const BRIDGE: Record<number, 'stone' | 'wood'> = { [CODES.stoneBridge1]: 'stone', [CODES.stoneBridge]: 'stone', [CODES.woodenBridge1]: 'wood', [CODES.woodenBridge]: 'wood' };
+/** Hexside terrain (ASLRB B9 walls, hedges and bocage, B11 cliffs): the art runs along the hexside. */
+const HEXSIDE: Record<number, HexsideKind> = { [CODES.wall]: 'wall', [CODES.hedge]: 'hedge', [CODES.bocage]: 'bocage', [CODES.cliff]: 'cliff' };
+export type HexsideKind = 'wall' | 'hedge' | 'bocage' | 'cliff';
 
-/** Map a VASL code to our terrain id (SK1). Unknown codes fall back to open ground with a warning. */
+/**
+ * Map a VASL code to our terrain id. Codes drawn as part of other terrain (roads, hexside art, depressions, bridges) map to
+ * the open ground they lie on: the hex takes them as a feature or a hexside instead. Unknown codes are null.
+ */
 export function terrainIdFor(code: number): string | null {
   switch (code) {
     case CODES.open:
     case CODES.dirtRoad:
     case CODES.pavedRoad:
+    case CODES.orchardOut:
+    case CODES.gully:
+    case CODES.dryStream:
+    case CODES.shallowStream:
+    case CODES.deepStream:
+    case CODES.wall:
+    case CODES.hedge:
+    case CODES.bocage:
+    case CODES.cliff:
+    case CODES.stoneBridge1:
+    case CODES.woodenBridge1:
+    case CODES.stoneBridge:
+    case CODES.woodenBridge:
       return 'open';
+    case CODES.shellholes:
+      return 'shellholes';
     case CODES.grain:
       return 'grain';
-    case CODES.stone:
-    case CODES.stone1:
-    case CODES.multipleStone:
-      return 'building-stone';
-    case CODES.wood:
-    case CODES.wood1:
-    case CODES.multipleWood:
-      return 'building-wood';
     case CODES.woods:
     case CODES.forest:
       return 'woods';
@@ -108,9 +156,9 @@ export function terrainIdFor(code: number): string | null {
       return 'brush';
     case CODES.orchard:
       return 'orchard';
-    case CODES.orchardOut:
-      return 'open';
     default:
+      if (STONE.has(code)) return 'building-stone';
+      if (BUILDING.has(code)) return 'building-wood';
       return null;
   }
 }
@@ -126,9 +174,18 @@ export function hexCenter(col: number, n: number, shape: BoardShape = GEO): { x:
 
 export interface BoardHex {
   terrain: string;
+  /**
+   * Besides roads (`road:dirt`, `road:paved`, `woods-road`, `orchard-road`): `gully` (ASLRB B19.1: the gully symbol appears
+   * in the hex), `stream` (B20.1: the stream depiction extends through two or more of its hexsides), `bridge:stone` or
+   * `bridge:wood` (B6: a single-hex bridge depicted in the hex), `manhole` (B8.1: a black circle; `MANHOLES`). A gully or
+   * stream hex keeps its other terrain (B19.21).
+   */
   features?: string[];
   buildingId?: string;
-  /** Full-level elevation at the hex centre (SK4 1.1.1: a hex is at the level of its center dot); absent at ground level. */
+  /**
+   * Full-level elevation at the hex centre (SK4 1.1.1, ASLRB B10.1: a hex is at the level of its center dot); absent at
+   * ground level. A gully or stream hex is at the level of its depression (B19.2, B20.2: usually -1).
+   */
   elevation?: number;
   /**
    * Wooden building hexes only: how many separate building depictions (connected components of building art with
@@ -144,6 +201,10 @@ export interface BoardData {
   board: string;
   hexes: Record<string, BoardHex>;
   roadHexsides: [string, string][];
+  /** Hexside terrain: walls, hedges, bocage (ASLRB B9) and cliffs (B11.1), the art running along the hexside. */
+  hexsides: [string, string, HexsideKind][];
+  /** Every VASL code on the board with no meaning here, with its pixel count. */
+  unknownCodes: Record<number, number>;
   warnings: string[];
   /** Close calls to check against the board art: little building art, or no terrain clearly dominant. */
   review: string[];
@@ -174,6 +235,21 @@ const DOMINANT_SHARE = 0.5;
  */
 const GRAIN_AREA_SHARE = 0.35;
 const GRAIN_WINDOW = 3;
+/**
+ * Gully art in a hex, in px, from which it is a gully hex ("the gully symbol need only appear in a hex", ASLRB B19.1): more
+ * than the few px of a neighbour's depiction spilling over a hexside.
+ */
+const GULLY_MIN_PX = 60;
+/** Shellhole art in a hex, in px, from which it is a shellhole hex (ASLRB B2.1: a hex holding the brown splotch marks). */
+const SHELLHOLE_MIN_PX = 60;
+/** Bridge art in a hex, in px, from which it is a bridge hex (ASLRB B6). */
+const BRIDGE_MIN_PX = 60;
+/** A depiction crosses a hexside where it lies on the hexside line along this many px (a stream, ASLRB B20.1). */
+const CROSS_MIN_PX = 4;
+/** Share of a hexside's length its art must line for the hexside to be a wall, hedge, bocage or cliff hexside. */
+const HEXSIDE_SHARE = 0.5;
+/** Below this share of a hexside lined with hexside art, the art is not listed as a close call. */
+const HEXSIDE_REVIEW_SHARE = 0.15;
 
 type AreaKind = 'building' | 'woods' | 'brush' | 'orchard' | 'grain' | 'open';
 const AREA_TERRAIN: Record<Exclude<AreaKind, 'building' | 'open'>, string> = { woods: 'woods', brush: 'brush', orchard: 'orchard', grain: 'grain' };
@@ -185,6 +261,12 @@ interface HexCover {
   stone: number;
   wood: number;
   buildings: Map<number, number>;
+  gully: number;
+  stream: number;
+  shellholes: number;
+  bridge: Record<'stone' | 'wood', number>;
+  /** Lowest elevation of the hex's gully or stream art. */
+  depression: number;
 }
 
 /** Is each pixel in the grain area? Undoes the raster's dithering with a box filter. */
@@ -265,7 +347,9 @@ export function deriveBoard(board: string, g: LosGrid, shape: BoardShape = GEO):
 
   // Every pixel belongs to the hex with the nearest center: tally what each whole hex holds.
   const grain = grainArea(g);
-  const cover: HexCover[] = centers.map(() => ({ px: 0, kind: { building: 0, woods: 0, brush: 0, orchard: 0, grain: 0, open: 0 }, stone: 0, wood: 0, buildings: new Map() }));
+  const cover: HexCover[] = centers.map(() => ({ px: 0, kind: { building: 0, woods: 0, brush: 0, orchard: 0, grain: 0, open: 0 }, stone: 0, wood: 0, buildings: new Map(), gully: 0, stream: 0, shellholes: 0, bridge: { stone: 0, wood: 0 }, depression: 0 }));
+  const unknownCodes: Record<number, number> = {};
+  const manholes = new Set((MANHOLES[board] ?? []).map((h) => `${board}${h}`));
   const { hexWidth, hexHeight } = GEO.px;
   for (let y = 0; y < g.h; y++) {
     for (let x = 0; x < g.w; x++) {
@@ -291,10 +375,18 @@ export function deriveBoard(board: string, g: LosGrid, shape: BoardShape = GEO):
       c.px++;
       c.kind[areaKind(code, grain[p] === 1)]++;
       if (BUILDING.has(code)) {
-        if (code === CODES.stone || code === CODES.stone1 || code === CODES.multipleStone) c.stone++;
+        if (STONE.has(code)) c.stone++;
         else c.wood++;
         c.buildings.set(comp[p]!, (c.buildings.get(comp[p]!) ?? 0) + 1);
       }
+      if (code === CODES.gully || STREAM.has(code)) {
+        if (code === CODES.gully) c.gully++;
+        else c.stream++;
+        c.depression = Math.min(c.depression, g.elevation[p]!);
+      }
+      if (code === CODES.shellholes) c.shellholes++;
+      if (BRIDGE[code]) c.bridge[BRIDGE[code]]++;
+      if (terrainIdFor(code) === null) unknownCodes[code] = (unknownCodes[code] ?? 0) + 1;
     }
   }
 
@@ -334,9 +426,12 @@ export function deriveBoard(board: string, g: LosGrid, shape: BoardShape = GEO):
     } else {
       // B.1: the hex is governed by the terrain that dominates it; when none covers half of it, by the
       // terrain at the center dot ("usually, the dominant terrain type includes the hex center dot").
+      // A gully or stream hex keeps the terrain on both sides of its depiction (ASLRB B19.21: 5Z8 is a gully-woods hex), so
+      // there dominance is judged on the hex outside the depression art.
+      const depressionPx = cov.gully >= GULLY_MIN_PX || cov.stream >= GULLY_MIN_PX ? cov.gully + cov.stream : 0;
       const areas = (Object.keys(AREA_TERRAIN) as (keyof typeof AREA_TERRAIN)[]).sort((a, b) => cov.kind[b] - cov.kind[a]);
       const top = areas[0]!;
-      const share = cov.px > 0 ? cov.kind[top] / cov.px : 0;
+      const share = cov.px - depressionPx > 0 ? cov.kind[top] / (cov.px - depressionPx) : 0;
       if (share >= DOMINANT_SHARE) terrain = AREA_TERRAIN[top];
       else {
         const cx = Math.max(0, Math.min(g.w - 1, Math.round(c.x + 1)));
@@ -348,6 +443,26 @@ export function deriveBoard(board: string, g: LosGrid, shape: BoardShape = GEO):
       }
     }
     if (building < 0 && cov.kind.building > 10) review.push(`${c.id}: ${cov.kind.building} px of building art, below the ${BUILDING_MIN_PX} px of a building hex`);
+    // B2.1: a hex with shellhole art is a shellhole hex; printed shellholes lie in Open Ground.
+    if (cov.shellholes >= SHELLHOLE_MIN_PX) {
+      if (terrain === 'open') terrain = 'shellholes';
+      else review.push(`${c.id}: ${cov.shellholes} px of shellhole art in ${terrain}`);
+    } else if (cov.shellholes > 10) review.push(`${c.id}: ${cov.shellholes} px of shellhole art, below the ${SHELLHOLE_MIN_PX} px of a shellhole hex`);
+    // B19.1: the gully symbol need only appear in the hex. B20.1: a stream hex is one its depiction runs through two hexsides of.
+    let depression = false;
+    if (cov.gully >= GULLY_MIN_PX) {
+      features.push('gully');
+      depression = true;
+    } else if (cov.gully > 10) review.push(`${c.id}: ${cov.gully} px of gully art, below the ${GULLY_MIN_PX} px of a gully hex`);
+    if (cov.stream > 0) {
+      const sides = sideVectors(c).filter((o) => crossesSide(g, c, o, STREAM)).length;
+      if (sides >= 2) {
+        features.push('stream');
+        depression = true;
+      } else if (cov.stream > 10) review.push(`${c.id}: stream art through ${sides} hexside(s), ${cov.stream} px: not a stream hex (B20.1)`);
+    }
+    for (const kind of ['stone', 'wood'] as const) if (cov.bridge[kind] >= BRIDGE_MIN_PX) features.push(`bridge:${kind}`);
+    if (manholes.has(c.id)) features.push('manhole');
     const hex: BoardHex = { terrain };
     if (features.length) hex.features = features;
     if (terrain === 'building-wood') {
@@ -356,7 +471,12 @@ export function deriveBoard(board: string, g: LosGrid, shape: BoardShape = GEO):
       hex.buildings = parts.length;
       if (parts.some(([k, px]) => compPx[k]! - px > PARTIAL_PX)) hex.partialBuilding = true;
     }
-    const elevation = g.elevation[Math.round(c.y - 1) * g.w + Math.round(c.x + 1)] ?? 0;
+    const center = g.elevation[Math.round(c.y - 1) * g.w + Math.round(c.x + 1)] ?? 0;
+    // A gully or stream hex is a Depression (B19.2, B20.2): its ground level is that of the depression, below the center
+    // dot's level where the art misses the dot.
+    // A hex whose center dot lies on stream art that is no stream hex (a remnant, B20.1) is at the level around it.
+    const remnant = !depression && (STREAM.has(code) || code === CODES.gully);
+    const elevation = depression ? Math.min(center, cov.depression) : remnant ? center + 1 : center;
     if (elevation !== 0) hex.elevation = elevation;
     buildingOf[i] = building;
     hexes[c.id] = hex;
@@ -387,9 +507,24 @@ export function deriveBoard(board: string, g: LosGrid, shape: BoardShape = GEO):
       if (ROAD.has(at(g, mx, my)) || roadCrosses(g, c, o)) roadHexsides.push([c.id, o.id]);
     }
   }
+  // Hexside terrain: the share of the hexside's length lined with wall, hedge, bocage or cliff art.
+  const hexsides: [string, string, HexsideKind][] = [];
+  for (const c of centers) {
+    for (const [nc, nn] of neighborsOf(c.col, c.n)) {
+      const oi = byPos.get(`${nc},${nn}`);
+      const o = oi === undefined ? undefined : centers[oi];
+      if (!o || o.id < c.id) continue;
+      const shares = sideShares(g, c, o);
+      const best = (Object.entries(shares) as [HexsideKind, number][]).sort((a, b) => b[1] - a[1])[0];
+      if (!best) continue;
+      if (best[1] >= HEXSIDE_SHARE) hexsides.push([c.id, o.id, best[0]]);
+      else if (best[1] >= HEXSIDE_REVIEW_SHARE) review.push(`${c.id}|${o.id}: ${best[0]} art along ${Math.round(best[1] * 100)}% of the hexside`);
+    }
+  }
+  for (const [code, n] of Object.entries(unknownCodes)) warnings.push(`unknown terrain code ${code}: ${n} px`);
   // A hex on a road hexside is made a road hex when the map is built (`fillRoadHexes` in @asl/content), whatever
   // its center pixel shows.
-  return { board, hexes, roadHexsides, warnings, review };
+  return { board, hexes, roadHexsides, hexsides, unknownCodes, warnings, review };
 }
 
 /**
@@ -411,6 +546,60 @@ function roadCrosses(g: LosGrid, a: { x: number; y: number }, o: { x: number; y:
     if (ROAD.has(at(g, x, y)) && ROAD.has(at(g, x - 4 * ux, y - 4 * uy)) && ROAD.has(at(g, x + 4 * ux, y + 4 * uy)) && ++n >= 2) return true;
   }
   return false;
+}
+
+/** The centres of a hex's six neighbours, on the board or past its edge: each hexside lies midway. */
+function sideVectors(c: { x: number; y: number }): { x: number; y: number }[] {
+  const { hexWidth: w, hexHeight: h } = GEO.px;
+  return [
+    [0, -h],
+    [0, h],
+    [-w, -h / 2],
+    [-w, h / 2],
+    [w, -h / 2],
+    [w, h / 2],
+  ].map(([dx, dy]) => ({ x: c.x + dx!, y: c.y + dy! }));
+}
+
+/** Whether art of `codes` crosses the hexside between `a` and the neighbour centre `o`: on the hexside line for `CROSS_MIN_PX`. */
+function crossesSide(g: LosGrid, a: { x: number; y: number }, o: { x: number; y: number }, codes: Set<number>): boolean {
+  const mx = (a.x + o.x) / 2;
+  const my = (a.y + o.y) / 2;
+  const len = Math.hypot(o.x - a.x, o.y - a.y);
+  const ux = (o.x - a.x) / len;
+  const uy = (o.y - a.y) / len;
+  const side = GEO.px.hexHeight / Math.sqrt(3);
+  let n = 0;
+  for (let t = -0.45 * side; t <= 0.45 * side; t++) {
+    const x = mx - uy * t;
+    const y = my + ux * t;
+    // A hexside on the board edge lies on (or half a pixel past) the raster's edge row: `at` clamps it in.
+    if (x < -2 || y < -2 || x > g.w + 1 || y > g.h + 1) continue;
+    if (codes.has(at(g, x, y)) && ++n >= CROSS_MIN_PX) return true;
+  }
+  return false;
+}
+
+/** Per hexside kind, the share of the middle 90% of the hexside between `a` and `o` with that art within 3 px of the line. */
+function sideShares(g: LosGrid, a: { x: number; y: number }, o: { x: number; y: number }): Partial<Record<HexsideKind, number>> {
+  const mx = (a.x + o.x) / 2;
+  const my = (a.y + o.y) / 2;
+  const len = Math.hypot(o.x - a.x, o.y - a.y);
+  const ux = (o.x - a.x) / len;
+  const uy = (o.y - a.y) / len;
+  const side = GEO.px.hexHeight / Math.sqrt(3);
+  const hits: Partial<Record<HexsideKind, number>> = {};
+  let samples = 0;
+  for (let t = -0.45 * side; t <= 0.45 * side; t++) {
+    samples++;
+    const seen = new Set<HexsideKind>();
+    for (let d = -3; d <= 3; d++) {
+      const kind = HEXSIDE[at(g, mx - uy * t + ux * d, my + ux * t + uy * d)];
+      if (kind) seen.add(kind);
+    }
+    for (const k of seen) hits[k] = (hits[k] ?? 0) + 1;
+  }
+  return Object.fromEntries(Object.entries(hits).map(([k, n]) => [k, n / samples]));
 }
 
 /** Same-board neighbours in (col, n) coordinates; odd columns sit half a hex lower. */

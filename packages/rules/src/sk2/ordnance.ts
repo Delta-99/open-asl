@@ -1,5 +1,5 @@
 import type { Action, Ctx, Decision, DiceRoll, GameEvent, HexId, Piece, PieceId, QueryEnv, QueryResult, RuleModule, SideId } from '@asl/engine';
-import { byId, defOf, hexOf, isPersonnelDef, isVehicleDef, otherSide, personnelAt, statics, swHeldBy } from '../common/pieces';
+import { byId, defOf, hexOf, isPersonnelDef, isVehicleDef, otherSide, personnelAt, ruleRef, statics, swHeldBy } from '../common/pieces';
 import { hexOfLoc, locExists, locOf, type LocId } from '../common/location';
 import { capturedUseExempt, targetThDrm } from '../sk1/forceRules';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -770,7 +770,7 @@ function shotTargets(env: QueryEnv, side: SideId, target: HexId, moving?: PieceI
   if (targetVehicle) return env.state.pieces[targetVehicle]?.loc.kind === 'hex' ? [targetVehicle] : [];
   // A mover wrecked on its way is no longer a target (sk1 buildAttack).
   if (moving) return moving.filter((u) => env.state.pieces[u]?.loc.kind === 'hex' && env.state.pieces[u]?.tags['wreck'] !== true);
-  return fireTargetsAt(env, target, side, from === target)
+  return fireTargetsAt(env, target, side, from === target, from ? [from] : undefined)
     .filter((p) => isPersonnelDef(defOf(env, p)) || (isVehicleDef(defOf(env, p)) && p.tags['wreck'] !== true && (area || env.query('ordnance.ittCrew', { vehicle: p.id, target, ...(from ? { from } : {}) }, false))))
     .map((p) => p.id)
     .sort();
@@ -965,7 +965,7 @@ const weaponName = (def: GunDef) => (def.latw || def.type === 'ATR' || (def.ligh
  * either; the fire marker check below covers that.
  */
 function mgHalvedFp(env: QueryEnv, manner: Piece, mode: FireMode, side: SideId, mg: PieceId, helper?: PieceId | null): string | null {
-  const why = 'A MG fires as ordnance only without halved FP (SK4 4.1)';
+  const why = `A MG fires as ordnance only without halved FP (${ruleRef(env, 'SK4 4.1', 'ASLRB A9.61')})`;
   // A vehicle's MA MG: the AFPh halving of vehicular MG fire "does not apply to ... MA attempting a To Kill DR as ordnance"
   // (ASLRB D3.53); a vehicle neither pins nor uses SFF/FPF.
   if (isVehicleDef(defOf(env, manner))) return null;
@@ -1065,11 +1065,11 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     // Defensive First Fire attacks only the moving unit, never a vehicle that sits in its hex (SK4 3.3.3, ASLRB A8.1).
     if (moving && !moving.includes(tv.id)) return 'Defensive First Fire may attack only the moving unit: that vehicle is not moving';
     if (def.type === 'MTR') return 'A Mortar cannot use the Vehicle Target Type';
-  } else if (isMgOrdnance(def)) return 'A MG fires as ordnance only at an AFV (SK4 4.1); at anything else it fires on the IFT';
+  } else if (isMgOrdnance(def)) return `A MG fires as ordnance only at an AFV (${ruleRef(env, 'SK4 4.1', 'ASLRB A9.6')}); at anything else it fires on the IFT`;
   if (isMgOrdnance(def)) {
     const halved = mgHalvedFp(env, manner, mode, side, g.id, shot.helper ?? null);
     if (halved) return halved;
-  } else if (shot.helper !== undefined && !env.query('ordnance.twoSmc', { weapon: g.id }, false)) return 'Only a SMC\'s MG is fired by two SMC (SK1 4.1)';
+  } else if (shot.helper !== undefined && !env.query('ordnance.twoSmc', { weapon: g.id }, false)) return `Only a SMC's MG is fired by two SMC (${ruleRef(env, 'SK1 4.1', 'ASLRB A9.12')})`;
   if (shot.asHero && !env.query('ordnance.heroChoice', { weapon: g.id }, false)) return 'Only a hero possessing a mortar of 82mm or less chooses to fire it as a hero rather than as a light mortar (ASLRB A15.23, A21.13)';
   if (shot.at !== undefined) {
     const why = env.query('ordnance.atIllegal', { shot, side }, 'Fire traced to a hex corner is a full ASL rule (ASLRB C.5, A4.34)');
@@ -1083,7 +1083,7 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
     const why = env.query('ordnance.spotterIllegal', { shot, mode, side }, 'Spotted Fire is a full ASL rule (ASLRB C9.3)');
     if (why) return why;
   }
-  if (shot.helper !== undefined && shot.director === shot.helper) return `${shot.helper} fires the ${isMgOrdnance(def) ? 'MG' : what} and so cannot direct it (SK1 4.0)`;
+  if (shot.helper !== undefined && shot.director === shot.helper) return `${shot.helper} fires the ${isMgOrdnance(def) ? 'MG' : what} and so cannot direct it (${ruleRef(env, 'SK1 4.0', 'ASLRB A9.12')})`;
   // A mortar ≤ 82mm fired by a lone SMC as a light mortar is treated as a SW: no Covered Arc (ASLRB A21.13, C9.2).
   if (def.light || sc.asLightMortar) {
     // A SW has no Covered Arc (SK4 4.5).
@@ -1097,11 +1097,11 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
       if (isPinned(manner)) return 'A pinned Gun cannot change its Covered Arc';
       if (!pieceCovers(env, g.id, map.hex(sc.hex)!.cube, shot.ca, map.hex(aimHex)!.cube, aimHex)) return 'The target is outside the new Covered Arc';
     } else if (!pieceCovers(env, g.id, map.hex(sc.hex)!.cube, coveredArc(g), map.hex(aimHex)!.cube, aimHex)) {
-      return sc.range === 0 ? 'It entered this hex from outside the Covered Arc: turn the Gun to the hexside it came through first (SK4 3.2.4)' : 'The target is outside the Covered Arc (turn the Gun first)';
+      return sc.range === 0 ? `It entered this hex from outside the Covered Arc: turn the Gun to the hexside it came through first (${ruleRef(env, 'SK4 3.2.4', 'ASLRB C3.2, C3.21')})` : 'The target is outside the Covered Arc (turn the Gun first)';
     }
   }
   if (sc.def.minRange !== undefined && sc.range < sc.def.minRange) return 'Inside the minimum range';
-  if (sc.def.maxRange !== undefined && sc.range > sc.def.maxRange) return isMgOrdnance(sc.def) ? `A MG fires as ordnance only within its normal range (${sc.def.maxRange} hexes, SK4 4.1)` : 'Beyond the maximum range';
+  if (sc.def.maxRange !== undefined && sc.range > sc.def.maxRange) return isMgOrdnance(sc.def) ? `A MG fires as ordnance only within its normal range (${sc.def.maxRange} hexes, ${ruleRef(env, 'SK4 4.1', 'ASLRB A9.61')})` : sc.def.vehicle && sc.def.type === 'MG' ? `This MG MA's maximum range for To Hit purposes is ${sc.def.maxRange} hexes (ASLRB A9.61)` : 'Beyond the maximum range';
   // A LATW may Advancing Fire after moving (+2, chart case 12); a Gun or Mortar that moved may not.
   if (mode === 'advancing' && !isLatw(def) && !def.vehicle && env.query('fire.weaponMovedForAfph', { sw: g.id, holder: manner.id }, !!(g.tags[T.moved] || manner.tags[T.moved]))) return `A ${weaponName(def)} that moved cannot fire in the AFPh`;
   if (mode === 'advancing' && (g.tags[T2.manhandled] || manner.tags[T2.manhandled])) return 'A manhandled Gun cannot fire in the AFPh';
@@ -1170,9 +1170,9 @@ function ordnanceIllegal(env: QueryEnv, shot: OrdnanceShot, mode: FireMode, side
       case 'final':
         if (marker === 'first' && !fireMarker(g))
           return def.light
-            ? `The possessing unit is marked First Fire, and its ${what} with it: no more fire at full strength this Player Turn (SK4 3.3.3)`
+            ? `The possessing unit is marked First Fire, and its ${what} with it: no more fire at full strength this Player Turn (${ruleRef(env, 'SK4 3.3.3', 'ASLRB A8.1, A8.4')})`
             : env.query('ordnance.finalIntensiveAdjacent', sc, true)
-              ? 'The manning unit is marked First Fire: its Gun may fire only as Intensive Fire at an adjacent hex (SK4 3.3.3)'
+              ? `The manning unit is marked First Fire: its Gun may fire only as Intensive Fire at an adjacent hex (${ruleRef(env, 'SK4 3.3.3', 'ASLRB A8.41, C5.6')})`
               : 'The manning unit is marked First Fire: its Gun may fire only as Intensive Fire (ASLRB C2.241, C5.6)';
         if (marker) return 'The Gun has already fired this Player Turn';
         break;
@@ -1747,7 +1747,10 @@ function resolveHitBase(ctx: Ctx, sc: ShotCtx, h: HitInfo, targets: PieceId[], r
     ...hitLocs.filter((l) => l !== shot.target).map((loc) => ({ ch: false, units: shotTargets(ctx, side, loc, undefined, undefined, sc.loc ?? sc.hex, shot.targetType === 'ATT'), loc })),
   ].filter((g) => g.units.length > 0 || g.loc === shot.target);
   const planned = groups.flatMap((grp) => {
-    const column = ammoColumn(ctx, sc.def, ammo as Exclude<AmmoKind, 'SMOKE' | 'WP'>, shot.targetType as 'ITT' | 'ATT', grp.ch);
+    const printed = ammoColumn(ctx, sc.def, ammo as Exclude<AmmoKind, 'SMOKE' | 'WP'>, shot.targetType as 'ITT' | 'ATT', grp.ch);
+    // Full ASL: HE into Marsh is halved (ASLRB B16.31, C3.53); below the first IFT column it has no effect.
+    const he = printed === null || ammo !== 'HE' ? printed : ctx.query('fire.heFpInto', { target: grp.loc, fp: printed, kind: 'ordnance' }, printed);
+    const column = he === printed ? printed : iftColumn(ctx, he!);
     if (column === null) return [];
     const attack: FireAttackCtx = {
       mode,

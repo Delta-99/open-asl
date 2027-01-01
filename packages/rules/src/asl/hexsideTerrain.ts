@@ -10,6 +10,7 @@ import { T3, isImmobile, isWreck, moverDef } from '../sk3/status';
 import { movingVehicle, spendVehicle } from '../sk3/vehicleMove';
 import { reversing } from './reverse';
 import { hasSchuerzen, SZ_LOST, SZ_LOST_EVENT, type SzLostEvent } from './schuerzen';
+import { depressionExit } from './depressions';
 import { vbmOf } from './vbm';
 import { vehicleColumn } from './vehicleColumns';
 
@@ -38,12 +39,16 @@ import { vehicleColumn } from './vehicleColumns';
  *   from the crossing on: it is leaving its hex (C.8; D8.4 reads a vehicle as moving once it leaves its Bog hex).
  * - D4.31: "A vehicle immobilized or destroyed by a hit is left in the hex it was entering": a vehicle whose move ends while
  *   crossing (immobilized, destroyed, stopped by its crew's fate) is placed in the hex it was entering.
+ * - B20.46, D8.2, D4.3: a vehicle leaving a gully or stream for a higher hex crosses the same way (kind `depression`,
+ *   `asl/depressions.ts`): the uphill MP spent in the Depression hex, its Bog DR there when one is due, the DEFENDER's
+ *   Defensive First Fire (an AFV open to Underbelly Hits), then the entry for the rest of the cost.
  * Not here: walls and Vehicular Bypass (D2.3 along or round a wall hexside, the D4.3 CAFP exception): a VBM step to a new hex
- * across a printed hexside is refused (`move.bypassIllegal`), and a step out of Bypass across one too. Gullies, streams and
- * fords (B19, B20) are no terrain of the engine: the D4.3 gully/stream exit waits for them.
+ * across a printed hexside is refused (`move.bypassIllegal`), and a step out of Bypass across one too. Fords (B20.8) come
+ * only by SSR, and no scenario has one.
  */
 
-export type HexsideKind = 'wall' | 'hedge' | 'bocage';
+/** `depression`: a vehicle leaving a gully or stream for a higher hex (ASLRB B20.46, D8.2, D4.3; `asl/depressions.ts`). */
+export type HexsideKind = 'wall' | 'hedge' | 'bocage' | 'depression';
 export const CROSSING_EXT = 'asl.crossing';
 export const CROSS_EVENT = 'asl.crossing.cross';
 export const CROSS_BOG_EVENT = 'asl.crossing.bog';
@@ -114,11 +119,15 @@ export function infantryCrossingMf(env: QueryEnv, from: HexId, to: HexId): numbe
 /** What crossing the hexside from `from` to `to` asks of a vehicle: the MP and a Bog DR, or why it may not; null when nothing is crossed. */
 export type VehicleCrossing = { kind: HexsideKind; mp: number; bog: boolean } | { kind: HexsideKind; refusal: string };
 
-const KIND_NAME: Record<HexsideKind, string> = { wall: 'wall', hedge: 'hedge', bocage: 'bocage' };
+const KIND_NAME: Record<HexsideKind, string> = { wall: 'wall', hedge: 'hedge', bocage: 'bocage', depression: 'Depression' };
 
 export function vehicleCrossing(env: QueryEnv, p: Piece, from: HexId, to: HexId): VehicleCrossing | null {
   const kind = hexsideKindBetween(env, from, to);
-  if (!kind) return null;
+  if (!kind) {
+    // Out of a gully or stream up its bank: the uphill MP and any Bog DR in the Depression hex (B20.46, D8.2).
+    const x = depressionExit(env, p, from, to);
+    return x ? { kind: 'depression', ...x } : null;
+  }
   // Through the road's gap the wall is not crossed (B9.4; D4.3 "not via a road").
   if (statics(env).map.roadHexside?.(from, to)) return null;
   const d = moverDef(env, p);
@@ -161,7 +170,8 @@ function crossingMp(env: QueryEnv, ms: MoveState, to: HexId): number {
   const p = env.state.pieces[ms.units[0]!];
   if (!p || vbmOf(env.state, p)) return 0;
   const x = vehicleCrossing(env, p, ms.hex, to);
-  return x && 'mp' in x ? x.mp : 0;
+  // Leaving a Depression, the hexside's MP are the uphill MP the entry already counts.
+  return x && 'mp' in x && x.kind !== 'depression' ? x.mp : 0;
 }
 
 /** The Bog DR of a crossing (B9.4, B9.54, D8.21): true when it bogs, the vehicle then in the hex it tried to leave. */

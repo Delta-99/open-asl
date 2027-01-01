@@ -6,7 +6,7 @@ import { slow } from '../../../testing/slow';
 import { turnBoundaryCheck } from './randomPlayChecks';
 
 /*
- * T19 Full ASL Test Bed: Demolition (ASLRB A23.6, A23.7) and its fixtures, built as the app builds them, on board u: each
+ * TB19 Full ASL Test Bed: Demolition (ASLRB A23.6, A23.7) and its fixtures, built as the app builds them, on board u: each
  * position has the adjacency, LOS and levels its flow needs, and offers what the fixture is about; two of them are played on
  * into the next Player Turns (the Thrown DC and the Set DC), every boundary checked for leftover tags.
  */
@@ -61,7 +61,7 @@ function walk(b: Bed, units: PieceId[], path: string[]) {
   }
 }
 
-describe('T19: the test bed', () => {
+describe('TB19: the test bed', () => {
   it('T5\'s forces with a DC for throwers of each size on both sides, the Russians\' Set DC by special rule, EC Moderate; its fixtures', () => {
     const units = (side: string) => SC.forces.filter((f) => f.side === side).flatMap((f) => f.units.flatMap((u) => [u.def, ...(u.withSw ?? [])]));
     expect(units('ge')).toEqual(expect.arrayContaining(['ge.838', 'ge.DC', 'ge.467', 'ge.247h', 'ge.pzivf2', 'ge.psw2341']));
@@ -74,7 +74,7 @@ describe('T19: the test bed', () => {
   });
 });
 
-describe('T19 setup: a hidden Set DC tells the Germans nothing (A23.72, A12.3)', () => {
+describe('TB19 setup: a hidden Set DC tells the Germans nothing (A23.72, A12.3)', () => {
   /** The Russian setup decision, with `placements` Set first (their Location and detonator varied), then the setup confirmed. */
   const setUp = (placements: (dcs: PieceId[], units: PieceId[]) => { dc: PieceId; loc: string; detonator: PieceId; hidden: true }[]) => {
     const g = newGame(SC, 'fixture-test');
@@ -107,7 +107,7 @@ describe('T19 setup: a hidden Set DC tells the Germans nothing (A23.72, A12.3)',
   });
 });
 
-describe('T19 fixtures', () => {
+describe('TB19 fixtures', () => {
   it('dc-throw: two throwers in the Q3 orchard beside the fortified P3, each with its X#; P3 level 1 refused, a level up (A23.6, A23.2)', () => {
     const b = build('dc-throw');
     expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual(['PFPh', 2, 'ge']);
@@ -231,12 +231,12 @@ describe('T19 fixtures', () => {
   });
 });
 
-describe('T19 across turns: a Thrown DC and a Set DC, then the next Player Turns', () => {
+describe('TB19 across turns: a Thrown DC and a Set DC, then the next Player Turns', () => {
   it(
     'the thrower is marked and may move and fire at its next Player Turn; a DC Set by the 4-4-7 waits for a subsequent Player Turn and its setter is free again',
     () => {
       const b = build('dc-throw');
-      const check = turnBoundaryCheck('T19 dc-throw');
+      const check = turnBoundaryCheck('TB19 dc-throw');
       const g467 = unit(b.s, 'ge', 'ge.467', 4);
       const dc = dcOf(b.s, g467);
       const ev = act(b, { type: 'fire', decl: { units: [], sw: [dc], target: 'uP3', dcThrow: g467 } });
@@ -256,7 +256,7 @@ describe('T19 across turns: a Thrown DC and a Set DC, then the next Player Turns
       }
 
       const s = build('dc-set');
-      const scheck = turnBoundaryCheck('T19 dc-set');
+      const scheck = turnBoundaryCheck('TB19 dc-set');
       const [setter, l91] = [unit(s.s, 'ru', 'ru.447', 4), unit(s.s, 'ru', 'ru.L91')];
       const sdc = dcOf(s.s, setter);
       act(s, { type: 'move.setDc', dc: sdc, setter, leader: l91 });

@@ -17,7 +17,7 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /*
- * Weighted random play of vehicular Overrun (ASLRB D7) on the Overrun test bed (T29O: tanks, a halftrack and a flame tank
+ * Weighted random play of vehicular Overrun (ASLRB D7) on the Overrun test bed (TB29O: tanks, a halftrack and a flame tank
  * against Russians in foxholes, one hidden, and a 45L AT Gun) and the Transports test bed (T30: armored halftracks with
  * Passengers, Carriers and a Crocodile): Overruns declared with the entry and after it, OVR Prevention shots (C5.64), and
  * the Reaction window after each Overrun (D7.2-D7.23: CC Reaction Fire, Non-CC Reaction Fire, mandatory FPF Reaction Fire).
@@ -27,7 +27,7 @@ const TAGS = [OVR_USED, NO_FIRE, CC_RF];
 
 describe('vehicular Overrun in weighted random play', () => {
   it(
-    'T29O and T30: Overruns, OVR Prevention and Reaction Fire, with clean turn boundaries',
+    'TB29O and TB30: Overruns, OVR Prevention and Reaction Fire, with clean turn boundaries',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string) => (counts[k] = (counts[k] ?? 0) + 1);

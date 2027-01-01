@@ -1,4 +1,5 @@
 import { replayStoredMatch, runtimes } from './lib/recordingRuntime';
+import { replayFromCheckpoint } from './lib/checkpointStore';
 import { activeRuntimeId } from './lib/runtimeRelease';
 import { randomUUID } from 'node:crypto';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
@@ -84,8 +85,9 @@ export const createMatch = onCall(REPLAYS, async (req) => {
   const auth = requireMember(req);
   const { uid } = auth;
   const mode = req.data?.mode;
-  const { scenario, balance, versionHash } = prepareScenario(req.data?.scenarioId, req.data?.balance);
-  const ruleset = requireRuleset(auth, scenario, req.data?.rulesetId);
+  const { scenario, balance, versionHash } = prepareScenario(req.data?.scenarioId, req.data?.balance, undefined, { fresh: true });
+  // The ruleset's own gate (Full ASL is closed to players), whatever the mode.
+  requireRuleset(auth, scenario, req.data?.rulesetId);
   // A hotseat game is its owner's: the one account seated proves ownership for the table.
   await requireOwnership(scenario, uid);
   if (mode !== 'hotseat' && mode !== 'online' && mode !== 'computer') throw new HttpsError('invalid-argument', 'Unknown game mode.');
@@ -105,8 +107,7 @@ export const createMatch = onCall(REPLAYS, async (req) => {
       // The player picks their side; the computer takes the other, where it can play it. Like a
       // hotseat game it is recorded by its owner's browser and never occupies the vs-human slot.
       const side = requireSideChoice(scenario, req.data?.side);
-      // The computer plays only the Starter Kit until Chapter A is done.
-      if (ruleset !== 'starter-kit') throw new HttpsError('failed-precondition', `${COMPUTER_NAME} cannot play Full ASL yet.`);
+      // Either ruleset: the scenario's COMPUTER_OPPONENTS entry decides.
       const ai = side === RANDOM_SIDE ? undefined : otherSide(scenario, side);
       if (!ai || !(COMPUTER_OPPONENTS[scenario.id] ?? []).includes(ai)) throw new HttpsError('failed-precondition', `${COMPUTER_NAME} cannot play that side of this scenario yet.`);
       const seats = { [side]: seat(uid, me.data), [ai]: { uid: COMPUTER_UID, displayName: COMPUTER_NAME } };
@@ -193,7 +194,7 @@ async function playedHalfway(ref: DocumentReference<MatchDoc>, match: MatchDoc):
   try {
     const actions = recorded.docs.map((d) => decodeRecordedAction(d.data() as MatchActionDoc));
     const seed = await seedOf(ref, match);
-    const { state } = match.recording ? await replayStoredMatch(match, seed, actions) : replay(scenario, seed, actions);
+    const { state } = match.recording ? await replayFromCheckpoint(ref, match, seed, actions) : replay(scenario, seed, actions);
     return reachedOfficialProgress({ turn: state.turn, attacker: state.attacker }, scenario);
   } catch {
     return false;
@@ -306,9 +307,10 @@ export const leaveMatch = onCall(REPLAYS, async (req) => {
  * server; the result the engine reaches is the one that counts. A computer game is only marked
  * finished: it awards no experience, rating, record or medals.
  */
-// A long recording takes a minute or more to replay (1,500 actions of a PTO scenario: 50 s on a fast desktop): a whole
-// vCPU (1 GiB alone gets about half of one) and room beyond the 60 s default.
-export const completeHotseatMatch = onCall({ timeoutSeconds: 300, memory: '1GiB', cpu: 1 }, async (req) => {
+// A long recording takes minutes to replay (a 2,900-action Full ASL game: about 2 min on one vCPU of a 2.8 GHz server,
+// peak ~350 MiB): a whole vCPU (1 GiB alone gets about half of one) and room beyond the 60 s default, kept at the
+// callable's 540 s so a slower host still finishes.
+export const completeHotseatMatch = onCall({ timeoutSeconds: 540, memory: '1GiB', cpu: 1 }, async (req) => {
   const { uid } = requireMember(req);
   const ref = matchRef(requireString(req.data?.matchId, 'matchId'));
   const match = (await ref.get()).data();

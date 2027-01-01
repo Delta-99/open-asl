@@ -1,6 +1,6 @@
 import type { Action, Ctx, GameState, HexId, Piece, PieceId, QueryEnv, RuleModule, SideId } from '@asl/engine';
 import { Layer } from '@asl/engine';
-import { adjacentLocs, hexOfLoc, isGroundLoc, locId, locOf, parseLoc, type LocId } from '../common/location';
+import { adjacentLocs, hexOfLoc, isGroundLoc, locId, locOf, locationsOf, parseLoc, type LocId } from '../common/location';
 import { byId, otherSide, statics, swHeldBy } from '../common/pieces';
 import { cornerHexes } from '../common/hexCorners';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
@@ -17,7 +17,7 @@ import { blazeAt } from './fire';
 import { fortifiedEntryBarred } from './fortified';
 import { MASSACRE_EVENT, massacreConsequences, massacreTargets, type MassacreEvent } from './guards';
 import { battleHarden, isBerserk } from './heatOfBattle';
-import { plan as bypassPlan } from './bypass';
+import { bypassable, plan as bypassPlan } from './bypass';
 import { wireKnownTo } from './wire';
 
 /** Why a berserk unit with no Known enemy to charge Battle Hardens instead (A15.45, A15.44); its question says so too. */
@@ -143,23 +143,46 @@ export function chargeGoals(env: QueryEnv, side: SideId, target: LocId): LocId[]
 }
 
 /**
- * The MF the search counts for the step from `from` into `to` (Infinity where the charge may not go). `loose`: as if the
- * terrain A15.45 names did not bar the way (a Blaze), for its "alternate route" comparison.
+ * What the search needs to know of the step from `from` into the Location `to`, whatever the target: the conditions
+ * that bar it, in the order they are checked, and its MF (asked of the move only when none bars it). `routeCost`
+ * turns it into the MF counted for a charge at a given target.
  */
-function edgeCost(env: QueryEnv, units: PieceId[], side: SideId, from: LocId, to: LocId, target: LocId, goals: LocId[], base: MoveState | undefined, loose: boolean): number {
-  const map = statics(env).map;
-  const hex = hexOfLoc(to);
-  if (!map.hex(hex) || map.offboardHex(hex) || !inPlay(env, hex)) return Infinity;
+interface LocStep {
+  from: LocId;
+  to: LocId;
+  /** Off the map or out of play. */
+  out: boolean;
+  /** A Blaze (A15.45, B25.4). */
+  blaze: boolean;
+  /** Holds a Known enemy unit. */
+  enemy: boolean;
+  /** A pillbox Location holding a Known enemy unit (B30.44). */
+  pbEnemy: boolean;
+  /** Known Wire, counted 1 MF (A15.431). */
+  wire: boolean;
+  /** The move's own MF for the step (Infinity where it may not be taken): asked once, when first needed. */
+  mf?: number;
+}
+
+/**
+ * The MF the search counts for a step (Infinity where the charge may not go). `loose`: as if the terrain A15.45 names did
+ * not bar the way (a Blaze), for its "alternate route" comparison.
+ */
+function routeCost(env: QueryEnv, g: RouteGraph, s: LocStep, target: LocId, goals: LocId[], loose: boolean): number {
+  if (s.out) return Infinity;
   // A15.45: "nor a Blaze" (B25.4: no entry).
-  if (!loose && blazeAt(env, to)) return Infinity;
+  if (!loose && s.blaze) return Infinity;
   // Entering a Known enemy's Location ends the charge there: only the target's.
-  if (to !== target && knownEnemyAt(env, to, side).length) return Infinity;
-  if (to === target && goals.length > 1 && !!fortifiedEntryBarred(env, target, side, [hexOfLoc(from)], true)) return Infinity;
-  if (parseLoc(to).sub === 'pb' && knownEnemyAt(env, to, side).length) return Infinity;
+  if (s.to !== target && s.enemy) return Infinity;
+  if (s.to === target && goals.length > 1 && !!fortifiedEntryBarred(env, target, g.side, [hexOfLoc(s.from)], true)) return Infinity;
+  if (s.pbEnemy) return Infinity;
   // "counting Wire as 1 MF for purposes of this calculation only" (A15.431).
-  if (isGroundLoc(to) && wireKnownTo(env, hex, side)) return 1;
-  const c = env.query('move.stepCost', { ms: standing(env, units, from, base), to }, 1);
-  return Number.isFinite(c) && c >= 0 ? c : Infinity;
+  if (s.wire) return 1;
+  if (s.mf === undefined) {
+    const c = env.query('move.stepCost', { ms: standing(env, g.units, s.from, g.base), to: s.to }, 1);
+    s.mf = Number.isFinite(c) && c >= 0 ? c : Infinity;
+  }
+  return s.mf;
 }
 
 /** A position of the route search: a Location, or a Bypass position (A4.3) in the Location of the hex bypassed. */
@@ -183,30 +206,85 @@ function moverAt(env: QueryEnv, units: PieceId[], node: RouteNode, base?: MoveSt
   return { ...s, allowance: Object.fromEntries(units.map((u) => [u, 99])), spent: Object.fromEntries(units.map((u) => [u, 0])), ...(node.pos ? { bypass: node.pos } : {}) };
 }
 
-/** The positions one step from `node`: ADJACENT Locations, and in full ASL Bypass of a hex next to it or further round (A4.3). */
-function edgesFrom(env: QueryEnv, units: PieceId[], side: SideId, node: RouteNode, target: LocId, goals: LocId[], base: MoveState | undefined, loose: boolean): { to: RouteNode; cost: number; step: string }[] {
-  const out: { to: RouteNode; cost: number; step: string }[] = [];
+/** A step of the search: into a Location (its MF counted per target by `routeCost`), or with a fixed MF. */
+type RouteEdge = { to: RouteNode; step: string } & ({ loc: LocStep } | { cost: number });
+
+/**
+ * The steps out of each position for one stack in one state (and, while it moves, one MoveState), worked out once and
+ * shared by every search from that state: the charge asks for routes to several targets, with and without a Blaze in the
+ * way (A15.45), and each legal step is checked against them.
+ */
+interface RouteGraph {
+  units: PieceId[];
+  side: SideId;
+  base: MoveState | undefined;
+  /** Location steps by `from>to`: a Bypass position steps out into a hex at its corner as its hex's ground Location does. */
+  steps: Map<string, LocStep>;
+  /** The steps out of each position, by its key. */
+  out: Map<string, RouteEdge[]>;
+}
+const NO_BASE = {};
+const graphCache = new WeakMap<GameState, Map<string, WeakMap<object, RouteGraph>>>();
+function routeGraph(env: QueryEnv, units: PieceId[], base: MoveState | undefined): RouteGraph {
+  let byUnits = graphCache.get(env.state);
+  if (!byUnits) graphCache.set(env.state, (byUnits = new Map()));
+  // In the order given: the step costs are asked of a stack of these units in this order.
+  const uk = units.join(',');
+  let byBase = byUnits.get(uk);
+  if (!byBase) byUnits.set(uk, (byBase = new WeakMap()));
+  let g = byBase.get(base ?? NO_BASE);
+  if (!g) byBase.set(base ?? NO_BASE, (g = { units, side: sideOf(env, units), base, steps: new Map(), out: new Map() }));
+  return g;
+}
+
+function locStep(env: QueryEnv, g: RouteGraph, from: LocId, to: LocId): LocStep {
+  const k = `${from}>${to}`;
+  let s = g.steps.get(k);
+  if (s) return s;
   const map = statics(env).map;
-  const push = (to: RouteNode, cost: number, step: string) => {
+  const hex = hexOfLoc(to);
+  const out = !map.hex(hex) || !!map.offboardHex(hex) || !inPlay(env, hex);
+  const enemy = !out && knownEnemyAt(env, to, g.side).length > 0;
+  s = {
+    from,
+    to,
+    out,
+    blaze: !out && !!blazeAt(env, to),
+    enemy,
+    pbEnemy: enemy && parseLoc(to).sub === 'pb',
+    wire: !out && isGroundLoc(to) && !!wireKnownTo(env, hex, g.side),
+  };
+  g.steps.set(k, s);
+  return s;
+}
+
+/** The steps from `node`: into ADJACENT Locations, and in full ASL Bypass of a hex next to it or further round (A4.3). */
+function edgesFrom(env: QueryEnv, g: RouteGraph, node: RouteNode): RouteEdge[] {
+  const known = g.out.get(node.key);
+  if (known) return known;
+  const out: RouteEdge[] = [];
+  const map = statics(env).map;
+  const fixed = (to: RouteNode, cost: number, step: string) => {
     if (Number.isFinite(cost) && cost >= 0) out.push({ to, cost, step });
   };
   if (!node.pos) {
-    for (const to of adjacentLocs(env, node.loc)) push(locNode(to), edgeCost(env, units, side, node.loc, to, target, goals, base, loose), chargeStepKey(to));
+    for (const to of adjacentLocs(env, node.loc)) out.push({ to: locNode(to), loc: locStep(env, g, node.loc, to), step: chargeStepKey(to) });
   } else {
     // From Bypass: into the obstacle (its whole cost, A4.3), or out into a hex at its corner (A4.31).
     const hex = node.pos.hex;
-    const mover = moverAt(env, units, node, base);
-    push(locNode(hex), env.query('move.stepCost', { ms: mover, to: hex }, terrainOf(env, hex).mf), chargeStepKey(hex));
-    for (const x of cornerHexes(map, hex, node.pos.at)) if (map.hex(x)) push(locNode(x), edgeCost(env, units, side, hex, x, target, goals, base, loose), chargeStepKey(x));
+    const mover = moverAt(env, g.units, node, g.base);
+    fixed(locNode(hex), env.query('move.stepCost', { ms: mover, to: hex }, terrainOf(env, hex).mf), chargeStepKey(hex));
+    for (const x of cornerHexes(map, hex, node.pos.at)) if (map.hex(x)) out.push({ to: locNode(x), loc: locStep(env, g, hex, x), step: chargeStepKey(x) });
   }
   if (isGroundLoc(node.loc)) {
-    const mover = moverAt(env, units, node, base);
+    const mover = moverAt(env, g.units, node, g.base);
     for (const a of env.query('move.bypassSteps', { ms: mover }, [])) {
       const p = bypassPlan(env, mover, hexOfLoc(a.to), a.bypass);
       if (typeof p === 'string') continue;
-      push(bypassNode(p.pos), p.cost, chargeStepKey(a.to, a.bypass));
+      fixed(bypassNode(p.pos), p.cost, chargeStepKey(a.to, a.bypass));
     }
   }
+  g.out.set(node.key, out);
   return out;
 }
 
@@ -218,9 +296,150 @@ interface RouteSearch {
 }
 const routeCache = new WeakMap<GameState, Map<string, RouteSearch>>();
 
+/** A binary heap of search positions, least first by `f`, then by key; each entry also carries its MF so far. */
+class RouteHeap {
+  private f: number[] = [];
+  private g: number[] = [];
+  private k: string[] = [];
+  get size() {
+    return this.k.length;
+  }
+  private less(i: number, j: number) {
+    return this.f[i]! < this.f[j]! || (this.f[i] === this.f[j] && this.k[i]! < this.k[j]!);
+  }
+  private swap(i: number, j: number) {
+    [this.f[i], this.f[j]] = [this.f[j]!, this.f[i]!];
+    [this.g[i], this.g[j]] = [this.g[j]!, this.g[i]!];
+    [this.k[i], this.k[j]] = [this.k[j]!, this.k[i]!];
+  }
+  push(f: number, key: string, g = f) {
+    this.f.push(f);
+    this.g.push(g);
+    this.k.push(key);
+    for (let i = this.k.length - 1; i > 0; ) {
+      const p = (i - 1) >> 1;
+      if (!this.less(i, p)) break;
+      this.swap(i, p);
+      i = p;
+    }
+  }
+  /** The least entry: its `f`, key and MF so far. */
+  pop(): [number, string, number] {
+    const top: [number, string, number] = [this.f[0]!, this.k[0]!, this.g[0]!];
+    const f = this.f.pop()!;
+    const g = this.g.pop()!;
+    const k = this.k.pop()!;
+    if (this.k.length) {
+      this.f[0] = f;
+      this.g[0] = g;
+      this.k[0] = k;
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < this.k.length && this.less(l, m)) m = l;
+        if (r < this.k.length && this.less(r, m)) m = r;
+        if (m === i) break;
+        this.swap(i, m);
+        i = m;
+      }
+    }
+    return top;
+  }
+}
+
 /**
- * The shortest routes in MF (A15.431, "including the use of Bypass") from `start` to the end of a charge at `target`: a
- * Dijkstra over Locations and Bypass positions with the move's own costs, cached per state.
+ * The Locations each Location is entered from (`'loc.adjacent'` turned round), for every Location of the map and every one
+ * ADJACENT to those (a sewer's, a cave's): per state, for the bound below.
+ */
+interface ReverseAdjacency {
+  from: Map<LocId, LocId[]>;
+  /** Adds `loc` and every Location reached from it by ADJACENT steps. */
+  add(loc: LocId): void;
+}
+const reverseCache = new WeakMap<GameState, ReverseAdjacency>();
+function reverseAdjacency(env: QueryEnv): ReverseAdjacency {
+  const hit = reverseCache.get(env.state);
+  if (hit) return hit;
+  const from = new Map<LocId, LocId[]>();
+  const known = new Set<LocId>();
+  const add = (first: LocId) => {
+    if (known.has(first)) return;
+    known.add(first);
+    const queue = [first];
+    while (queue.length) {
+      const u = queue.pop()!;
+      for (const v of adjacentLocs(env, u)) {
+        const into = from.get(v);
+        if (into) into.push(u);
+        else from.set(v, [u]);
+        if (!known.has(v)) {
+          known.add(v);
+          queue.push(v);
+        }
+      }
+    }
+  };
+  for (const h of statics(env).map.hexes()) for (const l of [h.id, ...locationsOf(env, h.id)]) add(l);
+  const r = { from, add };
+  reverseCache.set(env.state, r);
+  return r;
+}
+
+/** The Location that stands for a position in the bound below: a Bypass position counts as its hex's ground Location. */
+const boundLoc = (node: RouteNode): LocId => (node.pos ? node.pos.hex : node.loc);
+
+/**
+ * A lower bound on the MF from a Location to the end of a charge at `target`: the least MF over a looser map in which every
+ * step into a Location costs what the search counts for it, a Bypass position counts as its hex's ground Location, and
+ * from a ground Location (or Bypass) every hex next to it that can be bypassed can also be reached for 1 MF (a step into
+ * Bypass of another hex costs at least its Open Ground rate, 1 MF: A4.3). Every step of the search costs at least what
+ * this map makes it cost, so the bound never overstates and the search, led by it (A*), settles the same routes as one
+ * led by MF alone. Worked out from the target outwards as far as it is asked.
+ */
+function routeBound(env: QueryEnv, g: RouteGraph, target: LocId, goals: LocId[], loose: boolean): (loc: LocId) => number {
+  const map = statics(env).map;
+  const rev = reverseAdjacency(env);
+  const dist = new Map<LocId, number>();
+  const settled = new Set<LocId>();
+  const open = new RouteHeap();
+  for (const goal of goals) {
+    dist.set(goal, 0);
+    open.push(0, goal);
+  }
+  // The MF counted for a step, as the search counts it; a step the move cannot even price is bounded by nothing.
+  const cost = (u: LocId, v: LocId) => {
+    try {
+      return routeCost(env, g, locStep(env, g, u, v), target, goals, loose);
+    } catch {
+      return 0;
+    }
+  };
+  const relax = (u: LocId, d: number) => {
+    if (d > ROUTE_CAP || settled.has(u) || d >= (dist.get(u) ?? Infinity)) return;
+    dist.set(u, d);
+    open.push(d, u);
+  };
+  return (loc) => {
+    while (!settled.has(loc) && open.size) {
+      const [d, v] = open.pop();
+      if (settled.has(v) || dist.get(v) !== d) continue;
+      settled.add(v);
+      for (const u of rev.from.get(v) ?? []) relax(u, d + cost(u, v));
+      if (isGroundLoc(v) && map.hex(v)) {
+        const hop = bypassable(env, v);
+        for (const a of map.neighbors(v)) relax(a, d + (hop ? Math.min(1, cost(a, v)) : cost(a, v)));
+      }
+    }
+    return settled.has(loc) ? dist.get(loc)! : Infinity;
+  };
+}
+
+/**
+ * The shortest routes in MF (A15.431, "including the use of Bypass") from `start` to the end of a charge at `target`, over
+ * Locations and Bypass positions with the move's own costs, cached per state. The steps out of each position are worked
+ * out once per state (`routeGraph`); the search is led by `routeBound` (A*), and should a step ever cost less than that
+ * bound allows it is searched again by MF alone (Dijkstra).
  */
 function searchRoute(env: QueryEnv, units: PieceId[], start: RouteNode, target: LocId, base?: MoveState, loose = false): RouteSearch {
   const key = `${[...units].sort().join(',')}|${start.key}|${target}|${loose ? 'loose' : ''}`;
@@ -228,58 +447,94 @@ function searchRoute(env: QueryEnv, units: PieceId[], start: RouteNode, target: 
   if (!cache) routeCache.set(env.state, (cache = new Map()));
   const hit = cache.get(key);
   if (hit) return hit;
-  const side = sideOf(env, units);
-  const goals = chargeGoals(env, side, target);
-  const result = ((): RouteSearch => {
-    if (!start.pos && goals.includes(start.loc)) return { best: 0, first: new Set() };
-    const dist = new Map<string, number>([[start.key, 0]]);
-    const nodes = new Map<string, RouteNode>([[start.key, start]]);
-    const preds = new Map<string, { from: string; step: string }[]>();
-    const open = new Set<string>([start.key]);
-    const done = new Set<string>();
-    let best = Infinity;
-    const ends: string[] = [];
-    while (open.size) {
-      let v: string | null = null;
-      for (const x of open) if (v === null || dist.get(x)! < dist.get(v)! || (dist.get(x) === dist.get(v) && x < v)) v = x;
-      const d = dist.get(v!)!;
-      if (d > best || d > ROUTE_CAP) break;
-      open.delete(v!);
-      done.add(v!);
-      const node = nodes.get(v!)!;
-      if (!node.pos && goals.includes(node.loc)) {
-        best = d;
-        ends.push(v!);
-        continue;
-      }
-      for (const e of edgesFrom(env, units, side, node, target, goals, base, loose)) {
-        const nd = d + e.cost;
-        const cur = dist.get(e.to.key) ?? Infinity;
-        if (nd < cur && !done.has(e.to.key)) {
-          dist.set(e.to.key, nd);
-          nodes.set(e.to.key, e.to);
-          preds.set(e.to.key, [{ from: v!, step: e.step }]);
-          open.add(e.to.key);
-        } else if (nd === cur) preds.get(e.to.key)!.push({ from: v!, step: e.step });
-      }
-    }
-    const first = new Set<string>();
-    const seen = new Set<string>(ends);
-    const stack = [...ends];
-    while (stack.length) {
-      for (const p of preds.get(stack.pop()!) ?? []) {
-        if (p.from === start.key) first.add(p.step);
-        if (!seen.has(p.from)) {
-          seen.add(p.from);
-          stack.push(p.from);
-        }
-      }
-    }
-    return { best, first };
-  })();
+  const g = routeGraph(env, units, base);
+  const goals = chargeGoals(env, g.side, target);
+  let result: RouteSearch;
+  if (!start.pos && goals.includes(start.loc)) result = { best: 0, first: new Set() };
+  else {
+    reverseAdjacency(env).add(boundLoc(start));
+    result = routesBy(env, g, start, target, goals, loose, routeBound(env, g, target, goals, loose)) ?? routesBy(env, g, start, target, goals, loose, null)!;
+  }
   cache.set(key, result);
   return result;
 }
+
+/**
+ * The search itself, led by `bound` (A*: positions settled least MF-plus-bound first; with none, by MF alone): null if a
+ * step is found to cost less than the bound allows.
+ */
+function routesBy(env: QueryEnv, g: RouteGraph, start: RouteNode, target: LocId, goals: LocId[], loose: boolean, bound: ((loc: LocId) => number) | null): RouteSearch | null {
+  const h = (node: RouteNode) => (bound ? bound(boundLoc(node)) : 0);
+  const dist = new Map<string, number>([[start.key, 0]]);
+  const nodes = new Map<string, RouteNode>([[start.key, start]]);
+  const preds = new Map<string, { from: string; step: string }[]>();
+  const open = new RouteHeap();
+  const h0 = h(start);
+  if (Number.isFinite(h0)) open.push(h0, start.key, 0);
+  const done = new Set<string>();
+  let best = Infinity;
+  const ends: string[] = [];
+  while (open.size) {
+    const [f, v, d] = open.pop();
+    // A position put in again at less MF: this entry is spent.
+    if (done.has(v) || dist.get(v) !== d) continue;
+    if (f > best || f > ROUTE_CAP) break;
+    done.add(v);
+    const node = nodes.get(v)!;
+    if (!node.pos && goals.includes(node.loc)) {
+      best = d;
+      ends.push(v);
+      continue;
+    }
+    const hv = h(node);
+    for (const e of edgesFrom(env, g, node)) {
+      const cost = 'loc' in e ? routeCost(env, g, e.loc, target, goals, loose) : e.cost;
+      if (!Number.isFinite(cost)) continue;
+      // A step into Bypass of a hex the bound holds no Bypass of, or one that costs less than it allows: the bound is
+      // wrong here, so the search goes by MF alone.
+      if (bound && e.to.pos && e.to.pos.hex !== (node.pos?.hex ?? node.loc) && !bypassable(env, e.to.pos.hex)) return null;
+      const he = h(e.to);
+      if (!Number.isFinite(he)) continue;
+      if (hv > cost + he) return null;
+      const nd = d + cost;
+      const cur = dist.get(e.to.key) ?? Infinity;
+      if (nd < cur && !done.has(e.to.key)) {
+        dist.set(e.to.key, nd);
+        nodes.set(e.to.key, e.to);
+        preds.set(e.to.key, [{ from: v, step: e.step }]);
+        open.push(nd + he, e.to.key, nd);
+      } else if (nd === cur) preds.get(e.to.key)!.push({ from: v, step: e.step });
+    }
+  }
+  const first = new Set<string>();
+  const seen = new Set<string>(ends);
+  const stack = [...ends];
+  while (stack.length) {
+    for (const p of preds.get(stack.pop()!) ?? []) {
+      if (p.from === start.key) first.add(p.step);
+      if (!seen.has(p.from)) {
+        seen.add(p.from);
+        stack.push(p.from);
+      }
+    }
+  }
+  return { best, first };
+}
+/** For tests: the route search, its positions and the stack it is searched for. */
+export const chargeRouteInternals = {
+  searchRoute,
+  /** The same search by MF alone (Dijkstra), as it falls back to. */
+  searchByMf: (env: QueryEnv, units: PieceId[], start: RouteNode, target: LocId, base?: MoveState, loose = false): RouteSearch => {
+    const g = routeGraph(env, units, base);
+    const goals = chargeGoals(env, g.side, target);
+    return !start.pos && goals.includes(start.loc) ? { best: 0, first: new Set() } : routesBy(env, g, start, target, goals, loose, null)!;
+  },
+  locNode,
+  bypassNode,
+  standing,
+  moverAt,
+  ROUTE_CAP,
+};
 
 // ---------------------------------------------------------------------------------------------------- the target
 
@@ -301,11 +556,20 @@ export function chargeTargetsAt(env: QueryEnv, units: PieceId[], from: LocId, pr
   const byDist = new Map<number, LocId[]>();
   for (const l of seen) byDist.set(hexDist(env, from, l), [...(byDist.get(hexDist(env, from, l)) ?? []), l]);
   const mf = (t: LocId, loose = false) => searchRoute(env, units, start, t, base, loose).best;
-  const groups = [...byDist.keys()].sort((a, b) => a - b).map((d) => byDist.get(d)!.filter((t) => Number.isFinite(mf(t))));
-  const i = groups.findIndex((g) => g.length > 0);
-  let cand: LocId[] = i < 0 ? [] : groups[i]!;
-  if (i >= 0 && cand.every((t) => mf(t, true) < mf(t))) {
-    const next = groups.slice(i + 1).find((g) => g.length > 0);
+  // The distance groups nearest first, each reduced to the targets a route reaches, searched only as far as they are
+  // needed: a route search to an unreachable target runs to the cap over most of the map.
+  const dists = [...byDist.keys()].sort((a, b) => a - b);
+  const reachable = (from: number): { at: number; group: LocId[] } | null => {
+    for (let at = from; at < dists.length; at++) {
+      const group = byDist.get(dists[at]!)!.filter((t) => Number.isFinite(mf(t)));
+      if (group.length) return { at, group };
+    }
+    return null;
+  };
+  const first = reachable(0);
+  let cand: LocId[] = first?.group ?? [];
+  if (first && cand.every((t) => mf(t, true) < mf(t))) {
+    const next = reachable(first.at + 1)?.group;
     if (next && Math.min(...cand.map((t) => mf(t))) >= Math.min(...next.map((t) => mf(t)))) cand = next;
   }
   if (!prev?.length) return cand;
@@ -773,6 +1037,27 @@ export const aslChargeModule: RuleModule = {
       apply: (v, { ms, to }, env) => v ?? routeRefusal(env, ms, to),
     });
     r.contribute({ id: 'asl.charge.end', query: 'move.endIllegal', ref: 'ASLRB A15.431', layer: 900, apply: (v, { ms }, env) => v ?? chargeEndIllegal(env, ms) });
+    // A4.32 bars only a voluntary end in Bypass. A charging stack "must use the remainder of its MPh to charge" by the
+    // shortest route (A15.431): in Bypass with no route step it can pay for, its move ends there involuntarily, as a
+    // stranded unit's does (A4.33). `chargeEndIllegal` asks the Bypass rules, which ask this query again: the inner call
+    // answers as if not charging.
+    let chargeBypassOpen = false;
+    r.contribute({
+      id: 'asl.charge.bypassEnd',
+      query: 'bypass.mayEndIn',
+      ref: 'ASLRB A15.431, A4.32, A4.33',
+      apply(v, { ms }, env) {
+        if (v || chargeBypassOpen || !ms.bypass) return v;
+        const c = chargeOf(env, ms);
+        if (!c || !c.targets.length) return v;
+        chargeBypassOpen = true;
+        try {
+          return !chargeEndIllegal(env, ms);
+        } finally {
+          chargeBypassOpen = false;
+        }
+      },
+    });
     r.contribute({
       id: 'asl.charge.stop',
       query: 'move.stopIllegal',

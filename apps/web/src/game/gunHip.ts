@@ -1,5 +1,5 @@
 import type { HexId, PieceId, QueryEnv } from '@asl/engine';
-import { gunCrewRefusal, gunHipIllegal } from '@asl/rules';
+import { gunCrewRefusal, gunHipIllegal, statics } from '@asl/rules';
 
 /**
  * The Guns being set up that set up hidden (SK4 6.3–6.4, see example p. 22): each placed Gun that may use HIP where it stands, unless the
@@ -25,10 +25,11 @@ export function setupHidden(units: PieceId[], hideable: (id: PieceId) => boolean
  * Whether a placed Gun may set up hidden where it stands, for its setup wheel entry: null if it may; the reason for a greyed
  * entry (full ASL, ASLRB A12.34: out of Concealment Terrain in the LOS of an enemy unit, or a crew holding a SW as the
  * setup assigns them); undefined where HIP is not on offer at all (a paved road, a special rule), which shows no entry.
- * Starter Kit requires a crew (SK4 6.3–6.4, see example p. 22).
+ * Starter Kit requires a crew (SK4 6.3–6.4, see example p. 22). A Gun set up offboard (a reinforcement group placed
+ * along its entry edge) is not on the map, where HIP is taken (A12.34): no entry.
  */
 export function gunHipRefusal(env: QueryEnv, gun: PieceId, hex: HexId | undefined, assigned: Record<PieceId, PieceId>, fullAsl: boolean): string | null | undefined {
-  if (!hex) return undefined;
+  if (!hex || !statics(env).map.hex(hex)) return undefined;
   const why = fullAsl ? gunHipIllegal(env, gun, hex, assigned) : gunCrewRefusal(env, gun, assigned[gun]);
   if (env.query('hip.allowed', { gun, hex, holder: assigned[gun] }, false)) return why;
   return why ?? undefined;

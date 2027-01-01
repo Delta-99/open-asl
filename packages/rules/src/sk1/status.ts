@@ -548,12 +548,19 @@ export const sideNationalities = (env: QueryEnv, side: SideId): string[] => {
 };
 
 /**
+ * A weapon whose owner's side fields no units of the counter's nationality (SK1 5.5). Needs only state and statics, so the
+ * board can draw a captured Gun's badge without a rules engine.
+ */
+export function capturedByNationality(env: Pick<QueryEnv, 'state' | 'statics'>, swPiece: Piece): boolean {
+  return !sideNationalities(env as QueryEnv, swPiece.side).includes(defOf(env as QueryEnv, swPiece).nationality);
+}
+
+/**
  * A weapon is captured when its owner's side fields no units of the counter's nationality (SK1 5.5), unless the side uses
- * it as its own (`sw.usedAsOwn`).
+ * it as its own (`sw.usedAsOwn`: a Lend-Lease or scrounged MG, A25.35, D6.631, D10.52).
  */
 export function isCaptured(env: QueryEnv, swPiece: Piece): boolean {
-  const d = defOf(env, swPiece);
-  return !sideNationalities(env, swPiece.side).includes(d.nationality) && !env.query('sw.usedAsOwn', { sw: swPiece.id }, false);
+  return capturedByNationality(env, swPiece) && !env.query('sw.usedAsOwn', { sw: swPiece.id }, false);
 }
 
 /** A DRM modifier as shown to players: the contribution id and its label (e.g. "+4 Desperation Morale"). */

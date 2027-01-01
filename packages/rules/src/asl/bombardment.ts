@@ -23,6 +23,8 @@ import { eliminatePillbox } from './pillboxes';
 import { rubbleAt, rubbleLocation } from './rubble';
 import { placeShellhole, shellholeIllegal } from './shellholes';
 
+import { isFactoryHex } from './factory';
+
 /*
  * Bombardment (ASLRB C1.8–C1.823), invoked only by SSR (or DYO purchase): "the artillery softening-up process conducted
  * prior to a set-piece attack".
@@ -40,7 +42,7 @@ import { placeShellhole, shellholeIllegal } from './shellholes';
  *   (Q&A to C1.81: a hex with a building, bridge or Fortification takes its MC whether occupied or not).
  * - **Effects**, hex by hex in this order (C1.822: terrain "before any of its occupants"; C1.821: a vehicle "before its
  *   occupants"; the rest is the owner's to order, Q&A to C1.82):
- *   1. Terrain (C1.822): each building hex a NMC, wooden 8, stone 9, +1 when Completely Fortified (no Factory is in play);
+ *   1. Terrain (C1.822): each building hex a NMC, wooden 8, stone 9, +1 when Completely Fortified, never a Factory;
  *      failed by k: k levels from the top rubbled (occupants of a rubbled level eliminated, Falling Rubble, B24.12). A
  *      pillbox NMC, brown 10, grey 11: failed, it is destroyed with everything in it (as a rubbled level's occupants;
  *      `eliminatePillbox`, as B30.92). Wire, roadblock and every minefield counter ML 9, eliminated on failure; a hidden
@@ -244,6 +246,8 @@ export function bombardTemDrm(env: QueryEnv, loc: LocId, unit?: Piece): CheckDrm
     const tem = env.query('hex.tem', { hex: loc }, 0);
     if (tem > 0) out.push({ id: 'bombard.tem', drm: -tem, label: `-${tem} TEM (Bombardment, ASLRB C1.82)` });
   }
+  // C1.82: "A -2 DRM applies if in Marsh."
+  if (t.id === 'marsh') out.push({ id: 'bombard.marsh', drm: -2, label: '-2 Marsh (Bombardment, ASLRB C1.82)' });
   if (isFortified(env, loc)) {
     const d: CheckDrm = { id: 'bombard.fortified', drm: -1, label: '-1 Fortified Location (Bombardment, ASLRB B23.9, C1.82)' };
     if (!fortifiedRevealed(env, loc)) d.secret = (ctx) => revealFortified(ctx, loc, 'fire');
@@ -285,7 +289,7 @@ function buildingNmc(ctx: Ctx, hex: HexId): boolean {
   if (!h?.terrain.startsWith('building') || rb?.from === 0) return false;
   const base = h.terrain === 'building-wood' ? 8 : 9;
   // "Completely Fortified building hexes [EXC: Factory] may increase their Morale Level by one": every Location fortified.
-  const complete = levels.every((l) => isFortified(ctx, l));
+  const complete = !isFactoryHex(ctx, hex) && levels.every((l) => isFortified(ctx, l));
   const shown = complete && levels.every((l) => fortifiedRevealed(ctx, l));
   const roll = ctx.roll(`Bombardment NMC for the building in ${hex} (ASLRB C1.822)`, 2);
   const dice = roll.dice as [number, number];

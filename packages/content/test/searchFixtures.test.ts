@@ -5,7 +5,7 @@ import { ASL_TESTBED_SEARCH_SCENARIO, fixtureActions, fixturesFor, hexesWhere, n
 import { slow } from '../../../testing/slow';
 
 /*
- * T16 Full ASL Test Bed: Search (ASLRB A12.152-A12.154) and its fixtures, built as the app builds them; the A12.153 and
+ * TB16 Full ASL Test Bed: Search (ASLRB A12.152-A12.154) and its fixtures, built as the app builds them; the A12.153 and
  * A26.15 examples as written, on the I3-I5 Two Story House of board u.
  */
 type Bed = { engine: Engine; s: GameState };
@@ -51,7 +51,7 @@ function search(b: Bed, hex: string): LoggedEvent[] {
   return [...act(b, { type: 'move.search' })];
 }
 
-describe('T16 Full ASL Test Bed: Search', () => {
+describe('TB16 Full ASL Test Bed: Search', () => {
   it('T15\'s forces with two HIP squad-equivalents, one Fortified Location, mines with a Dummy, Wire, Booby Traps on board u, broken units in I4; every Russian setup hex within reach of red terrain', () => {
     const sc = ASL_TESTBED_SEARCH_SCENARIO;
     const ssr = Object.fromEntries(sc.ssr.map((r) => [r.module, r.params as Record<string, unknown>]));

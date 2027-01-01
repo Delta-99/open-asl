@@ -26,7 +26,7 @@ export function NamedCounterPortrait({ src, size = 36, alt = '', name, back = fa
 }) {
   const img = <img src={src} alt={alt} width={size} height={size} draggable={false} />;
   if (!name) return img;
-  const placement = leaderNamePlacement(back);
+  const placement = leaderNamePlacement(back, name);
   return (
     <span style={{ position: 'relative', display: 'inline-flex', flex: 'none', width: size, height: size }}>
       {img}

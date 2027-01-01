@@ -15,7 +15,7 @@ describe('Voluntary Break, Disruption, Fanaticism and Ammunition Shortage in ran
    * of Fanatic units, Original 12s under the shortage and the underscored 8-3-8's split; every offered action must be
    * accepted and every Player Turn boundary clean (no Voluntary Break step outlives its RtPh, no Disrupted unit unbroken).
    */
-  it('T10: weighted random play breaks voluntarily, Disrupts, surrenders, checks Fanatic units and Replaces under the shortage', () => {
+  it('TB10: weighted random play breaks voluntarily, Disrupts, surrenders, checks Fanatic units and Replaces under the shortage', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const chainEnd = new Set(['ru.426', 'ru.226h', 'ru.L61']);
@@ -82,7 +82,7 @@ describe('Rout by Location and the designated destination in random play (ASLRB 
    * routs up or down the stairs and Low Crawls; every offered action must be accepted and every Player Turn boundary
    * clean (no rout record outlives its RtPh).
    */
-  it('T1: weighted random play designates, re-figures, routs up the stairs and Low Crawls; every Player Turn boundary is clean', () => {
+  it('TB1: weighted random play designates, re-figures, routs up the stairs and Low Crawls; every Player Turn boundary is clean', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const weigh = weightedPicker((a, _legal, state, engine) => {

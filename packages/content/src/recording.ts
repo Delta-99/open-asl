@@ -80,20 +80,52 @@ function validateRecording(recording: VersionedRecording, registry: RecordingReg
   }
 }
 
-/** Replay uses the runtime that accepted each move, including its original legality checks. */
-export function reconstructRecording(recording: VersionedRecording, registry: RecordingRegistry, onStep?: (step: RecordingStep) => void) {
+/**
+ * A position part-way through a recording to replay on from: the state after its first `actionIndex` actions, under
+ * the runtime that accepted the last of them. The engine keeps nothing between actions that the state does not hold
+ * (the dice stream is `state.rng`), so replaying on from it reaches the same states and events as replaying from the
+ * start. The caller vouches for the state (a server checks its own stored copy before trusting it).
+ */
+export interface RecordingResume {
+  actionIndex: number;
+  runtimeId: string;
+  state: GameState;
+}
+
+/** Index of the segment whose runtime accepted the action at `actionIndex`. */
+function segmentAt(recording: VersionedRecording, actionIndex: number): number {
+  let index = 0;
+  while (recording.segments[index + 1] && recording.segments[index + 1]!.start <= actionIndex) index++;
+  return index;
+}
+
+/**
+ * Replay uses the runtime that accepted each move, including its original legality checks. With `from`, the replay
+ * begins at that position instead of the scenario's start: `onStep` sees only the actions after it, and `initial` is
+ * still the game as the scenario sets it up.
+ */
+export function reconstructRecording(recording: VersionedRecording, registry: RecordingRegistry, onStep?: (step: RecordingStep) => void, from?: RecordingResume) {
   validateRecording(recording, registry);
   let segmentIndex = 0;
   let runtimeId = recording.initialRuntimeId;
   const initial = registry.runtime(runtimeId).create(recording.scenario, recording.seed);
   let { engine, state } = initial;
+  let begin = 0;
   const first = recording.segments[0]!;
-  if (first.runtimeId !== runtimeId) {
+  if (from && from.actionIndex > 0) {
+    if (!Number.isSafeInteger(from.actionIndex) || from.actionIndex > recording.actions.length) throw new Error('Resume point outside the recording');
+    segmentIndex = segmentAt(recording, from.actionIndex - 1);
+    runtimeId = recording.segments[segmentIndex]!.runtimeId;
+    if (from.runtimeId !== runtimeId) throw new Error(`Resume point recorded under another runtime: ${from.runtimeId}`);
+    engine = runtimeId === recording.initialRuntimeId ? initial.engine : registry.runtime(runtimeId).create(recording.scenario, recording.seed).engine;
+    state = from.state;
+    begin = from.actionIndex;
+  } else if (first.runtimeId !== runtimeId) {
     state = registry.migrate(first.migrationId, runtimeId, first.runtimeId, state);
     runtimeId = first.runtimeId;
     engine = registry.runtime(runtimeId).create(recording.scenario, recording.seed).engine;
   } else if (first.migrationId) throw new Error('Unexpected initial migration');
-  for (let actionIndex = 0; actionIndex < recording.actions.length; actionIndex++) {
+  for (let actionIndex = begin; actionIndex < recording.actions.length; actionIndex++) {
     const nextSegment = recording.segments[segmentIndex + 1];
     if (nextSegment?.start === actionIndex) {
       state = registry.migrate(nextSegment.migrationId, runtimeId, nextSegment.runtimeId, state);

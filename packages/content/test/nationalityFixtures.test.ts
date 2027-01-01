@@ -94,7 +94,7 @@ function until(b: Bed, phase: string, turn: number, attacker: string, check?: (s
   expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual([phase, turn, attacker]);
 }
 
-describe('T21 Full ASL Test Bed: Russians (ASLRB A25.11, A25.2-A25.234)', () => {
+describe('TB21 Full ASL Test Bed: Russians (ASLRB A25.11, A25.2-A25.234)', () => {
   const SC = ASL_TESTBED_RUSSIANS_SCENARIO;
   const units = (side: string) => SC.forces.filter((f) => f.side === side).flatMap((f) => f.units.flatMap((u) => Array.from({ length: u.count }, () => u.def)));
 
@@ -250,7 +250,7 @@ describe('T21 Full ASL Test Bed: Russians (ASLRB A25.11, A25.2-A25.234)', () => 
       for (const seed of ['h1', 'h2', 'h3']) {
         const b = build(SC, 'hw-impulses', seed);
         expect(humanWaveState(env(b))?.target).toBe('uQ7');
-        const check = turnBoundaryCheck(`T21 hw-impulses ${seed}`);
+        const check = turnBoundaryCheck(`TB21 hw-impulses ${seed}`);
         until(b, 'RPh', 1, 'ge', (s, ev) => {
           check(s, ev);
           for (const x of ev) if (x.type === 'asl.humanWave.step' && (x.payload as { forced?: boolean }).forced) forced++;
@@ -382,7 +382,7 @@ describe('T21 Full ASL Test Bed: Russians (ASLRB A25.11, A25.2-A25.234)', () => 
   });
 });
 
-describe('T22 Full ASL Test Bed: British and Italians (ASLRB A25.43, A25.44, A25.6-A25.64, A25.9)', () => {
+describe('TB22 Full ASL Test Bed: British and Italians (ASLRB A25.43, A25.44, A25.6-A25.64, A25.9)', () => {
   const SC = ASL_TESTBED_COMMONWEALTH_SCENARIO;
 
   it('fields Gurkha 4-5-7s, ANZAC 4-4-7s, a Green 4-3-6 and Greeks (minorNation greek) against an all-Italian OB', () => {
@@ -453,7 +453,7 @@ describe('T22 Full ASL Test Bed: British and Italians (ASLRB A25.43, A25.44, A25
   });
 });
 
-describe('T23 Full ASL Test Bed: Late War (ASLRB A25.01, A25.1-A25.13, A25.31, A25.9)', () => {
+describe('TB23 Full ASL Test Bed: Late War (ASLRB A25.01, A25.1-A25.13, A25.31, A25.9)', () => {
   const SC = ASL_TESTBED_LATE_WAR_SCENARIO;
 
   it('lw-ss-elr: the Late War SS progression, never underscored; the Volksgrenadiers Fanatic and Replaced by a 4-3-6; the Americans see O7 (A25.111, A25.13)', () => {

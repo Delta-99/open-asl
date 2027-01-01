@@ -3,7 +3,7 @@ import { heightOf, roadblockObstacles, statics } from '@asl/rules';
 import { ASL_TESTBED_SCENARIO, FixtureBuilder, fixtureActions, newGame } from '../src';
 
 /*
- * The roadblock on the T1 test bed's O9–P8 road hexside against the board's own LOS data (ASLRB B29.2, B9.2, A6.21): a
+ * The roadblock on the TB1 test bed's O9–P8 road hexside against the board's own LOS data (ASLRB B29.2, B9.2, A6.21): a
  * same-level thread across the hexside is blocked at the bar where the terrain alone leaves it open, a thread from either
  * of its own hexes never is, and the Starter Kit (which passes no hexside obstacles) traces exactly as before.
  */

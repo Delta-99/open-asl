@@ -167,6 +167,14 @@ export interface RuleBuilder {
   /** Register a hook run after every resolved action (see `AfterActionDef`). */
   afterAction(def: AfterActionDef): void;
   redact(def: RedactorDef): void;
+  /**
+   * Declare a query a pure function of the state, the statics and its context: every contribution to it, from any module,
+   * reads nothing else (no module-level variable set while an action resolves). The engine may then keep its answers per
+   * state (`Engine.env`), for a context and a base of plain data; an answer of plain data (no class instance, Set or Map)
+   * is handed to each caller as a fresh copy, so it must not be compared by identity with anything but the base.
+   * `shared`: the answer is frozen and the same one handed to every caller instead (a long list no caller changes).
+   */
+  pure(query: QueryName, opts?: { shared?: boolean }): void;
   /** Remove anything previously registered with this id (action type, contribution, trigger, ...). */
   disable(id: string): void;
 }
@@ -189,6 +197,9 @@ export interface Ruleset {
   afterActions: AfterActionDef[];
   procedures: Map<string, ProcedureFn>;
   redactors: RedactorDef[];
+  /** The queries declared pure (`RuleBuilder.pure`), and of those the ones whose answer is shared, frozen. */
+  pureQueries?: ReadonlySet<string>;
+  sharedQueries?: ReadonlySet<string>;
 }
 
 export function buildRuleset(id: string, modules: RuleModule[]): Ruleset {
@@ -204,6 +215,8 @@ export function buildRuleset(id: string, modules: RuleModule[]): Ruleset {
   let afterActions: AfterActionDef[] = [];
   let redactors: RedactorDef[] = [];
   const installed = new Set<string>();
+  const pureQueries = new Set<string>();
+  const sharedQueries = new Set<string>();
   const procedures = new Map<string, ProcedureFn>();
 
   const owner = new Map<string, string>();
@@ -274,6 +287,10 @@ export function buildRuleset(id: string, modules: RuleModule[]): Ruleset {
         claim(def.id, mod.id, 'redactor');
         redactors.push(def);
       },
+      pure(query, opts) {
+        pureQueries.add(query);
+        if (opts?.shared) sharedQueries.add(query);
+      },
       disable(itemId) {
         let found = false;
         const drop = <T>(list: T[], key: (t: T) => string) =>
@@ -331,5 +348,7 @@ export function buildRuleset(id: string, modules: RuleModule[]): Ruleset {
     afterActions: [...afterActions].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0)),
     procedures,
     redactors,
+    pureQueries,
+    sharedQueries,
   };
 }

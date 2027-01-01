@@ -179,13 +179,18 @@ function ovrMgs(env: QueryEnv, v: Piece): PieceId[] {
     .filter((w) => {
       const mg = vehicleMgOf(env, w.id);
       if (!mg || mg.kind === 'rmg' || isVehicleFtPiece(env, w) || malfOrDisabled(w)) return false;
+      // Nor a "VCA ≤ level NA" CMG (Q&A to U.S. Vehicle Note V).
+      if (mg.kind === 'cmg' && vehicle(env, v)?.vcaLevelNa) return false;
       return !vehicleMgUnavailable(env, w.id);
     })
     .map((w) => w.id)
     .sort();
 }
-/** Whether the MA's IFE adds to the OVR (ASLRB D7.11 "all manned and functioning MG/IFE armament"). */
-const ovrIfe = (env: QueryEnv, v: Piece): number => (maFunctioning(env, v) ? (vehicle(env, v)?.ma?.ife ?? 0) : 0);
+/**
+ * Whether the MA's IFE adds to the OVR (ASLRB D7.11 "all manned and functioning MG/IFE armament"); not a MA that may not
+ * fire within the VCA at its own level (Q&A to U.S. Vehicle Note V: "Can such a weapon ... attack in OVR? A. No.").
+ */
+const ovrIfe = (env: QueryEnv, v: Piece): number => (maFunctioning(env, v) && !vehicle(env, v)?.vcaLevelNa ? (vehicle(env, v)?.ma?.ife ?? 0) : 0);
 /** The vehicle's functioning FT, if any. */
 function ovrFt(env: QueryEnv, v: Piece): Piece | undefined {
   if (!crewCanAct(v)) return undefined;
@@ -319,7 +324,7 @@ export function vehicleOvrIllegal(env: QueryEnv, ms: MoveState, to: LocId, decl:
   if (bff) return bff;
   const bad = declIllegal(env, v, to, decl);
   if (bad) return bad;
-  if (isMinimumMoveInto(env, ms as MoveState & { vehicle: VehicleMoveState }, hexOfLoc(to))) return 'A Minimum Move spends all its MP: no MP is left for an Overrun (ASLRB D2.15, D7.1)';
+  if (isMinimumMoveInto(env, ms as MoveState & { vehicle: VehicleMoveState }, to)) return 'A Minimum Move spends all its MP: no MP is left for an Overrun (ASLRB D2.15, D7.1)';
   const cost = env.query('move.stepCost', { ms, to, ovr: true, ...(bypass ? { bypass } : {}) }, 0);
   const left = moveInternals.remaining(ms, v.id);
   if (cost > left) return `Not enough MP: the entry and the Overrun's ${ovrMp(env, v)} MP (¼ of ${vehicle(env, v)!.mp}, FRU) cost ${cost}, ${left} left (ASLRB D7.1, D7.14)`;

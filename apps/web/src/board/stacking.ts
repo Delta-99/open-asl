@@ -19,10 +19,10 @@ export function personnelStack(env: QueryEnv, people: Piece[], selected?: Readon
     const standIns = mine.filter((p) => p.defId === UNKNOWN_DEF_ID && p.tags[UNINSPECTED] !== true);
     const known = mine.filter((p) => p.defId !== UNKNOWN_DEF_ID);
     const under = (p: Piece) => p.tags['concealed'] === true || p.tags['hip'] === true;
-    const isVehicle = (p: Piece) => !!vehicleDef(env as never, p);
+    const isVehicle = (p: Piece) => !!vehicleDef(env, p);
     const wrecks = known.filter((p) => isVehicle(p) && p.tags['wreck']).sort(byId);
     const vehicles = known.filter((p) => isVehicle(p) && !p.tags['wreck']).sort((a, b) => Number(!!selected?.has(a.id)) - Number(!!selected?.has(b.id)) || byId(a, b));
-    const infantry = stackOrder(env as never, known.filter((p) => !isVehicle(p)));
+    const infantry = stackOrder(env, known.filter((p) => !isVehicle(p)));
     return [
       ...uninspected,
       ...wrecks,

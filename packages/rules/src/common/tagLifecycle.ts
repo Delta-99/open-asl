@@ -18,12 +18,32 @@ export type TagLifecycle = 'playerTurn' | 'lasting' | 'cgDate';
 export const TAG_LIFECYCLE: Record<string, TagLifecycle> = {
   // The tags of the historical modules installed with this build (their own rules).
   ...MODULE_TAG_LIFECYCLE,
+  /** Full ASL (asl/nightPlay): a Scenario Defender's unit on a No Move counter at night (ASLRB E1.21); off when it gains Freedom of Movement, for good. */
+  noMove: 'lasting',
+  /** Full ASL (asl/nightCloaking): a unit beneath a Cloaking counter (ASLRB E1.4); off when the counter is removed or lost (E1.422, E1.43). */
+  cloaked: 'lasting',
+  /** Full ASL (asl/nightCloaking): the "?" that is a Cloaking counter (ASLRB E1.4); off with the counter, or when it is removed (E1.422). */
+  cloak: 'lasting',
+  /** Full ASL (asl/convoy): the Convoy a vehicle set up/entered in (ASLRB E11.1); set at setup, never removed: E11.3 holds after it leaves. */
+  convoy: 'lasting',
+  /** Full ASL (asl/pregameTc): a unit broken by a pre-game TC (SSR), no DM DRM in its rally; off as its side's first RPh ends. */
+  pregameTc: 'lasting',
+  /** Full ASL (asl/fanatic): Fanatic while in the SSR's hexes (ASLRB A10.8 by SSR); set and cleared as the unit moves. */
+  fanaticHere: 'lasting',
+  /** A unit's place in its entry queue's column (sk1/scenario `setQueue`, SSR "enter in the order set"); kept as it enters. */
+  queuePos: 'lasting',
+  /** A unit joining any one of several groups (sk1/scenario `SETUP_WITH`, a balance Hero): the setup step it waits for; off as it is placed. */
+  setupWith: 'lasting',
+  /** Full ASL (asl/factory): a vehicle that entered a Factory other than by a friendly Vehicular-Sized Entrance (ASLRB B23.742); off when it leaves the Factory. */
+  factoryEntered: 'lasting',
   // SK1 (sk1/status T)
   broken: 'lasting',
   /** Full ASL (asl/vehicleBlaze): a vehicle caught in a terrain Blaze, keyed by the phase it was caught in (ASLRB B25.4); off when it is no longer in a Blaze, eliminated at its side's next MPh end. */
   inBlaze: 'lasting',
   /** Full ASL (asl/armoredAssault): Infantry that moved with an AFV in Armored Assault, the AFV's id; its +1 while it stays Stopped with them (ASLRB D9.31). */
   armoredAssaulted: 'playerTurn',
+  /** Full ASL (asl/dash): a unit that Dashed this Player Turn, not "moved" for an aircraft's Sighting TC (ASLRB E7.3); off as the next Player Turn begins. */
+  dashed: 'playerTurn',
   pinned: 'playerTurn',
   cx: 'lasting',
   cxPrev: 'playerTurn',
@@ -121,6 +141,8 @@ export const TAG_LIFECYCLE: Record<string, TagLifecycle> = {
   repairedOnce: 'lasting',
   recoveredPhase: 'lasting',
   advancedInto: 'playerTurn',
+  /** Full ASL (asl/crest): the hex and hexside a unit advanced across into a hex holding enemy Crest status units (ASLRB B20.94); off as the next Player Turn begins. */
+  crestEntry: 'playerTurn',
   advanced: 'playerTurn',
   stackedOn: 'lasting',
   portaged: 'playerTurn',
@@ -243,6 +265,10 @@ export const TAG_LIFECYCLE: Record<string, TagLifecycle> = {
   /** The phase a vehicle changed CE/BU in, once per phase (SK4 3.7; ASLRB D5.33); cleared when the next Player Turn begins. */
   ceChanged: 'playerTurn',
   smokeUsed: 'playerTurn',
+  /** Full ASL (asl/vehicleNotes): its once-per-scenario smoke dischargers have been used (Russian Vehicle Note J). */
+  sdSpent: 'lasting',
+  /** Full ASL (asl/footUnbog): Infantry assisted its unbogging (Vehicle Note L); spent by its next Bog Removal DR, else off at the MPh's end. */
+  footUnbog: 'playerTurn',
   maDisabled: 'lasting',
   lowAmmo: 'lasting',
   bff: 'playerTurn',

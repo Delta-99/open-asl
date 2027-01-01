@@ -264,6 +264,8 @@ function targetKind(env: QueryEnv, p: Piece): 'unit' | 'crew' | 'vehicle' | null
     return isPersonnelDef(d) && !!v && v.loc.kind === 'hex' && !isHidden(v) && !isWreck(v) && (isUnarmoredDef(defOf(env, v)) || prcVulnerable(env, p.id)) ? 'unit' : null;
   }
   if (p.loc.kind !== 'hex') return null;
+  // "units in subterranean ... Locations" (A14.22): a sewer (B8.2).
+  if (p.loc.sub === 'sewer') return null;
   if (isPersonnelDef(d)) return 'unit';
   // "AFV with no Vulnerable PRC" are no target; a CE crew is, and so is the crew of a Partially Armored AFV, CE or not ("Enemy
   // PRC are Vulnerable to Sniper attack if they are CE and/or occupy a Partially Armored AFV", A14.22).
@@ -511,9 +513,18 @@ function announceNone(ctx: Ctx, side: SideId, hexes: HexId[]) {
 }
 
 /** A14.2: an effective Sniper dr not forfeited. The Random Location DR, the move, then the target hex. */
-export function sniperAttack(ctx: Ctx, a: { side: SideId; dr: number }) {
+export function sniperAttack(ctx: Ctx, a: { side: SideId; dr: number; loc?: LocId }) {
   const from = sniperHex(ctx, a.side);
   if (!from) return;
+  // E1.76: the automatic attack on a captured MG's Location: the target in that Location as A14.2 chooses it (the Sniper's
+  // pick, else Random Selection), the counter staying where it is; nobody eligible left there, no attack.
+  if (a.loc) {
+    const hex = hexOfLoc(a.loc);
+    if (locationTargets(ctx, a.side, a.loc).length) return selectIn(ctx, { side: a.side, dr: a.dr, hex }, a.loc);
+    ctx.emit(SNIPER_NO_TARGET_EVENT, { side: a.side, hex });
+    ctx.proc<SniperDoneFn>(SNIPER_DONE)(ctx, { side: a.side, dr: a.dr, loc: null });
+    return;
+  }
   const map = statics(ctx).map;
   const roll = ctx.roll('Random Location DR', 2);
   const [white, coloured] = roll.dice as [number, number];

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { fixturesFor, isTraining, optionOff, optionalRulesOf, ownershipProduct } from '@asl/content';
+import { fixturesFor, isTraining, optionChosen, optionOff, optionOn, optionalRulesOf, ownershipProduct } from '@asl/content';
 import { scenarioRuleset, type ScenarioDef } from '@asl/rules';
 import { COMPUTER_AVAILABLE, COMPUTER_OPPONENTS, RANDOM_SIDE, rankFor, type Competition, type MatchMode, type MatchVisibility, type Pace } from '@asl/platform';
 import { useMember } from '../auth/AuthProvider';
@@ -57,8 +57,8 @@ export function DeployPanel({ scenario, challengeUid, initialSide, vsComputer = 
   const owned = useEntitlement(product);
 
   const rulesetId = scenarioRuleset(scenario);
-  // The computer plays only the Starter Kit until Chapter A is done: the Full ASL lobby does not offer it.
-  const offerComputer = COMPUTER_AVAILABLE && rulesetId === 'starter-kit';
+  // The computer is offered wherever it plays a side of this scenario, in either ruleset's lobby.
+  const offerComputer = COMPUTER_AVAILABLE && (COMPUTER_OPPONENTS[scenario.id]?.length ?? 0) > 0;
   const sideName = (id: string) => scenario.sides.find((s) => s.side === id)?.name ?? id;
   const badge = (id: string) => <SideBadge scenario={scenario} side={id} />;
   const otherSide = (id: string) => scenario.sides.find((s) => s.side !== id)?.side ?? '';
@@ -130,9 +130,13 @@ export function DeployPanel({ scenario, challengeUid, initialSide, vsComputer = 
       <h3>{t('lobby.deployPanel.optionalRules')}</h3>
       {/* ASLRB A.4: optional rules are agreed on before play; the card prints them, so they are on unless left out here. */}
       {optionalRulesOf(scenario).map((o) => <label key={o.id} className="switch">
-        <input type="checkbox" disabled={busy} checked={!balance.includes(optionOff(o.id))} onChange={(e) => setBalance(e.target.checked ? balance.filter((x) => x !== optionOff(o.id)) : [...balance, optionOff(o.id)])} />
+        <input type="checkbox" disabled={busy} checked={optionChosen(o, balance)} onChange={(e) => {
+          // A rule the card prints is on unless left out; one it leaves to agreement is off unless turned on.
+          const token = o.defaultOff ? optionOn(o.id) : optionOff(o.id);
+          setBalance(e.target.checked === !!o.defaultOff ? [...balance.filter((x) => x !== token), token] : balance.filter((x) => x !== token));
+        }} />
         <span className="knob" />
-        <span><b>{o.label}</b> ({o.ref}): {optionalRuleText(o.id)}</span>
+        <span><b>{o.label}</b> ({o.ref}): {optionalRuleText(o.id) || scenario.ssr.find((r) => r.module === o.id)?.text}</span>
       </label>)}
     </div>}
 

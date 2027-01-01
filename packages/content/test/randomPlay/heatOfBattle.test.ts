@@ -39,7 +39,7 @@ describe('Heat of Battle in random play (ASLRB A15.1, A15.21, A15.3, A15.4, A15.
    * action must be accepted, every game must end with a result, and every Player Turn boundary must be clean.
    */
   it(
-    'T13: weighted random play rolls Heat of Battle, creates heroes, Battle Hardens (accepted and refused) and goes berserk',
+    'TB13: weighted random play rolls Heat of Battle, creates heroes, Battle Hardens (accepted and refused) and goes berserk',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
@@ -123,7 +123,7 @@ describe('Heat of Battle in random play (ASLRB A15.1, A15.21, A15.3, A15.4, A15.
       ];
       for (const [n, seed, fixture] of runs) {
         const scenario = withoutSnipers(scenarioById('asl-testbed-hob')!);
-        const check = turnBoundaryCheck(`T13 run ${n}${fixture ? ` ${fixture}` : ''}`);
+        const check = turnBoundaryCheck(`TB13 run ${n}${fixture ? ` ${fixture}` : ''}`);
         // A run that breaks is recorded and the others still played, so the counts are printed with the failures.
         let played: ReturnType<typeof playRandom>;
         try {
@@ -182,16 +182,16 @@ describe('Heat of Battle in random play (ASLRB A15.1, A15.21, A15.3, A15.4, A15.
           });
         } catch (e) {
           failures.push(
-            `T13 run ${n}${fixture ? ` ${fixture}` : ''} (seed ${seed}): ${(e as Error).message.split('\n')[0]}`,
+            `TB13 run ${n}${fixture ? ` ${fixture}` : ''} (seed ${seed}): ${(e as Error).message.split('\n')[0]}`,
           );
           continue;
         }
         if (!played.state.result)
-          failures.push(`T13 run ${n} reached no result in ${played.steps} steps`);
+          failures.push(`TB13 run ${n} reached no result in ${played.steps} steps`);
         bump('games');
       }
       (globalThis as { console?: { log(s: string): void } }).console?.log(
-        `T13 weighted run: ${JSON.stringify(counts)}`,
+        `TB13 weighted run: ${JSON.stringify(counts)}`,
       );
       expect(failures).toEqual([]);
       for (const k of ['hob', 'heroCreated', 'hardenAccepted', 'hardenRefused', 'berserk', 'berserkInCc', 'lcMorale8', 'lcMorale8Decided'])

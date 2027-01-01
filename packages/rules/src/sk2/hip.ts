@@ -315,11 +315,7 @@ export const hipModule: RuleModule = {
       // The MF are spent in the hex the stack was in; it may be fired on there (FFMO/FFNAM apply) and its move is over.
       moveInternals.spendInPlace(ctx, ms, cost, { halted: true });
       moveInternals.afterMfExpenditure(ctx);
-      const after = moveState(ctx);
-      if (after && ctx.state.decisions[ctx.state.decisions.length - 1]?.kind !== 'firstFire') {
-        moveInternals.finishStack(ctx);
-        moveInternals.reAskMover(ctx);
-      }
+      moveInternals.endHaltedUnlessAsked(ctx);
     });
 
     // ---------------------------------------------------------------- RtPh and APh

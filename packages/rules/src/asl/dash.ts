@@ -6,7 +6,7 @@ import { PHASE_DECISION } from '../common/turn';
 import { firerLos, partLoc, type FireAttackCtx, type FirePart } from '../sk1/fire';
 import { knownEnemyOccupantsAt } from '../sk1/known';
 import { MOVE_BYPASS, MOVE_ENTERED, moveInternals, moveState, type MoveBypassFn, type MoveEnteredFn, type MoveState } from '../sk1/movement';
-import { mmc, pieceOf, smc } from '../sk1/status';
+import { mmc, pieceOf, setTags, smc } from '../sk1/status';
 import { inPlay, isRoadHex } from '../sk1/terrain';
 import { shotContext, type ShotCtx } from '../sk2/ordnance';
 import { cornerHexes } from '../common/hexCorners';
@@ -288,6 +288,11 @@ export function dashShot(env: QueryEnv, sc: ShotCtx): NonNullable<MoveState['das
 }
 
 export const DASH_EVENT = 'asl.move.dash';
+/**
+ * A unit that Dashed this Player Turn: its move was the Dash alone (A4.63: no MF before it), which E7.3 does not count as
+ * movement for an aircraft's Sighting TC. Set with the Dash, off as the next Player Turn begins.
+ */
+export const DASHED = 'dashed';
 
 export const aslDashModule: RuleModule = {
   id: 'asl.dash',
@@ -305,6 +310,7 @@ export const aslDashModule: RuleModule = {
         const ms = moveState(ctx)!;
         const dash = { from: ms.hex!, road: a.road, to: a.to, ...(a.bypass ? { bypass: a.bypass } : {}) };
         ctx.emit(DASH_EVENT, { units: [...ms.units], ...dash });
+        for (const u of [...ms.units].sort()) setTags(ctx, u, { [DASHED]: true });
         const declared: MoveState = { ...ms, dash };
         ctx.emit('sk1.move.state', { state: declared });
         if (a.bypass) {
@@ -319,6 +325,13 @@ export const aslDashModule: RuleModule = {
           return;
         }
         moveInternals.enter(ctx, declared, a.road, ctx.query('move.stepCost', { ms: declared, to: a.road }, 1));
+      },
+    });
+    r.on({
+      id: 'asl.dash.clear',
+      event: 'turn.playerTurn',
+      handler(ctx) {
+        for (const p of Object.values(ctx.state.pieces).sort((a, b) => (a.id < b.id ? -1 : 1))) if (p.tags[DASHED] !== undefined) setTags(ctx, p.id, { [DASHED]: null });
       },
     });
     // In the road: the next step is the declared Location, nothing else (A4.63 "no other movement/MF-expenditure options").

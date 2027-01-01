@@ -1,7 +1,7 @@
 import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
 import { byId, defOf, isPersonnelDef, isVehicleDef } from '../common/pieces';
 import type { VehicleDef } from '../common/statics';
-import { hexOfLoc } from '../common/location';
+import { hexOfLoc, isGroundLoc, locKey, locationAt, type LocId } from '../common/location';
 import { PHASE_DECISION } from '../common/turn';
 import { moveState } from '../sk1/moveState';
 import { MOVE_BYPASS, MOVE_ENTERED, MOVE_FINISH, doubleTiming, mfCtx, moveInternals, type ArmoredAssaultState, type MoveBypassFn, type MoveEnteredFn, type MoveFinishFn, type MoveState } from '../sk1/movement';
@@ -126,17 +126,20 @@ export function armoredAssaultRecord(ctx: QueryEnv, vehicle: PieceId, units: Pie
 }
 
 /** What the Infantry would pay to go with the AFV from `from` into `to`: its own MF cost (A4.1), along the road where it runs. */
-function infantryCost(env: QueryEnv, ms: MoveState, unit: PieceId, from: HexId, to: HexId, bypass = false): number {
-  const viaRoad = moveInternals.roadSideTo(env, { ...ms, hex: from, level: undefined, sub: undefined }, to);
-  const cost = env.query('move.cost', { unit, from, to, viaRoad }, 0);
+function infantryCost(env: QueryEnv, ms: MoveState, unit: PieceId, from: HexId, toLoc: LocId, bypass = false): number {
+  // Beneath a bridge (ASLRB B6.4) the Infantry go where the AFV goes, at that Location's cost, along no road.
+  const to = hexOfLoc(toLoc);
+  const sub = !isGroundLoc(toLoc);
+  const viaRoad = !sub && moveInternals.roadSideTo(env, { ...ms, hex: from, level: undefined, sub: undefined }, to);
+  const cost = env.query('move.cost', { unit, from, to, viaRoad, ...(sub ? { loc: toLoc } : {}) }, 0);
   // With the AFV in VBM they may Bypass too, at the Open Ground hexside's 1 MF (A4.3), or enter the obstacle (Q&A to D2.3 & D9.31).
   return bypass ? Math.min(cost, 1) : cost;
 }
 
 /** Why the AFV may not enter `to` with the Infantry's MF spent (D9.31 "cannot move farther"), or null. */
-export function armoredAssaultCapRefusal(env: QueryEnv, ms: MoveState, to: HexId, bypass = false): string | null {
+export function armoredAssaultCapRefusal(env: QueryEnv, ms: MoveState, to: LocId, bypass = false): string | null {
   const aa = ms.armoredAssault;
-  if (!aa || !ms.hex || to === ms.hex) return null;
+  if (!aa || !ms.hex || hexOfLoc(to) === ms.hex) return null;
   const cost = infantryCost(env, ms, aa.capUnit, ms.hex, to, bypass);
   // With Assault Movement the Infantry move one Location at most, without using all their MF (A4.61): no farther for the AFV.
   if (aa.assault && aa.capSpent > 0) return 'With Assault Movement its Infantry could have gone one hex only, so the AFV goes no farther (ASLRB A4.61, D9.31)';
@@ -221,10 +224,12 @@ function follow(ctx: Ctx) {
   if (!v || v.loc.kind !== 'hex') return;
   const to = v.loc.hex;
   if (to === aa.hex) return;
+  // The AFV's Location: beneath a bridge (ASLRB B6.4) its Infantry go beneath it too.
+  const toLoc = locKey(v.loc);
   const from = aa.hex;
   // The cap follows the AFV's path whoever is still with it.
   const vbm = !!ms.bypass && ms.bypass.hex === to;
-  const capSpent = aa.capSpent + infantryCost(ctx, ms, aa.capUnit, from, to, vbm);
+  const capSpent = aa.capSpent + infantryCost(ctx, ms, aa.capUnit, from, toLoc, vbm);
   const behind: PieceId[] = [];
   const going: PieceId[] = [];
   const spent = { ...aa.spent };
@@ -232,7 +237,7 @@ function follow(ctx: Ctx) {
   for (const u of aa.units) {
     const p = ctx.state.pieces[u];
     if (!p || p.loc.kind !== 'hex') continue;
-    const cost = infantryCost(ctx, ms, u, from, to, vbm);
+    const cost = infantryCost(ctx, ms, u, from, toLoc, vbm);
     const left = (aa.allowance[u] ?? 0) - (spent[u] ?? 0);
     // Assault Movement never uses all the unit's MF (A4.61).
     if (isBroken(p) || isPinned(p) || p.tags['berserk'] === true || left < cost - 1e-9 || (aa.assault && left <= cost + 1e-9)) behind.push(u);
@@ -243,7 +248,7 @@ function follow(ctx: Ctx) {
     }
   }
   if (behind.length) aa = leave(ctx, aa, behind, false);
-  for (const u of going) ctx.emit('piece.moved', { id: u, loc: { kind: 'hex', hex: to } });
+  for (const u of going) ctx.emit('piece.moved', { id: u, loc: locationAt(toLoc) });
   if (going.length) ctx.emit(ARMORED_ASSAULT_EVENT, { kind: 'enter', vehicle: aa.afv, units: going, hex: to });
   setAa(ctx, { ...aa, units: going, spent, hex: to, capSpent, exposed: true, mfHere });
 }
@@ -355,7 +360,7 @@ export const aslArmoredAssaultModule: RuleModule = {
       query: 'vehicle.stepIllegal',
       ref: 'ASLRB D9.31',
       layer: 300,
-      apply: (v, { ms, to }, env) => v ?? armoredAssaultCapRefusal(env, ms, to as HexId),
+      apply: (v, { ms, to, loc }, env) => v ?? armoredAssaultCapRefusal(env, ms, loc ?? to),
     });
     r.contribute({
       id: 'asl.armoredAssault.capVbm',

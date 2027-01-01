@@ -8,6 +8,7 @@ import { getDatabase } from 'firebase/database';
 import type { CallableName, Callables } from '@asl/platform';
 import { RUNTIME_MANIFEST as runtimeManifest, unreleasedRuntimeId } from '@asl/content';
 import { connectSameOriginStorageEmulator } from './storageEmulator';
+import { firebaseProjectId, usingEmulators } from './emulators';
 
 /**
  * Firebase client. With no VITE_FIREBASE_* config the app targets the local emulator suite
@@ -18,8 +19,8 @@ import { connectSameOriginStorageEmulator } from './storageEmulator';
  * (see the proxy in vite.config.ts), so it also works over HTTPS, e.g. behind an HTTPS reverse proxy.
  */
 const env = import.meta.env;
-const projectId = env.VITE_FIREBASE_PROJECT_ID ?? 'demo-asl-web';
-export const usingEmulators = env.VITE_USE_EMULATORS !== 'false' && (env.DEV || projectId.startsWith('demo-'));
+const projectId = firebaseProjectId;
+export { usingEmulators };
 const region = 'us-central1';
 
 export const app = initializeApp({
@@ -55,7 +56,7 @@ if (usingEmulators) {
  * Calls that may take longer than the SDK's 70 s default, given as long as the function itself may run (its
  * `timeoutSeconds`): scoring a long game replays every action on the server.
  */
-const SLOW_CALLS: Partial<Record<CallableName, number>> = { completeHotseatMatch: 300_000 };
+const SLOW_CALLS: Partial<Record<CallableName, number>> = { completeHotseatMatch: 540_000 };
 
 /** Hosting is published before activation; the bundled currentId may be ahead of the server. */
 export async function activeRuntimeId(): Promise<string> {

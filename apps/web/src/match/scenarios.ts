@@ -1,4 +1,4 @@
-import { ALL_SCENARIOS, applyBalance, applyCampaign, optionOff, optionalRulesOf, scenarioById, sk1Ruleset, type MatchCampaign } from '@asl/content';
+import { ALL_SCENARIOS, applyBalance, applyCampaign, optionChosen, optionalRulesOf, scenarioById, sk1Ruleset, type MatchCampaign } from '@asl/content';
 import type { MatchCampaignDoc, MatchDoc } from '@asl/platform';
 import type { ScenarioDef } from '@asl/rules';
 
@@ -43,7 +43,7 @@ export function optionalRulesNote(scenarioId: string, balance: string[]): string
   const base = scenarioById(scenarioId);
   const rules = base ? optionalRulesOf(base) : [];
   if (!rules.length) return null;
-  return rules.map((o) => `${o.label} (${o.ref.split(',')[0]}) ${balance.includes(optionOff(o.id)) ? 'off' : 'on'}`).join(' · ');
+  return rules.map((o) => `${o.label} (${o.ref.split(',')[0]}) ${optionChosen(o, balance) ? 'on' : 'off'}`).join(' · ');
 }
 
 /** A saved battle keeps its original scenario and refit across content changes. */

@@ -5,7 +5,7 @@ import { ASL_TESTBED_ARTILLERY_SCENARIO, fixtureActions, fixturesFor, newGame } 
 import { turnBoundaryCheck } from './randomPlayChecks';
 
 /*
- * T27 Full ASL Test Bed: Artillery (ASLRB C1) and its fixtures, built as the app builds them: each position offers the call
+ * TB27 Full ASL Test Bed: Artillery (ASLRB C1) and its fixtures, built as the app builds them: each position offers the call
  * it is about, and one is played on into the next Player Turns, every boundary checked for leftover tags.
  */
 const SC = ASL_TESTBED_ARTILLERY_SCENARIO;
@@ -39,7 +39,7 @@ function until(b: Bed, phase: string, turn: number, attacker: string, check?: (s
   expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual([phase, turn, attacker]);
 }
 
-describe('T27: the test bed', () => {
+describe('TB27: the test bed', () => {
   it('two boards, a battery on a radio and one more for each side, and its fixtures', () => {
     expect(SC.boards.map((x) => x.board)).toEqual(['v', 'u']);
     const oba = SC.ssr.find((r) => r.module === 'oba')!.params as { batteries: { id: string }[] };
@@ -48,7 +48,7 @@ describe('T27: the test bed', () => {
   });
 });
 
-describe('T27 fixtures', () => {
+describe('TB27 fixtures', () => {
   it('oba-phone-hip: the German setup, where the Field Phone\'s Observer may hide by his own right', () => {
     const b = build('oba-phone-hip');
     expect(b.engine.currentDecision(b.s)).toMatchObject({ kind: 'setup', owner: 'ge' });
@@ -171,7 +171,7 @@ describe('T27 fixtures', () => {
   });
 });
 
-describe('T27: the Fire Missions (C1.7-C1.733)', () => {
+describe('TB27: the Fire Missions (C1.7-C1.733)', () => {
   it('the Pre-Registered hex is recorded before either side sets up, and neither the Russians nor a spectator see which', () => {
     const view = (hex: string) => {
       const g = newGame(SC, 'prereg-twin');

@@ -36,7 +36,8 @@ import { opObserverTakesCeStun } from './opObserver';
  *   next hex: its terrain becomes ground rubble of the fallen building's kind, its Infantry and unpossessed SW are
  *   eliminated, a building hex with an upper level is rubbled whole and rolls its own DR (a chain), a hex already rubble
  *   loses only its occupants; off the map nothing. A Blaze in the collapsing Location puts a Blaze where it falls, rubble
- *   falling into a Blaze is ablaze, and falling rubble puts out any Flame (B24.6).
+ *   falling into a Blaze is ablaze, and falling rubble puts out any Flame (B24.6). An SSR may make Falling Rubble NA
+ *   (`FALLING_RUBBLE_NA_MODULE`): no such DR is then made, whatever rubbled the hex.
  * - **Collapse** (B25.66): on an Original Wind Change DR of 12 a building Location holding a Blaze (Random Selection,
  *   every tie) collapses into burning rubble, and all levels above it.
  *
@@ -61,6 +62,13 @@ const moveLocOf = (env: QueryEnv): LocId | null => {
   const ms = moveState(env);
   return ms ? moveLoc(ms) : null;
 };
+
+/**
+ * The SSR "Falling rubble (B24.12) is NA": no Falling Rubble DR is made when a building level is rubbled, by any means, for
+ * the whole scenario. The scenario lists `{ module: FALLING_RUBBLE_NA_MODULE }` among its SSRs.
+ */
+export const FALLING_RUBBLE_NA_MODULE = 'falling-rubble-na';
+export const fallingRubbleNa = (env: QueryEnv): boolean => statics(env).scenario.ssr.some((s) => s.module === FALLING_RUBBLE_NA_MODULE);
 
 export interface RubbleRecord {
   /** The lowest rubbled level: every level from it up is rubble (0: the whole hex). */
@@ -164,7 +172,7 @@ export function rubbleLocation(ctx: Ctx, loc: LocId, opts: { by: 'he' | 'dc' | '
   // shot" — a level already rubble from an earlier one does not count again.
   const upper = upperLevels(ctx, hex);
   const top = existing ? Math.min(upper, existing.from - 1) : upper;
-  if (upper > 0 && !wasRubble) fallingRubble(ctx, hex, Math.max(0, top - Math.max(from, 1) + 1), kind, burning);
+  if (upper > 0 && !wasRubble && !fallingRubbleNa(ctx)) fallingRubble(ctx, hex, Math.max(0, top - Math.max(from, 1) + 1), kind, burning);
 }
 
 /** The falling rubble DR of a hex just rubbled (B24.12): colored dr + `drm` ≥ 7, the white dr the direction (B.8). */

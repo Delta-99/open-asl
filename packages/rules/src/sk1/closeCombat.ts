@@ -46,6 +46,8 @@ declare module '@asl/engine' {
     'cc.targetDrm': { ctx: { hex: HexId; attackers: PieceId[]; targets: PieceId[]; side: SideId; target: PieceId; capture?: true }; value: number };
     /** Ambush drm for a side's force in a CC hex. */
     'cc.ambushDrm': { ctx: { hex: HexId; side: SideId; units: PieceId[] }; value: number };
+    /** How much less than the other side's a side's Final Ambush dr must be (three; full ASL at night, ASLRB E1.77). */
+    'cc.ambushMargin': { ctx: { hex: HexId; side: SideId }; value: number };
     /** The units a side has in a hex for Close Combat purposes (personnel; the vehicle rules add non-wreck vehicles). */
     'cc.units': { ctx: { hex: HexId; side: SideId }; value: PieceId[] };
     /**
@@ -75,6 +77,12 @@ declare module '@asl/engine' {
     'cc.mayAttack': { ctx: { unit: PieceId }; value: boolean };
     /** Whether a SMC attacks without any MMC in this CC (full ASL: announced, ASLRB A11.14). False by default. */
     'cc.attacksAlone': { ctx: { unit: PieceId }; value: boolean };
+    /**
+     * Whether `side` has a CC declaration in the hex other than the attacks `declarationOptions` lists (an AFV's sN or
+     * mine dischargers, SK4 Close Combat sidebar, ASLRB A11.622), so its declaration is asked for even with no such attack.
+     * False by default.
+     */
+    'cc.otherDeclaration': { ctx: { hex: HexId; side: SideId }; value: boolean };
   }
 }
 
@@ -345,6 +353,9 @@ function declarationIllegal(env: QueryEnv, side: SideId, hex: HexId, attacks: Cc
   }
   return null;
 }
+
+/** Whether `side` has anything to declare in the hex: an attack, or another CC declaration (`cc.otherDeclaration`). */
+export const mayDeclare = (env: QueryEnv, hex: HexId, side: SideId): boolean => declarationOptions(env, hex, side).length > 0 || env.query('cc.otherDeclaration', { hex, side }, false);
 
 /** Every single attack a side could declare in the hex now (the simultaneous "everyone at everyone" first). */
 export function declarationOptions(env: QueryEnv, hex: HexId, side: SideId): CcAttack[] {
@@ -648,7 +659,7 @@ export const closeCombatModule: RuleModule = {
       resolve(env, d) {
         const st = ccState(env);
         if (!st?.hex) return null;
-        return declarationOptions(env, st.hex, d.owner).length === 0 ? { type: 'cc.declare', attacks: [] } : null;
+        return !mayDeclare(env, st.hex, d.owner) ? { type: 'cc.declare', attacks: [] } : null;
       },
     });
   },
@@ -703,8 +714,10 @@ function startDeclarations(ctx: Ctx, hex: HexId) {
     };
     const a = roll(attacker);
     const d = roll(defender);
-    if (a.final <= d.final - 3) ambusher = attacker;
-    else if (d.final <= a.final - 3) ambusher = defender;
+    // The margin a side's Final dr must beat the other's by (three; full ASL at night two for the ATTACKER, ASLRB E1.77).
+    const margin = (side: SideId) => ctx.query('cc.ambushMargin', { hex, side }, 3);
+    if (a.final <= d.final - margin(attacker)) ambusher = attacker;
+    else if (d.final <= a.final - margin(defender!)) ambusher = defender;
     ambush = { rolls: [a, d], ambusher };
   }
   if (hipAmbush) ctx.emit('hex.marker', { hex, key: 'hipAmbush', value: null });
@@ -787,7 +800,7 @@ export function ccAfterAttacks(ctx: Ctx, then: CcThen) {
       const { side, passed, attacked } = then;
       const other = otherSide(ctx.state, side);
       ctx.emit('sk1.cc.state', { state: { ...ccState(ctx)!, passed, attacked, declared: {} } });
-      const canGo = (x: SideId) => !passed.includes(x) && declarationOptions(ctx, st.hex!, x).length > 0;
+      const canGo = (x: SideId) => !passed.includes(x) && mayDeclare(ctx, st.hex!, x);
       const next = canGo(other) ? other : canGo(side) ? side : null;
       if (next) {
         ctx.emit('sk1.cc.state', { state: { ...ccState(ctx)!, turn: next } });
@@ -800,7 +813,7 @@ export function ccAfterAttacks(ctx: Ctx, then: CcThen) {
       const amb = st.ambusher!;
       ctx.emit('sk1.cc.state', { state: { ...ccState(ctx)!, step: 'other' } });
       const other = otherSide(ctx.state, amb);
-      if (personnelAt(ctx, st.hex!, other).some((p) => !isBroken(p)) && personnelAt(ctx, st.hex!, amb).length > 0) {
+      if ((personnelAt(ctx, st.hex!, other).some((p) => !isBroken(p)) || ctx.query('cc.otherDeclaration', { hex: st.hex!, side: other }, false)) && personnelAt(ctx, st.hex!, amb).length > 0) {
         askDeclare(ctx, other);
         return;
       }

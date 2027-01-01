@@ -1,5 +1,5 @@
 import type { Action, Piece, PieceId, QueryEnv, SideId } from '@asl/engine';
-import { mpText, armoredAssaultCandidates, isAfv, moveState, pieceLabel, platoonMoveState, platoonMovers, platoonOf, platoonWindowIllegal, platoonWindowsPending } from '@asl/rules';
+import { mpText, armoredAssaultCandidates, convoyLine, convoyOf, isAfv, moveState, pieceLabel, platoonMoveState, platoonMovers, platoonOf, platoonWindowIllegal, platoonWindowsPending } from '@asl/rules';
 import { t } from '../i18n';
 import { ruleCite } from './ruleCites';
 
@@ -9,6 +9,10 @@ import { ruleCite } from './ruleCites';
  * <member>" for its one expenditure of the Impulse, "End Impulse" (its MP so far and who has acted in the hint) and "End the
  * platoon's move". Once a member is taken up its own vehicle entries (start, Stop, Delay, a hex, a VCA change) apply.
  * Each entry is greyed with the engine's reason when refused.
+ *
+ * A Convoy (ASLRB E11) moves with the same machinery: on any of its vehicles' wheels "Move Convoy by Impulses" and "Move the
+ * lead N vehicles" (the card's "some, none, or all may enter"), and while it moves "Leave the Convoy" before an Impulse
+ * (E11.25), greyed with the E11.251 reason.
  */
 
 const name = (env: QueryEnv, p: Piece | undefined) => (p ? pieceLabel(env, p).replace(/^\S+ /, '') : '?');
@@ -24,7 +28,8 @@ export interface PlatoonMoveEntry {
 
 /** The MPh wheel entries of platoon member `v` for its platoon's Impulse Movement. `check` is the engine's validation. */
 export function platoonMoveEntries(env: QueryEnv, v: Piece, side: SideId, check: (a: Omit<Action, 'decisionId' | 'side'>) => string | null): PlatoonMoveEntry[] {
-  if (env.state.phase !== 'MPh' || v.side !== side || !isAfv(env, v)) return [];
+  const convoy = convoyOf(env, v.id);
+  if (env.state.phase !== 'MPh' || v.side !== side || (!isAfv(env, v) && !convoy)) return [];
   const entry = (label: string, action: PlatoonMoveEntry['action'], hint: string): PlatoonMoveEntry => {
     const why = check(action);
     return { label, hint: why ?? hint, disabled: why, action };
@@ -34,7 +39,13 @@ export function platoonMoveEntries(env: QueryEnv, v: Piece, side: SideId, check:
     if (!st.units.includes(v.id)) return [];
     const out: PlatoonMoveEntry[] = [];
     const rule = ruleCite('platoonMove', true);
-    if (st.active !== v.id) out.push(entry(t('screen.platoonMove.act', { vehicle: name(env, v), impulse: String(st.impulse) }), { type: 'platoon.act', vehicle: v.id }, t('screen.platoonMove.actHint', { rule })));
+    if (st.active !== v.id) {
+      // Two members of one model (a Convoy's two Opels) are told apart by their place in the Convoy's line, or the platoon.
+      const order = convoy?.line?.filter((u) => st.units.includes(u)) ?? st.units;
+      const twin = order.some((u) => u !== v.id && name(env, env.state.pieces[u]) === name(env, v));
+      const vehicle = twin ? t('screen.platoonMove.nth', { vehicle: name(env, v), n: String(order.indexOf(v.id) + 1) }) : name(env, v);
+      out.push(entry(t('screen.platoonMove.act', { vehicle, impulse: String(st.impulse) }), { type: 'platoon.act', vehicle: v.id }, t('screen.platoonMove.actHint', { rule })));
+    }
     const spent = impulseSpent(env);
     const acted = st.moved.map((u) => name(env, env.state.pieces[u])).join(', ') || t('screen.platoonMove.none');
     // With a Human Wave (D14.332) the entry lets the AFV spend this Impulse where they are: it ends when the HW Units have
@@ -42,12 +53,22 @@ export function platoonMoveEntries(env: QueryEnv, v: Piece, side: SideId, check:
     if (st.wave) out.push(entry(t('screen.platoonMove.waveSitOut', { impulse: String(st.impulse) }), { type: 'platoon.impulseEnd' }, t('screen.platoonMove.waveSitOutHint', { rule })));
     else out.push(entry(t('screen.platoonMove.endImpulse', { impulse: String(st.impulse) }), { type: 'platoon.impulseEnd' }, t('screen.platoonMove.endImpulseHint', { mp: mpText(Number(spent)), acted, rule })));
     out.push(entry(t('screen.platoonMove.end'), { type: 'platoon.end' }, t('screen.platoonMove.endHint', { rule })));
+    // E11.25: a Convoy vehicle may leave its Convoy before an Impulse begins and move on its own at once.
+    if (convoy) out.push(entry(t('screen.convoy.leaveNow', { vehicle: name(env, v) }), { type: 'convoy.leave', vehicle: v.id }, t('screen.convoy.leaveNowHint', { rule: ruleCite('convoyLeave', true) })));
     return out;
   }
   if (moveState(env)) return [];
   const pl = platoonOf(env, v.id);
   if (!pl) return [];
   const members = platoonMovers(env, pl.id);
+  if (pl.convoy) {
+    // E11.2, E11.7: the whole Convoy, or its lead vehicles only (the rest stays a Convoy, entering later).
+    const line = convoyLine(pl).filter((m) => members.includes(m));
+    const rule = ruleCite('convoy', true);
+    const out = [entry(t('screen.convoy.move', { count: line.length }), { type: 'platoon.move', platoon: pl.id, members: [...line].sort() }, t('screen.convoy.moveHint', { rule }))];
+    for (let n = 2; n <= line.length - 2; n++) out.push(entry(t('screen.convoy.moveLead', { count: n }), { type: 'platoon.move', platoon: pl.id, members: [...line.slice(0, n)].sort() }, t('screen.convoy.moveLeadHint', { rule })));
+    return out;
+  }
   const out = [entry(t('screen.platoonMove.move'), { type: 'platoon.move', platoon: pl.id, members }, t('screen.platoonMove.moveHint', { rule: ruleCite('platoonMove', true) }))];
   // D14.333: Infantry beneath a member Armored Assault with the platoon.
   for (const m of members) {

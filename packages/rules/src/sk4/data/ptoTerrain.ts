@@ -38,6 +38,16 @@ const WATER_TERRAIN: Record<string, TerrainDef> = {
   lake: { id: 'lake', name: 'Lake', mf: Infinity, tem: 0, los: 'none', openGround: true, waterObstacle: 'lake' },
 };
 
+/**
+ * Full ASL Marsh (ASLRB B16; Terrain Chart row 16): a same-level LOS Hindrance (+1 per hex, B16.2) over the whole hex, no TEM
+ * but not Open Ground (B16.3), Concealment Terrain (A12.12), no Kindle # (it cannot burn). Entering it costs Infantry their
+ * entire MF allotment (B16.4): `mf` is the nominal four of a squad, the real cost is `asl/marsh.ts`'s. No board in play
+ * prints it: it comes by SSR redraw or on a test map.
+ */
+const MARSH_TERRAIN: Record<string, TerrainDef> = {
+  marsh: { id: 'marsh', name: 'Marsh', mf: 4, tem: 0, los: 'hindrance', openGround: false, inherent: true, concealment: true },
+};
+
 /** Every terrain the Starter Kits know: SK1–3's plus the PTO's. A superset of `SK1_TERRAIN`, so any scenario may use it. */
 export const SK4_TERRAIN: Record<string, TerrainDef> = {
   ...Object.fromEntries(Object.entries(SK1_TERRAIN).map(([k, t]) => [k, k === 'building-stone' || k === 'building-wood' ? { ...t, concealment: true as const } : t])),
@@ -45,4 +55,8 @@ export const SK4_TERRAIN: Record<string, TerrainDef> = {
   // Full ASL: the Location inside a pillbox counter (ASLRB B30); only a pillbox's own Location ever has it.
   pillbox: PILLBOX_TERRAIN,
   ...WATER_TERRAIN,
+  ...MARSH_TERRAIN,
+  // Full ASL: the Sewer Location beneath a Manhole (ASLRB B8.2, B8.3): no TEM (the -2 of the Terrain Chart is the sewer
+  // module's, Hazardous Movement included), out of every LOS but its own (asl/sewers.ts); entered only by Sewer Movement.
+  sewer: { id: 'sewer', name: 'Sewer', mf: 0, tem: 0, los: 'none', openGround: false },
 };

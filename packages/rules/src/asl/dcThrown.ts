@@ -560,7 +560,7 @@ function positionDr(ctx: Ctx, decl: FireDeclaration, mode: FireMode, side: SideI
   }
   const ce = isCe(v);
   // The CE DRM of the Target Facing the DC was Thrown through (D5.31).
-  const ceDrm = ceDrmOf(ctx, v.id, { facing });
+  const ceDrm = ceDrmOf(ctx, v.id, { facing, from: fromHex });
   const res: IftResult = column === null || !ce ? { kind: 'none' } : statics(ctx).tables.ift(column, crewRoll.total + ceDrm);
   ctx.emit('sk1.fire.attack', {
     attack: { mode, target: decl.target, parts: [dcId], dcThrown: { thrower, loc: 'target' } },

@@ -24,7 +24,8 @@ import { UNLOADED_FROM } from './passengers';
  *   not through the Pin procedure's once-per-Player-Turn guard. "In any case, the unit is considered to have spent the
  *   actual MF cost of entry" (A4.134 EX: "Consider it to have spent 4 MF"): its `spent` is the real cost.
  * - Defensive First Fire takes FFNAM (all MF used, so no Assault Movement) and FFMO as the terrain gives (A4.6).
- * Not here: Minimum Move into marsh, across a cactus hedge, by overstacking (B16.4, B9.7, A5.11), and the pinning of
+ * Marsh (B16.4) costs twice the unit's whole allotment from a lower elevation (`asl/marsh.ts`), so only this gets it there.
+ * Not here: Minimum Move across a cactus hedge, by overstacking (B16.4, B9.7, A5.11), and the pinning of
  * berserk/heroic Infantry by it (A7.8, A15.21).
  */
 

@@ -63,6 +63,7 @@ import {
   type TargetType,
 } from '@asl/rules';
 import { t, type MessageKey } from '../i18n';
+import { ruleCiteIn } from './ruleCites';
 import { spineCompass } from './weatherView';
 import { latwToHit } from './counterNotes';
 import { mayDirect } from './heatOfBattle';
@@ -460,7 +461,7 @@ export function shotOptions(env: QueryEnv, gunId: PieceId, mode: FireMode): Shot
         hint:
           why ??
           (isMgOrdnance(d)
-            ? t('game.ordnance.mgVehicleHint', { range: d.maxRange!, tk1: tk(1) ?? '—', tk6: tk(6) ?? '—' })
+            ? t('game.ordnance.mgVehicleHint', { range: d.maxRange!, tk1: tk(1) ?? '—', tk6: tk(6) ?? '—', rule: ruleCiteIn(env, 'mgVehicle') })
             : t('game.ordnance.vehicleHint', { ammo: AMMO_NAME[ammo], tk1: tk(1) ?? '—', tk6: tk(6) ?? '—', tk12: tk(12) ?? '—' })),
         available: !why,
       });

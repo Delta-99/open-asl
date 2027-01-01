@@ -217,7 +217,7 @@ function molToKill(ctx: Ctx, decl: FireDeclaration, pre: FireAttackCtx, dice: [n
   prcCollateral(ctx, { vehicle: v.id, column, originalDr: dr, kind: 'specific', reason: 'Specific Collateral Attack (MOL, ASLRB A22.612, D.8A)' });
   if (!vulnerable) return;
   // The CE DRM of the Target Facing the MOL came through (D5.31).
-  const ceDrm = ceDrmOf(ctx, v.id, { facing });
+  const ceDrm = ceDrmOf(ctx, v.id, { facing, location: hit.location, from: fromHex });
   const res: IftResult = statics(ctx).tables.ift(column, dr + ceDrm);
   ctx.emit('sk3.collateral', { weapon: thrower, target: v.id, column, dr: dice, drm: ceDrm, result: res });
   crewTakesResult(ctx, v.id, res, 'Collateral Attack (MOL, ASLRB A22.612)');

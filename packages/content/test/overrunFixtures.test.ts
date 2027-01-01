@@ -42,7 +42,7 @@ const act = (engine: Engine, s: GameState, a: Record<string, unknown>) => {
 
 describe('Overrun dev fixtures (ASLRB D7)', () => {
   it(
-    'T29O: a foxhole squad, Open Ground, a woods hex, Final Fire, a Gun, a "?" stack and a HIP squad, each beside a German tank in its MPh',
+    'TB29O: a foxhole squad, Open Ground, a woods hex, Final Fire, a Gun, a "?" stack and a HIP squad, each beside a German tank in its MPh',
     () => {
       const open = load('ovr-open');
       expect(open.state).toMatchObject({ phase: 'MPh', attacker: 'ge' });
@@ -71,7 +71,7 @@ describe('Overrun dev fixtures (ASLRB D7)', () => {
   );
 
   it(
-    'T30: a halftrack with a squad aboard beside a PIAT squad; a Crocodile facing a woods squad across the board edge',
+    'TB30: a halftrack with a squad aboard beside a PIAT squad; a Crocodile facing a woods squad across the board edge',
     () => {
       const ht = load('ovr-halftrack');
       expect(ht.state).toMatchObject({ phase: 'MPh', turn: 1, attacker: 'ge' });
@@ -90,7 +90,7 @@ describe('Overrun dev fixtures (ASLRB D7)', () => {
   );
 
   it(
-    'T29 ovr-duel-ccrf: the tank in Motion in Bypass of the squad\'s woods fires first; the squad answers with a CC Reaction Fire Gun Duel; play goes on into the next Player Turn',
+    'TB29 ovr-duel-ccrf: the tank in Motion in Bypass of the squad\'s woods fires first; the squad answers with a CC Reaction Fire Gun Duel; play goes on into the next Player Turn',
     () => {
       const { engine, state } = load('ovr-duel-ccrf');
       const tank = one(state, 'ge.pzivh', 2);

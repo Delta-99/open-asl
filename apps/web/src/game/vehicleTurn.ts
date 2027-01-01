@@ -27,3 +27,11 @@ export function turnSpineToward(map: TurnMap, from: HexId, to: HexId, vca: numbe
   const b = map.hex(to) ?? map.offboardHex(to);
   return a && b ? nearestSpine(a.cube, vca, b.cube) : null;
 }
+
+/**
+ * Whether `to` is a hex ahead of a moving vehicle in `from` with VCA `vca`: a neighbour it may drive into without first
+ * turning (ASLRB D2.1, SK4 3.3.2). A click on any other neighbour turns the hull instead (`turnSpineToward`).
+ */
+export function vehicleFrontStep(map: TurnMap, from: HexId, to: HexId, vca: number): boolean {
+  return turnSpineToward(map, from, to, vca) === vca;
+}

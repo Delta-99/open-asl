@@ -104,6 +104,31 @@ describe('SK4 Close Combat sidebar, 7.5: the sN attack in CC (Starter Kit)', () 
     expect(cdwsIllegal(ce.engine.env(t), 'tk')).toMatch(/Buttoned Up/);
   });
 
+  it('an AFV whose only CC attack is its sN (no MG) is still asked once attacked, and fires it; next turn it moves', () => {
+    // Before: the CC declaration was skipped for a side with no CC attack on the Infantry rules' list, so an AFV without
+    // MGs was never offered its sN. The Russian CC vs the tank: 6,6 does nothing. The sN: 4,5 = 9; the squad's 1MC on 1,2.
+    const noMg: Record<string, CounterDef> = { 'ge.pzivf2': { ...COUNTERS['ge.pzivf2']!, mg: {} } as CounterDef };
+    const { engine, state } = makeEngine({ scenario: RU_GE, modules: SK, counters: noMg, startPhase: 'APh', dice: [6, 6, 4, 5, 1, 2], hexMarkers: { yO5: { cc: true } }, pieces: [{ id: 'tk', def: 'ge.pzivf2', side: 'ge', hex: 'yO5', tags: { vca: 0, ca: 0 } }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'yO5', tags: { advancedInto: 'yO5' } }] });
+    let s = toDeclare(engine, state);
+    s = act(engine, s, { type: 'cc.declare', attacks: [{ attackers: ['r1'], targets: ['tk'] }] }).state;
+    expect(engine.currentDecision(s)).toMatchObject({ kind: 'ccDeclare', owner: 'ge' });
+    expect(engine.legalActions(s, 'ge')).toContainEqual(expect.objectContaining({ type: 'cc.sN', vehicle: 'tk' }));
+    const r = act(engine, s, { type: 'cc.sN', vehicle: 'tk' });
+    expect(r.events.find((e) => e.type === 'asl.cdws.fired')?.payload).toMatchObject({ vehicle: 'tk', effect: true, targets: ['r1'] });
+    // With nothing else to declare, its declaration closes by itself.
+    expect(engine.currentDecision(r.state)?.kind).not.toBe('ccDeclare');
+    const next = playTo(engine, r.state, 'ge', 'MPh');
+    expect(playerTurnLeftovers(next)).toEqual([]);
+    expect(engine.legalActions(next, 'ge').some((a) => a.type === 'vmove.start')).toBe(true);
+  });
+
+  it('an AFV without MGs that was not attacked is not asked (its sN is not armed)', () => {
+    const noMg: Record<string, CounterDef> = { 'ge.pzivf2': { ...COUNTERS['ge.pzivf2']!, mg: {} } as CounterDef };
+    const { engine, state } = makeEngine({ scenario: RU_GE, modules: SK, counters: noMg, startPhase: 'APh', hexMarkers: { yO5: { cc: true } }, pieces: [{ id: 'tk', def: 'ge.pzivf2', side: 'ge', hex: 'yO5', tags: { vca: 0, ca: 0 } }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'yO5', tags: { advancedInto: 'yO5' } }] });
+    const s = act(engine, toDeclare(engine, state), { type: 'cc.declare', attacks: [] }).state;
+    expect(engine.currentDecision(s)?.kind).not.toBe('ccDeclare');
+  });
+
   it('before July 1944 the AFV has no sN', () => {
     const early: Record<string, CounterDef> = { 'ge.pzivf2': { ...BASE['ge.pzivf2']!, smoke: [{ kind: 'sN', steps: [{ n: 9, from: { year: 1944, month: 7 } }] }] } as CounterDef };
     const { engine, state } = makeEngine({ scenario: { ...RU_GE, date: 'May 1944', month: 5 } as Partial<ScenarioDef>, modules: SK, counters: early, startPhase: 'APh', hexMarkers: { yO5: { cc: true } }, pieces: [{ id: 'tk', def: 'ge.pzivf2', side: 'ge', hex: 'yO5', tags: { vca: 0, ca: 0 } }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'yO5', tags: { advancedInto: 'yO5' } }] });

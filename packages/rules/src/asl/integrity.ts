@@ -1,6 +1,7 @@
 import { Layer, type Action, type Ctx, type Piece, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
 import { hasLeftMap, byId, defOf, isMmcDef, isVehicleDef, otherSide, statics } from '../common/pieces';
 import type { ScenarioDef } from '../common/statics';
+import { playerTurnReached } from '../common/turn';
 import { isKnownTo } from '../sk1/known';
 import type { Casualty } from '../sk1/scenario';
 import { isGoodOrder, mmc, sideSetup, smc } from '../sk1/status';
@@ -12,6 +13,7 @@ import { underlined, withMassacre, massacreBonus } from './disruption';
 import { HOB_HARDENED, isLeaderUnit, type HardenedFn } from './heatOfBattle';
 import { CAPTURED_EVENT, prisonersState, type CapturedEvent } from './prisoners';
 import { SURRENDER_REFUSED_EVENT } from './surrender';
+import { fullTkNumber } from './toKillTable';
 
 /**
  * Battlefield Integrity (ASLRB A16), an optional rule (A16 preamble, A.4) of full ASL. The Starter Kit has none.
@@ -39,6 +41,18 @@ export const BATTLEFIELD_INTEGRITY_MODULE = 'battlefield-integrity';
 export interface BattlefieldIntegrityParams {
   /** The bracketed MMC BPV of each side's starting OB printed on the card; a side without one has no Battlefield Integrity. */
   bpv: Partial<Record<SideId, number>>;
+  /**
+   * "It does not apply for German losses until the American Player Turn of Turn 2" (SSR): a side's losses count toward its
+   * Casualty Tally only from that Player Turn on (`playerTurnReached`); its losses before then are not tallied at all.
+   */
+  from?: Partial<Record<SideId, { turn: number; side: SideId }>>;
+  /**
+   * Reinforcement groups (force ids) the card's bracket already counts as the side's starting OB: E's Russian [432] is its
+   * initial OB and the Turn 5 Guards together, J's German [220] its Company 5 and the Turn 2 battalion (its SSR holding
+   * Battlefield Integrity off German losses until those have arrived). They count toward the A16 preamble's ten
+   * squad-equivalents, and add nothing to the base when they enter (A16.12 is for units the bracket leaves out).
+   */
+  inBracket?: Partial<Record<SideId, string[]>>;
 }
 
 export const INTEGRITY_EXT = 'asl.integrity';
@@ -154,7 +168,8 @@ export const tenPercent = (bpv: number) => Math.ceil(bpv / 10);
 /** The squad-equivalents of a starting OB (A16 preamble, A5.5): a squad 1, a HS or crew ½; SMC none. */
 export function startingSquadEquivalents(sc: ScenarioDef, side: SideId, counters: Record<string, { kind: string }>): number {
   let n = 0;
-  for (const f of sc.forces.filter((x) => x.side === side && x.setup.kind !== 'enter'))
+  const counted = paramsOf(sc)?.inBracket?.[side] ?? [];
+  for (const f of sc.forces.filter((x) => x.side === side && (x.setup.kind !== 'enter' || counted.includes(x.id ?? ''))))
     for (const u of f.units) {
       const k = counters[u.def]?.kind;
       n += k === 'squad' ? u.count : k === 'hs' || k === 'crew' ? u.count / 2 : 0;
@@ -258,7 +273,7 @@ export function bestOpposingTk(env: QueryEnv, side: SideId): number | null {
     if (!def || w.tags['malf'] || w.tags[T3.maDisabled]) return;
     for (const ammo of ['AP', 'HE'] as const) {
       if (!(ammo === 'AP' ? def.ammo.ap : def.ammo.he)) continue;
-      const tk = tables.toKill(def, ammo, 12);
+      const tk = fullTkNumber((r) => tables.toKill(def, ammo, r), def, ammo, 12);
       if (tk !== null && (best === null || tk > best)) best = tk;
     }
   };
@@ -371,10 +386,16 @@ function integrityCheck(ctx: Ctx, side: SideId, s: IntegritySide): IntegritySide
   return { ...s, elrLost };
 }
 
+/** Whether `side`'s losses count toward its Casualty Tally yet (`BattlefieldIntegrityParams.from`). */
+export function integrityInEffect(env: QueryEnv, side: SideId): boolean {
+  const from = statics(env).scenario.ssr.filter((x) => x.module === BATTLEFIELD_INTEGRITY_MODULE && x.params).map((x) => (x.params as unknown as BattlefieldIntegrityParams).from?.[side])[0];
+  return !from || playerTurnReached(env, from);
+}
+
 /** Add a loss to `side`'s tally and make every check it calls for (A16.1, A16.2), each before the next MC (A16.21). */
 function addLoss(ctx: Ctx, side: SideId, unit: PieceId, defId: string, kind: IntegrityLossEvent['kind'], bpv: number, patch: (s: IntegritySide) => IntegritySide = (s) => s) {
   let s = patch(integrityOf(ctx, side)!);
-  if (bpv <= 0) return put(ctx, side, s);
+  if (bpv <= 0 || !integrityInEffect(ctx, side)) return put(ctx, side, s);
   s = { ...s, tally: s.tally + bpv };
   ctx.emit(INTEGRITY_LOSS_EVENT, { side, unit, defId, kind, bpv, tally: s.tally, base: s.base } satisfies IntegrityLossEvent);
   while (s.base > 0 && s.tally >= s.base) {
@@ -420,10 +441,17 @@ function regain(ctx: Ctx, q: RegainQuestion, attempt: boolean) {
   if (success) put(ctx, q.side, { ...s, losses: 0, elrLost });
 }
 
-/** The reinforcements `side` receives this Player Turn (A16.12): due now and not yet received. */
+/**
+ * The reinforcements `side` receives this Player Turn (A16.12): due now and not yet received, whether or not their entry hex
+ * is already fixed (a group's single entry hex or a queue is picked as the RPh begins), less the groups the card's bracket
+ * already counts (`inBracket`).
+ */
 function arriving(env: QueryEnv, side: SideId, s: IntegritySide): Piece[] {
+  const sc = statics(env).scenario;
+  const counted = paramsOf(sc)?.inBracket?.[side] ?? [];
   return Object.values(env.state.pieces)
-    .filter((p) => p.side === side && p.loc.kind === 'offboard' && !p.loc.hex && p.tags['entryTurn'] === env.state.turn && p.loc.edge !== 'setup' && !hasLeftMap(p) && !s.received.includes(p.id))
+    .filter((p) => p.side === side && p.loc.kind === 'offboard' && p.tags['entryTurn'] === env.state.turn && p.loc.edge !== 'setup' && !hasLeftMap(p) && !s.received.includes(p.id))
+    .filter((p) => !counted.includes(sc.forces[p.tags['force'] as number]?.id ?? ''))
     .sort(byId);
 }
 

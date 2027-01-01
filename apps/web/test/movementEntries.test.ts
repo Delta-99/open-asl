@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, GameState } from '@asl/engine';
 import { ASL_TESTBED_MOVEMENT_SCENARIO, ASL_TESTBED_SHELLHOLES_SCENARIO, fixtureActions, newGame } from '@asl/content';
-import { aslCoreModules, sk2CoreModules, sk3CoreModules, moveState } from '@asl/rules';
+import { aslCoreModules, sk2CoreModules, sk3CoreModules, moveState, statics } from '@asl/rules';
+import { vehicleFrontStep } from '../src/game/vehicleTurn';
 import { act, makeEngine, RU_VS_GE } from '../../../packages/rules/test/fixtures';
 import { describeEvents } from '../src/game/describe';
 import { previewMovingSelection, dashBypassLine, dashEndHexes, dashEntry, dashTargets, evadeEntries, lateDoubleTimeEntries, minimumMoveNote, moveEndsItself, moveGoesOn, moveIntoEntry, ovrStep, shellholeOgEntry, tpbfPanel } from '../src/game/movementEntries';
@@ -337,4 +338,38 @@ describe('the shellhole hex\'s Open Ground entry on the wheel (ASLRB B2.4, B1.13
     expect(shellholeOgEntry(env, ms, 'uR3', true, legal, check(state))).toBeNull();
     expect(shellholeOgEntry(env, ms, 'uR4', true, legal, check(state))).toBeNull();
   });
+});
+
+describe('the step on the wheel of the hex ahead of a moving vehicle (ASLRB D2.1)', () => {
+  // A PzIVF2 moving from M9 facing north (VCA 0): M8 ahead holds a Russian 4-4-7, M10 behind is empty and outside its VCA.
+  const setup = (fullAsl: boolean) => {
+    const { engine, state } = makeEngine({
+      pieces: [
+        { id: 'p4', def: 'ge.pzivf2', side: 'ge', hex: 'yM9', tags: { vca: 0, ca: 0 } },
+        { id: 'r', def: 'ru.447', side: 'ru', hex: 'yM8' },
+      ],
+      scenario: { ...RU_VS_GE, firstSide: 'ge' } as never,
+      extra: [...sk2CoreModules, ...sk3CoreModules, ...(fullAsl ? aslCoreModules : [])],
+      startPhase: 'MPh',
+    });
+    const s = act(engine, state, { type: 'vmove.start', vehicle: 'p4' }).state;
+    const env = engine.env(s);
+    const d = engine.currentDecision(s)!;
+    const legal = engine.legalActions(s, 'ge') as unknown as Record<string, unknown>[];
+    const check = (a: Record<string, unknown>) => engine.validate(s, { ...a, side: d.owner, decisionId: d.id } as Action);
+    return { env, legal, check, ms: moveState(env)!, map: statics(env).map };
+  };
+
+  for (const fullAsl of [false, true]) {
+    it(`${fullAsl ? 'full ASL' : 'Starter Kit'}: the enemy-occupied hex ahead gets a greyed "Move into M8" with the engine’s reason; the hex behind none`, () => {
+      const { env, legal, check, ms, map } = setup(fullAsl);
+      expect(vehicleFrontStep(map, 'yM9', 'yM8', 0)).toBe(true);
+      expect(vehicleFrontStep(map, 'yM9', 'yM10', 0)).toBe(false);
+      const entry = moveIntoEntry(env, ms, 'yM8', vehicleFrontStep(map, 'yM9', 'yM8', 0), legal, check)!;
+      expect(entry.label).toBe('Move into M8');
+      expect(entry.disabled).toBe(check({ type: 'move.step', to: 'yM8' }));
+      expect(entry.disabled).toBeTruthy();
+      expect(moveIntoEntry(env, ms, 'yM10', vehicleFrontStep(map, 'yM9', 'yM10', 0), legal, check)).toBeNull();
+    });
+  }
 });

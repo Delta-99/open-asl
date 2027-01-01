@@ -185,12 +185,6 @@ export const charts = {
     'Nie von oder gegen ein AFV. Eine japanische Einheit in reduzierter Stärke behält die CCV ihrer vollen Stärke (ihren Nahkampfwert gegen ein AFV).',
   'charts.hth.results':
     'Ergebnisse wie auf der Nahkampftabelle: unter der Vernichtungszahl eliminiert, gleich ist Verlustreduzierung.',
-  'charts.hthGurkha.gurkhasLead': 'Gurkhas',
-  'charts.hthGurkha.gurkhas':
-    '{lead} volles ASL: ist ungebrochene Gurkha-Infanterie der ANGREIFER in einem CC/Handgemenge oder Ambush, darf der Gurkha-Spieler ihn zu Mann gegen Mann machen (der Radeintrag "Mann gegen Mann (Gurkha)"), außer jeder beteiligte Gurkha wurde überfallen, ist pinned oder zieht sich zurück. Er bleibt für beide Seiten Mann gegen Mann, solange das Handgemenge dauert.',
-  'charts.hthGurkha.drmLead': '−1 DRM',
-  'charts.hthGurkha.drm':
-    '{lead} volles ASL: auf jeden Gurkha-Angriff Mann gegen Mann gegen Infanterie, außer jeder beteiligte Gurkha ist pinned oder unbewaffnet. Nie von oder gegen ein Fahrzeug oder einen Pillbox-Insassen: diese nutzen die normalen Vernichtungszahlen.',
   'charts.ccDrm.title': 'CC-DRM',
   'charts.ccDrm.leader': 'Leader, der sich dem Angriff seiner MMC anschließt (nicht allein)',
   'charts.ccDrm.broken': 'Angriff auf gebrochene Einheiten',
@@ -767,22 +761,4 @@ export const charts = {
     'Ambush, erklären, abwickeln; Handgemenge, wo beide Seiten bleiben. Pins am Ende entfernt.',
   'charts.sequence.turnRecordSteps':
     'Die Seiten tauschen ANGREIFER und VERTEIDIGER; der Zugmarker rückt nach dem zweiten Spielerzug vor.',
-  'charts.victoryPoints.title': 'Siegpunkte (volles ASL)',
-  'charts.victoryPoints.infantryLead': 'Infanterie',
-  'charts.victoryPoints.infantry':
-    '{lead} ein Squad oder eine Crew zwei, ein HS einen, ein Leader einen plus einen pro negativem Leadership-Modifikator; eine Reduzierung einen.',
-  'charts.victoryPoints.gunsLead': 'Guns',
-  'charts.victoryPoints.guns': '{lead} eine Nicht-Fahrzeug-Gun zwei, auch zerlegt.',
-  'charts.victoryPoints.vehiclesLead': 'Fahrzeuge',
-  'charts.victoryPoints.vehicles':
-    '{lead} einen, plus einen für eine MA, die weder ausgefallen noch außer Gefecht ist, plus einen pro fünf seiner stärksten AF (FRU), plus zwei für seine inhärente Crew.',
-  'charts.victoryPoints.prisonersLead': 'Gefangene',
-  'charts.victoryPoints.prisoners':
-    '{lead} ihre normalen CVP gehen an den Bewacher, solange er sie hält; verloren, wenn sie fliehen oder befreit werden; doppelt am Ende, wenn noch bewacht. Ein zurückgelassener Gefangener behält seine CVP, wird aber nicht verdoppelt.',
-  'charts.victoryPoints.capturedGunLead': 'Erbeutete Gun',
-  'charts.victoryPoints.capturedGun':
-    '{lead} vom Feind geborgen: sofort zwei CVP für den Erbeuter, verloren, wenn sein Besitzer es birgt, doppelt am Ende; während der Erbeutung zerstört, behält der Erbeuter die normalen zwei.',
-  'charts.victoryPoints.exitLead': 'Ausgang',
-  'charts.victoryPoints.exit':
-    '{lead} Gefangene, die mit ihrer Wache durch den Ausgangsbereich die Karte verlassen, sind Exit-VP des Erbeuters, doppelt am Ende. Eine Wache an ihrem freundlichen Kartenrand darf sie hinausgeleiten: keine VP, weiterhin gefangen.',
 } satisfies TranslationOf<typeof english>;

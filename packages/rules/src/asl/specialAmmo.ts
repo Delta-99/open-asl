@@ -16,6 +16,13 @@ import { heatWallCover } from './roadblocks';
  *   starting in 1943" — ordnance HEAT of those Guns and vehicles is denied before then, whatever the counter prints (the
  *   counters print H# without the date). SCW (BAZ, PSK, PIAT, PF) fire HEAT "without use of a Depletion Number" and have
  *   their own dates (C13).
+ * - **German APCR/APDS after its last listed year** (C8.11, C8.91, the C8 Ammunition Supply Chart): availability "varies
+ *   with the time frame of the scenario ... and is listed on the back of each applicable counter"; a dated series lists one
+ *   number per year of availability ("the next number is for the next year of availability, and so on"). The chart gives the
+ *   Germans no APCR in 1945, and their counters end with 1944 ("A4⁴" on the StuG IIIG(L), "A5³/4⁴" on the PSW 234/2); the
+ *   Q&A has the PzKpfw IVF2, whose series ends with 1943, "Should not have an APCR Depletion # for 1944". So a German Gun or
+ *   AFV has none in a year after the last its series lists. Elsewhere the last number carries on (the Index: a superscript
+ *   "4" means it "has that ammo starting in 1944"; C8.91 EX: the T-34/85's "A5⁴/6⁵").
  * - **HEAT targets** (C8.31): "HEAT may only be fired at a vehicle or Gun, or at Infantry/Cavalry receiving a
  *   wall/building/rubble/pillbox TEM". A building and a Gun are the Starter Kit's own (SK4 6.2), a pillbox is
  *   `asl/pillboxes.ts`'s; here a wall or a known roadblock the target's units would receive against this firer
@@ -60,6 +67,21 @@ export function heatDateDenied(env: QueryEnv, nationality: string): string | nul
   return from.month === 1 ? `No HEAT before ${from.year} (ASLRB C8.3)` : `No HEAT before May ${from.year} (ASLRB C8.3)`;
 }
 
+/**
+ * Why a German Gun's APCR/APDS series ("A5²/4³/3⁴") is over at the scenario date: its year is past the last year the series
+ * lists (C8.11, C8.91, the C8 Ammunition Supply Chart), or null. An undated entry, another nationality's, or a scenario without
+ * a dated year is never past it.
+ */
+export function apcrSeriesOver(env: QueryEnv, def: GunDef, kind: 'APCR' | 'APDS'): string | null {
+  if (def.nationality !== 'ge') return null;
+  const steps = def.specialAmmo?.find((x) => x.kind === kind)?.steps ?? [];
+  if (!steps.length || steps.some((x) => !x.from)) return null;
+  const last = Math.max(...steps.map((x) => x.from!.year));
+  const { year } = scenarioDate(env);
+  if (year === undefined || year <= last) return null;
+  return `No ${kind} in ${year}: the counter lists it through ${last} only (ASLRB C8.11, C8.91)`;
+}
+
 /** The German 37mm AT and AA Guns, whose HEAT is the H#[9] Stielgranate 41 (C8.31 note 3; German Ordnance Note B). */
 export const isStielgranateGun = (def: GunDef): boolean => def.nationality === 'ge' && def.caliber === 37 && !def.latw && !def.vehicle && (def.type === 'AT' || def.type === 'AA');
 const stiel = (sc: ShotCtx) => sc.ammo === 'HEAT' && isStielgranateGun(sc.def);
@@ -71,8 +93,8 @@ export const isApcnrGun = (def: GunDef): boolean => def.nationality === 'ge' && 
 
 export const aslSpecialAmmoModule: RuleModule = {
   id: 'asl.specialAmmo',
-  ref: 'ASLRB C8.3, C8.31, C4.3',
-  summary: 'HEAT dates, HEAT at Infantry behind a wall or in rubble, the German 37mm H#[9] and the 28LL/40LL round without Depletion.',
+  ref: 'ASLRB C8.3, C8.11, C8.31, C8.91, C4.3',
+  summary: 'HEAT dates, no German APCR/APDS past the last year its counter lists, HEAT at Infantry behind a wall or in rubble, the German 37mm H#[9] and the 28LL/40LL round without Depletion.',
   install(r) {
     r.contribute({ id: 'asl.specialAmmo.latw', query: 'ammo.latwSpecial', ref: 'ASLRB C13.46', apply: () => true });
     r.contribute({
@@ -85,6 +107,17 @@ export const aslSpecialAmmoModule: RuleModule = {
         const d = p ? ordnanceOf(env, p) : null;
         if (!p || !d || d.latw) return v;
         return heatDateDenied(env, defOf(env, p).nationality);
+      },
+    });
+    r.contribute({
+      id: 'asl.specialAmmo.apcrYears',
+      query: 'ammo.denied',
+      ref: 'ASLRB C8.11, C8.91',
+      apply(v, { gun, kind }, env) {
+        if (v || (kind !== 'APCR' && kind !== 'APDS')) return v;
+        const p = env.state.pieces[gun];
+        const d = p ? ordnanceOf(env, p) : null;
+        return d && !d.latw ? apcrSeriesOver(env, d, kind) : null;
       },
     });
     r.contribute({

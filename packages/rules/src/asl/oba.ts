@@ -1,9 +1,10 @@
 import type { Action, Ctx, GameEvent, HexId, Piece, PieceId, QueryEnv, RuleModule, Scalar, SideId } from '@asl/engine';
 import { DR_ORIGINAL, type DrOriginalFn } from '../common/dice';
 import { hexOfLoc, locKey } from '../common/location';
+import { parseHexName } from '../common/map';
 import { byId, defOf, hexOf, otherSide, statics, swHeldBy } from '../common/pieces';
 import type { SwDef } from '../common/statics';
-import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
+import { PHASE_DECISION, askPhaseOwner, playerTurnReached } from '../common/turn';
 import { declFirers } from '../sk1/fire';
 import { phaseOwner } from '../sk1/firePhases';
 import { hiddenFrom } from '../sk1/known';
@@ -139,6 +140,11 @@ export interface ObaBatteryDef {
   wp?: boolean;
   /** The radio or Field Phone counter (a def id) in the side's OB that represents the battery (C1.1). */
   radio?: string;
+  /**
+   * "Radio contact may not be attempted prior to American Player Turn 4" (SSR): Contact for this battery is refused before
+   * that side's Player Turn of that Game Turn (`playerTurnReached`); its DFPh then counts as well.
+   */
+  contactFrom?: { turn: number; side: SideId };
   /**
    * H1.461: the battery's Observer is the inherent Observer of an OP tank, "who uses that tank's radio as if it were a radio
    * SW counter, although it cannot be removed from the OP tank". The scenario sets the `radio` counter up possessed by the
@@ -534,6 +540,7 @@ export function obaContactIllegal(env: QueryEnv, side: SideId, id: string): stri
   if (def.creeping && !def.radio) return 'No radio is allotted to this Creeping Barrage: it is no longer usable (ASLRB E12.76, E12.771)';
   if (st.ffe?.mistaken) return MISTAKEN_BUSY;
   if (def.rocket && (st.missions ?? 0) >= 1 && !st.ffe) return 'Rocket OBA never receives more than one Fire Mission per battery: this one has fired its own (ASLRB C1.9)';
+  if (def.contactFrom && !playerTurnReached(env, def.contactFrom)) return `No Radio Contact before ${statics(env).scenario.sides.find((x) => x.side === def.contactFrom!.side)?.name ?? def.contactFrom.side} Player Turn ${def.contactFrom.turn} (SSR)`;
   if (env.state.phase !== 'PFPh' && env.state.phase !== 'DFPh') return 'Radio Contact is attempted only at the start of a PFPh or DFPh (ASLRB C1.2)';
   if (phaseOwner(env) !== side) return env.state.phase === 'PFPh' ? 'Only the ATTACKER calls OBA in his PFPh (ASLRB C1.2)' : 'Only the DEFENDER calls OBA in the DFPh (ASLRB C1.2)';
   if (!obaStartOpen(env, side)) return 'Only at the start of the phase, before any attack (ASLRB C1.2)';
@@ -797,9 +804,8 @@ export function securityAreaOf(env: QueryEnv, def: ObaBatteryDef, hex: HexId): H
   if (!at) return [];
   const edge: string | undefined = def.edge ?? friendlyEdges(env, def.side)[0];
   if (!edge) return [hex];
-  const parse = (id: HexId) => /^([a-z]+)[A-Z]+(\d+)$/.exec(id);
   const boardRow = (board: string) => statics(env).scenario.boards.find((b) => b.board === board)?.position.split(',')[1];
-  const mine = parse(hex);
+  const mine = parseHexName(hex);
   const out: HexId[] = [];
   for (const h of map.hexes()) {
     const c = h.cube;
@@ -807,8 +813,8 @@ export function securityAreaOf(env: QueryEnv, def: ObaBatteryDef, hex: HexId): H
       if (c.q !== at.cube.q) continue;
       if (edge === 'N' ? c.r > at.cube.r : c.r < at.cube.r) continue;
     } else {
-      const p = parse(h.id);
-      if (!p || !mine || p[2] !== mine[2] || boardRow(p[1]!) !== boardRow(mine[1]!)) continue;
+      const p = parseHexName(h.id);
+      if (!p || !mine || p.row !== mine.row || boardRow(p.board) !== boardRow(mine.board)) continue;
       if (edge === 'W' ? c.q > at.cube.q : c.q < at.cube.q) continue;
     }
     out.push(h.id);

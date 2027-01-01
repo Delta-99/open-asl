@@ -11,6 +11,7 @@ import {
   exitedPieces,
   exitHexesEver,
   exitVp,
+  exitRows,
   infantryCount,
   isImmediate,
   mmcLost,
@@ -22,9 +23,10 @@ import { clearAreasTally, squadEquivalentsLost } from '../sk1/clearAreas';
 import { areaVp } from '../sk1/areaVp';
 import { losFirepower } from '../sk1/losFirepower';
 import { vpTally } from '../sk1/vpTally';
-import { victoryGuns } from '../sk2/guns';
+import { gunsManned, victoryGuns } from '../sk2/guns';
+import { clearRoadPath, controlHexHolder, controlHexesHeld, controlSwingTally, cvpLeadTally, exitedFrom, squadRatioTally } from '../sk1/vcKinds';
 import { gunHex } from '../sk2/status';
-import { afvLeadTally, afvMobile } from '../sk3/scenario';
+import { afvLeadTally, afvMobile, afvVpRaceTally, exitAfvCount } from '../sk3/scenario';
 
 declare module '@asl/engine' {
   interface QueryCatalog {
@@ -159,23 +161,18 @@ export function observeCondition(
       break;
     }
     case 'controlHexes':
-      metric(
-        'controlled',
-        vc.hexes.filter((h) => ctl.hexes[map.hex(h)?.id ?? h] === vc.side).length,
-        vc.atLeast,
-        'targets',
-      );
-      for (const h of canonical(vc.hexes)) target(h, [h], ctl.hexes[h] ?? null);
+      metric('controlled', controlHexesHeld(env, vc), vc.atLeast, 'targets');
+      for (const h of canonical(vc.hexes)) target(h, [h], controlHexHolder(env, vc, h));
       break;
     case 'exitVp':
-      metric('exited', exitVp(env, vc.side), vc.vp, 'vp');
+      metric('exited', vc.excludePrisoners ? exitRows(env, vc.side).filter((e) => !e.prisoner).reduce((a, e) => a + e.vp, 0) : exitVp(env, vc.side), vc.vp, 'vp');
       if (vc.afvVpAtLeast !== undefined)
         metric('exitedArmor', vehicleExitVp(env, vc.side), vc.afvVpAtLeast, 'vp');
       target('exit', vc.hexes?.length ? vc.hexes : map.edge(vc.edge));
       break;
     case 'exitForce': {
-      const mine = infantryCount(env, exitedPieces(env, vc.side));
-      const theirs = infantryCount(env, exitedPieces(env, enemy));
+      const mine = infantryCount(env, exitedFrom(env, vc.side, vc.from));
+      const theirs = infantryCount(env, exitedFrom(env, enemy, vc.from));
       metric(
         'exitedInfantry',
         mine.hs,
@@ -201,6 +198,13 @@ export function observeCondition(
           (vc.allUnits || (vc.unbroken ? !isBroken(p) : isGoodOrder(env, p))),
       );
       metric('remainingEnemy', holders.length, vc.atMost ?? 0, 'units', '<=');
+      if (vc.ownPresent)
+        metric(
+          'ownPresent',
+          inside(area).filter((p) => p.side === vc.side && (mmc(env, p) || (!vc.mmcOnly && smc(env, p))) && (vc.allUnits || (vc.unbroken ? !isBroken(p) : isGoodOrder(env, p)))).length,
+          1,
+          'units',
+        );
       target(
         'area',
         area,
@@ -336,6 +340,49 @@ export function observeCondition(
         );
       }
       metric('groupsTogether', best, vc.groups.length, 'groups');
+      break;
+    }
+    case 'controlSwing': {
+      const t = controlSwingTally(env, vc);
+      metric('swing', t.taken - t.lost, vc.margin, 'targets');
+      for (const b of [...vc.taken, ...vc.held]) target(`b:${b}`, buildingHexes(b), ctl.buildings[b] ?? null);
+      break;
+    }
+    case 'squadRatio': {
+      const t = squadRatioTally(env, vc);
+      metric('strength', t.mine, Math.max(vc.ratio * t.theirs, Number.MIN_VALUE), 'se');
+      break;
+    }
+    case 'cvpLead': {
+      const t = cvpLeadTally(env, vc);
+      metric('lead', t.amassed - t.lost, vc.margin, 'vp');
+      break;
+    }
+    case 'roadPath': {
+      const path = clearRoadPath(env, vc);
+      metric('path', path.length ? 1 : 0, 1, 'targets');
+      target('from', vc.from);
+      target('to', vc.to);
+      break;
+    }
+    case 'exitAfv':
+      metric('exited', exitAfvCount(env, vc), vc.atLeast, 'afv');
+      target('exit', vc.hexes?.length ? vc.hexes : map.edge(vc.edge));
+      break;
+    case 'afvVpRace': {
+      const t = afvVpRaceTally(env, vc);
+      metric('vp', t[vc.side]?.vp ?? 0, t[enemy]?.vp ?? 0, 'vp', '>');
+      const exits = vc.exits[vc.side];
+      if (exits?.length) target('exit', exits);
+      break;
+    }
+    case 'gunsSilenced': {
+      const manned = gunsManned(env, vc);
+      metric('manned', manned.length, 0, 'units', '<=');
+      for (const g of manned) {
+        const h = gunHex(env, g);
+        target(g.id, h ? [h] : [], vc.of, 1, [g.id]);
+      }
       break;
     }
     case 'custom': {

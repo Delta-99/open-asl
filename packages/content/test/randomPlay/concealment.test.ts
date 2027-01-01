@@ -13,7 +13,7 @@ import { slow } from '../../../../testing/slow';
  * the map, and never a "?" tag on a unit that is not Infantry on the map; at every turn boundary the usual checks.
  */
 describe('Concealment in random play (ASLRB A12)', () => {
-  it('T15: weighted random play moves Dummies, detects, fires at "?" and keeps the "?" arithmetic whole', () => {
+  it('TB15: weighted random play moves Dummies, detects, fires at "?" and keeps the "?" arithmetic whole', () => {
     const counts: Record<string, number> = {};
     const bump = (k: string, n = 1) => (counts[k] = (counts[k] ?? 0) + n);
     const enemyCzLocs = (state: GameState) => new Set(Object.values(state.pieces).filter((p) => p.side !== state.attacker && p.loc.kind === 'hex' && (isCz(p) || isConcealed(p))).map((p) => locKey(p.loc as never)));

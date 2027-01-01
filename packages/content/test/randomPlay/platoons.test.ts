@@ -7,8 +7,8 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /**
- * Weighted random play of radioless AFV, platoons and vehicle smoke (ASLRB D13, D14): T21R (September 1942, radioless T-34
- * M41) and T29 (June 1944, a radio-equipped PzKpfw IVH platoon), from the start and from their dev fixtures, weighted
+ * Weighted random play of radioless AFV, platoons and vehicle smoke (ASLRB D13, D14): TB21R (September 1942, radioless T-34
+ * M41) and TB29 (June 1944, a radio-equipped PzKpfw IVH platoon), from the start and from their dev fixtures, weighted
  * toward forming platoons, moving them by Impulses, leaving them, Motion attempts, smoke dispensers and vehicular smoke
  * grenades, with the movers drawn toward the enemy so that Impulse-end fire, member losses and gaps come up.
  *
@@ -69,7 +69,7 @@ function withHwAfv(legal: Action[], st: GameState, engine: Engine): Action[] {
 
 describe('radioless AFV, platoons and vehicle smoke in random play (ASLRB D13, D14)', () => {
   it(
-    'T21R, T29, T26: weighted random play forms platoons, moves them by Impulses, loses and leaves members, rolls the lone NTC, attempts Motion and smoke; every Player Turn boundary is clean',
+    'TB21R, TB29, TB26: weighted random play forms platoons, moves them by Impulses, loses and leaves members, rolls the lone NTC, attempts Motion and smoke; every Player Turn boundary is clean',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string, n = 1) => n && (counts[k] = (counts[k] ?? 0) + n);

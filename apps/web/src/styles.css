@@ -1907,6 +1907,12 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; align-items: start; }
 .set-panel .ch-card { background: rgba(0, 0, 0, 0.18); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px 14px; min-width: 0; }
 .ch-card.wide { grid-column: 1 / -1; }
+/* Full ASL binder pages: wide cards span the page, the cards between them pack into balanced columns. */
+.ch-asl-page { display: flex; flex-direction: column; gap: 14px; }
+.ch-asl-pack { columns: 330px; column-gap: 14px; }
+.ch-asl-pack > * { break-inside: avoid; margin: 0 0 14px; }
+.ch-asl-pack > :last-child { margin-bottom: 0; }
+.ch-asl-wide > .ch-card.wide .ch-scroll > .ch-asl { width: 100%; }
 .set-panel .ch-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .set-panel .ch-card h3 { margin: 0; color: var(--brass); font-size: 13px; letter-spacing: 0.18em; }
 .ch-ref { font: 500 10px/1 var(--font-mono); color: var(--muted); letter-spacing: 0.02em; white-space: nowrap; opacity: 0.85; }
@@ -1917,7 +1923,6 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 /* DRM lists */
 .ch-drm { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ch-drm td { padding: 4px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.04); vertical-align: top; }
-.ch-drm tr:nth-child(even):not(.grp) td { background: rgba(255, 255, 255, 0.02); }
 .ch-drm .v { width: 58px; font: 600 13px/1.35 var(--font-mono); color: var(--text); text-align: right; white-space: nowrap; }
 .ch-drm .v.neg { color: var(--green); }
 .ch-drm .v.pos { color: #e9877f; }
@@ -1925,6 +1930,9 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .ch-drm .note { display: block; color: var(--muted); font-size: 11.5px; }
 .ch-drm .r { width: 1%; text-align: right; font: 500 10px/1.6 var(--font-mono); color: var(--muted); white-space: nowrap; }
 .ch-drm .grp th { padding: 9px 6px 3px; text-align: left; font: 600 11px/1 var(--font-head); letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+/* Full ASL DRM lists: a worded value ("1 standard column left") or a list of rules wraps instead of squeezing the label. */
+.ch-drm.asl .v { width: 76px; max-width: 96px; white-space: normal; overflow-wrap: anywhere; }
+.ch-drm.asl .r { max-width: 84px; white-space: normal; }
 .ch-bullets { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13px; line-height: 1.4; }
 .ch-bullets li::marker { color: var(--brass); }
 .ch-bullets b { color: var(--brass-hi); font-weight: 600; }
@@ -1959,6 +1967,25 @@ button.google:hover:not(:disabled) { filter: none; background: #f2f2f2; }
 .ch-cct th { font: 600 12px/1 var(--font-head); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 8px; background: var(--panel-3); white-space: nowrap; }
 .ch-cct td { text-align: center; padding: 8px 4px; border-bottom: 1px solid rgba(0, 0, 0, 0.35); border-right: 1px solid rgba(0, 0, 0, 0.35); background: var(--panel-2); }
 .ch-cct tr.kill td { font-size: 16px; color: var(--brass-hi); background: rgba(201, 162, 74, 0.1); }
+.ch-cct tr.kill.red td { color: #ff8a7a; }
+/* Full ASL divider tables (aslCharts/): a printed red number stays red; row headings and sub-headings as the paper chart. */
+.ch-mini.ch-asl { width: 100%; }
+.ch-asl th, .ch-asl td { text-align: center; white-space: nowrap; }
+.ch-asl tbody th { text-align: left; font: 600 12px/1.2 var(--font-body, inherit); color: inherit; letter-spacing: 0; text-transform: none; white-space: normal; }
+.ch-asl td.red, .ch-asl th.red { color: #ff8a7a; }
+.ch-asl td.txt { white-space: normal; text-align: left; min-width: 12em; line-height: 1.3; font-family: var(--font-body); font-weight: 500; }
+.ch-asl thead th { text-align: center; white-space: normal; }
+.ch-asl tr.hl td, .ch-asl td.hl, .ch-asl th.hl { background: rgba(201, 162, 74, 0.16); }
+.ch-bullets.asl li { overflow-wrap: anywhere; }
+/* A wide card's long list (the Pre-Game Sequence) reads in two columns on a wide screen. */
+@media (min-width: 1200px) { .ch-card.wide > .ch-bullets.asl.long { display: block; columns: 2; column-gap: 28px; } .ch-card.wide > .ch-bullets.asl.long li { margin-bottom: 5px; } .ch-card.wide > .ch-bullets.asl.long li { break-inside: avoid; } }
+.ch-bullets.asl .ch-ref.inline { white-space: normal; }
+.ch-sub { margin: 10px 0 4px; font: 600 11px/1 var(--font-head); letter-spacing: 0.14em; text-transform: uppercase; color: var(--brass); }
+
+/* Every chart table reads in alternating row bands that run the whole width of the row (the IFT keeps its result
+   colours; a hovered crosshair row or column still lights over the band; heading cells keep their own shade). */
+.set-panel.charts :is(.ch-mini, .ch-drm, .ch-tec, .ch-th, .ch-cct) tbody tr:nth-child(even):not(.grp):not(.kill):not(.hl) > td:not(.hl):not([class*='res-']),
+.set-panel.charts .ch-asl tbody tr:nth-child(even):not(.hl) > th:not(.hl):not(.red) { background: rgba(255, 255, 255, 0.07); }
 
 /* small tables: leader creation, MF/PP */
 .ch-mini { width: 100%; margin-bottom: 6px; }

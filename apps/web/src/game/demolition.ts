@@ -16,6 +16,7 @@ import {
   isCe,
   isCx,
   isImmobile,
+  isGroundLoc,
   isMovingTarget,
   isSetDc,
   isVehicleDef,
@@ -37,6 +38,7 @@ import {
   type LocId,
   type SetDcDetonation,
 } from '@asl/rules';
+import { crestLocWords } from './crest';
 import { t } from '../i18n';
 
 /*
@@ -113,6 +115,8 @@ export function dcThrowPositionDrm(env: QueryEnv, dc: PieceId, thrower: PieceId,
 export function locWords(env: QueryEnv, loc: LocId): string {
   const hex = hexName(env, hexOfLoc(loc));
   if (loc.endsWith(':pb')) return t('game.demolition.pillboxIn', { hex });
+  const crest = crestLocWords(env, loc);
+  if (crest && !isGroundLoc(loc)) return crest;
   const lv = levelOfLoc(loc);
   return lv ? t('game.demolition.hexLevel', { hex, level: lv }) : hex;
 }

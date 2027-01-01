@@ -116,7 +116,7 @@ export const game = {
   'game.dmChoice.removeOverstackedHint':
     "Overstacked in woods or a building, it may keep its DM there (ASLRB A10.62): it keeps it unless you remove it. With DM it may rout in this turn's Rout Phase, but its next rally attempt is at +4. Removed, it comes off at the end of the Rally Phase",
   'game.dmChoice.removeHint':
-    "It keeps its DM unless you remove it (SK1 3.1 g): with DM it may rout in this turn's Rout Phase, but its next rally attempt is at +4. Removed, it comes off at the end of the Rally Phase",
+    "It keeps its DM unless you remove it ({rule}): with DM it may rout in this turn's Rout Phase, but its next rally attempt is at +4. Removed, it comes off at the end of the Rally Phase",
 
   /** Tooltip on a die drawn in the game log; `value` is the die's value. */
   'game.logText.coloredDie': 'colored die: {value}',
@@ -195,6 +195,8 @@ export const game = {
   /** The hex hover's Control line in full ASL (ASLRB A26.1); `side` is a side's name, or nobody. */
   'game.victory.controlled': 'Controlled by: {side} (A26.1)',
   /** Its ground Location held apart from the hex (ASLRB A26.11): `ground` is the side holding it. */
+  /** An upper level (or cellar, level −1) of the hex held otherwise than the hex (A26.11). */
+  'game.victory.controlledLevel': 'level {level} by {side}',
   'game.victory.controlledApart': 'Controlled by: {side}; its ground level by {ground} (A26.11)',
   'game.victory.nobody': 'nobody',
   /** A special status a SSR grants (ASLRB A1.5); `status` is the rules package's name for it. */
@@ -523,7 +525,7 @@ export const game = {
   'game.counterNotes.gunLarge': 'large target',
   'game.counterNotes.gunshield': 'gunshield',
   'game.counterNotes.unknown':
-    'a concealed enemy stack: its counters cannot be inspected (SK4 8.3.2)',
+    'a concealed enemy stack: its counters cannot be inspected ({rule})',
   /** A Horse counter: `mf` its MF allotment. */
   'game.counterNotes.horse': 'Horse: {mf} MF (ASLRB A13.34)',
   'game.counterNotes.morale': 'morale {morale}',
@@ -579,6 +581,11 @@ export const game = {
   'game.counterNotes.crewMorale': 'crew morale {morale}',
   'game.counterNotes.ce': 'CE +{drm} DRM',
   'game.counterNotes.ceFront': 'CE +{drm} DRM through its front Target Facing (from 1943 for the Marder III(t)H)',
+  'game.counterNotes.ceTurretSideRear': 'CE +{drm} DRM through its turret side/rear Target Facing',
+  'game.counterNotes.tkDrCount': '{count} To Kill DR on the AP To Kill Table, the lowest used',
+  'game.counterNotes.thMaxRange': 'MA To Hit at most {range} hexes',
+  'game.counterNotes.vcaLevelNa': 'MA and CMG may not fire within the VCA at the same or a lower level',
+  'game.counterNotes.maAa': 'MA has AA capability',
 
   'game.ccWithdrawal.forced': 'Broken in Melee: must attempt to Withdraw (ASLRB A11.16)',
   /** Close Combat overlay: what a withdrawer keeps; `sw` names the SW, joined by ", ". */
@@ -865,14 +872,14 @@ export const game = {
       'A Commissar must rally {count} broken units of his Location ("Rally all", ASLRB A25.222). It is not optional: ending the Rally Phase rolls for them now, with no DM; one that fails is Replaced, Reduced or eliminated.',
   },
   'game.endPhaseGuard.notRallied': {
-    one: '{count} broken unit has not attempted to rally this turn. A rally attempt is optional (SK1 3.1), but a unit that stays broken cannot fire, move or advance and must rout away from the enemy.',
+    one: '{count} broken unit has not attempted to rally this turn. A rally attempt is optional ({rule}), but a unit that stays broken cannot fire, move or advance and must rout away from the enemy.',
     other:
-      '{count} broken units have not attempted to rally this turn. A rally attempt is optional (SK1 3.1), but a unit that stays broken cannot fire, move or advance and must rout away from the enemy.',
+      '{count} broken units have not attempted to rally this turn. A rally attempt is optional ({rule}), but a unit that stays broken cannot fire, move or advance and must rout away from the enemy.',
   },
   'game.endPhaseGuard.keepDm': {
-    one: "{count} broken unit keeps its DM counter. Out of woods and buildings a broken unit may keep DM (SK1 3.1 g), so it may still rout in this turn's Rout Phase, but its next rally attempt is at +4. To take it off, right-click the unit's hex and choose \"Remove DM\" (also on the unit's own menu in the stack).",
+    one: "{count} broken unit keeps its DM counter. Out of woods and buildings a broken unit may keep DM ({rule}), so it may still rout in this turn's Rout Phase, but its next rally attempt is at +4. To take it off, right-click the unit's hex and choose \"Remove DM\" (also on the unit's own menu in the stack).",
     other:
-      '{count} broken units keep their DM counter. Out of woods and buildings a broken unit may keep DM (SK1 3.1 g), so it may still rout in this turn\'s Rout Phase, but its next rally attempt is at +4. To take it off, right-click the hex of any of them and choose "Remove DM" (also on the unit\'s own menu in the stack).',
+      '{count} broken units keep their DM counter. Out of woods and buildings a broken unit may keep DM ({rule}), so it may still rout in this turn\'s Rout Phase, but its next rally attempt is at +4. To take it off, right-click the hex of any of them and choose "Remove DM" (also on the unit\'s own menu in the stack).',
   },
   'game.endPhaseGuard.endRphRoll': 'End the Rally Phase and roll for them?',
   'game.endPhaseGuard.endRph': 'End the Rally Phase anyway?',
@@ -884,9 +891,9 @@ export const game = {
     other: 'Broken units keep their DM',
   },
   'game.endPhaseGuard.offBoardMph': {
-    one: '{count} reinforcement is still off board. It can still enter in the Advance Phase, but only one hex deep, and any unit that has not entered by the end of this turn is eliminated (SK1 3.3).',
+    one: '{count} reinforcement is still off board. It can still enter in the Advance Phase, but only one hex deep, and any unit that has not entered by the end of this turn is eliminated ({rule}).',
     other:
-      '{count} reinforcements are still off board. They can still enter in the Advance Phase, but only one hex deep, and any unit that has not entered by the end of this turn is eliminated (SK1 3.3).',
+      '{count} reinforcements are still off board. They can still enter in the Advance Phase, but only one hex deep, and any unit that has not entered by the end of this turn is eliminated ({rule}).',
   },
   'game.endPhaseGuard.offBoardLater': {
     one: '{count} reinforcement is still off board. The scenario lets it enter on this or a later turn, so it may wait off board.',
@@ -897,8 +904,8 @@ export const game = {
     other: '{count} units on the map have not moved.',
   },
   'game.endPhaseGuard.motion': {
-    one: '{count} vehicle in Motion must spend MP this phase, if only to stop (SK4 3.3.2).',
-    other: '{count} vehicles in Motion must spend MP this phase, if only to stop (SK4 3.3.2).',
+    one: '{count} vehicle in Motion must spend MP this phase, if only to stop ({rule}).',
+    other: '{count} vehicles in Motion must spend MP this phase, if only to stop ({rule}).',
   },
   'game.endPhaseGuard.endMph': 'End the Movement Phase anyway?',
   'game.endPhaseGuard.notEnteredTitle': 'Reinforcements have not entered',
@@ -912,16 +919,16 @@ export const game = {
   'game.endPhaseGuard.endAfph': 'End the Advancing Fire Phase anyway?',
   'game.endPhaseGuard.eliminatedTitle': 'Reinforcements will be eliminated',
   'game.endPhaseGuard.offBoardAph': {
-    one: '{count} reinforcement is still off board. This is the last phase in which it can enter: a unit that has not entered by the end of the Advance Phase of its turn of entry is eliminated (SK1 3.3).',
+    one: '{count} reinforcement is still off board. This is the last phase in which it can enter: a unit that has not entered by the end of the Advance Phase of its turn of entry is eliminated ({rule}).',
     other:
-      '{count} reinforcements are still off board. This is the last phase in which they can enter: a unit that has not entered by the end of the Advance Phase of its turn of entry is eliminated (SK1 3.3).',
+      '{count} reinforcements are still off board. This is the last phase in which they can enter: a unit that has not entered by the end of the Advance Phase of its turn of entry is eliminated ({rule}).',
   },
   'game.endPhaseGuard.endAphLose': 'End the Advance Phase and lose them?',
   'game.endPhaseGuard.noAdvanceTitle': 'No unit has advanced',
   'game.endPhaseGuard.couldAdvance': {
-    one: '{count} unit could still advance one hex (SK1 3.7), and none has advanced this phase. Advancing is optional, but it is the only way into Close Combat this turn.',
+    one: '{count} unit could still advance one hex ({rule}), and none has advanced this phase. Advancing is optional, but it is the only way into Close Combat this turn.',
     other:
-      '{count} units could still advance one hex (SK1 3.7), and none has advanced this phase. Advancing is optional, but it is the only way into Close Combat this turn.',
+      '{count} units could still advance one hex ({rule}), and none has advanced this phase. Advancing is optional, but it is the only way into Close Combat this turn.',
   },
   'game.endPhaseGuard.endAphNoAdvance': 'End the Advance Phase without advancing?',
 
@@ -957,13 +964,13 @@ export const game = {
   'game.logEntries.showShotLos': "Show this shot's LOS on the map",
   'game.logEntries.showInterdictionLos': 'Show the Interdiction LOS on the map',
 
-  'game.fireSelection.leaderFinal': 'A leader marked Final Fire cannot use a SW (SK1 4.0)',
+  'game.fireSelection.leaderFinal': 'A leader marked Final Fire cannot use a SW ({rule})',
   'game.fireSelection.destroyHintAsl':
-    'Wreck it so the enemy cannot use it: it counts as use of a SW, so a hero then forfeits his own FP this phase (ASLRB A9.73, A15.23; SK1 4.0)',
+    'Wreck it so the enemy cannot use it: it counts as use of a SW, so a hero then forfeits his own FP this phase (ASLRB A9.73, A15.23)',
   'game.fireSelection.offboardNoFire':
-    'Units offboard may not fire: they may do nothing but move, in the MPh, until they enter the map (SK4 3.3)',
+    'Units offboard may not fire: they may do nothing but move, in the MPh, until they enter the map ({rule})',
   'game.fireSelection.notAdjacent':
-    'Not next to the fire group: each firing hex must be adjacent to another with a squad, HS or crew in it (SK1 3.2). Add a stack in between first',
+    'Not next to the fire group: each firing hex must be adjacent to another with a squad, HS or crew in it ({rule}). Add a stack in between first',
 
   /** A hero counter as the wheel names it; `numbers` are its FP, range and morale ("1-4-9"). */
   'game.heatOfBattle.hero': 'hero {numbers}',
@@ -1496,7 +1503,7 @@ export const game = {
     '{type}; {effect}; Depletion Number {depletion}: the Gun has it on an original TH DR below {depletion}, this shot only on {depletion}, never above (and then has not fired)',
   /** `range` is the MG's normal range; `tk1` and `tk6` its To Kill numbers at 1 and 6 hexes. */
   'game.ordnance.mgVehicleHint':
-    "Aim at one enemy AFV on the All MG To Hit row, within the MG's normal range ({range} hexes) and without halved FP (SK4 4.1): a hit rolls To Kill (TK {tk1} at 1 hex, {tk6} at 6) less the Armor Factor struck; no Critical Hit",
+    "Aim at one enemy AFV on the All MG To Hit row, within the MG's normal range ({range} hexes) and without halved FP ({rule}): a hit rolls To Kill (TK {tk1} at 1 hex, {tk6} at 6) less the Armor Factor struck; no Critical Hit",
   'game.ordnance.vehicleHint':
     'Aim at one enemy vehicle: a hit rolls To Kill ({ammo} TK {tk1} at 1 hex, {tk6} at 6, {tk12} at 12) less the Armor Factor struck; Critical Hit on an original 2',
   /** `ammo` is the round fired (AP, HE ...). */
@@ -1781,7 +1788,7 @@ export const game = {
   'game.mgRules.helps':
     '{helper} helps fire the {mg}: full FP; he loses his leadership this phase (A9.12)',
   'game.mgRules.helpsHint':
-    'Two SMC stacked together fire one MG at full FP; alone a SMC fires it as Area Fire (ASLRB A9.12; SK1 4.1)',
+    'Two SMC stacked together fire one MG at full FP; alone a SMC fires it as Area Fire ({rule})',
   'game.mgRules.fireLane': 'Fire + Fire Lane ({mg})',
   'game.mgRules.fireLaneWith': 'Fire + Fire Lane ({mg}) with {helper}',
   /** `holder` is the SMC holding the MG, `helper` the SMC helping him. */
@@ -1981,7 +1988,7 @@ export const game = {
   'game.describe.rofFpf': 'Final Protective Fire never retains ROF',
   'game.describe.rofAfph': 'no Rate of Fire in the Advancing Fire Phase',
   'game.describe.rofFinal':
-    'it or its manning unit is marked Final Fire by Subsequent First Fire or FPF, so it may not fire again (SK4 1.2.4.1)',
+    'it or its manning unit is marked Final Fire by Subsequent First Fire or FPF, so it may not fire again ({rule})',
   'game.describe.rofFirstFired':
     'it was marked First Fire, so its Final Fire is one more shot, without ROF (ASLRB A8.41)',
   /** Why a Gun did not keep its ROF. */
@@ -2221,9 +2228,9 @@ export const game = {
     other: 'vs the concealed units: {fp} FP → no column',
   },
   'game.describe.rowAreaMgLong':
-    'vs Infantry beyond 16 hexes (SK1 4.1; ASLRB A9.4): {fp} FP → {column} column',
+    'vs Infantry beyond 16 hexes ({rule}): {fp} FP → {column} column',
   'game.describe.rowAreaMgLongNoColumn':
-    'vs Infantry beyond 16 hexes (SK1 4.1; ASLRB A9.4): {fp} FP → no column',
+    'vs Infantry beyond 16 hexes ({rule}): {fp} FP → no column',
   /** A Set DC's detonation (ASLRB A23.71); `where` is its Location. */
   'game.describe.setDcTitle': 'Set DC → {where}',
   /**
@@ -2443,12 +2450,16 @@ export const game = {
   'game.describe.wreckBurningBombardment': '{vehicle} burns: it failed its Bombardment NMC by three or more (C1.821)',
   'game.describe.passengersBoarded': '{units} boarded {vehicle} (D6.4)',
   /** `weapons` lists the MGs, joined by ", ". */
-  'game.describe.ccMgMalfunction': '{vehicle}: Original CC DR 12, {weapons} malfunction (SK4 7.8; ASLRB D3.7)',
+  'game.describe.ccMgMalfunction': '{vehicle}: Original CC DR 12, {weapons} malfunction ({rule})',
   'game.cdws.fire': 'Fire sN{n} of {vehicle}',
   'game.cdws.hint': 'Close Defense Weapon System (SK4 Close Combat; ASLRB A11.622): 16 FP on the IFT against every Infantry unit in this Location, yours too (full ASL: every unarmored unit); no effect if the Original DR is above the Usage Number. No other CC attack by the AFV this phase',
   'game.describe.cdwsFired': '{vehicle} fires its sN{n}: DR {dr}{effect}',
   'game.describe.cdwsNoEffect': ', above the Usage Number: no effect (D13.34)',
   'game.describe.cdwsEffect': ': 16 FP on {targets} (A11.622)',
+  'game.cdws.fireM': 'Fire mine dischargers M{n} of {vehicle}',
+  'game.cdws.hintM': 'Mine dischargers (German Vehicle Note 30): used in CC like a sN, with 12 FP on the IFT against every unarmored unit in this Location, yours too; no effect if the Original DR is above the Usage Number. Only Buttoned Up, after the AFV or its Personnel Escort was attacked this CCPh. No other CC attack by the AFV this phase',
+  'game.describe.cdwsFiredM': '{vehicle} fires its mine dischargers M{n}: DR {dr}{effect}',
+  'game.describe.cdwsEffectM': ': 12 FP on {targets} (German Vehicle Note 30)',
   'game.riders.ride': 'Ride {vehicle}',
   'game.riders.rideHint': 'One MF to mount on the outside as Riders (ASLRB D6.2, D6.4): up to {pp} PP; they Bail Out if the AFV enters woods, buildings or rubble off a road, or turns its turret (D6.21), and are always Vulnerable to fire (D6.23)',
   'game.riders.aboard': 'Riders: {units}',
@@ -2753,6 +2764,8 @@ export const game = {
     '{rule}: first their fire attack (Turn {firedOn}): the {side} {group} enter on Turn {turn} along the {edge} edge',
   /** `units` and `hexes` are lists joined by ", ". */
   'game.describe.reinforcementAppears': '{side} reinforcement appears: {units} in {hexes}',
+  /** "Roll Die to Determine Who Moves First", as set-up ends: `side` is the side that moves first, `dr` the die. */
+  'game.describe.firstSideRolled': 'Who moves first: die roll {dr}, {side} moves first',
   /** `count` is the number of units that cannot appear. */
   'game.describe.reinforcementDelayed': {
     one: '{side} reinforcement cannot appear: no hex for it to set up in; due on Turn {turn}',
@@ -3170,6 +3183,8 @@ export const game = {
     'no Interdiction (beneath the entrenchment, ASLRB B27.41)',
   'game.describe.routNoInterdictionNoEnemy': 'no Interdiction (no enemy able to interdict)',
   'game.describe.routStep': 'Rout: {unit} to {hex} · {why}',
+  /** A shellhole hex a routing unit entered at the Open Ground cost, the `hex` of `game.describe.routStep` (ASLRB B2.4). */
+  'game.describe.routShellholeOg': '{hex} as Open Ground ({mf} MF, ASLRB B2.4)',
   'game.describe.routLowCrawl': 'Low Crawl: {unit} to {hex} · {why}',
   /** A rout's destination re-figured on entering a hex (ASLRB A10.51); `unit` is the Known enemy unit. */
   'game.describe.routRefigured': 'Destination re-figured from {hex} (ASLRB A10.51)',
@@ -3197,7 +3212,7 @@ export const game = {
   /** An Acquired Target counter coming off (SK4 6.10, 6.11; ASLRB C6.5). */
   'game.describe.acqLost': '{unit} loses its Acquired Target counter',
   'game.describe.acqLostOwnFp':
-    '{unit} loses its Acquired Target counter (its possessor fired its own FP, SK4 6.10)',
+    '{unit} loses its Acquired Target counter (its possessor fired its own FP, {rule})',
   /** A SW breaking down; `weapon` is the SW, or the type of a vehicle's MG ("CMG"). */
   'game.describe.swMalfunctions': '{weapon} malfunctions',
   'game.describe.swMalfunctionsFixed': "{vehicle}'s {weapon} malfunctions",
@@ -3284,6 +3299,11 @@ export const game = {
   /** Another roll (Smoke, Recovery, Repair, Ambush…); `label` is the rules' own label of the roll, `dice` the dr joined by ", ". */
   'game.describe.rollDr': '{label}: DR {dr}',
   'game.describe.rollDrSmall': '{label}: dr {dice}',
+  'game.describe.swRepaired': '{unit} in {hex} repairs {sw} (repair dr {dr})',
+  'game.describe.swRepairFailed': '{unit} in {hex} fails to repair {sw}, still malfunctioned (repair dr {dr})',
+  'game.describe.swRepairEliminated': '{unit} in {hex}: repair dr {dr}, {sw} is removed (dr 6)',
+  'game.describe.swRecovered': '{unit} in {hex} recovers {sw} (recovery dr {dr})',
+  'game.describe.swRecoverFailed': '{unit} in {hex} fails to recover {sw} (recovery dr {dr})',
   /** `reason` is the rules' own reason the game ended. */
   'game.describe.gameOverWin': 'Game over — {side} win ({reason})',
   'game.describe.gameOverDraw': 'Game over — draw ({reason})',
@@ -3483,6 +3503,18 @@ export const game = {
   'game.describe.berserkWhy':
     '{unit} goes berserk ({why}): Morale 10, 8 MF; it charges the nearest Known enemy (A15.4, A15.43)',
   /** `dr` is the DR with its DRM. */
+  'game.describe.sewerTcPasses': '{leader} takes a 4TC to lead the stack into the sewer: DR {dr} +4 vs {morale}: passes (B8.4)',
+  'game.describe.sewerTcFails': '{leader} takes a 4TC to lead the stack into the sewer: DR {dr} +4 vs {morale}: fails; he does nothing else this phase (B8.4)',
+  'game.describe.sewerLeader': 'A leader',
+  'game.describe.sewerStack': 'A stack',
+  'game.describe.sewerMoved': '{units} moves through the sewer from {from} to beneath {to} (dr {dr}) (B8.41)',
+  'game.describe.sewerLost': '{units} is lost in the sewer (dr {dr}): the opponent moves it from {from} to beneath {to} (B8.41)',
+  'game.describe.sewerNoEmergence': 'The Manhole at {hex} is covered by rubble or a Blaze: no Sewer Emergence dr (B8.5)',
+  'game.describe.sewerEmergence.emerge': 'Sewer Emergence dr beneath {hex}: {dr} ({drm}) = {final}: may emerge concealed in the APh (B8.42)',
+  'game.describe.sewerEmergence.wait': 'Sewer Emergence dr beneath {hex}: {dr} ({drm}) = {final}: cannot emerge this Game Turn (B8.42)',
+  'game.describe.sewerEmergence.discovered': 'Sewer Emergence dr beneath {hex}: {dr} ({drm}) = {final}: discovered; open to Defensive Fire from the Manhole (B8.42)',
+  'game.describe.sewerRubbled': 'DC rubble dr in the sewer beneath {hex}: {dr} +1 ≤ {kia}: rubbled, everything in it eliminated; no Sewer Movement into it (B8.5)',
+  'game.describe.sewerNotRubbled': 'DC rubble dr in the sewer beneath {hex}: {dr} +1 > {kia}: no rubble (B8.5)',
   'game.describe.berserkTcPasses':
     '{leader} is berserk: {unit} takes a Berserk TC: DR {dr} = {final} vs {morale}: passes, berserk with him (A15.41)',
   'game.describe.berserkTcFails':
@@ -3837,6 +3869,11 @@ export const game = {
   'game.describe.entrenchMoveHidden': '(no MF: hidden) (ASLRB B27.4)',
   'game.describe.entrenchMoveRout': '(+{mf} MF, no Interdiction there) (ASLRB B27.41)',
   /** Getting out of Wire (ASLRB B26.4); `units` lists the units, joined by ", ". */
+  'game.describe.climbUp': '{units} start Climbing up the cliff from {hex} (Level {level} Climb counter, all MF, ASLRB B11.43)',
+  'game.describe.climbDown': '{units} start Climbing down the cliff into {hex} (Level {level} Climb counter, all MF, ASLRB B11.43)',
+  'game.describe.climbMoved': '{unit}: Falling DR {roll}: Climbs to Level {level} (ASLRB B11.41)',
+  'game.describe.climbStuck': '{unit}: Falling DR {roll}: no progress (ASLRB B11.41)',
+  'game.describe.climbFell': '{unit}: Falling DR {roll}: falls and is eliminated with its SW (ASLRB B11.41)',
   'game.describe.wireExitFree':
     '{units} get beneath their hidden Wire in {hex} (no MF, no dr: ASLRB A12.33)',
   /** A unit's Wire Exit dr; `dr` is the roll, `mf` the MF it costs or the MF the unit had left, `phase` the phase ("MPh"). */
@@ -4004,6 +4041,7 @@ export const game = {
   'game.describe.sniperPlaced': '{side} Sniper counter placed in {hex} (SAN {san}, A14.2)',
   /** `total` is the DR that equalled the SAN. */
   'game.describe.sniperActivated': 'SAN {total}: a {side} Sniper attack is called for (A14.1)',
+  'game.describe.sniperMistaken': 'Captured MG fired at night in {hex}: an automatic {side} Sniper attack dr there (E1.76)',
   'game.describe.sniperDrEffective': '{side} Sniper dr {dr}: effective (A14.2)',
   'game.describe.sniperDrNoEffect': '{side} Sniper dr {dr}: no effect (A14.2)',
   'game.describe.sniperForfeit': '{side} Sniper forfeits the dr {dr} attack to reposition (A14.2)',
@@ -4312,8 +4350,13 @@ export const game = {
   'game.describe.hexside.wall': 'wall',
   'game.describe.hexside.hedge': 'hedge',
   'game.describe.hexside.bocage': 'bocage',
+  /** Leaving a gully or stream: the uphill MP are spent as a crossing (ASLRB B19.4, B20.46, D4.3). */
+  'game.describe.hexside.depression': 'bank of the Depression',
   'game.describe.hexsideBogBogged': '{vehicle} Bog Check crossing the {kind}: DR {dr} → bogged in {hex} (ASLRB B9.4)',
   'game.describe.hexsideBogPasses': '{vehicle} Bog Check crossing the {kind}: DR {dr} → passes',
+  /** The Bog DR for a vehicle leaving a gully or stream (ASLRB B19.4, B20.46, D8.21). */
+  'game.describe.depressionBogBogged': '{vehicle} Bog Check leaving the Depression: DR {dr} → bogged in {hex} (ASLRB B19.4, B20.46)',
+  'game.describe.depressionBogPasses': '{vehicle} Bog Check leaving the Depression: DR {dr} → passes',
   /** D4.31: its move ended on the wall; it is placed in the hex it was entering. */
   'game.describe.hexsideLeft': '{vehicle} stops on the crossing and is left in {to} (ASLRB D4.31)',
   /** `dr` is the secret Bog DR (with the vehicle's Bog DRM there), `d` the secret dr naming the hex. */
@@ -4353,6 +4396,11 @@ export const game = {
   'game.describe.vehicleUnbogMod': ', {drm} = {final}',
   /** `mp` the MP the assisting AFV spends in Delay. */
   'game.describe.bogAssist': '{assistant} spends all its {mp} MP in Delay to help {target} unbog: -1 to its colored dr; both TI, Stopped, no CA change this MPh (ASLRB D8.3)',
+  /** Infantry on foot assisting a bogged vehicle (Vehicle Note L); `count` is the number of units. */
+  'game.describe.footUnbog': {
+    one: '{units} spends four MF helping {vehicle} out of the bog: {drm} to the colored dr of its next Bog Removal DR (Vehicle Note L)',
+    other: '{units} spend four MF helping {vehicle} out of the bog: {drm} to the colored dr of its next Bog Removal DR (Vehicle Note L)',
+  },
   'game.describe.vehicleCeExposed': '{vehicle} goes Crew Exposed',
   'game.describe.vehicleCeButtonsUp': '{vehicle} Buttons Up',
   /** A Gun's Covered Arc change; `count` is the number of hexspines. */
@@ -4639,7 +4687,7 @@ export const game = {
   'game.describe.concealLostWhyOpen': 'in Open Ground in enemy LOS',
   'game.describe.concealLostWhyEntered': 'an enemy unit tried to enter its hex',
   'game.describe.concealLostWhyEntering':
-    'tried to enter a hex holding a concealed or hidden enemy (SK4 8.3.2, ASLRB A12.15)',
+    'tried to enter a hex holding a concealed or hidden enemy ({rule})',
   'game.describe.concealLostWhyCa': "changed its Gun's or vehicle's Covered Arc",
   'game.describe.concealLostWhyTransfer': 'took a weapon',
   'game.describe.concealLostWhyDeploy': 'deployed',
@@ -4753,6 +4801,7 @@ export const game = {
     'The hit on the 5/8" "?" in {hex} strikes no vehicle: none is there (ASLRB C3.31)',
   /** Why a "?" showed one of its units (ASLRB A12.15): the end of the czShownKeeps line. */
   'game.describe.czShownWhyStrip': 'to strip an enemy "?" (ASLRB A12.14)',
+  'game.describe.czShownWhySewer': 'for the Sewer Emergence drm (ASLRB B8.42)',
   'game.describe.czShownWhyWa': 'to keep Wall Advantage (ASLRB B9.324)',
   'game.describe.czShownWhyMines': 'to a minefield it enters (ASLRB A12.11)',
   'game.describe.czShownWhyCc': 'its Strength Factor in Close Combat (ASLRB A11.19)',
@@ -4922,6 +4971,10 @@ export const game = {
   },
   'game.describe.e1IrDone': '{battery}: IR Fire Mission completed; {n} black chit(s) back in the pile (E1.931)',
   'game.describe.e1Gunflash': 'Gunflash in {hexes} (E1.8)',
+  'game.describe.e1StarConcealed': 'A concealed unit in {hex}',
+  'game.describe.e1StarUsageOk': '{unit}: Starshell Usage dr {dr}: made (E1.921)',
+  'game.describe.e1StarUsageFail': '{unit}: Starshell Usage dr {dr}: failed, no Starshell this Player Turn (E1.921)',
+  'game.describe.e1StarFired': '{unit}: Starshell by method {method} at {from}; dr {dr}: it lands in {hex} and Illuminates three hexes around (E1.922, E1.923)',
   'game.describe.e1ClearedFlash': 'End of the AFPh: the First and Final Fire Gunflashes come off (E1.8)',
   'game.describe.e1ClearedTurn': 'A new Player Turn: the Gunflashes and IR come off (E1.8, E1.923)',
   'game.describe.e7Sighted': '{battery}: Observation Plane over {edge}: Sighting TC DR {dr}{drm} = {final}: target sighted about {hex} (E7.61)',
@@ -5008,6 +5061,7 @@ export const game = {
   'game.describe.hdLostBypass': 'Bypass changed',
   'game.describe.szLost': '{vehicle} loses its Schuerzen entering {hex} (ASLRB D11.22)',
   'game.describe.toKillSchuerzen': '{text}; Schuerzen: DR {rolled} rolled, the lower dr doubled (ASLRB D11.23)',
+  'game.describe.toKillSeveral': '{text}; the lowest of {count} To Kill DR ({drs}) used',
 
   /** Full ASL vehicular Overrun wheel entries (ASLRB D7.1); `hex` names the Location, `mp` the MP of the entry with the OVR's ¼, `fp` its frozen FP. */
   'game.ovr.overrun': 'Overrun {hex} · {mp} MP · {fp} FP',
@@ -5062,4 +5116,17 @@ export const game = {
   'game.describe.vovrMalfunction': '{vehicle} Overrun DR {dr}: {weapon} malfunctions (ASLRB D7.17)',
   'game.describe.vovrDisabled': '{vehicle} Overrun DR {dr}: {weapon} is disabled (ASLRB D7.17)',
   'game.describe.vovrImmobilized': '{vehicle} Overrun DR 12: the vehicle is Immobilized (ASLRB D7.17)',
+  // Crest status (ASLRB B20.9-B20.96): wheel entries, Location names and log lines.
+  'game.crest.locFacing': '{hex} in Crest status facing {facing}',
+  'game.crest.locIn': 'IN the Depression of {hex}',
+  'game.crest.claim': 'Crest status facing {facing}',
+  'game.crest.claimCost': 'Crest status facing {facing} ({cost} MF)',
+  'game.crest.into': 'INTO the Depression of {hex}',
+  'game.crest.intoCost': 'INTO the Depression of {hex} ({cost} MF)',
+  'game.crest.claimHint': 'At ground level on the lip of the Depression: entrenched (+2) against Direct Fire through the three hexsides it faces, unless the firer sees INTO the hex; its own fire outside that front is Area Fire; only LMG, DC, LATW and FT besides its own FP (ASLRB B20.91-B20.95)',
+  'game.crest.intoHint': 'At the bottom of the Depression, out of sight of ground-level units that are not adjacent or looking along it (ASLRB A6.3)',
+  'game.crest.advanceCxHint': 'The advance costs four MF or more: the units become CX (ASLRB A4.72, B20.93)',
+  'game.crest.dropMelee': '{unit} drops from Crest status INTO the Depression of {hex}: held in Melee (ASLRB B20.94)',
+  'game.crest.dropBroken': '{unit} leaves Crest status INTO the Depression of {hex}: broken (ASLRB B20.96)',
+  'game.crest.dropSw': '{unit} falls INTO the Depression of {hex}: no one possesses it (ASLRB B20.95)',
 } as const satisfies Catalog;

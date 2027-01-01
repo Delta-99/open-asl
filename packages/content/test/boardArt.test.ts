@@ -36,6 +36,19 @@ describe('board art layers', () => {
     for (const b of scenarioById('lma-7')!.boards) expect(boardArtLayers(scenarioById('lma-7')!, b)).toEqual([`boards/${b.board}.webp`]);
   });
 
+  it('T5 SSR 2: hills 534 and 547 are drawn as ground-level Marsh by the scenario overlay on board 3 only (ASLRB B16)', () => {
+    const t5 = scenarioById('asl-classic-t5')!;
+    const [b3, b5] = ['3', '5'].map((b) => t5.boards.find((e) => e.board === b)!);
+    expect(BOARD_ART_LAYERS['3']).toContain('t5-marsh');
+    expect(boardArtLayers(t5, b3!)).toEqual(['boards/3.webp', 'boards/3/t5-marsh.webp']);
+    expect(boardArtLayers(t5, b5!)).toEqual(['boards/5.webp']);
+    // Every hex the overlay paints is Marsh on the map; no other scenario draws it.
+    const marsh = [...staticsFor(t5, { los: 'grid' }).map.hexes()].filter((h) => h.terrain === 'marsh');
+    expect(marsh.map((h) => h.id)).toContain('3I10');
+    expect(marsh.every((h) => h.board === '3' && !h.elevation)).toBe(true);
+    for (const s of ALL_SCENARIOS) if (s.id !== t5.id) for (const b of s.boards) expect(boardArtLayers(s, b)).not.toContain('boards/3/t5-marsh.webp');
+  });
+
   it('LMA7: a level 1 field-hill hex whose field art stops short of the next hex sees past it over the open ground', () => {
     // AA5 sits at the tip of board t's field: the thread to X4 leaves the field (the Crest Line) inside AA5 and crosses
     // only open ground in Z4 (SK4 3.2.1). From AA4, deep in the field, the thread crosses a second Crest Line.
@@ -47,6 +60,15 @@ describe('board art layers', () => {
 
   it('snow on the ground draws the winter board, with no season overlays (its grain and orchards are already bare)', () => {
     expect(layers(sc(1, [], { ground: 'snow' }))).toEqual(['boards/y/winter.webp']);
+  });
+
+  it('boards 2–5 have winter art for Ground Snow and Deep Snow (E3.72, E3.73); board 1 has none and keeps its own', () => {
+    for (const b of ['2', '3', '4', '5']) {
+      expect(layers(sc(1, [], { ground: 'snow' }), b)).toEqual([`boards/${b}/winter.webp`]);
+      expect(layers(sc(2, [], { ground: 'deepSnow' }), b)).toEqual([`boards/${b}/winter.webp`]);
+      expect(layers(sc(7), b)).toEqual([`boards/${b}.webp`]);
+    }
+    expect(layers(sc(1, [], { ground: 'snow' }), '1')).toEqual(['boards/1.webp']);
   });
 
   it('PTO Terrain (SK4 8.2) draws the PTO board, but not where roads exist by SSR (the PTO art has none)', () => {

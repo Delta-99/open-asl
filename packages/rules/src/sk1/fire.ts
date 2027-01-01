@@ -1,5 +1,5 @@
 import type { Ctx, DiceRoll, HexId, Piece, PieceId, QueryEnv, QueryResult, RuleModule, SideId } from '@asl/engine';
-import { isMmcDef, byId, defOf, hexOf, isGunDef, isVehicleDef, otherSide, personnelAt, statics, swHeldBy, unitsAt, vehiclesAt } from '../common/pieces';
+import { isMmcDef, byId, defOf, hexOf, isGunDef, isVehicleDef, otherSide, personnelAt, ruleRef, statics, swHeldBy, unitsAt, vehiclesAt } from '../common/pieces';
 import type { IftResult, Mount, SwDef } from '../common/statics';
 import { adjacentLocs, hexOfLoc, locExists, locOf, type LocId } from '../common/location';
 import { P as MP, casualtyMc, eliminate, type AfterOriginalTwoFn, type CasualtyFn, type CheckGroupFn, type CheckOutcome, type CheckUnitFn, type FailMcFn, type FlushFn, type RandomSelectFn, type UnitFn } from './morale';
@@ -372,6 +372,11 @@ declare module '@asl/engine' {
      */
     'fire.randomSwDestruction': { ctx: { attack: FireAttackCtx; sw: PieceId }; value: boolean };
     'fire.partFp': { ctx: { attack: FireAttackCtx; part: FirePart }; value: number };
+    /**
+     * The FP of an HE attack into `target` (an ordnance HE hit's column, an OBA FFE's, a placed DC's 30). The Starter Kit
+     * leaves it; full ASL halves it into Marsh (ASLRB B16.31, C3.53; `asl/marsh.ts`).
+     */
+    'fire.heFpInto': { ctx: { target: LocId; fp: number; kind: 'ordnance' | 'oba' | 'dc' }; value: number };
     /** How the log names a part's Long Range halving: Area Fire in the Starter Kit; full ASL names a FT's its own (ASLRB A22.1). */
     'fire.longRangeLabel': { ctx: { part: FirePart }; value: string };
     /**
@@ -410,6 +415,12 @@ declare module '@asl/engine' {
      * ASLRB C.1, B23.32). The Starter Kit's hexes have one Location: the target alone.
      */
     'fire.indirectLocations': { ctx: { target: LocId }; value: LocId[] };
+    /**
+     * The Locations a Direct Fire attack on Location `target` by `side` affects, `from` the firing Locations (none for an
+     * attack with no firer: a DC, Residual FP). The target alone by default; full ASL adds the other levels of a Depression
+     * hex the LOF reaches (ASLRB B20.92: fire traced INTO it affects the units IN it and those in Crest status alike).
+     */
+    'fire.targetLocations': { ctx: { target: LocId; side: SideId; from?: LocId[] }; value: LocId[] };
     /**
      * The Locations an Area Target Type hit on `target`, fired from `from`, attacks (the target's alone by default); `indirect`
      * for a mortar's hit, whose Locations `fire.indirectLocations` has already given.
@@ -724,8 +735,12 @@ export type ResolveFireFn = (
   ctx: Ctx,
   decl: FireDeclaration,
   mode: FireMode,
-  /** `roll`: the attack's Original DR, made beforehand (full ASL Gun Duels compare Final DR before resolving, ASLRB C2.2401). */
-  opts?: { moving?: PieceId[]; movingInfo?: FireAttackCtx['moving']; roll?: DiceRoll },
+  /**
+   * `roll`: the attack's Original DR, made beforehand (full ASL Gun Duels compare Final DR before resolving, ASLRB C2.2401).
+   * `noTarget`: the fire attacks nothing, its DR made only for breakdown, ROF and the markers, as fire with no LOS (full ASL
+   * Jitter Fire, ASLRB E1.552), the reason given.
+   */
+  opts?: { moving?: PieceId[]; movingInfo?: FireAttackCtx['moving']; roll?: DiceRoll; noTarget?: string },
 ) => FireOutcome;
 
 const FIRE_LOG = 'sk1.fireLog';
@@ -791,7 +806,13 @@ export const partLoc = (env: QueryEnv, part: FirePart): LocId => firerLoc(env, p
  * SK1 3.8) [EXC: fire from inside the Location (`fromInside`, TPBF: ASLRB A7.21 "vs units in the same Location") attacks
  * only the enemy there].
  */
-export function fireTargetsAt(env: QueryEnv, loc: LocId, side: SideId, fromInside = false): Piece[] {
+export function fireTargetsAt(env: QueryEnv, loc: LocId, side: SideId, fromInside = false, from?: LocId[]): Piece[] {
+  // Full ASL: the other Locations the attack reaches (`fire.targetLocations`, a Depression's Crest status, B20.92).
+  const locs = env.query('fire.targetLocations', { target: loc, side, ...(from ? { from } : {}) }, [loc]);
+  if (locs.length > 1 || locs[0] !== loc) return locs.flatMap((l) => targetsIn(env, l, side, fromInside && l === loc));
+  return targetsIn(env, loc, side, fromInside);
+}
+function targetsIn(env: QueryEnv, loc: LocId, side: SideId, fromInside: boolean): Piece[] {
   const enemy = otherSide(env.state, side);
   if (inMelee(env, loc)) return [...personnelAt(env, loc), ...vehiclesAt(env, loc, enemy, true)];
   return [...unitsAt(env, loc, enemy), ...(fromInside ? [] : personnelAt(env, loc, side))];
@@ -1061,7 +1082,7 @@ export function buildAttack(
   const fromInside = parts.some((p) => partLoc(env, p) === decl.target);
   // A MOL attack predesignating an AFV attacks it with its To Kill DR, not on the IFT (full ASL, ASLRB A22.612).
   const molVsAfv = decl.mol !== undefined ? decl.vsVehicle : undefined;
-  const targets = (moving?.filter((id) => env.state.pieces[id]?.tags['wreck'] !== true) ?? fireTargetsAt(env, decl.target, side, fromInside).map((p) => p.id)).filter((id) => id !== molVsAfv);
+  const targets = (moving?.filter((id) => env.state.pieces[id]?.tags['wreck'] !== true) ?? fireTargetsAt(env, decl.target, side, fromInside, [...new Set(parts.map((p) => partLoc(env, p)))]).map((p) => p.id)).filter((id) => id !== molVsAfv);
   // The worst Hindrance among the firing Locations, and how much of it is the target hex's own Smoke (SK1 3.3.1: the
   // target hex's part does not lower Residual FP). On a tie the larger target-hex share is kept, the firer's best case.
   let hindrance = 0;
@@ -1669,11 +1690,11 @@ export function leaderSwBar(env: QueryEnv, holder: Piece, mode: FireMode): strin
   // Full ASL: a SMC with inherent FP (a hero, ASLRB A15.2) may wear the marker for his own fire, not for directing; the hero
   // rules judge his SW use (A15.23). No Starter Kit SMC has inherent FP.
   if (inherentOf(env, holder)) {
-    if (mode === 'advancing' && m === 'prep') return 'A unit marked Prep Fire fires no more in the AFPh (SK1 3.5)';
+    if (mode === 'advancing' && m === 'prep') return `A unit marked Prep Fire fires no more in the AFPh (${ruleRef(env, 'SK1 3.5', 'ASLRB A3.5')})`;
     if (firedOwnFpThisPhase(env, holder.id)) return null;
   }
-  if (mode === 'advancing' && m === 'prep') return 'A leader marked Prep Fire (he directed in the PFPh) cannot fire a SW in the AFPh (SK1 3.5)';
-  return 'A leader who directed fire this phase cannot use a SW in it (SK1 4.0)';
+  if (mode === 'advancing' && m === 'prep') return `A leader marked Prep Fire (he directed in the PFPh) cannot fire a SW in the AFPh (${ruleRef(env, 'SK1 3.5', 'ASLRB A3.5')})`;
+  return `A leader who directed fire this phase cannot use a SW in it (${ruleRef(env, 'SK1 4.0', 'ASLRB A9.12')})`;
 }
 
 /**
@@ -1686,11 +1707,11 @@ export function mgHelperIllegal(env: QueryEnv, mg: PieceId, helper: PieceId, mod
   const h = env.state.pieces[helper];
   if (!g || g.loc.kind !== 'held' || !isMg(env, mg)) return `${mg} is not a MG anyone holds`;
   const holder = pieceOf(env, g.loc.by);
-  if (!smc(env, holder)) return `${mg} is not held by a SMC: only a SMC's MG is fired by two SMC (SK1 4.1)`;
+  if (!smc(env, holder)) return `${mg} is not held by a SMC: only a SMC's MG is fired by two SMC (${ruleRef(env, 'SK1 4.1', 'ASLRB A9.12')})`;
   if (!h || h.side !== side || !smc(env, h) || h.id === holder.id) return `${helper} is not another friendly SMC`;
-  if (locOf(env.state, h) !== locOf(env.state, holder)) return `${helper} is not stacked with ${holder.id} (SK1 4.1)`;
+  if (locOf(env.state, h) !== locOf(env.state, holder)) return `${helper} is not stacked with ${holder.id} (${ruleRef(env, 'SK1 4.1', 'ASLRB A9.12')})`;
   if (isBroken(h) || !isGoodOrder(env, h)) return `${helper} is not in Good Order`;
-  if (h.tags[T.mgHelped] || h.tags[T.swDestroyed] !== undefined || swHeldBy(env.state, h.id).some((w) => firedMarker(w) || w.tags[T.rofFired] !== undefined)) return `${helper} has already used a SW this phase (SK1 4.0)`;
+  if (h.tags[T.mgHelped] || h.tags[T.swDestroyed] !== undefined || swHeldBy(env.state, h.id).some((w) => firedMarker(w) || w.tags[T.rofFired] !== undefined)) return `${helper} has already used a SW this phase (${ruleRef(env, 'SK1 4.0', 'ASLRB A9.12')})`;
   const bar = leaderSwBar(env, h, mode);
   if (bar) return bar;
   return null;
@@ -1839,7 +1860,7 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     // SW/Gun capability during such attacks can negate inherent FP in the normal manner" (ASLRB A7.353). A HS that used
     // its LMG in First Fire "can use its LMG or its inherent FP in Subsequent First Fire" (official Q&A to A7.353 & A8.31).
     if (m?.kind === 'squad' && list.length + usedNow >= 2 && decl.units.includes(holder)) {
-      return list.length < 2 ? 'A squad firing two SW forfeits its own FP: it has fired another SW this Player Turn (SK1 4.0)' : 'A squad firing two SW forfeits its own FP';
+      return list.length < 2 ? `A squad firing two SW forfeits its own FP: it has fired another SW this Player Turn (${ruleRef(env, 'SK1 4.0', 'ASLRB A7.351')})` : 'A squad firing two SW forfeits its own FP';
     }
     if ((m?.kind === 'hs' || m?.kind === 'crew') && decl.units.includes(holder)) return `A ${m.kind === 'hs' ? 'half-squad' : 'crew'} firing a weapon forfeits its own FP`;
     // The same forfeit the other way round: a unit that already used its own FP (its fire marker; a SW firing
@@ -1865,9 +1886,9 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     const why = weapon(env, pieceOf(env, mg))?.kind === 'gun' ? env.query('fire.gunHelperIllegal', { weapon: mg, helper, mode, side }, asMg) : asMg;
     if (why) return why;
     if (directorsOf(decl).includes(helper)) return `${helper} fires the MG with its holder and so cannot direct (SK1 4.0; ASLRB A9.12)`;
-    if (swByHolder.has(helper)) return `${helper} may use only one SW this phase (SK1 4.0)`;
+    if (swByHolder.has(helper)) return `${helper} may use only one SW this phase (${ruleRef(env, 'SK1 4.0', 'ASLRB A9.12')})`;
   }
-  if (new Set(Object.values(decl.mgHelpers ?? {})).size < Object.keys(decl.mgHelpers ?? {}).length) return 'A SMC may help fire only one MG (SK1 4.0)';
+  if (new Set(Object.values(decl.mgHelpers ?? {})).size < Object.keys(decl.mgHelpers ?? {}).length) return `A SMC may help fire only one MG (${ruleRef(env, 'SK1 4.0', 'ASLRB A9.12')})`;
   const hasFt = decl.sw.some((id) => isFt(env, id));
   if (hasFt && decl.sw.length + decl.units.length > 1) {
     return 'A FT may not combine with any other attack';
@@ -1894,7 +1915,7 @@ function basicIllegal(env: QueryEnv, decl: FireDeclaration, mode: FireMode, side
     const p = pieceOf(env, id);
     const loc = locOf(env.state, p);
     // Units waiting offboard to enter "may not perform any action while offboard except move during the MPh" (SK4 3.3).
-    if (!loc) return p.loc.kind === 'offboard' ? `${id} is offboard: units offboard may only move, in the MPh, so it fires once on the map (SK4 3.3)` : `${id} is not on the map`;
+    if (!loc) return p.loc.kind === 'offboard' ? `${id} is offboard: units offboard may only move, in the MPh, so it fires once on the map (${ruleRef(env, 'SK4 3.3', 'ASLRB A2.52')})` : `${id} is not on the map`;
     // A vehicle is never held in Melee: in a Melee hex it may still fire, at that hex only (SK4 3.8).
     const vehicleFirer = isVehicleDef(defOf(env, p));
     if (isBroken(p)) return `${id} is not in Good Order`;
@@ -2125,7 +2146,7 @@ function resolveFire(
   ctx: Ctx,
   decl: FireDeclaration,
   mode: FireMode,
-  opts: { moving?: PieceId[]; movingInfo?: FireAttackCtx['moving']; roll?: DiceRoll } = {},
+  opts: { moving?: PieceId[]; movingInfo?: FireAttackCtx['moving']; roll?: DiceRoll; noTarget?: string } = {},
 ): FireOutcome {
   const built = buildAttacks(ctx, decl, mode, ctx.state.pieces[decl.units[0] ?? decl.sw[0] ?? decl.mol!]!.side, opts.moving, opts.movingInfo);
   // Breakdown, ROF, cowering and the markers are the declaration's, once: every part of it, with or without LOS.
@@ -2156,7 +2177,7 @@ function resolveFire(
     // Traced from each firing Location (its height included), the hex itself in the Starter Kit.
     const blocked = new Map<LocId, string>();
     for (const from of new Set(attack.parts.map((p) => partLoc(ctx, p)))) {
-      const los = firerLos(ctx, from, declAt(decl, attack));
+      const los = opts.noTarget ? { clear: false, blockedBy: opts.noTarget } : firerLos(ctx, from, declAt(decl, attack));
       if (!los.clear) blocked.set(from, los.blockedBy ?? 'blocked');
     }
     if (!blocked.size) {

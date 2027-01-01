@@ -7,7 +7,7 @@ import { withoutSnipers } from './snipers';
 
 /*
  * Non-interference twin for the secret Bog DR (ASLRB D8.23, D.5): "The opponent makes one Secret (D.5) Bog Check DR for the
- * vehicle's entire MPh ... plus a Secret dr". On the Mud test bed (T33M) the German PzIIIN moves two Open Ground hexes in
+ * vehicle's entire MPh ... plus a Secret dr". On the Mud test bed (TB33M) the German PzIIIN moves two Open Ground hexes in
  * its Turn 1 MPh. In one twin the secret DR is 12 and in the other 2, the dr 3 in both: no Bog either way. Until the move
  * ends, the German seat's and the public's views and event streams are the same; the Russian (who rolled) sees the record.
  * At the end of the move the roll is revealed to all.

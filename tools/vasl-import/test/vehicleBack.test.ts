@@ -64,6 +64,18 @@ const BACKS: Record<string, string> = {
   'Wagon': 'cs 3,Wrk Chk dr6=Elim',
   'Sledge': 'cs 4,Wrk Chk dr6=Elim',
   'Jeep': 'cs 2',
+  // The free classic scenarios' vehicles.
+  'PzKw IVE': 'CS 6,sD7,s9,H6,AP7',
+  'StuG IIIB': 'CS 4,sD7,s9,H6,AP7',
+  'NAG 4500': 'cs 7',
+  'Kfz 1 MG': 'CS 2',
+  'T-34 M40': 'R,,CS 5',
+  'T-43': 'R,*,CS 5,A4^2^/5^3^/6^4',
+  'T-70': 'R,*,CS 2,A4^2^/5^3^/6^4^/7^5',
+  'SU-122': 'CS 5,s8,H9,No IF',
+  'SU-152': 'CS 6,No IF',
+  'M7 HMC': 'CS 7,s7,WP8,H7,C7^P^',
+  'M16': 'CS 4,4 TK DR,MA:AA,VCA <=level NA,MA:Rmvl NA,CE:+1SRT',
 };
 
 describe('The counter back is read whole (ASLRB Chapter H on the counter)', () => {
@@ -117,6 +129,21 @@ describe('The counter back is read whole (ASLRB Chapter H on the counter)', () =
   it('keeps the notes no field models yet as they are printed', () => {
     expect(parseVehicleInfo(BACKS['LVT4']!).back.counterNotes).toEqual(['6MA&4&4']);
     expect(parseVehicleInfo(BACKS['NKL-26']!).back.counterNotes).toEqual(['Stun=Recall CE/FP NA', 'RVCA & Aerial NA']);
+  });
+
+  it('reads the M16 MGMC\'s notes into fields (U.S. Vehicle Notes 38, V)', () => {
+    // Four To Kill DR, no MA/CMG fire within the VCA at the same or a lower level, +1 CE DRM through the turret's side/rear
+    // Target Facing.
+    expect(parseVehicleInfo(BACKS['M16']!).back).toEqual({ maNotRemovable: true, tkDrCount: 4, vcaLevelNa: true, ceTurretSideRearDrm: 1 });
+  });
+
+  it('reads a radioless back with no qualifying Vehicle Note ("R,,": the T-34 M40, D14.1) apart from one with ("R,*")', () => {
+    expect(parseVehicleInfo(BACKS['T-34 M40']!).back).toEqual({ radioless: true });
+    expect(parseVehicleInfo(BACKS['T-43']!).back).toEqual({ radioless: true, radiolessNote: true });
+  });
+
+  it('keeps a PTO-only canister to the PTO ("C7^P^", U.S. Multi-Applicable Vehicle Note C)', () => {
+    expect(parseVehicleInfo(BACKS['M7 HMC']!).specialAmmo.find((a) => a.kind === 'CANISTER')).toEqual({ kind: 'CANISTER', steps: [{ n: 7 }], theater: 'PTO' });
   });
 });
 

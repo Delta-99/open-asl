@@ -7,7 +7,7 @@ import { vehicleOvrEntries } from '../src/game/ovrUi';
 import { deployEntries } from '../src/game/deployEntries';
 
 /*
- * The motorcycle and bicycle test bed (T30M, ASLRB D15) as the player meets it: each dev fixture loaded on the real
+ * The motorcycle and bicycle test bed (TB30M, ASLRB D15) as the player meets it: each dev fixture loaded on the real
  * scenario and counters, and the wheel entries of its position offered (or greyed) as the rules say.
  */
 function load(fixture: string) {
@@ -36,7 +36,7 @@ const hexOf = (s: GameState, id: PieceId) => {
   return p.loc.kind === 'hex' ? p.loc.hex : p.loc.kind;
 };
 
-describe('T30M Motorcycles and Bicycles test bed fixtures', () => {
+describe('TB30M Motorcycles and Bicycles test bed fixtures', () => {
   it('cycles-mounted: the German motorcycle troops start Turn 2 mounted on board t\'s road; a cycle starts, rides the road, and its leader may take a single machine of his own (D15.41, D15.44)', () => {
     const { engine, state } = load('cycles-mounted');
     expect(state).toMatchObject({ phase: 'MPh', turn: 2, attacker: 'ge' });

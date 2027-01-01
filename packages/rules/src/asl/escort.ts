@@ -184,8 +184,11 @@ export const aslEscortModule: RuleModule = {
       event: 'sk1.exited',
       handler(ctx, ev) {
         if (ev.payload.prisoner || ev.payload.double) return;
+        // They leave from the Guard's hex in the same Player Turn: its row's hex, Game Turn and side.
+        const { from, turn, attacker } = ev.payload;
+        const when = { ...(from ? { from } : {}), ...(turn !== undefined ? { turn } : {}), ...(attacker ? { attacker } : {}) };
         for (const p of prisonersOf(ctx, ev.payload.unit))
-          ctx.emit('sk1.exited', { unit: p.id, side: ev.payload.side, vp: ctx.query('vp.casualty', { unit: p.id }, 0), prisoner: true, guard: ev.payload.unit } satisfies ExitRow);
+          ctx.emit('sk1.exited', { unit: p.id, side: ev.payload.side, vp: ctx.query('vp.casualty', { unit: p.id }, 0), prisoner: true, guard: ev.payload.unit, ...when } satisfies ExitRow);
       },
     });
     // A Guard leaving off a Friendly Board Edge that is not its exit area escorts its prisoners off: not an exit.

@@ -1,5 +1,5 @@
 import type { Action, Ctx, HexId, Piece, PieceId, QueryEnv, RuleModule } from '@asl/engine';
-import { byId, swHeldBy } from '../common/pieces';
+import { byId, ruleRef, swHeldBy } from '../common/pieces';
 import { PHASE_DECISION, askPhaseOwner } from '../common/turn';
 import { T } from '../sk1/status';
 import type { IftResult } from '../common/statics';
@@ -13,7 +13,7 @@ import type { Facing } from './facing';
 import { noteOriginalDr } from '../common/dice';
 
 /** The CE DRM of `unit`'s crew against an attack (`vehicle.ceDrm`; the counter's in the Starter Kit, SK4 7.7). */
-export const ceDrmOf = (env: QueryEnv, unit: PieceId, at: { attack?: FireAttackCtx; from?: HexId; facing?: Facing } = {}): number =>
+export const ceDrmOf = (env: QueryEnv, unit: PieceId, at: { attack?: FireAttackCtx; from?: HexId; facing?: Facing; location?: 'hull' | 'turret' } = {}): number =>
   env.query('vehicle.ceDrm', { vehicle: unit, ...at }, vehicle(env, pieceOf(env, unit))?.ceDrm ?? 0);
 
 /*
@@ -303,7 +303,7 @@ export function repairIllegal(env: QueryEnv, vehicleId: PieceId, weapon: PieceId
   const crew = by === undefined || by === vehicleId;
   if (!crew) {
     // The crew's state does not bar another unit's attempt.
-    const why = env.query('vehicle.repairByIllegal', { vehicle: vehicleId, weapon, by }, 'Only the vehicle\'s crew repairs its weapons (SK4 7.8)');
+    const why = env.query('vehicle.repairByIllegal', { vehicle: vehicleId, weapon, by }, `Only the vehicle's crew repairs its weapons (${ruleRef(env, 'SK4 7.8', 'ASLRB A9.72, D3.7')})`);
     if (why) return why;
   } else {
     // Not while Shocked or Unconfirmed Kill (7.2).

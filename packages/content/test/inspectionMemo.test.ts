@@ -10,7 +10,7 @@ import { slow } from '../../../testing/slow';
  * afresh.
  */
 describe('A12.16 inspection memo kept across states', () => {
-  it('T1 and T15: every viewer\'s view with the memo kept across states equals the view judged afresh', () => {
+  it('TB1 and TB15: every viewer\'s view with the memo kept across states equals the view judged afresh', () => {
     for (const id of ['asl-testbed', 'asl-testbed-concealment']) {
       const states: GameState[] = [];
       const { engine } = playRandom(scenarioById(id)!, `memo-${id}`, { rand: mulberry(7), maxSteps: 400, onStep: (st) => states.push(st) });

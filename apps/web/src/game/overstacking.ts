@@ -1,3 +1,4 @@
+import { BOARD_PREFIX_RE } from '@asl/rules';
 import type { PieceId, QueryEnv, SideId } from '@asl/engine';
 import { mpText, advanceTerms, defOf, hexOfLoc, isKnownTo, levelOfLoc, locOf, otherSide, overstackBy, overstackEntryMf, pieceLabel, type MoveState } from '@asl/rules';
 import { vttTargetLabel } from './wreckUi';
@@ -10,7 +11,7 @@ import { t } from '../i18n';
  * same answers. Full ASL only: the Starter Kit has a hard cap (its steps are refused instead).
  */
 
-const hexName = (h: string) => hexOfLoc(h).replace(/^[a-z]+(?=[A-Z])/, '');
+const hexName = (h: string) => hexOfLoc(h).replace(BOARD_PREFIX_RE, '');
 /** The Location's name: its hex, and its level when above the ground. */
 const locName = (loc: string) => (levelOfLoc(loc) > 0 ? t('game.overstacking.hexLevel', { hex: hexName(loc), level: levelOfLoc(loc) }) : hexName(loc));
 

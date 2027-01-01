@@ -17,7 +17,7 @@ function fixture(scenario: ScenarioDef, id: string, seed = 'stacking-test') {
 const offered = (f: FixtureBuilder, type: string) => f.engine.legalActions(f.state, f.decision.owner).filter((a) => a.type === type);
 const check = (f: FixtureBuilder, a: Record<string, unknown>) => f.engine.validate(f.state, { ...a, side: f.decision.owner, decisionId: f.decision.id } as Action);
 
-describe('T8 stacking fixtures', () => {
+describe('TB8 stacking fixtures', () => {
   it('overstack-move: the 4-4-7 enters V8 (three 4-6-7) at 3 MF; from there the Germans fire at +1 (A5.11, A5.12)', () => {
     const f = fixture(ASL_TESTBED_STACKING_SCENARIO, 'overstack-move');
     const sq = f.unit('ge', 'ge.447', 1);
@@ -71,7 +71,7 @@ describe('T8 stacking fixtures', () => {
   });
 });
 
-describe('T1 and T5 stacking fixtures', () => {
+describe('TB1 and T5 stacking fixtures', () => {
   it('overstack-hidden: the 4-4-7 moving into P5 (in German view) reveals the hidden squad there (A12.14)', () => {
     const f = fixture(ASL_TESTBED_SCENARIO, 'overstack-hidden');
     const hidden = f.unit('ru', 'ru.447', 1);

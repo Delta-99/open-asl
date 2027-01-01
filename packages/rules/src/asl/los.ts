@@ -48,7 +48,7 @@ export const aslLosModule: RuleModule = {
         if (!map.losAt) throw new Error('asl.los: the map has no LOS between heights');
         const rubbled = rubbledHeights(env);
         const hexsides = env.query('los.hexsides', {}, []);
-        const res = map.losAt({ hex: from, height: heightOf(env, c.from), ...c.fromAt }, { hex: to, height: heightOf(env, c.to), ...c.toAt }, { orchardInSeason: orchardsInSeason(env), ...(c.noBlind ? { noBlind: true } : {}), ...(Object.keys(rubbled).length ? { rubbled } : {}), ...(hexsides.length ? { hexsides } : {}) });
+        const res = map.losAt({ hex: from, height: heightOf(env, c.from), ...c.fromAt }, { hex: to, height: heightOf(env, c.to), ...c.toAt }, { orchardInSeason: orchardsInSeason(env), ...(c.noBlind ? { noBlind: true } : {}), ...(Object.keys(rubbled).length ? { rubbled } : {}), ...(hexsides.length ? { hexsides } : {}), ...(c.clearOnly ? { clearOnly: true } : {}) });
         if (!res.clear) {
           return {
             clear: false,
@@ -66,8 +66,15 @@ export const aslLosModule: RuleModule = {
         for (const x of res.crossed) {
           if (seen.has(x.hex) || x.hex === from || x.hex === to) continue;
           if (x.terrain === 'grain' && !grainInSeason(env)) continue;
-          const hind = statics(env).terrain[x.terrain] ?? terrainOf(env, x.hex);
+          // B16.8, E3.722: marsh is Open Ground in snow or sub-zero temperature (`asl/marsh.ts` reads it so).
+          if (x.terrain === 'marsh' && terrainOf(env, x.hex).id !== 'marsh') continue;
           seen.add(x.hex);
+          // B6.2: a printed bridge Hinders the LOS through it.
+          if (x.terrain === 'bridge') {
+            parts.push({ label: '+1 bridge hindrance (B6.2)', hex: x.hex, drm: 1, terrain: 'bridge' });
+            continue;
+          }
+          const hind = statics(env).terrain[x.terrain] ?? terrainOf(env, x.hex);
           parts.push({ label: `+1 ${hind.name} hindrance`, hex: x.hex, drm: 1, terrain: hind.id });
         }
         return { clear: true, hindrance: parts.length, parts, ...(res.woods ? { woods: res.woods } : {}), ...(res.orchard ? { orchard: res.orchard } : {}), ...(res.hexsides ? { hexsides: res.hexsides } : {}) };
@@ -90,6 +97,8 @@ function blockedBy(env: QueryEnv, res: LosResult): string {
   if (!o) return res.crest ? 'higher ground (Crest Line)' : 'terrain obstacle';
   // Hexes as players name them (no board letter on a map of one board).
   const hx = (h: string) => hexName(env, h);
+  if (o.terrain === 'depression') return `the Depression: no LOS INTO ${hx(o.hex)} from here (ASLRB A6.3, B19.2, B20.2)`;
+  if (o.terrain === 'cliff') return `a Blind Hex at the foot of the cliff below ${hx(o.hex)} (ASLRB B11.21)`;
   if (o.hexside) return `the ${o.terrain} on ${hx(o.hexside[0])}–${hx(o.hexside[1])} (ASLRB ${o.terrain === 'roadblock' ? 'B29.2' : 'B9.2'})`;
   const h = statics(env).map.hex(o.hex);
   const name = o.terrain === 'hill' ? 'higher ground' : h?.obstacleHeight === 1.5 ? 'Two Story House' : (statics(env).terrain[o.terrain]?.name ?? o.terrain);

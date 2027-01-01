@@ -1,3 +1,4 @@
+import { BOARD_PREFIX_RE } from '@asl/rules';
 import { decodeRecordedAction, ownershipProduct } from '@asl/content';
 import { usePrivateBoards } from '../game/privateBoards';
 import { OwnershipNotice } from '../lobby-v2/ownership';
@@ -518,9 +519,9 @@ function SsBoard({ matchId, match, scenario, replay, delay }: { matchId: string;
               <span className="ss-legend-hover">
                 {hoverCell
                   ? byFp
-                    ? t('superSpectator.ssBoard.hoverFp', { hex: hoverHex.replace(/^[a-z]+/, ''), fp: hoverCell.fp, sources: hoverCell.sources.map((s) => `${s.hex.replace(/^[a-z]+/, '')} (${s.fp})`).join(', ') })
-                    : t('superSpectator.ssBoard.hoverChance', { hex: hoverHex.replace(/^[a-z]+/, ''), chance: pct(hoverCell.p), sources: hoverCell.sources.map((s) => t('superSpectator.ssBoard.hoverSource', { hex: s.hex.replace(/^[a-z]+/, ''), fp: s.fp, drm: `${s.drm >= 0 ? '+' : ''}${s.drm}`, chance: pct(s.p) })).join(', ') })
-                  : t('superSpectator.ssBoard.hoverNone', { hex: hoverHex.replace(/^[a-z]+/, '') })}
+                    ? t('superSpectator.ssBoard.hoverFp', { hex: hoverHex.replace(BOARD_PREFIX_RE, ''), fp: hoverCell.fp, sources: hoverCell.sources.map((s) => `${s.hex.replace(BOARD_PREFIX_RE, '')} (${s.fp})`).join(', ') })
+                    : t('superSpectator.ssBoard.hoverChance', { hex: hoverHex.replace(BOARD_PREFIX_RE, ''), chance: pct(hoverCell.p), sources: hoverCell.sources.map((s) => t('superSpectator.ssBoard.hoverSource', { hex: s.hex.replace(BOARD_PREFIX_RE, ''), fp: s.fp, drm: `${s.drm >= 0 ? '+' : ''}${s.drm}`, chance: pct(s.p) })).join(', ') })
+                  : t('superSpectator.ssBoard.hoverNone', { hex: hoverHex.replace(BOARD_PREFIX_RE, '') })}
               </span>
             )}
           </div>

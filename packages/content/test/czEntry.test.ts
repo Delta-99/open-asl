@@ -6,7 +6,7 @@ import { slow } from '../../../testing/slow';
 
 /*
  * A12.11: "Dummy stacks can be created only during initial setup and among OB-designated '?' reinforcements during their
- * initial turn of entry." T15's German reinforcements (Turn 2, east edge) bring two OB "?": they may set up to enter as a
+ * initial turn of entry." TB15's German reinforcements (Turn 2, east edge) bring two OB "?": they may set up to enter as a
  * Dummy stack, wait offboard under one stand-in, enter as a "?" stack, and are gone if they have not entered by the end of
  * the APh.
  */

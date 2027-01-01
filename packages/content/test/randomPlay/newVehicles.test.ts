@@ -7,7 +7,7 @@ import { slow } from '../../../../testing/slow';
 import { withoutSnipers } from '../snipers';
 
 /**
- * Weighted random play of the D16/D17 vehicles: Aerosans on T33D (Deep Snow, Drifts; ASLRB D17) and amphibians on T32's
+ * Weighted random play of the D16/D17 vehicles: Aerosans on TB33D (Deep Snow, Drifts; ASLRB D17) and amphibians on TB32's
  * river (ASLRB D16), weighted toward starting and moving vehicles. Every Player Turn boundary is checked clean (each tag
  * listed and gone when it should be), and the games reach a result.
  */
@@ -21,7 +21,7 @@ const moveHeavy = weightedPicker((a: Action, _legal: Action[], _state: GameState
 
 describe('Aerosans and amphibians in weighted random play (ASLRB D16, D17)', () => {
   it(
-    'T33D: Aerosans move on Deep Snow, cross Drifts and take Wreck Checks; T32: amphibians take to the river',
+    'TB33D: Aerosans move on Deep Snow, cross Drifts and take Wreck Checks; TB32: amphibians take to the river',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string) => (counts[k] = (counts[k] ?? 0) + 1);

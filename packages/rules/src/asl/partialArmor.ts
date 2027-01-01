@@ -4,7 +4,7 @@ import { defOf, hexOf, statics, swHeldBy } from '../common/pieces';
 import { iftColumn, weaponFp, type FireAttackCtx } from '../sk1/fire';
 import { pieceOf } from '../sk1/status';
 import { facingOf } from '../sk3/facing';
-import { T3, crewCanAct, isCe, tcaOf, vcaOf, vehicle } from '../sk3/status';
+import { T3, aamgManned, crewCanAct, tcaOf, vcaOf, vehicle } from '../sk3/status';
 import { vehicleMgOf } from '../sk3/vehicleMg';
 import { unarmoredOrdnanceHit, vehicleLineHit, vehicleLineKill } from './trucks';
 import { OP, type ResolveHitFn } from '../sk2/ordnance';
@@ -88,9 +88,10 @@ export function attackThroughUnarmoredFacing(env: QueryEnv, attack: FireAttackCt
  * Whether the moving vehicle `mover`, as it enters the Partially Armored AFV `target`'s hex from `from`, could destroy it with an
  * Original IFT DR of 5 (ASLRB D2.6 "an Original TK or IFT DR of 5"): Small Arms through its unarmored Target Facing take it on
  * the ★ Vehicle line (A7.308). The attack is the mover's own MGs at that moment and position: Bounding First Fire by a Non-Stopped
- * vehicle (a quarter of their FP, SK4 3.3.2.2), tripled as Point Blank Fire in the same Location (A7.21); an AAMG only while CE
- * (D1.83). It destroys the AFV if 5 is below the ★ Vehicle line Kill Number of that IFT column; its DRM are not counted, as
- * the To Kill test counts no To Hit ("regardless of its To Hit possibility").
+ * vehicle (a quarter of their FP, SK4 3.3.2.2), tripled as Point Blank Fire in the same Location (A7.21); an AAMG only while
+ * manned (CE, D1.83; BU for a remote-controlled one, German Vehicle Note O). It destroys the AFV if 5 is below the ★ Vehicle
+ * line Kill Number of that IFT column; its DRM are not counted, as the To Kill test counts no To Hit ("regardless of its To
+ * Hit possibility").
  */
 export function killsOnIftFive(env: QueryEnv, mover: Piece, target: Piece, from: string | null): boolean {
   if (!from || !throughUnarmoredFacing(env, target, from) || !crewCanAct(mover)) return false;
@@ -98,7 +99,7 @@ export function killsOnIftFive(env: QueryEnv, mover: Piece, target: Piece, from:
   for (const w of swHeldBy(env.state, mover.id)) {
     const m = vehicleMgOf(env, w.id);
     if (!m || (defOf(env, w) as { vehicleFt?: unknown }).vehicleFt || w.tags['malf'] || w.tags[T3.mgDisabled]) continue;
-    if (m.kind === 'aamg' && !isCe(mover)) continue;
+    if (m.kind === 'aamg' && !aamgManned(env, mover)) continue;
     fp += weaponFp(env, w.id);
   }
   const column = fp > 0 ? iftColumn(env, (fp / 4) * 3) : null;

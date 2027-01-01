@@ -13,7 +13,7 @@ import { isHeroLike, isLeaderUnit } from './heatOfBattle';
 import { isTi } from './labor';
 import { isPrisoner, isUnarmedDef } from './prisoners';
 import { sniperSees } from './sniperTarget';
-import { MIN_SAN, SNIPER_DONE, SNIPER_ELIMINATED_EVENT, SNIPER_PINNED_EVENT, askSniperWindow, currentSan, setSniperAwait, sniperAwaiting, sniperHex, sniperPinned, type SniperDoneFn, type SniperEliminatedEvent, type SniperPinnedEvent } from './sniper';
+import { MIN_SAN, SNIPER_DONE, SNIPER_ELIMINATED_EVENT, SNIPER_PINNED_EVENT, askSniperWindow, currentSan, reducedSan, setSniperAwait, sniperAwaiting, sniperHex, sniperPinned, type SniperDoneFn, type SniperEliminatedEvent, type SniperPinnedEvent } from './sniper';
 
 /*
  * The Sniper Check (ASLRB A14.4).
@@ -198,7 +198,8 @@ function checkAnswered(ctx: Ctx, side: SideId, loc: LocId, picked: PieceId[]) {
   const seen = chosen.filter((u) => !!ctx.state.pieces[u] && sniperSees(ctx, ctx.state.pieces[u]!, side));
   const all = seen.length === chosen.length;
   ctx.emit(SNIPER_CHECK_EVENT, { side, by, loc, dr, ...(all ? { drm, final } : { own: { units: chosen, drm, final } }), result, units: seen } satisfies SniperCheckEvent);
-  if (result === 'eliminated') ctx.emit(SNIPER_ELIMINATED_EVENT, { side, by, how: 'check', san: (currentSan(ctx, side) ?? MIN_SAN) - 1 } satisfies SniperEliminatedEvent);
+  const san = result === 'eliminated' ? reducedSan(ctx, side) : null;
+  if (san !== null) ctx.emit(SNIPER_ELIMINATED_EVENT, { side, by, how: 'check', san } satisfies SniperEliminatedEvent);
   else if (result === 'pinned' && !sniperPinned(ctx, side)) ctx.emit(SNIPER_PINNED_EVENT, { side, by, how: 'check' } satisfies SniperPinnedEvent);
 }
 

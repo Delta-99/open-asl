@@ -15,6 +15,7 @@ import { updateControl } from '../sk1/scenario';
 import { FIRE_EXT, removeFlames, type FireLoc } from './fire';
 import { fortificationsAt, removeFortification } from './fortifications';
 import { rubbleAt } from './rubble';
+import { isCavalry } from './cavalry';
 
 /*
  * Shellholes created in play (ASLRB B2.1–B2.4).
@@ -39,8 +40,12 @@ import { rubbleAt } from './rubble';
  *   two; SMOKE still adds). The stack's state keeps `shellholeOg` until it enters another hex; its Defensive First Fire
  *   there is at Open Ground: FFMO (`attack.moving.openGround`) and no shellhole TEM, on the IFT and on the To Hit DR. "Until
  *   pinned": a pinned unit takes no FFMO (A7.83, as everywhere), and stays out of the shellhole (it paid one MF). The MPh's
- *   end ends it: in the DFPh and after it the unit is in the shellhole ("starts the phase therein"). Not built: the RtPh
- *   one-MF entry with Interdiction (a rout step makes no such choice), and Cavalry and horse-drawn vehicles (none in play).
+ *   end ends it: in the DFPh and after it the unit is in the shellhole ("starts the phase therein").
+ * - **Routing** (B2.4: "it may be subject to FFMO (or Interdiction in the RtPh) in that hex"): a routing Infantry unit
+ *   may step into a shellhole hex at the Open Ground cost (`rout.step` with `openGround`, offered where it saves MF), and
+ *   is then Open Ground there for Interdiction (`interdicted`'s `asOpen`); the two-MF step is in the shellhole, which is
+ *   not Open Ground. The rout's nearest shelter is figured with the cheaper entry (A10.51 "nearest ... in MF"). Cavalry
+ *   "must enter at the two MF rate" (B2.4): a mounted unit is offered no such step; horse-drawn vehicles never rout.
  * - **Elevation** (B9.33): "The TEM of shellholes ... can be reduced in a similar manner by a firer's elevation advantage":
  *   one per full level by which the firer's height above the hex's base level exceeds the range, so a shellhole's +1 is gone
  *   at one such level. On the IFT a -1 per Infantry unit there (not one beneath an entrenchment, whose TEM replaces the
@@ -165,7 +170,7 @@ function shellholeCe(env: QueryEnv, attack: FireAttackCtx, unit: PieceId): numbe
 export const aslShellholesModule: RuleModule = {
   id: 'asl.shellholes',
   ref: 'ASLRB B2.1-B2.4, B1.13, C1.823',
-  summary: 'Shellholes: made in play by a ≥150mm Concentrated HE FFE KIA or a Bombardment 12 (entrenchments, Flame and Blaze go); TEM for Infantry only; entered at the Open Ground cost with FFMO.',
+  summary: 'Shellholes: made in play by a ≥150mm Concentrated HE FFE KIA or a Bombardment 12 (entrenchments, Flame and Blaze go); TEM for Infantry only; entered at the Open Ground cost with FFMO, or in the RtPh with Interdiction.',
   requires: ['sk1.terrain', 'asl.fire', 'asl.fortifications', 'asl.rubble'],
   install(r) {
     r.event<{ hex: HexId; by: string }>({
@@ -246,6 +251,13 @@ export const aslShellholesModule: RuleModule = {
     });
 
     // ---------------------------------------------------------------- B2.4, B1.13: entered at the Open Ground cost
+    // B2.4: the RtPh entry at the Open Ground cost, Infantry only ("Cavalry ... must enter at the two MF rate").
+    r.contribute({
+      id: 'asl.shellholes.routOg',
+      query: 'rout.openGroundEntry',
+      ref: 'ASLRB B2.4',
+      apply: (v, { unit, to }, env) => v || (isGroundLoc(to) && !!statics(env).map.hex(hexOfLoc(to)) && isShellholeHex(env, hexOfLoc(to)) && isPersonnelDef(defOf(env, pieceOf(env, unit))) && !isCavalry(env, unit)),
+    });
     r.contribute({
       id: 'asl.shellholes.ogStep',
       query: 'move.stepVariants',

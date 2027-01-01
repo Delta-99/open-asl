@@ -19,16 +19,16 @@ export const panels = {
     'Leave {residual} Residual FP in {hex} and {alsoResidual} in {alsoHex} instead',
   /** Tooltip of the decline button: `weapon` is the weapon's name, `hex` the target hex. */
   'panels.rofChoice.declineTitle':
-    'Give up the Rate of Fire: the {weapon} is marked as having fired and {residual} Residual FP is left in {hex} (SK1 3.3.1)',
+    'Give up the Rate of Fire: the {weapon} is marked as having fired and {residual} Residual FP is left in {hex} ({rule})',
   /** Tooltip of the decline button, for a spray that leaves Residual FP in both Locations. */
   'panels.rofChoice.declineTitleBoth':
-    'Give up the Rate of Fire: the {weapon} is marked as having fired and {residual} Residual FP in {hex} and {alsoResidual} in {alsoHex} is left (SK1 3.3.1; ASLRB A8.24)',
+    'Give up the Rate of Fire: the {weapon} is marked as having fired and {residual} Residual FP in {hex} and {alsoResidual} in {alsoHex} is left ({rule})',
   /** Tooltip of the decline button, for a spray that leaves Residual FP in its second Location only (`hex`). */
   'panels.rofChoice.declineTitleIn':
-    'Give up the Rate of Fire: the {weapon} is marked as having fired and {residual} Residual FP in {hex} is left (SK1 3.3.1; ASLRB A8.24)',
+    'Give up the Rate of Fire: the {weapon} is marked as having fired and {residual} Residual FP in {hex} is left ({rule})',
   /** Tooltip of the decline button, for a spray that leaves no Residual FP in its second Location. */
   'panels.rofChoice.declineTitleSpray':
-    'Give up the Rate of Fire: the {weapon} is marked as having fired and {residual} Residual FP is left (SK1 3.3.1; ASLRB A8.24)',
+    'Give up the Rate of Fire: the {weapon} is marked as having fired and {residual} Residual FP is left ({rule})',
   'panels.rofChoice.keep': 'Keep ROF',
   'panels.rofChoice.keepTitle':
     'Keep the Rate of Fire: the weapon stays unmarked and may fire again this phase (P)',
@@ -296,6 +296,7 @@ export const panels = {
     'Deliberate Immobilization: a hull hit Immobilizes the vehicle, a turret hit has no effect; no To Kill DR (ASLRB C5.72)',
   /** After the target vehicle's name: `tk` is the To Kill number. */
   'panels.gunComposer.toKill': 'To Kill {tk} (rear +1, Critical Hit ×2) less the Armor Factor hit',
+  'panels.gunComposer.tkDrCount': 'A hit makes {count} To Kill DR; the lowest is used',
   'panels.gunComposer.toKillNone': 'To Kill —',
   /** The target vehicle's Armor Factors. */
   'panels.gunComposer.hullAf': 'Hull AF front {front} · side {side} · rear {rear}',
@@ -421,7 +422,7 @@ export const panels = {
   'panels.stackInspector.statusIntensive': 'Intensive Fire',
   'panels.stackInspector.statusEmplaced': 'Emplaced',
   'panels.stackInspector.statusHip': 'Hidden (HIP)',
-  'panels.stackInspector.statusConcealed': 'Concealed (SK4 8.3)',
+  'panels.stackInspector.statusConcealed': 'Concealed ({rule})',
   'panels.stackInspector.statusBanzai': 'Banzai Charge (SK4 8.1.8.6)',
   'panels.stackInspector.statusHumanWave': 'Human Wave (A25.23)',
   'panels.stackInspector.statusHwRange': 'HW Range counter (A25.2321)',
@@ -486,6 +487,8 @@ export const panels = {
   'panels.stackInspector.loweredFor': 'Lowered for {unit}: {reasons}',
   'panels.stackInspector.loweredWeapon': 'Lowered for this weapon: {reasons}',
   'panels.stackInspector.carried': 'Carried: goes with the unit holding it',
+  /** `group` is the card's name for a group of forces in the victory conditions, e.g. "Easy Company". */
+  'panels.stackInspector.vcGroupTitle': 'Counts for {group} in the victory conditions',
   'panels.stackInspector.showFront': 'Show the front of the counter',
   'panels.stackInspector.showBack': 'Show the back of the counter',
   /** A weapon's Portage Points ("2PP"). */
@@ -590,7 +593,7 @@ export const panels = {
     one: 'one "?" over {count} counter',
     other: 'one "?" over {count} counters',
   },
-  'panels.stackInspector.cannotInspect': 'cannot be inspected (SK4 8.3.2)',
+  'panels.stackInspector.cannotInspect': 'cannot be inspected ({rule})',
   'panels.stackInspector.empty': 'Empty',
   /** Headings of a building's or cave hex's Locations. */
   'panels.stackInspector.caveLocation': 'Cave Location (+2 TEM)',
@@ -821,6 +824,13 @@ export const panels = {
   'panels.briefing.vcAfvLeadExits':
     'they have eliminated more AFV than they have lost (each of their AFV exited off the {edge} edge counts as an eliminated enemy AFV)',
   /** `place` is the card's label for the hexes, or `vcInHexes`. */
+  /** Follows `vcExitForce`: only exits from these hexes count. */
+  'panels.briefing.vcExitFrom': '(from {hexes} only; the enemy exits there count too)',
+  'panels.briefing.vcAllLocations': '(every building Location of each hex, ground and upper levels)',
+  'panels.briefing.vcMeleeNeutral': '(a hex containing a Melee is controlled by neither side)',
+  'panels.briefing.vcOwnPresent': '(and they have such a unit there themselves)',
+  'panels.briefing.vcExcludePrisoners': '(excluding prisoners)',
+  'panels.briefing.winAtEndOfPlayerTurn': 'The {side} win at the end of any Player Turn if {condition}.',
   'panels.briefing.vcSquadEquivalentsIn':
     'they have at least {n} unbroken squad equivalents {place}',
   'panels.briefing.vcInHexes': 'in {hexes}',
@@ -873,6 +883,31 @@ export const panels = {
   'panels.briefing.vcAreas': 'areas',
   'panels.briefing.vcFewerLosses':
     'they have lost fewer squads or squad equivalents than the {side} (a half-squad or crew counts as half a squad; a squad Casualty Reduced has lost half)',
+  /** `taken`/`held` name the building sets the card's way (`vcTheirStartBuildings`/`vcOwnStartBuildings` by default). */
+  'panels.briefing.vcControlSwing':
+    'they Control at least {margin} more of {taken} than the {enemy} Control of {held}',
+  /** `side` is the enemy side's name. */
+  'panels.briefing.vcTheirStartBuildings': 'the buildings the {side} held at the start',
+  'panels.briefing.vcOwnStartBuildings': 'their own starting buildings',
+  'panels.briefing.vcSquadRatio':
+    'their unbroken squad equivalents on the map outnumber the {side} at least {ratio} to 1 (a half-squad or crew counts as half a squad)',
+  'panels.briefing.vcSquadRatioSquads': 'their unbroken squads on the map outnumber the {side} squads at least {ratio} to 1',
+  'panels.briefing.vcCvpLead': 'they have amassed at least {margin} CVP more than the {side}',
+  /** `from`/`to` name the path's ends the card's way, or list the hexes. */
+  'panels.briefing.vcRoadPath':
+    'a path of contiguous road hexes runs from {from} to {to} with no Good Order {side} MMC on or ADJACENT to any hex of it',
+  'panels.briefing.vcExitAfv': 'they have exited at least {n} AFV with a functioning MA off the {edge} edge',
+  /** A Convoy exit victory condition (ASLRB E11): vehicles exited off an edge, counted in at most one, two or `convoys` Convoys. */
+  'panels.briefing.vcConvoyExitOne': 'they have exited at least {n} vehicles off the {edge} edge in one Convoy',
+  'panels.briefing.vcConvoyExitTwo': 'they have exited at least {n} vehicles off the {edge} edge in one or two Convoys',
+  'panels.briefing.vcConvoyExit': 'they have exited at least {n} vehicles off the {edge} edge in at most {convoys} Convoys',
+  'panels.briefing.vcExitAfvFrom': 'they have exited at least {n} AFV with a functioning MA off the {edge} edge from {hexes}',
+  /** Follows `vcExitAfv`: `area` names where no enemy AFV may be ("board 2"). */
+  'panels.briefing.vcExitAfvProviso':
+    '(counting only an AFV that exits in a Player Turn during which no mobile {side} AFV is on {area})',
+  'panels.briefing.vcAfvVpRace':
+    'they have more VP than the {side}: each side scores {perAfv} VP for each enemy AFV eliminated, Immobilized or Abandoned and {perExit} VP for each friendly AFV with a functioning MA exited from its exit hexes ({mine} for them, {theirs} for the {side})',
+  'panels.briefing.vcGunsSilenced': 'no {side} Gun is functioning and possessed by a Good Order crew',
   'panels.briefing.vcSpecial': 'special victory conditions apply',
 
   /** A column heading of the reinforcement charts: the die roll. */
@@ -945,6 +980,8 @@ export const panels = {
   /** `side` is a side's name (in bold in the header). */
   'panels.briefing.setsUpFirst': '{side} sets up first',
   'panels.briefing.movesFirst': '{side} moves first',
+  /** "Roll Die to Determine Who Moves First": the card leaves it to a die roll, made as set-up ends. */
+  'panels.briefing.movesFirstRolled': 'A die roll as set-up ends decides who moves first',
   'panels.briefing.photoAlt': '{name}: period photograph',
   'panels.briefing.victoryConditions': 'Victory conditions',
   'panels.briefing.enforced': 'As enforced by the engine:',
@@ -1100,7 +1137,7 @@ export const panels = {
   'panels.closeCombat.hth':
     'Hand-to-Hand (ASLRB J2.31): every attack here uses the red Kill Numbers while this Melee lasts; an armed, unpinned Gurkha attacking Infantry has -1 (A25.43).',
   'panels.closeCombat.arrangeHint':
-    'Drag a leader onto one of your squads: he attacks and defends with the unit he is stacked on (SK1 3.8).',
+    'Drag a leader onto one of your squads: he attacks and defends with the unit he is stacked on ({rule}).',
   'panels.closeCombat.close': 'Close',
   'panels.closeCombat.leadersArranged': 'Leaders arranged',
   'panels.closeCombat.announcementDone': 'Announcement done',

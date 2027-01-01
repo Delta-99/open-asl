@@ -90,6 +90,19 @@ export const SNIPER_ELIMINATED_EVENT = 'asl.sniper.eliminated';
 export const SNIPER_DROPPED_EVENT = 'asl.sniper.dropped';
 /** A14.31: a DR equal to the SAN of a pinned Sniper calls for no attack: the pinned Sniper forfeits it. */
 export const SNIPER_PINNED_FORFEIT_EVENT = 'asl.sniper.pinnedForfeit';
+/**
+ * ASLRB E1.76: a captured MG fired at night subjects its Location to an automatic Sniper attack dr by the enemy's Sniper,
+ * queued like any other (`SniperActivation` with `loc`; `MistakenFireEvent`).
+ */
+export const MISTAKEN_FIRE_EVENT = 'asl.sniper.mistaken';
+export interface MistakenFireEvent {
+  /** The side whose Sniper attacks (the enemy of the MG's user). */
+  side: SideId;
+  /** The side that fired the captured MG. */
+  by: SideId;
+  /** The Location the captured MG fired from (its Gunflash's, E1.8: public). */
+  loc: string;
+}
 /** A14.1: the phases in which a DR may call for a Sniper attack. */
 export const SNIPER_PHASES: readonly string[] = ['PFPh', 'MPh', 'DFPh', 'AFPh'];
 /** A14.2: the Sniper dr of an effective attack ("dr 1 or 2"). */
@@ -116,6 +129,11 @@ export interface SniperActivation {
   side: SideId;
   by: SideId;
   total: number;
+  /**
+   * An automatic Sniper attack dr aimed at this Location, called for by no DR (ASLRB E1.76: a captured MG fired at night;
+   * `MISTAKEN_FIRE_EVENT`): no forfeit or repositioning, no Random Location DR; the counter stays where it is.
+   */
+  loc?: string;
 }
 export interface SniperState {
   sides: Record<SideId, SniperRecord>;
@@ -177,6 +195,8 @@ export interface SniperMovedEvent {
 export interface SniperAttack {
   side: SideId;
   dr: number;
+  /** ASLRB E1.76: the Location the attack is aimed at (no Random Location DR). */
+  loc?: string;
 }
 export type SniperAttackFn = (ctx: Ctx, attack: SniperAttack) => void;
 /** A Sniper attack made (`SNIPER_DONE`): its Sniper, its dr and the Location attacked (null: no target found). */
@@ -205,8 +225,30 @@ export interface SniperEliminatedEvent {
 export const sniperState = (env: QueryEnv): SniperState | undefined => env.state.ext[SNIPER_EXT] as SniperState | undefined;
 /** The SAN the scenario OB gives `side` (A14.1), or undefined when it gives none. */
 export const printedSan = (env: QueryEnv, side: SideId): number | undefined => statics(env).scenario.sides.find((s) => s.side === side)?.san;
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /** The SAN `side` plays with, its printed one by default (full ASL night: two more, ASLRB E1.76). */
+    'sniper.playSan': { ctx: { side: SideId; printed: number }; value: number };
+    /** The lowest a SAN may be reduced to (full ASL night: the printed SAN, ASLRB E1.76); 0 by default. */
+    'sniper.sanFloor': { ctx: { side: SideId }; value: number };
+  }
+}
+/** The SAN `side` plays with from the start (A14.1; at night E1.76's two more). */
+export const playSan = (env: QueryEnv, side: SideId): number | undefined => {
+  const printed = printedSan(env, side);
+  return printed === undefined ? undefined : env.query('sniper.playSan', { side, printed }, printed);
+};
 /** `side`'s SAN now: the record's once its Sniper is placed, else the OB's (A14.1, A14.4). */
-export const currentSan = (env: QueryEnv, side: SideId): number | undefined => sniperState(env)?.sides[side]?.san ?? printedSan(env, side);
+export const currentSan = (env: QueryEnv, side: SideId): number | undefined => sniperState(env)?.sides[side]?.san ?? playSan(env, side);
+/**
+ * The SAN `side`'s eliminated Sniper leaves (A14.4: one less), or null when it may not be reduced (E1.76 at night: never
+ * below the printed SAN; Q&A to E1.76: a Sniper attack eliminating a Sniper already at its printed SAN does nothing).
+ */
+export function reducedSan(env: QueryEnv, side: SideId): number | null {
+  const cur = currentSan(env, side) ?? MIN_SAN;
+  const next = Math.max(cur - 1, env.query('sniper.sanFloor', { side }, 0));
+  return next < cur ? next : null;
+}
 /** Whether `side`'s OB gives it a Sniper (A14.01: a SAN ≥ 2). */
 export const hasSniper = (env: QueryEnv, side: SideId): boolean => (printedSan(env, side) ?? 0) >= MIN_SAN;
 /** The hex of `side`'s Sniper counter, or null (not placed yet, removed, or no Sniper). */
@@ -265,6 +307,12 @@ function sniperDr(ctx: Ctx, a: SniperActivation) {
   const effective = dr <= SNIPER_EFFECTIVE_DR;
   ctx.emit(SNIPER_DR_EVENT, { side: a.side, dr, effective } satisfies SniperDrEvent);
   if (!effective) return;
+  // E1.76: the automatic attack is aimed at the captured MG's Location. It is no attack of the Sniper counter's ("It does not
+  // reflect increased enemy Sniper activity", E1.76 footnote 9): nothing to forfeit for a repositioning, nothing located.
+  if (a.loc) {
+    ctx.proc<SniperAttackFn>(SNIPER_ATTACK)(ctx, { side: a.side, dr, loc: a.loc });
+    return;
+  }
   const from = sniperHex(ctx, a.side)!;
   // A14.2: the Sniper player "may" forfeit an effective dr to reposition, before the hex of that attack is selected. A
   // pinned Sniper "forfeits all further ... repositioning (14.2) opportunities during that Player Turn" (A14.31): an attack
@@ -397,6 +445,13 @@ export const aslSniperModule: RuleModule = {
       },
     });
     r.event<SniperActivatedEvent>({ type: SNIPER_PINNED_FORFEIT_EVENT, apply() {} });
+    r.event<MistakenFireEvent>({
+      type: MISTAKEN_FIRE_EVENT,
+      apply(d, p) {
+        const st = d.ext[SNIPER_EXT] as SniperState;
+        d.ext[SNIPER_EXT] = { ...st, pending: [...(st.pending ?? []), { side: p.side, by: p.by, total: 0, loc: p.loc }] };
+      },
+    });
     // A14.31: the pin lasts "during that Player Turn"; the counter is turned back as the next Player Turn begins.
     r.on({
       id: 'asl.sniper.unpin',
@@ -502,7 +557,7 @@ export const aslSniperModule: RuleModule = {
       legal: (env, d) => sniperPlacement(env, d.owner).hexes.map((hex) => ({ type: 'sniper.place' as const, hex })),
       validate: (env, a, d) => sniperPlaceIllegal(env, d.owner, a.hex),
       resolve(ctx, a, d: Decision) {
-        ctx.emit(SNIPER_PLACED_EVENT, { side: d.owner, hex: a.hex, san: printedSan(ctx, d.owner)! } satisfies SniperPlacedEvent);
+        ctx.emit(SNIPER_PLACED_EVENT, { side: d.owner, hex: a.hex, san: playSan(ctx, d.owner)! } satisfies SniperPlacedEvent);
         ctx.popDecision(d.id);
         if (ctx.state.decisions.length) return;
         if (askSniperPlacement(ctx)) return;

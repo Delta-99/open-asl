@@ -1,7 +1,7 @@
 import { VEHICLE_SMOKE_FIRED, type VehicleSmokeFiredFn } from '../sk3/vehicleMove';
 import { sha256Hex, type Action, type Ctx, type Decision, type HexId, type Piece, type PieceId, type QueryEnv, type RuleModule, type SideId } from '@asl/engine';
 import { byId, defOf, hexOf, isVehicleDef, otherSide, statics, swHeldBy } from '../common/pieces';
-import { hexOfLoc, locKey, locOf, locationsOf, parseLoc, type LocId } from '../common/location';
+import { hexOfLoc, locKey, locOf, locationAt, locationsOf, parseLoc, type LocId } from '../common/location';
 import { UNKNOWN_DEF_ID, type UnknownDef } from '../common/statics';
 import { FP, areaFireColumn, type ApplyResultFn, type FireAttackCtx } from '../sk1/fire';
 import { hasLos, isVisibleTo, knownEnemyAt } from '../sk1/known';
@@ -73,6 +73,25 @@ export type CzClaim = 'vehicle' | 'gun';
 /** Tags of a 5/8" Dummy stack's "?" pieces: its claim and the Covered Arc it was placed with (Q&A [K33] to A2.9, A12.3 & C3.2). */
 export const CZ_CLAIM = 'czClaim';
 export const CZ_CA = 'czCa';
+/**
+ * Night Cloaking (ASLRB E1.4): a Cloaked unit (`cloaked`) is concealed and stands beneath its Cloaking counter, a "?" (`cloak`
+ * on the "?" piece; a Dummy Cloaking counter is such a "?" with no unit beneath). The enemy sees one "?" per Cloaking counter,
+ * whatever it holds (E1.41), and a lone Dummy Cloaking counter stays until its owner removes it (E1.41).
+ */
+export const CLOAKED = 'cloaked';
+export const CLOAK = 'cloak';
+export const isCloaked = (p: Piece | undefined): boolean => isKey(p?.tags[CLOAKED]);
+export const isCloakCz = (p: Piece | undefined): boolean => isKey(p?.tags[CLOAK]);
+const isKey = (v: unknown): boolean => v === true || (typeof v === 'string' && v.length > 0);
+/**
+ * The Cloaking counter a Cloaked unit or a Cloaking "?" belongs to (ASLRB E1.422: several Cloaking counters may share a
+ * Location, each its own stack): the value of its `cloaked`/`cloak` tag (a key given as the counters are allotted, E1.411),
+ * or null.
+ */
+export function cloakKey(p: Piece | undefined): string | null {
+  const v = p?.tags[CLOAKED] ?? p?.tags[CLOAK];
+  return isKey(v) ? String(v) : null;
+}
 const EXT = 'asl.cz';
 /** A Dummy stack's Morale Level when attacked out of the LOS of every enemy ground unit (A12.14). */
 export const DUMMY_MORALE = 7;
@@ -101,6 +120,23 @@ declare module '@asl/engine' {
   interface QueryCatalog {
     /** Whether a piece that is not Personnel may move as a unit in the MPh (full ASL: a "?" counter, A12.11). */
     'move.movable': { ctx: { piece: PieceId }; value: boolean };
+    /**
+     * Whether a Good Order enemy in `from` with a LOS to `to` sees there well enough to cost a "?" its loss (A12.14): true
+     * by default; at night only within its NVR or Illuminated, never by a Gunflash alone (ASLRB E1.3, E1.33).
+     */
+    'concealment.lossSight': { ctx: { from: LocId; to: LocId }; value: boolean };
+    /** Whether a "?" the Table would gain on a Concealment dr is gained with none (ASLRB E1.32 at night); false by default. */
+    'concealment.gainFree': { ctx: { unit: PieceId }; value: boolean };
+    /** Whether `side` sets up OB "?" out of Concealment Terrain, its concealed stacks taking no OB "?" (ASLRB E1.2); false by default. */
+    'concealment.setupAnywhere': { ctx: { side: SideId }; value: boolean };
+    /** "?" counters `side` receives beyond its OB's for its setup (ASLRB E1.2: a Dummy per squad-equivalent); 0 by default. */
+    'concealment.obExtra': { ctx: { side: SideId }; value: number };
+    /** Whether `side` uses Cloaking counters (ASLRB E1.4: a night Scenario Attacker); false by default. */
+    'concealment.cloaking': { ctx: { side: SideId }; value: boolean };
+    /** "?" an entering force (its index) brings beyond its OB's (ASLRB E1.411: Cloaking counters); 0 by default. */
+    'concealment.entryExtra': { ctx: { force: number }; value: number };
+    /** Whether `side`'s units lose "?"/HIP as if in Concealment Terrain wherever they are (ASLRB E1.2); false by default. */
+    'concealment.asIfTerrain': { ctx: { side: SideId }; value: boolean };
   }
 }
 
@@ -276,7 +312,9 @@ const counterCount = (env: QueryEnv, p: Piece): number =>
 /** The height of a concealed stack as the other side sees it: its "?" and its real counters (units, weapons held). */
 export function czHeight(env: QueryEnv, loc: LocId, side: SideId): number {
   const real = realConcealedAt(env, loc, side).filter((p) => !isHidden(p));
-  return czAt(env, loc, side).length + real.reduce((n, p) => n + counterCount(env, p), 0);
+  // E1.41: Cloaked units show only as their Cloaking counters; the other concealed counters beneath the "?" as usual.
+  const cz = czAt(env, loc, side).length;
+  return (real.some(isCloaked) ? Math.max(1, cz) : cz) + real.filter((p) => !isCloaked(p)).reduce((n, p) => n + counterCount(env, p), 0);
 }
 
 // ---------------------------------------------------------------- the "?" arithmetic
@@ -296,7 +334,7 @@ function createCz(ctx: Ctx, side: SideId, loc: ({ kind: 'hex'; hex: HexId } | { 
   return id;
 }
 
-function removeCz(ctx: Ctx, ids: PieceId[], reason: string) {
+export function removeCz(ctx: Ctx, ids: PieceId[], reason: string) {
   for (const id of ids) if (ctx.state.pieces[id]?.loc.kind === 'hex' || offKey(ctx.state.pieces[id]!)) ctx.emit('piece.eliminated', { id, reason });
 }
 
@@ -307,9 +345,11 @@ function removeCz(ctx: Ctx, ids: PieceId[], reason: string) {
 export function settle(ctx: Ctx, loc: LocId, side: SideId) {
   const real = realConcealedAt(ctx, loc, side);
   const cz = czAt(ctx, loc, side);
+  // E1.422: concealed units beside Cloaking counters (broken out of one, or arrived) have a "?" of their own.
+  const plainUncovered = real.some((p) => !isCloaked(p)) && cz.length > 0 && cz.every(isCloakCz);
   // The "?" over a stack holding a vehicle or Gun is 5/8" (A12.2).
-  if (real.length && cz.length === 0) createCz(ctx, side, { ...(real[0]!.loc as { kind: 'hex'; hex: HexId }), ...{} } as never, { big: czHoldsBig(ctx, loc, side) });
-  else if (!real.length && cz.length === 1) {
+  if ((real.length && cz.length === 0) || plainUncovered) createCz(ctx, side, { ...(real[0]!.loc as { kind: 'hex'; hex: HexId }), ...{} } as never, { big: czHoldsBig(ctx, loc, side) });
+  else if (!real.length && cz.length === 1 && !isCloakCz(cz[0])) {
     removeCz(ctx, [cz[0]!.id], 'lone');
     ctx.emit('asl.cz.dummyRemoved', { loc, side, reason: 'lone' });
   }
@@ -384,7 +424,7 @@ export function goodOrderWatchers(env: QueryEnv, loc: LocId, side: SideId): { pi
   const map = statics(env).map;
   const hex = hexOfLoc(loc);
   return Object.values(env.state.pieces)
-    .filter((e) => e.side === enemy && e.loc.kind === 'hex' && !isHidden(e) && !isConcealed(e) && isLossWatcher(env, e) && hasLos(env, locKey(e.loc), loc))
+    .filter((e) => e.side === enemy && e.loc.kind === 'hex' && !isHidden(e) && !isConcealed(e) && isLossWatcher(env, e) && hasLos(env, locKey(e.loc), loc) && env.query('concealment.lossSight', { from: locKey(e.loc), to: loc }, true))
     .map((e) => ({ piece: e, range: map.distance(hexOf(env.state, e)!, hex) }))
     .sort((a, b) => a.range - b.range);
 }
@@ -444,7 +484,7 @@ export function stripWatchers(env: QueryEnv, hexes: LocId[], side: SideId, reaso
  * with the card's terrain limits, each at every Location of its hex. Public: the card and the map decide it.
  */
 const hiddenSpots = new WeakMap<object, LocId[] | 'anywhere'>();
-function hiddenPossibleLocs(env: QueryEnv, side: SideId): LocId[] | 'anywhere' {
+export function hiddenPossibleLocs(env: QueryEnv, side: SideId): LocId[] | 'anywhere' {
   const p = hiddenUnitsParams(env);
   if (!p || p.side !== side) return [];
   const key = statics(env).scenario as object;
@@ -625,6 +665,8 @@ function moverStrip(env: QueryEnv): { units: PieceId[]; reason: string; at: LocI
   // E3.712: Winter Camouflaged units Assault Move into Open Ground keeping their "?" (a Dummy has no camouflage).
   const losers = ms.assault && !dummy ? real.filter((u) => !env.query('concealment.openExempt', { unit: u }, false)) : real;
   if (!dummy && !losers.length) return null;
+  // At night the movement keeps the "?" unless Illuminated (ASLRB E1.31): there is nothing to strip.
+  if (env.query('concealment.kept', { units: dummy ? cz : losers, reason: ms.assault ? 'open' : 'moved' }, false)) return null;
   return { units: dummy ? cz : losers, reason: ms.assault ? 'open' : 'moved', at: ms.hex, ...(dummy ? { dummy: true as const } : {}) };
 }
 
@@ -821,6 +863,8 @@ function czUsNumber(env: QueryEnv, p: Piece): number {
 export function czTerrainFor(env: QueryEnv, p: Piece, loc: LocId, from?: LocId, vehicleLike = isVehicle(env, p)): boolean {
   const hex = hexOfLoc(loc);
   if (isPillboxLoc(loc)) return true;
+  // E1.2: the Scenario Defender's units at night lose "?" as if in Concealment Terrain (Q&A [K33]: an AFV as by day).
+  if (!vehicleLike && p.side && env.query('concealment.asIfTerrain', { side: p.side }, false)) return true;
   if (!concealmentTerrainAt(env, hex)) return false;
   if (!vehicleLike) return true;
   const woodsRoad = isWoodsRoad(env, hex);
@@ -842,8 +886,10 @@ export function gainCase(env: QueryEnv, p: Piece): 'na' | 'dr' | 'free' {
   if (inLos.some((x) => x.range <= NEAR)) return 'na';
   // Case I is the Infantry row's alone (A12.122 "An Infantry unit (not manning a Gun)"): the Emplaced Gun and vehicle rows
   // are [NA] in any LOS.
-  if (inLos.length) return terrain && czRow(env, p) === 'infantry' ? 'dr' : 'na'; // Case I, else [NA]
-  if (!terrain) return d.some((x) => x.range <= NEAR) ? 'dr' : 'free'; // Case K (dr only with an enemy within 16 hexes)
+  // E1.32: at night a Case needing the Concealment dr gains the "?" automatically.
+  const dr = env.query('concealment.gainFree', { unit: p.id }, false) ? 'free' : 'dr';
+  if (inLos.length) return terrain && czRow(env, p) === 'infantry' ? dr : 'na'; // Case I, else [NA]
+  if (!terrain) return d.some((x) => x.range <= NEAR) ? dr : 'free'; // Case K (dr only with an enemy within 16 hexes)
   return 'free'; // Case J
 }
 
@@ -924,7 +970,7 @@ function gainAtTurnEnd(ctx: Ctx, side: SideId) {
 export const obCz = (env: QueryEnv, side: SideId): { total: number; used: number } => ({
   // An entering force's OB "?" come with it (A12.11: Dummies "among OB-designated '?' reinforcements during their initial
   // turn of entry"), not at the initial setup.
-  total: statics(env).scenario.forces.filter((f) => f.side === side && f.setup.kind !== 'enter').reduce((n, f) => n + (f.concealment ?? 0), 0),
+  total: statics(env).scenario.forces.filter((f) => f.side === side && f.setup.kind !== 'enter').reduce((n, f) => n + (f.concealment ?? 0), 0) + env.query('concealment.obExtra', { side }, 0),
   used: stateOf(env).obUsed[side] ?? 0,
 });
 
@@ -933,7 +979,9 @@ export function entryCz(env: QueryEnv, todo: PieceId[]): { total: number; used: 
   const forces = [...new Set(todo.map((id) => env.state.pieces[id]?.tags['force']).filter((f): f is number => typeof f === 'number'))].sort((a, b) => a - b);
   const sc = statics(env).scenario;
   const used = stateOf(env).entryUsed ?? {};
-  return { forces, total: forces.reduce((n, f) => n + (sc.forces[f]?.concealment ?? 0), 0), used: forces.reduce((n, f) => n + (used[String(f)] ?? 0), 0) };
+  // E1.411: a night Scenario Attacker's entering forces bring Cloaking counters ('concealment.entryExtra').
+  const of = (f: number) => (sc.forces[f]?.concealment ?? 0) + env.query('concealment.entryExtra', { force: f }, 0);
+  return { forces, total: forces.reduce((n, f) => n + of(f), 0), used: forces.reduce((n, f) => n + (used[String(f)] ?? 0), 0) };
 }
 
 /** Whether `todo` are units being set up to enter (offboard, not the initial setup's tray). */
@@ -1019,7 +1067,8 @@ function setupIllegal(env: QueryEnv, side: SideId, todo: PieceId[], a: CzSetupAc
       if (!Number.isInteger(n) || n < 1) return 'Place whole "?" counters';
       if (!ok.has(hex)) return `${hex} is not where the entering units may wait`;
       const real = Object.entries(a.placements).some(([id, at]) => at === hex && isCzUnit(env, pieceOf(env, id)));
-      if (!real && n < 2) return 'A single "?" may not stand alone (A12.1 footnote 18): a Dummy stack needs two or more';
+      // E1.41: a Dummy Cloaking counter is a single "?".
+      if (!real && n < 2 && !env.query('concealment.cloaking', { side }, false)) return 'A single "?" may not stand alone (A12.1 footnote 18): a Dummy stack needs two or more';
     }
     // 5/8" Dummy stacks among the entering OB "?" (A12.2 "the player may choose some/all 5/8-inch '?' counters instead";
     // A12.11): each claims a vehicle (no Emplaced Gun enters from off the board) with a Covered Arc, alone at its offboard hex.
@@ -1068,13 +1117,16 @@ function setupIllegal(env: QueryEnv, side: SideId, todo: PieceId[], a: CzSetupAc
     if (counts.has(loc)) return 'A 5/8" Dummy stack takes no other "?" and no unit beneath it in its Location (A12.11)';
     big += d.n;
   }
+  const anywhere = env.query('concealment.setupAnywhere', { side }, false);
   for (const [loc, n] of counts) {
     if (!statics(env).map.hex(hexOfLoc(loc))) return `${loc} is not on the map`;
-    if (!concealmentTerrainAt(env, hexOfLoc(loc))) return `${hexOfLoc(loc)} is not terrain listed in red on the Terrain Chart: no OB "?" may be placed there (A12.12)`;
+    if (!anywhere && !concealmentTerrainAt(env, hexOfLoc(loc))) return `${hexOfLoc(loc)} is not terrain listed in red on the Terrain Chart: no OB "?" may be placed there (A12.12)`;
     const real = (a.concealed ?? []).some((id) => a.placements[id] === loc);
     if (!real && n < 2) return 'A single "?" may not stand alone (A12.1 footnote 18): a Dummy stack needs two or more';
   }
-  const total = [...counts.values()].reduce((x, y) => x + y, 0) + big;
+  // E1.2: the Scenario Defender at night sets up his forces concealed with no OB "?" spent over them: only Dummies count.
+  const overUnits = anywhere ? new Set((a.concealed ?? []).map((id) => a.placements[id])).size : 0;
+  const total = [...counts.values()].reduce((x, y) => x + y, 0) + big - overUnits;
   const left = obCz(env, side).total - obCz(env, side).used;
   if (total > left) return `The OB gives ${left} "?" counter${left === 1 ? '' : 's'}; ${total} placed (A12.12)`;
   return null;
@@ -1117,8 +1169,9 @@ function beneathTop(env: QueryEnv, loc: LocId, side: SideId): { id: PieceId; kin
  * its possessor), all tied for it alike; a Dummy picked is removed and the next lower dr used, until a non-Dummy unit
  * is revealed. Returns the units revealed.
  */
-function detect(ctx: Ctx, loc: LocId, side: SideId): PieceId[] {
-  const counters = beneathTop(ctx, loc, side);
+function detect(ctx: Ctx, loc: LocId | LocId[], side: SideId): PieceId[] {
+  // One Location may be held as several Location ids (IN a Depression and Crest status there, A.6): their counters together.
+  const counters = (Array.isArray(loc) ? loc : [loc]).flatMap((l) => beneathTop(ctx, l, side));
   const drs = counters.map((c, k) => ({ c, dr: ctx.roll(`Detection dr ${k + 1}`, 1).total }));
   const values = [...new Set(drs.map((d) => d.dr))].sort((a, b) => b - a);
   const revealed: PieceId[] = [];
@@ -1160,13 +1213,16 @@ function bounce(ctx: Ctx, ms: MoveState, to: LocId, cost: number) {
     moveInternals.reAskMover(ctx);
     return;
   }
-  moveInternals.spendInPlace(ctx, moveState(ctx) ?? ms, cost, { halted: true, residualDrmHere: null });
-  moveInternals.afterMfExpenditure(ctx);
-  const after = moveState(ctx);
-  if (after && ctx.state.decisions[ctx.state.decisions.length - 1]?.kind !== 'firstFire') {
-    moveInternals.finishStack(ctx);
-    moveInternals.reAskMover(ctx);
+  // "A unit forced back to a Depression Location is placed IN it—not in Crest status" (A12.15).
+  let back = moveState(ctx) ?? ms;
+  if (back.hex && back.sub?.startsWith('crest')) {
+    const { sub: _crest, ...rest } = back;
+    for (const u of back.units) if (ctx.state.pieces[u]?.loc.kind === 'hex') ctx.emit('piece.moved', { id: u, loc: locationAt(back.hex) });
+    ctx.emit('sk1.move.state', { state: (back = rest) });
   }
+  moveInternals.spendInPlace(ctx, back, cost, { halted: true, residualDrmHere: null });
+  moveInternals.afterMfExpenditure(ctx);
+  moveInternals.endHaltedUnlessAsked(ctx);
 }
 
 /**
@@ -1263,18 +1319,8 @@ export const aslConcealmentModule: RuleModule = {
       layer: 1,
       apply: (v, { piece, viewer }, env) => (v && isCz(env.state.pieces[piece]) && viewer !== env.state.pieces[piece]!.side ? false : v),
     });
-    // A prisoner shares its Guard's "?" (Q&A to A12.121 & A20.5): a Guard the viewer cannot see is named by its "?".
-    r.contribute({
-      id: 'asl.cz.prisonerGuard',
-      query: 'piece.redact',
-      apply(v, { viewer }, env) {
-        if (v.loc.kind !== 'guarded') return v;
-        const guard = env.state.pieces[v.loc.by];
-        if (!guard || guard.side === viewer || isVisibleTo(env, guard, viewer)) return v;
-        const standIn = env.query('piece.standIn', { piece: guard.id, viewer }, null);
-        return standIn ? { ...v, loc: { ...v.loc, by: standIn.id } } : v;
-      },
-    });
+    // A prisoner shares its Guard's "?" (Q&A to A12.121 & A20.5): `redactState` names a Guard the viewer cannot see by its
+    // stand-in, for any reason it is unseen.
     r.contribute({ id: 'asl.cz.known', query: 'piece.knownTo', apply: (v, { piece, viewer }, env) => (isCz(env.state.pieces[piece]) && viewer !== env.state.pieces[piece]!.side ? false : v) });
     r.contribute({ id: 'asl.cz.fireTarget', query: 'piece.fireTarget', apply: (v, { piece, viewer }, env) => (isCz(env.state.pieces[piece]) && viewer !== env.state.pieces[piece]!.side ? true : v) });
     // One stand-in per concealed stack: its height counts each "?" and each real counter beneath (A12.11; footnote 18).
@@ -1293,7 +1339,8 @@ export const aslConcealmentModule: RuleModule = {
           const real = Object.values(env.state.pieces).filter((q) => q.side === p.side && offKey(q) === off && !isCz(q) && isConcealed(q) && isCzUnit(env, q) && !isHidden(q));
           // Its "?" counted as on the map (A12.11): a stack entering concealed with no "?" counter of its own yet stands
           // beneath one.
-          const counters = Math.max(1, czOffboard(env, hex, p.side).length) + real.reduce((n, q) => n + counterCount(env, q), 0);
+          // E1.41: Cloaked units show only as their Cloaking counter (one per stack waiting to enter).
+          const counters = Math.max(1, czOffboard(env, hex, p.side).length) + real.filter((q) => !isCloaked(q)).reduce((n, q) => n + counterCount(env, q), 0);
           // 5/8" when one of its "?" is, or a vehicle or Gun waits beneath it (A12.2).
           const big = czOffboard(env, hex, p.side).some(isCz5) || real.some((q) => isVehicle(env, q) || swHeldBy(env.state, q.id).some((w) => !!gun(env, w)));
           return { id: `?:${p.side}:${hex}`, defId: UNKNOWN_DEF_ID, side: p.side, loc: p.loc, tags: { [T4.concealed]: true, counters, ...(big ? { big: true } : {}) } };
@@ -1830,7 +1877,8 @@ export const aslConcealmentModule: RuleModule = {
         const p = env.state.pieces[ev.payload.id]!;
         const from = p.loc.kind === 'hex' ? locKey(p.loc as never) : offKey(p)!;
         const to = locKey(ev.payload.loc as never);
-        const cz = (p.loc.kind === 'hex' ? czAt(env, from, p.side) : czOffboard(env, (p.loc as { hex: HexId }).hex, p.side)).filter((q) => q.id !== p.id);
+        // E1.422: a Cloaking counter's "?" goes only with its own units, and theirs with no other stack's.
+        const cz = (p.loc.kind === 'hex' ? czAt(env, from, p.side) : czOffboard(env, (p.loc as { hex: HexId }).hex, p.side)).filter((q) => q.id !== p.id && cloakKey(q) === (isCz(p) ? cloakKey(q) : cloakKey(p)));
         if (from === to || !cz.length || (p.loc.kind === 'hex' && realConcealedAt(env, from, p.side).some((q) => q.id !== p.id))) return [ev];
         const joins = czAt(env, to, p.side).length > 0 || realConcealedAt(env, to, p.side).length > 0;
         // Joining another concealed stack, the arriving stack loses its top "?" (A12.11): for a Dummy stack one of those
@@ -1940,8 +1988,10 @@ export const aslConcealmentModule: RuleModule = {
           const leftCz = czOffboard(env, first.loc.hex!, first.side).filter((p) => !units.includes(p.id));
           const realHere = Object.values(env.state.pieces).filter((q) => q.side === first.side && offKey(q) === off && !isCz(q) && isInfantry(env, q));
           const leftReal = realHere.filter((q) => !units.includes(q.id));
-          if (leftCz.length === 1 && !leftReal.length) return 'That would leave a lone "?" (A12.11, A12.1 footnote 18)';
-          if (!units.some((u) => !isCz(env.state.pieces[u])) && cz.length < 2) return 'A single "?" may not move alone (A12.1 footnote 18)';
+          // E1.41: a Dummy Cloaking counter is a single "?".
+          const loneOk = cz.every(isCloakCz);
+          if (leftCz.length === 1 && !leftReal.length && !isCloakCz(leftCz[0])) return 'That would leave a lone "?" (A12.11, A12.1 footnote 18)';
+          if (!units.some((u) => !isCz(env.state.pieces[u])) && cz.length < 2 && !loneOk) return 'A single "?" may not move alone (A12.1 footnote 18)';
           return v;
         }
         if (!first || first.loc.kind !== 'hex') return cz.length ? 'A "?" moves only on the map' : v;
@@ -1957,7 +2007,7 @@ export const aslConcealmentModule: RuleModule = {
         if (!split) return v;
         // The part left behind keeps a "?" over its concealed units, and is not a lone "?" (A12.11; footnote 18).
         if (leftReal.length && leftCz.length === 0) return 'The concealed units left behind keep their "?": leave at least one "?" with them (A12.11)';
-        if (!leftReal.length && leftCz.length === 1) return 'That would leave a lone "?" (A12.11, A12.1 footnote 18)';
+        if (!leftReal.length && leftCz.length === 1 && !isCloakCz(leftCz[0])) return 'That would leave a lone "?" (A12.11, A12.1 footnote 18)';
         return v;
       },
     });
@@ -2039,6 +2089,14 @@ export const aslConcealmentModule: RuleModule = {
         const leftCz = czAt(ctx, loc, first.side).filter((p) => !ms.units.includes(p.id));
         const realMoving = ms.units.filter((u) => isConcealed(pieceOf(ctx, u)) && isInfantry(ctx, pieceOf(ctx, u)));
         if ((!cz.length && !realMoving.length) || leftReal.length + leftCz.length === 0) return;
+        // E1.422: Cloaked units moving with their own Cloaking counter's "?" (and other concealed units with a "?" of their
+        // own) are covered already: the stack left behind keeps its own.
+        const movingCz = cz.map((id) => pieceOf(ctx, id));
+        const covered = (u: PieceId) => {
+          const p = pieceOf(ctx, u);
+          return isCloaked(p) ? movingCz.some((q) => isCloakCz(q) && cloakKey(q) === cloakKey(p)) : movingCz.some((q) => !isCloakCz(q));
+        };
+        if (realMoving.length && realMoving.some((u) => isCloaked(pieceOf(ctx, u))) && realMoving.every(covered)) return;
         const cur = moveState(ctx)!;
         if (!cz.length && !leftReal.length) {
           // Every concealed unit of the stack moves: its "?" go with it, Dummies included (no split).
@@ -2067,7 +2125,7 @@ export const aslConcealmentModule: RuleModule = {
       const at = cur.hex ?? hexOfLoc(to);
       const near = goodOrderWatchers(ctx, at, ctx.state.attacker).some((w) => w.range <= NEAR);
       const open = ctx.query('hex.openGround', { hex: at }, false);
-      if (near && (!cur.assault || open)) {
+      if (near && (!cur.assault || open) && !ctx.query('concealment.kept', { units: cz, reason: cur.assault ? 'open' : 'moved' }, false)) {
         removeCz(ctx, cz, cur.assault ? 'open' : 'moved');
         ctx.emit('asl.cz.dummyRemoved', { loc: at, side: ctx.state.attacker, reason: cur.assault ? 'open' : 'moved' });
         moveInternals.pruneMovers(ctx);
@@ -2082,8 +2140,9 @@ export const aslConcealmentModule: RuleModule = {
       next?.(ctx);
       if (!first || first.loc.kind !== 'hex') return;
       const loc = locKey(first.loc);
-      const there = [...realConcealedAt(ctx, loc, first.side), ...czAt(ctx, loc, first.side)].filter((p) => !ms!.units.includes(p.id));
-      const arriving = cz.filter((id) => ctx.state.pieces[id]);
+      // E1.422: Cloaking counters never combine on their own ("may combine"), nor with a stack that is not Cloaked.
+      const there = [...realConcealedAt(ctx, loc, first.side), ...czAt(ctx, loc, first.side)].filter((p) => !ms!.units.includes(p.id) && !isCloaked(p) && !isCloakCz(p));
+      const arriving = cz.filter((id) => ctx.state.pieces[id] && !isCloakCz(ctx.state.pieces[id]));
       if (there.length && arriving.length) removeCz(ctx, [arriving[0]!], 'combined');
       settle(ctx, loc, first.side);
     });
@@ -2228,7 +2287,7 @@ export const aslConcealmentModule: RuleModule = {
           const entryUsed = { ...(stateOf(ctx).entryUsed ?? {}) };
           const sc = statics(ctx).scenario;
           for (const f of e.forces) {
-            const take = Math.min(left, (sc.forces[f]?.concealment ?? 0) - (entryUsed[String(f)] ?? 0));
+            const take = Math.min(left, (sc.forces[f]?.concealment ?? 0) + ctx.query('concealment.entryExtra', { force: f }, 0) - (entryUsed[String(f)] ?? 0));
             if (take > 0) entryUsed[String(f)] = (entryUsed[String(f)] ?? 0) + take;
             left -= Math.max(0, take);
           }
@@ -2652,13 +2711,18 @@ function ovrAfterDetection(env: QueryEnv, ms: MoveState, to: LocId, cost: number
  */
 function detectAt(ctx: Ctx, ms: MoveState, to: LocId, cost = 0): 'on' | 'gone' | 'bounced' | 'ovr' {
   const enemy = otherSide(ctx.state, ctx.state.attacker)!;
-  const hidden = Object.values(ctx.state.pieces).some((p) => p.side === enemy && p.loc.kind === 'hex' && locKey(p.loc) === to && isHidden(p) && isCzUnit(ctx, p));
-  if (!czAt(ctx, to, enemy).length && !hidden) return 'on';
+  // The Location entered, as every Location id it is held as: IN a Depression and Crest status there are one Location
+  // (Index, Location; A.6, B20.98), so a unit entering either meets a "?" in the other (`stack.sharedLocations`).
+  const locs = ctx.query('stack.sharedLocations', { loc: to }, [to]);
+  const inLoc = (p: Piece) => p.loc.kind === 'hex' && locs.includes(locKey(p.loc));
+  const hidden = Object.values(ctx.state.pieces).some((p) => p.side === enemy && inLoc(p) && isHidden(p) && isCzUnit(ctx, p));
+  const czLocs = () => locs.filter((l) => czAt(ctx, l, enemy).length);
+  if (!czLocs().length && !hidden) return 'on';
   // A unit allowed to enter an enemy Location in the MPh (berserk, a Human Wave Unit: A4.14, A25.232) is not stopped.
   if (ms.units.some((u) => ctx.state.pieces[u]?.tags['berserk'] === true || ctx.state.pieces[u]?.tags['humanWave'] === 'active')) return 'on';
   // A Known enemy unit there already: the entry is no attempt on a concealed Location alone.
-  if (Object.values(ctx.state.pieces).some((p) => p.side === enemy && p.loc.kind === 'hex' && locKey(p.loc) === to && isInfantry(ctx, p) && !isConcealed(p) && !isHidden(p))) return 'on';
-  if (hidden) hiddenBeneathCz(ctx, to, enemy);
+  if (Object.values(ctx.state.pieces).some((p) => p.side === enemy && inLoc(p) && isInfantry(ctx, p) && !isConcealed(p) && !isHidden(p))) return 'on';
+  if (hidden) for (const l of locs) hiddenBeneathCz(ctx, l, enemy);
   // The DEFENDER's demand on a concealed mover: show a non-Dummy unit (A12.15).
   const movers = ms.units.map((u) => ctx.state.pieces[u]).filter((p): p is Piece => !!p);
   if (movers.some(isCz)) {
@@ -2672,12 +2736,16 @@ function detectAt(ctx: Ctx, ms: MoveState, to: LocId, cost = 0): 'on' | 'gone' |
     }
     ctx.emit('asl.cz.shown', { loc: from ?? hexOfLoc(to), side: ctx.state.attacker, def: real.sort(byId)[0]!.defId });
   }
-  if (realConcealedAt(ctx, to, enemy).length === 0) {
-    removeDummyStack(ctx, to, enemy, 'detected');
+  const realAt = () => locs.some((l) => realConcealedAt(ctx, l, enemy).length > 0);
+  const dummiesGone = () => {
+    for (const l of czLocs()) removeDummyStack(ctx, l, enemy, 'detected');
+  };
+  if (!realAt()) {
+    dummiesGone();
     return 'on';
   }
-  const revealed = detect(ctx, to, enemy);
-  settle(ctx, to, enemy);
+  const revealed = detect(ctx, czLocs(), enemy);
+  for (const l of locs) settle(ctx, l, enemy);
   // "If the only concealed unit revealed is a SMC, the ATTACKER may, at his option, immediately attempt an Infantry OVR
   // (4.15) if possible, thereby forcing the DEFENDER to immediately reveal another non-Dummy unit in the Location (if he
   // has one)" (A12.15). The choice is asked only of an MPh Detection (not one from Bypass). It suspends the step, so the
@@ -2687,12 +2755,12 @@ function detectAt(ctx: Ctx, ms: MoveState, to: LocId, cost = 0): 'on' | 'gone' |
     const a = (ctx.answer() ?? ctx.suspend({ kind: CZ_OVR_DECISION, owner: ctx.state.attacker, deadlineClass: 'interrupt', data: { loc: to, def: pieceOf(ctx, revealed[0]!).defId, from: ms.hex ?? null, mf: cost } })) as CzOvrAction;
     if (a.ovr) {
       ctx.emit('asl.cz.ovr', { loc: to, smc: revealed[0]! });
-      if (realConcealedAt(ctx, to, enemy).length) {
-        detect(ctx, to, enemy);
-        settle(ctx, to, enemy);
+      if (realAt()) {
+        detect(ctx, czLocs(), enemy);
+        for (const l of locs) settle(ctx, l, enemy);
       } else {
         // Nothing else real there: the "?" left are Dummies, removed, and the OVR goes ahead (A12.15).
-        removeDummyStack(ctx, to, enemy, 'detected');
+        dummiesGone();
         ovr = true;
       }
     }

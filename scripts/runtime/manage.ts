@@ -1,8 +1,9 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
-import { RUNTIME_MANIFEST as manifest, decodeRecordedAction, recordingLoader, reconstructRecording, runtimeFile, storedRecording, type RecordingRuntime } from '../../packages/content/src/index';
+import { RUNTIME_MANIFEST as manifest, decodeRecordedAction, recordingLoader, reconstructRecording, registerBoardSource, runtimeFile, storedRecording, type RecordingRuntime } from '../../packages/content/src/index';
 import { COL, type MatchDoc, type MatchActionDoc } from '../../packages/platform/src/index';
 import { prepareMatchScenario } from '../../functions/src/lib/scenarios';
 
@@ -15,7 +16,23 @@ const loader = recordingLoader(manifest, async (id) => {
 class GameChangedDuringBootstrap extends Error {}
 
 /** Deployment preflight is read-only unless bootstrap/activate is explicitly requested with --write. */
+/**
+ * The maps delivered at run time (a printed module's own sheet, kept beside the functions as `functions/commercial/<id>/
+ * board.json`): the functions register each as they load, so a game on one is checked with the same map here.
+ */
+function registerRuntimeBoards() {
+  const root = new URL('../../functions/commercial/', import.meta.url);
+  if (!existsSync(root)) return;
+  for (const id of readdirSync(root)) {
+    const file = new URL(`${id}/board.json`, root);
+    if (!existsSync(file)) continue;
+    const sheet = JSON.parse(readFileSync(file, 'utf8')) as { source: Parameters<typeof registerBoardSource>[1]; shape?: Parameters<typeof registerBoardSource>[2] };
+    registerBoardSource(id, sheet.source, sheet.shape);
+  }
+}
+
 export async function manageRuntime(db: Firestore, mode: string, write: boolean, allowBrokenLegacy = false, hostingOrigin?: string) {
+  registerRuntimeBoards();
   if (!['audit', 'check', 'bootstrap', 'activate'].includes(mode)) throw new Error('Use runtime audit|check|bootstrap|activate [--write]');
   if (mode === 'audit' && write) throw new Error('Runtime audit is read-only');
   if (allowBrokenLegacy && mode !== 'bootstrap') throw new Error('Legacy exceptions may only be established during bootstrap');

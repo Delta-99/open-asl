@@ -120,7 +120,7 @@ export function smcGunHelperIllegal(env: QueryEnv, weapon: PieceId, helper: Piec
   // The one SW he used this phase may be this Gun, fired with its possessor: he fires it again (its kept ROF, Intensive Fire).
   const same = h.tags[GUN_HELPED] === weapon;
   if ((!same && (h.tags[T.mgHelped] || h.tags[T.firedSw] === true)) || h.tags[T.swDestroyed] !== undefined || swHeldBy(env.state, h.id).some((w) => firedMarker(w) || w.tags[T.rofFired] !== undefined))
-    return `${helper} has already used a SW this phase (SK1 4.0)`;
+    return `${helper} has already used a SW this phase (ASLRB A9.12)`;
   if (isHeroLike(env, h) && firedOwnFpThisPhase(env, h.id)) return `${helper} fired his own inherent FP this phase (ASLRB A15.23)`;
   return leaderSwBar(env, h, mode);
 }

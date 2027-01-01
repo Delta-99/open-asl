@@ -34,6 +34,24 @@ describe('versioned recordings', () => {
     expect(cold.state.rng).toEqual(a.state.rng);
     expect(a.recording.segments).toHaveLength(1);
   });
+  it('replays on from a mid-recording position across runtime boundaries, as from the start', () => {
+    const r = registry();
+    let rec = empty();
+    for (const [runtime, migration] of [['A'], ['A'], ['B', 'A-B'], ['B'], ['C', 'B-C'], ['C']] as const) rec = appendRecordingAction(rec, r, runtime, action, migration).recording;
+    const states: GameState[] = [];
+    const full = reconstructRecording(rec, r, (step) => states.push(step.state));
+    const runtimes = ['A', 'A', 'B', 'B', 'C', 'C'];
+    for (let at = 1; at <= rec.actions.length; at++) {
+      const seen: number[] = [];
+      const resumed = reconstructRecording(rec, r, (step) => seen.push(step.actionIndex), { actionIndex: at, runtimeId: runtimes[at - 1]!, state: states[at - 1]! });
+      expect(resumed.state).toEqual(full.state);
+      expect(resumed.runtimeId).toBe('C');
+      expect(seen).toEqual([...Array(rec.actions.length - at).keys()].map((k) => k + at));
+    }
+    // A position under the wrong runtime, or past the recording's end, is refused.
+    expect(() => reconstructRecording(rec, r, undefined, { actionIndex: 3, runtimeId: 'A', state: states[2]! })).toThrow('another runtime');
+    expect(() => reconstructRecording(rec, r, undefined, { actionIndex: 7, runtimeId: 'C', state: full.state })).toThrow('outside');
+  });
   it('switches an empty game without replacing its initial state', () => {
     const next = appendRecordingAction(empty(), registry(), 'B', action, 'A-B');
     expect(reconstructRecording(next.recording, registry()).state).toEqual(next.state);

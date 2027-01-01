@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { ALL_SCENARIOS, applyBalance, applyCampaign, isOptionToken, isPlayable, newSk1Game, optionOff, optionalRulesOf, sk1Ruleset, type MatchCampaign } from '@asl/content';
+import { ALL_SCENARIOS, applyBalance, applyCampaign, isOptionToken, isPlayable, newSk1Game, optionOff, optionOn, optionalRulesOf, sk1Ruleset, type MatchCampaign } from '@asl/content';
 import type { Action, Engine, GameState } from '@asl/engine';
 import { scenarioRuleset, type ScenarioDef, type ScenarioRuleset } from '@asl/rules';
-import { RANDOM_SIDE, type MatchCampaignDoc, type MatchRecordingHeader, type MatchSummary, type RulesetId } from '@asl/platform';
+import { RANDOM_SIDE, fullAslOpenTo, type MatchCampaignDoc, type MatchRecordingHeader, type MatchSummary, type RulesetId } from '@asl/platform';
 import type { Auth } from './auth';
 
 // The platform's lobby rulesets and the rules package's scenario rulesets are the same two names.
@@ -16,15 +16,17 @@ export { ALL_SCENARIOS };
  * Validate a scenario choice and apply its balance options (and the optional rules its creator left out, `off:<rule>`,
  * ASLRB A.4), then a season battle's refit (`campaign`); returns the playable scenario and the ruleset hash it pins.
  */
-export function prepareScenario(scenarioId: unknown, balance: unknown, campaign?: MatchCampaignDoc | null): { scenario: ScenarioDef; balance: string[]; versionHash: string } {
+export function prepareScenario(scenarioId: unknown, balance: unknown, campaign?: MatchCampaignDoc | null, _opts: { fresh?: boolean } = {}): { scenario: ScenarioDef; balance: string[]; versionHash: string } {
   const base = ALL_SCENARIOS.find((s) => s.id === scenarioId);
   if (!base) throw new HttpsError('invalid-argument', 'Unknown scenario.');
   if (!isPlayable(base)) throw new HttpsError('failed-precondition', 'That scenario is not playable yet.', { code: 'coming-soon' });
   // A scenario kept from players is played in the emulator only.
   if (base.devOnly && process.env['FUNCTIONS_EMULATOR'] !== 'true') throw new HttpsError('failed-precondition', 'That scenario is not playable yet.', { code: 'coming-soon' });
-  const allowed = new Set([...(base.balance ?? []).map((b) => b.side), ...optionalRulesOf(base).map((o) => optionOff(o.id))]);
-  const sides = Array.isArray(balance) ? balance.filter((b): b is string => typeof b === 'string') : [];
-  for (const s of sides) if (!allowed.has(s)) throw new HttpsError('invalid-argument', isOptionToken(s) ? 'That scenario has no such optional rule.' : `No balance option for ${s}.`);
+  // Who moves first, where the card rolls for it, is rolled in the game as its set-up ends (`firstSideRoll`), never here.
+  const allowed = new Set([...(base.balance ?? []).map((b) => b.side), ...optionalRulesOf(base).map((o) => (o.defaultOff ? optionOn(o.id) : optionOff(o.id)))]);
+  const asked = Array.isArray(balance) ? balance.filter((b): b is string => typeof b === 'string') : [];
+  for (const s of asked) if (!allowed.has(s)) throw new HttpsError('invalid-argument', isOptionToken(s) ? 'That scenario has no such optional rule.' : `No balance option for ${s}.`);
+  const sides = asked;
   const scenario = applyCampaign(applyBalance(base, sides), campaign as MatchCampaign | null | undefined);
   return { scenario, balance: sides, versionHash: sk1Ruleset(scenario).versionHash };
 }
@@ -37,10 +39,12 @@ export const prepareMatchScenario = (match: { scenarioId: string; balance: strin
 export const rulesetOf = (scenario: ScenarioDef): RulesetId => scenarioRuleset(scenario);
 
 /**
- * Full ASL is behind the development gate: open on the emulators and to accounts with the `admin`
- * claim, closed to everyone else (the web lobby shows it as coming soon; see `rulesetsFor`).
+ * Full ASL is behind the development gate until released (`FULL_ASL_RELEASED` in @asl/platform): open on the emulators
+ * and to accounts with the `admin` claim, closed to everyone else (the web lobby shows it as coming soon; see
+ * `rulesetsFor`). Once released it is open to everyone.
  */
-export const fullAslOpen = (auth: Auth): boolean => process.env.FUNCTIONS_EMULATOR === 'true' || auth.token.admin === true;
+export const fullAslOpen = (auth: Auth, released?: boolean): boolean =>
+  fullAslOpenTo({ emulator: process.env.FUNCTIONS_EMULATOR === 'true', admin: auth.token.admin === true }, released);
 
 /**
  * The caller may play this scenario's ruleset, and the lobby they asked from (`asked`, when sent)

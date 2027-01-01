@@ -266,11 +266,7 @@ export const aslFortifiedModule: RuleModule = {
       ctx.emit('asl.fortified.refused', { units: ms.units, loc: to, phase: 'MPh', side, reason: gunPush ? 'gun' : 'held' });
       moveInternals.spendInPlace(ctx, moveState(ctx) ?? ms, cost, { halted: true, residualDrmHere: null });
       moveInternals.afterMfExpenditure(ctx);
-      const after = moveState(ctx);
-      if (after && ctx.state.decisions[ctx.state.decisions.length - 1]?.kind !== 'firstFire') {
-        moveInternals.finishStack(ctx);
-        moveInternals.reAskMover(ctx);
-      }
+      moveInternals.endHaltedUnlessAsked(ctx);
     });
 
     // Turned back by Detection (A12.15) or by a hidden unit: the stack still attempted to enter the Location, and that

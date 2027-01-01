@@ -3,8 +3,8 @@ import type { Action } from '@asl/engine';
 import { moveState } from '@asl/rules';
 import { ASL_TESTBED_SHELLHOLES_SCENARIO, fixtureActions, newGame } from '../src';
 
-// The shellhole test bed (T7H): board u's orchards are shellhole hexes, entered for two MF or one MF as Open Ground (ASLRB B2.4).
-describe('T7H shellhole-entry fixture', () => {
+// The shellhole test bed (TB7H): board u's orchards are shellhole hexes, entered for two MF or one MF as Open Ground (ASLRB B2.4).
+describe('TB7H shellhole-entry fixture', () => {
   it('the 4-6-7 moving in R4 may enter the shellhole hex Q4 for one MF as Open Ground, or for two', () => {
     const g = newGame(ASL_TESTBED_SHELLHOLES_SCENARIO, 'shellhole-entry');
     let state = g.state;

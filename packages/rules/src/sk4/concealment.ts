@@ -521,11 +521,7 @@ export const concealmentModule: RuleModule = {
         ctx.emit('sk4.concealment.bounce', { units: ms.units, hex: toHex, side: ctx.state.attacker });
         moveInternals.spendInPlace(ctx, moveState(ctx) ?? ms, cost, { halted: true, residualDrmHere: null });
         moveInternals.afterMfExpenditure(ctx);
-        const after = moveState(ctx);
-        if (after && ctx.state.decisions[ctx.state.decisions.length - 1]?.kind !== 'firstFire') {
-          moveInternals.finishStack(ctx);
-          moveInternals.reAskMover(ctx);
-        }
+        moveInternals.endHaltedUnlessAsked(ctx);
         return;
       }
       next?.(ctx, ms, to, cost, woods, extra);

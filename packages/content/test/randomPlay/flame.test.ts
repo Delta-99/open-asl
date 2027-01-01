@@ -19,7 +19,7 @@ import { withoutSnipers } from '../snipers';
  */
 describe('Flamethrowers and Molotov Cocktails in random play (ASLRB A22)', () => {
   it(
-    'T18: weighted random play throws MOLs at units and AFVs, kindles with them, fires the FT at Long Range and at AFVs, and leaves no MOL or FT/DC tag behind',
+    'TB18: weighted random play throws MOLs at units and AFVs, kindles with them, fires the FT at Long Range and at AFVs, and leaves no MOL or FT/DC tag behind',
     () => {
       const counts: Record<string, number> = {};
       const bump = (k: string, n = 1) => n && (counts[k] = (counts[k] ?? 0) + n);

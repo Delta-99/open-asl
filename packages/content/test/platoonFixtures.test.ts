@@ -22,7 +22,7 @@ const ofDef = (s: GameState, def: string) => Object.values(s.pieces).filter((p) 
 
 describe('radioless and platoon dev fixtures (ASLRB D14)', () => {
   it(
-    'T21R: the setup, a platoon of three under the 50L, a lone T-34, the Turn 2 pair offboard as a platoon, a HW chain with a T-34, the German MPh',
+    'TB21R: the setup, a platoon of three under the 50L, a lone T-34, the Turn 2 pair offboard as a platoon, a HW chain with a T-34, the German MPh',
     () => {
       const form = load('platoon-form');
       expect(form.engine.currentDecision(form.state)).toMatchObject({ kind: 'setup', owner: 'ru' });
@@ -58,7 +58,7 @@ describe('radioless and platoon dev fixtures (ASLRB D14)', () => {
   );
 
   it(
-    'T29: a radio-equipped PzKpfw IVH platoon with two 4-6-7 beneath one, in the German MPh',
+    'TB29: a radio-equipped PzKpfw IVH platoon with two 4-6-7 beneath one, in the German MPh',
     () => {
       const r = load('platoon-radio-aa');
       expect(r.state).toMatchObject({ turn: 1, phase: 'MPh', attacker: 'ge' });
@@ -73,7 +73,7 @@ describe('radioless and platoon dev fixtures (ASLRB D14)', () => {
 
 describe('vehicle smoke dev fixtures (ASLRB D13.32, D13.35)', () => {
   it(
-    'T26: the M4A3 stopped in Y9 and just started; T29: a CE PzKpfw IVH and the Marder in the German MPh',
+    'TB26: the M4A3 stopped in Y9 and just started; T29: a CE PzKpfw IVH and the Marder in the German MPh',
     () => {
       const sm = load('smoke-sm-ca');
       expect(sm.state).toMatchObject({ turn: 2, phase: 'MPh', attacker: 'am' });

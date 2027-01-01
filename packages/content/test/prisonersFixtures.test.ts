@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { facesNoQuarter, heldCvp } from '@asl/rules';
 import { fixtureActions, newGame, scenarioById } from '../src';
 
-/* The Prisoners test bed (T12) and its fixtures (ASLRB A20.21, A20.3, A19.12, A20.22, A20.4, A20.5, A20.55, A20.552), built as the app builds them. */
+/* The Prisoners test bed (TB12) and its fixtures (ASLRB A20.21, A20.3, A19.12, A20.22, A20.4, A20.5, A20.55, A20.552), built as the app builds them. */
 
 const build = (id: string, seed = 'fixture-test') => {
   const g = newGame(scenarioById('asl-testbed-prisoners')!, seed);
@@ -16,7 +16,7 @@ const decide = (b: ReturnType<typeof build>, a: Record<string, unknown>) => {
   return b.engine.submit(b.s, { ...a, side: d.owner, decisionId: d.id } as never).state;
 };
 
-describe('T12 Prisoners fixtures', () => {
+describe('TB12 Prisoners fixtures', () => {
   it('pw-rout-surrender: the P10 stack surrenders, two receivers lit; a refusal is No Quarter and P9 then routs', () => {
     const b = build('pw-rout-surrender');
     expect(b.engine.currentDecision(b.s)).toMatchObject({ kind: 'asl.surrender', owner: 'ge', data: { at: 'uP10' } });

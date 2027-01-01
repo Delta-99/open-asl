@@ -6,7 +6,7 @@ import { slow } from '../../../testing/slow';
 import { turnBoundaryCheck } from './randomPlayChecks';
 
 /*
- * T18 Full ASL Test Bed: Flame (ASLRB A22) and its fixtures, built as the app builds them, on board u: each position has the
+ * TB18 Full ASL Test Bed: Flame (ASLRB A22) and its fixtures, built as the app builds them, on board u: each position has the
  * adjacency, LOS, terrain and facing its flow needs, and offers what the fixture is about.
  */
 const SC = ASL_TESTBED_FLAME_SCENARIO;
@@ -44,7 +44,7 @@ function until(b: Bed, phase: string, turn: number, attacker: string, check?: (s
   expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual([phase, turn, attacker]);
 }
 
-describe('T18: the test bed', () => {
+describe('TB18: the test bed', () => {
   it('T5\'s forces with a Russian 2-2-6, the Russians\' MOL by special rule, EC Moderate and no wind; its fixtures', () => {
     const units = (side: string) => SC.forces.filter((f) => f.side === side).flatMap((f) => f.units.flatMap((u) => [u.def, ...(u.withSw ?? [])]));
     expect(units('ge')).toEqual(expect.arrayContaining(['ge.838', 'ge.FT', 'ge.DC', 'ge.pzivf2', 'ge.psw2341']));
@@ -56,7 +56,7 @@ describe('T18: the test bed', () => {
   });
 });
 
-describe('T18 fixtures', () => {
+describe('TB18 fixtures', () => {
   it('mol-pbf: a squad and a HS beside a 4-6-7 in a burnable orchard, a leader who cannot pass; the fortified P3 (A22.611, A22.6111, B23.94)', () => {
     const b = build('mol-pbf');
     expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual(['PFPh', 1, 'ru']);
@@ -188,12 +188,12 @@ describe('T18 fixtures', () => {
   });
 });
 
-describe('T18 across turns: a MOL at the PzKpfw and the FT at the T-34, then the next Player Turns', () => {
+describe('TB18 across turns: a MOL at the PzKpfw and the FT at the T-34, then the next Player Turns', () => {
   it(
     'the thrower and the FT holder are unmarked at their next Player Turn; the 8-3-8 places no DC after its FT that Player Turn; no MOL tag outlives its phase',
     () => {
       const b = build('mol-afv');
-      const check = turnBoundaryCheck('T18 mol-afv');
+      const check = turnBoundaryCheck('TB18 mol-afv');
       const [pz, sq] = [unit(b.s, 'ge', 'ge.pzivf2'), unit(b.s, 'ru', 'ru.447', 1)];
       const ev = act(b, { type: 'fire', decl: { units: [sq], sw: [], target: 'uP4', vsVehicle: pz, mol: sq } });
       expect(ev.some((e) => e.type === 'asl.mol.check')).toBe(true);
@@ -215,7 +215,7 @@ describe('T18 across turns: a MOL at the PzKpfw and the FT at the T-34, then the
       }
 
       const f = build('ft-afv');
-      const fcheck = turnBoundaryCheck('T18 ft-afv');
+      const fcheck = turnBoundaryCheck('TB18 ft-afv');
       const [t34, sq838, ft, dc] = [unit(f.s, 'ru', 'ru.T34M41'), unit(f.s, 'ge', 'ge.838'), unit(f.s, 'ge', 'ge.FT'), unit(f.s, 'ge', 'ge.DC')];
       act(f, { type: 'fire', decl: { units: [], sw: [ft], target: 'uO7', vsVehicle: t34 } });
       if (f.s.pieces[ft]?.loc.kind === 'held') expect(f.s.pieces[sq838]!.tags['ftDcUsed']).toBe(ft);

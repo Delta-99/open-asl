@@ -2,6 +2,7 @@ import type { GameState, HexId, Piece, PieceId, QueryEnv, SideId } from '@asl/en
 import type { FireMode } from '@asl/rules';
 import { UNKNOWN_DEF_ID, chargedAfphIllegal, defOf, heroOwnFpForfeit, enemyVehicleAt, fireGroupContiguous, fireMarker, firedMarker, hexOf, hexOfLoc, isCz, isGoodOrder, isRofShot, leaderSwBar, mmc, ordnanceOf, personnelInHex, smc, statics, swHeldBy, unitsInHex, vehicle, vehicleIfe, vehicleMgOf, vehicleMgUnavailable } from '@asl/rules';
 import { t, type MessageKey } from '../i18n';
+import { ruleCiteIn } from './ruleCites';
 import { wreckTargetAt } from './wreckUi';
 
 /**
@@ -59,7 +60,7 @@ export function leaderSwBarred(env: QueryEnv, ids: PieceId[], mode: FireMode): s
     const holder = p?.loc.kind === 'held' ? env.state.pieces[p.loc.by] : undefined;
     if (!holder || !smc(env, holder)) return null;
     // In the DFPh his SW fires under his marker (SK4 3.3.3): directing Final Fire marks him Final Fire, which bars it.
-    const bar = leaderSwBar(env, holder, mode) ?? (mode === 'final' && fireMarker(holder) === 'final' ? t('game.fireSelection.leaderFinal') : null);
+    const bar = leaderSwBar(env, holder, mode) ?? (mode === 'final' && fireMarker(holder) === 'final' ? t('game.fireSelection.leaderFinal', { rule: ruleCiteIn(env, 'leaderSw') }) : null);
     if (!bar) return null;
     why ??= bar;
   }
@@ -104,14 +105,14 @@ export const OFFBOARD_NO_FIRE = 'game.fireSelection.offboardNoFire' as const sat
 export function addToGroupBlocked(env: QueryEnv, selected: Iterable<PieceId>, own: PieceId[]): string | null {
   const sel = [...selected];
   // Units waiting offboard "may not perform any action while offboard except move during the MPh" (SK4 3.3).
-  if ([...sel, ...own].some((id) => env.state.pieces[id]?.loc.kind === 'offboard')) return t(OFFBOARD_NO_FIRE);
+  if ([...sel, ...own].some((id) => env.state.pieces[id]?.loc.kind === 'offboard')) return t(OFFBOARD_NO_FIRE, { rule: ruleCiteIn(env, 'offboardFire') });
   // As the engine counts firers: the units, and a SW's holder; a leader who only directs is not one (ASLRB A7.5: a
   // leader alone is a link only when he fires a SW).
   const firers = [...sel, ...own].filter((id) => {
     const p = env.state.pieces[id];
     return !!p && (p.loc.kind === 'held' || !smc(env, p));
   });
-  return fireGroupContiguous(env, firers) ? null : t('game.fireSelection.notAdjacent');
+  return fireGroupContiguous(env, firers) ? null : t('game.fireSelection.notAdjacent', { rule: ruleCiteIn(env, 'fireGroup') });
 }
 
 /**

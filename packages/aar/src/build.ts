@@ -340,7 +340,8 @@ export function buildAar(scenario: ScenarioDef, seed: string, actions: Action[],
           }
           // The previous player turn is over: close its samples with the state this action produced.
           sample(postEnv, m.pt);
-          if (p['attacker'] === scenario.firstSide && p['turn'] > 1) controlByTurn[p['turn'] - 2] = controlRow(postEnv);
+          // The side that moves first: the card's, or the one its die roll gave (`firstSideRoll`), as `statics` reads it.
+          if (p['attacker'] === statics(postEnv).scenario.firstSide && p['turn'] > 1) controlByTurn[p['turn'] - 2] = controlRow(postEnv);
           m.turn = p['turn'];
           m.attacker = p['attacker'];
           m.pt = labels.length;
@@ -691,7 +692,7 @@ export function buildAar(scenario: ScenarioDef, seed: string, actions: Action[],
     competition: meta.competition,
     playedAt: meta.playedAt,
     durationMin: meta.durationMin,
-    sides: scenario.sides.map((s) => ({ side: s.side, name: s.name, nationality: s.nationality, player: meta.players[s.side] ?? { uid: null, nickname: s.name }, attacker: s.side === scenario.firstSide })),
+    sides: scenario.sides.map((s) => ({ side: s.side, name: s.name, nationality: s.nationality, player: meta.players[s.side] ?? { uid: null, nickname: s.name }, attacker: s.side === statics(env).scenario.firstSide })),
     result: { winner, reason, how, endedTurn: state.turn, endedPhase: state.phase, endedAttacker: state.attacker },
     victory,
     control,

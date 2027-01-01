@@ -24,6 +24,8 @@ import { isLimbered } from './limber';
  * - A MG/IFE attack on the IFT at a unit in the Location takes -2 when every part of it has Bore Sighted that Location,
  *   unless it is Spraying Fire, a Snap Shot or Residual FP; against Infantry only as Defensive First Fire (C6.44).
  *
+ * An SSR may make Bore Sighting NA (`BORE_SIGHTING_NA_MODULE`): the decision is then never asked.
+ *
  * The setup decision comes after every side's setup, before play: the Scenario Attacker enters wholly from offboard, so it
  * has set up nothing on the map the Defender could learn from.
  */
@@ -38,6 +40,10 @@ export const BORE_SIGHT_REVEALED_EVENT = 'asl.boreSight.revealed';
 /** The Case M To Hit DRM contribution, and the C6.44 IFT DRM. */
 export const CASE_M_TH = 'asl.th.caseM';
 export const CASE_M_IFT = 'asl.boreSight.ift';
+
+/** The SSR "Bore Sighting is NA" (C6.4): no weapon Bore Sights; the setup decision is never asked. */
+export const BORE_SIGHTING_NA_MODULE = 'bore-sighting-na';
+export const boreSightingNa = (env: QueryEnv): boolean => statics(env).scenario.ssr.some((s) => s.module === BORE_SIGHTING_NA_MODULE);
 
 export interface BoreSightRecord {
   weapon: PieceId;
@@ -129,6 +135,7 @@ export function boreSightWeapons(env: QueryEnv, side: SideId): PieceId[] {
 
 /** Why `weapon` may not Bore Sight `loc` (C6.41, C6.42), or null. */
 export function boreSightIllegal(env: QueryEnv, side: SideId, weapon: PieceId, loc: LocId): string | null {
+  if (boreSightingNa(env)) return 'Bore Sighting is NA in this scenario (SSR; ASLRB C6.4)';
   if (!boreSightWeapons(env, side).includes(weapon)) return 'Only a Gun, a vehicle\'s Main Armament, a MMG, HMG or light mortar may Bore Sight (ASLRB C6.41)';
   const map = statics(env).map;
   const hex = hexOfLoc(loc);
@@ -204,7 +211,7 @@ function caseMIft(env: QueryEnv, attack: FireAttackCtx): boolean {
 
 function askBoreSight(ctx: Ctx): boolean {
   const side = scenarioDefender(ctx);
-  if (!side || (boreSightState(ctx).done ?? []).includes(side) || !boreSightWeapons(ctx, side).length) return false;
+  if (!side || boreSightingNa(ctx) || (boreSightState(ctx).done ?? []).includes(side) || !boreSightWeapons(ctx, side).length) return false;
   ctx.pushDecision({ kind: BORE_SIGHT_DECISION, owner: side, deadlineClass: 'turn', data: {} });
   return true;
 }

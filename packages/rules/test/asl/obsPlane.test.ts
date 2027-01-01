@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule } from '@asl/engine';
 import {
   CZ_DEF,
+  DASHED,
+  WEATHER_EXT,
+  weatherOf,
   CZ_DEF_ID,
   OBA_AR_ACTION,
   OBA_CONTACT_ACTION,
@@ -100,6 +103,19 @@ describe('ASLRB E7.3 the Sighting TC', () => {
     expect(sightingTarget(env(engine, state), def, 'yA5', 'yK8')!.drm).toBe(2);
     const alone = bed({ pieces: PIECES.filter((p) => p.id !== 'g2') });
     expect(sightingTarget(env(alone.engine, alone.state), def, 'yA5', 'yK5')!.drm).toBe(-2);
+  });
+
+  it('Mist +1; moved this Player Turn -1, but not a unit that Dashed (E7.3 *)', () => {
+    const { engine, state } = bed({ pieces: PIECES.filter((p) => p.id !== 'g2') });
+    const def = plane(engine, state);
+    const drm = (s: GameState) => sightingTarget(env(engine, s), def, 'yA5', 'yK5')!.drm;
+    const withTags = (tags: Record<string, unknown>): GameState => ({ ...state, pieces: { ...state.pieces, r1: { ...state.pieces['r1']!, tags: { ...state.pieces['r1']!.tags, ...tags } } } }) as GameState;
+    expect(drm(state)).toBe(-2);
+    const misty = { ...state, ext: { ...state.ext, [WEATHER_EXT]: { ...weatherOf(env(engine, state)), sky: 'mist' } } } as GameState;
+    expect(drm(misty)).toBe(-1);
+    expect(sightingTarget(env(engine, misty), def, 'yA5', 'yK5')!.labels).toContain('+1 Mist');
+    expect(drm(withTags({ moved: true }))).toBe(-3);
+    expect(drm(withTags({ moved: true, [DASHED]: true }))).toBe(-2);
   });
 
   it('passed: Contact (no malfunction on 12), Access, and the AR seen from the air; the target serves one Access draw', () => {

@@ -1,7 +1,7 @@
 import type { Ctx, Piece, PieceId, RuleModule, SideId } from '@asl/engine';
 import { breakCrew, pinCrew } from './unprotectedCrew';
 import { byId, defOf, isMmcDef, isSmcDef, isVehicleDef, otherSide } from '../common/pieces';
-import { isAt, type LocId } from '../common/location';
+import { isAt, locKey, type LocId } from '../common/location';
 import { P as MP, eliminate, type CasualtyFn, type FlushFn, type UnitFn } from '../sk1/morale';
 import { moveInternals, pruneAfterAttack } from '../sk1/movement';
 import { moveLoc, moveState } from '../sk1/moveState';
@@ -9,8 +9,9 @@ import { T, hasDm, isBroken, isPinned, setTags, wounds } from '../sk1/status';
 import { applyVehicleEffect, stunOutcome } from '../sk3/vehicleStatus';
 import { T3 } from '../sk3/status';
 import { dropConcealment } from '../sk4/concealment';
+import { cloakKey, isCloaked } from './concealment';
 import { isConcealed } from '../sk4/status';
-import { MIN_SAN, SNIPER_DONE, SNIPER_ELIMINATED_EVENT, SNIPER_PINNED_EVENT, currentSan, sniperPinned, type SniperDoneFn, type SniperEliminatedEvent, type SniperPinnedEvent } from './sniper';
+import { MIN_SAN, SNIPER_DONE, SNIPER_ELIMINATED_EVENT, SNIPER_PINNED_EVENT, currentSan, reducedSan, sniperPinned, type SniperDoneFn, type SniperEliminatedEvent, type SniperPinnedEvent } from './sniper';
 import { SNIPER_RESOLVE, isPartiallyArmoredDef, sniperSees, type SniperHit, type SniperResolveFn, type SniperToken } from './sniperTarget';
 import { opObserverTakesCeStun } from './opObserver';
 
@@ -86,6 +87,12 @@ export const SNIPER_REASON = 'Sniper (ASLRB A14.3)';
  * and whether the Sniper side could see the unit once attacked (its "?" lost by Case A/E, or never concealed).
  */
 function onUnit(ctx: Ctx, hit: SniperHit, id: PieceId): { effect: SniperEffect; seen: boolean } {
+  // E1.72: an effective Sniper dr on a Cloaking counter removes it, its contents placed on board unconcealed.
+  const t = ctx.state.pieces[id]!;
+  if (isCloaked(t) && t.loc.kind === 'hex') {
+    const at = locKey(t.loc);
+    dropConcealment(ctx, Object.values(ctx.state.pieces).filter((q) => q.side === t.side && isCloaked(q) && cloakKey(q) === cloakKey(t) && q.loc.kind === 'hex' && locKey(q.loc) === at).map((q) => q.id).sort(), 'sniper');
+  }
   // Case A/E: attacked by a Sniper dr in a Good Order enemy ground unit's LOS, at any range (A12.121).
   if (isConcealed(ctx.state.pieces[id]!) && ctx.state.pieces[id]!.loc.kind === 'hex') dropConcealment(ctx, [id], 'sniper', [hit.loc]);
   const p = ctx.state.pieces[id]!;
@@ -145,7 +152,8 @@ function applyTo(ctx: Ctx, hit: SniperHit, p: Piece, d: ReturnType<typeof defOf>
 function onSniper(ctx: Ctx, hit: SniperHit): SniperEffect {
   const enemy = hit.enemySniper!;
   if (hit.dr === 1) {
-    const san = (currentSan(ctx, enemy) ?? MIN_SAN) - 1;
+    const san = reducedSan(ctx, enemy);
+    if (san === null) return 'none';
     ctx.emit(SNIPER_ELIMINATED_EVENT, { side: enemy, by: hit.side, how: 'attack', san } satisfies SniperEliminatedEvent);
     return 'eliminated';
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Ctx, Engine, GameState, RuleModule } from '@asl/engine';
-import { FP, isCaptured, sk2CoreModules, squadEquivalents, type FireDeclaration, type FireMode, type ResolveFireFn } from '../src';
+import { FP, capturedByNationality, isCaptured, sk2CoreModules, squadEquivalents, type FireDeclaration, type FireMode, type ResolveFireFn } from '../src';
 import { GE_VS_BR, act, makeEngine } from './fixtures';
 
 const testFire: RuleModule = {
@@ -216,5 +216,9 @@ describe('Crews (SK4 1.2.2, 3.3.1, 5.1)', () => {
     expect(s.pieces['gun']!.loc).toEqual({ kind: 'held', by: 'c1' });
     expect(s.pieces['gun']!.side).toBe('br');
     expect(isCaptured(engine.env(s), s.pieces['gun']!)).toBe(true);
+    // The board draws the captured Gun's badge from state and statics alone, with no rules engine behind them.
+    const plain = { state: s, statics: engine.env(s).statics };
+    expect(capturedByNationality(plain, s.pieces['gun']!)).toBe(true);
+    expect(capturedByNationality(plain, s.pieces['c1']!)).toBe(false);
   });
 });

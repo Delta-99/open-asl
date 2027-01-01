@@ -10,6 +10,7 @@ import {
 } from '@asl/engine';
 import type { GameMap, HexsideCrossing, HexsideObstacle, LosAtOptions, LosEnd, LosResult, MapHex } from './statics';
 import { blindHexesBehind, obstacleEffect, type HeightObstacle } from './losHeights';
+import { depressionLos, isDepressionHex, isPrintedBridgeHex, terrainBase, type DepressionMap, type DepressionTrace } from './depressions';
 
 /**
  * ASL geomorphic board geometry (VASL "GEO" boards): 33 columns (A–GG) of
@@ -31,8 +32,21 @@ export function columnIndex(label: string): number {
   return ch + 26 * (label.length - 1);
 }
 
+/**
+ * A hex id is its board id, then its uppercase hexrow, then its number. Board ids are lowercase letters (y, z; a
+ * historical sheet's may be longer) or digits (geomorphic board 1, 22), so "yN5" is board y and "22GG1" board 22, hexrow
+ * GG, hex 1. A Location id adds a level after a colon ("uK4:1"). This matches the board id at the start of either.
+ */
+export const BOARD_PREFIX_RE = /^(?:[a-z]+|\d+)(?=[A-Z])/;
+
+/** The board id of a hex or Location id ("22GG1" → "22", "yN5:1" → "y"), or null. */
+export const boardOfHex = (id: string): string | null => BOARD_PREFIX_RE.exec(id)?.[0] ?? null;
+
+/** A hex or Location id without its board id, as the board prints it ("22GG1" → "GG1", "yN5" → "N5"). */
+export const stripBoard = (id: string): string => id.replace(BOARD_PREFIX_RE, '');
+
 export function parseHexName(name: string): { board: string; col: string; row: number } | null {
-  // Board ids are lowercase (y, z) or digits (e.g. 24) followed by an uppercase column.
+  // Board ids are lowercase (y, z) or digits (e.g. 22) followed by an uppercase column.
   const m = /^([a-z]+|\d+)([A-Z]+)(\d+)$/.exec(name);
   if (!m) return null;
   return { board: m[1]!, col: m[2]!, row: Number(m[3]) };
@@ -139,7 +153,21 @@ export interface HexGridMapOptions {
    * applies it to every LOS as an obstacle (B9.2, B9.3). An object is a map built with it (a test map) for the full ASL
    * rules, which add its LOS obstacles themselves through `hexsideFeatures()` (`asl/hexsideTerrain.ts`).
    */
-  hexsideTerrain?: ([HexId, HexId, 'wall' | 'hedge'] | { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' })[];
+  hexsideTerrain?: ([HexId, HexId, 'wall' | 'hedge' | 'cliff'] | { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' | 'cliff' })[];
+  /**
+   * The printed walls and hedges given as tuples are also the full ASL rules' own (`hexsideFeatures()`: TEM, Wall Advantage,
+   * crossing costs, B9.3-B9.4), as on the geomorphic boards. `los()` still applies them; `losAt` leaves each to the copy the
+   * rules hand it (`LosAtOptions.hexsides`) when they do.
+   */
+  printedRules?: true;
+  /**
+   * The Depression hexsides of a Depression hex measured on the board art (ASLRB A6.3: "a hexside along which a Depression
+   * is drawn"), a 6-bit mask (bit k: hexside k, `hexCorners.ts`). Without it every hexside between two Depression hexes is
+   * one.
+   */
+  depressionSides?: (h: MapHex, map: HexGridMap) => number;
+  /** The thread from a LOS end IN a Depression measured on the board art (`DepressionTrace`); hex by hex without it. */
+  depressionTrace?: (from: LosEnd, to: LosEnd, map: HexGridMap) => DepressionTrace;
   /**
    * Scenario compass: which side of the assembled map (board-relative, row 1 = 'N', column A = 'W')
    * each scenario direction refers to. Identity when omitted. A board turned 90° counterclockwise so
@@ -147,7 +175,7 @@ export interface HexGridMapOptions {
    */
   compass?: Record<Side, Side>;
   /** Pixel-accurate LOS override (e.g. VASL LOS data). */
-  los?: (from: MapHex, to: MapHex, map: HexGridMap) => LosResult;
+  los?: (from: MapHex, to: MapHex, map: HexGridMap, opts?: { clearOnly?: boolean }) => LosResult;
   /** Pixel-accurate LOS between heights (full ASL), the twin of `los`; the hex-level tracer otherwise. Ends come higher first. */
   losAt?: (from: LosEnd, to: LosEnd, map: HexGridMap, opts: LosAtOptions) => LosResult;
   /**
@@ -216,7 +244,9 @@ export class HexGridMap implements GameMap {
   private roads = new Set<string>();
   private printedSides = new Map<string, HexsideObstacle & { kind: 'wall' | 'hedge' }>();
   private paths = new Set<string>();
-  private sideTerrain = new Map<string, { kind: 'wall' | 'hedge' | 'bocage' }[]>();
+  private sideTerrain = new Map<string, { kind: 'wall' | 'hedge' | 'bocage' | 'cliff' }[]>();
+  /** Cliff hexsides (ASLRB B11.1), `a` the higher hex, `k` its hexside toward `b`. */
+  private cliffs: { a: HexId; b: HexId; k: number }[] = [];
   /** Offboard virtual hexes by id, and their ids per board-relative side. */
   private off = new Map<HexId, MapHex & { sides: string[] }>();
   /** Staging edges' virtual offboard hexes by cube (they lie over map hexes). */
@@ -273,6 +303,10 @@ export class HexGridMap implements GameMap {
       const a = this.hex(from);
       const b = this.hex(to);
       if (!a || !b) continue; // Outside a scenario crop.
+      if (kind === 'cliff') {
+        this.addCliff(a, b);
+        continue;
+      }
       const id = this.pairKey(a.id, b.id);
       // cubeNeighbors starts at north. Corner-based hexside 0 faces south-east.
       const index = cubeNeighbors(a.cube).findIndex((c) => key(c) === key(b.cube));
@@ -284,11 +318,33 @@ export class HexGridMap implements GameMap {
     for (const [a, b] of opts.pathHexsides ?? []) this.paths.add(this.pairKey(this.canon(a), this.canon(b)));
     for (const x of opts.hexsideTerrain ?? []) {
       if (Array.isArray(x)) continue;
+      if (x.kind === 'cliff') {
+        const a = this.hex(x.a);
+        const b = this.hex(x.b);
+        if (a && b) this.addCliff(a, b);
+        continue;
+      }
       const k = this.pairKey(this.canon(x.a), this.canon(x.b));
       this.sideTerrain.set(k, [...(this.sideTerrain.get(k) ?? []), { kind: x.kind }]);
     }
     this.buildOffboard();
     this.buildStaging();
+  }
+
+  /** A cliff hexside (B11.1): `hexside()` answers it, and `cliffSides()` lists it with its higher hex first. */
+  private addCliff(x: MapHex, y: MapHex) {
+    const [a, b] = (y.elevation ?? 0) > (x.elevation ?? 0) ? [y, x] : [x, y];
+    const index = cubeNeighbors(a.cube).findIndex((c) => key(c) === key(b.cube));
+    if (index < 0) throw new Error(`Non-adjacent cliff hexside ${a.id}|${b.id}`);
+    const pk = this.pairKey(a.id, b.id);
+    if (this.cliffs.some((c) => this.pairKey(c.a, c.b) === pk)) return;
+    this.cliffs.push({ a: a.id, b: b.id, k: (index + 4) % 6 });
+    this.sideTerrain.set(pk, [...(this.sideTerrain.get(pk) ?? []), { kind: 'cliff' }]);
+  }
+
+  /** The cliff hexsides of the map (ASLRB B11.1), each with its higher hex `a` and that hex's hexside `k` toward `b`. */
+  cliffSides(): readonly { a: HexId; b: HexId; k: number }[] {
+    return this.cliffs;
   }
 
   /** Virtual offboard hexes beyond each staging edge (see `stagingEdges`). */
@@ -542,25 +598,29 @@ export class HexGridMap implements GameMap {
     return this.opts.los ? 'pixel' : 'grid';
   }
 
-  los(from: HexId, to: HexId): LosResult {
+  los(from: HexId, to: HexId, opts: { clearOnly?: boolean } = {}): LosResult {
     const a = this.hex(from);
     const b = this.hex(to);
     if (!a || !b) throw new Error(`los: unknown hex ${!a ? from : to}`);
     if (this.hidden.has(a.id) || this.hidden.has(b.id)) return { clear: a.id === b.id, crossed: [] };
     const k = `${a.id}>${b.id}`;
-    let res = this.losCache.get(k);
+    let res = this.losCache.get(k) ?? (opts.clearOnly ? this.losClearCache.get(k) : undefined);
     if (!res) {
-      res = this.opts.los ? this.opts.los(a, b, this) : this.gridLos(a, b);
+      res = this.opts.los ? this.opts.los(a, b, this, opts.clearOnly ? { clearOnly: true } : {}) : this.gridLos(a, b);
       if (this.printedSides.size && a !== b) {
         res = withHexsides(this, { hex: a.id, height: a.elevation ?? 0 }, { hex: b.id, height: b.elevation ?? 0 }, res, [...this.printedSides.values()]);
       }
-      this.losCache.set(k, res);
+      // A clear thread is the whole answer either way; a blocked one traced without its near-miss threads only for `clearOnly`.
+      if (res.clear || !opts.clearOnly || !this.opts.los) this.losCache.set(k, res);
+      else this.losClearCache.set(k, res);
     }
     return res;
   }
+  /** Blocked LOS traced for `clearOnly` (no `near`): asked again in full, it is traced again. */
+  private losClearCache = new Map<string, LosResult>();
 
   /** Printed hexside terrain between two adjacent hexes (`hexsideTerrain`; none on boards t–z), or undefined. */
-  hexside(a: HexId, b: HexId): { kind: 'wall' | 'hedge' | 'bocage' }[] | undefined {
+  hexside(a: HexId, b: HexId): { kind: 'wall' | 'hedge' | 'bocage' | 'cliff' }[] | undefined {
     if (!this.sideTerrain.size && !this.printedSides.size) return undefined;
     const k = this.pairKey(this.canon(a), this.canon(b));
     const printed = this.printedSides.get(k)?.kind;
@@ -569,11 +629,20 @@ export class HexGridMap implements GameMap {
   }
   /** Every printed hexside terrain feature given as an object (`hexsideTerrain`), hexes as given. */
   hexsideFeatures(): readonly { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' }[] {
-    return (this.opts.hexsideTerrain ?? []).filter((x): x is { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' } => !Array.isArray(x));
+    if (this.featureCache) return this.featureCache;
+    const out: { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' }[] = [];
+    for (const x of this.opts.hexsideTerrain ?? []) {
+      if (!Array.isArray(x)) {
+        if (x.kind !== 'cliff') out.push(x as { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' });
+      } else if (this.opts.printedRules && x[2] !== 'cliff' && this.hex(x[0]) && this.hex(x[1])) out.push({ a: x[0], b: x[1], kind: x[2] });
+    }
+    return (this.featureCache = out);
   }
+  private featureCache: { a: HexId; b: HexId; kind: 'wall' | 'hedge' | 'bocage' }[] | undefined;
 
   /** LOS between heights is memoized like `los()` (permanent terrain; the season is part of the key). */
   private losAtCache = new Map<string, LosResult>();
+  private losAtClearCache = new Map<string, LosResult>();
 
   /**
    * LOS between two ends at given heights (full ASL; ASLRB A6.2, A6.4–A6.43, B10.2–B10.23, B14.2). The ends are put in
@@ -588,16 +657,24 @@ export class HexGridMap implements GameMap {
     const pt = (e: LosEnd) => (e.vertex !== undefined ? `v${e.vertex}` : e.side !== undefined ? `s${e.side}` : '');
     const rub = opts.rubbled ? Object.entries(opts.rubbled).map(([h, r]) => `${h}:${r.hex}${r.art !== undefined ? `/${r.art}` : ''}`).sort().join(',') : '';
     const k = `${hi.hex}@${hi.height}${pt(hi)}>${lo.hex}@${lo.height}${pt(lo)}${opts.orchardInSeason ? '+o' : ''}${opts.noBlind ? '+nb' : ''}${rub ? `+r${rub}` : ''}`;
-    let res = this.losAtCache.get(k);
+    let res = this.losAtCache.get(k) ?? (opts.clearOnly ? this.losAtClearCache.get(k) : undefined);
     if (!res) {
       const atPoint = pt(hi) !== '' || pt(lo) !== '';
-      const { hexsides: _h, ...terrainOpts } = opts;
+      const { hexsides: _h, clearOnly: _c, ...terrainOpts } = opts;
       void _h;
-      res = this.opts.losAt ? this.opts.losAt(hi, lo, this, terrainOpts) : atPoint ? this.gridLosAtPoints(hi, lo, terrainOpts) : this.gridLosAt(hi, lo, terrainOpts);
-      this.losAtCache.set(k, res);
+      void _c;
+      res = this.opts.losAt ? this.opts.losAt(hi, lo, this, opts.clearOnly ? { ...terrainOpts, clearOnly: true } : terrainOpts) : atPoint ? this.gridLosAtPoints(hi, lo, terrainOpts) : this.gridLosAt(hi, lo, terrainOpts);
+      // Depressions, bridges and cliffs (A6.3, B6.2, B11.21, B19.2, B19.21, B20.2): permanent terrain, cached with the trace.
+      if (this.hasDepressionTerrain()) res = depressionLos(this.depressionMap(), hi, lo, res);
+      // As `los`: a blocked thread traced without its near-miss threads is kept apart, for `clearOnly` alone.
+      if (res.clear || !opts.clearOnly || !this.opts.losAt) this.losAtCache.set(k, res);
+      else this.losAtClearCache.set(k, res);
     }
-    // Full ASL hexside obstacles (B9.2, B29.2): a segment test on top of the terrain trace, never cached with it.
-    const obstacles = this.printedSides.size ? [...this.printedSides.values(), ...(opts.hexsides ?? [])] : opts.hexsides;
+    // Full ASL hexside obstacles (B9.2, B29.2): a segment test on top of the terrain trace, never cached with it. A printed
+    // wall the rules hand in themselves (`printedRules`) is tested once, as theirs.
+    const given = new Set((opts.hexsides ?? []).map((o) => this.pairKey(this.canon(o.a), this.canon(o.b))));
+    const printed = [...this.printedSides.values()].filter((o) => !given.has(this.pairKey(o.a, o.b)));
+    const obstacles = printed.length ? [...printed, ...(opts.hexsides ?? [])] : opts.hexsides;
     return obstacles?.length ? withHexsides(this, hi, lo, res, obstacles) : res;
   }
 
@@ -637,6 +714,94 @@ export class HexGridMap implements GameMap {
       this.crestCache.set(id, v);
     }
     return v;
+  }
+
+  private depressionCache = new Map<HexId, number>();
+  /**
+   * The Depression hexsides of a Depression hex (ASLRB A6.3: "a hexside along which a Depression is drawn"), bit k for
+   * hexside k: measured on the board art (`depressionSides` option), else every hexside shared with another Depression hex.
+   * 0 for any other hex.
+   */
+  depressionSides(id: HexId): number {
+    let v = this.depressionCache.get(id);
+    if (v === undefined) {
+      const h = this.hex(id);
+      v = 0;
+      if (h && isDepressionHex(h)) {
+        if (this.opts.depressionSides) v = this.opts.depressionSides(h, this);
+        else for (let k = 0; k < 6; k++) {
+          const nb = this.sideNeighbor(id, k);
+          if (nb && isDepressionHex(this.hex(nb))) v |= 1 << k;
+        }
+      }
+      this.depressionCache.set(id, v);
+    }
+    return v;
+  }
+
+  private depressionTerrain: boolean | undefined;
+  /** Whether the map has any Depression, printed bridge or cliff (`depressionLos` has work to do). */
+  private hasDepressionTerrain(): boolean {
+    if (this.depressionTerrain === undefined) this.depressionTerrain = this.cliffs.length > 0 || [...this.byId.values()].some((h) => isDepressionHex(h) || isPrintedBridgeHex(h));
+    return this.depressionTerrain;
+  }
+
+  private depMap: DepressionMap | undefined;
+  private depressionMap(): DepressionMap {
+    return (this.depMap ??= {
+      hex: (id) => this.hex(id),
+      distance: (a, b) => this.distance(a, b),
+      losEffect: (h) => this.opts.losEffect(h.terrain),
+      depressionTrace: (from, to) => (this.opts.depressionTrace ? this.opts.depressionTrace(from, to, this) : this.gridDepressionTrace(from, to)),
+      cliffSides: () => this.cliffs,
+      // Through the hexside, not only through one of its vertices.
+      crosses: (hi, lo, side) => {
+        if (!hexsideCrossing(this, hi, lo, side).crossed) return false;
+        const A = losEndPoint(this.hex(hi.hex)!, hi);
+        const B = losEndPoint(this.hex(lo.hex)!, lo);
+        const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+        const ha = this.hex(side.a)!;
+        return [side.k, side.k + 1].every((k) => Math.abs(sideOf(A, B, losEndPoint(ha, { hex: side.a, height: 0, vertex: k }))) / len > 1.5);
+      },
+    });
+  }
+
+  /**
+   * The hex-level `DepressionTrace`: from `from`, along the hex line, each next hex entered through a Depression hexside of
+   * the hex before it (a line along a hexside or through a vertex leaves the Depression: "exclusive of vertices", A6.3).
+   * A printed bridge hex the line passes is crossed through its bridge unless it enters and leaves the hex by road hexsides
+   * (B6.2: "traced only through the road depiction").
+   */
+  gridDepressionTrace(from: LosEnd, to: LosEnd): DepressionTrace {
+    const a = this.hex(from.hex)!;
+    const b = this.hex(to.hex)!;
+    const { hexes, alt } = cubeLine(a.cube, b.cube);
+    const at = (i: number) => this.byCube.get(key(hexes[i]!));
+    const chain: HexId[] = [a.id];
+    let inside = isDepressionHex(a) && from.vertex === undefined && from.side === undefined;
+    for (let i = 1; inside && i < hexes.length; i++) {
+      const cur = chain[chain.length - 1]!;
+      const h = at(i);
+      const k = h ? [0, 1, 2, 3, 4, 5].find((j) => this.sideNeighbor(cur, j) === h.id) : undefined;
+      if (alt[i] || !h || k === undefined || !isDepressionHex(h) || !(this.depressionSides(cur) & (1 << k))) inside = false;
+      else chain.push(h.id);
+    }
+    const bridges: HexId[] = [];
+    for (let i = 1; i < hexes.length - 1; i++) {
+      for (const c of [hexes[i], alt[i]]) {
+        const h = c ? this.byCube.get(key(c)) : undefined;
+        if (!h || !isPrintedBridgeHex(h) || bridges.includes(h.id)) continue;
+        const prev = alt[i] ? undefined : at(i - 1);
+        const next = alt[i] ? undefined : at(i + 1);
+        if (!(prev && next && this.roadHexside(prev.id, h.id) && this.roadHexside(h.id, next.id))) bridges.push(h.id);
+      }
+    }
+    return { chain, reached: inside && chain[chain.length - 1] === b.id, bridges };
+  }
+
+  /** The map hex across hexside k of `id` (`hexCorners.ts` order), if any. */
+  hexAcross(id: HexId, k: number): HexId | undefined {
+    return this.sideNeighbor(id, k);
   }
 
   /** The map hex across hexside k of `id` (`hexCorners.ts` order), if any. */
@@ -711,11 +876,13 @@ export class HexGridMap implements GameMap {
     const inherent = (h: MapHex) => (rubbled[h.id] ? true : (this.opts.inherent?.(h.terrain, h) ?? false));
     /** The obstacles of one hex, lowest first, and its Hindrance (if any) for this LOS. */
     const judge = (h: MapHex, onRoad: boolean) => {
-      const base = h.elevation ?? 0;
+      const ground = h.elevation ?? 0;
       const range = cubeDistance(a.cube, h.cube);
       const obs: HeightObstacle[] = [];
       let hindrance = false;
-      if (base > lo.height) obs.push({ hex: h.id, terrain: 'hill', top: base, hexLevel: base, crest: true, range });
+      if (ground > lo.height) obs.push({ hex: h.id, terrain: 'hill', top: ground, hexLevel: ground, crest: true, range });
+      // Terrain in a Depression rises from its rim (B13.2, B19.21).
+      const base = terrainBase(h);
       const effect = this.opts.losEffect(h.terrain);
       // A hex rubbled in play: an Inherent obstacle of the rubble's height (and its standing building art's), B24.2.
       const rb = rubbled[h.id];
@@ -793,11 +960,13 @@ export class HexGridMap implements GameMap {
     const steps = Math.max(1, Math.ceil(len / 2));
     /** Whether hex `h` blocks this LOS, passes it over (recorded), or neither; and whether it hinders. */
     const judge = (h: MapHex): { blocks: HeightObstacle | null; over: HeightObstacle[]; hinders: boolean } => {
-      const base = h.elevation ?? 0;
+      const ground = h.elevation ?? 0;
       const range = cubeDistance(a.cube, h.cube);
       const obs: HeightObstacle[] = [];
       let hinders = false;
-      if (base > lo.height) obs.push({ hex: h.id, terrain: 'hill', top: base, hexLevel: base, crest: true, range });
+      if (ground > lo.height) obs.push({ hex: h.id, terrain: 'hill', top: ground, hexLevel: ground, crest: true, range });
+      // Terrain in a Depression rises from its rim (B13.2, B19.21).
+      const base = terrainBase(h);
       const effect = this.opts.losEffect(h.terrain);
       const rb = rubbled[h.id];
       if (rb) obs.push({ hex: h.id, terrain: 'rubble', top: base + Math.max(rb.hex, rb.art ?? 0), hexLevel: base, range });
@@ -973,20 +1142,26 @@ export function orchardHinders(base: number, lo: number, hi: number, inSeason: b
  */
 export function losEndPoint(h: MapHex, e: LosEnd): { x: number; y: number } {
   const c = hexPixel(h.cube);
-  const R = GEO.px.hexWidth * (2 / 3);
-  const H = GEO.px.hexHeight / 2;
-  const corner = (k: number) => {
-    const m = ((k % 6) + 6) % 6;
-    const off = [[R, 0], [R / 2, H], [-R / 2, H], [-R, 0], [-R / 2, -H], [R / 2, -H]][m]!;
-    return { x: c.x + off[0]!, y: c.y + off[1]! };
-  };
-  if (e.vertex !== undefined) return corner(e.vertex);
+  if (e.vertex !== undefined) return hexCorner(c, e.vertex);
   if (e.side !== undefined) {
-    const p = corner(e.side);
-    const q = corner(e.side + 1);
+    const p = hexCorner(c, e.side);
+    const q = hexCorner(c, e.side + 1);
     return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
   }
   return c;
+}
+/** Vertex `k` (0-5, any integer taken mod 6) of the hex centred at `c`, in map pixels. Module level: LOS calls it millions of times. */
+function hexCorner(c: { x: number; y: number }, k: number): { x: number; y: number } {
+  const R = GEO.px.hexWidth * (2 / 3);
+  const H = GEO.px.hexHeight / 2;
+  switch (((k % 6) + 6) % 6) {
+    case 0: return { x: c.x + R, y: c.y };
+    case 1: return { x: c.x + R / 2, y: c.y + H };
+    case 2: return { x: c.x - R / 2, y: c.y + H };
+    case 3: return { x: c.x - R, y: c.y };
+    case 4: return { x: c.x - R / 2, y: c.y - H };
+    default: return { x: c.x + R / 2, y: c.y - H };
+  }
 }
 
 /** Where segment p→q meets segment r→s: the fractions along each, or null when parallel. */
@@ -1013,11 +1188,11 @@ export function hexsideCrossing(map: Pick<GameMap, 'hex'>, from: LosEnd, to: Los
   const Q = losEndPoint(ha, { hex: o.a, height: 0, vertex: o.k + 1 });
   const out: HexsideCrossing = { id: o.id, crossed: false, along: false };
   const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
-  const off = (z: { x: number; y: number }) => Math.abs(sideOf(A, B, z)) / len;
-  if (off(P) < 0.75 && off(Q) < 0.75) {
+  if (Math.abs(sideOf(A, B, P)) / len < 0.75 && Math.abs(sideOf(A, B, Q)) / len < 0.75) {
     // Collinear: along the hexside where the thread overlaps it (more than at a single point).
-    const proj = (z: { x: number; y: number }) => ((z.x - A.x) * (B.x - A.x) + (z.y - A.y) * (B.y - A.y)) / (len * len);
-    const [lo, hi] = [proj(P), proj(Q)].sort((x, y) => x - y) as [number, number];
+    const pP = ((P.x - A.x) * (B.x - A.x) + (P.y - A.y) * (B.y - A.y)) / (len * len);
+    const pQ = ((Q.x - A.x) * (B.x - A.x) + (Q.y - A.y) * (B.y - A.y)) / (len * len);
+    const [lo, hi] = pP <= pQ ? [pP, pQ] : [pQ, pP];
     if (Math.min(hi, 1) - Math.max(lo, 0) > 0.05) out.along = true;
   } else {
     const h = segmentHit(A, B, P, Q);
@@ -1042,47 +1217,105 @@ export function hexsideCrossing(map: Pick<GameMap, 'hex'>, from: LosEnd, to: Los
   return out;
 }
 
+/** The two vertices of a hexside obstacle, in map pixels. */
+function sideVertices(map: Pick<GameMap, 'hex'>, o: HexsideObstacle): [{ x: number; y: number }, { x: number; y: number }] {
+  const ha = map.hex(o.a)!;
+  return [losEndPoint(ha, { hex: o.a, height: 0, vertex: o.k }), losEndPoint(ha, { hex: o.a, height: 0, vertex: o.k + 1 })];
+}
+/** Whether `z` is one of the six vertices of hex `id`. */
+const vertexOfHex = (map: Pick<GameMap, 'hex'>, id: HexId, z: { x: number; y: number }) =>
+  [0, 1, 2, 3, 4, 5].some((v) => near(losEndPoint(map.hex(id)!, { hex: id, height: 0, vertex: v }), z));
+
 /**
  * Whether a hexside obstacle blocks the thread (B9.2, A6.21, B29.2, B9.6): only a same-level LOS at its level, never through
- * a hexside of the viewing or target hex (nor an extension into the end's own hex, read as part of the same wall), and
- * along the hexside only when neither end hex touches it.
+ * a hexside of the viewing or target hex (nor an extension into the end's own hex, read as part of the same wall).
+ *
+ * Lying lengthwise along the LOS (B9.2), it blocks when its hexspine touches neither end hex, or when it touches one and the
+ * vertex opposite that hex has walls/hedges on all three of its hexspines. `others` (every hexside obstacle of the map, for
+ * that count) also settles a wall/hedge that the thread only touches at that opposite vertex: there the lengthwise
+ * hexspine's three-hexspine test decides, not the vertex alone (B9.2 EX: 6Z9 sees X6 past the Z8-Y9 and Y8-Z8 hedges;
+ * without the Z8-Y9 hedge the Y8-Y9-Z8 vertex would block). In the K LOS course 4FF5 sees DD8 and CC10 along the EE6-FF6
+ * hedge past the EE6-EE7 hedge at its far vertex, and 4Z7 sees DD7 along AA7-AA8 past AA7-BB7; 4Z7 does not see BB10,
+ * whose LOS touches the AA8-AA9 hedge at a vertex with no hedge along the LOS (B9.1).
  */
-export function hexsideBlocks(map: Pick<GameMap, 'hex'>, hi: LosEnd, lo: LosEnd, o: HexsideObstacle, c: HexsideCrossing): boolean {
+export function hexsideBlocks(map: Pick<GameMap, 'hex'>, hi: LosEnd, lo: LosEnd, o: HexsideObstacle, c: HexsideCrossing, others?: readonly HexsideObstacle[]): boolean {
   if (hi.height !== lo.height || hi.height > o.level) return false;
   const ends = [hi.hex, lo.hex];
-  if (c.crossed && !ends.includes(o.a) && !ends.includes(o.b)) return true;
-  if (c.along) {
-    const ha = map.hex(o.a)!;
-    const P = losEndPoint(ha, { hex: o.a, height: 0, vertex: o.k });
-    const Q = losEndPoint(ha, { hex: o.a, height: 0, vertex: o.k + 1 });
-    const touches = (id: HexId) => [0, 1, 2, 3, 4, 5].some((v) => {
-      const z = losEndPoint(map.hex(id)!, { hex: id, height: 0, vertex: v });
-      return near(z, P) || near(z, Q);
+  const touchesEnd = (z: { x: number; y: number }) => ends.some((e) => vertexOfHex(map, e, z));
+  if (c.crossed && !ends.includes(o.a) && !ends.includes(o.b)) {
+    if (!others) return true;
+    // Met only at a vertex that ends a wall/hedge lying along the LOS from an end hex: that one's test below decides.
+    const A = losEndPoint(map.hex(hi.hex)!, hi);
+    const B = losEndPoint(map.hex(lo.hex)!, lo);
+    const at = sideVertices(map, o).find((v) => Math.abs(sideOf(A, B, v)) / (Math.hypot(B.x - A.x, B.y - A.y) || 1) < 0.75);
+    const lengthwise = at && others.some((l) => {
+      if (l.id === o.id || l.level !== o.level || !hexsideCrossing(map, hi, lo, l).along) return false;
+      const [p, q] = sideVertices(map, l);
+      return (near(p, at) && touchesEnd(q)) || (near(q, at) && touchesEnd(p));
     });
-    if (!ends.some(touches)) return true;
+    if (!lengthwise) return true;
+  }
+  if (c.along) {
+    const [P, Q] = sideVertices(map, o);
+    const tP = touchesEnd(P);
+    const tQ = touchesEnd(Q);
+    if (!tP && !tQ) return true;
+    if (tP !== tQ && others) {
+      const far = tP ? Q : P;
+      const spines = others.filter((x) => x.level === o.level && sideVertices(map, x).some((v) => near(v, far)));
+      if (new Set(spines.map((x) => x.id)).size >= 3) return true;
+    }
   }
   // The extension: never a LOS into or out of the centre dot of its own hex (B9.2 read for the extension).
   const centreEnd = (id: HexId) => (hi.hex === id && hi.vertex === undefined && hi.side === undefined) || (lo.hex === id && lo.vertex === undefined && lo.side === undefined);
   return (c.extension ?? []).some((x) => !centreEnd(x));
 }
 
+/**
+ * Whether a hexside obstacle may meet the thread at all (`hexsideCrossing`). Its hexside and vertices lie within a hex
+ * corner's reach of the centre of `o.a`, and each extension segment runs from one of those vertices to the centre of its
+ * hex, so all of it lies in the box spanning those; every way of meeting the thread (a crossing, a run along it, an end at
+ * a vertex, a crossed extension) puts a point of it within a pixel or so of the thread. An obstacle whose box lies wholly
+ * outside the thread's own box, widened by a margin, meets it nowhere.
+ */
+function mayMeet(map: Pick<GameMap, 'hex'>, box: { x0: number; y0: number; x1: number; y1: number }, o: HexsideObstacle): boolean {
+  const ha = map.hex(o.a);
+  if (!ha) return true;
+  const c = hexPixel(ha.cube);
+  const reach = GEO.px.hexWidth;
+  let x0 = c.x - reach, x1 = c.x + reach, y0 = c.y - reach, y1 = c.y + reach;
+  for (const e of o.extension) {
+    const h = map.hex(e.hex);
+    if (!h) return true;
+    const p = hexPixel(h.cube);
+    x0 = Math.min(x0, p.x);
+    x1 = Math.max(x1, p.x);
+    y0 = Math.min(y0, p.y);
+    y1 = Math.max(y1, p.y);
+  }
+  return x1 >= box.x0 && x0 <= box.x1 && y1 >= box.y0 && y0 <= box.y1;
+}
+
 function withHexsides(map: Pick<GameMap, 'hex'>, hi: LosEnd, lo: LosEnd, res: LosResult, obstacles: HexsideObstacle[]): LosResult {
   const crossings: HexsideCrossing[] = [];
   let block: { o: HexsideObstacle } | null = null;
+  const A = losEndPoint(map.hex(hi.hex)!, hi);
+  const B = losEndPoint(map.hex(lo.hex)!, lo);
+  const margin = 8;
+  const box = { x0: Math.min(A.x, B.x) - margin, y0: Math.min(A.y, B.y) - margin, x1: Math.max(A.x, B.x) + margin, y1: Math.max(A.y, B.y) + margin };
   for (const o of obstacles) {
     if (!map.hex(o.a) || !map.hex(o.b)) continue;
+    if (!mayMeet(map, box, o)) continue;
     const c = hexsideCrossing(map, hi, lo, o);
     if (!c.crossed && !c.along && c.vertexFrom === undefined && !c.extension) continue;
     crossings.push(c);
-    if (!block && hexsideBlocks(map, hi, lo, o, c)) block = { o };
+    if (!block && hexsideBlocks(map, hi, lo, o, c, obstacles)) block = { o };
   }
   if (!crossings.length) return res;
   if (!res.clear || !block) return { ...res, hexsides: crossings };
   const ha = map.hex(block.o.a)!;
   const P = losEndPoint(ha, { hex: block.o.a, height: 0, vertex: block.o.k });
   const Q = losEndPoint(ha, { hex: block.o.a, height: 0, vertex: block.o.k + 1 });
-  const A = losEndPoint(map.hex(hi.hex)!, hi);
-  const B = losEndPoint(map.hex(lo.hex)!, lo);
   const h = segmentHit(A, B, P, Q);
   const at = h ? { x: A.x + (B.x - A.x) * h.t, y: A.y + (B.y - A.y) * h.t } : { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2 };
   return { clear: false, crossed: res.crossed, blockedAt: at, obstacle: { hex: block.o.a, terrain: block.o.kind, hexside: [block.o.a, block.o.b] }, hexsides: crossings };

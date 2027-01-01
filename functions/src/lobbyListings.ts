@@ -43,7 +43,7 @@ function emailDoc(id: string, to: string, nickname: string, kind: string, listin
 export const createGameListing = onCall(async (req) => {
   const auth = requireMember(req);
   const { uid } = auth;
-  const { scenario, balance, versionHash } = prepareScenario(req.data?.scenarioId, req.data?.balance);
+  const { scenario, balance, versionHash } = prepareScenario(req.data?.scenarioId, req.data?.balance, undefined, { fresh: true });
   const rulesetId = requireRuleset(auth, scenario, req.data?.rulesetId);
   await requireOwnership(scenario, uid);
   // A training scenario is only ever played friendly (`isTraining`).

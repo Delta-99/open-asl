@@ -1,6 +1,6 @@
 import { Engine, buildRuleset, type RuleModule } from '@asl/engine';
-import { BATTLEFIELD_INTEGRITY_MODULE, CAVES_MODULE, LATE_WAR_SS_MODULE, battlefieldIntegrityIllegal, type CavesParams, PANZERFAUST_MODULE, PTO_TERRAIN_MODULE, RIVER_MODULE, type RiverParams, SECRET_LENGTH_MODULE, PLAY_AREA_MODULE, type PlayAreaParams, SK4_TERRAIN, aslCoreModules, aslConcealmentModules, scenarioRuleset, type CounterDef, type SecretLengthParams, type SpecialAmmoDef, exitVpCondition, panzerfaustModule, pfDeniedBySsr, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, sk4CoreModules, turnModule, type ScenarioDef, type Statics, optionalMgDefs, saDefs, vehicleFtDefs, ARMORED_CUPOLA_MODULE, armoredCupolaDef, type ArmoredCupolaParams, vehicleMgDefs } from '@asl/rules';
-import { SSR_MODULES, type RedrawTerrainParams } from './ssr';
+import { firstSideRollModule, BATTLEFIELD_INTEGRITY_MODULE, DRAW_BREAK_MODULE, CAVES_MODULE, LATE_WAR_SS_MODULE, battlefieldIntegrityIllegal, type CavesParams, PANZERFAUST_MODULE, PTO_TERRAIN_MODULE, RIVER_MODULE, type RiverParams, SECRET_LENGTH_MODULE, PLAY_AREA_MODULE, type PlayAreaParams, SK4_TERRAIN, aslCoreModules, aslConcealmentModules, scenarioRuleset, type CounterDef, type SecretLengthParams, type SpecialAmmoDef, exitVpCondition, panzerfaustModule, pfDeniedBySsr, piecesModule, sk1CoreModules, sk2CoreModules, sk3CoreModules, sk4CoreModules, turnModule, type ScenarioDef, type Statics, optionalMgDefs, saDefs, vehicleFtDefs, ARMORED_CUPOLA_MODULE, armoredCupolaDef, type ArmoredCupolaParams, vehicleMgDefs } from '@asl/rules';
+import { FACTORY_MODULE, FLAT_HILLS_MODULE, NO_BUILDING_MODULE, NO_MOVEMENT_GUNS_MODULE, type FlatHillsParams, type NoBuildingParams, SSR_MODULES, type NoMovementGunsParams, type FactoryParams, type RedrawTerrainParams } from './ssr';
 import { ASSETS, COUNTERS, SK1_COUNTER_IDS, aslExtraCounters, lateWarSsCounters, sk1Counters, sk2Counters, sk3Counters, sk4Counters, withCanister } from './counters';
 
 const SK1_IDS = new Set(SK1_COUNTER_IDS);
@@ -108,7 +108,9 @@ export function rulesetFor(scenario: ScenarioDef) {
   // A card's SSR module that full ASL installs as a core rule (the A2.9 setup Deployment) is installed once.
   if (scenarioRuleset(scenario) === 'full-asl') {
     const core = [...aslCoreModules, ...aslConcealmentModules];
-    return buildRuleset('asl-full', [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...panzerfaust, ...core, ...ssr.filter((m) => !core.includes(m))]);
+    // "Roll Die to Determine Who Moves First" goes last: its wrapper of the start of play runs before every other one.
+    const firstRoll = scenario.firstSideRoll ? [firstSideRollModule] : [];
+    return buildRuleset('asl-full', [piecesModule, turnModule, ...sk1CoreModules, ...sk2CoreModules, ...sk3CoreModules, ...panzerfaust, ...core, ...ssr.filter((m) => !core.includes(m)), ...firstRoll]);
   }
   if (needsSk4(scenario)) {
     // SK4 installs some SSR modules as core rules (hidden units for the Japanese 10%, SK4 8.1.8.5): a card listing the same module adds nothing.
@@ -187,6 +189,14 @@ export function staticsFor(scenario: ScenarioDef, opts: GameMapOptions = {}): St
             noBuilding: scenario.ssr.filter((s) => s.module === CAVES_MODULE && s.params).flatMap((s) => (s.params as unknown as CavesParams).caves),
           }
         : {}),
+      // "The building in hex 3I10 does not exist" (SSR): Open Ground there (with the caves' own, where both apply).
+      ...(scenario.ssr.some((s) => s.module === NO_BUILDING_MODULE && s.params)
+        ? { noBuilding: [...scenario.ssr.filter((s) => s.module === CAVES_MODULE && s.params).flatMap((s) => (s.params as unknown as CavesParams).caves), ...scenario.ssr.filter((s) => s.module === NO_BUILDING_MODULE && s.params).flatMap((s) => (s.params as unknown as NoBuildingParams).hexes)], noBuildingArt: scenario.ssr.filter((s) => s.module === NO_BUILDING_MODULE && s.params).flatMap((s) => (s.params as unknown as NoBuildingParams).hexes) }
+        : {}),
+      // "All hexes of hills 534 and 547 are ground-level Marsh" (SSR): those hills at ground level, of the terrain named.
+      ...(scenario.ssr.some((s) => s.module === FLAT_HILLS_MODULE && s.params) ? { flatHills: scenario.ssr.filter((s) => s.module === FLAT_HILLS_MODULE && s.params).map((s) => s.params as unknown as FlatHillsParams) } : {}),
+      // Factories (ASLRB B23.74): every hex of each building named.
+      ...(scenario.ssr.some((s) => s.module === FACTORY_MODULE) ? { factories: scenario.ssr.filter((s) => s.module === FACTORY_MODULE).flatMap((s) => (s.params as unknown as FactoryParams).buildings) } : {}),
       // A river crossing at another level (S66 SSR 1).
       ...(scenario.ssr.some((s) => s.module === RIVER_MODULE && (s.params as unknown as RiverParams | undefined)?.level !== undefined)
         ? { levels: Object.fromEntries(scenario.ssr.filter((s) => s.module === RIVER_MODULE).map((s) => s.params as unknown as RiverParams).filter((q) => q.level !== undefined).map((q) => [q.crossing.hex, q.level!])) }
@@ -225,6 +235,8 @@ function vehicleSwIds(d: Extract<CounterDef, { kind: 'vehicle' }>): string[] {
 function fullAslCounters(scenario: ScenarioDef): Record<string, CounterDef> {
   const base = sk3Counters();
   const all = withCanister({ ...base, ...aslExtraCounters(base) });
+  // The full counter set: whatever its OB names beyond the Starter Kits' (a Russian Lend-Lease .50-cal HMG).
+  for (const f of scenario.forces) for (const u of f.units) for (const id of [u.def, ...(u.withSw ?? [])]) if (!all[id] && COUNTERS[id]) all[id] = COUNTERS[id];
   // Optional armament (ASLRB D1.84): the MG pieces an OB may give a vehicle shown with them.
   for (const d of Object.values(all)) if (d.kind === 'vehicle') for (const mg of optionalMgDefs(d)) all[mg.id] ??= mg;
   // An ordnance Secondary Armament (ASLRB D1.34): the weapon piece the vehicle holds.
@@ -240,6 +252,14 @@ function fullAslCounters(scenario: ScenarioDef): Record<string, CounterDef> {
     all[d.id] = d;
     // Its MG pieces (the turret's CMG), as every vehicle's (SK4 7.8): without them its MG could never fire (D9.51).
     for (const mg of vehicleMgDefs(d)) all[mg.id] ??= mg;
+  }
+  // "The German 37L AA guns may not be moved from their initial Locations, but they may change CA" (SSR): those Guns are
+  // played as NM (ASLRB C10.26: "may change CA normally, but may not (un)limber ... cannot be limbered or pushed").
+  for (const s of scenario.ssr.filter((x) => x.module === NO_MOVEMENT_GUNS_MODULE && x.params)) {
+    for (const id of (s.params as unknown as NoMovementGunsParams).defs) {
+      const d = all[id];
+      if (d?.kind === 'gun') all[id] = { ...d, nm: true };
+    }
   }
   // Late War SS (ASLRB A25.111): the SSR's progression on the scenario's SS counters.
   return scenario.ssr.some((s) => s.module === LATE_WAR_SS_MODULE) ? lateWarSsCounters(all) : all;
@@ -269,10 +289,19 @@ export const newSk1Game = newGame;
  * prior to play"): Battlefield Integrity (A16, "this rule is considered optional"). In play by default where the card
  * prints it; leaving one out travels in a match's balance list as `off:<rule>` (`optionOff`).
  */
-export const OPTIONAL_RULES: { id: string; label: string; ref: string }[] = [{ id: BATTLEFIELD_INTEGRITY_MODULE, label: 'Battlefield Integrity', ref: 'A16, optional' }];
+export const OPTIONAL_RULES: { id: string; label: string; ref: string; defaultOff?: true }[] = [
+  { id: BATTLEFIELD_INTEGRITY_MODULE, label: 'Battlefield Integrity', ref: 'A16, optional' },
+  // C SSR 6: "Prior to play, both players may agree that ...": off unless the players turn it on (`optionOn`).
+  { id: DRAW_BREAK_MODULE, label: 'Agreed draw rule', ref: 'SSR, by agreement', defaultOff: true },
+];
 const OFF = 'off:';
+const ON = 'on:';
 export const optionOff = (rule: string) => `${OFF}${rule}`;
-export const isOptionToken = (entry: string) => entry.startsWith(OFF);
+/** An optional rule the card leaves to the players' agreement (`defaultOff`), turned on at game creation. */
+export const optionOn = (rule: string) => `${ON}${rule}`;
+export const isOptionToken = (entry: string) => entry.startsWith(OFF) || entry.startsWith(ON);
+/** Whether an optional rule is in play for a match's balance list (on by default unless `defaultOff`). */
+export const optionChosen = (rule: { id: string; defaultOff?: true }, list: string[]) => (rule.defaultOff ? list.includes(optionOn(rule.id)) : !list.includes(optionOff(rule.id)));
 /** The sides of a balance list, without the optional rules turned off. */
 export const balanceSidesOf = (list: string[]) => list.filter((s) => !isOptionToken(s));
 /** The optional rules a scenario's card puts in play (each may be turned off at game creation). */
@@ -281,9 +310,25 @@ export const optionalRulesOf = (scenario: ScenarioDef) => OPTIONAL_RULES.filter(
 export const optionalRuleOn = (scenario: ScenarioDef, rule: string) => scenario.ssr.some((r) => r.module === rule);
 
 /** Apply the chosen sides' balance options (and the optional rules turned off), returning a new scenario. */
+/**
+ * The groups a unit added "to any group" may join, as its set-up line names them: by the card's group names when each has
+ * its own, else (card A's five companies share one name) by where each sets up.
+ */
+function anyGroupList(groups: ScenarioDef['forces']): string {
+  const names = groups.map((f) => f.group);
+  if (names.every((n) => !!n) && new Set(names).size === names.length) return names.join('; ');
+  return groups.map((f) => {
+    const where = f.setup.description;
+    return where ? where.charAt(0).toLowerCase() + where.slice(1) : (f.group ?? f.id ?? '');
+  }).join('; ');
+}
+
 export function applyBalance(scenario: ScenarioDef, sides: string[]): ScenarioDef {
   const sc = JSON.parse(JSON.stringify(scenario)) as ScenarioDef;
-  const off = sides.filter(isOptionToken).map((t) => t.slice(OFF.length));
+  const off = [
+    ...sides.filter((t) => t.startsWith(OFF)).map((t) => t.slice(OFF.length)),
+    ...OPTIONAL_RULES.filter((o) => o.defaultOff && !sides.includes(optionOn(o.id))).map((o) => o.id),
+  ];
   if (off.length) sc.ssr = sc.ssr.filter((r) => !off.includes(r.module));
   for (const b of scenario.balance ?? []) {
     if (!sides.includes(b.side)) continue;
@@ -318,6 +363,28 @@ export function applyBalance(scenario: ScenarioDef, sides: string[]): ScenarioDe
           const u = force.units.find((x) => x.def === c.def && !x.withSw?.length);
           if (u) u.count += c.count;
           else force.units.push({ def: c.def, count: c.count });
+          break;
+        }
+        case 'addUnitsToAnyForce': {
+          const from = c.forces.map((id) => {
+            const f = sc.forces.find((x) => x.id === id);
+            if (!f) throw new Error(`Balance: unknown force ${id}`);
+            if (f.setup.kind !== 'area' && f.setup.kind !== 'hexes') throw new Error(`Balance: force ${id} does not set up on the map`);
+            return f;
+          });
+          const hexes = [...new Set(from.flatMap((f) => (f.setup.kind === 'area' || f.setup.kind === 'hexes' ? f.setup.hexes : [])))];
+          const steps = from.map((f) => (f.setupStage === 'last' ? Infinity : (f.setupStage ?? 0)));
+          const first = Math.min(...steps);
+          sc.forces.push({
+            id: `${c.forces.join('+')}:${c.def}`,
+            side: from[0]!.side,
+            ...(c.group ? { group: c.group } : {}),
+            ...(first === Infinity ? { setupStage: 'last' as const } : first > 0 ? { setupStage: first } : {}),
+            // Placed with one of the groups, in its step and area (`joinsAnyOf`); unplaced, it waits for the next group's step.
+            joinsAnyOf: [...c.forces],
+            units: [{ def: c.def, count: c.count }],
+            setup: { kind: 'area', description: `set up with any one group: ${anyGroupList(from)} (in that group's set-up; leave it unplaced to wait for a later group)`, hexes },
+          });
           break;
         }
         case 'removeUnits': {
@@ -416,6 +483,9 @@ export function applyBalance(scenario: ScenarioDef, sides: string[]): ScenarioDe
           if (!sc.ssr[c.index]) throw new Error(`Balance: the scenario has no SSR ${c.index + 1}`);
           sc.ssr.splice(c.index, 1);
           break;
+        case 'addSsr':
+          sc.ssr.push({ module: c.module, ...(c.params ? { params: c.params } : {}), ...(c.text ? { text: c.text } : {}) });
+          break;
         case 'setTurns':
           sc.turns = c.turns;
           sc.halfFinalTurn = c.halfFinalTurn;
@@ -440,6 +510,25 @@ export function applyBalance(scenario: ScenarioDef, sides: string[]): ScenarioDe
           if (force?.setup.kind !== 'enter') throw new Error(`Balance: ${c.force} is not an entering force`);
           if (c.mp === 0) delete force.setup.mpSpent;
           else force.setup.mpSpent = c.mp;
+          break;
+        }
+        case 'setElr': {
+          const side = sc.sides.find((x) => x.side === c.side);
+          if (!side) throw new Error(`Balance: unknown side ${c.side}`);
+          side.elr = c.elr;
+          break;
+        }
+        case 'addArmorLeader': {
+          const force = sc.forces.find((f) => f.id === c.force);
+          if (!force) throw new Error(`Balance: unknown force ${c.force}`);
+          force.armorLeaders = [...(force.armorLeaders ?? []), c.def];
+          break;
+        }
+        case 'swapArmorLeader': {
+          const force = sc.forces.find((f) => f.id === c.force);
+          const at = force?.armorLeaders?.indexOf(c.from) ?? -1;
+          if (!force || at < 0) throw new Error(`Balance: ${c.force} has no ${c.from} armor leader`);
+          force.armorLeaders = force.armorLeaders!.map((d, i) => (i === at ? c.to : d));
           break;
         }
         case 'patchSsr': {

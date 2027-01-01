@@ -63,8 +63,21 @@ const offboard = (env: QueryEnv, loc: LocId) => {
   return isGroundLoc(loc) && !map.hex(loc) && !!map.offboardHex(loc);
 };
 
-/** A side's Personnel in Location `loc` (an offboard hex included); `viewer`: only those Known to that side. */
+declare module '@asl/engine' {
+  interface QueryCatalog {
+    /** The Locations whose Personnel count toward the stacking limit of `loc` with its own (B20.98: IN a Depression and in Crest status); `loc` alone by default. */
+    'stack.sharedLocations': { ctx: { loc: LocId }; value: LocId[] };
+  }
+}
+
+/** A side's Personnel in Location `loc` (an offboard hex included) and those sharing its stacking limit; `viewer`: only those Known to that side. */
 function occupants(env: QueryEnv, loc: LocId, side: SideId, viewer?: SideId): Piece[] {
+  const shared = env.query('stack.sharedLocations', { loc }, [loc]);
+  if (shared.length > 1) return shared.flatMap((l) => locOccupants(env, l, side, viewer));
+  return locOccupants(env, loc, side, viewer);
+}
+
+function locOccupants(env: QueryEnv, loc: LocId, side: SideId, viewer?: SideId): Piece[] {
   // D15.3: "Only the Riders of a motorcycle count for stacking purposes": they count as Infantry in its Location.
   const all = offboard(env, loc) ? offboardOccupants(env, loc, side) : [...personnelAt(env, loc, side), ...vehiclesAt(env, loc, side, true).filter((v) => isMotorcycle(env, v.id)).flatMap((v) => cycleRiders(env, v.id))];
   return viewer === undefined || viewer === side ? all : all.filter((p) => isKnownTo(env, p, viewer));

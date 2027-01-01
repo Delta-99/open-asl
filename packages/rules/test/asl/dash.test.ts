@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, Engine, GameState, RuleModule } from '@asl/engine';
-import { CZ_DEF, CZ_DEF_ID, aslConcealmentModules, aslCoreModules, dashIllegal, dashOptions, moveState, piecesModule, shotContext, turnModule, type HexTerrainSpec } from '../../src';
+import { CZ_DEF, CZ_DEF_ID, DASHED, aslConcealmentModules, aslCoreModules, dashIllegal, dashOptions, moveState, piecesModule, shotContext, turnModule, type HexTerrainSpec } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -182,6 +182,8 @@ describe('A4.63 Dash: benefits that cease', () => {
     const { engine, state } = game([squad(), watcher], { dice: [6, 6, 6, 6] });
     let s = passAll(engine, dashTo(engine, state, ['g']).state);
     s = passAll(engine, act(engine, s, { type: 'move.step', to: 'uQ5' }).state);
+    // Marked as Dashed for the rest of the Player Turn (not "moved" for an aircraft's Sighting TC, E7.3).
+    expect(s.pieces['g']!.tags[DASHED]).toBe(true);
     for (let i = 0; i < 10 && s.phase !== 'DFPh'; i++) s = passAll(engine, act(engine, s, { type: 'endPhase' }).state);
     expect(s.phase).toBe('DFPh');
     const r = act(engine, s, { type: 'fire', decl: { units: ['b'], sw: [], target: 'uQ5' } });
@@ -193,6 +195,7 @@ describe('A4.63 Dash: benefits that cease', () => {
       const pick = d.kind === 'phase' ? (legal.find((x) => x.type === 'endPhase') ?? legal.find((x) => x.type === 'move.end')) : legal.find((x) => x.type === 'defPass');
       s = act(engine, s, pick ?? legal[0]!).state;
     }
+    expect(s.pieces['g']!.tags[DASHED]).toBeUndefined();
     s = act(engine, s, { type: 'move.start', units: ['g'] }).state;
     expect(moveState(engine.env(s))!.dash).toBeUndefined();
     s = passAll(engine, act(engine, s, { type: 'move.step', to: 'uQ4' }).state);

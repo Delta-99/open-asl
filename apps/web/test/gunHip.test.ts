@@ -102,6 +102,13 @@ describe('full ASL: the "Hidden Initial Placement" setup entry greyed with the A
     expect(gunHipRefusal(unseen.engine.env(unseen.state), 'g40', 'yM5', {}, true)).toBeNull();
   });
 
+  it('a Gun set up offboard to enter later is not on the map: no HIP entry, and nothing traces LOS from there (A12.34)', () => {
+    const { engine, state } = fullGame(true);
+    // An offboard setup hex (a reinforcement group's entry edge) is no hex of the map: A12.34 HIP is for a Gun on it.
+    expect(gunHipRefusal(engine.env(state), 'g40', 'y#5', {}, true)).toBeUndefined();
+    expect([...setupHip(engine.env(state), ['g40'], { g40: 'y#5' }, new Set())]).toEqual([]);
+  });
+
   it('a crew handed a SW by this setup: greyed with the reason (Q&A [J1]); the Starter Kit never greys it', () => {
     const { engine, state } = fullGame(false);
     expect(gunHipRefusal(engine.env(state), 'g40', 'yM6', { lmg: 'c1' }, true)).toMatch(/a crew holding a support weapon/);

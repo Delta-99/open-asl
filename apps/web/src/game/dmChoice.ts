@@ -1,6 +1,7 @@
 import type { Piece, PieceId, QueryEnv } from '@asl/engine';
 import { dmChoiceIllegal, hexOfLoc, locOf, overstackBy, terrainOf } from '@asl/rules';
 import { t } from '../i18n';
+import { ruleCiteIn } from './ruleCites';
 
 /** The DM choice the Rally Phase offers on one broken unit: remove its DM, or keep it after all. */
 export interface DmChoice {
@@ -42,7 +43,7 @@ export function dmChoices(env: QueryEnv, side: string, units: Piece[]): DmChoice
                 why ??
                 (overstackedShelter(env, p)
                   ? t('game.dmChoice.removeOverstackedHint')
-                  : t('game.dmChoice.removeHint')),
+                  : t('game.dmChoice.removeHint', { rule: ruleCiteIn(env, 'dm') })),
             };
           })(),
     );

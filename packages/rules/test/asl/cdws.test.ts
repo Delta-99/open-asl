@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, GameState, RuleModule } from '@asl/engine';
-import { aslCoreModules, cdwsIllegal, cdwsTargets, piecesModule, turnModule, type CounterDef, type ScenarioDef } from '../../src';
+import { aslCoreModules, cdwsIllegal, cdwsTargets, piecesModule, turnModule, vehicleMgDefs, type CounterDef, type ScenarioDef, type VehicleDef } from '../../src';
 import { sk1CoreModules } from '../../src/sk1';
 import { sk2CoreModules } from '../../src/sk2';
 import { sk3CoreModules } from '../../src/sk3';
@@ -63,8 +63,9 @@ describe('A11.622: the sN in CC', () => {
     expect(res.map((x) => [x.unit, x.result.kind]).sort()).toEqual([['h', 'MC'], ['r1', 'MC']]);
     s = r.state;
     expect(engine.currentDecision(s)!.kind).toBe('ccDeclare');
-    // No other CC attack by the tank this phase.
-    expect(why(engine, s, { type: 'cc.declare', attacks: [{ attackers: ['tk'], targets: ['r1'] }] })).toMatch(/fired its sN/);
+    // A11.622: "cannot be combined with any other form of FP", but it is an attack of its own: the rule's example has the
+    // tank fire its sN, then attack again with its CMG in that CCPh (A11.62: CMG/AAMG FP in one or more CC attacks).
+    expect(why(engine, s, { type: 'cc.declare', attacks: [{ attackers: ['tk'], targets: ['r1'] }] })).toBeNull();
     s = act(engine, s, { type: 'cc.declare', attacks: [] }).state;
     const next = playTo(engine, s, 'ge', 'MPh');
     expect(next.pieces['tk']!.tags['cdwsArmed']).toBeUndefined();
@@ -103,5 +104,47 @@ describe('A11.622: the sN in CC', () => {
     const ce = game([], { ce: true });
     const t = toDeclare(ce.engine, ce.state);
     expect(cdwsIllegal(ce.engine.env(t), 'tk')).toMatch(/Buttoned Up/);
+  });
+});
+
+describe('German Vehicle Note 30: the Tiger\'s mine dischargers', () => {
+  // "used (in CC/melee only) just like a sN, but with 12 FP and no smoke placement ability": "M7" on the PzKpfw VIE's back.
+  const TIGER = { ...BASE['ge.pzvie']!, smoke: undefined, mineDischargers: 7 } as CounterDef;
+  const TIGER_COUNTERS: Record<string, CounterDef> = Object.fromEntries([TIGER, ...vehicleMgDefs(TIGER as VehicleDef)].map((d) => [d.id, d as CounterDef]));
+  const tiger = (tags: PieceSpec['tags'] = {}, dice: number[] = []) =>
+    makeEngine({
+      scenario: RU_GE,
+      modules: ASL,
+      counters: TIGER_COUNTERS,
+      startPhase: 'APh',
+      dice,
+      hexMarkers: { yO5: { cc: true } },
+      pieces: [
+        { id: 'tk', def: 'ge.pzvie', side: 'ge', hex: 'yO5', tags: { vca: 0, ca: 0, ...tags } },
+        { id: 'r1', def: 'ru.447', side: 'ru', hex: 'yO5', tags: { advancedInto: 'yO5' } },
+      ],
+    });
+
+  it('attacked, the BU Tiger fires them on the 12 column: DR 7 ≤ 7, the fixture\'s 2MC; no smoke placed, and next Player Turn nothing is left', () => {
+    const { engine, state } = tiger({}, [6, 6, 3, 4, 1, 2]);
+    let s = toDeclare(engine, state);
+    s = act(engine, s, { type: 'cc.declare', attacks: [{ attackers: ['r1'], targets: ['tk'] }] }).state;
+    expect(engine.legalActions(s, 'ge')).toContainEqual(expect.objectContaining({ type: 'cc.sN', vehicle: 'tk' }));
+    const r = act(engine, s, { type: 'cc.sN', vehicle: 'tk' });
+    expect(r.events.find((e) => e.type === 'asl.cdws.fired')?.payload).toMatchObject({ vehicle: 'tk', dr: 7, usage: 7, effect: true, kind: 'M', fp: 12 });
+    const res = r.events.filter((e) => e.type === 'sk1.fire.result').map((e) => e.payload as { unit: string; result: { kind: string; n?: number } });
+    expect(res.map((x) => [x.unit, x.result.kind, x.result.n])).toEqual([['r1', 'MC', 2]]);
+    expect(r.state.pieces['tk']!.tags['smokeUsed']).toBeUndefined();
+    s = engine.currentDecision(r.state)?.kind === 'ccDeclare' ? act(engine, r.state, { type: 'cc.declare', attacks: [] }).state : r.state;
+    const next = playTo(engine, s, 'ge', 'MPh');
+    expect(next.pieces['tk']!.tags['cdwsFired']).toBeUndefined();
+    expect(next.pieces['tk']!.tags['cdwsArmed']).toBeUndefined();
+  });
+
+  it('only from a BU Tiger, as the sN; a Tiger without them has none', () => {
+    const ce = tiger({ ce: true });
+    expect(cdwsIllegal(ce.engine.env(toDeclare(ce.engine, ce.state)), 'tk')).toMatch(/mine dischargers .*Buttoned Up.*Note 30/);
+    const plain = makeEngine({ scenario: RU_GE, modules: ASL, counters: { ...TIGER_COUNTERS, 'ge.pzvie': { ...TIGER, mineDischargers: undefined } as CounterDef }, startPhase: 'APh', hexMarkers: { yO5: { cc: true } }, pieces: [{ id: 'tk', def: 'ge.pzvie', side: 'ge', hex: 'yO5', tags: { vca: 0, ca: 0 } }, { id: 'r1', def: 'ru.447', side: 'ru', hex: 'yO5', tags: { advancedInto: 'yO5' } }] });
+    expect(cdwsIllegal(plain.engine.env(toDeclare(plain.engine, plain.state)), 'tk')).toMatch(/no Close Defense Weapon System/);
   });
 });

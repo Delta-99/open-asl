@@ -6,7 +6,7 @@ import { slow } from '../../../testing/slow';
 import { turnBoundaryCheck } from './randomPlayChecks';
 
 /*
- * T20 Full ASL Test Bed: Smoke (ASLRB A24, A25.34) and its fixtures, built as the app builds them, on board u: each position
+ * TB20 Full ASL Test Bed: Smoke (ASLRB A24, A25.34) and its fixtures, built as the app builds them, on board u: each position
  * has the levels, adjacency, LOS, wind and terrain its flow needs, and offers what the fixture is about. Three of them are
  * played on into the next Player Turns (a grenade into an upper level, a WP NMC, drift), every boundary checked for leftover
  * tags and records.
@@ -98,7 +98,7 @@ function driftHolds(b: Bed) {
   }
 }
 
-describe('T20: the test bed', () => {
+describe('TB20: the test bed', () => {
   it('Americans in 1945 with every grenade thrower and both WP Mortars against T5\'s Germans under "?"; EC Dry, a Mild Breeze stated; its fixtures', () => {
     const units = (side: string) => SC.forces.filter((f) => f.side === side).flatMap((f) => f.units.flatMap((u) => [u.def, ...(u.withSw ?? [])]));
     expect(units('am')).toEqual(['am.L92', 'am.L81', 'am.747', 'am.666', 'am.546', 'am.MTR', 'am.536', 'am.227c', 'am.MTR81s']);
@@ -116,7 +116,7 @@ describe('T20: the test bed', () => {
   });
 });
 
-describe('T20 fixtures', () => {
+describe('TB20 fixtures', () => {
   it('smoke-breeze: a 7-4-7 in the open at O4 may place SMOKE in its own hex and the three hexes downwind or across, not the three upwind (A24.1)', () => {
     const b = build('smoke-breeze');
     expect([b.s.phase, b.s.turn, b.s.attacker]).toEqual(['MPh', 1, 'am']);
@@ -282,13 +282,13 @@ describe('T20 fixtures', () => {
   });
 });
 
-describe('T20 across turns: grenades by Location, the WP NMC and drift into the next Player Turns', () => {
+describe('TB20 across turns: grenades by Location, the WP NMC and drift into the next Player Turns', () => {
   it(
     'a grenade up the stairwell is gone when the MPh ends and the thrower throws again next turn; the units the WP checked move and fire in their own turn; drift shortens and goes with its source',
     () => {
       // Up the stairwell: the counter goes to K4:1 or (subsequent dr 4–6) K4, and off at the MPh end (A24.1, A24.11).
       const a = build('smoke-locations');
-      const acheck = turnBoundaryCheck('T20 smoke-locations');
+      const acheck = turnBoundaryCheck('TB20 smoke-locations');
       const s666 = unit(a.s, 'am', 'am.666');
       act(a, { type: 'move.start', units: [s666] });
       const ev = act(a, { type: 'move.smoke', unit: s666, target: 'uK4', loc: 'uK4:1' });
@@ -305,7 +305,7 @@ describe('T20 across turns: grenades by Location, the WP NMC and drift into the 
 
       // The WP NMC in S4: the Germans who survive it move and fire in their own Player Turn; the WP is gone (A24.31, A24.11).
       const w = build('wp-grenade');
-      const wcheck = turnBoundaryCheck('T20 wp-grenade');
+      const wcheck = turnBoundaryCheck('TB20 wp-grenade');
       const [l92, sq, s546] = [unit(w.s, 'am', 'am.L92'), unit(w.s, 'am', 'am.747', 1), unit(w.s, 'am', 'am.546')];
       act(w, { type: 'move.start', units: [l92, sq, s546] });
       act(w, { type: 'move.smoke', unit: sq, target: 'uS4', wp: true });
@@ -325,7 +325,7 @@ describe('T20 across turns: grenades by Location, the WP NMC and drift into the 
       // Drift (A24.61): the Germans' Dispersed Smoke goes at their PFPh (A24.4) with its drift; the U.S. WP disperses at the
       // U.S. PFPh and its drift loses its furthest counter; the chains always follow the invariants.
       const d = build('smoke-drift');
-      const dcheck = turnBoundaryCheck('T20 smoke-drift');
+      const dcheck = turnBoundaryCheck('TB20 smoke-drift');
       const steady = () => windOf(d.engine.env(d.s)).force === 'breeze' && windOf(d.engine.env(d.s)).dir === 5;
       until(d, 'PFPh', 1, 'ge', (s, e) => {
         dcheck(s, e);

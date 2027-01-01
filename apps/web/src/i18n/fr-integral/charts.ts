@@ -130,11 +130,6 @@ export const charts = {
     '{lead} à chaque attaque japonaise en corps à corps contre de l’infanterie, sauf si toute l’infanterie japonaise engagée est clouée.',
   'charts.hth.noAfv':
     'Jamais par ou contre un blindé. Une unité japonaise à effectif réduit garde la valeur de combat rapproché de son effectif complet (celle qui sert contre un blindé).',
-  'charts.hthGurkha.gurkhas':
-    '{lead} ASL complet : quand de l’infanterie gurkha non démoralisée est l’ATTAQUANT d’un combat rapproché ou d’une mêlée, ou tend une embuscade, le joueur gurkha peut en faire un corps à corps (l’entrée de la roue « Corps à corps (Gurkha) »), sauf si tous les Gurkhas engagés ont subi une embuscade, sont cloués ou se replient. Le combat reste un corps à corps pour les deux camps tant que dure la mêlée.',
-  'charts.hthGurkha.drmLead': '−1 aux dés',
-  'charts.hthGurkha.drm':
-    '{lead} ASL complet : à chaque attaque gurkha en corps à corps contre de l’infanterie, sauf si tous les Gurkhas engagés sont cloués ou désarmés. Jamais par ou contre un véhicule ou l’occupant d’une casemate : ceux-ci utilisent les facteurs de destruction normaux.',
   'charts.ccDrm.title': 'Modificateurs de combat rapproché',
   'charts.ccDrm.leader':
     'Chef qui s’ajoute à l’attaque de son pion de plusieurs hommes (pas quand il est seul)',
@@ -571,14 +566,4 @@ export const charts = {
     'Transférer les armes de soutien, puis avancer d’un hexagone, y compris dans un hexagone ennemi. Épuisé si cela coûte tous les facteurs de mouvement. Les canons ne bougent pas.',
   'charts.sequence.closeCombatSteps':
     'Embuscade, déclaration, résolution ; mêlée là où les deux camps restent. Marqueurs « cloué » retirés à la fin.',
-  'charts.victoryPoints.infantry':
-    '{lead} un groupe de combat ou un équipage, deux ; un demi-groupe, un ; un chef, un, plus un par modificateur de commandement négatif ; une réduction, un.',
-  'charts.victoryPoints.vehicles':
-    '{lead} un, plus un si son armement principal n’est ni en panne ni hors service, plus un par tranche de cinq de son plus fort facteur de blindage (arrondi au supérieur), plus deux pour son équipage inhérent.',
-  'charts.victoryPoints.prisoners':
-    '{lead} leurs points de victoire de pertes normaux vont au camp qui les a capturés tant qu’il les détient ; perdus s’ils s’évadent ou sont libérés ; doublés en fin de partie s’ils sont toujours gardés. Un prisonnier abandonné garde ses points de victoire de pertes, sans doublement.',
-  'charts.victoryPoints.capturedGun':
-    '{lead} récupéré par l’ennemi : deux points de victoire de pertes aussitôt pour le camp qui l’a capturé, perdus si son propriétaire le récupère, doublés en fin de partie ; détruit pendant sa capture, le camp qui l’a capturé garde les deux points normaux.',
-  'charts.victoryPoints.exit':
-    '{lead} les prisonniers qui quittent la carte par la zone de sortie avec leur gardien rapportent des points de victoire de sortie au camp qui les a capturés, doublés en fin de partie. Un gardien sur son bord de carte ami peut les escorter hors de la carte : aucun point de victoire, mais ils restent capturés.',
 } satisfies TranslationOf<typeof english>;

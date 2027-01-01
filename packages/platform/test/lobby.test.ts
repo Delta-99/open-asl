@@ -1,11 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { BOOKING_LEAD_MS, RULESETS, balanceOf, bookableStarts, hasBookableStart, defaultScenarioDuration, lobbyChannelId, reachedOfficialProgress, rulesetOfLobbyChannel, rulesetsFor } from '../src';
+import { BOOKING_LEAD_MS, FULL_ASL_RELEASED, RULESETS, fullAslOpenTo, balanceOf, bookableStarts, hasBookableStart, defaultScenarioDuration, lobbyChannelId, reachedOfficialProgress, rulesetOfLobbyChannel, rulesetsFor } from '../src';
 
 describe('lobby policies', () => {
-  it('opens Full ASL only behind the development gate', () => {
-    expect(RULESETS.find((r) => r.id === 'full-asl')!.enabled).toBe(false);
+  it('opens Full ASL only behind the development gate until it is released', () => {
+    expect(rulesetsFor(false, false).find((r) => r.id === 'full-asl')!.enabled).toBe(false);
+    expect(rulesetsFor(true, false).map((r) => [r.id, r.enabled])).toEqual([['starter-kit', true], ['full-asl', true]]);
+    expect(rulesetsFor(true, false).find((r) => r.id === 'full-asl')!.description).toMatch(/in development/);
+    expect(fullAslOpenTo({ emulator: false, admin: false }, false)).toBe(false);
+    expect(fullAslOpenTo({ emulator: true, admin: false }, false)).toBe(true);
+    expect(fullAslOpenTo({ emulator: false, admin: true }, false)).toBe(true);
+  });
+
+  it('opens Full ASL to everyone once released', () => {
+    for (const gate of [false, true]) {
+      expect(rulesetsFor(gate, true).map((r) => [r.id, r.enabled]), String(gate)).toEqual([['starter-kit', true], ['full-asl', true]]);
+      expect(rulesetsFor(gate, true).find((r) => r.id === 'full-asl')!.description).not.toMatch(/coming soon|in development/);
+    }
+    expect(fullAslOpenTo({ emulator: false, admin: false }, true)).toBe(true);
+  });
+
+  it('reads the one release switch by default', () => {
     expect(rulesetsFor(false)).toBe(RULESETS);
-    expect(rulesetsFor(true).map((r) => [r.id, r.enabled])).toEqual([['starter-kit', true], ['full-asl', true]]);
+    expect(RULESETS.find((r) => r.id === 'full-asl')!.enabled).toBe(FULL_ASL_RELEASED);
+    expect(fullAslOpenTo({ emulator: false, admin: false })).toBe(FULL_ASL_RELEASED);
+    expect(rulesetsFor(false)).toEqual(rulesetsFor(false, FULL_ASL_RELEASED));
   });
 
   it('gives each ruleset its own lobby chat channel', () => {

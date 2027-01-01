@@ -15,8 +15,10 @@ import { grenadeChits, smoke58Chits } from '../game/smoke';
 import { StunCase } from '../game/StunCase';
 import { isUninspectedStandIn, type LastSeenBook } from '../game/lastSeen';
 import { UninspectedRow } from './UninspectedCard';
+import { vcGroupOf } from '../game/vcGroup';
 import { sniperCounters } from '../game/sniper';
 import { t, tx, type MessageKey } from '../i18n';
+import { ruleCiteIn } from '../game/ruleCites';
 import { spineCompass } from '../game/weatherView';
 
 interface Props {
@@ -115,6 +117,7 @@ export function StackInspector({ env, hex, selected, selectable, onToggle, actin
   // A new hex starts every counter face up again, and coming back to this one does not turn them over again.
   if (turned.hex !== hex) setTurned({ hex, ids: NONE });
   const turnedHere = turned.hex === hex ? turned.ids : NONE;
+  const fullAslGame = (env.statics as Statics).scenario.ruleset === 'full-asl';
   const turnOver = (id: PieceId) =>
     setTurned((t) => {
       const ids = new Set(t.hex === hex ? t.ids : NONE);
@@ -195,7 +198,9 @@ export function StackInspector({ env, hex, selected, selectable, onToggle, actin
     const user = p.loc.kind === 'held' ? p.loc.by : undefined;
     const b = env.explain('sw.breakdown', { sw: p.id, ...(user ? { user } : {}) }, null);
     const rof = env.explain('sw.rof', { sw: p.id, ...(user ? { user } : {}) }, 0);
-    const why = [...b.trace, ...rof.trace].filter((t) => t.label && !t.suppressedBy && !t.secret && t.before !== t.after).map((t) => `${t.label}${t.ref ? ` (${t.ref})` : ''}`);
+    // A Starter Kit rule's number is left off in a full ASL game, where the ASLRB governs (its own rules cite it).
+    const shownRef = (ref: string | undefined) => (ref && !(fullAslGame && /^SK\d/.test(ref)) ? ref : undefined);
+    const why = [...b.trace, ...rof.trace].filter((t) => t.label && !t.suppressedBy && !t.secret && t.before !== t.after).map((t) => `${t.label}${shownRef(t.ref) ? ` (${shownRef(t.ref)})` : ''}`);
     const lowered = why.length > 0;
     const text = `${rof.value ? ` ${t('panels.stackInspector.rof', { n: rof.value })}` : printedRof ? ` ${t('panels.stackInspector.noRof')}` : ''}${lowered && b.value !== null ? ` ${t('panels.stackInspector.breakdown', { n: b.value })}` : ''}`;
     const reasons = [...new Set(why)].join('; ');
@@ -250,6 +255,11 @@ export function StackInspector({ env, hex, selected, selectable, onToggle, actin
               const nat = d.nationality === 'x' ? ((env.statics as Statics).scenario.sides.find((x) => x.side === p.side)?.nationality ?? d.nationality) : d.nationality;
               return <span className={`nat nat-${nat}`}>{nationName(env, nat)}</span>;
             })()} {defLabel(d)}{leaderName(env, p) && ` (${leaderName(env, p)})`}
+            {/* The victory conditions' group of forces it counts for ("a unit of each company in the same building"). */}
+            {(() => {
+              const g = vcGroupOf(env, p);
+              return g ? <span className="muted small vc-group" title={t('panels.stackInspector.vcGroupTitle', { group: g })}> · {g}</span> : null;
+            })()}
             {/* A weapon lies above the unit holding it (A4.43); where its side has several units here, the holder is named. */}
             {nested && p.loc.kind === 'held' && units.filter((u) => u.side === p.side && u.loc.kind !== 'guarded').length > 1 && env.state.pieces[p.loc.by] && (
               <span className="muted small held-by"> · held by the {defLabel(defOf(env, env.state.pieces[p.loc.by]!))}{leaderName(env, env.state.pieces[p.loc.by]!) ? ` (${leaderName(env, env.state.pieces[p.loc.by]!)})` : ''} below</span>
@@ -292,7 +302,7 @@ export function StackInspector({ env, hex, selected, selectable, onToggle, actin
               className={`tag tag-${k}${typeof p.tags[k] === 'string' ? ` tag-${k}-${p.tags[k]}` : ''}${d.kind === 'vehicle' ? ` vehicle-${k}` : ''}`}
               style={k === 'ce' || k === 'hip' ? ({ '--chit': CHIT[d.nationality] } as CSSProperties) : undefined}
             >
-              {k === 'stun' ? <StunCase text={stunLabel(p)} /> : k === 'concealed' && (env.statics as Statics).scenario.ruleset === 'full-asl' ? t('panels.stackInspector.concealedFull') : k === 'banzai' && banzaiMarker(d.nationality) === 'HumanWave' ? (ext.chargeText('status') || t('board.stackPeek.humanWaveCharge')) : t(tagLabel(k, p.tags[k], label))}
+              {k === 'stun' ? <StunCase text={stunLabel(p)} /> : k === 'concealed' && (env.statics as Statics).scenario.ruleset === 'full-asl' ? t('panels.stackInspector.concealedFull') : k === 'banzai' && banzaiMarker(d.nationality) === 'HumanWave' ? (ext.chargeText('status') || t('board.stackPeek.humanWaveCharge')) : t(tagLabel(k, p.tags[k], label), { rule: ruleCiteIn(env, 'concealed') })}
             </span>
           ))}
           {/* Full ASL: its Armor Leader, as this viewer knows him, or its Inexperienced Crew (ASLRB D3.4, D3.45). */}
@@ -439,7 +449,7 @@ export function StackInspector({ env, hex, selected, selectable, onToggle, actin
                   <span className="muted small">
                     {(env.statics as Statics).scenario.ruleset === 'full-asl'
                       ? `${typeof p.tags['counters'] === 'number' ? ` · ${t('panels.stackInspector.countersHigh', { count: p.tags['counters'] })}` : ''}${standInNote(p)} · ${t('panels.stackInspector.notKnown')}`
-                      : `${typeof p.tags['counters'] === 'number' ? ` · ${t('panels.stackInspector.oneOver', { count: p.tags['counters'] })}` : ''} · ${t('panels.stackInspector.cannotInspect')}`}
+                      : `${typeof p.tags['counters'] === 'number' ? ` · ${t('panels.stackInspector.oneOver', { count: p.tags['counters'] })}` : ''} · ${t('panels.stackInspector.cannotInspect', { rule: ruleCiteIn(env, 'concealedInspect') })}`}
                   </span>
                 </span>
               </label>
