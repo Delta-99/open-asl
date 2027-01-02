@@ -128,6 +128,10 @@ export interface BoardOverlay {
   theirSelection?: { hex: HexId; color: number } | null;
   /** hex → highlight color */
   highlights?: Map<HexId, number>;
+  /** Override the selected hex ring color for focused map tools. */
+  selectedHexColor?: number;
+  /** Hexes to darken in an informational LOS view. */
+  shadedHexes?: HexId[];
   /** Pieces to emphasise (selected units). */
   selectedPieces?: Set<string>;
   /**
@@ -308,6 +312,8 @@ interface Props {
   outOfPlay?: HexId[];
   /** Hide every counter and marker so the terrain underneath can be seen. */
   hidePieces?: boolean;
+  /** Keep selected hex rings visible while unit layers are hidden. */
+  preserveHighlights?: boolean;
   /** Leave the markers off (status, Motion, CE, Smoke, Acquired Target…) so the counters under them can be read. */
   hideMarkers?: boolean;
   /** Hide victory objective stars, outlines and tints independently of Control chits. */
@@ -577,8 +583,9 @@ export function pillboxArtTurn(ca: number): number {
  * and Victory Condition hex, as a player looking past the counters wants to see. So does a Fire Lane's ribbon: it is a
  * marker (Residual FP along a grain, ASLRB A9.22), part of what one hides the units to read; see `showLaneLayers`.
  */
-export function showUnitLayers(L: { highlights: { visible: boolean }; ca: { visible: boolean }; pieces: { visible: boolean }; fx: { visible: boolean }; top: { visible: boolean }; controls: { visible: boolean } }, on: boolean) {
-  for (const c of [L.highlights, L.ca, L.pieces, L.fx, L.top, L.controls]) c.visible = on;
+export function showUnitLayers(L: { highlights: { visible: boolean }; ca: { visible: boolean }; pieces: { visible: boolean }; fx: { visible: boolean }; top: { visible: boolean }; controls: { visible: boolean } }, on: boolean, preserveHighlights = false) {
+  L.highlights.visible = on || preserveHighlights;
+  for (const c of [L.ca, L.pieces, L.fx, L.top, L.controls]) c.visible = on;
 }
 
 /** Visibility only: objectives and Control chits remain drawn and keep up with the game. */
@@ -1025,6 +1032,16 @@ function drawOutOfPlay(g: Graphics, hexes: HexId[], hexOf: (id: HexId) => MapHex
   }
 }
 
+/** A translucent dark wash over hexes outside the selected source's LOS in the LOS Viewer. */
+function drawShadedHexes(g: Graphics, hexes: HexId[], hexOf: (id: HexId) => MapHex | undefined, t: ViewTransform) {
+  for (const id of hexes) {
+    const h = hexOf(id);
+    if (!h) continue;
+    const c = hexCenter(h, placementsUnused);
+    g.poly(hexPolygon(c.x, c.y, t)).fill({ color: 0x080a0d, alpha: 0.52 });
+  }
+}
+
 /**
  * A fortified building hex as the board shows it: the rampart outline round the fortified hexes of a building, a
  * badge when its upper level is fortified too (ASLRB B23.912), and a gap with a red broken edge on each Breached
@@ -1449,6 +1466,7 @@ export function BoardView({
   hideMarkers = false,
   hideObjectives = false,
   hideControlMarkers = false,
+  preserveHighlights = false,
   weather = null,
   holdFace,
   ink = NO_INK,
@@ -2180,7 +2198,7 @@ export function BoardView({
       redrawHeat();
       app.ticker.add(() => drawCheckLos(losLayer));
       redrawInk();
-      showUnitLayers(layers.current, !hideRef.current);
+      showUnitLayers(layers.current, !hideRef.current, preserveHighlights);
       showObjectiveLayers(layers.current, objectiveViewRef.current);
       // Weather over the whole pane, in screen space above the map; it takes no pointer events.
       const weatherLayer = new Graphics();
@@ -2423,8 +2441,8 @@ export function BoardView({
   }, [heat]);
   useEffect(() => {
     const L = layers.current;
-    if (L) showUnitLayers(L, !hidePieces);
-  }, [hidePieces]);
+    if (L) showUnitLayers(L, !hidePieces, preserveHighlights);
+  }, [hidePieces, preserveHighlights]);
   const objectiveViewRef = useRef({ hideObjectives, hideControlMarkers });
   objectiveViewRef.current = { hideObjectives, hideControlMarkers };
   useEffect(() => {
@@ -3673,6 +3691,7 @@ export function BoardView({
     drawControl(L.control, ctl, statics, anyHex, center);
     drawFortified(L.fort, L.fortLabels, fort, anyHex, xf.current);
     drawOutOfPlay(L.fort, dead, anyHex, xf.current);
+    drawShadedHexes(L.fort, o.shadedHexes ?? [], anyHex, xf.current);
     drawFires(L.fort, fires, rubble, anyHex, xf.current);
     drawTrailBreaks(L.fort, trailBreaks, anyHex, xf.current);
     drawPlatoonLinks(L.fort, platoonLinks, anyHex, xf.current);
@@ -3774,7 +3793,7 @@ export function BoardView({
       const h = anyHex(o.selectedHex);
       if (h) {
         const c = hexCenter(h, placements);
-        L.highlights.poly(hexPolygon(c.x, c.y, xf.current)).stroke({ color: 0xffe066, width: 3 });
+        L.highlights.poly(hexPolygon(c.x, c.y, xf.current)).stroke({ color: o.selectedHexColor ?? 0xffe066, width: 5 });
       }
     }
     // A Gun (or AFV) and its Acquired Target counter (SK4 6.10): selecting either outlines the other in the Gun's

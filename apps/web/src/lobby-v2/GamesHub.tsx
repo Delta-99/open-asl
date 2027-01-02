@@ -13,6 +13,7 @@ import { Avatar } from '../profile/Avatar';
 import { usePublicProfile } from '../profile/usePublicProfile';
 import { useState } from 'react';
 import { DeployPanel } from './DeployPanel';
+import { LosViewer } from './LosViewer';
 import { ListingBoard } from './GameListings';
 import { ScenarioLink } from './ScenarioLink';
 import { SideBadge } from './SideBadge';
@@ -37,7 +38,10 @@ export function GamesHub() {
   const atlas = `/app/${ruleset}/scenarios`;
   const atlasLink = challenge ? `${atlas}?challenge=${challenge}` : atlas;
   const [briefing, setBriefing] = useState(false);
+  const [losViewer, setLosViewer] = useState(false);
   const mine = useMyMatches(user.uid, ruleset);
+
+  if (losViewer && scenario && playable) return <LosViewer scenario={scenario} onClose={() => setLosViewer(false)} />;
 
   return (
     <main className="games-hub page-frame">
@@ -47,7 +51,7 @@ export function GamesHub() {
             <h1><span className="deploy-kicker">{challenge ? t('lobby.gamesHub.challenge') : t('lobby.gamesHub.deploy')}</span><ScenarioLink scenarioId={scenario.id}>{scenarioNumber(scenario)} {scenarioName(scenario)}</ScenarioLink></h1>
             <p className="deploy-facts">{[meta?.place, meta?.year, meta?.turns ? t('lobby.gamesHub.turns', { n: meta.turns }) : null].filter(Boolean).join(' · ')}<span className="deploy-sides">{scenario.sides.map((s, i) => <span key={s.side}>{i > 0 && <span className="muted"> {t('lobby.matchList.vs')} </span>}<SideBadge scenario={scenario} side={s.side} /></span>)}</span></p>
           </div>
-          <div className="hero-actions"><button className="btn" onClick={() => setBriefing(true)}>{t('lobby.gamesHub.readBriefing')}</button><Link className="btn" to={atlasLink}>{t('lobby.gamesHub.changeScenario')}</Link></div>
+          <div className="hero-actions"><button className="btn" onClick={() => setLosViewer(true)}>{t('lobby.gamesHub.losViewer')}</button><button className="btn" onClick={() => setBriefing(true)}>{t('lobby.gamesHub.readBriefing')}</button><Link className="btn" to={atlasLink}>{t('lobby.gamesHub.changeScenario')}</Link></div>
         </header>}
       {scenario && playable ? <DeployPanel key={`${scenario.id}:${challenge ?? ''}:${params.get('side') ?? ''}:${params.get('vs') ?? ''}`} scenario={scenario} challengeUid={challenge} initialSide={params.get('side') ?? undefined} vsComputer={params.get('vs') === 'computer'} /> : <StartPrompt challengeUid={challenge} atlasLink={atlasLink} unplayable={!!selected && !playable} />}
       {briefing && scenario && <BriefingDialog scenario={scenario} onClose={() => setBriefing(false)} />}

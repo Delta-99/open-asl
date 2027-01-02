@@ -207,6 +207,15 @@ export const lobby = {
   /** Before the scenario's name, at the top of the deploy desk. */
   'lobby.gamesHub.challenge': 'Challenge',
   'lobby.gamesHub.deploy': 'Deploy',
+  'lobby.gamesHub.losViewer': 'LOS Viewer',
+  'lobby.gamesHub.backToScenario': 'Back to scenario',
+  'lobby.gamesHub.sourceLevel': 'Source level',
+  'lobby.gamesHub.groundLevel': 'Ground level',
+  'lobby.gamesHub.buildingLevel': 'Level {level}',
+  'lobby.gamesHub.losViewerPrompt': 'Click a hex to check its LOS to ground-level hexes.',
+  'lobby.gamesHub.losViewerSelected': '{hex} selected · click another hex to change source',
+  'lobby.gamesHub.losViewerLoading': 'Loading map…',
+  'lobby.gamesHub.losViewerMapUnavailable': 'This scenario map is not available to this account.',
   /** A scenario's length, among its place and year. */
   'lobby.gamesHub.turns': '{n} turns',
   'lobby.gamesHub.readBriefing': 'Read briefing',
