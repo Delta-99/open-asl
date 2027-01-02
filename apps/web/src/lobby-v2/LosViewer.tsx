@@ -14,6 +14,7 @@ export function LosViewer({ scenario, onClose }: { scenario: ScenarioDef; onClos
   const engine = useMemo(() => boards === 'ready' ? engineFor(scenario, { los: 'pixel', sources: Object.fromEntries(Object.entries(privateSources(scenario)).map(([id, board]) => [id, board.source])) }) : null, [scenario, boards]);
   const statics = engine?.statics as Statics | undefined;
   const [source, setSource] = useState<HexId | null>(null);
+  const [target, setTarget] = useState<HexId | null>(null);
   const [sourceLevel, setSourceLevel] = useState(0);
   const [quarterTurns, setQuarterTurns] = useState(0);
   const state = useMemo(() => engine?.initialState({ scenarioId: scenario.id, sides: scenario.sides.map((s) => s.side), attacker: scenario.firstSide, seed: 'los-viewer' }) ?? null, [engine, scenario]);
@@ -45,6 +46,17 @@ export function LosViewer({ scenario, onClose }: { scenario: ScenarioDef; onClos
       return !result.clear;
     }).map((hex) => hex.id);
   }, [engine, env, sourceLoc, statics]);
+  const losThread = useMemo(() => {
+    if (!sourceLoc || !target || !env) return null;
+    const trace = env.query('los.trace', { from: sourceLoc, to: locId(target) }, { clear: true, hindrance: 0, parts: [] });
+    return [{
+      from: source!,
+      to: target,
+      clear: trace.clear,
+      ...(trace.blockedAt ? { blockedAt: trace.blockedAt } : {}),
+      ...(sourceLevel ? { fromLevel: sourceLevel } : {}),
+    }];
+  }, [source, sourceLoc, sourceLevel, target, env]);
 
   useEffect(() => {
     const typing = (event: KeyboardEvent) => {
@@ -71,7 +83,11 @@ export function LosViewer({ scenario, onClose }: { scenario: ScenarioDef; onClos
             {levels.map((level) => <option key={level} value={level}>{level === 0 ? t('lobby.gamesHub.groundLevel') : t('lobby.gamesHub.buildingLevel', { level })}</option>)}
           </select>
         </label>}
-        <span className="los-viewer-hint">{source ? t('lobby.gamesHub.losViewerSelected', { hex: source }) : t('lobby.gamesHub.losViewerPrompt')}</span>
+        <span className="los-viewer-hint">{source && target
+          ? t('lobby.gamesHub.losViewerThreadSelected', { from: source, to: target })
+          : source
+            ? t('lobby.gamesHub.losViewerSelected', { hex: source })
+            : t('lobby.gamesHub.losViewerPrompt')}</span>
       </header>
       {boards === 'unavailable'
         ? <div className="los-viewer-unavailable">{t('lobby.gamesHub.losViewerMapUnavailable')}</div>
@@ -84,10 +100,20 @@ export function LosViewer({ scenario, onClose }: { scenario: ScenarioDef; onClos
                 env={env}
                 placements={placements}
                 rotation={rotation}
-                overlay={{ selectedHex: source, selectedHexColor: 0x5fd35f, shadedHexes }}
+                overlay={{ selectedHex: source, selectedHexColor: 0x5fd35f, shadedHexes, los: losThread }}
                 onHexClick={(hex) => {
                   setSource(hex);
                   setSourceLevel(0);
+                  setTarget(null);
+                }}
+                onHexContextMenu={(hex) => {
+                  if (!source || target) {
+                    setSource(hex);
+                    setSourceLevel(0);
+                    setTarget(null);
+                  } else if (hex !== source) {
+                    setTarget(hex);
+                  }
                 }}
                 hidePieces
                 preserveHighlights

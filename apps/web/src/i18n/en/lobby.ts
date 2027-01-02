@@ -212,8 +212,9 @@ export const lobby = {
   'lobby.gamesHub.sourceLevel': 'Source level',
   'lobby.gamesHub.groundLevel': 'Ground level',
   'lobby.gamesHub.buildingLevel': 'Level {level}',
-  'lobby.gamesHub.losViewerPrompt': 'Click a hex to check its LOS to ground-level hexes.',
-  'lobby.gamesHub.losViewerSelected': '{hex} selected · click another hex to change source',
+  'lobby.gamesHub.losViewerPrompt': 'Click a hex to check its LOS. Right-click a start hex, then a target, to draw a LOS thread.',
+  'lobby.gamesHub.losViewerSelected': '{hex} selected · click another hex to change source · right-click a target to draw a LOS thread',
+  'lobby.gamesHub.losViewerThreadSelected': 'LOS thread: {from} to {to} · right-click a new start hex to begin another thread',
   'lobby.gamesHub.losViewerLoading': 'Loading map…',
   'lobby.gamesHub.losViewerMapUnavailable': 'This scenario map is not available to this account.',
   /** A scenario's length, among its place and year. */
